@@ -1,9 +1,7 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -49,8 +45,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.MapChrome
+import app.openhikes.core.ui.components.HikeLineTile
+import app.openhikes.core.ui.components.JunctionWarningsNotice
 import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
@@ -58,6 +57,7 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.routeSwatchGround
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.uppercaseForLabel
+import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.isDrawnDark
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -67,8 +67,6 @@ private val SectionPaddingHorizontal = 16.dp
 private val CardCornerRadius = 24.dp
 private val RowMinHeight = 52.dp
 private val TouchTargetMinSize = 48.dp
-private val HeaderBadgeSize = 44.dp
-private val HeaderBadgeIconSize = 22.dp
 private val CardSpacing = 12.dp
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
@@ -77,19 +75,17 @@ private val RouteSwatchWidth = 44.dp
 private val RouteSwatchHeight = 24.dp
 private val RouteSwatchGroundShape = RoundedCornerShape(6.dp)
 
-/**
- * Pinned header of the hike sheet: title, the trail-following toggle, and Close, with the hike's
- * map actions (photos, Add Place, junction warnings) on a chip row directly beneath so they stay
- * reachable at every sheet height.
- */
+/** The walk toggle and Close stay pinned. Only the compact shell takes the chips onto the map. */
 @Composable
 internal fun HikeDetailTopBar(
     uiState: HikeDetailUiState,
     sheetActions: SheetContextActions,
     onBack: () -> Unit,
     onToggleWalk: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mapActions: HikeDetailMapActions? = null
 ) {
+    mapActions?.Publish(uiState.hikeId, sheetActions)
     SheetHeader(
         title = uiState.hike?.displayTitle.orEmpty(),
         navigation = SheetHeaderNavigation.CLOSE,
@@ -97,7 +93,7 @@ internal fun HikeDetailTopBar(
         navigationTestTag = OpenHikesTestTags.HIKE_DETAIL_BACK,
         modifier = modifier,
         titleTestTag = OpenHikesTestTags.HIKE_DETAIL_TITLE,
-        contextActions = sheetActions
+        contextActions = if (mapActions == null) sheetActions else SheetContextActions()
     ) {
         if (uiState.hike != null) {
             WalkToggleTopBarButton(
@@ -107,11 +103,15 @@ internal fun HikeDetailTopBar(
             )
         }
     }
+    if (mapActions != null) {
+        sheetActions.junctionWarnings?.let { JunctionWarningsNotice(action = it) }
+    }
 }
 
 @Composable
 internal fun HikeDetailHeader(
     hike: Hike,
+    lineSketch: HikeLineSketch?,
     isRenaming: Boolean,
     titleDraft: String,
     onTitleDraftChange: (String) -> Unit,
@@ -125,20 +125,12 @@ internal fun HikeDetailHeader(
             horizontalArrangement = Arrangement.spacedBy(CardSpacing),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(HeaderBadgeSize)
-                    .clip(CircleShape)
-                    .background(routeTint)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Hiking),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(HeaderBadgeIconSize)
-                )
-            }
+            HikeLineTile(
+                sketch = lineSketch,
+                tint = routeTint,
+                standInIcon = OpenHikesIcons.Hiking,
+                lineTestTag = OpenHikesTestTags.HIKE_DETAIL_LINE
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = hike.displayTitle,

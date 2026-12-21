@@ -49,6 +49,7 @@ import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
 import app.openhikes.core.model.HikeRouteStatistics
@@ -237,7 +238,12 @@ class HikeDetailViewModel @AssistedInject constructor(
                 val profile = RouteProfile.from(route)
                 val stats = HikeRouteStatistics.from(distanceMeters, route)
                 val segments = RouteSegments.segments(route, distanceMeters)
-                PreparedDetailData(profile = profile, statistics = stats, segments = segments)
+                PreparedDetailData(
+                    profile = profile,
+                    lineSketch = HikeLineSketch.fitRoute(route),
+                    statistics = stats,
+                    segments = segments
+                )
             }
         }
         .flowOn(defaultDispatcher)
@@ -427,6 +433,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             hikeId = hikeId,
             hike = hike,
             profile = prepared?.profile,
+            lineSketch = prepared?.lineSketch,
             statistics = prepared?.statistics,
             routeSegments = prepared?.segments.orEmpty(),
             distanceUnit = settings.distanceUnit,
@@ -1393,6 +1400,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private data class PreparedDetailData(
         val profile: RouteProfile,
+        val lineSketch: HikeLineSketch?,
         val statistics: HikeRouteStatistics,
         val segments: List<RouteSegment>
     )

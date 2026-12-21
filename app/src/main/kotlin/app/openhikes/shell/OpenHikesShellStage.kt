@@ -63,8 +63,8 @@ private val SheetBelowSearchGap = 8.dp
 
 /**
  * Layout measurements shared by the map viewport and the chrome around it. [topChromeInset] is
- * the height of the top search bar and the home chips when they are showing, and
- * [sheetExpandedTop] is where the fully expanded sheet stops so both stay usable above it.
+ * the height of the home search and chips or the hike detail chips. [sheetExpandedTop] is where
+ * the fully expanded sheet stops so those controls stay usable above it.
  *
  * [viewportPadding] covers what hides the map for good: the top chrome, the side panel, and the
  * peeking sheet. [cameraFocusPadding] is the rest of a sheet raised above its peek, which camera
@@ -118,6 +118,8 @@ internal fun OpenHikesShellStage(
     // Updated during composition, so a bar disposed by this same recomposition reads the new state.
     val isHomeCoveredByRoute by rememberUpdatedState(navHostState.coversHome)
     val showTopSearch = shellLayout.showsTopSearch(navHostState)
+    val hikeRow = navHostState.hikeDetailMapActions
+    var hikeInset by remember(hikeRow) { mutableStateOf(HomeChipRowDefaultExtent) }
     val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
     SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
@@ -127,9 +129,9 @@ internal fun OpenHikesShellStage(
             .semantics { testTagsAsResourceId = true }
             .testTag(OpenHikesTestTags.APP_ROOT)
     ) {
-        var measuredPanelEdge by remember(maxWidth, shellLayout) { mutableStateOf<Dp?>(null) }
+        var panelEdge by remember(maxWidth, shellLayout) { mutableStateOf<Dp?>(null) }
         val homeTopInset = topSearchExtent + homeChipsExtent
-        val metrics = rememberViewportChromeMetrics(shellLayout, navHostState, measuredPanelEdge, homeTopInset)
+        val metrics = rememberViewportChromeMetrics(shellLayout, navHostState, panelEdge, homeTopInset, hikeInset)
 
         ShellMapLayer(
             trailMapRenderer = trailMapRenderer,
@@ -154,8 +156,9 @@ internal fun OpenHikesShellStage(
             sheetExpandedTop = metrics.sheetExpandedTop,
             homeSheetExpandedTop = metrics.homeSheetExpandedTop,
             onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
-            onPanelEdgeChanged = { measuredPanelEdge = it }
+            onPanelEdgeChanged = { panelEdge = it }
         )
+        if (hikeRow != null) HikeMapActionRow(hikeRow, { hikeInset = it }, Modifier.align(Alignment.TopCenter))
         if (showTopSearch) {
             SlidingHomeTopChrome(
                 isVisible = !bareMapTaps.isChromeHidden,
@@ -316,7 +319,7 @@ private fun ShellMapLayer(
 
 /**
  * Search and the home chips float over the map only on the compact home screen. Wide windows
- * dock them in the side panel instead, and pushed routes keep the whole map for themselves.
+ * dock them in the side panel instead.
  */
 private fun ShellLayout.showsTopSearch(navHostState: ShellNavigationHostState): Boolean =
     this == ShellLayout.BOTTOM_SHEET && !navHostState.coversHome
@@ -515,8 +518,9 @@ private fun BareMapTapOutcome.accessibilityLabelRes(): Int = when (this) {
 private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
-    measuredPanelEdge: Dp?,
-    homeTopInset: Dp
+    panelEdge: Dp?,
+    homeTopInset: Dp,
+    hikeInset: Dp
 ): ViewportChromeMetrics {
     val availableWidth = maxWidth
     val availableHeight = maxHeight
@@ -529,9 +533,13 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
 
     val panelAvailableWidth = (availableWidth - safeStart - safeEnd - SidePanelOuterPadding * 2).coerceAtLeast(0.dp)
     val calculatedPanelEdge = safeStart + SidePanelOuterPadding + calculateSidePanelWidth(panelAvailableWidth)
-    val effectivePanelEdge = (measuredPanelEdge ?: calculatedPanelEdge).coerceAtMost(availableWidth)
+    val effectivePanelEdge = (panelEdge ?: calculatedPanelEdge).coerceAtMost(availableWidth)
 
-    val topChromeInset = if (shellLayout.showsTopSearch(navHostState)) homeTopInset else 0.dp
+    val topChromeInset = when {
+        shellLayout.showsTopSearch(navHostState) -> homeTopInset
+        navHostState.hikeDetailMapActions != null && navHostState.topHikeId != null -> hikeInset
+        else -> 0.dp
+    }
     // A place's sheet keeps the home screen's map inset although the search bar leaves: dropping
     // the inset would shift the map, and a pin dropped with a long press would leave the finger.
     val holdsHomeInset = shellLayout == ShellLayout.BOTTOM_SHEET && navHostState.isPlaceOnTop

@@ -117,9 +117,9 @@ data class MapCameraChromeState(
  * the sheet. The clickable data attribution pill and the active-activity capsule share the bottom
  * leading edge.
  *
- * [topChromeInset] is the height taken by chrome the shell draws above these controls: the top
- * search bar and the home chips. [isOnHome] and [showsCommunityChip] say whether those chips are
- * on screen, which decides where the tips explaining them may go.
+ * [topChromeInset] leaves room for home search and chips or the hike detail chips. [isOnHome]
+ * and [showsCommunityChip] say whether the home chips are on screen, which decides where the tips
+ * explaining them may go.
  *
  * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
  * way, for the hiker who tapped the map to see it bare.
