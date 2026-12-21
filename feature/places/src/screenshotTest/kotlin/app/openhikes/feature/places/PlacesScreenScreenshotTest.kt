@@ -221,9 +221,9 @@ fun AddHikePlaceLightPreview() {
                 uiState = AddHikePlaceUiState(
                     name = "Lake Overlook",
                     symbol = TrailPlaceSymbol.VIEWPOINT,
-                    note = "Quiet wooden bench overlooking the water",
-                    coordinate = GeoCoordinate(47.719219, 12.830877)
+                    note = "Quiet wooden bench overlooking the water"
                 ),
+                coordinateProvider = { GeoCoordinate(47.719219, 12.830877) },
                 onNameChange = {},
                 onSymbolChange = {},
                 onNoteChange = {},
