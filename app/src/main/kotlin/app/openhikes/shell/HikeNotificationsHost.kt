@@ -16,9 +16,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 
 /**
- * Puts up Android's notification question when [HikeNotificationsViewModel] says so. Checked again
- * each time the app comes back to the front with a hike running, as it does when Android's dialog
- * closes and when the hiker returns from Android's settings.
+ * Puts up Android's notification question when [HikeNotificationsViewModel] says so. Checked when a
+ * hike starts or goes on, and each time the app comes back to the front, as it does when Android's
+ * dialog closes and when the hiker returns from Android's settings.
  */
 @Composable
 internal fun HikeNotificationsHost(viewModel: HikeNotificationsViewModel) {
@@ -28,23 +28,23 @@ internal fun HikeNotificationsHost(viewModel: HikeNotificationsViewModel) {
     val question = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { answers ->
-        // A question Android withdrew answers nothing at all, which is no refusal.
-        if (answers[Manifest.permission.POST_NOTIFICATIONS] == false) viewModel.onDeclined()
+        when (answers[Manifest.permission.POST_NOTIFICATIONS]) {
+            true -> Unit
+            false -> viewModel.onDeclined()
+            // Android answers nothing at all for a question it withdrew, which is no refusal.
+            null -> viewModel.onWithdrawn()
+        }
     }
     LaunchedEffect(hikeRunning, activity, lifecycleOwner, viewModel) {
-        if (!hikeRunning) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val asks = viewModel.shouldAsk(
-                allowed = ContextCompat.checkSelfPermission(
-                    activity,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED,
-                refusedBefore = ActivityCompat.shouldShowRequestPermissionRationale(
-                    activity,
-                    Manifest.permission.POST_NOTIFICATIONS
-                )
-            )
-            if (asks) question.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            val permission = Manifest.permission.POST_NOTIFICATIONS
+            if (ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED) {
+                viewModel.onAllowed()
+            } else if (
+                viewModel.shouldAsk(ActivityCompat.shouldShowRequestPermissionRationale(activity, permission))
+            ) {
+                question.launch(arrayOf(permission))
+            }
         }
     }
 }

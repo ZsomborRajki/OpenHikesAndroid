@@ -63,6 +63,9 @@ internal class TrailWalkRuntimeState(
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
 
+    /** See [TrailWalkSessionState.isLocationConfirmed]. */
+    var isLocationConfirmed: Boolean = false
+
     /** The armed trail an arrival noticed with OpenHikes closed waits at; see [ArrivalConfirmation]. */
     var arrivingHike: Hike? = null
     var arrivalId: String? = null
@@ -161,7 +164,8 @@ internal class TrailWalkRuntimeState(
             hapticCue = hapticCue,
             arrivingTrail = arrivingHike?.let {
                 ArrivingTrail(hikeId = it.id, title = it.displayTitle, arrivalId = arrivalId.orEmpty())
-            }
+            },
+            isLocationConfirmed = isLocationConfirmed
         )
     }
 
@@ -286,6 +290,7 @@ internal class TrailWalkRuntimeState(
         walkedProfile = profile ?: RouteProfile.from(hike.route)
         endedHikeIds.remove(hike.id)
         pendingStart = null
+        isLocationConfirmed = false
         lastEndedWalk = null
         offTrailQuestion = null
         lastJunctionCue = null
@@ -381,6 +386,7 @@ internal class TrailWalkRuntimeState(
 
     fun clearActiveWalkState() {
         activeRecord = null
+        isLocationConfirmed = false
         walkedHike = null
         walkedProfile = null
         lastPersistedAtMillis = null

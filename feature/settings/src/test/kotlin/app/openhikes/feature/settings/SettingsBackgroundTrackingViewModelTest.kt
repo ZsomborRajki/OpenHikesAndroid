@@ -145,6 +145,16 @@ class SettingsBackgroundTrackingViewModelTest {
     }
 
     @Test
+    fun theSafetyAlertsBlockedAreSaidToo() = runTest {
+        val viewModel = observedViewModel()
+
+        tracking.setArming(TrailArming(allowances = BackgroundAllowances.ALL.copy(safetyAlerts = false)))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.backgroundTracking.notificationsAllowed).isFalse()
+    }
+
+    @Test
     fun turningItOffStoresItOffAtOnce() = runTest {
         repository.setBackgroundTrailTrackingEnabled(true)
         val viewModel = observedViewModel()

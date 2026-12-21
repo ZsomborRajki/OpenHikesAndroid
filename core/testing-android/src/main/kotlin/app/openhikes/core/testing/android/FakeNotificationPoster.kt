@@ -20,15 +20,24 @@ class FakeNotificationPoster @Inject constructor() : NotificationPoster {
 
     var canPostPromoted: Boolean = true
 
+    /** Off, whatever is posted is dropped, as Android does without the permission. */
+    var allowsNotifications: Boolean = true
+    private val showing = mutableSetOf<Int>()
+
     override fun canPostPromotedNotifications(): Boolean = canPostPromoted
 
     override fun post(notificationId: Int, notification: Notification) {
+        if (!allowsNotifications) return
         posted.add(notificationId to notification)
+        showing.add(notificationId)
     }
 
     override fun cancel(notificationId: Int) {
         cancelCount += 1
+        showing.remove(notificationId)
     }
+
+    override fun isShowing(notificationId: Int): Boolean = notificationId in showing
 
     fun reset() {
         posted.clear()

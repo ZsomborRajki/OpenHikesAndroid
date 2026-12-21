@@ -30,6 +30,7 @@ internal class TrailWalkPhaseSupport(
         val resumed = current.resumedAt(now)
         if (!runtime.persistMilestone(resumed, now)) return refusedLocked(now)
         runtime.activeRecord = resumed
+        runtime.isLocationConfirmed = false
         runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
         publishFlows(now)
         runtime.publishLiveUpdate(now)
@@ -38,6 +39,7 @@ internal class TrailWalkPhaseSupport(
         val serviceStarted = runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
         return if (serviceStarted && registration is LocationRegistrationResult.Registered) {
+            runtime.isLocationConfirmed = true
             syncJunctionGuide()
             runtime.signal(ActivityHaptic.RESUMED)
             publishFlows(now)

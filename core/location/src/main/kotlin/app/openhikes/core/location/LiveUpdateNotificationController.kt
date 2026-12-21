@@ -28,6 +28,9 @@ interface NotificationPoster {
     fun post(notificationId: Int, notification: Notification)
 
     fun cancel(notificationId: Int)
+
+    /** Whether [notificationId] is in the shade; `false` when that is not known. */
+    fun isShowing(notificationId: Int): Boolean = false
 }
 
 @Singleton
@@ -50,11 +53,18 @@ internal class AndroidNotificationPoster @Inject constructor(@ApplicationContext
     override fun cancel(notificationId: Int) {
         manager.cancel(notificationId)
     }
+
+    override fun isShowing(notificationId: Int): Boolean =
+        manager.activeNotifications.any { it.id == notificationId && it.tag == null }
 }
 
 /**
  * Mediates Live Update precedence, throttling, and preference toggling across live recording
  * and trail-following notifications.
+ *
+ * It alone posts, posts again, and cancels the ongoing notification, each under [lock] together with
+ * the state it reads: an ending that lands while the notification is being posted again waits, and
+ * then takes it down, so progress and controls never come back for an outing that is over.
  */
 @Singleton
 class LiveUpdateNotificationController @Inject constructor(
@@ -70,70 +80,58 @@ class LiveUpdateNotificationController @Inject constructor(
     private var latestRecordingPayload: LiveUpdatePayload? = null
     private var latestFollowingPayload: LiveUpdatePayload? = null
 
+    /**
+     * The outing that ended last. The foreground service can ask for its first notification just
+     * after its outing ended; what it is given then must not count as an outing under way.
+     */
+    private var lastEndedSessionId: String? = null
+
     fun buildInitialFollowingForegroundNotification(fallbackPayload: LiveUpdatePayload): Notification {
         val normalized = fallbackPayload.copy(kind = LiveUpdateKind.FOLLOWING)
-        val (payload, unit, promoted) = synchronized(lock) {
+        return synchronized(lock) {
             val existing = latestRecordingPayload
                 ?: latestFollowingPayload?.takeIf { it.sessionId == normalized.sessionId }
-            val resolved = if (existing != null) {
+            if (existing != null) {
                 lastDisplayedPayload = existing
-                existing
-            } else {
+            } else if (normalized.sessionId != lastEndedSessionId) {
                 latestFollowingPayload = normalized
                 lastDisplayedPayload = normalized
                 arbiter.submit(normalized, clock.now().toEpochMilli())
-                normalized
             }
-            Triple(
-                resolved,
-                distanceUnit,
-                liveUpdatesEnabled && poster.canPostPromotedNotifications()
-            )
+            render(existing ?: normalized)
         }
-        return builder.build(
-            payload = payload,
-            distanceUnit = unit,
-            requestPromoted = promoted
-        )
     }
 
+    /**
+     * The notification the service starts with for a recording. Without a [fallbackPayload] none is
+     * under way (its start was refused before the service came up): the service, about to stop,
+     * still has to show something, but that is not kept as an outing.
+     */
     fun buildInitialForegroundNotification(
         title: String,
         sessionId: String = LiveUpdatePayload.PENDING_SESSION_ID,
         fallbackPayload: LiveUpdatePayload? = null
-    ): Notification {
-        val defaultPayload = LiveUpdatePayload(
-            kind = LiveUpdateKind.RECORDING,
-            sessionId = sessionId,
-            title = title,
-            runState = LiveUpdateRunState.FINDING_GPS,
-            distanceMeters = 0.0
-        )
-        val (payload, unit, promoted) = synchronized(lock) {
-            val existing = latestRecordingPayload?.takeIf { it.sessionId == sessionId }
-                ?: lastDisplayedPayload?.takeIf {
-                    it.kind == LiveUpdateKind.RECORDING && it.sessionId == sessionId
-                }
-            val resolved = if (existing != null) {
-                lastDisplayedPayload = existing
-                existing
-            } else {
-                val initial = fallbackPayload?.copy(kind = LiveUpdateKind.RECORDING) ?: defaultPayload
-                latestRecordingPayload = initial
-                lastDisplayedPayload = initial
-                arbiter.submit(initial, clock.now().toEpochMilli())
-                initial
+    ): Notification = synchronized(lock) {
+        val existing = latestRecordingPayload?.takeIf { it.sessionId == sessionId }
+            ?: lastDisplayedPayload?.takeIf {
+                it.kind == LiveUpdateKind.RECORDING && it.sessionId == sessionId
             }
-            Triple(
-                resolved,
-                distanceUnit,
-                liveUpdatesEnabled && poster.canPostPromotedNotifications()
-            )
+        val initial = fallbackPayload?.copy(kind = LiveUpdateKind.RECORDING)
+        if (existing != null) {
+            lastDisplayedPayload = existing
+        } else if (initial != null && initial.sessionId != lastEndedSessionId) {
+            latestRecordingPayload = initial
+            lastDisplayedPayload = initial
+            arbiter.submit(initial, clock.now().toEpochMilli())
         }
-        return builder.build(
-            payload = payload,
-            distanceUnit = unit,
-            requestPromoted = promoted
+        render(
+            existing ?: initial ?: LiveUpdatePayload(
+                kind = LiveUpdateKind.RECORDING,
+                sessionId = sessionId,
+                title = title,
+                runState = LiveUpdateRunState.FINDING_GPS,
+                distanceMeters = 0.0
+            )
         )
     }
 
@@ -145,35 +143,23 @@ class LiveUpdateNotificationController @Inject constructor(
         submit(payload.copy(kind = LiveUpdateKind.FOLLOWING))
     }
 
-    fun onPreferencesChanged(liveUpdatesEnabled: Boolean, distanceUnit: DistanceUnit) {
-        val toRepublish = synchronized(lock) {
-            val changed = this.liveUpdatesEnabled != liveUpdatesEnabled || this.distanceUnit != distanceUnit
-            this.liveUpdatesEnabled = liveUpdatesEnabled
-            this.distanceUnit = distanceUnit
-            if (changed) lastDisplayedPayload else null
-        } ?: return
-
-        val notification = builder.build(
-            payload = toRepublish,
-            distanceUnit = distanceUnit,
-            requestPromoted = liveUpdatesEnabled && poster.canPostPromotedNotifications()
-        )
-        poster.post(RecordingNotificationBuilder.NOTIFICATION_ID, notification)
+    fun onPreferencesChanged(liveUpdatesEnabled: Boolean, distanceUnit: DistanceUnit) = synchronized(lock) {
+        val changed = this.liveUpdatesEnabled != liveUpdatesEnabled || this.distanceUnit != distanceUnit
+        this.liveUpdatesEnabled = liveUpdatesEnabled
+        this.distanceUnit = distanceUnit
+        if (changed) postDisplayed()
     }
 
     /**
-     * Shows the running hike's notification once the hiker allows notifications partway: Android
-     * dropped what was posted before, and the next update may be a while off for a hiker at rest.
+     * Shows the running outing's notification when notifications are allowed and it is not in the
+     * shade: Android dropped it while they were not, and the next update may be a while off for a
+     * hiker at rest. What the shade holds decides, not what was posted, so it makes no difference
+     * how or when the hiker allowed them, or whether the app's screen was closed in between.
      */
-    fun onNotificationsAllowed() {
-        val (payload, unit, promoted) = synchronized(lock) {
-            Triple(
-                lastDisplayedPayload ?: return,
-                distanceUnit,
-                liveUpdatesEnabled && poster.canPostPromotedNotifications()
-            )
+    fun onNotificationsAllowed() = synchronized(lock) {
+        if (lastDisplayedPayload != null && !poster.isShowing(RecordingNotificationBuilder.NOTIFICATION_ID)) {
+            postDisplayed()
         }
-        poster.post(RecordingNotificationBuilder.NOTIFICATION_ID, builder.build(payload, unit, promoted))
     }
 
     fun endRecording() {
@@ -184,50 +170,46 @@ class LiveUpdateNotificationController @Inject constructor(
         end(LiveUpdateKind.FOLLOWING)
     }
 
-    private fun submit(payload: LiveUpdatePayload) {
-        val decision = synchronized(lock) {
-            if (payload.kind == LiveUpdateKind.RECORDING) {
-                latestRecordingPayload = payload
-            } else {
-                latestFollowingPayload = payload
-            }
-            val result = arbiter.submit(payload, clock.now().toEpochMilli())
-            if (result == LiveUpdateDecision.POST_IMMEDIATE) {
-                lastDisplayedPayload = payload
-            }
-            result
+    private fun submit(payload: LiveUpdatePayload) = synchronized(lock) {
+        if (payload.sessionId == lastEndedSessionId) lastEndedSessionId = null
+        if (payload.kind == LiveUpdateKind.RECORDING) {
+            latestRecordingPayload = payload
+        } else {
+            latestFollowingPayload = payload
         }
-        if (decision != LiveUpdateDecision.POST_IMMEDIATE) return
-        val notification = builder.build(
-            payload = payload,
-            distanceUnit = distanceUnit,
-            requestPromoted = liveUpdatesEnabled && poster.canPostPromotedNotifications()
-        )
-        poster.post(RecordingNotificationBuilder.NOTIFICATION_ID, notification)
+        if (arbiter.submit(payload, clock.now().toEpochMilli()) == LiveUpdateDecision.POST_IMMEDIATE) {
+            lastDisplayedPayload = payload
+            postDisplayed()
+        }
     }
 
-    private fun end(kind: LiveUpdateKind) {
-        val (restored, unit, promoted) = synchronized(lock) {
-            if (kind == LiveUpdateKind.RECORDING) {
-                latestRecordingPayload = null
-            } else {
-                latestFollowingPayload = null
-            }
-            val fallback = arbiter.end(kind, clock.now().toEpochMilli())
-            lastDisplayedPayload = fallback
-            Triple(
-                fallback,
-                distanceUnit,
-                liveUpdatesEnabled && poster.canPostPromotedNotifications()
-            )
+    private fun end(kind: LiveUpdateKind) = synchronized(lock) {
+        if (kind == LiveUpdateKind.RECORDING) {
+            latestRecordingPayload?.let { lastEndedSessionId = it.sessionId }
+            latestRecordingPayload = null
+        } else {
+            latestFollowingPayload?.let { lastEndedSessionId = it.sessionId }
+            latestFollowingPayload = null
         }
+        val restored = arbiter.end(kind, clock.now().toEpochMilli())
+        // The other kind's notification, when that is the one on show, stays the one on show.
+        if (lastDisplayedPayload?.kind == kind) lastDisplayedPayload = restored
         if (restored != null) {
-            poster.post(
-                RecordingNotificationBuilder.NOTIFICATION_ID,
-                builder.build(restored, unit, promoted)
-            )
+            postDisplayed()
         } else if (arbiter.activeKind == null) {
             poster.cancel(RecordingNotificationBuilder.NOTIFICATION_ID)
         }
     }
+
+    /** Called holding [lock], as is [render]. */
+    private fun postDisplayed() {
+        val payload = lastDisplayedPayload ?: return
+        poster.post(RecordingNotificationBuilder.NOTIFICATION_ID, render(payload))
+    }
+
+    private fun render(payload: LiveUpdatePayload): Notification = builder.build(
+        payload = payload,
+        distanceUnit = distanceUnit,
+        requestPromoted = liveUpdatesEnabled && poster.canPostPromotedNotifications()
+    )
 }

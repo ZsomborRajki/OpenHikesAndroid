@@ -120,7 +120,7 @@ class SettingsViewModel @Inject constructor(
             status = arming.status,
             watchedTrailTitle = arming.armed?.title,
             showsDisclosure = showsDisclosure,
-            notificationsAllowed = arming.allowances.notifications
+            notificationsAllowed = arming.allowances.run { notifications && safetyAlerts }
         )
     }
 

@@ -23,11 +23,14 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.LiveUpdateNotificationController
 import app.openhikes.core.location.RecordingNotificationBuilder
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
+import app.openhikes.core.model.RecordingFailure
+import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeNotificationPoster
@@ -143,7 +146,26 @@ class HikeNotificationsHostTest {
 
         walk.setSession(walk.sessionState.value.copy(phase = TrailWalkPhase.FOLLOWING))
         composeRule.waitForIdle()
+        assertThat(questions.asked).isEmpty()
 
+        walk.setSession(walk.sessionState.value.copy(isLocationConfirmed = true))
+        composeRule.waitForIdle()
+
+        assertThat(questions.asked).hasSize(1)
+    }
+
+    @Test
+    fun aStartThatFailsAsksNothingAndTheNextOneThatRunsDoes() {
+        launchApp()
+        recording.setSessionState(
+            RecordingSessionState(phase = RecordingPhase.WAITING_FOR_FIX, sessionId = "refused")
+        )
+        composeRule.waitForIdle()
+        recording.simulateFailure(RecordingFailure.LocationUnavailable)
+        composeRule.waitForIdle()
+        assertThat(questions.asked).isEmpty()
+
+        startRecording()
         assertThat(questions.asked).hasSize(1)
     }
 
@@ -174,35 +196,64 @@ class HikeNotificationsHostTest {
     }
 
     @Test
-    fun aQuestionAndroidWithdrewIsNoRefusalAndIsAskedAtTheNextStart() {
+    fun aQuestionAndroidWithdrewComesBackDuringTheSameHikeButNotForEver() {
         launchApp()
         startRecording()
         questions.withdraw()
-        leaveAndReturn()
-        assertThat(settings.currentSettings.notificationsDeclined).isFalse()
+        composeRule.waitForIdle()
         assertThat(questions.asked).hasSize(1)
+
+        leaveAndReturn()
+        assertThat(questions.asked).hasSize(2)
+        assertThat(settings.currentSettings.notificationsDeclined).isFalse()
+
+        repeat(3) {
+            questions.withdraw()
+            leaveAndReturn()
+        }
+        assertThat(questions.asked).hasSize(3)
 
         runBlocking { recording.discard() }
         composeRule.waitForIdle()
         startRecording()
-        assertThat(questions.asked).hasSize(2)
+        assertThat(questions.asked).hasSize(4)
+        questions.answer(granted = false)
+        leaveAndReturn()
+        assertThat(questions.asked).hasSize(4)
     }
 
     @Test
     fun allowingNotificationsShowsTheRunningHikesAtOnce() {
+        poster.allowsNotifications = false
         launchApp()
         startRecording()
         liveUpdates.onRecordingUpdate(RUNNING_HIKE)
-        poster.reset()
 
         moveTo(Lifecycle.State.STARTED)
-        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        allowNotifications()
         questions.answer(granted = true)
         moveTo(Lifecycle.State.RESUMED)
         assertThat(poster.postedNotifications).hasSize(1)
 
         leaveAndReturn()
         assertThat(poster.postedNotifications).hasSize(1)
+    }
+
+    @Test
+    fun allowingThemWithTheAppClosedShowsTheHikesWhenItOpensAgainAlsoWhilePaused() {
+        poster.allowsNotifications = false
+        launchApp()
+        startRecording()
+        liveUpdates.onRecordingUpdate(RUNNING_HIKE.copy(runState = LiveUpdateRunState.PAUSED))
+        runBlocking { recording.pause(null) }
+        moveTo(Lifecycle.State.DESTROYED)
+        allowNotifications()
+
+        // A new screen, so a new view model, over the same recording.
+        launchApp(sameRecording = true)
+
+        assertThat(poster.postedNotifications).hasSize(1)
+        assertThat(questions.asked).hasSize(1)
     }
 
     @Test
@@ -226,6 +277,10 @@ class HikeNotificationsHostTest {
         settings.nextWriteFailure = IOException("disk full")
         questions.answer(granted = false)
         leaveAndReturn()
+        runBlocking { recording.pause(null) }
+        composeRule.waitForIdle()
+        runBlocking { recording.resume(null) }
+        composeRule.waitForIdle()
 
         assertThat(recording.state.value.isCapturingFixes).isTrue()
         assertThat(questions.asked).hasSize(1)
@@ -240,13 +295,14 @@ class HikeNotificationsHostTest {
         assertThat(questions.asked).isEmpty()
     }
 
-    /** Opens the app in a new process: only what is stored lasts from one to the next. */
+    /** Opens the app anew: only what is stored lasts, and the recording when [sameRecording]. */
     private fun launchApp(
         restorationTester: StateRestorationTester? = null,
-        launchConfig: LaunchConfig = LaunchConfig()
+        launchConfig: LaunchConfig = LaunchConfig(),
+        sameRecording: Boolean = false
     ) {
         val isFirst = process == null
-        if (!isFirst) recording = FakeRecordingController()
+        if (!isFirst && !sameRecording) recording = FakeRecordingController()
         process = Process(
             HikeNotificationsViewModel(
                 recordingController = recording,
@@ -275,6 +331,11 @@ class HikeNotificationsHostTest {
     private fun startRecording() {
         runBlocking { recording.start() }
         composeRule.waitForIdle()
+    }
+
+    private fun allowNotifications() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        poster.allowsNotifications = true
     }
 
     private fun leaveAndReturn() {

@@ -308,8 +308,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     starts an activity, never at launch.
   - Notifications are asked for while a hike runs without them and the app is on
     screen, whatever started it (`HikeNotificationsViewModel`), never before
-    the hike has started. A refusal is remembered and not asked about again;
-    Settings says why no notification shows and opens Android’s page for them.
+    Android took the hike’s location request (`isRunning`): a start that fails
+    asks nothing. A refusal is remembered and not asked about again; Settings →
+    Notifications & Tracking says why no notification shows and opens Android’s
+    page for them.
     The *Background Trail Tracking* switch, which needs them, asks on its own.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay
   ownership to the top active back-stack entry, never “last composable entered”.

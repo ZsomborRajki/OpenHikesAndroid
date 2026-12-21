@@ -961,6 +961,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
         val started = serviceStarted && registration is LocationRegistrationResult.Registered
         if (started) {
+            runtime.isLocationConfirmed = true
             junctionSupport.syncLocked()
             feelLocked(ActivityHaptic.BEGAN, now)
         } else {
