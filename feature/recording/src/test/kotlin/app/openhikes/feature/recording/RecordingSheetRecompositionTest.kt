@@ -105,14 +105,46 @@ class RecordingSheetRecompositionTest {
 
     @Test
     fun theDurationRunsWhenItsMinuteTurnsAndNotOnEveryTick() {
+        stats.value = stats.value.copy(recordedDurationSeconds = 57.0)
+        elapsedSeconds = 58.2
         showRecordingScreen()
+        assertDuration(text = "58s", spokenValue = "58 seconds")
 
-        val withinTheMinute = runsDuring(RECORDING_PACKAGE) { tickAt(seconds = 612.4) }
-        val intoTheNext = runsDuring(RECORDING_PACKAGE) { tickAt(seconds = 672.4) }
+        tickAt(seconds = 59.4)
+        assertDuration(text = "59s", spokenValue = "59 seconds")
+        tickAt(seconds = 59.6)
+        assertDuration(text = "1m", spokenValue = "1 minute")
+
+        val withinTheMinute = runsDuring(RECORDING_PACKAGE) { tickAt(seconds = 81.4) }
+        val intoTheNext = runsDuring(RECORDING_PACKAGE) { tickAt(seconds = 119.6) }
 
         assertThat(withinTheMinute).isEmpty()
         assertThat(intoTheNext).containsExactly(DURATION_CELL, "MetricCell")
-        composeRule.onNodeWithText("11m").assertExists()
+        assertDuration(text = "2m", spokenValue = "2 minutes")
+    }
+
+    @Test
+    fun theClockKeepsTickingWhenTheFirstFixSwitchesThePhaseToRecording() {
+        uiState = uiState.copy(session = uiState.session.copy(phase = RecordingPhase.WAITING_FOR_FIX))
+        stats.value = RecordingStatsSnapshot()
+        elapsedSeconds = 10.2
+        showRecordingScreen()
+
+        // The stats can deliver the first point before the separate session state delivers its phase.
+        stats.value = stats.value.copy(pointCount = 1)
+        assertDuration(text = "10s", spokenValue = "10 seconds")
+        tickAt(seconds = 11.2)
+        assertDuration(text = "11s", spokenValue = "11 seconds")
+
+        uiState = uiState.copy(session = uiState.session.copy(phase = RecordingPhase.RECORDING))
+        composeRule.waitForIdle()
+        tickAt(seconds = 12.2)
+
+        assertDuration(text = "12s", spokenValue = "12 seconds")
+    }
+
+    private fun assertDuration(text: String, spokenValue: String) {
+        composeRule.onNodeWithText(text).assertContentDescriptionContains(spokenValue, substring = true)
     }
 
     private fun tickAt(seconds: Double) {
