@@ -188,9 +188,7 @@ fun HikePlaceEditDarkPreview() {
                     row = sampleOsmPlaceRow(),
                     isLoaded = true,
                     isEditing = true,
-                    editName = "Boathouse",
-                    editSymbol = TrailPlaceSymbol.SHELTER,
-                    editNote = "Rowing boats in summer"
+                    editSymbol = TrailPlaceSymbol.SHELTER
                 ),
                 onBack = {},
                 onShowOnMap = {},
@@ -205,7 +203,9 @@ fun HikePlaceEditDarkPreview() {
                 onConfirmRemove = {},
                 onCancelRemove = {},
                 onDismissSaveRefusal = {},
-                onOpenUrl = {}
+                onOpenUrl = {},
+                editNameProvider = { "Boathouse" },
+                editNoteProvider = { "Rowing boats in summer" }
             )
         }
     }

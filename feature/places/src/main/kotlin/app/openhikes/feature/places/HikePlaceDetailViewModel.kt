@@ -46,6 +46,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -64,9 +65,7 @@ data class HikePlaceDetailUiState(
     val wikidataPlace: WikidataPlace? = null,
     val isLoaded: Boolean = false,
     val isEditing: Boolean = false,
-    val editName: String = "",
     val editSymbol: TrailPlaceSymbol? = null,
-    val editNote: String = "",
     val showRemoveDialog: Boolean = false,
     val showSaveRefusal: Boolean = false,
     val pendingShare: PendingPlaceShare? = null,
@@ -102,6 +101,15 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     private val routeKey = HikePlaceDetailRoute(hikeId = hikeId, placeId = placeId)
 
     private val editorState = MutableStateFlow(EditorOverlayState())
+    private val editNameFlow = MutableStateFlow("")
+    private val editNoteFlow = MutableStateFlow("")
+
+    /** The name being typed. It changes with every key, so it and [editNote] are kept out of [uiState]. */
+    val editName: StateFlow<String> = editNameFlow.asStateFlow()
+
+    /** The note being typed. */
+    val editNote: StateFlow<String> = editNoteFlow.asStateFlow()
+
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
@@ -161,9 +169,7 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
             wikidataPlace = resolvedWikidata,
             isLoaded = true,
             isEditing = editor.isEditing,
-            editName = editor.name,
             editSymbol = editor.symbol,
-            editNote = editor.note,
             showRemoveDialog = editor.showRemoveDialog,
             showSaveRefusal = editor.showSaveRefusal,
             pendingShare = editor.pendingShare,
@@ -232,19 +238,19 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     fun onStartEdit() {
         val place = uiState.value.row?.place ?: return
         if (!place.isHikersOwn) return
+        editNameFlow.value = place.name
+        editNoteFlow.value = place.note
         editorState.update {
             it.copy(
                 isEditing = true,
-                name = place.name,
                 symbol = place.symbolKind,
-                note = place.note,
                 showSaveRefusal = false
             )
         }
     }
 
     fun onEditNameChange(name: String) {
-        editorState.update { it.copy(name = name) }
+        editNameFlow.value = name
     }
 
     fun onEditSymbolChange(symbol: TrailPlaceSymbol?) {
@@ -252,7 +258,7 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     }
 
     fun onEditNoteChange(note: String) {
-        editorState.update { it.copy(note = note) }
+        editNoteFlow.value = note
     }
 
     fun onCancelEdit() {
@@ -260,14 +266,16 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     }
 
     fun onSaveEdit() {
-        val current = editorState.value
+        val name = editNameFlow.value
+        val symbol = editorState.value.symbol
+        val note = editNoteFlow.value
         viewModelScope.launch {
             val result = hikeRepository.editPlace(
                 hikeId = hikeId,
                 placeId = placeId,
-                name = current.name,
-                symbol = current.symbol,
-                note = current.note
+                name = name,
+                symbol = symbol,
+                note = note
             )
             if (result.isSuccess) {
                 editorState.update { it.copy(isEditing = false, showSaveRefusal = false) }
@@ -456,9 +464,7 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
 
     private data class EditorOverlayState(
         val isEditing: Boolean = false,
-        val name: String = "",
         val symbol: TrailPlaceSymbol? = null,
-        val note: String = "",
         val showRemoveDialog: Boolean = false,
         val showSaveRefusal: Boolean = false,
         val pendingShare: PendingPlaceShare? = null,
