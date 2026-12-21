@@ -141,7 +141,9 @@ class WatchRecordingMirrorTest {
         watchLooks()
         runCurrent()
 
-        assertThat(pushes().single().state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        val idle = pushes().single()
+        assertThat(idle.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        assertThat(idle.recordingEnded).isFalse()
         assertThat(link.sent.single().nodeId).isEqualTo(WATCH)
     }
 
@@ -246,7 +248,14 @@ class WatchRecordingMirrorTest {
         val stopped = outcomes().single()
         assertThat(stopped.refusal).isNull()
         assertThat(stopped.recording.state).isEqualTo(WatchPhoneRecordingState.IDLE)
-        assertThat(pushes().last().state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        val stopPush = pushes().last()
+        assertThat(stopPush.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        assertThat(stopPush.recordingEnded).isTrue()
+        assertThat(stopped.recording.recordingEnded).isFalse()
+
+        watchLooks()
+        runCurrent()
+        assertThat(pushes().last().recordingEnded).isFalse()
     }
 
     /**

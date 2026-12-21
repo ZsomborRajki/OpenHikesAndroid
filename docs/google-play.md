@@ -447,9 +447,10 @@ leaves *data shared*.
 4. **No billing library.** The Play Billing Library, and the logs it uploaded, left the app with
    OpenHikes Pro (#398).
 5. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
-   in both directions: the phone sends a recording’s figures and trails to the watch (§12), and the
-   watch sends a hike it recorded on its own, with every kept position, its times and its pause
-   marks, to the phone (§17). They go only to the hiker’s own nearby device, never to the developer
+   in both directions: the phone sends a recording’s figures and state (including when it ends)
+   and trails to the watch (§12), and the watch sends a hike it recorded on its own, with every
+   kept position, its times and its pause marks, to the phone (§17). They go only to the hiker’s
+   own nearby device, never to the developer
    or a server. Google defines collection as transmitting data off the device, and its only
    exemption for data that leaves it is end-to-end encryption, where “the encrypted data must not be
    readable by any intermediary entity”, which a link relayed by Google Play services is not. So

@@ -39,6 +39,9 @@ data class WatchMirrorPublication(
 ) {
     fun isWatching(nowMillis: Long): Boolean = watchingUntilMillis != null && nowMillis < watchingUntilMillis
 
+    /** Marks the first idle push after a recording so even a fresh watch process can act on its end. */
+    fun marksRecordingEnd(reading: WatchPhoneRecording): Boolean = lastSent?.isActive == true && !reading.isActive
+
     fun shouldPublish(
         reading: WatchPhoneRecording,
         sessionId: String?,

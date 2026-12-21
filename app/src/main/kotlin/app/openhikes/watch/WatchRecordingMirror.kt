@@ -168,7 +168,9 @@ class WatchRecordingMirror @Inject constructor(
             if (!publication.shouldPublish(reading, sessionId, now, trigger)) return
             val peers = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
             if (peers.isEmpty()) return
-            val payload = WatchLinkCodec.encodeRecording(reading)
+            val payload = WatchLinkCodec.encodeRecording(
+                reading.copy(recordingEnded = publication.marksRecordingEnd(reading))
+            )
             val delivered = peers.map { peer -> link.send(peer, WatchLinkPaths.RECORDING, payload) }.any { it }
             if (delivered) {
                 publication = publication.published(reading, sessionId, now)
