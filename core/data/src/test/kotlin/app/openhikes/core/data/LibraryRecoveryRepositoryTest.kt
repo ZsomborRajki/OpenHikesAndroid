@@ -1,0 +1,230 @@
+package app.openhikes.core.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.ArchivedPhoto
+import app.openhikes.core.common.backup.ArchivedRoutePoint
+import app.openhikes.core.common.backup.LibraryArchiveManifest
+import app.openhikes.core.common.backup.LibraryArchiveWriteResult
+import app.openhikes.core.common.backup.LibraryArchiveWriter
+import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.database.MigrationPolicy
+import app.openhikes.core.database.OpenHikesDatabases
+import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.LibraryRecoveryState
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class LibraryRecoveryRepositoryTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val portable = context.getDatabasePath(OpenHikesDatabases.PORTABLE_DB_NAME)
+    private val local = File(context.noBackupFilesDir, OpenHikesDatabases.LOCAL_DB_NAME)
+    private val photos = File(context.noBackupFilesDir, HikePhotoStore.DIRECTORY_NAME)
+    private val journal = File(context.noBackupFilesDir, "recording/recording.json")
+    private val fileIo = InMemoryLibraryArchiveFileIo()
+    private val libraries = mutableListOf<OpenHikesDatabases>()
+
+    @After
+    fun closeLibraries() {
+        libraries.forEach {
+            it.portable.close()
+            it.local.close()
+        }
+    }
+
+    @Test
+    fun restoresTheBackupAndPhotosForTheNextLaunchAndKeepsTheOriginals() = runTest {
+        seedLibraryThenDamage(portable)
+        val damagedBytes = portable.readBytes()
+        fileIo.documents[BACKUP_URI] = backup(hike("restored", PHOTO_BYTES))
+        val launch = openLibrary()
+        val repository = repository(launch)
+
+        assertThat(recover(repository)).isEqualTo(
+            LibraryRecoveryState.Ready(
+                LibraryBackupOutcome.Restored(restoredHikeCount = 1, alreadyPresentCount = 0, unreadableCount = 0)
+            )
+        )
+        assertThat(launch.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(launch.portable.hikeDao().getAllFinishedHikes()).isEmpty()
+        assertThat(repository.startRecovery(BACKUP_URI)).isFalse()
+        val nextLaunch = openLibrary()
+
+        assertThat(nextLaunch.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        assertThat(nextLaunch.portable.hikeDao().getAllFinishedHikes().map { it.id }).containsExactly("restored")
+        assertThat(nextLaunch.local.hikeLocalStateDao().getByHikeId("restored")).isNotNull()
+        val restoredPhoto = nextLaunch.portable.hikePhotoDao().getByHikeId("restored").single()
+        assertThat(photos.resolve(restoredPhoto.toDomain().fileName).readBytes()).isEqualTo(PHOTO_BYTES)
+        val retained = File(context.noBackupFilesDir, "library-recovery").listFiles()!!.single()
+            .resolve("originals")
+        assertThat(retained.resolve("portable/${portable.name}").readBytes()).isEqualTo(damagedBytes)
+        assertThat(retained.resolve("hike_photos/photo.jpeg").readBytes()).isEqualTo(ORIGINAL_PHOTO_BYTES)
+        assertThat(journal.readText()).isEqualTo("kept synthetic recording")
+
+        val nextRepository = repository(nextLaunch)
+        nextRepository.refreshRetainedLibrary()
+        assertThat(nextRepository.retainedLibrary.value.hasFiles).isTrue()
+        nextRepository.deleteRetainedLibrary()
+        nextRepository.retainedLibrary.first { !it.isDeleting }
+
+        assertThat(nextRepository.retainedLibrary.value.hasFiles).isFalse()
+        assertThat(retained.exists()).isFalse()
+        assertThat(photos.resolve(restoredPhoto.toDomain().fileName).readBytes()).isEqualTo(PHOTO_BYTES)
+        assertThat(journal.readText()).isEqualTo("kept synthetic recording")
+    }
+
+    @Test
+    fun localCorruptionLeavesHealthyPortableHikesAndTheirPhotosInTheRecoveredLibrary() = runTest {
+        seedLibraryThenDamage(local)
+        fileIo.documents[BACKUP_URI] = backup(hike("restored"))
+        val launch = openLibrary()
+
+        assertThat(recover(repository(launch))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val next = openLibrary()
+        assertThat(next.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        assertThat(next.portable.hikeDao().getAllFinishedHikes().map { it.id }).containsExactly("original", "restored")
+        assertThat(photos.resolve("photo.jpeg").readBytes()).isEqualTo(ORIGINAL_PHOTO_BYTES)
+    }
+
+    @Test
+    fun unreadableEmptyAndPartiallyInvalidBackupsLeaveOriginalsByteForByte() = runTest {
+        seedLibraryThenDamage(portable)
+        val launch = openLibrary()
+        assertThat(launch.storage.canRecoverCorruption()).isTrue()
+        val repository = repository(launch)
+        val originals = snapshot()
+        val invalidRoute = hike("invalid", route = listOf(ArchivedRoutePoint(100.0, 0.0)))
+        val cases = listOf(
+            byteArrayOf(1, 2, 3) to LibraryBackupFailure.NOT_A_BACKUP,
+            backup() to LibraryBackupFailure.UNREADABLE,
+            backup(hike("restored", PHOTO_BYTES), invalidRoute) to LibraryBackupFailure.UNREADABLE
+        )
+        for ((bytes, reason) in cases) {
+            fileIo.documents[BACKUP_URI] = bytes
+            assertThat(recover(repository)).isEqualTo(LibraryRecoveryState.Failed(reason))
+            assertThat(snapshot()).isEqualTo(originals)
+            assertThat(launch.recovery?.hasRetainedLibrary()).isFalse()
+        }
+    }
+
+    @Test
+    fun cancelledReadLeavesEveryOriginalInPlace() = runTest {
+        seedLibraryThenDamage(portable)
+        val launch = openLibrary()
+        assertThat(launch.storage.canRecoverCorruption()).isTrue()
+        val originals = snapshot()
+        val cancelledProvider = object : LibraryArchiveFileIo by fileIo {
+            override suspend fun <T> read(uriString: String, block: suspend (java.io.InputStream) -> T): T =
+                throw CancellationException("Synthetic cancellation while the document provider reads")
+        }
+        val repository = repository(launch, cancelledProvider)
+
+        assertThat(repository.startRecovery(BACKUP_URI)).isTrue()
+        repository.recoveryState.first { it == LibraryRecoveryState.Idle }
+
+        assertThat(snapshot()).isEqualTo(originals)
+        assertThat(launch.recovery?.hasRetainedLibrary()).isFalse()
+    }
+
+    private suspend fun TestScope.seedLibraryThenDamage(file: File) {
+        val library = openLibrary()
+        fileIo.documents[BACKUP_URI] = backup(hike("original", ORIGINAL_PHOTO_BYTES))
+        assertThat(repository(library).restore(BACKUP_URI)).isInstanceOf(LibraryBackupOutcome.Restored::class.java)
+        library.portable.close()
+        library.local.close()
+        libraries.remove(library)
+        RandomAccessFile(file, "rw").use { it.write(ByteArray(16) { 0x5A }) }
+        journal.parentFile?.mkdirs()
+        journal.writeText("kept synthetic recording")
+    }
+
+    private fun TestScope.openLibrary(): OpenHikesDatabases = OpenHikesDatabases.onDisk(
+        context,
+        MigrationPolicy.KEEP_UNMIGRATABLE,
+        StandardTestDispatcher(testScheduler)
+    ).also(libraries::add)
+
+    private fun TestScope.repository(
+        library: OpenHikesDatabases,
+        documents: LibraryArchiveFileIo = fileIo
+    ): DefaultLibraryBackupRepository {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val database = library.portable
+        return DefaultLibraryBackupRepository(
+            context = context,
+            database = database,
+            hikeDao = database.hikeDao(),
+            trailPointDao = database.trailPointDao(),
+            hikeWalkDao = database.hikeWalkDao(),
+            hikePhotoDao = database.hikePhotoDao(),
+            hikeLocalStateDao = library.local.hikeLocalStateDao(),
+            photoStore = DiskHikePhotoStore(photos, dispatcher, dispatcher),
+            fileIo = documents,
+            clock = TestClock(0),
+            applicationScope = this,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            libraryStorage = library.storage,
+            recoveryDatabases = library
+        )
+    }
+
+    private suspend fun recover(repository: LibraryBackupRepository): LibraryRecoveryState {
+        assertThat(repository.startRecovery(BACKUP_URI)).isTrue()
+        return repository.recoveryState.first { it != LibraryRecoveryState.Restoring }
+    }
+
+    private fun snapshot() = (listOf(portable, local, journal) + photos.walkTopDown().filter { it.isFile })
+        .associate { it.path to it.readBytes().toList() }
+
+    private fun hike(
+        id: String,
+        photo: ByteArray? = null,
+        route: List<ArchivedRoutePoint> = listOf(ArchivedRoutePoint(1.0, 2.0), ArchivedRoutePoint(1.0, 2.001))
+    ) = ArchivedHike(
+        id = id,
+        title = id,
+        distanceMeters = 120.0,
+        dateEpochMillis = 1000,
+        route = route,
+        photos = if (photo == null) {
+            emptyList()
+        } else {
+            listOf(ArchivedPhoto(id = "photo", capturedAtEpochMillis = 1000, file = "photos/1.jpg"))
+        }
+    ) to photo
+
+    private fun backup(vararg hikes: Pair<ArchivedHike, ByteArray?>): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        LibraryArchiveWriter(bytes).use { writer ->
+            assertThat(writer.writeManifest(LibraryArchiveManifest(createdAtEpochMillis = 0, hikeCount = hikes.size)))
+                .isNull()
+            for ((hike, photo) in hikes) writer.writeHike(hike) { photo?.inputStream() }
+            assertThat(writer.writeCompletion()).isInstanceOf(LibraryArchiveWriteResult.Completed::class.java)
+        }
+        return bytes.toByteArray()
+    }
+
+    private companion object {
+        const val BACKUP_URI = "content://picked/recovery.zip"
+        val ORIGINAL_PHOTO_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1)
+        val PHOTO_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 2)
+    }
+}

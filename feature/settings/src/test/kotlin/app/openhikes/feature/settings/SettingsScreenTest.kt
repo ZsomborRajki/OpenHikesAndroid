@@ -34,6 +34,7 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
@@ -45,6 +46,7 @@ import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -677,11 +679,34 @@ class SettingsScreenTest {
             )
     }
 
+    @Test
+    fun removingOriginalLibraryFilesRequiresConfirmation() {
+        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true))
+        var deletes = 0
+        setBackupContent(uiState = { uiState }, onDeleteRetainedLibrary = {
+            deletes += 1
+            uiState = uiState.copy(retainedLibrary = RetainedLibraryState())
+        })
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
+        composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).assertDoesNotExist()
+        uiState = uiState.copy(retainedLibrary = RetainedLibraryState(hasFiles = true))
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).performScrollTo().performClick()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertThat(deletes).isEqualTo(0)
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).performClick()
+        composeRule.onNodeWithTag(LibraryStorageTestTags.CONFIRM_REMOVE_RETAINED_LIBRARY).performClick()
+        assertThat(deletes).isEqualTo(1)
+        composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).assertDoesNotExist()
+    }
+
     private fun setBackupContent(
         uiState: () -> SettingsUiState,
         onBackUp: () -> Unit = {},
         onRestore: () -> Unit = {},
-        onDismiss: () -> Unit = {}
+        onDismiss: () -> Unit = {},
+        onDeleteRetainedLibrary: () -> Unit = {}
     ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -697,7 +722,8 @@ class SettingsScreenTest {
                     onOpenUrl = {},
                     onBackUpLibrary = onBackUp,
                     onRestoreLibrary = onRestore,
-                    onDismissLibraryBackupOutcome = onDismiss
+                    onDismissLibraryBackupOutcome = onDismiss,
+                    onDeleteRetainedLibrary = onDeleteRetainedLibrary
                 )
             }
         }

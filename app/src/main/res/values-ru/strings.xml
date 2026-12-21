@@ -43,6 +43,9 @@
     <string name="library_storage_temporary_body">Не удалось открыть сохраненные походы. В этом запуске OpenHikes использует временное хранилище, поэтому изменения пропадут при следующем запуске. Существующие данные не тронуты.</string>
     <string name="library_storage_temporary_recording">Одно исключение: поход, который вы запишете сейчас, останется на этом устройстве и сам будет добавлен к сохраненным походам, когда OpenHikes снова сможет их открыть. Так может ждать только один поход, поэтому другой нельзя записать, пока этот не сохранится или вы его не удалите.</string>
     <string name="library_storage_temporary_dismiss">ОК</string>
+    <string name="library_recovery_offer">Файл библиотеки повреждён. Выберите резервную копию OpenHikes, чтобы восстановить походы. Исходные файлы можно будет удалить в настройках.</string>
+    <string name="library_recovery_ready">Резервная копия восстановлена. Походы появятся при следующем запуске OpenHikes.</string>
+    <string name="library_recovery_failed">Не удалось восстановить библиотеку. Исходные файлы сохранены.</string>
     <string name="map_search_area_label">Искать здесь</string>
     <string name="map_search_area_searching">Поиск…</string>
     <string name="walk_started_pill_label">Поход начат: %1$s</string>
