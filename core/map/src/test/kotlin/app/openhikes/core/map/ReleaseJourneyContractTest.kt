@@ -1,5 +1,7 @@
 package app.openhikes.core.map
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
@@ -84,17 +86,17 @@ class ReleaseJourneyContractTest {
 
     @Test
     fun theJourneyDoesNotCountBackgroundLandCasingOrHikerDotAsHikeLine() {
-        val otherColors = listOf(
-            AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB,
-            AppMapLook.DEFAULT_STYLE_LAND_RGB,
-            MapLineOutline.OverLightMap.color.toArgb(),
-            0x111516, // Black casing antialiased over the default map background.
-            0x1A73E8 // The hiker dot in MapLibreHikerPositionLayers.
-        )
+        val paletteId = checkNotNull(MapStyleCatalog.default.vectorPalette) { "The default style has no palette" }
+        val palette = openHikesVectorPaletteFor(paletteId)
+        val foregrounds = listOf(MapLineOutline.OverLightMap.color, HikerDotColor)
 
-        for (color in otherColors) {
-            assertWithMessage("Map pixel 0x${(color and RGB).toString(16)} should not count as a hike line")
-                .that(AppMapLook.isHikeLineColor(color)).isFalse()
+        for (background in listOf(palette.water, palette.earth)) {
+            for (foreground in foregrounds) {
+                for (coverage in 0..MAX_CHANNEL) {
+                    val antialiased = foreground.copy(alpha = coverage.toFloat() / MAX_CHANNEL)
+                    assertNotHikeLine(antialiased.compositeOver(background))
+                }
+            }
         }
     }
 
@@ -202,6 +204,12 @@ class ReleaseJourneyContractTest {
         assertThat(ServedPlan.acceptsGzip(null)).isFalse()
     }
 
+    private fun assertNotHikeLine(color: Color) {
+        val argb = color.toArgb()
+        assertWithMessage("Map pixel 0x${(argb and RGB).toString(16)} should not count as a hike line")
+            .that(AppMapLook.isHikeLineColor(argb)).isFalse()
+    }
+
     private fun bundledManifest(): VectorTileArchiveManifest {
         val bundled = checkNotNull(VectorTileArchivesManager::class.java.getResourceAsStream(BUNDLED_MANIFEST)) {
             "No bundled manifest at $BUNDLED_MANIFEST"
@@ -214,6 +222,7 @@ class ReleaseJourneyContractTest {
 
     private companion object {
         const val RGB = 0xFFFFFF
+        const val MAX_CHANNEL = 255
         const val MILLIS_PER_SECOND = 1_000L
         const val BUNDLED_MANIFEST = "/manifests/VectorTileArchiveManifest.json"
         val MANIFEST_JSON = Json { ignoreUnknownKeys = true }
