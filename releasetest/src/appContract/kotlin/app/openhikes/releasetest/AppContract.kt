@@ -42,8 +42,8 @@ object AppRecordingNotification {
 }
 
 /**
- * What the app's map looks like where it has no map data, copied from `:core:map` and checked
- * against it the same way as [AppTestTags].
+ * What the app's map looks like with no map data, copied from `:core:map` and `:core:model`
+ * and checked the same way as [AppTestTags].
  */
 object AppMapLook {
     /**
@@ -58,9 +58,12 @@ object AppMapLook {
      */
     const val DEFAULT_STYLE_LAND_RGB = 0xF2EFE9
 
+    private val BASE_TINTS = listOf(0x1B7F3B, 0xD85A17, 0x1E64B4, 0xB92B47, 0xC4820E, 0x7845A8, 0x0E7C7B, 0x3A5199)
+    private val ELEVATION_SHADES = listOf(0x2E9E44, 0xE6C200, 0xF57C00, 0xD93025, 0x800021, 0x141417)
+
     /**
-     * The colors the app gives a hike's line (`RouteTint.palette`), as `0xRRGGBB`, in order: a new
-     * hike takes the next one, so the journey's first hike is drawn in one of these.
+     * The hike starts in its base tint (`RouteTint.palette`). By the time the phone turns, the
+     * default elevation shading (`RouteShade.scale`) may already cover the entire line.
      */
-    val HIKE_LINE_PALETTE_RGB = listOf(0x1B7F3B, 0xD85A17, 0x1E64B4, 0xB92B47, 0xC4820E, 0x7845A8, 0x0E7C7B, 0x3A5199)
+    val HIKE_LINE_PALETTE_RGB = BASE_TINTS + ELEVATION_SHADES
 }

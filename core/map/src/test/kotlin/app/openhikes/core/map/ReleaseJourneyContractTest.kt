@@ -7,6 +7,7 @@ import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.location.RecordingNotificationBuilder
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
@@ -65,10 +66,11 @@ class ReleaseJourneyContractTest {
     }
 
     @Test
-    fun theJourneysHikeLineColorsAreTheAppsRouteTints() {
-        val tints = RouteTint.palette.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
+    fun theJourneysHikeLineColorsMatchTheBaseTintsAndElevationShades() {
+        val colors = RouteTint.palette + RouteShade.scale.map { it.hexColor }
+        val rgbs = colors.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
 
-        assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(tints).inOrder()
+        assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(rgbs).inOrder()
     }
 
     @Test
