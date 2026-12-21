@@ -405,30 +405,26 @@ decision diverges them:
   MapLibre's own timeouts (30 s to connect, no read, write or call
   timeout). That client has no HTTP cache, so what it fetches is stored only in
   MapLibre's ambient cache.
-  `MapHttpResources` does what MapLibre's loader did, read from its source: one
-  request per request asked; a copy MapLibre drew while still fresh revalidated
-  only once it expires; validators on every revalidation; statuses and caching
-  headers read as MapLibre reads them (401/403 a refusal, 429 a rate limit, a
-  failed connection a lost connection; `must-revalidate` kept, `no-cache` not a
-  flag); a *not modified* answer for a drawn copy whose server says
-  `must-revalidate` answered in full instead, since MapLibre Compose's
-  `NotModified` cannot carry the flag; styles, TileJSON, sprites and glyphs
-  asked again on MapLibre's own schedule (`http::errorRetryTimeout`, never
-  before a server's `Retry-After` or `x-rate-limit-reset`); a tile asked once;
-  at most 20 in flight, MapLibre's low-priority revalidations after everything
-  else (`MapRequestSlots`); and a request MapLibre drops cancelled, whether it
-  waits or downloads. Nothing is sent while interactive requests are not
-  allowed: `TileNetworkPolicy.decide` is read live immediately before every
-  request (the policy's `WhileSubscribed` flow only wakes a waiting request),
-  and a held request goes out by itself once they are. One
-  thing MapLibre's loader did is not done: it kept an answered style, TileJSON,
-  sprite or glyph request open and asked again at each later expiry while the
-  map lived, and a resource provider answers a request once, so a resource is
-  asked about again only when MapLibre asks for it again (fewer requests, never
-  more). `MapHttpResources` is the one seam to delete once the app runs a
-  MapLibre release whose runtime takes the app's `User-Agent`
+  `MapHttpResources` sends the cached copy's validators and waits until
+  expiry when MapLibre already drew it while fresh. It treats 401 and 403 as
+  refusals and 429 as a rate limit. For a copy that must be revalidated,
+  MapLibre Compose's `NotModified` cannot carry the flag. The app returns the
+  bytes MapLibre gave it or asks for them once without validators. A second
+  304 fails and leaves the cache entry alone. Styles, TileJSON, sprites and
+  glyphs are retried on MapLibre's `http::errorRetryTimeout` schedule, which
+  respects the server's `Retry-After` or `x-rate-limit-reset`. A failed tile
+  request ends the load. `MapRequestSlots` keeps up to 20 requests in flight,
+  with MapLibre's low-priority revalidations last. When MapLibre drops a
+  request, the app cancels its wait or download. The app reads
+  `TileNetworkPolicy.decide` immediately before each request and uses the
+  policy's `WhileSubscribed` flow to wake held requests. The provider answers
+  each request once. Styles, TileJSON, sprites and glyphs are revalidated when
+  MapLibre asks for them again, typically on a new map or style. See the
+  `MapHttpResources` KDoc before switching to a MapLibre runtime that takes
+  the app's `User-Agent`
   (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
-  0.22.0); its KDoc lists what goes and what stays, refused maps among them.
+  0.22.0). Preserve refused-map reporting and the OpenStreetMap expiry policy
+  when changing loaders.
 - **Refused maps:** a map whose server refuses it (a blocked client, a rate
   limit that does not lift) draws
   nothing new, which looked the same as no signal. `MapHttpFetcher` numbers
@@ -471,29 +467,34 @@ decision diverges them:
   bind a store holding anything that cannot be fetched again (downloaded
   countries, hikes, photos, journals, drafts, map tiles kept with hikes) as
   one.
-- **MapLibre's ambient cache against the tile hosts' terms:** it holds every
-  tile and resource the map fetched, up to `MAP_CACHE_BYTE_LIMIT` (50 MiB,
-  MapLibre Native's default, set by `MapRuntimeConfigurator` so the room it
-  takes is the app's choice), and past that deletes the least recently drawn: by size,
-  never by age. It reads `max-age`, `must-revalidate`, `Expires` and the
-  validators, not `no-store` or `stale-if-error`; draws a stored tile at once
-  unless it expired and must be revalidated; online the app's
-  `MapHttpResources` revalidates it when it expires (at once when it came with
-  no expiry), as the engine's own loader did; and offline it keeps drawing it
-  however old. MapLibre offers no way to drop one provider's tiles or the
-  expired ones, only to resize, clear or expire the whole cache, so what
-  earlier versions cached of the Stadia Maps and Thunderforest maps leaves as
-  size evicts it or the hiker clears the cache. Per host, as read on December
-  19, 2026: OpenFreeMap's terms limit offline downloads and say nothing about a cache of
-  viewed tiles. For OpenStreetMap it is not established: the OSMF policy asks
-  for its caching headers honoured and does not permit offline use, its tiles
-  allow a stale copy for 7 days (`stale-if-error=604800`), and the engine
-  draws one offline however old, until size evicts it: OpenStreetMap sends no
-  `must-revalidate`. The engine's requests now go through the app (see *Map
-  engine requests*), which hands the cache the same expiry and flag the
-  engine's own loader stored, so this is unchanged. The evidence, with the source lines
-  and quotes, is on `useAmbientCache` (`MapLibreAmbientCache.kt`) and the
-  `MapStyleCatalog` entries.
+- **MapLibre's ambient cache** stores map resources up to
+  `MAP_CACHE_BYTE_LIMIT` (50 MiB) and evicts the least recently
+  drawn entries when it reaches that limit. The app reads expiry from
+  `max-age` or `Expires` and keeps the validators. MapLibre can load an
+  expired tile from disk unless it carries `must-revalidate`. A successful
+  online revalidation refreshes the entry. MapLibre can keep an already
+  rendered tile in memory until its renderer reloads it.
+  - **OpenStreetMap** (`tile.openstreetmap.org`) permits re-visits from a cache
+    that honors the response headers and prohibits offline downloads. The app
+    marks this host's raster tiles `must-revalidate`, so a new cache read
+    requires fresh data even when the connection is down. The app uses the
+    server's remaining freshness lifetime, accounting for time already elapsed
+    from `Date` and `Age`. MapLibre uses the same expiry for fresh reads and
+    revalidation, so the app leaves out the seven days in `stale-if-error`.
+    The raster source's fixed local URL fragment gives it a new cache key on
+    upgrade. Tiles refill on demand from the same official URL, with no
+    fragment sent. Normal eviction or *Clear Map Cache* removes old entries.
+    [OSMF tile policy](https://operations.osmfoundation.org/policies/tiles/)
+  - **OpenFreeMap** (`tiles.openfreemap.org`) limits offline downloads. The ambient
+    cache follows the server's expiry and revalidation flag for viewed
+    resources, so a stale copy without that flag can be read offline.
+    [OpenFreeMap terms](https://openfreemap.org/tos/)
+  - For **OpenHikes** (`tiles.openhikes.app`), the vector map and
+    downloaded country archives load through the app's own providers and use
+    their own offline policy.
+  - **Stadia Maps and Thunderforest** were available in earlier Android versions.
+    Entries from earlier versions leave through normal eviction or
+    *Clear Map Cache*.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
   (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
   map fetches anyway inside that hike's corridor, never one more request. Only
