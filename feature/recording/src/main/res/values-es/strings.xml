@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes no ha podido leer la excursión que espera en este dispositivo. Se queda tal como está, y OpenHikes vuelve a intentarlo cada vez que se abre, o cuando tocas Reintentar. Hasta entonces no se puede grabar otra excursión, porque la sustituiría. Descártala para grabar una excursión nueva.</string>
     <string name="recording_kept_actions_hint">Compártela como archivo GPX para guardar una copia ahora; se queda aquí. Descártala para grabar una excursión nueva en su lugar.</string>
     <string name="recording_kept_share_gpx">Compartir archivo GPX</string>
+    <string name="recording_kept_share_without_photos">El archivo GPX incluye la ruta y los lugares disponibles. No incluye las fotos ni sus ubicaciones.</string>
+    <string name="recording_kept_share_track_only">El archivo GPX solo incluye la ruta. Los lugares no están disponibles. No incluye las fotos ni sus ubicaciones.</string>
     <string name="recording_kept_share_failed">No se pudo preparar esta excursión para compartirla. Vuelve a intentarlo.</string>
     <string name="recording_kept_discard_title">¿Descartar esta excursión?</string>
     <string name="recording_kept_discard_body">«%1$s» se eliminará de este dispositivo y no se añadirá a tus excursiones guardadas. Esta acción no se puede deshacer.</string>

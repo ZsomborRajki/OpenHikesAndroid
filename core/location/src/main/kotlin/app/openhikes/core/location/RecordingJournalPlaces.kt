@@ -1,0 +1,65 @@
+package app.openhikes.core.location
+
+import app.openhikes.core.model.GpxImportLimits
+import app.openhikes.core.model.GpxWaypoint
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.TrackJournalMetadata
+import java.io.File
+import java.io.IOException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Optional, bounded waypoint copy. All operations run under [TrackJournal]’s file mutex. */
+internal class RecordingJournalPlaces(directory: File) {
+    private val file = File(directory, FILE_NAME)
+    private val temporaryFile = File(directory, "$FILE_NAME.tmp")
+
+    fun replace(
+        hikeId: HikeId,
+        places: List<GpxWaypoint>?,
+        loadedMetadata: TrackJournalMetadata?,
+        metadataFile: File
+    ): Result<Boolean> = runCatching {
+        val current = loadedMetadata ?: when (presenceOf(metadataFile)) {
+            FilePresence.ABSENT -> return@runCatching false
+            FilePresence.UNKNOWN -> throw IOException("Journal metadata cannot be looked up")
+            FilePresence.PRESENT -> json.decodeFromString<TrackJournalMetadata>(metadataFile.readText())
+        }
+        if (current.sessionId != hikeId.value || current.isSettled) return@runCatching false
+        if (places == null) clear() else write(current.sessionId, places)
+        true
+    }
+
+    fun read(sessionId: String): List<GpxWaypoint>? = runCatching {
+        val bytes = file.inputStream().use { it.readNBytes(MAX_BYTES + 1) }
+        if (bytes.size > MAX_BYTES) return null
+        json.decodeFromString<Snapshot>(bytes.toString(Charsets.UTF_8))
+            .takeIf { it.sessionId == sessionId && it.places.size <= MAX_PLACES }
+            ?.places
+    }.getOrNull()
+
+    fun write(sessionId: String, places: List<GpxWaypoint>) {
+        // The edit invalidated the previous copy first. A large snapshot stays unavailable rather
+        // than being shared with only some of its waypoints.
+        if (places.size > MAX_PLACES) return
+        val bytes = json.encodeToString(Snapshot(sessionId, places)).toByteArray(Charsets.UTF_8)
+        if (bytes.size <= MAX_BYTES) writeAtomicFile(file, bytes)
+    }
+
+    fun clear() {
+        for (target in listOf(temporaryFile, file)) {
+            if (presenceOf(target) != FilePresence.ABSENT) target.delete()
+            if (presenceOf(target) != FilePresence.ABSENT) throw IOException("Could not remove waypoint snapshot")
+        }
+    }
+
+    @Serializable
+    private data class Snapshot(val sessionId: String, val places: List<GpxWaypoint>)
+
+    companion object {
+        const val FILE_NAME = "recording-places.json"
+        private const val MAX_PLACES = GpxImportLimits.STANDARD_MAX_PLACES
+        private const val MAX_BYTES = 512 * 1024
+        private val json = Json { ignoreUnknownKeys = true }
+    }
+}

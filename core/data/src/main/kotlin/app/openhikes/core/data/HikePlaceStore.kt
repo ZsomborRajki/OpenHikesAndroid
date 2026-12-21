@@ -5,11 +5,15 @@ import androidx.room.withTransaction
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.TextBound
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryUnavailableException
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceHolding
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -18,6 +22,8 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -34,18 +40,22 @@ internal class HikePlaceStore(
     private val hikePhotoDao: HikePhotoDao,
     private val clock: OpenHikesClock,
     private val shouldFailFirstSave: () -> Boolean,
-    private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    private val recordingJournal: RecordingDraftPlacesJournal,
+    private val libraryStorage: LibraryStorage
 ) {
-    suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean> = withContext(ioDispatcher) {
+    private val placeWriteMutex = Mutex()
+
+    suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean> = writePlace(hikeId) {
         if (shouldFailFirstSave()) {
-            return@withContext Result.failure(IOException("Simulated place save failure"))
+            return@writePlace Result.failure(IOException("Simulated place save failure"))
         }
         if (hikeDao.getHikeById(hikeId.value) == null) {
-            return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            return@writePlace Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         }
         val existing = trailPointDao.getByHikeId(hikeId.value).map { it.toDomain() }
         if (TrailPlaceHolding.isSameElement(place, existing)) {
-            return@withContext Result.success(false)
+            return@writePlace Result.success(false)
         }
         val nextSortOrder = trailPointDao.maxSortOrderForHike(hikeId.value) + 1
         val osm = place.osm
@@ -73,9 +83,9 @@ internal class HikePlaceStore(
         symbol: TrailPlaceSymbol?,
         note: String,
         coordinate: GeoCoordinate?
-    ): Result<Boolean> = withContext(ioDispatcher) {
+    ): Result<Boolean> = writePlace(hikeId) {
         if (shouldFailFirstSave()) {
-            return@withContext Result.failure(IOException("Simulated place edit failure"))
+            return@writePlace Result.failure(IOException("Simulated place edit failure"))
         }
         try {
             writePlaceEdit(hikeId, placeId, name, symbol, note, coordinate)
@@ -119,14 +129,53 @@ internal class HikePlaceStore(
         return Result.success(updated > 0)
     }
 
-    suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit> = withContext(ioDispatcher) {
+    suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit> = writePlace(hikeId) {
         if (shouldFailFirstSave()) {
-            return@withContext Result.failure(IOException("Simulated place removal failure"))
+            return@writePlace Result.failure(IOException("Simulated place removal failure"))
         }
         database.withTransaction {
             hikePhotoDao.unfileFromPlace(hikeId = hikeId.value, placeId = placeId)
             trailPointDao.deleteById(hikeId = hikeId.value, id = placeId)
         }
         Result.success(Unit)
+    }
+
+    /**
+     * Invalidate the recording’s snapshot before editing the library, then write the committed
+     * places. A crash or failed refresh leaves them unavailable for sharing, never stale. Place
+     * edits share a lock so a concurrent edit cannot publish an earlier set of places.
+     */
+    private suspend fun <T> writePlace(hikeId: HikeId, write: suspend () -> Result<T>): Result<T> =
+        withContext(ioDispatcher) {
+            if (!libraryStorage.isDurable()) return@withContext Result.failure(LibraryUnavailableException())
+            placeWriteMutex.withLock {
+                val draft = hikeDao.getHikeById(hikeId.value)?.isRecording == true
+                if (!draft) return@withLock write()
+                val refresh = recordingJournal.replace(hikeId, null).getOrElse { error ->
+                    return@withLock Result.failure(error)
+                }
+                val result = write()
+                if (refresh) refreshJournal(hikeId)
+                result
+            }
+        }
+
+    private suspend fun refreshJournal(hikeId: HikeId) {
+        val waypoints = try {
+            trailPointDao.getByHikeId(hikeId.value).map { entity ->
+                val place = entity.toDomain()
+                GpxWaypoint(
+                    coordinate = place.coordinate,
+                    elevationMeters = place.elevationMeters?.takeIf(Double::isFinite),
+                    name = place.name,
+                    symbol = place.symbol,
+                    note = place.note,
+                    osm = place.osm?.copy(facts = emptyList(), wikidata = null)
+                )
+            }
+        } catch (_: SQLException) {
+            return // The library edit succeeded. The journal still marks the places unavailable.
+        }
+        recordingJournal.replace(hikeId, waypoints)
     }
 }

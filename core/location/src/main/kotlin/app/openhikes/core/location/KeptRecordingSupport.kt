@@ -84,14 +84,14 @@ internal class KeptRecordingSupport(
                 ),
             startedAtEpochMillis = metadata.startedAtEpochMillis,
             distanceMeters = distanceMeters,
-            recordedSeconds = success?.recordedSeconds
+            recordedSeconds = success?.recordedSeconds,
+            placesAvailable = session.sharePlaces != null
         )
     }
 
     /**
-     * The kept hike [kept] as the GPX file its save will make: its journal prepared and named as
-     * the launch that saves it prepares and names it ([RecordingRecoverySupport]), then written as
-     * the library writes a saved hike's ([RecordedHike.gpx]). Reads the journal and nothing else.
+     * Prepares and names the kept recording the same way as a save ([RecordingRecoverySupport]),
+     * then exports the route and any available places from the journal.
      */
     suspend fun export(kept: KeptRecording): Result<ExportedGpx> {
         val pending = try {
@@ -113,6 +113,13 @@ internal class KeptRecordingSupport(
         return if (pending == null) {
             Result.failure(IllegalStateException("The kept recording cannot be read as a hike"))
         } else {
+            val summary = kept.summary
+            val placesAvailable = pending.session.sharePlaces != null
+            if (summary != null && summary.placesAvailable != placesAvailable) {
+                val updated = kept.copy(summary = summary.copy(placesAvailable = placesAvailable))
+                runtime.keptRecording = updated
+                runtime.stateFlow.value = runtime.stateFlow.value.copy(keptRecording = updated)
+            }
             Result.success(
                 withContext(defaultDispatcher) {
                     RecordedHike.gpx(
@@ -120,7 +127,8 @@ internal class KeptRecordingSupport(
                         title = pending.title,
                         customName = pending.customName,
                         startedAtEpochMillis = pending.session.metadata.startedAtEpochMillis,
-                        prepared = pending.prepared
+                        prepared = pending.prepared,
+                        places = pending.session.sharePlaces.orEmpty()
                     )
                 }
             )

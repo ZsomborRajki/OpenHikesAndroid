@@ -55,6 +55,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes bu aygıtta bekleyen yürüyüşü okuyamadı. Yürüyüş olduğu gibi kalır; OpenHikes her açılışta ve Yeniden Dene’ye dokunduğunuzda yeniden dener. O zamana kadar başka bir yürüyüş kaydedilemez, çünkü onun yerini alır. Yeni bir yürüyüş kaydetmek için onu silin.</string>
     <string name="recording_kept_actions_hint">Şimdi bir kopyasını saklamak için GPX dosyası olarak paylaşın; yürüyüş burada kalır. Bunun yerine yeni bir yürüyüş kaydetmek için onu silin.</string>
     <string name="recording_kept_share_gpx">GPX dosyasını paylaş</string>
+    <string name="recording_kept_share_without_photos">GPX dosyası rotayı ve mevcut yerleri içerir. Fotoğraflar ve konumları dosyaya eklenmez.</string>
+    <string name="recording_kept_share_track_only">GPX dosyası yalnızca rotayı içerir. Yerler kullanılamıyor. Fotoğraflar ve konumları dosyaya eklenmez.</string>
     <string name="recording_kept_share_failed">Bu yürüyüş paylaşım için hazırlanamadı. Lütfen yeniden deneyin.</string>
     <string name="recording_kept_discard_title">Bu yürüyüş silinsin mi?</string>
     <string name="recording_kept_discard_body">“%1$s” bu aygıttan kaldırılacak ve kayıtlı yürüyüşlerinize eklenmeyecek. Bu işlem geri alınamaz.</string>
