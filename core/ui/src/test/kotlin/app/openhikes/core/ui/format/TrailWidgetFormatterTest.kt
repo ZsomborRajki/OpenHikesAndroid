@@ -95,7 +95,7 @@ class TrailWidgetFormatterTest {
             snapshot,
             emptyList(),
             null,
-            DistanceUnit.METRIC,
+            RegionalUnits(),
             words,
             Locale.US
         )
