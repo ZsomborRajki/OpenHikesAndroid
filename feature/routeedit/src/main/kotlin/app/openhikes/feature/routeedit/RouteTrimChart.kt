@@ -70,9 +70,9 @@ private const val HALF_DIVISOR = 2f
 /**
  * Video-trimmer-style elevation profile chart with isolated start/end drag handles.
  *
- * The elevation silhouette recomposes only when [profile] changes; the handle overlay reads
- * [rangeStateFlow] independently so dragging never redraws the underlying silhouette path, and only
- * in layout, draw, and semantics, so a drag moves the handles without recomposing them.
+ * The elevation silhouette recomposes only when [profile] changes. The handle overlay reads
+ * [rangeStateFlow] only in layout, draw, and semantics, so a drag moves the handles and the frame
+ * between them without recomposing either.
  */
 @Composable
 internal fun RouteTrimChart(
