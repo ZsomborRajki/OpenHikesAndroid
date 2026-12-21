@@ -59,10 +59,11 @@ data class WaitingWalks(
  * A round of sending runs when the hiker or the phone asks for one ([send]): the app on screen, a
  * walk saved, the phone asking ([WatchLinkPaths.WALK_REQUEST], which it does as its app starts), and
  * the hiker's Try again. It also runs when nobody asked: when the phone comes back in reach
- * ([peerReachabilityChanged]), as the process's own retry, and as an attempt of the background
- * retry ([retryInBackground]). One round runs at a time, and an ask during one runs another after
- * it. The app's process starting is not by itself a reason for a round: the system also starts it
- * for the tile, for a push from the phone, and for the background retry.
+ * ([peerReachabilityChanged]), when either recording ends ([recordingEnded], [phoneRecordingEnded]),
+ * as the process's own retry, and as an attempt of the background retry ([retryInBackground]).
+ * One round runs at a time, and an ask during one runs another after it. The app's process starting
+ * is not by itself a reason for a round: the system also starts it for the tile, for a push from
+ * the phone, and for the background retry.
  *
  * ## Never in the middle of a recording, unless asked
  *
@@ -172,6 +173,18 @@ class WatchWalkSender @Inject constructor(
      */
     fun send() {
         startRound(asked = true)
+    }
+
+    /** A recording ended on the watch. The phone must also be idle before anything goes. */
+    fun recordingEnded() {
+        startRound(asked = false)
+    }
+
+    /** An idle push marked the end of a recording on the phone that sent it. */
+    fun phoneRecordingEnded(phone: String) {
+        scope.launch {
+            if (phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) recordingEnded()
+        }
     }
 
     /**
@@ -450,10 +463,11 @@ class WatchWalkSender @Inject constructor(
         var heldForRecording = false
             private set
 
-        /** Whether the round may send its next message. */
-        suspend fun mayGoOn(): Boolean {
-            if (asked || heldForRecording) return !heldForRecording
-            heldForRecording = recordingCheck.isRecording()
+        /** Checks both recorders after the last suspension before sending. */
+        suspend fun maySendTo(phone: String): Boolean {
+            if (!asked) recordingCheck.refreshIfUnknown()
+            if (phone !in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) return false
+            heldForRecording = !asked && recordingCheck.mayBeRecording()
             return !heldForRecording
         }
     }
@@ -583,10 +597,9 @@ class WatchWalkSender @Inject constructor(
         payload: ByteArray,
         messages: Messages
     ): WatchWalkAnswer? {
-        if (!messages.mayGoOn()) return null
+        if (!messages.maySendTo(phone)) return null
         latestAnswer.value = null
-        val sent = phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY) && link.send(phone, path, payload)
-        return if (sent) {
+        return if (link.send(phone, path, payload)) {
             withTimeoutOrNull(ANSWER_TIMEOUT_MILLIS) {
                 latestAnswer.filterNotNull().first { it.walkId == offer.walkId && it.digest == offer.digest }
             }

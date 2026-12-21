@@ -8,7 +8,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PickedPhotoMetadata
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
 import java.time.ZoneId
@@ -24,12 +23,15 @@ object PhotoMetadataCodec {
     fun readMetadata(inputStream: InputStream, fallbackZone: ZoneId = ZoneId.systemDefault()): PickedPhotoMetadata =
         readMetadataSafely(fallbackZone) { ExifInterface(inputStream) }
 
-    fun readMetadata(
-        fileDescriptor: FileDescriptor,
-        fallbackZone: ZoneId = ZoneId.systemDefault()
-    ): PickedPhotoMetadata = readMetadataSafely(fallbackZone) { ExifInterface(fileDescriptor) }
+    /** Matching needs the camera's capture time. TIFF modification and digitization dates can come later. */
+    internal fun readMatchingMetadata(bytes: ByteArray, fallbackZone: ZoneId): PickedPhotoMetadata =
+        readMetadataSafely(fallbackZone, requireOriginalDate = true) { ExifInterface(ByteArrayInputStream(bytes)) }
 
-    private inline fun readMetadataSafely(fallbackZone: ZoneId, openExif: () -> ExifInterface): PickedPhotoMetadata {
+    private inline fun readMetadataSafely(
+        fallbackZone: ZoneId,
+        requireOriginalDate: Boolean = false,
+        openExif: () -> ExifInterface
+    ): PickedPhotoMetadata {
         val exif = try {
             openExif()
         } catch (_: IOException) {
@@ -39,19 +41,30 @@ object PhotoMetadataCodec {
         } catch (_: IllegalStateException) {
             null
         }
-        return if (exif != null) readMetadata(exif, fallbackZone) else PickedPhotoMetadata()
+        return if (exif != null) readMetadata(exif, fallbackZone, requireOriginalDate) else PickedPhotoMetadata()
     }
 
-    private fun readMetadata(exif: ExifInterface, fallbackZone: ZoneId): PickedPhotoMetadata {
-        val capturedAt = PhotoCaptureDate.resolveCaptureTimestamp(
-            dateTimeOriginal = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
-            offsetTimeOriginal = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
-            dateTimeDigitized = exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED),
-            offsetTimeDigitized = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED),
-            tiffDateTime = exif.getAttribute(ExifInterface.TAG_DATETIME),
-            offsetTime = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME),
-            fallbackZone = fallbackZone
-        )
+    private fun readMetadata(
+        exif: ExifInterface,
+        fallbackZone: ZoneId,
+        requireOriginalDate: Boolean
+    ): PickedPhotoMetadata {
+        val originalDate = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+        val originalOffset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+        val capturedAt = if (requireOriginalDate) {
+            PhotoCaptureDate.parseExifTimestamp(originalDate, originalOffset, fallbackZone)
+                ?.plus(originalSubsecondMillis(exif))
+        } else {
+            PhotoCaptureDate.resolveCaptureTimestamp(
+                dateTimeOriginal = originalDate,
+                offsetTimeOriginal = originalOffset,
+                dateTimeDigitized = exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED),
+                offsetTimeDigitized = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED),
+                tiffDateTime = exif.getAttribute(ExifInterface.TAG_DATETIME),
+                offsetTime = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME),
+                fallbackZone = fallbackZone
+            )
+        }
         val latLong = exif.latLong
         val coordinate = if (latLong != null) {
             runCatching { GeoCoordinate(latitude = latLong[0], longitude = latLong[1]) }.getOrNull()
@@ -62,6 +75,12 @@ object PhotoMetadataCodec {
             capturedAtEpochMillis = capturedAt,
             coordinate = coordinate
         )
+    }
+
+    private fun originalSubsecondMillis(exif: ExifInterface): Long {
+        val fraction = exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)?.trim().orEmpty()
+        if (fraction.isEmpty() || fraction.any { it !in '0'..'9' }) return 0L
+        return fraction.take(MILLISECOND_DIGITS).padEnd(MILLISECOND_DIGITS, '0').toLong()
     }
 
     /**
@@ -77,9 +96,15 @@ object PhotoMetadataCodec {
         val exif = ExifInterface(file)
         val wallClock = PhotoCaptureDate.formatExifWallClock(capturedAtEpochMillis, zone)
         val offset = PhotoCaptureDate.formatExifOffset(capturedAtEpochMillis, zone)
+        val fraction = Math.floorMod(capturedAtEpochMillis, MILLIS_PER_SECOND)
+            .toString()
+            .padStart(MILLISECOND_DIGITS, '0')
         exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, wallClock)
         exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, wallClock)
         exif.setAttribute(ExifInterface.TAG_DATETIME, wallClock)
+        exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, fraction)
+        exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_DIGITIZED, fraction)
+        exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME, fraction)
         exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
         exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, offset)
         exif.setAttribute(ExifInterface.TAG_OFFSET_TIME, offset)
@@ -133,6 +158,8 @@ object PhotoMetadataCodec {
         return "$degrees/1,$minutes/1,$secondsScaled/$DMS_SCALE"
     }
 
+    private const val MILLISECOND_DIGITS = 3
+    private const val MILLIS_PER_SECOND = 1_000L
     private const val MINUTES_PER_DEGREE = 60.0
     private const val SECONDS_PER_MINUTE = 60.0
     private const val DMS_SCALE = 10_000L

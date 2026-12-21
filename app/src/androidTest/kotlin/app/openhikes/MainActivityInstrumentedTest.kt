@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -45,13 +44,17 @@ class MainActivityInstrumentedTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
         composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onRoot().tryPerformAccessibilityChecks()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS).performScrollTo().performClick()
+        composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE))
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .performClick()
         composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE) and isOn())
         composeRule.onRoot().tryPerformAccessibilityChecks()
 
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
+        composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SETTINGS_CLOSE))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
         composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_SEARCH))
     }

@@ -2,13 +2,12 @@ package app.openhikes.feature.settings
 
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,24 +16,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -49,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HealthConnectLinks
 import app.openhikes.core.model.LegalLinks
@@ -59,6 +53,7 @@ import app.openhikes.core.model.WeatherCredit
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.legalPages
+import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -70,64 +65,53 @@ private val LinkMinHeight = 52.dp
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
 private val IconSize = 20.dp
-private val TouchTargetMinSize = 48.dp
 
 /**
- * Stateful route composable collecting [SettingsViewModel] state for the settings screen.
+ * Each page uses the menu’s [SettingsViewModel]. Only a page with a permission request launches it.
  */
 @Composable
 @Suppress("LongMethod") // One argument per screen callback; splitting would only scatter the wiring.
-fun SettingsRoute(
-    onClose: () -> Unit,
+internal fun SettingsCategoryRoute(
+    category: SettingsCategory,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenOfflineMaps: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    val backupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LIBRARY_BACKUP_MIME_TYPE)
-    ) { uri -> viewModel.onBackupDestinationPicked(uri?.toString()) }
-    val restoreLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
-    val healthConnectPermissions = rememberLauncherForActivityResult(
-        contract = viewModel.healthConnectPermissionContract,
-        onResult = viewModel::onHealthConnectPermissionResult
-    )
-    LifecycleResumeEffect(Unit) {
-        viewModel.onResume()
+    val pickers = if (category == SettingsCategory.BACKUP) rememberBackupPickers(viewModel) else null
+    if (category == SettingsCategory.HEALTH_PHOTOS) {
+        HealthConnectPrompts(
+            prompt = uiState.healthConnectPrompt,
+            contract = viewModel.healthConnectPermissionContract,
+            onAnswered = viewModel::onHealthConnectPermissionResult,
+            onHandled = viewModel::onHealthConnectPromptHandled
+        )
+    }
+    LifecycleResumeEffect(category) {
+        viewModel.onResume(category)
         onPauseOrDispose {}
     }
-    BackgroundLocationPrompts(
-        prompt = uiState.backgroundLocationPrompt,
-        onAnswered = viewModel::onBackgroundLocationResult,
-        onHandled = viewModel::onBackgroundLocationPromptHandled
-    )
-    val backgroundTracking = rememberBackgroundTrackingActions(
-        onChange = viewModel::onBackgroundTrailTrackingChange,
-        onDisclosureContinue = viewModel::onBackgroundTrackingDisclosureContinue,
-        onDisclosureDismiss = viewModel::onBackgroundTrackingDisclosureDismiss
-    )
-    val healthConnectPrompt = uiState.healthConnectPrompt
-    LaunchedEffect(healthConnectPrompt) {
-        if (healthConnectPrompt == null) return@LaunchedEffect
-        when (healthConnectPrompt.kind) {
-            HealthConnectPrompt.Kind.REQUEST_PERMISSION -> try {
-                healthConnectPermissions.launch(Unit)
-            } catch (_: ActivityNotFoundException) {
-                viewModel.onHealthConnectPermissionResult(false)
-            }
-            HealthConnectPrompt.Kind.UPDATE_PROVIDER ->
-                runCatching { uriHandler.openUri(HealthConnectLinks.PROVIDER_UPDATE_URL) }
-        }
-        viewModel.onHealthConnectPromptHandled(healthConnectPrompt.id)
+    val backgroundTracking = if (category == SettingsCategory.NOTIFICATIONS) {
+        BackgroundLocationPrompts(
+            prompt = uiState.backgroundLocationPrompt,
+            onAnswered = viewModel::onBackgroundLocationResult,
+            onHandled = viewModel::onBackgroundLocationPromptHandled
+        )
+        rememberBackgroundTrackingActions(
+            onChange = viewModel::onBackgroundTrailTrackingChange,
+            onDisclosureContinue = viewModel::onBackgroundTrackingDisclosureContinue,
+            onDisclosureDismiss = viewModel::onBackgroundTrackingDisclosureDismiss
+        )
+    } else {
+        BackgroundTrackingActions()
     }
 
-    SettingsScreen(
+    SettingsCategoryScreen(
+        category = category,
         uiState = uiState,
-        onClose = onClose,
-        onDistanceUnitChange = viewModel::onDistanceUnitChange,
+        onBack = onBack,
         onAutoPauseChange = viewModel::onAutoPauseChange,
         onHikeRemindersChange = viewModel::onHikeRemindersChange,
         onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
@@ -138,37 +122,72 @@ fun SettingsRoute(
         onDismissSaveError = viewModel::onDismissSaveError,
         onOpenOfflineMaps = onOpenOfflineMaps,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
-        onBackUpLibrary = { backupLauncher.launch(viewModel.backupFileName()) },
-        onRestoreLibrary = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) },
+        onBackUpLibrary = pickers?.backUp ?: {},
+        onRestoreLibrary = pickers?.restore ?: {},
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
+        onDeleteRetainedLibrary = viewModel::onDeleteRetainedLibrary,
         onClearMapCache = viewModel::onClearMapCache,
         onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
         onDeleteAllKeptTiles = viewModel::onDeleteAllKeptTiles,
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
-        onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel),
+        onMotionSensorsClick = if (category == SettingsCategory.HIKING) {
+            rememberMotionSensorsClick(uiState, viewModel)
+        } else {
+            {}
+        },
         backgroundTracking = backgroundTracking
     )
 }
 
-private const val LIBRARY_BACKUP_MIME_TYPE = "application/zip"
+@Composable
+private fun HealthConnectPrompts(
+    prompt: HealthConnectPrompt?,
+    contract: ActivityResultContract<Unit, Boolean>,
+    onAnswered: (Boolean) -> Unit,
+    onHandled: (Long) -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    val healthConnectPermissions = rememberLauncherForActivityResult(contract, onAnswered)
+    LaunchedEffect(prompt) {
+        if (prompt == null) return@LaunchedEffect
+        when (prompt.kind) {
+            HealthConnectPrompt.Kind.REQUEST_PERMISSION -> try {
+                healthConnectPermissions.launch(Unit)
+            } catch (_: ActivityNotFoundException) {
+                onAnswered(false)
+            }
+            HealthConnectPrompt.Kind.UPDATE_PROVIDER ->
+                runCatching { uriHandler.openUri(HealthConnectLinks.PROVIDER_UPDATE_URL) }
+        }
+        onHandled(prompt.id)
+    }
+}
 
-/** Providers label zips inconsistently, so the restore picker accepts the common spellings. */
-private val LIBRARY_BACKUP_PICKER_TYPES = arrayOf(
-    LIBRARY_BACKUP_MIME_TYPE,
-    "application/x-zip-compressed",
-    "application/x-zip",
-    "application/octet-stream"
-)
+private class BackupPickers(val backUp: () -> Unit, val restore: () -> Unit)
+
+@Composable
+private fun rememberBackupPickers(viewModel: SettingsViewModel): BackupPickers {
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(LibraryBackupRepository.MIME_TYPE)
+    ) { uri -> viewModel.onBackupDestinationPicked(uri?.toString()) }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
+    return BackupPickers(
+        backUp = { backupLauncher.launch(viewModel.backupFileName()) },
+        restore = { restoreLauncher.launch(LibraryBackupRepository.pickerTypes()) }
+    )
+}
 
 /**
  * Stateless Material 3 Expressive settings screen used in runtime, previews, and tests.
  */
 @Composable
-fun SettingsScreen(
+fun SettingsCategoryScreen(
+    category: SettingsCategory,
     uiState: SettingsUiState,
-    onClose: () -> Unit,
-    onDistanceUnitChange: (DistanceUnit) -> Unit,
+    onBack: () -> Unit,
     onAutoPauseChange: (Boolean) -> Unit,
     onHikeRemindersChange: (Boolean) -> Unit,
     onLiveUpdatesChange: (Boolean) -> Unit,
@@ -182,6 +201,7 @@ fun SettingsScreen(
     onBackUpLibrary: () -> Unit = {},
     onRestoreLibrary: () -> Unit = {},
     onDismissLibraryBackupOutcome: () -> Unit = {},
+    onDeleteRetainedLibrary: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
     onCommonsPhotosChange: (Boolean) -> Unit = {},
@@ -190,117 +210,32 @@ fun SettingsScreen(
     onMotionSensorsClick: () -> Unit = {},
     backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions()
 ) {
-    if (uiState.backgroundTracking.showsDisclosure) {
-        BackgroundTrackingDisclosureDialog(
-            optionLabel = backgroundTracking.optionLabel,
-            onContinue = backgroundTracking.onDisclosureContinue,
-            onDismiss = backgroundTracking.onDisclosureDismiss
-        )
-    }
-    Column(modifier = modifier.fillMaxSize()) {
-        SettingsTopBar(onClose = onClose)
-        val saveError = uiState.saveError
-        if (saveError != null) {
-            SettingsSaveErrorBanner(
-                saveError = saveError,
-                onRetry = onRetrySave,
-                onDismiss = onDismissSaveError,
-                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = RowVerticalPadding)
-            )
-        }
-        SettingsPreferenceList(
-            uiState = uiState,
-            onDistanceUnitChange = onDistanceUnitChange,
-            onAutoPauseChange = onAutoPauseChange,
-            onHikeRemindersChange = onHikeRemindersChange,
-            onLiveUpdatesChange = onLiveUpdatesChange,
-            onKeepScreenAwakeChange = onKeepScreenAwakeChange,
-            onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
-            onSavesHikesToHealthConnectChange = onSavesHikesToHealthConnectChange,
-            onCommonsPhotosChange = onCommonsPhotosChange,
-            onOpenOfflineMaps = onOpenOfflineMaps,
-            onOpenUrl = onOpenUrl,
-            onBackUpLibrary = onBackUpLibrary,
-            onRestoreLibrary = onRestoreLibrary,
-            onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
-            onClearMapCache = onClearMapCache,
-            onAutoSaveTilesChange = onAutoSaveTilesChange,
-            onDeleteAllKeptTiles = onDeleteAllKeptTiles,
-            onMotionSensorsClick = onMotionSensorsClick,
-            backgroundTracking = backgroundTracking,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-// One item a section, in screen order: long only because Settings has many sections.
-@Suppress("LongMethod")
-@Composable
-private fun SettingsPreferenceList(
-    uiState: SettingsUiState,
-    onDistanceUnitChange: (DistanceUnit) -> Unit,
-    onAutoPauseChange: (Boolean) -> Unit,
-    onHikeRemindersChange: (Boolean) -> Unit,
-    onLiveUpdatesChange: (Boolean) -> Unit,
-    onKeepScreenAwakeChange: (Boolean) -> Unit,
-    onSavePhotosToLibraryChange: (Boolean) -> Unit,
-    onSavesHikesToHealthConnectChange: (Boolean) -> Unit,
-    onCommonsPhotosChange: (Boolean) -> Unit,
-    onOpenOfflineMaps: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onBackUpLibrary: () -> Unit,
-    onRestoreLibrary: () -> Unit,
-    onDismissLibraryBackupOutcome: () -> Unit,
-    onClearMapCache: () -> Unit,
-    onAutoSaveTilesChange: (Boolean) -> Unit,
-    onDeleteAllKeptTiles: () -> Unit,
-    onMotionSensorsClick: () -> Unit,
-    backgroundTracking: BackgroundTrackingActions,
-    modifier: Modifier = Modifier
-) {
-    LazyColumn(
+    SettingsPage(
+        category = category,
+        onNavigate = onBack,
+        saveError = uiState.saveError,
+        onRetrySave = onRetrySave,
+        onDismissSaveError = onDismissSaveError,
         modifier = modifier
-            .fillMaxSize()
-            .testTag(OpenHikesTestTags.SETTINGS_SCREEN),
-        contentPadding = PaddingValues(
-            start = ScreenHorizontalPadding,
-            end = ScreenHorizontalPadding,
-            bottom = SectionSpacing
-        ),
-        verticalArrangement = Arrangement.spacedBy(SectionSpacing)
     ) {
-        item(key = "units") {
-            SettingsUnitsSection(
-                selectedUnit = uiState.settings.distanceUnit,
-                onDistanceUnitChange = onDistanceUnitChange
-            )
-        }
-        item(key = "recording") {
-            SettingsRecordingSection(
+        when (category) {
+            SettingsCategory.HIKING -> SettingsHikingSection(
                 uiState = uiState,
                 onAutoPauseChange = onAutoPauseChange,
                 onMotionSensorsClick = onMotionSensorsClick,
+                onKeepScreenAwakeChange = onKeepScreenAwakeChange
+            )
+            SettingsCategory.NOTIFICATIONS -> SettingsNotificationsSection(
+                uiState = uiState,
                 onHikeRemindersChange = onHikeRemindersChange,
                 onLiveUpdatesChange = onLiveUpdatesChange,
-                onKeepScreenAwakeChange = onKeepScreenAwakeChange,
                 backgroundTracking = backgroundTracking
             )
-        }
-        item(key = "health") {
-            SettingsHealthSection(
-                uiState = uiState,
-                onSavesHikesToHealthConnectChange = onSavesHikesToHealthConnectChange
-            )
-        }
-        item(key = "offline_photos") {
-            SettingsPhotosSection(
-                settings = uiState.settings,
-                onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
-                onCommonsPhotosChange = onCommonsPhotosChange
-            )
-        }
-        item(key = "storage") {
-            SettingsStorageSection(
+            SettingsCategory.HEALTH_PHOTOS -> {
+                SettingsHealthSection(uiState, onSavesHikesToHealthConnectChange)
+                SettingsPhotosSection(uiState.settings, onSavePhotosToLibraryChange, onCommonsPhotosChange)
+            }
+            SettingsCategory.STORAGE -> SettingsStorageSection(
                 offlineMapsBytes = uiState.offlineInstalledBytes,
                 photoBytes = uiState.photoStorageBytes,
                 mapCacheBytes = uiState.mapCacheBytes,
@@ -315,128 +250,68 @@ private fun SettingsPreferenceList(
                     onDeleteAllKeptTiles = onDeleteAllKeptTiles
                 )
             )
-        }
-        item(key = "backup") {
-            SettingsLibraryBackupSection(
+            SettingsCategory.BACKUP -> SettingsLibraryBackupSection(
                 state = uiState.libraryBackup,
                 hasHikes = uiState.hasHikes,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
-                onDismissOutcome = onDismissLibraryBackupOutcome
+                onDismissOutcome = onDismissLibraryBackupOutcome,
+                retainedLibrary = uiState.retainedLibrary,
+                onDeleteRetainedLibrary = onDeleteRetainedLibrary
             )
-        }
-        item(key = "about") {
-            SettingsAboutSection(
-                appVersion = uiState.appVersion,
-                onOpenUrl = onOpenUrl
-            )
+            SettingsCategory.ABOUT -> SettingsAboutSection(uiState.appVersion, onOpenUrl)
         }
     }
 }
 
 @Composable
-private fun SettingsTopBar(onClose: () -> Unit) {
-    SheetHeader(
-        title = stringResource(R.string.settings_title),
-        navigation = SheetHeaderNavigation.CLOSE,
-        onNavigate = onClose,
-        navigationTestTag = OpenHikesTestTags.SETTINGS_CLOSE
-    )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SettingsUnitsSection(selectedUnit: DistanceUnit, onDistanceUnitChange: (DistanceUnit) -> Unit) {
-    val metricInteraction = remember { MutableInteractionSource() }
-    val imperialInteraction = remember { MutableInteractionSource() }
-
-    SettingsSection(title = stringResource(R.string.settings_section_units)) {
-        ButtonGroup(
-            overflowIndicator = {},
+internal fun SettingsPage(
+    category: SettingsCategory?,
+    onNavigate: () -> Unit,
+    saveError: SettingsSaveError?,
+    onRetrySave: () -> Unit,
+    onDismissSaveError: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isMenu = category == null
+    Column(modifier = modifier.fillMaxSize()) {
+        SheetHeader(
+            title = stringResource(category?.title ?: R.string.settings_title),
+            navigation = if (isMenu) SheetHeaderNavigation.CLOSE else SheetHeaderNavigation.BACK,
+            onNavigate = onNavigate,
+            navigationTestTag = if (isMenu) OpenHikesTestTags.SETTINGS_CLOSE else OpenHikesTestTags.SETTINGS_BACK,
+            titleTestTag = if (isMenu) OpenHikesTestTags.SETTINGS_SCREEN else null
+        )
+        if (saveError != null) {
+            SettingsSaveErrorBanner(
+                saveError = saveError,
+                onRetry = onRetrySave,
+                onDismiss = onDismissSaveError,
+                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = RowVerticalPadding)
+            )
+        }
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-        ) {
-            customItem(
-                buttonGroupContent = {
-                    UnitToggleButton(
-                        checked = selectedUnit == DistanceUnit.METRIC,
-                        onCheckedChange = { onDistanceUnitChange(DistanceUnit.METRIC) },
-                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                        interactionSource = metricInteraction,
-                        title = stringResource(R.string.settings_unit_metric),
-                        detail = stringResource(R.string.settings_unit_metric_detail),
-                        modifier = Modifier
-                            .weight(1f)
-                            .animateWidth(metricInteraction)
-                            .testTag(OpenHikesTestTags.DISTANCE_UNIT_METRIC)
-                    )
-                },
-                menuContent = {}
-            )
-            customItem(
-                buttonGroupContent = {
-                    UnitToggleButton(
-                        checked = selectedUnit == DistanceUnit.IMPERIAL,
-                        onCheckedChange = { onDistanceUnitChange(DistanceUnit.IMPERIAL) },
-                        shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                        interactionSource = imperialInteraction,
-                        title = stringResource(R.string.settings_unit_imperial),
-                        detail = stringResource(R.string.settings_unit_imperial_detail),
-                        modifier = Modifier
-                            .weight(1f)
-                            .animateWidth(imperialInteraction)
-                            .testTag(OpenHikesTestTags.DISTANCE_UNIT_IMPERIAL)
-                    )
-                },
-                menuContent = {}
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun UnitToggleButton(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    shapes: androidx.compose.material3.ToggleButtonShapes,
-    interactionSource: MutableInteractionSource,
-    title: String,
-    detail: String,
-    modifier: Modifier = Modifier
-) {
-    ToggleButton(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        shapes = shapes,
-        interactionSource = interactionSource,
-        modifier = modifier.defaultMinSize(minHeight = TouchTargetMinSize)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ToggleButtonDefaults.IconSpacing)
-        ) {
-            Text(text = title, style = MaterialTheme.typography.labelLarge)
-            Text(text = detail, style = MaterialTheme.typography.labelMedium)
-        }
+                .verticalScroll(rememberScrollState())
+                .padding(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, bottom = SectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(SectionSpacing),
+            content = content
+        )
     }
 }
 
 @Composable
-private fun SettingsRecordingSection(
+private fun SettingsHikingSection(
     uiState: SettingsUiState,
     onAutoPauseChange: (Boolean) -> Unit,
     onMotionSensorsClick: () -> Unit,
-    onHikeRemindersChange: (Boolean) -> Unit,
-    onLiveUpdatesChange: (Boolean) -> Unit,
-    onKeepScreenAwakeChange: (Boolean) -> Unit,
-    backgroundTracking: BackgroundTrackingActions
+    onKeepScreenAwakeChange: (Boolean) -> Unit
 ) {
     val settings = uiState.settings
     val motionSensors = uiState.motionSensors
-    SettingsSection(title = stringResource(R.string.settings_section_recording)) {
+    SettingsSection {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_auto_pause_title),
             summary = stringResource(R.string.settings_auto_pause_summary),
@@ -455,19 +330,37 @@ private fun SettingsRecordingSection(
         }
         SectionDivider()
         SettingsSwitchRow(
+            title = stringResource(R.string.settings_keep_screen_awake_title),
+            summary = stringResource(R.string.settings_keep_screen_awake_summary),
+            checked = settings.keepScreenAwake,
+            onCheckedChange = onKeepScreenAwakeChange,
+            testTag = OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE
+        )
+    }
+}
+
+@Composable
+private fun SettingsNotificationsSection(
+    uiState: SettingsUiState,
+    onHikeRemindersChange: (Boolean) -> Unit,
+    onLiveUpdatesChange: (Boolean) -> Unit,
+    backgroundTracking: BackgroundTrackingActions
+) {
+    if (uiState.backgroundTracking.showsDisclosure) {
+        BackgroundTrackingDisclosureDialog(
+            optionLabel = backgroundTracking.optionLabel,
+            onContinue = backgroundTracking.onDisclosureContinue,
+            onDismiss = backgroundTracking.onDisclosureDismiss
+        )
+    }
+    val settings = uiState.settings
+    SettingsSection {
+        SettingsSwitchRow(
             title = stringResource(R.string.settings_hike_reminders_title),
             summary = stringResource(R.string.settings_hike_reminders_summary),
             checked = settings.hikeRemindersEnabled,
             onCheckedChange = onHikeRemindersChange,
             testTag = OpenHikesTestTags.HIKE_REMINDERS_TOGGLE
-        )
-        SectionDivider()
-        BackgroundTrailTrackingRows(
-            isOn = settings.backgroundTrailTrackingEnabled,
-            setting = uiState.backgroundTracking,
-            onCheckedChange = backgroundTracking.onChange,
-            onOpenAppSettings = backgroundTracking.onOpenAppSettings,
-            onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings
         )
         SectionDivider()
         SettingsSwitchRow(
@@ -478,12 +371,12 @@ private fun SettingsRecordingSection(
             testTag = OpenHikesTestTags.LIVE_UPDATES_TOGGLE
         )
         SectionDivider()
-        SettingsSwitchRow(
-            title = stringResource(R.string.settings_keep_screen_awake_title),
-            summary = stringResource(R.string.settings_keep_screen_awake_summary),
-            checked = settings.keepScreenAwake,
-            onCheckedChange = onKeepScreenAwakeChange,
-            testTag = OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE
+        BackgroundTrailTrackingRows(
+            isOn = settings.backgroundTrailTrackingEnabled,
+            setting = uiState.backgroundTracking,
+            onCheckedChange = backgroundTracking.onChange,
+            onOpenAppSettings = backgroundTracking.onOpenAppSettings,
+            onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings
         )
     }
 }
@@ -519,10 +412,7 @@ private fun SettingsPhotosSection(
 private fun SettingsAboutSection(appVersion: String, onOpenUrl: (String) -> Unit) {
     // The three documents on openhikes.app, in the language this screen is in.
     val legalPages = legalPages()
-    SettingsSection(
-        title = stringResource(R.string.settings_section_about),
-        footer = stringResource(R.string.settings_about_footer)
-    ) {
+    SettingsSection(footer = stringResource(R.string.settings_about_footer)) {
         SettingsLinkRow(
             title = stringResource(R.string.settings_privacy_policy),
             onClick = { onOpenUrl(legalPages.privacyPolicyUrl) },
@@ -570,16 +460,22 @@ private fun SettingsAboutSection(appVersion: String, onOpenUrl: (String) -> Unit
 }
 
 @Composable
-internal fun SettingsSection(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(
+    title: String? = null,
+    footer: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(start = RowHorizontalPadding, bottom = SectionHeaderBottomPadding)
-                .semantics { heading() }
-        )
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = RowHorizontalPadding, bottom = SectionHeaderBottomPadding)
+                    .semantics { heading() }
+            )
+        }
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(CardCornerRadius),

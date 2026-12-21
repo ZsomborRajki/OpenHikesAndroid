@@ -1,6 +1,9 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
@@ -29,8 +32,6 @@ object WeatherReadingFormatter {
     private const val DEGREE_SIGN = "\u00B0"
     private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
     private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
-    private const val FAHRENHEIT_SCALE = 9.0 / 5.0
-    private const val FAHRENHEIT_OFFSET = 32.0
     private const val MPS_TO_KMH = 3.6
     private const val MPS_TO_MPH = 2.23693629
     private const val HPA_TO_INHG = 0.029529983071445
@@ -48,15 +49,6 @@ object WeatherReadingFormatter {
 
     private const val COMPASS_POINT_COUNT = 16
 
-    fun roundedTemperatureDegrees(celsius: Double?, unit: DistanceUnit): Int? {
-        if (celsius == null || !celsius.isFinite()) return null
-        val converted = when (unit) {
-            DistanceUnit.METRIC -> celsius
-            DistanceUnit.IMPERIAL -> celsius * FAHRENHEIT_SCALE + FAHRENHEIT_OFFSET
-        }
-        return converted.roundToInt()
-    }
-
     /**
      * The temperature as a figure and a degree sign: `12°`, `-12°`.
      *
@@ -68,19 +60,19 @@ object WeatherReadingFormatter {
      * zero carries nothing extra. The isolate's two marks are format characters: they draw nothing
      * and take no width.
      */
-    fun formatTemperatureNarrow(celsius: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        val rounded = roundedTemperatureDegrees(celsius, unit) ?: return EM_DASH
+    fun formatTemperatureNarrow(celsius: Double?, unit: TemperatureUnit, locale: Locale = Locale.getDefault()): String {
+        val rounded = unit.roundedDegrees(celsius) ?: return EM_DASH
         val number = LocaleUnits.of(locale).integer.format(rounded.toLong())
         val reading = "$number$DEGREE_SIGN"
         return if (rounded < 0) "$LEFT_TO_RIGHT_ISOLATE$reading$POP_DIRECTIONAL_ISOLATE" else reading
     }
 
-    fun formatTemperatureSpoken(celsius: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        val rounded = roundedTemperatureDegrees(celsius, unit) ?: return EM_DASH
+    fun formatTemperatureSpoken(celsius: Double?, unit: TemperatureUnit, locale: Locale = Locale.getDefault()): String {
+        val rounded = unit.roundedDegrees(celsius) ?: return EM_DASH
         val units = LocaleUnits.of(locale)
         val formatter = when (unit) {
-            DistanceUnit.METRIC -> units.celsiusWide
-            DistanceUnit.IMPERIAL -> units.fahrenheitWide
+            TemperatureUnit.CELSIUS -> units.celsiusWide
+            TemperatureUnit.FAHRENHEIT -> units.fahrenheitWide
         }
         return formatter.format(rounded.toLong()).toString()
     }
@@ -170,12 +162,13 @@ object WeatherReadingFormatter {
         }
     }
 
-    fun formatPressure(hpa: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatPressure(hpa: Double?, unit: PressureUnit, locale: Locale = Locale.getDefault()): String {
         if (hpa == null || !hpa.isFinite()) return EM_DASH
         val units = LocaleUnits.of(locale)
         return when (unit) {
-            DistanceUnit.METRIC -> units.hectopascals.format(hpa, maxFractionDigits = 0)
-            DistanceUnit.IMPERIAL -> units.inchesOfMercury.format(hpa * HPA_TO_INHG, maxFractionDigits = INHG_DECIMALS)
+            PressureUnit.HECTOPASCALS -> units.hectopascals.format(hpa, maxFractionDigits = 0)
+            PressureUnit.INCHES_OF_MERCURY ->
+                units.inchesOfMercury.format(hpa * HPA_TO_INHG, maxFractionDigits = INHG_DECIMALS)
         }
     }
 
@@ -195,13 +188,13 @@ object WeatherReadingFormatter {
         }
     }
 
-    fun formatPrecipitation(mmPerHour: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatPrecipitation(mmPerHour: Double?, unit: PrecipitationUnit, locale: Locale = Locale.getDefault()): String {
         if (mmPerHour == null || !mmPerHour.isFinite()) return EM_DASH
         val safeMm = mmPerHour.coerceAtLeast(0.0)
         val units = LocaleUnits.of(locale)
         return when (unit) {
-            DistanceUnit.METRIC -> units.millimetersPerHour.format(safeMm, maxFractionDigits = 1)
-            DistanceUnit.IMPERIAL -> units.inchesPerHour.format(safeMm / MM_PER_INCH, maxFractionDigits = 1)
+            PrecipitationUnit.MILLIMETERS_PER_HOUR -> units.millimetersPerHour.format(safeMm, maxFractionDigits = 1)
+            PrecipitationUnit.INCHES_PER_HOUR -> units.inchesPerHour.format(safeMm / MM_PER_INCH, maxFractionDigits = 1)
         }
     }
 

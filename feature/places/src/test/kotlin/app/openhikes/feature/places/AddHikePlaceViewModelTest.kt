@@ -112,7 +112,7 @@ class AddHikePlaceViewModelTest {
         // Panning the map updates the draft coordinate live.
         cameraTracker.update(MapCameraState(center = panned, zoom = 16.0))
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.coordinate).isEqualTo(panned)
+        assertThat(viewModel.coordinate.value).isEqualTo(panned)
 
         viewModel.onNoteChange("Fresh water near bench")
         viewModel.onConfirmAdd(currentKindLabel = "Shelter")
@@ -170,7 +170,7 @@ class AddHikePlaceViewModelTest {
         cameraTracker.update(MapCameraState(center = shiftedCameraCenter, zoom = 16.0))
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.coordinate).isEqualTo(reticlePoint)
+        assertThat(viewModel.coordinate.value).isEqualTo(reticlePoint)
         viewModel.onNameChange("Reticle Spot")
         viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
         advanceUntilIdle()

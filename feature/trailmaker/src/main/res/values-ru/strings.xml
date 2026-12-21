@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Нарисовать маршрут</string>
+    <string name="trail_draw_hint">Рисуйте маршрут одним пальцем. Двигайте карту двумя.</string>
     <string name="trail_maker_title">Новая тропа</string>
     <string name="trail_maker_save_description">Сохранить тропу</string>
     <string name="trail_maker_close_description">Закрыть редактор троп</string>

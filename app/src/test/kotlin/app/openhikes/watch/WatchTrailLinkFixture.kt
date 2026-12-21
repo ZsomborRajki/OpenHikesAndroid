@@ -12,6 +12,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteGeometry
@@ -71,7 +72,9 @@ internal class WatchTrailLinkFixture {
                     earlier: List<TrailJunction>
                 ): TrailJunctionRead = junctionRead(profile)
             },
-            userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL)),
+            userSettingsRepository = FakeUserSettingsRepository(
+                UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL))
+            ),
             clock = object : OpenHikesClock {
                 override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + scope.testScheduler.currentTime)
             },

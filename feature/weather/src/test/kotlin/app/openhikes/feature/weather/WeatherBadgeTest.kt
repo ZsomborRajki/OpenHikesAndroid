@@ -5,12 +5,14 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyChild
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherConditionCode
 import app.openhikes.core.model.WeatherConditions
@@ -35,7 +37,7 @@ class WeatherBadgeTest {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherBadge(
                     state = WeatherBadgeState.Idle,
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {}
                 )
             }
@@ -54,7 +56,7 @@ class WeatherBadgeTest {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherBadge(
                     state = WeatherBadgeState.Reading(snapshot, subject),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = { clicks += 1 },
                     nowEpochMillisProvider = { now }
                 )
@@ -69,6 +71,10 @@ class WeatherBadgeTest {
             )
             .performClick()
         composeRule.onNodeWithText("12°").assertIsDisplayed()
+        // The release journey reads the badge through Android's accessibility hierarchy.
+        // Keep the temperature directly under the tagged button, even with its larger hit area.
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE, useUnmergedTree = true)
+            .assert(hasAnyChild(hasText("12°")))
         assertThat(clicks).isEqualTo(1)
     }
 
@@ -88,7 +94,7 @@ class WeatherBadgeTest {
                         staleSnapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {},
                     nowEpochMillisProvider = { now }
                 )
@@ -112,7 +118,7 @@ class WeatherBadgeTest {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherBadge(
                     state = WeatherBadgeState.Unavailable(WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {}
                 )
             }
@@ -142,7 +148,7 @@ class WeatherBadgeTest {
                         snapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {},
                     nowEpochMillisProvider = { now }
                 )
@@ -178,7 +184,7 @@ class WeatherBadgeTest {
                         snapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {},
                     nowEpochMillisProvider = { now }
                 )

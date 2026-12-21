@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Route zeichnen</string>
+    <string name="trail_draw_hint">Zeichne die Route mit einem Finger. Bewege die Karte mit zwei.</string>
     <string name="trail_maker_title">Neuer Weg</string>
     <string name="trail_maker_save_description">Weg speichern</string>
     <string name="trail_maker_close_description">Wegeditor schließen</string>

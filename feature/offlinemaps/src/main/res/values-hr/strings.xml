@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <string name="offline_maps_search_empty_title">Nema rezultata za “%1$s”</string>
     <string name="offline_maps_search_empty_body">Pokušajte pretraživati po nazivu zemlje ili regije.</string>
-    <string name="offline_maps_status_waiting_wifi">Čeka se Wi‑Fi</string>
-    <string name="offline_maps_status_downloading">%1$s od %2$s</string>
-    <string name="offline_maps_status_checking">Provjera…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Preuzeto s podacima o visini · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Preuzeto bez podataka o visini · %1$s</string>
     <string name="offline_maps_status_update_available">Dostupno ažuriranje · %1$s</string>
@@ -76,5 +73,4 @@
     <string name="offline_maps_refresh_retry_description">Ponovno pokušaj osvježiti zemlje</string>
     <string name="offline_maps_refreshing">Osvježavanje…</string>
     <string name="offline_maps_refreshing_description">Osvježavanje zemalja</string>
-    <string name="offline_maps_status_paused_conserving">Pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi</string>
 </resources>

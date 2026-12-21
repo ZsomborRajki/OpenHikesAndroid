@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Instellingen</string>
-    <string name="settings_section_units">Eenheden</string>
-    <string name="settings_unit_metric">Metrisch</string>
-    <string name="settings_unit_imperial">Imperiaal</string>
-    <string name="settings_section_recording">Opname en pad</string>
+    <string name="settings_hiking">Wandelen</string>
+    <string name="settings_hiking_summary">Automatische pauze, scherm</string>
+    <string name="settings_notifications">Meldingen en tracking</string>
+    <string name="settings_notifications_summary">Herinneringen, live-updates, locatie op de achtergrond</string>
+    <string name="settings_health_photos">Gezondheid en Foto’s</string>
+    <string name="settings_health_photos_summary">Health Connect, fotobibliotheek, Wikimedia</string>
+    <string name="settings_storage_summary">Tegels automatisch bewaren, kaartcache, foto’s</string>
+    <string name="settings_backup_menu_summary">Maak een reservekopie of herstel je bibliotheek</string>
+    <string name="settings_about_summary">Privacy, voorwaarden, ondersteuning, versie</string>
     <string name="settings_auto_pause_title">Automatische pauze</string>
     <string name="settings_auto_pause_summary">Pauzeert een opname als je vijf minuten stilstaat, en hervat als je verder loopt.</string>
     <string name="settings_motion_sensors_title">Bewegingssensoren</string>
@@ -47,7 +52,7 @@
     <string name="settings_github">Project op GitHub</string>
     <string name="settings_open_external_link">Opent in browser</string>
     <string name="settings_version_label">Versie</string>
-    <string name="settings_about_footer">Deel feedback of meld een probleem op GitHub. Vermeld daarbij graag de versie hierboven.</string>
+    <string name="settings_about_footer">Open Ondersteuning als je hulp nodig hebt of feedback wilt geven. Vermeld daarbij graag de versie hierboven.</string>
     <string name="settings_save_error_message">Kon instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="settings_save_error_retry">Opnieuw</string>
     <string name="settings_save_error_dismiss">Sluit</string>
@@ -130,6 +135,10 @@
     <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
     <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
     <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
+    <string name="settings_remove_recovery_files">Oorspronkelijke bibliotheekbestanden verwijderen</string>
+    <string name="settings_recovery_files_summary">Deze bestanden zijn bewaard toen je de bibliotheek met een reservekopie herstelde.</string>
+    <string name="settings_remove_recovery_confirm">De oorspronkelijke databases en foto’s die bij het herstellen zijn bewaard definitief verwijderen?</string>
+    <string name="settings_remove_recovery_failed">Niet alle oorspronkelijke bibliotheekbestanden konden worden verwijderd. Probeer het opnieuw.</string>
     <string name="settings_library_unavailable_error">OpenHikes kon zijn bewaarde wandelingen niet openen, dus reservekopieën maken en terugzetten staan voorlopig uit. Je bewaarde wandelingen zijn niet aangeraakt.</string>
     <string name="settings_backup_outcome_dismiss">Sluiten</string>
     <string name="settings_save_error_single_message">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>

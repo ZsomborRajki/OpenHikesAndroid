@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Desenați ruta</string>
+    <string name="trail_draw_hint">Desenați ruta cu un deget. Mutați harta cu două.</string>
     <string name="trail_maker_title">Traseu nou</string>
     <string name="trail_maker_save_description">Salvați traseul</string>
     <string name="trail_maker_close_description">Închideți creatorul de trasee</string>

@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Bu Yürüyüşün Fotoğrafları</string>
     <string name="photo_discovery_add">Ekle</string>
     <string name="photo_discovery_add_count">%1$d Fotoğraf Ekle</string>
-    <string name="photo_discovery_searching">Fotoğraf arşiviniz taranıyor…</string>
+    <string name="photo_discovery_searching">Seçtiğiniz fotoğraflar eşleştiriliyor…</string>
     <string name="photo_discovery_importing">%1$d / %2$d ekleniyor…</string>
     <string name="photo_discovery_select_all">Tümünü Seç</string>
     <string name="photo_discovery_deselect_all">Tüm Seçimleri Kaldır</string>
@@ -40,18 +40,14 @@
         <item quantity="one">%1$d / %2$d seçildi</item>
         <item quantity="other">%1$d / %2$d seçildi</item>
     </plurals>
-    <string name="photo_discovery_footnote">Her fotoğrafın çekildiği zamana ve yere göre eşleştirildi. Ekle’ye dokunana kadar hiçbir şey eklenmez.</string>
+    <string name="photo_discovery_footnote">Fotoğraflar çekim saatine ve varsa konumuna göre eşleştirilir. Fotoğraflar yalnızca Ekle’ye dokunduğunuzda eklenir.</string>
     <string name="photo_discovery_import_failed">Bazı fotoğraflar eklenemedi. Yeniden eklemeyi deneyin.</string>
-    <string name="photo_discovery_empty_title">Fotoğraf Bulunamadı</string>
-    <string name="photo_discovery_empty_body">Fotoğraf arşivinizde bu yürüyüşteyken çekilmiş hiçbir şey yok – ya da çekilmiş olanların hepsi zaten burada.</string>
-    <string name="photo_discovery_limited_empty_title">Bu Yürüyüşten Paylaşılan Fotoğraf Yok</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes yalnızca onunla paylaştığınız fotoğrafları görebilir ve bunların hiçbiri bu yürüyüş sırasında çekilmedi. Yeniden bakmak için daha fazlasını paylaşın.</string>
+    <string name="photo_discovery_empty_title">Eşleşen Fotoğraf Yok</string>
+    <string name="photo_discovery_empty_body">Seçtiğiniz fotoğraflar bu yürüyüşle eşleşmiyor veya zaten eklendi. Yürüyüş ekranından elle de fotoğraf ekleyebilirsiniz.</string>
+    <string name="photo_discovery_choose_body">Bu yürüyüşte çektiğiniz fotoğrafları seçin. Eklemeden önce hangilerinin eşleştiğine bakabilirsiniz.</string>
+    <string name="photo_discovery_choose_button">Fotoğraf Seç</string>
+    <string name="photo_discovery_picker_failed">Bazı fotoğraflar açılamadı. Fotoğrafları tekrar seçmeyi deneyin.</string>
     <string name="photo_discovery_select_more">Daha Fazla Fotoğraf Seç…</string>
-    <string name="photo_discovery_denied_title">Fotoğraf Erişimi Kapalı</string>
-    <string name="photo_discovery_denied_body">OpenHikes’ın bu yürüyüş sırasında çekilen resimleri bulabilmesi için fotoğraf arşivinizi okuması gerekir. Bunu Ayarlar’da açabilirsiniz.</string>
-    <string name="photo_discovery_open_settings">Ayarlar’ı Aç</string>
-    <string name="photo_discovery_restricted_title">Fotoğraf Erişimi Kullanılamıyor</string>
-    <string name="photo_discovery_restricted_body">Bu aygıtta fotoğraf arşivi erişimi kapalı, bu yüzden OpenHikes bu yürüyüşün resimlerini arayamıyor.</string>
     <string name="photo_discovery_unsupported_title">Bu Rotada Zaman Bilgisi Yok</string>
     <string name="photo_discovery_unsupported_body">Bu yürüyüşün rotası her noktaya ne zaman varıldığını kaydetmiyor, bu yüzden fotoğraflar ona zamana göre eşleştirilemez. Onu OpenHikes ile yürürseniz eşleştirilebilir.</string>
     <string name="photo_discovery_read_failed_title">Aranamadı</string>
@@ -62,6 +58,5 @@
     <string name="photo_discovery_evidence_time_and_place">hem zamana hem yere göre eşleşti</string>
     <string name="photo_discovery_evidence_walk">yürüyüşünüzün ne kadar ilerlediğine göre yerleştirildi</string>
     <string name="photo_discovery_cell_description">Fotoğraf, çekim saati: %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes yalnızca paylaştığınız fotoğrafları görebilir. Bu yürüyüşten başkalarını bulmak için daha fazlasını paylaşın.</string>
     <string name="photos_viewer_photograph_description">Fotoğraf</string>
 </resources>

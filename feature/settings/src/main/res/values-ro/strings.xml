@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Setări</string>
-    <string name="settings_section_units">Unități</string>
-    <string name="settings_unit_metric">Metric</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Înregistrare și traseu</string>
+    <string name="settings_hiking">Drumeție</string>
+    <string name="settings_hiking_summary">Suspendare automată, ecran</string>
+    <string name="settings_notifications">Notificări și urmărire</string>
+    <string name="settings_notifications_summary">Mementouri, actualizări live, locație în fundal</string>
+    <string name="settings_health_photos">Sănătate și Poze</string>
+    <string name="settings_health_photos_summary">Health Connect, bibliotecă foto, Wikimedia</string>
+    <string name="settings_storage_summary">Salvare automată a dalelor, cache-ul hărții, poze</string>
+    <string name="settings_backup_menu_summary">Creează un backup sau restaurează biblioteca</string>
+    <string name="settings_about_summary">Confidențialitate, termeni, asistență, versiune</string>
     <string name="settings_auto_pause_title">Suspendare automată</string>
     <string name="settings_auto_pause_summary">Suspendă o înregistrare când vă opriți cinci minute și o continuă când porniți din nou.</string>
     <string name="settings_motion_sensors_title">Senzori de mișcare</string>
@@ -47,7 +52,7 @@
     <string name="settings_github">Proiectul pe GitHub</string>
     <string name="settings_open_external_link">Se deschide în browser</string>
     <string name="settings_version_label">Versiune</string>
-    <string name="settings_about_footer">Trimiteți feedback sau raportați o problemă pe GitHub. Includeți versiunea de mai sus.</string>
+    <string name="settings_about_footer">Pentru ajutor sau feedback, deschideți secțiunea Asistență. Includeți versiunea de mai sus.</string>
     <string name="settings_save_error_message">Setarea nu a putut fi salvată. Verificați spațiul de stocare disponibil și reîncercați.</string>
     <string name="settings_save_error_retry">Reîncercați</string>
     <string name="settings_save_error_dismiss">Închideți</string>
@@ -141,6 +146,10 @@
     <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="settings_restore_error_unreadable">Backupul nu a putut fi citit. Poate fi deteriorat sau incomplet.</string>
     <string name="settings_restore_error_save">Nu s-au putut salva toate drumețiile restaurate. Verifică spațiul disponibil și restaurează din nou ca să adaugi restul.</string>
+    <string name="settings_remove_recovery_files">Elimină fișierele originale ale bibliotecii</string>
+    <string name="settings_recovery_files_summary">Aceste fișiere au fost păstrate când ai recuperat biblioteca dintr-o copie de siguranță.</string>
+    <string name="settings_remove_recovery_confirm">Elimini definitiv bazele de date și fotografiile originale puse deoparte în timpul recuperării?</string>
+    <string name="settings_remove_recovery_failed">Nu s-au putut elimina toate fișierele originale ale bibliotecii. Încearcă din nou.</string>
     <string name="settings_library_unavailable_error">OpenHikes nu a putut deschide drumețiile salvate, deci backupul și restaurarea sunt oprite deocamdată. Drumețiile salvate au rămas neatinse.</string>
     <string name="settings_backup_outcome_dismiss">Închide</string>
     <string name="settings_save_error_single_message">„%1$s” nu a putut fi salvat. Verifică spațiul disponibil și încearcă din nou.</string>

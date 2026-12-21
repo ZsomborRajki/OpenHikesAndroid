@@ -60,6 +60,33 @@ class PhotoJourneyTest {
     }
 
     @Test
+    fun detailChipsClearTheExpandedSheetAndMoveIntoThePanelOnRotation() {
+        ActivityScenario.launch<MainActivity>(seededPhotosIntent(photoCount = 2)).use { scenario ->
+            openSeededHike()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_CAMERA_BUTTON))
+            val camera = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_CAMERA_BUTTON).getUnclippedBoundsInRoot()
+            val modes = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).getUnclippedBoundsInRoot()
+            assertThat(camera.bottom).isAtMost(modes.top)
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+            val expanded = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+            assertThat(camera.bottom).isAtMost(expanded.top)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_LINE).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).performScrollTo().assertIsDisplayed()
+
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_CAMERA_BUTTON))
+            val panel = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).getUnclippedBoundsInRoot()
+            val title = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_TITLE).getUnclippedBoundsInRoot()
+            val docked = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_CAMERA_BUTTON).getUnclippedBoundsInRoot()
+            assertThat(docked.top).isAtLeast(title.bottom)
+            assertThat(docked.left).isAtLeast(panel.left)
+            assertThat(docked.right).isAtMost(panel.right)
+        }
+    }
+
+    @Test
     fun floatingPhotoControlsAndPinsFollowHikeDetailAcrossHistoryTabAndWithdrawAtRoot() {
         ActivityScenario.launch<MainActivity>(seededPhotosIntent(photoCount = 2)).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
@@ -272,11 +299,12 @@ class PhotoJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("storage")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE).performScrollTo().performClick()
             composeRule.onNodeWithTag(
                 OpenHikesTestTags.SETTINGS_PHOTOS_STORAGE_ROW
             ).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS).performScrollTo().performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE) and isOn(),

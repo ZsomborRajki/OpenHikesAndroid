@@ -131,6 +131,24 @@ class PhoneRecordingTileSpokenTest {
             .isEqualTo("En pause sur cette montre, 1\u00A0heure 2 minutes, 3,2\u00A0miles, $LONG_NAME")
     }
 
+    @Test
+    fun theTileDrawsAndSpeaksTheConfiguredFiguresWhenItsWordsFallBackToEnglish() {
+        val arabic = TileState.PHONE_RECORDING.content(resources(Locale.forLanguageTag("ar-EG")))
+        val serbian = TileState.PHONE_RECORDING.content(resources(Locale.forLanguageTag("sr-RS")))
+        val localArabicWalk = TileState.WATCH_PAUSED.content(resources(Locale.forLanguageTag("ar-EG")))
+
+        assertThat(arabic.headline).isEqualTo("١\u00A0h ٠٢\u00A0min")
+        assertThat(arabic.detail).isEqualTo("٥٫٢\u00A0km")
+        assertThat(arabic.spoken).isEqualTo("Recording on your phone, ١ hour ٢ minutes, ٥٫٢ kilometers, $LONG_NAME")
+        val layout = build(arabic)
+        assertThat(layout.drawnTexts()).containsAtLeast(arabic.headline, arabic.detail)
+        assertThat(layout.describedAround(arabic.headline)?.description).isEqualTo(arabic.spoken)
+        assertThat(serbian.detail).isEqualTo("5,2\u00A0km")
+        assertThat(serbian.spoken).isEqualTo("Recording on your phone, 1 hour 2 minutes, 5,2 kilometers, $LONG_NAME")
+        assertThat(localArabicWalk.detail).isEqualTo("٣٫٢\u00A0mi")
+        assertThat(localArabicWalk.spoken).isEqualTo("Paused on this watch, ١ hour ٢ minutes, ٣٫٢ miles, $LONG_NAME")
+    }
+
     /** A name is read as stored, but for what has to be flattened to be read: breaks and invisible marks. */
     @Test
     fun aNameIsReadWholeWithItsBreaksFlattened() {

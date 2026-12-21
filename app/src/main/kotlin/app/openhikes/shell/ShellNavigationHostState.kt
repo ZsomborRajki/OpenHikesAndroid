@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -37,6 +38,7 @@ import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.FullWindowRoute
+import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
@@ -57,6 +59,7 @@ internal data class ShellNavigationHostState(
     val isWeatherDetailOpen: Boolean,
     val isRecordingOnTop: Boolean,
     val topHikeId: HikeId?,
+    val hikeDetailMapActions: HikeDetailMapActions?,
     val isCenterPlacementActive: Boolean,
     val isPhotoViewerCoveringMap: Boolean,
     val fillsEntireWindow: Boolean,
@@ -168,7 +171,7 @@ internal class ShellNavControllers(
 }
 
 @Composable
-private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): ShellNavControllers {
+private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layout: ShellLayout): ShellNavControllers {
     val sheetDetentState = rememberSaveable {
         mutableStateOf(if (startsWithExpandedSheet) SheetDetent.HALF else SheetDetent.PEEK)
     }
@@ -178,9 +181,16 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
+    val topHikeId = (backStack.lastOrNull() as? HikeDetailRoute)?.hikeId
+    val mapActions by rememberUpdatedState(
+        remember(layout, topHikeId) {
+            if (layout == ShellLayout.BOTTOM_SHEET) HikeDetailMapActions(topHikeId) else null
+        }
+    )
     val navigator = remember(backStack) {
         OpenHikesNavigator(
             backStack = backStack,
+            hikeDetailMapActions = { mapActions },
             onCollapseSheet = { sheetDetentState.value = SheetDetent.PEEK },
             onRevealMap = {
                 if (sheetDetentState.value == SheetDetent.EXPANDED) sheetDetentState.value = SheetDetent.HALF
@@ -259,7 +269,7 @@ internal fun rememberShellNavigationHost(
     homeChipHooks: ShellHomeChipHooks,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
-    val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet)
+    val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet, shellLayout)
     val endWalkRequestCount = externalRequests.openWalkConflictRequestCount
     LaunchedEffect(endWalkRequestCount) {
         if (endWalkRequestCount > 0 && isWalkActive && !isRecordingActive) onRequestEndWalkForRecording()
@@ -361,6 +371,7 @@ private fun buildShellNavigationHostState(
         isWeatherDetailOpen = topRoute == WeatherDetailRoute || topRoute is PlaceWeatherRoute,
         isRecordingOnTop = topRoute == RecordingRoute,
         topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
+        hikeDetailMapActions = controllers.navigator.hikeDetailMapActions(),
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
         isPhotoViewerCoveringMap = topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute,
         fillsEntireWindow = topRoute is FullWindowRoute,
@@ -580,12 +591,14 @@ private fun rememberNavigationContent(
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf { homeShortfall: () -> Int ->
             val currentHomeShortfall by rememberUpdatedState(homeShortfall)
+            val stores = rememberViewModelStoreProvider()
             NavDisplay(
                 backStack = backStack,
                 onBack = { navigator.pop() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator()
+                    rememberViewModelStoreNavEntryDecorator(stores),
+                    remember(stores) { parentViewModelStoreDecorator(stores) }
                 ),
                 transitionSpec = FullWindowTransitions.push,
                 popTransitionSpec = FullWindowTransitions.pop,

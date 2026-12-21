@@ -57,6 +57,12 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider, lines: Hikin
     // by id, so switching between a light and a dark map only adds and takes away layers.
     for (casing in lines.casings) key(casing.id) { CasingLineLayer(casing = casing, source = source) }
     for (stroke in lines.strokes) key(stroke.id) { StrokeLineLayer(stroke = stroke, source = source) }
+    HikingRouteSignLayers(source)
+}
+
+@Composable
+@MaplibreComposable
+internal fun HikingRouteSignLayers(source: CustomGeometrySource) {
     for (layer in HikingRoutesRenderPlan.signLayers) {
         val padding = layer.paddingDp.dp
         SymbolLayer(

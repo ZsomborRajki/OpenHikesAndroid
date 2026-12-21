@@ -11,7 +11,6 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -30,7 +29,7 @@ class HomeChipRowTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun overTheMapTapsBesideTheLastChipReachTheMap() {
+    fun lastChipAcceptsTapsInItsPaddingAndLeavesTheMapBesideItTappable() {
         var mapTaps = 0
         var offlineMapsTaps = 0
         composeRule.setContent {
@@ -58,7 +57,9 @@ class HomeChipRowTest {
             y = ((lastChip.top + lastChip.bottom) / 2).value * composeRule.density.density
         )
         composeRule.onNodeWithTag(MAP_TAG).performTouchInput { click(besideLastChip) }
-        composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP).performClick()
+        // Just inside the 48dp touch target, above the visible 36dp pill.
+        composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP)
+            .performTouchInput { click(Offset(center.x, 2.dp.toPx())) }
 
         composeRule.runOnIdle {
             assertThat(mapTaps).isEqualTo(1)

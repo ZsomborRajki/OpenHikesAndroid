@@ -23,20 +23,28 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.withScale
 import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareMapPoster
 import app.openhikes.core.model.WalkSharePhotoFrame
+import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRect
 import app.openhikes.core.model.WalkShareScrim
 import app.openhikes.core.model.WalkShareSize
+import app.openhikes.core.model.drawnCenter
 import kotlin.math.roundToInt
 
 private const val HALF_FACTOR = 2.0
@@ -103,6 +111,72 @@ internal fun WalkShareBoxCanvas(
                 }
             }
     )
+}
+
+/**
+ * Single-pass unconstrained layout measuring a share box at its natural size and clamping its
+ * center inside [canvasSize]'s margins and above the wordmark band on the very first pass.
+ */
+@Composable
+internal fun WalkShareClampedBoxLayout(
+    centerFraction: WalkSharePoint,
+    canvasSize: WalkShareSize,
+    onMeasuredBoxSize: (WalkShareSize) -> Unit,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = Modifier.fillMaxSize()
+    ) { measurables, constraints ->
+        val placeable = measurables.first().measure(Constraints())
+        val sizePx = IntSize(placeable.width, placeable.height)
+        val measuredDp = sizePx.toWalkShareSize(density)
+        onMeasuredBoxSize(measuredDp)
+        val clamped = WalkShareLayout.drawnCenter(centerFraction, measuredDp, canvasSize)
+        val origin = roundedBoxOrigin(clamped, sizePx, density)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.place(origin.x, origin.y)
+        }
+    }
+}
+
+private fun IntSize.toWalkShareSize(density: Float): WalkShareSize = WalkShareSize(
+    width = (width / density).toDouble(),
+    height = (height / density).toDouble()
+)
+
+private fun roundedBoxOrigin(center: WalkSharePoint, boxSizePx: IntSize, density: Float): IntOffset = IntOffset(
+    x = (center.x * density - boxSizePx.width / HALF_FACTOR).roundToInt(),
+    y = (center.y * density - boxSizePx.height / HALF_FACTOR).roundToInt()
+)
+
+/** Uses the committed box's fitted dimensions and its rounded layout position. */
+@Composable
+internal fun rememberWalkSharePlacement(
+    centerFraction: WalkSharePoint,
+    drawing: WalkShareBoxDrawing,
+    canvas: WalkShareSize
+): String {
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    val localDensity = LocalDensity.current
+    return remember(centerFraction, drawing, canvas, resources, configuration, localDensity) {
+        val unitDp = WalkShareLayout.unit(canvas).toFloat()
+        val sizePx = with(localDensity) {
+            IntSize((drawing.size.width * unitDp).dp.roundToPx(), (drawing.size.height * unitDp).dp.roundToPx())
+        }
+        val density = localDensity.density
+        val clamped = WalkShareLayout.drawnCenter(centerFraction, sizePx.toWalkShareSize(density), canvas)
+        val origin = roundedBoxOrigin(clamped, sizePx, density)
+        val renderedCenter = WalkSharePoint(
+            x = origin.x + sizePx.width / HALF_FACTOR,
+            y = origin.y + sizePx.height / HALF_FACTOR
+        )
+        val renderedCanvas = with(localDensity) {
+            WalkShareSize(canvas.width.dp.roundToPx().toDouble(), canvas.height.dp.roundToPx().toDouble())
+        }
+        WalkShareFormatting.spokenPlacement(renderedCenter, drawing.metric.toDouble(), renderedCanvas, resources)
+    }
 }
 
 /**

@@ -137,7 +137,8 @@ class WatchWalkReceiverTest {
 
     @Test
     fun aWalkFromTheWatchArrivesAsAnOrdinaryHikeWithItsPauseBreak() = runTest {
-        val transfer = transferOf(walk)
+        val zeroHeights = walk.copy(points = walk.points.map { it.copy(elevationMeters = 0.0) })
+        val transfer = transferOf(zeroHeights)
 
         val answer = receiver().sendWhole(transfer)
 
@@ -147,6 +148,7 @@ class WatchWalkReceiverTest {
         assertThat(hike.dateEpochMillis).isEqualTo(startMillis)
         assertThat(hike.route.count { it.isPauseBoundary }).isEqualTo(1)
         assertThat(hike.distanceMeters).isWithin(5.0).of(380.0)
+        assertThat(hike.route.map { it.elevationMeters }).isEqualTo(List(walk.points.size) { null })
     }
 
     @Test

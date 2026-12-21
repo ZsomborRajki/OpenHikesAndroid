@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -30,8 +31,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -177,6 +178,90 @@ class WalkShareScreenTest {
         bitmap.recycle()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun accessibilityActionsReportTheDrawnPlacementOfWideStatsAtBothEdges() {
+        val bitmap = samplePhotoBitmap()
+        val base = sampleEditorState(bitmap)
+        var state by mutableStateOf(
+            base.copy(
+                figures = base.figures!!.copy(
+                    title = "Rundwanderung über den Hohen Göll und das Purtschellerhaus zum Kehlsteinhaus"
+                ),
+                layout = base.layout.copy(format = WalkShareFormat.SQUARE)
+            )
+        )
+        setEditor { WalkShareTestScreen(state) { state = applyEditorAction(state, it) } }
+
+        val widget = WalkShareWidget.STATS
+        val stats = composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(widget.rawValue))
+        fun spokenPlacement() = stats.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+        for (x in listOf(0.0, 1.0)) {
+            val anchor = WalkSharePoint(x, 1.0)
+            composeRule.runOnIdle {
+                state = state.copy(layout = state.layout.withPlacement(widget, WalkShareWidgetPlacement(anchor, 1.0)))
+            }
+            stats.performCustomAccessibilityActionWithLabel("Larger")
+            assertThat(spokenPlacement()).startsWith("Bottom, at ")
+            assertThat(state.layout.stats.center).isEqualTo(anchor)
+        }
+
+        val enlargedScale = spokenPlacement().substringAfter("at ")
+        stats.performCustomAccessibilityActionWithLabel("Center")
+        composeRule.waitForIdle()
+        assertThat(state.layout.stats.center.x).isWithin(0.001).of(0.5)
+        repeat(6) { stats.performCustomAccessibilityActionWithLabel("Move Up") }
+        assertThat(spokenPlacement()).isEqualTo("Center, at $enlargedScale")
+        stats.performCustomAccessibilityActionWithLabel("Smaller")
+        assertThat(spokenPlacement()).startsWith("Center, at ")
+        assertThat(spokenPlacement()).isNotEqualTo("Center, at $enlargedScale")
+        bitmap.recycle()
+    }
+
+    @Test
+    fun placementReadsTheFittedScaleOfABoxTooBigForTheCard() {
+        val bitmap = samplePhotoBitmap()
+        val layout = WalkShareLayout.Standard.copy(format = WalkShareFormat.SQUARE, routeStyle = WalkShareBoxStyle.CARD)
+            .withPlacement(WalkShareWidget.ROUTE, WalkShareWidgetPlacement(WalkSharePoint(0.0, 1.0), 2.2))
+        setEditor(sampleEditorState(bitmap).copy(layout = layout))
+
+        val route = composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue))
+        val description = route.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertThat(description).isEqualTo("Center, at 198%")
+        bitmap.recycle()
+    }
+
+    @Test
+    fun placementFollowsTheRenderedCenterAtARegionBoundary() {
+        val bitmap = samplePhotoBitmap()
+        val base = sampleEditorState(bitmap)
+        var state by mutableStateOf(base.copy(layout = base.layout.copy(format = WalkShareFormat.SQUARE)))
+        setEditor {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(modifier = Modifier.size(width = 409.dp, height = 700.dp)) {
+                    WalkShareTestScreen(state) { }
+                }
+            }
+        }
+
+        val card = cardBounds()
+        val boundary = card.width.value / 3.0
+        val route = composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue))
+        for (center in listOf(boundary - 0.1, boundary + 0.1)) {
+            composeRule.runOnIdle {
+                val placement = WalkShareWidgetPlacement(WalkSharePoint(center / card.width.value, 0.5), 1.0)
+                state = state.copy(layout = state.layout.withPlacement(WalkShareWidget.ROUTE, placement))
+            }
+            val bounds = route.getUnclippedBoundsInRoot()
+            val renderedCenter = bounds.left.value - card.left.value + bounds.width.value / 2.0
+            val region = if (renderedCenter < boundary) "Left" else "Center"
+            assertThat(route.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+                .isEqualTo("$region, at 100%")
+        }
+        bitmap.recycle()
+    }
+
     @Test
     fun editorTogglesControlsBesideTheBoxEditsStylesAndEnforcesFigureLimit() {
         val bitmap = samplePhotoBitmap()
@@ -245,10 +330,14 @@ class WalkShareScreenTest {
 
         val statsNode = composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue))
         val before = statsNode.getUnclippedBoundsInRoot()
+        val settledPlacement = statsNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         statsNode.performTouchInput {
-            swipe(start = center, end = Offset(center.x + 400.dp.toPx(), center.y), durationMillis = 200L)
+            down(center)
+            moveBy(Offset(x = 400.dp.toPx(), y = 0f))
         }
-        composeRule.waitForIdle()
+        assertThat(statsNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+            .isEqualTo(settledPlacement)
+        statsNode.performTouchInput { up() }
 
         val after = statsNode.getUnclippedBoundsInRoot()
         assertThat(after.left).isGreaterThan(before.left)
@@ -394,12 +483,12 @@ class WalkShareScreenTest {
         setEditor { WalkShareTestScreen(state) { state = applyEditorAction(state, it) } }
         val stats = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
         fun spoken() = composeRule.onNodeWithTag(stats).fetchSemanticsNode().config
-            .getOrNull(SemanticsProperties.StateDescription)
+            .getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()
 
-        assertThat(spoken()).startsWith("Jun 15, 2025, Distance 2.7 km")
+        assertThat(spoken()).startsWith("Hike Figures, Jun 15, 2025, Distance 2.7 km")
         state = state.copy(layout = state.layout.copy(showsDate = false))
         composeRule.waitForIdle()
-        assertThat(spoken()).startsWith("Distance 2.7 km")
+        assertThat(spoken()).startsWith("Hike Figures, Distance 2.7 km")
         bitmap.recycle()
     }
 
@@ -525,25 +614,13 @@ class WalkShareScreenTest {
         layout = WalkShareLayout.Standard
     )
 
-    private fun applyEditorAction(state: WalkShareUiState, action: WalkShareAction): WalkShareUiState = when (action) {
-        is WalkShareAction.SetCanvasSize -> state.copy(canvasSize = action.size)
-        is WalkShareAction.SetFormat -> state.copy(layout = state.layout.copy(format = action.format))
-        is WalkShareAction.SelectWidget -> state.copy(selectedWidget = action.widget)
-        is WalkShareAction.PlaceWidget -> state.copy(
-            layout = state.layout.withPlacement(
-                action.widget,
-                state.layout.placement(action.widget).copy(center = action.stored)
-            )
+    private fun applyEditorAction(state: WalkShareUiState, action: WalkShareAction): WalkShareUiState {
+        val session = WalkShareSessionData(selectedWidget = state.selectedWidget, canvasSize = state.canvasSize)
+        val mutation = WalkShareEditorReducer.reduce(session, state.layout, action)
+        return state.copy(
+            layout = mutation.persistedLayout ?: state.layout,
+            selectedWidget = mutation.session.selectedWidget,
+            canvasSize = mutation.session.canvasSize
         )
-        is WalkShareAction.SetBoxStyle -> state.copy(layout = state.layout.withStyle(action.widget, action.style))
-        is WalkShareAction.SetLineColor -> state.copy(layout = state.layout.copy(lineColor = action.color))
-        is WalkShareAction.ToggleStat -> state.copy(layout = state.layout.toggling(action.stat))
-        is WalkShareAction.SetShowsDate -> state.copy(layout = state.layout.copy(showsDate = action.showsDate))
-        is WalkShareAction.SetBoxHidden -> state.copy(
-            layout = state.layout.withHidden(action.widget, action.hidden),
-            selectedWidget = state.selectedWidget.takeUnless { action.hidden && it == action.widget }
-        )
-        WalkShareAction.ResetLayout -> state.copy(layout = state.layout.reset(), selectedWidget = null)
-        else -> state
     }
 }

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Σχεδίαση διαδρομής</string>
+    <string name="trail_draw_hint">Σχεδιάστε τη διαδρομή με ένα δάχτυλο. Μετακινήστε τον χάρτη με δύο.</string>
     <string name="trail_maker_title">Νέο μονοπάτι</string>
     <string name="trail_maker_save_description">Αποθήκευση μονοπατιού</string>
     <string name="trail_maker_close_description">Κλείσιμο δημιουργίας μονοπατιού</string>

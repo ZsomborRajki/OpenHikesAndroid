@@ -68,6 +68,7 @@ import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MyLocationPolicy
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import javax.inject.Inject
@@ -316,6 +317,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     fun simulateCandidatePinTap(placeId: String) {
         latestTrailPlacesHandlerProvider()?.onTapCandidatePin(placeId)
+    }
+
+    fun simulateTrailStroke(stroke: TrailStroke) {
+        if (trailDraftOverlayFlow.value?.drawing == true) latestTrailDraftHandlerProvider()?.onStroke(stroke)
     }
 
     /** Like the production renderer, the long-press surface is only there while a drawing is shown. */

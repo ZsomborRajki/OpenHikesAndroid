@@ -77,6 +77,7 @@
     <string name="hikes_control_save_failed_error">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="hikes_control_save_try_again">Νέα δοκιμή</string>
     <string name="hikes_export_failed_error">Αδυναμία εξαγωγής αυτού του αρχείου GPX. Δοκιμάστε ξανά.</string>
+    <string name="hikes_export_expired_error">Αυτή η εξαγωγή έληξε. Επιλέξτε ξανά αποθήκευση στα αρχεία.</string>
     <string name="hikes_export_success_message">Το αρχείο GPX αποθηκεύτηκε.</string>
     <string name="hike_detail_not_found">Αυτή η πεζοπορία δεν βρίσκεται πλέον στη βιβλιοθήκη σας.</string>
     <string name="hike_detail_zoom_to_route">Εστίαση στη διαδρομή</string>
@@ -279,6 +280,10 @@
     <string name="hike_archive_no_photos_share_body">Καμία φωτογραφία αυτής της πεζοπορίας δεν βρίσκεται σε αυτή τη συσκευή. Μπορείτε να μοιραστείτε το αρχείο GPX αντί αυτού.</string>
     <string name="hike_detail_share_picture">Κοινή χρήση εικόνας</string>
     <string name="hike_detail_share_sheet_title">Κοινοποίηση πεζοπορίας</string>
+    <string name="hike_gpx_limit_title">Το GPX υπερβαίνει τα όρια εισαγωγής</string>
+    <string name="hike_gpx_limit_body">Το OpenHikes δεν μπορεί να ανοίξει ξανά αυτό το αρχείο GPX, επειδή υπερβαίνει το όριο μεγέθους αρχείου ή αριθμού σημείων. Μπορείτε να εξαγάγετε ολόκληρο το αρχείο για χρήση αλλού.</string>
+    <string name="hike_gpx_limit_save_full">Αποθήκευση πλήρους GPX</string>
+    <string name="hike_gpx_limit_share_full">Κοινοποίηση πλήρους GPX</string>
     <string name="hike_detail_offline_paused_conserving">Η λήψη είναι σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή. Μετά συνεχίζει μόνη της.</string>
     <string name="hike_detail_community_photos_try_again">Δοκιμή ξανά</string>
     <plurals name="hike_detail_community_photos_missing">

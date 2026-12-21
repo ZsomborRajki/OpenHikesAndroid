@@ -59,6 +59,8 @@
     <string name="recording_kept_unreadable_body">Nie udało się odczytać wędrówki, która czeka na tym urządzeniu. Zostaje bez zmian, a OpenHikes próbuje ponownie przy każdym uruchomieniu albo gdy stukniesz Spróbuj ponownie. Do tego czasu nie można nagrać innej wędrówki, bo by ją zastąpiła. Odrzuć ją, aby nagrać nową wędrówkę.</string>
     <string name="recording_kept_actions_hint">Udostępnij ją jako plik GPX, aby od razu zachować kopię; zostanie tutaj. Odrzuć ją, aby zamiast tego nagrać nową wędrówkę.</string>
     <string name="recording_kept_share_gpx">Udostępnij plik GPX</string>
+    <string name="recording_kept_share_without_photos">Plik GPX zawiera trasę i dostępne miejsca. Zdjęcia i ich lokalizacje są pomijane.</string>
+    <string name="recording_kept_share_track_only">Plik GPX zawiera tylko trasę. Miejsca są niedostępne. Zdjęcia i ich lokalizacje są pomijane.</string>
     <string name="recording_kept_share_failed">Nie udało się przygotować wędrówki do udostępnienia. Spróbuj ponownie.</string>
     <string name="recording_kept_discard_title">Odrzucić tę wędrówkę?</string>
     <string name="recording_kept_discard_body">„%1$s” zostanie usunięta z tego urządzenia i nie trafi do zapisanych wędrówek. Tej czynności nie można cofnąć.</string>

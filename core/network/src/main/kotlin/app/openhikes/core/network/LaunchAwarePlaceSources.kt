@@ -172,7 +172,12 @@ internal class LaunchAwareWikidataPlaceSource @Inject constructor(
     private val httpSource: HttpWikidataPlaceSource,
     private val launchConfigHolder: LaunchConfigHolder
 ) : WikidataPlaceSource {
-    override suspend fun place(item: String): WikidataFetchResult {
+    override suspend fun place(item: String): WikidataFetchResult = withLaunchConfig(item) { httpSource.place(item) }
+
+    override suspend fun retryPhoto(place: WikidataPlace, fileName: String): WikidataFetchResult =
+        withLaunchConfig(place.item) { httpSource.retryPhoto(place, fileName) }
+
+    private inline fun withLaunchConfig(item: String, fetch: () -> WikidataFetchResult): WikidataFetchResult {
         val config = launchConfigHolder.current.value
         return when {
             config.trailPointsScenarioName == LaunchAwareTrailPointSource.SCENARIO_SEEDED -> {
@@ -183,7 +188,7 @@ internal class LaunchAwareWikidataPlaceSource @Inject constructor(
                 }
             }
             config.isUiTesting -> WikidataFetchResult.Found(null)
-            else -> httpSource.place(item)
+            else -> fetch()
         }
     }
 

@@ -57,6 +57,10 @@ class TrailMakerInstrumentedTest {
 
             composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsNotEnabled()
+            val pencil = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW)
+            pencil.assertIsDisplayed().performClick()
+            composeRule.onRoot().tryPerformAccessibilityChecks()
+            pencil.performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).assertIsDisplayed()

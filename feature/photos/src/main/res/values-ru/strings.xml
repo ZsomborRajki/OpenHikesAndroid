@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Фото этого похода</string>
     <string name="photo_discovery_add">Добавить</string>
     <string name="photo_discovery_add_count">Добавить %1$d</string>
-    <string name="photo_discovery_searching">Поиск в вашей медиатеке…</string>
+    <string name="photo_discovery_searching">Привязка выбранных фото…</string>
     <string name="photo_discovery_importing">Добавление: %1$d из %2$d…</string>
     <string name="photo_discovery_select_all">Выбрать все</string>
     <string name="photo_discovery_deselect_all">Отменить выбор</string>
@@ -42,18 +42,14 @@
         <item quantity="many">Выбрано %1$d из %2$d</item>
         <item quantity="other">Выбрано %1$d из %2$d</item>
     </plurals>
-    <string name="photo_discovery_footnote">Сопоставлены по времени и месту съемки каждого фото. Ничего не добавляется, пока вы не коснетесь «Добавить».</string>
+    <string name="photo_discovery_footnote">Фото привязываются по времени съёмки и месту, если оно известно. Фото добавляются только после нажатия кнопки «Добавить».</string>
     <string name="photo_discovery_import_failed">Некоторые фото не удалось добавить. Попробуйте добавить их еще раз.</string>
-    <string name="photo_discovery_empty_title">Фото не найдены</string>
-    <string name="photo_discovery_empty_body">В вашей медиатеке нет снимков, сделанных во время этого похода, — или все они уже здесь.</string>
-    <string name="photo_discovery_limited_empty_title">Нет доступных фото из этого похода</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes видит только те фото, к которым вы дали доступ, и ни одно из них не снято во время этого похода. Дайте доступ к другим фото, чтобы поискать снова.</string>
+    <string name="photo_discovery_empty_title">Нет подходящих фото</string>
+    <string name="photo_discovery_empty_body">Выбранные фото не подходят к этому походу или уже добавлены. Фото также можно добавить вручную на странице похода.</string>
+    <string name="photo_discovery_choose_body">Выберите фото, сделанные в этом походе. Перед добавлением можно просмотреть подходящие фото.</string>
+    <string name="photo_discovery_choose_button">Выбрать фото</string>
+    <string name="photo_discovery_picker_failed">Не удалось открыть некоторые фото. Попробуйте выбрать их снова.</string>
     <string name="photo_discovery_select_more">Выбрать еще фото…</string>
-    <string name="photo_discovery_denied_title">Доступ к фото выключен</string>
-    <string name="photo_discovery_denied_body">Чтобы найти снимки, сделанные во время этого похода, приложению OpenHikes нужно читать вашу медиатеку. Этот доступ можно включить в Настройках.</string>
-    <string name="photo_discovery_open_settings">Открыть Настройки</string>
-    <string name="photo_discovery_restricted_title">Доступ к фото невозможен</string>
-    <string name="photo_discovery_restricted_body">Доступ к медиатеке на этом устройстве выключен, поэтому OpenHikes не может искать снимки этого похода.</string>
     <string name="photo_discovery_unsupported_title">На этом маршруте нет отметок времени</string>
     <string name="photo_discovery_unsupported_body">В маршруте этого похода не записано, когда пройдена каждая точка, поэтому фото нельзя привязать к нему по времени. Пройдите его с OpenHikes, и это станет возможно.</string>
     <string name="photo_discovery_read_failed_title">Не удалось выполнить поиск</string>
@@ -64,6 +60,5 @@
     <string name="photo_discovery_evidence_time_and_place">сопоставлено по времени и месту</string>
     <string name="photo_discovery_evidence_walk">размещено по тому, сколько вы успели пройти</string>
     <string name="photo_discovery_cell_description">Фото снято в %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes видит только те фото, к которым вы дали доступ. Откройте доступ к другим, чтобы найти снимки этого похода.</string>
     <string name="photos_viewer_photograph_description">Фотография</string>
 </resources>

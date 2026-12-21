@@ -516,9 +516,17 @@ private fun MapOverlayScope.DraftDroppedPinMarker(coordinate: GeoCoordinate, onC
     }
 }
 
+@Composable
+internal fun TrailDrawingOverlay(mapState: MapState, handlerProvider: () -> TrailDraftMapInteractionHandler?) {
+    val density = LocalDensity.current
+    TrailDrawingSurface(
+        project = { draftScreenToCoordinate(mapState, density, it) },
+        metersPerDp = { mapState.metersPerDpAtLatitude(it) },
+        onStroke = { handlerProvider()?.onStroke(it) }
+    )
+}
+
 private fun draftScreenToCoordinate(mapState: MapState, density: Density, offset: Offset): GeoCoordinate? {
     val dpOffset = with(density) { DpOffset(offset.x.toDp(), offset.y.toDp()) }
-    return mapState.positionFromScreenLocation(dpOffset)
-        ?.takeIf { it.latitude.isFinite() && it.longitude.isFinite() }
-        ?.let { GeoCoordinate(latitude = it.latitude, longitude = it.longitude) }
+    return mapState.positionFromScreenLocation(dpOffset)?.toGeoCoordinateOrNull()
 }

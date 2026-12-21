@@ -77,6 +77,7 @@
     <string name="hikes_control_save_failed_error">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="hikes_control_save_try_again">Újrapróbálkozás</string>
     <string name="hikes_export_failed_error">Nem sikerült exportálni ezt a GPX-fájlt. Próbálja újra.</string>
+    <string name="hikes_export_expired_error">Az exportálási kérelem lejárt. Válassza újra a mentést a Fájlokba.</string>
     <string name="hikes_export_success_message">GPX-fájl mentve.</string>
     <string name="hike_detail_not_found">Ez a túra már nincs a könyvtárában.</string>
     <string name="hike_detail_zoom_to_route">Nagyítás az útvonalra</string>
@@ -254,8 +255,8 @@
         <item quantity="other">További %1$d fájl nem lett importálva, mert egyszerre csak %2$d importálható.</item>
     </plurals>
     <string name="hikes_import_batch_unnamed_file">%1$d. fájl</string>
-    <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
-    <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumként exportáld. Exportáld inkább a GPX-fájlt, vagy oszd meg külön a fotókat.</string>
+    <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbálja újra.</string>
+    <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumba lehessen exportálni. Exportálja a GPX-fájlt, vagy ossza meg külön a fotókat.</string>
     <string name="hike_detail_share">Megosztás</string>
     <string name="hike_detail_share_preparing">Megosztás előkészítése</string>
     <string name="hike_detail_share_gpx">GPX-fájl megosztása</string>
@@ -275,10 +276,14 @@
         <item quantity="other">Megosztás %1$d fotóval</item>
     </plurals>
     <string name="hike_archive_no_photos_dialog_title">Nincsenek elérhető fotók</string>
-    <string name="hike_archive_no_photos_save_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is elmentheted a GPX-fájlt.</string>
-    <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is megoszthatod a GPX-fájlt.</string>
+    <string name="hike_archive_no_photos_save_body">A túra egyik fotója sincs ezen a készüléken. A GPX-fájlt így is mentheti.</string>
+    <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen a készüléken. A GPX-fájlt így is megoszthatja.</string>
     <string name="hike_detail_share_picture">Kép megosztása</string>
     <string name="hike_detail_share_sheet_title">Túra megosztása</string>
+    <string name="hike_gpx_limit_title">A GPX-fájl túllépi az importálási korlátokat</string>
+    <string name="hike_gpx_limit_body">Az OpenHikes nem tudja újra megnyitni ezt a GPX-fájlt, mert a fájl mérete vagy a pontok száma meghaladja a megengedett értéket. A teljes fájlt továbbra is exportálhatja más alkalmazásban való használatra.</string>
+    <string name="hike_gpx_limit_save_full">Teljes GPX-fájl mentése</string>
+    <string name="hike_gpx_limit_share_full">Teljes GPX-fájl megosztása</string>
     <string name="hike_detail_offline_paused_conserving">A letöltés szünetel, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl, aztán magától folytatódik.</string>
     <string name="hike_detail_community_photos_try_again">Újra</string>
     <plurals name="hike_detail_community_photos_missing">
@@ -286,7 +291,7 @@
         <item quantity="other">%1$d fotót nem sikerült a túrához menteni.</item>
     </plurals>
     <string name="hike_detail_commons_searching">Fotók keresése az útvonal mentén…</string>
-    <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsról, mindegyik saját licenccel. Nyiss meg egyet, hogy lásd, ki készítette.</string>
+    <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsból, mindegyik a saját licence alatt. Nyisson meg egyet, hogy lássa, ki készítette.</string>
     <string name="hike_detail_send_to_watch">Küldés az órára</string>
     <string name="hike_detail_send_to_watch_sending">Küldés az órára…</string>
     <string name="hike_detail_send_to_watch_sent">Elküldve az órájára. Kövesse rajta az útvonalat, akár telefon nélkül is.</string>

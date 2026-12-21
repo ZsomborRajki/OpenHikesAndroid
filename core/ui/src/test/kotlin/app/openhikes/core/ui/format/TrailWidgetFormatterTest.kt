@@ -3,9 +3,12 @@ package app.openhikes.core.ui.format
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetPolicy
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
@@ -50,7 +53,7 @@ class TrailWidgetFormatterTest {
             snapshot = snapshot,
             metrics = metrics,
             weather = weather,
-            unit = DistanceUnit.METRIC,
+            units = RegionalUnits(),
             words = words,
             locale = Locale.US
         )
@@ -66,6 +69,7 @@ class TrailWidgetFormatterTest {
             totalDistanceMeters = 10_000.0,
             polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.64, 12.87)),
             elevationGainMeters = 420.0,
+            polylineDistancesMeters = listOf(0.0, 10_000.0),
             liveFix = SharedTrailSnapshot.LiveFix(
                 coordinate = GeoCoordinate(47.635, 12.865),
                 distanceAlongRouteMeters = 6_200.0,
@@ -79,13 +83,30 @@ class TrailWidgetFormatterTest {
                 furthestDistanceMeters = 8_000.0,
                 activeSeconds = 1_800.0,
                 startedAtEpochMillis = now - 1_800_000L,
-                metersLeft = 6_200.0
+                metersLeft = 6_200.0,
+                direction = TrailWalkDirection.TOWARDS_START
             ),
             updatedAtEpochMillis = now
         )
 
         val status = TrailWidgetFormatter.progressStatusText(snapshot, DistanceUnit.METRIC, words, Locale.US)
         assertThat(status).isEqualTo("Paused · 50% hiked · 6.2 km left")
+        val spoken = TrailWidgetFormatter.trailAccessibilityDescription(
+            snapshot,
+            emptyList(),
+            null,
+            RegionalUnits(),
+            words,
+            Locale.US
+        )
+        val stats = TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US)
+        assertThat(spoken).contains("Toward the trail start")
+        assertThat(stats.spokenLead).contains("Toward the trail start")
+
+        val oldSnapshot = snapshot.copy(walk = checkNotNull(snapshot.walk).copy(direction = null))
+        val oldStats = TrailWidgetFormatter.trailStats(oldSnapshot, now, DistanceUnit.METRIC, words, Locale.US)
+        assertThat(oldStats.spokenLead).doesNotContain("Toward the trail start")
+        assertThat(oldStats.progress).isEqualTo(stats.progress)
     }
 
     @Test
@@ -115,7 +136,7 @@ class TrailWidgetFormatterTest {
             snapshot = snapshot,
             metrics = metrics,
             weather = weather,
-            unit = DistanceUnit.IMPERIAL,
+            units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
             words = words,
             locale = Locale.US
         )
@@ -242,7 +263,7 @@ class TrailWidgetFormatterTest {
         val weather = checkNotNull(
             SharedWeatherReading.create(14.0, now, SharedWeatherReading.Subject.Trail(walkingTrail.hikeId))
         )
-        val weatherSpoken = TrailWidgetFormatter.temperatureSpoken(weather, DistanceUnit.METRIC, Locale.US)
+        val weatherSpoken = TrailWidgetFormatter.temperatureSpoken(weather, TemperatureUnit.CELSIUS, Locale.US)
 
         assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken).plainSpaces())
             .isEqualTo(
@@ -443,9 +464,17 @@ class TrailWidgetFormatterTest {
     }
 
     @Test
-    fun aRouteWhoseHeightsStandForNoneStatesNoHeightsLikeOneWithNone() {
-        // Every fix reported zero for "no altitude": its lowest, highest and profile are all 0 m.
-        val zeros = walkingTrail.copy(
+    fun trailWidgetsShowSeaLevelAndOmitMissingHeights() {
+        fun stats(snapshot: SharedTrailSnapshot) =
+            TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US, utc)
+        fun trailChips(snapshot: SharedTrailSnapshot) = TrailWidgetFormatter.formatMetrics(
+            TrailWidgetPolicy.trailMetrics(snapshot, limit = 3),
+            DistanceUnit.METRIC,
+            words,
+            Locale.US
+        )
+
+        val sea = walkingTrail.copy(
             elevationLowMeters = 0.0,
             elevationHighMeters = 0.0,
             elevationGainMeters = 0.0,
@@ -454,36 +483,49 @@ class TrailWidgetFormatterTest {
             liveFix = walkingTrail.liveFix?.copy(elevationMeters = 0.0),
             walk = walkingTrail.walk?.copy(ascentLeftMeters = 0.0)
         )
-        val idle = zeros.copy(liveFix = null, walk = null)
-        val none = idle.copy(
+        val idle = sea.copy(liveFix = null, walk = null)
+        val idleStats = stats(idle)
+        assertThat(idleStats.lines.map { it.text }).containsExactly("Lowest 0 m · top 0 m")
+        assertThat(idleStats.chips).isEmpty()
+        assertThat(idleStats.grid.map { "${it.spokenLabel} ${it.value}" })
+            .containsExactly("Highest point 0 m", "Lowest point 0 m")
+        assertThat(idleStats.profile?.levels).isEqualTo(List(4) { 0.0 })
+        assertThat(idleStats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+            .isEqualTo("Pine Ridge Loop, 8.4 kilometers long, Lowest 0 meters · top 0 meters")
+
+        val walkingStats = stats(sea)
+        assertThat(walkingStats.lines.map { it.text }).containsExactly("0 m now · top 0 m")
+        assertThat(walkingStats.grid.map { "${it.spokenLabel} ${it.value}" })
+            .containsAtLeast("Elevation 0 m", "Highest point 0 m")
+        assertThat(trailChips(sea).map { it.value }).containsExactly("8.4 km", "0 m").inOrder()
+        assertThat(trailChips(sea).map { it.accessibilityPhrase }).contains("Elevation 0 meters")
+
+        val missing = sea.copy(
             elevationLowMeters = null,
             elevationHighMeters = null,
             elevationGainMeters = null,
             elevationLossMeters = null,
-            elevationProfileMeters = null
+            elevationProfileMeters = null,
+            liveFix = sea.liveFix?.copy(elevationMeters = null),
+            walk = sea.walk?.copy(ascentLeftMeters = null)
         )
+        val idleMissing = stats(missing.copy(liveFix = null, walk = null))
+        assertThat(idleMissing.lines).isEmpty()
+        assertThat(idleMissing.chips).isEmpty()
+        assertThat(idleMissing.grid).isEmpty()
+        assertThat(idleMissing.profile).isNull()
+        assertThat(idleMissing.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+            .isEqualTo("Pine Ridge Loop, 8.4 kilometers long")
 
-        for (snapshot in listOf(idle, none)) {
-            val stats = TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US, utc)
-            assertThat(stats.lines).isEmpty()
-            assertThat(stats.chips).isEmpty()
-            assertThat(stats.grid).isEmpty()
-            assertThat(stats.profile).isNull()
-            assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
-                .isEqualTo("Pine Ridge Loop, 8.4 kilometers long")
-        }
-        val walking = TrailWidgetFormatter.trailStats(zeros, now, DistanceUnit.METRIC, words, Locale.US, utc)
-        assertThat(walking.lines).isEmpty()
-        assertThat(walking.grid.map { it.spokenLabel }).containsNoneOf("Elevation", "Highest point", "Lowest point")
-        assertThat(walking.profile).isNull()
+        val walkingMissing = stats(missing)
+        assertThat(walkingMissing.lines).isEmpty()
+        assertThat(walkingMissing.grid.map { it.spokenLabel })
+            .containsNoneOf("Elevation", "Highest point", "Lowest point")
+        assertThat(walkingMissing.profile).isNull()
+        assertThat(trailChips(missing).map { it.accessibilityPhrase }).containsExactly("Length 8.4 kilometers")
 
-        // A walk along a real coast keeps its heights, a zero among them too.
-        val coast = idle.copy(elevationLowMeters = 0.0, elevationHighMeters = 2.3)
-        assertThat(
-            TrailWidgetFormatter.trailStats(coast, now, DistanceUnit.METRIC, words, Locale.US, utc).lines.map {
-                it.text
-            }
-        ).containsExactly("Lowest 0 m · top 2 m")
+        val coast = idle.copy(elevationHighMeters = 2.3)
+        assertThat(stats(coast).lines.map { it.text }).containsExactly("Lowest 0 m · top 2 m")
     }
 
     @Test

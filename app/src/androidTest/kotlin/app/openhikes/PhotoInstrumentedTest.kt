@@ -51,7 +51,6 @@ class PhotoInstrumentedTest {
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
             putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
             putExtra(LaunchConfigReader.EXTRA_SEED_PHOTO_COUNT, "1")
-            putExtra(LaunchConfigReader.EXTRA_STUB_PHOTO_LIBRARY_COUNT, "2")
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
@@ -65,10 +64,11 @@ class PhotoInstrumentedTest {
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).performClick()
-            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_CHOOSE))
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_DONE_BUTTON).performClick()
             composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }

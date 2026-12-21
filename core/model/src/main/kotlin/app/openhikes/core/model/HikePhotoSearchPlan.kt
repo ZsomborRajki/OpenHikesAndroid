@@ -1,7 +1,7 @@
 package app.openhikes.core.model
 
 /**
- * Lightweight descriptor of a photo discovered in the device's media library.
+ * Lightweight descriptor of a candidate with a known capture time.
  */
 data class PhotoLibraryAsset(
     val localIdentifier: String,
@@ -112,9 +112,7 @@ object LibraryPhotoMatcher {
 }
 
 /**
- * Search plan over a hike's recorded timeline and matching finished walks, merging overlapping
- * search windows while keeping disjoint windows separate so old hikes walked recently never scan
- * years of unrelated photos.
+ * Match plan over a hike's recorded timeline and matching finished walks.
  */
 class HikePhotoSearchPlan private constructor(
     val timeline: HikePhotoTimeline?,
@@ -127,12 +125,20 @@ class HikePhotoSearchPlan private constructor(
     val isEmpty: Boolean
         get() = searchWindows.isEmpty()
 
-    fun matches(assets: List<PhotoLibraryAsset>, alreadyImported: Set<String>): List<LibraryPhotoMatch> {
+    /**
+     * [requireActiveCaptureTime] limits a picker review to the actual recording and walk windows,
+     * excluding the interior of recording pauses even when the photo has an on-trail geotag.
+     */
+    fun matches(
+        assets: List<PhotoLibraryAsset>,
+        alreadyImported: Set<String>,
+        requireActiveCaptureTime: Boolean = false
+    ): List<LibraryPhotoMatch> {
         if (isEmpty || assets.isEmpty()) return emptyList()
         val matched = ArrayList<LibraryPhotoMatch>()
         for (asset in assets) {
             if (asset.localIdentifier in alreadyImported) continue
-            matchSingle(asset)?.let(matched::add)
+            matchSingle(asset, requireActiveCaptureTime)?.let(matched::add)
         }
         matched.sortWith(
             compareBy<LibraryPhotoMatch> { it.asset.createdAtEpochMillis }
@@ -141,16 +147,30 @@ class HikePhotoSearchPlan private constructor(
         return matched
     }
 
-    private fun matchSingle(asset: PhotoLibraryAsset): LibraryPhotoMatch? {
+    private fun matchSingle(asset: PhotoLibraryAsset, requireActiveCaptureTime: Boolean): LibraryPhotoMatch? {
         // Absolute precedence: if a photo falls inside the recorded route's window, only the
         // recorded timeline and legs answer (including refusals — a walk never overrules it).
-        val activeProfile = profile
-        return when {
-            timeline != null && asset.createdAtEpochMillis in timeline.searchWindow ->
+        val time = asset.createdAtEpochMillis
+        val recordedWindow = timeline?.let {
+            if (requireActiveCaptureTime) it.startEpochMillis..it.endEpochMillis else it.searchWindow
+        }
+        return if (timeline != null && recordedWindow != null && time in recordedWindow) {
+            if (requireActiveCaptureTime && timeline.isPausedAt(time)) {
+                null
+            } else {
                 LibraryPhotoMatcher.matchRecorded(asset, timeline, legs)
-            activeProfile != null -> walks.firstOrNull { asset.createdAtEpochMillis in it.searchWindow }
-                ?.let { walk -> LibraryPhotoMatcher.matchWalk(asset, walk, activeProfile) }
-            else -> null
+            }
+        } else {
+            val activeProfile = profile ?: return null
+            val walk = walks.firstOrNull {
+                val window = if (requireActiveCaptureTime) {
+                    it.startedAtEpochMillis..it.endedAtEpochMillis
+                } else {
+                    it.searchWindow
+                }
+                time in window
+            }
+            walk?.let { LibraryPhotoMatcher.matchWalk(asset, it, activeProfile) }
         }
     }
 

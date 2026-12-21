@@ -50,6 +50,9 @@
     <string name="library_storage_temporary_body">OpenHikes couldn’t open its saved hikes. This launch is using temporary storage, so changes won’t survive a relaunch. Existing data was left untouched.</string>
     <string name="library_storage_temporary_recording">One exception: a hike you record now stays on this device and is added to your saved hikes by itself when OpenHikes can open them again. Only one hike can wait like this, so you can’t record another until it’s saved or you discard it.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
+    <string name="library_recovery_offer">The library file is damaged. Choose an OpenHikes backup to recover your hikes. You can remove the original files later in Settings.</string>
+    <string name="library_recovery_ready">The backup was restored. Your hikes will appear the next time OpenHikes starts.</string>
+    <string name="library_recovery_failed">Couldn’t recover the library. Your original files were kept.</string>
     <string name="map_search_area_label">Search This Area</string>
     <string name="map_search_area_searching">Searching…</string>
     <string name="walk_started_pill_label">Hike started on %1$s</string>

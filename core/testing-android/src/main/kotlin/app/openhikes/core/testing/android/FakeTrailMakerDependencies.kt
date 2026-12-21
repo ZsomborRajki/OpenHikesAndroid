@@ -7,8 +7,10 @@ import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.model.TrailStopTrail
@@ -110,6 +112,10 @@ class FakeTrailStopGround(
     var trailProvider: suspend (GeoCoordinate) -> TrailStopTrail = { TrailStopTrail.Unnamed },
     var heightProvider: suspend (GeoCoordinate) -> Double? = { null }
 ) : TrailStopGround {
+    var along: suspend (List<RouteCoordinate>) -> List<TrailPlaceRow> = { emptyList() }
+
+    override suspend fun placesAlong(route: List<RouteCoordinate>): List<TrailPlaceRow> = along(route)
+
     val placeNamesAsked = mutableListOf<GeoCoordinate>()
     val trailsAsked = mutableListOf<GeoCoordinate>()
     val heightsAsked = mutableListOf<GeoCoordinate>()

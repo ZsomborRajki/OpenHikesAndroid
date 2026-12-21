@@ -13,6 +13,7 @@ import app.openhikes.core.ui.theme.OpenHikesMapLand
  * deterministic colors independent of the device's system dark mode.
  */
 internal data class OpenHikesVectorPalette(
+    val isDark: Boolean,
     val water: Color,
     val waterGlow: Color,
     val waterTunnelFill: Color,
@@ -44,6 +45,8 @@ internal data class OpenHikesVectorPalette(
     val wetland: Color,
     val quarry: Color,
     val parkingArea: Color,
+    val treeCrown: Color,
+    val treeTrunk: Color,
     val patternForest: Color,
     val patternWetland: Color,
     val patternScrub: Color,
@@ -99,7 +102,6 @@ internal data class OpenHikesVectorPalette(
     val poiHalo: Color,
     val poiWater: Color,
     val poiToilets: Color,
-    val poiBench: Color,
     val poiShelter: Color,
     val poiViewpoint: Color,
     val poiParking: Color,
@@ -132,6 +134,7 @@ internal data class OpenHikesVectorPalette(
  * Classic light OpenHikes cartography inspired by OpenStreetMap Carto.
  */
 internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
+    isDark = false,
     water = Color(0xFFAAD3DF),
     waterGlow = Color(0xFFFFFFFF),
     waterTunnelFill = Color(0xFFF3F7F7),
@@ -163,6 +166,8 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     wetland = Color(0xFFC8E2D4),
     quarry = Color(0xFFC5C3C3),
     parkingArea = Color(0xFFEEEEEE),
+    treeCrown = Color(0xFF90C17B),
+    treeTrunk = Color(0xFF6B8D5E),
     patternForest = Color(0xFF6B9E5C),
     patternWetland = Color(0xFF5D96B8),
     patternScrub = Color(0xFF7D9963),
@@ -215,7 +220,6 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     poiHalo = Color(0xF0FFFFFF),
     poiWater = Color(0xFF0565BF),
     poiToilets = Color(0xFF5D4B7A),
-    poiBench = Color(0xFF734A08),
     poiShelter = Color(0xFF8C4A27),
     poiViewpoint = Color(0xFF0C8416),
     poiParking = Color(0xFF0092DA),
@@ -267,6 +271,7 @@ internal val OpenHikesTerrainLightPalette = OpenHikesCartoLightPalette.copy(
  * legible across wooded slopes, cased dark roads, and pale warm-brown contours.
  */
 internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
+    isDark = true,
     water = Color(0xFF215275),
     waterGlow = Color(0xFF0F1113),
     waterTunnelFill = Color(0xFF14181B),
@@ -298,6 +303,8 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     wetland = Color(0xFF1F3834),
     quarry = Color(0xFF2E2F30),
     parkingArea = Color(0xFF2D2F33),
+    treeCrown = Color(0xFF3F6E3B),
+    treeTrunk = Color(0xFF5E8D54),
     patternForest = Color(0xFF3B6E47),
     patternWetland = Color(0xFF4A85A8),
     patternScrub = Color(0xFF4C6842),
@@ -350,7 +357,6 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     poiHalo = Color(0xF00F1113),
     poiWater = Color(0xFF6DB0F2),
     poiToilets = Color(0xFFB49AE8),
-    poiBench = Color(0xFFD4A76A),
     poiShelter = Color(0xFFE0A46E),
     poiViewpoint = Color(0xFF57C063),
     poiParking = Color(0xFF4DB5F0),

@@ -31,6 +31,9 @@ enum class MapChrome {
     }
 }
 
+/** MapLibre uses 512 dp per tile. The same ground scale on Carto’s 256 px tiles is one zoom deeper. */
+const val CARTO_ZOOM_OFFSET = 1
+
 /**
  * Vector color palette selected for an OpenHikes vector style.
  */
@@ -186,9 +189,8 @@ object MapStyleCatalog {
      * Never keeps browsed tiles. The OSMF Tile Usage Policy (operations.osmfoundation.org/policies/
      * tiles) lists "bulk downloading ("scraping") and offline use" as prohibited: "Offline use is
      * not permitted on tile.openstreetmap.org." Only re-visits from the ordinary cache, honoring
-     * its caching headers, are allowed. MapLibre's ambient cache does not read its
-     * `stale-if-error`, so offline it can draw an older tile than that allows (see
-     * `useAmbientCache` in `:core:map`).
+     * its caching headers, are allowed. See the MapLibre ambient cache section of
+     * docs/architecture.md for the expiry rule.
      */
     val openStreetMapRaster = MapStyle(
         id = MapStyleId.OSM_RASTER,

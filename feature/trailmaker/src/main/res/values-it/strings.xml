@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Disegna percorso</string>
+    <string name="trail_draw_hint">Disegna il percorso con un dito. Sposta la mappa con due.</string>
     <string name="trail_maker_title">Nuovo sentiero</string>
     <string name="trail_maker_save_description">Salva il sentiero</string>
     <string name="trail_maker_close_description">Chiudi l’editor del sentiero</string>

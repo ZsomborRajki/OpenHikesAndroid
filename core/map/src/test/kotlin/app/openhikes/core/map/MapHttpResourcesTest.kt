@@ -97,8 +97,8 @@ class MapHttpResourcesTest {
     }
 
     @Test
-    fun aResourceComesWithTheCacheHeadersMapLibreKeepsItBy() = runTest {
-        responses += okResponse(etag = "\"v1\"", cacheControl = "max-age=3600")
+    fun openStreetMapTilesRequireRevalidationAtMaxAge() = runTest {
+        responses += okResponse(etag = "\"v1\"", cacheControl = "max-age=3600, stale-if-error=604800")
 
         val load = resources().load(MapHttpRequest(OSM_TILE))
 
@@ -106,13 +106,55 @@ class MapHttpResourcesTest {
         assertThat(load.bytes).isEqualTo(BODY)
         assertThat(load.etag).isEqualTo("\"v1\"")
         assertThat(load.expires).isEqualTo(now() + 3_600.seconds)
+        assertThat(load.mustRevalidate).isTrue()
         assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun anUpstreamCachedOpenStreetMapTileKeepsItsRemainingFreshness() = runTest {
+        val upstreamCopy = MockResponse.Builder()
+            .code(200)
+            .addHeader("Cache-Control", "max-age=3600")
+            .addHeader("Date", "Fri, 18 Dec 2026 09:59:50 GMT")
+            .addHeader("Age", "3500")
+            .body(Buffer().write(BODY))
+            .build()
+        responses += upstreamCopy
+        responses += upstreamCopy
+        val resources = resources()
+
+        val osm = resources.load(MapHttpRequest(OSM_TILE)) as MapHttpLoad.Bytes
+        val openFreeMap = resources.load(MapHttpRequest(OPENFREEMAP_TILE)) as MapHttpLoad.Bytes
+
+        assertThat(osm.expires).isEqualTo(now() + 100.seconds)
+        assertThat(osm.mustRevalidate).isTrue()
+        assertThat(openFreeMap.expires).isEqualTo(now() + 3_600.seconds)
+    }
+
+    @Test
+    fun theExpiryOverrideAppliesOnlyToTilesFromTheExactOpenStreetMapHost() = runTest {
+        val requests = listOf(
+            MapHttpRequest(OPENFREEMAP_TILE),
+            MapHttpRequest("https://a.tile.openstreetmap.org/15/17000/11000.png"),
+            MapHttpRequest("https://tile.openstreetmap.org.example.com/15/17000/11000.png"),
+            MapHttpRequest(OSM_TILE, kind = MapResourceKind.Image)
+        )
+        val resources = resources()
+
+        for (request in requests) {
+            responses += okResponse(cacheControl = "max-age=60")
+
+            val load = resources.load(request) as MapHttpLoad.Bytes
+
+            assertThat(load.mustRevalidate).isFalse()
+            assertThat(load.expires).isEqualTo(now() + 60.seconds)
+        }
     }
 
     @Test
     fun aCopyMapLibreDrewWhileStillFreshIsAskedAboutOnlyOnceItExpires() = runTest {
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
-        val fresh = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
+        val fresh = MapHttpRequest(OPENFREEMAP_TILE, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
 
         val load = async { resources().load(fresh) }
         advanceTimeBy(1.days - 1.seconds)
@@ -133,7 +175,7 @@ class MapHttpResourcesTest {
         // as drawable offline past its expiry; the copy is asked for whole instead.
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60, must-revalidate").build()
         responses += okResponse(cacheControl = "max-age=60, must-revalidate")
-        val drawn = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+        val drawn = MapHttpRequest(OPENFREEMAP_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
 
         val load = resources().load(drawn)
 
@@ -147,10 +189,39 @@ class MapHttpResourcesTest {
     }
 
     @Test
+    fun anOpenStreetMap304WithoutCachedBytesComesBackWholeWithTheFlag() = runTest {
+        responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
+        responses += okResponse(cacheControl = "max-age=60")
+        val drawn = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+
+        val load = resources().load(drawn) as MapHttpLoad.Bytes
+
+        assertThat(load.bytes).isEqualTo(BODY)
+        assertThat(load.mustRevalidate).isTrue()
+        assertThat(load.expires).isEqualTo(now() + 60.seconds)
+        assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+        assertThat(server.takeRequest().headers["If-None-Match"]).isNull()
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun anUnexpected304OnTheFullRetryCannotMakeAnOpenStreetMapCopyUsable() = runTest {
+        val unexpected = MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
+        responses += unexpected
+        responses += unexpected
+        val drawn = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+
+        val load = resources().load(drawn)
+
+        assertThat((load as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
     fun noCacheIsNotReadAsMustRevalidateAsMapLibreNeverReadIt() = runTest {
         responses += okResponse(cacheControl = "no-cache, max-age=60")
 
-        val load = resources().load(MapHttpRequest(OSM_TILE))
+        val load = resources().load(MapHttpRequest(OPENFREEMAP_TILE))
 
         assertThat((load as MapHttpLoad.Bytes).mustRevalidate).isFalse()
     }
@@ -158,7 +229,7 @@ class MapHttpResourcesTest {
     @Test
     fun anExpiredCopyIsRevalidatedWithItsValidators() = runTest {
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
-        val expired = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+        val expired = MapHttpRequest(OPENFREEMAP_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
 
         val load = resources().load(expired)
 
@@ -173,8 +244,10 @@ class MapHttpResourcesTest {
         val modified = Instant.parse("2026-12-01T08:00:00Z")
         val resources = resources()
 
-        resources.load(MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorModified = modified, priorExpires = now()))
-        resources.load(MapHttpRequest(OSM_TILE, priorModified = modified, priorExpires = now()))
+        resources.load(
+            MapHttpRequest(OPENFREEMAP_TILE, priorEtag = "\"v1\"", priorModified = modified, priorExpires = now())
+        )
+        resources.load(MapHttpRequest(OPENFREEMAP_TILE, priorModified = modified, priorExpires = now()))
 
         // The ETag when there is one, else the date: never both.
         val withEtag = server.takeRequest().headers
@@ -207,8 +280,9 @@ class MapHttpResourcesTest {
     }
 
     @Test
-    fun aCopyMapLibreCouldNotDrawComesBackWithItsBytesWhenUnchanged() = runTest {
+    fun anExpiredOpenStreetMapCopyWaitsForRevalidationAndComesBackWithItsBytesWhenUnchanged() = runTest {
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
+        val policy = MutablePolicy(allowed = false)
         val stale = MapHttpRequest(
             url = OSM_TILE,
             priorEtag = "\"v1\"",
@@ -216,12 +290,36 @@ class MapHttpResourcesTest {
             priorData = BODY
         )
 
-        val load = resources().load(stale)
+        val pending = async { resources(policy).load(stale) }
+        runCurrent()
+        assertThat(pending.isCompleted).isFalse()
+        assertThat(server.requestCount).isEqualTo(0)
 
-        load as MapHttpLoad.Bytes
+        policy.set(allowed = true)
+        val load = pending.await() as MapHttpLoad.Bytes
         assertThat(load.bytes).isEqualTo(BODY)
         assertThat(load.etag).isEqualTo("\"v1\"")
         assertThat(load.expires).isEqualTo(now() + 60.seconds)
+        assertThat(load.mustRevalidate).isTrue()
+        assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun anAlreadyStaleOpenStreetMap304DoesNotRestartTheFreshnessWindow() = runTest {
+        responses += MockResponse.Builder()
+            .code(304)
+            .addHeader("Cache-Control", "max-age=60")
+            .addHeader("Date", "Fri, 18 Dec 2026 09:58:00 GMT")
+            .build()
+        val stale = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days, priorData = BODY)
+
+        val load = resources().load(stale) as MapHttpLoad.Bytes
+
+        assertThat(load.bytes).isEqualTo(BODY)
+        assertThat(load.expires).isEqualTo(now() - 60.seconds)
+        assertThat(load.mustRevalidate).isTrue()
+        assertThat(server.requestCount).isEqualTo(1)
     }
 
     @Test

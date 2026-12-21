@@ -1,9 +1,9 @@
 package app.openhikes.core.ui.format
 
-import android.os.LocaleList
 import app.openhikes.core.model.DistanceUnit
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.time.ZoneOffset
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
@@ -18,34 +18,69 @@ class LocaleUnitsTest {
     @Test
     fun aLanguageTheAppShipsIsUsedAsAsked() {
         val german = Locale.GERMANY
-        assertThat(LocaleUnits.appLanguage(german, LocaleList(german))).isSameInstanceAs(german)
-        assertThat(LocaleUnits.appLanguage(Locale.forLanguageTag("pt-BR"), LocaleList.getEmptyLocaleList()))
+        assertThat(LocaleUnits.appLanguage(german)).isSameInstanceAs(german)
+        assertThat(LocaleUnits.appLanguage(Locale.forLanguageTag("pt-BR")))
             .isEqualTo(Locale.forLanguageTag("pt-BR"))
     }
 
     @Test
-    fun aPhoneLanguageTheAppDoesNotShipFollowsTheLanguageItsStringsFallBackTo() {
+    fun aPhoneLanguageTheAppDoesNotShipUsesEnglishInItsRegion() {
         val finnish = Locale.forLanguageTag("fi-FI")
-        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish))).isEqualTo(Locale.forLanguageTag("en-FI"))
-        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.GERMANY)))
-            .isEqualTo(Locale.forLanguageTag("de-FI"))
-        // Portuguese keeps the country its strings were chosen for.
-        val japanese = Locale.JAPAN
-        assertThat(LocaleUnits.appLanguage(japanese, LocaleList(japanese, Locale.forLanguageTag("pt-PT"))))
-            .isEqualTo(Locale.forLanguageTag("pt-PT"))
-        // A changed phone list is read again.
-        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.FRANCE)))
-            .isEqualTo(Locale.forLanguageTag("fr-FI"))
+        assertThat(LocaleUnits.appLanguage(finnish)).isEqualTo(Locale.forLanguageTag("en-FI"))
     }
 
     @Test
     fun aSwedishPhoneReadsSwedishFiguresBesideTheSwedishStrings() {
         val swedish = Locale.forLanguageTag("sv-SE")
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(Locale.US))).isSameInstanceAs(swedish)
+        assertThat(LocaleUnits.appLanguage(swedish)).isSameInstanceAs(swedish)
         assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish)).isEqualTo("1 meter")
         assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
         assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1\u00A0tim 30\u00A0min")
         assertThat(HikeMetricsFormatter.formatSpokenDuration(5400.0, swedish)).isEqualTo("1 timme 30 minuter")
+    }
+
+    @Test
+    fun aFinnishPhoneKeepsItsDecimalCommaBesideTheAppsEnglishWords() {
+        val finnish = Locale.forLanguageTag("fi-FI")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, finnish)).isEqualTo("1h 30m")
+        // English as the Finnish region writes it: international spelling, Finnish decimal comma.
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, finnish))
+            .isEqualTo("1 metre")
+        assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, finnish)).isEqualTo("5,4 km")
+    }
+
+    @Test
+    fun unshippedLanguagesKeepTheirFiguresAndUseEnglishUnitWords() {
+        val serbian = Locale.forLanguageTag("sr-RS")
+        assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, serbian)).isEqualTo("5,4 km")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(5_400.0, DistanceUnit.METRIC, serbian))
+            .isEqualTo("5,4 kilometers")
+
+        val arabic = Locale.forLanguageTag("ar-EG")
+        assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, arabic)).isEqualTo("٥٫٤ km")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(5_400.0, DistanceUnit.METRIC, arabic))
+            .isEqualTo("٥٫٤ kilometers")
+        assertThat(HikeMetricsFormatter.formatCount(1_250, arabic)).isEqualTo("١٬٢٥٠")
+        assertThat(HikeMetricsFormatter.formatElapsed(3_754.0, arabic)).isEqualTo("١h ٢m")
+        assertThat(HikeMetricsFormatter.formatSpokenElapsed(3_754.0, arabic)).isEqualTo("١ hour ٢ minutes")
+        assertThat(HikeMetricsFormatter.formatPercent(0.25, arabic)).isEqualTo("٢٥٪\u061C")
+        val afternoon = 1_781_535_900_000L // 2026-06-15 15:05 UTC
+        assertThat(HikeMetricsFormatter.formatTimeOfDay(afternoon, arabic, ZoneOffset.UTC, is24Hour = true))
+            .isEqualTo("١٥:٠٥")
+        assertThat(
+            HikeMetricsFormatter.formatTimeOfDay(afternoon, arabic, ZoneOffset.UTC, is24Hour = false)
+                .replace('\u202F', ' ')
+                .replace('\u00A0', ' ')
+        ).isEqualTo("٣:٠٥ PM")
+    }
+
+    @Test
+    fun fallbackDistancesKeepTheConfiguredGrouping() {
+        val bulgarian = Locale.forLanguageTag("bg-BG")
+        assertThat(HikeMetricsFormatter.formatDistance(1_234_000.0, DistanceUnit.METRIC, bulgarian))
+            .isEqualTo("1234 km")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(1_234_000.0, DistanceUnit.METRIC, bulgarian))
+            .isEqualTo("1234 kilometers")
     }
 
     @Test

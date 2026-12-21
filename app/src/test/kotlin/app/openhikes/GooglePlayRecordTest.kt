@@ -27,4 +27,21 @@ class GooglePlayRecordTest {
             .that(PlayManifestNetworkTrust.releaseBuildDifferences())
             .isEmpty()
     }
+
+    @Test
+    fun releaseManifestUsesPickerGrantsWithoutMediaOrStoragePermissions() {
+        val mediaPermissions = setOf(
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+            "android.permission.ACCESS_MEDIA_LOCATION",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.MANAGE_EXTERNAL_STORAGE"
+        )
+        val requested = PlayManifestInventory.releaseBuildInventory().permissions
+        assertWithMessage("The merged phone release manifest must use Photo Picker grants")
+            .that(requested intersect mediaPermissions)
+            .isEmpty()
+    }
 }
