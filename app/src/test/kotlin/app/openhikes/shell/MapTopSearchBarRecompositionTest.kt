@@ -3,6 +3,9 @@ package app.openhikes.shell
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -10,12 +13,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,29 +36,42 @@ class MapTopSearchBarRecompositionTest {
     // Held in a flow, as the shell's ViewModel holds it: reading it is not a read of Compose state.
     private val query = MutableStateFlow("")
     private val isSearchActive = mutableStateOf(false)
-    private var watch: ComposableRunWatch? = null
 
-    @After
-    fun tearDown() {
-        watch?.close()
+    @Test
+    fun replacingSelectedTextPreservesTheCursorAndSkipsBothFields() {
+        showSearchBar()
+        openSearch()
+        val searchField = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
+        searchField.performTextInput("Talm")
+        searchField.performTextInputSelection(TextRange(1, 3))
+        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertIsDisplayed()
+
+        val runs = runsDuring { searchField.performTextInput("hu") }
+
+        searchField.assertTextContains("Thum")
+        searchField.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(3)))
+        composeRule.onNodeWithText("Results for Thum").assertIsDisplayed()
+        assertThat(runs.filter { "ResultsProbe" in it }).isNotEmpty()
+        assertThat(runs.filter { "SearchField" in it }).isEmpty()
     }
 
     @Test
-    fun anotherLetterRunsTheResultsAndNeitherSearchField() {
+    fun changingWhetherTheQueryIsEmptyLeavesTheCoveredPillAlone() {
         showSearchBar()
         openSearch()
-        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextInput("T")
+
+        val typing = runsDuring {
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextInput("T")
+        }
         composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertIsDisplayed()
 
-        val runs = runsDuring {
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextInput("h")
+        val clearing = runsDuring {
+            composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).performClick()
         }
-
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("Th")
-        composeRule.onNodeWithText("Results for Th").assertIsDisplayed()
-        assertThat(runs.filter { "ResultsProbe" in it }).isNotEmpty()
-        assertThat(runs.filter { "SearchField" in it }).isEmpty()
+        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).assertIsDisplayed()
+        assertThat((typing + clearing).filter { "CollapsedSearchField" in it }).isEmpty()
     }
 
     @Test
@@ -75,19 +92,16 @@ class MapTopSearchBarRecompositionTest {
 
     private fun showSearchBar() {
         val searchQueryState = mutableStateOf("")
+        val onQueryChange: (String) -> Unit = {
+            query.value = it
+            searchQueryState.value = it
+        }
         val scope = ShellHomeScope(
             searchQueryState = searchQueryState,
             isSearchActiveState = isSearchActive,
             isSheetCoveringMapState = mutableStateOf(false),
-            onSearchQueryChange = {
-                query.value = it
-                searchQueryState.value = it
-            },
-            onClearSearch = {
-                query.value = ""
-                searchQueryState.value = ""
-                isSearchActive.value = false
-            },
+            onSearchQueryChange = onQueryChange,
+            onClearSearch = { onQueryChange("") },
             onSearchFocusChanged = {},
             onTopSearchExpandedChange = { isSearchActive.value = it },
             onOpenSettings = {},
@@ -114,11 +128,11 @@ class MapTopSearchBarRecompositionTest {
 
     private fun runsDuring(action: () -> Unit): List<String> {
         composeRule.waitForIdle()
-        val opened = ComposableRunWatch.open("app.openhikes.shell.").also { watch = it }
-        action()
-        composeRule.waitForIdle()
-        opened.close()
-        return opened.runs
+        return ComposableRunWatch.open("app.openhikes.shell.").use { watch ->
+            action()
+            composeRule.waitForIdle()
+            watch.runs
+        }
     }
 }
 

@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -126,7 +127,9 @@ internal fun MapTopSearchBar(
     val fields = TopSearchFields(
         textFieldState = textFieldState,
         searchBarState = searchBarState,
-        hasQuery = remember(textFieldState) { derivedStateOf { textFieldState.text.isNotEmpty() } },
+        hasQuery = remember(textFieldState) {
+            derivedStateOf(structuralEqualityPolicy()) { textFieldState.text.isNotEmpty() }
+        },
         queryPush = remember(scope.onSearchQueryChange) { QueryPushTransformation(scope.onSearchQueryChange) },
         onSubmit = { content.onSubmit(expandedScope) },
         onClear = { content.onClear(scope) }
@@ -169,8 +172,8 @@ internal fun MapTopSearchBar(
  * Everything both input fields share. The collapsed pill and the expanded full-screen field are
  * two text fields over one [TextFieldState], as the Material search bar requires.
  *
- * [hasQuery] changes only when the field empties or stops being empty, so neither field runs again
- * for each letter typed just to decide on its Clear button.
+ * [hasQuery] changes only when the field empties or stops being empty. Each Clear button reads it
+ * in its trailing slot, and only the expanded field reads it when search is open.
  */
 @Immutable
 private data class TopSearchFields(
@@ -279,7 +282,6 @@ private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHo
 @Composable
 private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> Unit) {
     val isExpanded = fields.searchBarState.currentValue == SearchBarValue.Expanded
-    val hasQuery by fields.hasQuery
     SearchBarDefaults.InputField(
         textFieldState = fields.textFieldState,
         searchBarState = fields.searchBarState,
@@ -290,7 +292,7 @@ private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> 
         leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasQuery && !isExpanded) {
+                if (!isExpanded && fields.hasQuery.value) {
                     ClearSearchButton(onClear = fields.onClear)
                 }
                 IconButton(
