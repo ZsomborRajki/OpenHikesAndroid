@@ -11,7 +11,6 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -218,48 +217,50 @@ class VectorTileNetworkClientTest {
 
     @Test
     fun anOlderArchivesLateAnswerLeavesTheTileOfTheArchiveInUse() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val policy = TestTileNetworkPolicy()
-        val manager = archivesManager(dispatcher, policy)
-        val client = tileClient(dispatcher, policy, manager = manager)
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.target.startsWith("/planet-20261220/")) {
-                    MockResponse.Builder().body("current").build()
-                } else {
-                    // The server moves on and the new archive's tile is kept before this answer comes.
-                    runBlocking {
-                        manager.adopt(MOVED_MANIFEST)
-                        client.fetchBasemapTile(GROUND)
+        // Threads of their own: one request waits for its answer while the other is made.
+        Executors.newCachedThreadPool().asCoroutineDispatcher().use { io ->
+            val policy = TestTileNetworkPolicy()
+            val manager = archivesManager(io, policy)
+            val client = tileClient(io, policy, manager = manager)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if (request.target.startsWith("/planet-20261220/")) {
+                        MockResponse.Builder().body("current").build()
+                    } else {
+                        // The server moves on and the new archive's tile is kept before this answer comes.
+                        runBlocking {
+                            manager.adopt(MOVED_MANIFEST)
+                            client.fetchBasemapTile(GROUND)
+                        }
+                        MockResponse.Builder().code(204).build()
                     }
-                    MockResponse.Builder().code(204).build()
-                }
+            }
+
+            assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Missing)
+            assertThat(server.requestCount).isEqualTo(2)
+
+            policy.setOnline(false)
+            assertThat(tileClient(io, policy, manager = manager).fetchBasemapTile(GROUND)).isEqualTo(tile("current"))
         }
-
-        client.fetchBasemapTile(GROUND)
-
-        policy.setOnline(false)
-        assertThat(tileClient(dispatcher, policy, manager = manager).fetchBasemapTile(GROUND))
-            .isEqualTo(tile("current"))
     }
 
     @Test
     fun aNewArchiveIsNotAskedWhenTheNetworkIsNoLongerAllowed() = runTest {
-        val policy = TestTileNetworkPolicy()
-        val targets = CopyOnWriteArrayList<String>()
-        val manager = archivesManager(StandardTestDispatcher(testScheduler), policy)
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                targets += request.target
-                runBlocking { manager.adopt(MOVED_MANIFEST) }
-                policy.setOnline(false)
-                return MockResponse.Builder().code(410).build()
+        Executors.newCachedThreadPool().asCoroutineDispatcher().use { io ->
+            val policy = TestTileNetworkPolicy()
+            val manager = archivesManager(io, policy)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    runBlocking { manager.adopt(MOVED_MANIFEST) }
+                    policy.setOnline(false)
+                    return MockResponse.Builder().code(410).build()
+                }
             }
-        }
-        val client = tileClient(StandardTestDispatcher(testScheduler), policy, manager = manager)
+            val client = tileClient(io, policy, manager = manager)
 
-        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Offline)
-        assertThat(targets).hasSize(1)
+            assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Offline)
+            assertThat(server.requestCount).isEqualTo(1)
+        }
     }
 
     @Test
