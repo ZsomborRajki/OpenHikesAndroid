@@ -4,6 +4,53 @@ Thanks for helping improve OpenHikes for Android. This guide is the short path
 to a first contribution; authoritative engineering rules, contracts, and
 verification commands live in [AGENTS.md](AGENTS.md).
 
+## Beta feedback and bug reports
+
+- **Support without GitHub.** In OpenHikes, go to **Settings → About → Support**
+  to find help in your app’s language and the support email address. You can
+  also open the [Support page](https://openhikes.app/support/) directly.
+- **Private Google Play feedback.** If the Play Store shows **Private feedback
+  to developer** on your tester listing for OpenHikes, tap **Write feedback**
+  there. To find the listing, open the Play Store and go to **Profile → Manage
+  apps & devices → Beta → OpenHikes**. [Google Play Help](https://support.google.com/googleplay/answer/7003180?hl=en)
+- **Public bug reports.** Search [open and closed issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues?q=is%3Aissue)
+  first, then use the [bug report form](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/new?template=bug-report.yml)
+  if you don’t find a match. Filing requires a GitHub account. Issues, comments,
+  and attachments are public. Tracks, screenshots, and photos can reveal a
+  home, a routine, or other identifying details. Use an invented route or
+  describe the steps with private details removed. Leave out personal GPX
+  files, photos, screenshots that identify you, backups, exact locations, device
+  identifiers, and raw logs.
+
+For any report, include the app version and build from **Settings → About →
+Version**, your Android or Wear OS version, and whether you used a phone,
+tablet, foldable, or watch. Include connectivity and permission settings when
+they affect the steps. Describe what you expected and what actually happened.
+
+### Example using synthetic data
+
+This fictional report can be followed using the invented GPX below.
+
+- **Title** · Canceling Import Tracks adds a hike
+- **Version and build** · 0.1.0 (123)
+- **OS and form factor** · Android 16, phone
+- **Conditions** · Airplane mode on, location permission off
+- **Steps** · Save the sample locally as `test.gpx`. In My Hikes, tap **Import
+  GPX** and pick `test.gpx`. When **Import Tracks** opens, tap **Cancel**.
+- **Expected** · My Hikes stays as it was before the import.
+- **Actual** · A new hike named Test A appears after tapping Cancel.
+
+```xml
+<gpx version="1.1" creator="OpenHikes report example" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>Test A</name><trkseg>
+    <trkpt lat="0.1" lon="0.1"/><trkpt lat="0.1" lon="0.101"/>
+  </trkseg></trk>
+  <trk><name>Test B</name><trkseg>
+    <trkpt lat="0.102" lon="0.1"/><trkpt lat="0.102" lon="0.101"/>
+  </trkseg></trk>
+</gpx>
+```
+
 ## Before you start
 
 Read the docs that own the area you’re touching:
@@ -18,16 +65,11 @@ Read the docs that own the area you’re touching:
 - [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — 3-tier test
   pyramid, fakes-over-mocks conventions, and static analysis standards.
 
-## Reporting issues & proposing changes
+## Proposing changes
 
-Open work, bugs, and undecided product questions live in
-[GitHub Issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues).
-
-- **Bug reports:** Include the version from **Settings → About → Version**, your
-  Android version and device, and steps to reproduce.
-- **Larger features or architectural changes:** Check open issues and *Settled
-  decisions* in [AGENTS.md](AGENTS.md) first, then open an issue to align on
-  scope before writing code.
+For larger features or architectural changes, check [open issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues)
+and *Settled decisions* in [AGENTS.md](AGENTS.md) first. Then open an issue to
+align on scope before writing code.
 
 ## Your first pull request
 

@@ -47,7 +47,7 @@
     <string name="settings_github">Projekt na GitHubie</string>
     <string name="settings_open_external_link">Otwiera się w przeglądarce</string>
     <string name="settings_version_label">Wersja</string>
-    <string name="settings_about_footer">Podziel się opinią lub zgłoś problem na GitHubie. Podaj przy tym wersję widoczną powyżej.</string>
+    <string name="settings_about_footer">Jeśli potrzebujesz pomocy lub chcesz podzielić się opinią, otwórz sekcję Pomoc. Podaj wersję widoczną powyżej.</string>
     <string name="settings_save_error_message">Nie udało się zapisać ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <string name="settings_save_error_retry">Ponów</string>
     <string name="settings_save_error_dismiss">Zamknij</string>

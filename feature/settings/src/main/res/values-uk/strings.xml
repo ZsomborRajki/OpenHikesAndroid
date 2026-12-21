@@ -47,7 +47,7 @@
     <string name="settings_github">Проєкт на GitHub</string>
     <string name="settings_open_external_link">Відкриється в браузері</string>
     <string name="settings_version_label">Версія</string>
-    <string name="settings_about_footer">Залиште відгук або повідомте про проблему на GitHub. Укажіть, будь ласка, версію, наведену вище.</string>
+    <string name="settings_about_footer">Щоб отримати допомогу або залишити відгук, відкрийте розділ «Підтримка». Укажіть, будь ласка, версію, наведену вище.</string>
     <string name="settings_save_error_message">Не вдалося зберегти налаштування. Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="settings_save_error_retry">Повторити</string>
     <string name="settings_save_error_dismiss">Закрити</string>

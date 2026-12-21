@@ -1,0 +1,52 @@
+name: Bug report
+description: Report a reproducible problem with OpenHikes for Android or Wear OS.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search open and closed issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues?q=is%3Aissue) before filing.
+
+        **Issues, comments, and attachments are public.** Describe the problem in words or use a [synthetic example](https://github.com/ZsomborRajki/OpenHikesAndroid/blob/main/CONTRIBUTING.md#example-using-synthetic-data). Leave out private GPX files, screenshots or photos that identify you, backups, precise locations, device identifiers, and raw logs. Tracks and images can reveal where you live or hike.
+
+        For help without GitHub, use [OpenHikes Support](https://openhikes.app/support/).
+  - type: input
+    id: version
+    attributes:
+      label: OpenHikes version and build
+      description: Copy the value from Settings → About → Version. For a paired watch issue, include both builds if known. Enter “unknown” if you can’t find it.
+      placeholder: 0.1.0 (123)
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS version and form factor
+      description: Specify the Android or Wear OS version and whether you used a phone, tablet, foldable, or watch.
+      placeholder: Android 16, phone
+    validations:
+      required: true
+  - type: input
+    id: conditions
+    attributes:
+      label: Relevant offline or permission state
+      description: Include settings that affect the steps, such as airplane mode, offline maps, or location and notification permissions.
+      placeholder: Airplane mode on, location permission off
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with the screen or action that leads to the problem. Use invented data or remove private details.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true

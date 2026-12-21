@@ -47,7 +47,7 @@
     <string name="settings_github">Projekt na GitHubu</string>
     <string name="settings_open_external_link">Otevře se v prohlížeči</string>
     <string name="settings_version_label">Verze</string>
-    <string name="settings_about_footer">Pošlete zpětnou vazbu nebo nahlaste problém na GitHubu. Uveďte prosím verzi zobrazenou výše.</string>
+    <string name="settings_about_footer">Pokud potřebujete pomoc nebo chcete poslat zpětnou vazbu, otevřete sekci Podpora. Uveďte prosím verzi zobrazenou výše.</string>
     <string name="settings_save_error_message">Nastavení se nepodařilo uložit. Zkontrolujte dostupné úložiště a zkuste to znovu.</string>
     <string name="settings_save_error_retry">Opakovat</string>
     <string name="settings_save_error_dismiss">Zavřít</string>

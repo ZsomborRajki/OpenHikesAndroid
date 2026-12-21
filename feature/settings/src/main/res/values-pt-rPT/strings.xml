@@ -47,7 +47,7 @@
     <string name="settings_github">Projeto no GitHub</string>
     <string name="settings_open_external_link">Abre no navegador</string>
     <string name="settings_version_label">Versão</string>
-    <string name="settings_about_footer">Envie comentários ou comunique um problema no GitHub. Inclua a versão acima.</string>
+    <string name="settings_about_footer">Para obter ajuda ou enviar comentários, abra a secção Suporte. Inclua a versão acima.</string>
     <string name="settings_save_error_message">Não foi possível guardar a definição. Verifique o armazenamento disponível e volte a tentar.</string>
     <string name="settings_save_error_retry">Tentar novamente</string>
     <string name="settings_save_error_dismiss">Fechar</string>
