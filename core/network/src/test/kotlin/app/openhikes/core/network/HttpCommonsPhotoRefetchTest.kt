@@ -177,12 +177,13 @@ class HttpCommonsPhotoRefetchTest {
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
                 TileNetworkPolicyEvaluator.evaluate(purpose, this@HttpCommonsPhotoRefetchTest.conditions)
         }
-        return HttpCommonsPhotoRefetch(
-            httpClient = redirectingClient,
-            tileNetworkPolicy = policy,
-            gate = CommonsRequestGate(TestClock(1_780_000_000_000L)),
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val requests = WikimediaRequests(
+            redirectingClient,
+            policy,
+            CommonsRequestGate(TestClock(1_780_000_000_000L)),
+            UnconfinedTestDispatcher(testScheduler)
         )
+        return HttpCommonsPhotoRefetch(requests)
     }
 
     private companion object {
