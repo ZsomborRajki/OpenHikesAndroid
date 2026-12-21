@@ -841,12 +841,15 @@ class TrailMakerViewModel @Inject constructor(
     private fun setTravelMode(mode: TrailTravelMode) {
         if (!canMutateDraft || !engine.setTravelMode(mode)) return
         cancelRouting()
+        drawing.routingChanged()
         commitLineAndRoute()
     }
 
     private fun setSnapsToPaths(enabled: Boolean) {
         if (!canMutateDraft || !engine.setSnapsToPaths(enabled)) return
+        engine.cancelDrag()
         cancelRouting()
+        drawing.routingChanged()
         commitLineAndRoute()
     }
 

@@ -42,6 +42,12 @@ internal class TrailDrawingController(
         resume()
     }
 
+    fun routingChanged() {
+        if (!pending) return
+        pause()
+        if (engine.snapsToPaths) resume() else drawing.settleWithoutPaths()
+    }
+
     fun resume() {
         if (!pending || reader?.isActive == true) return
         reader = scope.launch {

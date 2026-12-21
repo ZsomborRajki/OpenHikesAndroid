@@ -10,9 +10,11 @@ import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceCorridorSearch
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStroke
+import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
@@ -126,7 +128,7 @@ class TrailMakerDrawingViewModelTest {
     }
 
     @Test
-    fun changingFollowPathsWhileWaitingDropsTheStaleAnswer() = runTest(testDispatcher) {
+    fun turningOffFollowPathsLetsSaveProceedWithoutTheOldGraphRead() = runTest(testDispatcher) {
         val gate = CompletableDeferred<Unit>()
         val provider = FakeTrailGraphProvider(assembledOverride = {
             gate.await()
@@ -137,11 +139,40 @@ class TrailMakerDrawingViewModelTest {
         requireNotNull(overlayState.interactionHandler).onStroke(stroke)
         advanceUntilIdle()
         maker.onAction(TrailMakerAction.ToggleSnapToPaths(false))
-        gate.complete(Unit)
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        var savedId: HikeId? = null
+        maker.onConfirmSave { savedId = it }
         advanceUntilIdle()
-        assertThat(draft.currentStoredDraft.chosenLegs).isEmpty()
-        assertThat(overlayState.overlay.value?.legs?.single()?.coordinates).containsExactly(start, end).inOrder()
+
+        assertThat(gate.isCompleted).isFalse()
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(saved.route.map { it.coordinate }).containsExactly(start, end).inOrder()
         assertThat(router.requestedLegs).isEmpty()
+    }
+
+    @Test
+    fun changingTravelModeRestartsTheReadWithoutWaitingForTheOldOne() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        var reads = 0
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                reads++
+                if (reads == 1) gate.await()
+                AssembledTrailGraph(graph)
+            })
+        )
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(stroke)
+        advanceUntilIdle()
+        assertThat(reads).isEqualTo(1)
+
+        maker.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
+        advanceUntilIdle()
+
+        assertThat(gate.isCompleted).isFalse()
+        assertThat(reads).isEqualTo(2)
+        assertThat(draft.currentStoredDraft.travelMode).isEqualTo(TrailTravelMode.WALKING)
+        assertThat(overlayState.overlay.value?.legs?.single()?.snap).isEqualTo(TrailLegSnap.Snapped)
     }
 
     @Test

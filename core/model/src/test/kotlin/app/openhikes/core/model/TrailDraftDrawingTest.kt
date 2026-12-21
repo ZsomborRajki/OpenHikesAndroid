@@ -108,6 +108,21 @@ class TrailDraftDrawingTest {
     }
 
     @Test
+    fun anUnmappedStrokeClosesEvenIfSimplifyingItLeavesOnlyOneBend() {
+        engine.setSnapsToPaths(false)
+        val almostStart = start.copy(longitude = 12.0002)
+        val loop = TrailStroke(listOf(start, bend, almostStart), 25.0)
+
+        drawing.hold(loop)
+
+        assertThat(engine.returnsToStart).isTrue()
+        assertThat(engine.coordinates).hasSize(3)
+        assertThat(engine.coordinates).doesNotContain(almostStart)
+        assertThat(engine.returnLeg?.coordinates?.last()).isEqualTo(start)
+        assertThat(engine.chosenLegs).isEmpty()
+    }
+
+    @Test
     fun longWaysAreSplitAndFarConnectorsAreFlagged() {
         val far = start.copy(latitude = 47.16)
         val long = TrailStroke(listOf(start, far), 200.0)

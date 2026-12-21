@@ -23,6 +23,10 @@ internal class TrailTracePlan(
             else -> meets(stroke.coordinates.last(), start)
         }
 
+    // The last stop is reused as the start and the first is reused too when extending a pin.
+    private val fewestStopsForLoop = TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP - before.size +
+        if (extends) 2 else 1
+
     private fun goesRound() = stroke.lengthMeters >= stroke.reachMeters * LOOP_REACHES
 
     private fun meets(point: GeoCoordinate, pin: GeoCoordinate?) =
@@ -31,8 +35,7 @@ internal class TrailTracePlan(
     fun plan(previous: List<TrailWaypoint>): TrailAddition {
         val stops = stops()
         val first = if (extends) checkNotNull(end) else stops.first().point
-        val count = before.size + stops.size - if (extends) 2 else 1
-        val loop = closes && count >= TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP
+        val loop = closes && stops.size >= fewestStopsForLoop
         val points = mutableListOf<TrailWaypoint>()
         val ways = mutableListOf<TrailLegChoice>()
         var from = first
@@ -102,7 +105,21 @@ internal class TrailTracePlan(
                 offset += RouteGeometry.lengthMeters(piece.coordinates)
             }
         }
+        if (closes) fillUncoveredLoop(result)
         return result
+    }
+
+    /** A simplified uncovered stretch may have too few stops to close the loop. */
+    private fun fillUncoveredLoop(stops: MutableList<Stop>) {
+        while (stops.size < fewestStopsForLoop) {
+            val index = (1..stops.lastIndex).filter { stops[it].way.isEmpty() }.maxByOrNull {
+                RouteGeometry.distanceMeters(stops[it - 1].point, stops[it].point)
+            } ?: return
+            val start = stops[index - 1].point
+            val end = stops[index].point
+            if (start == end) return
+            stops.add(index, Stop(RouteGeometry.interpolate(start, end, MIDPOINT_FRACTION)))
+        }
     }
 
     private fun matchedStops(profile: RouteProfile, cuts: List<Cut>): List<Stop> = buildList {
@@ -134,7 +151,7 @@ internal class TrailTracePlan(
             }
         }
         if (closes) {
-            val count = TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP - before.size - if (extends) 0 else 1
+            val count = fewestStopsForLoop - 2
             if (kept.isEmpty()) return (1..count).map { Cut(total * it / (count + 1)) }
             if (kept.size < count) {
                 val (a, b) = (listOf(0.0) + kept.map { it.meters } + total).zipWithNext().maxBy { it.second - it.first }
@@ -150,6 +167,7 @@ internal class TrailTracePlan(
         const val MIN_GAP_METERS = 200.0
         const val MAX_PLACES = 10
         const val LOOP_REACHES = 6
+        const val MIDPOINT_FRACTION = 0.5
     }
 }
 

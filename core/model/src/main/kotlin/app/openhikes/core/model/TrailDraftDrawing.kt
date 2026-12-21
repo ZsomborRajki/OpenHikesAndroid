@@ -20,13 +20,22 @@ class TrailDraftDrawing(private val engine: TrailDraftEngine) {
 
     fun settle(trace: TrailTrace) {
         val first = pending.firstOrNull() ?: return
+        relay { held -> trace.takeIf { held === first } }
+    }
+
+    /** Turning Follow Paths off settles all held strokes before the draft is written again. */
+    fun settleWithoutPaths() {
+        relay { TrailTrace.loose(it.stroke) }
+    }
+
+    private fun relay(resultFor: (Held) -> TrailTrace?) {
         val loop = engine.returnsToStart && pending.none { it.addition.closes }
         val lifted = pending.asReversed().mapNotNull { held ->
             engine.liftTrace(held.addition)?.let { held to it }
         }
         pending.clear()
         for ((held, points) in lifted.asReversed()) {
-            place(held.stroke, trace.takeIf { held === first }, points)
+            place(held.stroke, resultFor(held), points)
         }
         if (loop) engine.setReturnsToStart(true)
     }
