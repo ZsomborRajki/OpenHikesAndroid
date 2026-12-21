@@ -18,7 +18,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +71,8 @@ private const val HALF_DIVISOR = 2f
  * Video-trimmer-style elevation profile chart with isolated start/end drag handles.
  *
  * The elevation silhouette recomposes only when [profile] changes; the handle overlay reads
- * [rangeStateFlow] independently so dragging never redraws the underlying silhouette path.
+ * [rangeStateFlow] independently so dragging never redraws the underlying silhouette path, and only
+ * in layout, draw, and semantics, so a drag moves the handles without recomposing them.
  */
 @Composable
 internal fun RouteTrimChart(
@@ -161,7 +165,7 @@ private fun RouteTrimRangeOverlay(
     onAdjustHandle: (isStart: Boolean, direction: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rangeState by rangeStateFlow.collectAsStateWithLifecycle()
+    val rangeState = rangeStateFlow.collectAsStateWithLifecycle()
     val dimColor = MaterialTheme.colorScheme.surface.copy(alpha = DIM_ALPHA)
     val density = LocalDensity.current
 
@@ -171,60 +175,76 @@ private fun RouteTrimRangeOverlay(
         val hitWidthPx = with(density) { HandleHitWidth.toPx() }
         val frameWidthPx = with(density) { FrameBorderWidth.toPx() }
         val plotWidthPx = max(totalWidthPx - 2f * handleWidthPx, 1f)
-        val totalMeters = max(rangeState.totalMeters, 1.0)
-        val startX = handleWidthPx + plotWidthPx * (rangeState.startMeters / totalMeters).toFloat().coerceIn(0f, 1f)
-        val endX = handleWidthPx + plotWidthPx * (rangeState.endMeters / totalMeters).toFloat().coerceIn(0f, 1f)
-        val metersPerPx = totalMeters / plotWidthPx.toDouble()
+        val placement = remember(rangeState, handleWidthPx, plotWidthPx) {
+            RouteTrimPlacement(rangeState, handleWidthPx, plotWidthPx)
+        }
 
         RouteTrimBandCanvas(
-            startX = startX,
-            endX = endX,
+            placement = placement,
             frameWidthPx = frameWidthPx,
             dimColor = dimColor,
             accentColor = accentColor,
             isSelectingStretch = isSelectingStretch
         )
 
-        val startHandleCenterX = startX - handleWidthPx / HALF_DIVISOR
-        val endHandleCenterX = endX + handleWidthPx / HALF_DIVISOR
-
         TrimmerHandle(
             isStart = true,
-            positionMeters = rangeState.startMeters,
+            placement = placement,
             distanceUnit = distanceUnit,
             isSelectingStretch = isSelectingStretch,
             accentColor = accentColor,
-            centerOffsetX = startHandleCenterX,
             hitWidthPx = hitWidthPx,
-            metersPerPx = metersPerPx,
             onMove = { meters -> onMoveHandle(true, meters) },
             onAdjust = { dir -> onAdjustHandle(true, dir) }
         )
         TrimmerHandle(
             isStart = false,
-            positionMeters = rangeState.endMeters,
+            placement = placement,
             distanceUnit = distanceUnit,
             isSelectingStretch = isSelectingStretch,
             accentColor = accentColor,
-            centerOffsetX = endHandleCenterX,
             hitWidthPx = hitWidthPx,
-            metersPerPx = metersPerPx,
             onMove = { meters -> onMoveHandle(false, meters) },
             onAdjust = { dir -> onAdjustHandle(false, dir) }
         )
     }
 }
 
+/**
+ * Where the range sits on the trimmer. Every property reads the range anew, so it is read where the
+ * handles are placed, drawn, described, or dragged, never in a composable's body.
+ */
+@Stable
+private class RouteTrimPlacement(
+    private val range: State<RouteTrimRangeState>,
+    private val handleWidthPx: Float,
+    private val plotWidthPx: Float
+) {
+    private val totalMeters: Double get() = max(range.value.totalMeters, 1.0)
+    val metersPerPx: Double get() = totalMeters / plotWidthPx.toDouble()
+    val startX: Float get() = xOf(range.value.startMeters)
+    val endX: Float get() = xOf(range.value.endMeters)
+
+    fun positionMeters(isStart: Boolean): Double = if (isStart) range.value.startMeters else range.value.endMeters
+
+    fun handleCenterX(isStart: Boolean): Float =
+        if (isStart) startX - handleWidthPx / HALF_DIVISOR else endX + handleWidthPx / HALF_DIVISOR
+
+    private fun xOf(meters: Double): Float =
+        handleWidthPx + plotWidthPx * (meters / totalMeters).toFloat().coerceIn(0f, 1f)
+}
+
 @Composable
 private fun RouteTrimBandCanvas(
-    startX: Float,
-    endX: Float,
+    placement: RouteTrimPlacement,
     frameWidthPx: Float,
     dimColor: Color,
     accentColor: Color,
     isSelectingStretch: Boolean
 ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val startX = placement.startX
+        val endX = placement.endX
         if (!isSelectingStretch) {
             if (startX > 0f) drawRect(color = dimColor, topLeft = Offset.Zero, size = Size(startX, size.height))
             if (endX < size.width) {
@@ -248,22 +268,18 @@ private fun RouteTrimBandCanvas(
 @Composable
 private fun TrimmerHandle(
     isStart: Boolean,
-    positionMeters: Double,
+    placement: RouteTrimPlacement,
     distanceUnit: DistanceUnit,
     isSelectingStretch: Boolean,
     accentColor: Color,
-    centerOffsetX: Float,
     hitWidthPx: Float,
-    metersPerPx: Double,
     onMove: (Double) -> Unit,
     onAdjust: (Int) -> Unit
 ) {
-    val latestPosition by rememberUpdatedState(positionMeters)
-    val latestMetersPerPx by rememberUpdatedState(metersPerPx)
+    val latestPlacement by rememberUpdatedState(placement)
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnAdjust by rememberUpdatedState(onAdjust)
     val label = trimmerHandleLabel(isStart, isSelectingStretch)
-    val valueText = HikeMetricsFormatter.formatDistance(positionMeters, distanceUnit)
     val forwardLabel = stringResource(R.string.route_edit_handle_move_forward)
     val backwardLabel = stringResource(R.string.route_edit_handle_move_backward)
     val tag = if (isStart) OpenHikesTestTags.ROUTE_TRIM_START else OpenHikesTestTags.ROUTE_TRIM_END
@@ -271,7 +287,10 @@ private fun TrimmerHandle(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .offset { IntOffset(x = (centerOffsetX - hitWidthPx / HALF_DIVISOR).roundToInt(), y = 0) }
+            .offset {
+                val left = placement.handleCenterX(isStart) - hitWidthPx / HALF_DIVISOR
+                IntOffset(x = left.roundToInt(), y = 0)
+            }
             .width(HandleHitWidth)
             .height(TrimmerHeight)
             .pointerInput(isStart) {
@@ -279,19 +298,19 @@ private fun TrimmerHandle(
                 var accumulatedPx = 0f
                 detectHorizontalDragGestures(
                     onDragStart = {
-                        dragOriginMeters = latestPosition
+                        dragOriginMeters = latestPlacement.positionMeters(isStart)
                         accumulatedPx = 0f
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         accumulatedPx += dragAmount
-                        latestOnMove(dragOriginMeters + accumulatedPx * latestMetersPerPx)
+                        latestOnMove(dragOriginMeters + accumulatedPx * latestPlacement.metersPerPx)
                     }
                 )
             }
             .semantics {
                 contentDescription = label
-                stateDescription = valueText
+                stateDescription = HikeMetricsFormatter.formatDistance(placement.positionMeters(isStart), distanceUnit)
                 customActions = listOf(
                     CustomAccessibilityAction(forwardLabel) {
                         latestOnAdjust(1)
