@@ -31,7 +31,11 @@ data class SharedTrailSnapshot(
     val liveFix: LiveFix? = null,
     val walk: Walk? = null,
     val updatedAtEpochMillis: Long,
-    val schemaVersion: Int = CURRENT_SCHEMA_VERSION
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    /** Original pause-aware distances at retained polyline vertices, present on new snapshots. */
+    val polylineDistancesMeters: List<Double>? = null,
+    /** The full route revision behind the distance axis, including points omitted by decimation. */
+    val routeRevision: String? = null
 ) {
     /**
      * Walk progress snapshot for a trail currently being followed.
@@ -49,7 +53,9 @@ data class SharedTrailSnapshot(
         val startedAtEpochMillis: Long,
         val secondsLeft: Double? = null,
         val metersLeft: Double? = null,
-        val ascentLeftMeters: Double? = null
+        val ascentLeftMeters: Double? = null,
+        /** The walk's decided direction, absent before a decision or in an older snapshot. */
+        val direction: TrailWalkDirection? = null
     ) {
         enum class State(val storageKey: String) {
             ACTIVE("active"),
@@ -111,11 +117,8 @@ data class SharedTrailSnapshot(
 
     /**
      * Whether this snapshot carries the same persisted trail content (identity, title, tint,
-     * distance, decimated polyline, pause breaks, elevation metrics and profile, and schema
-     * version) as [other], ignoring live walk state and snapshot write timestamps.
-     *
-     * A payload written before the profile existed differs from one built now, so the next pass
-     * over the hike writes the profile in.
+     * geometry and its revision, elevation metrics and profile, and schema version) as [other],
+     * ignoring live walk state and snapshot write timestamps.
      */
     fun hasSameTrailContent(other: SharedTrailSnapshot): Boolean = copy(
         liveFix = null,
@@ -160,7 +163,9 @@ data class SharedTrailSnapshot(
                 elevationProfilePauseIndices = sketch.pauseIndices.takeIf { it.isNotEmpty() },
                 liveFix = liveFix,
                 walk = walk,
-                updatedAtEpochMillis = updatedAtEpochMillis
+                updatedAtEpochMillis = updatedAtEpochMillis,
+                polylineDistancesMeters = decimated.sourceIndices.map { resolvedProfile.distances[it] },
+                routeRevision = TrailWalkRecord.routeRevision(hike.route)
             )
         }
     }

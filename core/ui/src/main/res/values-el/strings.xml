@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Σε παύση · Διανύθηκε %1$s</string>
     <string name="trail_widget_walk_left">Διανύθηκε %1$s · %2$s ακόμη</string>
     <string name="trail_widget_walk_paused_left">Σε παύση · Διανύθηκε %1$s · %2$s ακόμη</string>
+    <string name="trail_widget_toward_start">Προς την αρχή της διαδρομής</string>
+    <string name="trail_widget_toward_end">Προς το τέλος της διαδρομής</string>
     <string name="trail_widget_trail_left">%1$s · %2$s ακόμη</string>
     <string name="trail_widget_recording">Εγγραφή πεζοπορίας σε εξέλιξη</string>
     <string name="trail_widget_recording_paused">Εγγραφή σε παύση</string>

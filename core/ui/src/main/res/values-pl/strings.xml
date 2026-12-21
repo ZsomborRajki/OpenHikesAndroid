@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Wstrzymano · Przebyto %1$s</string>
     <string name="trail_widget_walk_left">Przebyto %1$s · pozostało %2$s</string>
     <string name="trail_widget_walk_paused_left">Wstrzymano · Przebyto %1$s · pozostało %2$s</string>
+    <string name="trail_widget_toward_start">W stronę początku trasy</string>
+    <string name="trail_widget_toward_end">W stronę końca trasy</string>
     <string name="trail_widget_trail_left">%1$s · pozostało %2$s</string>
     <string name="trail_widget_recording">Trwa nagrywanie wędrówki</string>
     <string name="trail_widget_recording_paused">Nagrywanie wstrzymane</string>
