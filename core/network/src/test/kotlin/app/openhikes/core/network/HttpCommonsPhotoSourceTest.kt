@@ -16,11 +16,24 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -61,7 +74,7 @@ class HttpCommonsPhotoSourceTest {
                         MockResponse.Builder().code(200).body(GEOSEARCH_JSON).build()
                     target.contains("prop=imageinfo") -> {
                         val call = imageInfoCalls.incrementAndGet()
-                        val body = if (call == 1) IMAGEINFO_WITH_THUMBERROR_JSON else IMAGEINFO_BOTH_VALID_JSON
+                        val body = if (call == 1) IMAGEINFO_WITH_THUMBERROR_JSON else IMAGEINFO_FALLS_VALID_JSON
                         MockResponse.Builder().code(200).body(body).build()
                     }
                     target.contains("/thumb/") ->
@@ -99,6 +112,125 @@ class HttpCommonsPhotoSourceTest {
     }
 
     @Test
+    fun deliversTheFirstPhotoWhileTheLastThumbnailIsHeld() = runTest(timeout = 15.seconds) {
+        checkHeldThumbnail(heldFile = "Falls.jpg", firstPage = 9001, remainingPages = listOf(9002))
+    }
+
+    @Test
+    fun reportsReversedCompletionsButReturnsWalkingOrder() = runTest(timeout = 15.seconds) {
+        checkHeldThumbnail(heldFile = "Gorge.jpg", firstPage = 9002, remainingPages = listOf(9001))
+    }
+
+    @Test
+    fun keepsTheSuccessfulThumbnailWhenTheOtherFails() = runTest(timeout = 15.seconds) {
+        checkHeldThumbnail(heldFile = "Gorge.jpg", firstPage = 9002, remainingPages = emptyList(), heldCode = 500)
+    }
+
+    @Test
+    fun cancellationKeepsTheDeliveredFileAndStopsTheHeldDownload() = runTest(timeout = 15.seconds) {
+        val held = HeldThumbnail("Falls.jpg")
+        server.dispatcher = held
+        val staging = File(tempDir, "staging")
+        val first = CompletableDeferred<CommonsRouteProgress.Landed>()
+        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { io ->
+            val search = async {
+                createSource(allowsNetwork = true, ioDispatcher = io)
+                    .photosAlongRoute(ROUTE, staging.absolutePath) { progress ->
+                        if (progress is CommonsRouteProgress.Landed) check(first.complete(progress))
+                    }
+            }
+            try {
+                held.requested.await()
+                val landed = first.await().photo
+                search.cancelAndJoin()
+                assertThat(search.isCancelled).isTrue()
+                assertThat(staging.listFiles().orEmpty().toList()).containsExactly(File(landed.localFilePath!!))
+            } finally {
+                held.release.countDown()
+            }
+        }
+    }
+
+    @Test
+    fun cancellationRemovesUnclaimedFilesWhileTheOnlyConsumerIsSuspended() = runTest {
+        server.dispatcher = HeldThumbnail()
+        val source = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val staging = File(tempDir, "staging")
+        val landings = mutableListOf<Int>()
+        val search = launch {
+            source.photosAlongRoute(ROUTE, staging.absolutePath) { progress ->
+                if (progress is CommonsRouteProgress.Landed) {
+                    landings.add(progress.photo.pageId)
+                    awaitCancellation()
+                }
+            }
+        }
+
+        runCurrent()
+        assertThat(staging.listFiles().orEmpty().toList()).hasSize(2)
+        assertThat(landings).hasSize(1)
+
+        search.cancelAndJoin()
+
+        assertThat(staging.listFiles().orEmpty().toList()).isEmpty()
+    }
+
+    private suspend fun checkHeldThumbnail(
+        heldFile: String,
+        firstPage: Int,
+        remainingPages: List<Int>,
+        heldCode: Int = 200
+    ) = coroutineScope {
+        val held = HeldThumbnail(heldFile, heldCode)
+        server.dispatcher = held
+        val progress = Channel<CommonsRouteProgress>(capacity = 3)
+        val staging = File(tempDir, "staging")
+        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { io ->
+            val search = async {
+                createSource(allowsNetwork = true, ioDispatcher = io)
+                    .photosAlongRoute(ROUTE, staging.absolutePath) { progress.send(it) }
+            }
+            try {
+                assertThat(progress.receive()).isEqualTo(CommonsRouteProgress.Picked(2))
+                held.requested.await()
+                val landed = progress.receive() as CommonsRouteProgress.Landed
+                assertThat(landed.photo.pageId).isEqualTo(firstPage)
+                assertThat(File(landed.photo.localFilePath!!).isFile).isTrue()
+                assertThat(search.isCompleted).isFalse()
+            } finally {
+                held.release.countDown()
+            }
+            val finalPages = search.await().map { it.pageId }
+            assertThat(finalPages).containsExactlyElementsIn((remainingPages + firstPage).sorted()).inOrder()
+            val otherEvents = generateSequence { progress.tryReceive().getOrNull() }
+                .map { (it as CommonsRouteProgress.Landed).photo.pageId }.toList()
+            assertThat(otherEvents).containsExactlyElementsIn(remainingPages).inOrder()
+        }
+    }
+
+    private class HeldThumbnail(private val file: String? = null, private val code: Int = 200) : Dispatcher() {
+        val requested = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+
+        override fun dispatch(request: RecordedRequest): MockResponse = when {
+            request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+            request.target.contains("prop=imageinfo") -> MockResponse(body = IMAGEINFO_ROUTE_JSON)
+            file != null && request.target.contains(file) -> {
+                requested.complete(Unit)
+                release.await()
+                thumbnailResponse(code)
+            }
+            request.target.contains("/thumb/") -> thumbnailResponse(200)
+            else -> MockResponse(code = 404)
+        }
+
+        private fun thumbnailResponse(code: Int): MockResponse = MockResponse.Builder()
+            .code(code)
+            .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+            .build()
+    }
+
+    @Test
     fun refusesRequestsWhenDataSaverOrOfflineBlocksInteractivePolicy() = runTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
@@ -129,7 +261,7 @@ class HttpCommonsPhotoSourceTest {
                     target.contains("list=geosearch") ->
                         MockResponse.Builder().code(geosearchCode).body(geosearchBody).build()
                     target.contains("prop=imageinfo") ->
-                        MockResponse.Builder().code(200).body(IMAGEINFO_BOTH_VALID_JSON).build()
+                        MockResponse.Builder().code(200).body(IMAGEINFO_FALLS_VALID_JSON).build()
                     target.contains("/thumb/") -> MockResponse.Builder().code(thumbnailCode).build()
                     else -> MockResponse.Builder().code(404).build()
                 }
@@ -168,7 +300,7 @@ class HttpCommonsPhotoSourceTest {
                 request.target.contains("list=geosearch") ->
                     MockResponse.Builder().code(geosearchCode).body(geosearchBody).build()
                 request.target.contains("prop=imageinfo") ->
-                    MockResponse.Builder().code(200).body(IMAGEINFO_BOTH_VALID_JSON).build()
+                    MockResponse.Builder().code(200).body(IMAGEINFO_FALLS_VALID_JSON).build()
                 request.target.contains("/thumb/") ->
                     MockResponse.Builder()
                         .code(200)
@@ -250,6 +382,7 @@ class HttpCommonsPhotoSourceTest {
         val mockHost = server.hostName
         val mockPort = server.port
         val redirectingClient = OkHttpClient.Builder()
+            .readTimeout(0, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val original = chain.request()
                 val redirectedUrl = original.url.newBuilder()
@@ -280,6 +413,12 @@ class HttpCommonsPhotoSourceTest {
     private companion object {
         const val EMPTY_GEOSEARCH_JSON = """{ "query": { "geosearch": [] } }"""
 
+        val ROUTE = listOf(
+            RouteCoordinate(47.6680, 13.0250),
+            RouteCoordinate(47.6740, 13.0190),
+            RouteCoordinate(47.6810, 13.0120)
+        )
+
         val GEOSEARCH_JSON = """
             {
               "query": {
@@ -291,10 +430,7 @@ class HttpCommonsPhotoSourceTest {
             }
         """.trimIndent()
 
-        val IMAGEINFO_WITH_THUMBERROR_JSON = """
-            {
-              "query": {
-                "pages": [
+        val GORGE_IMAGEINFO = """
                   {
                     "pageid": 9001,
                     "title": "File:Gorge.jpg",
@@ -315,7 +451,14 @@ class HttpCommonsPhotoSourceTest {
                         }
                       }
                     ]
-                  },
+                  }
+        """.trimIndent()
+
+        val IMAGEINFO_WITH_THUMBERROR_JSON = """
+            {
+              "query": {
+                "pages": [
+                  $GORGE_IMAGEINFO,
                   {
                     "pageid": 9002,
                     "title": "File:Falls.jpg",
@@ -333,10 +476,7 @@ class HttpCommonsPhotoSourceTest {
             }
         """.trimIndent()
 
-        val IMAGEINFO_BOTH_VALID_JSON = """
-            {
-              "query": {
-                "pages": [
+        val FALLS_IMAGEINFO = """
                   {
                     "pageid": 9002,
                     "title": "File:Falls.jpg",
@@ -358,9 +498,9 @@ class HttpCommonsPhotoSourceTest {
                       }
                     ]
                   }
-                ]
-              }
-            }
         """.trimIndent()
+
+        val IMAGEINFO_FALLS_VALID_JSON = """{ "query": { "pages": [$FALLS_IMAGEINFO] } }"""
+        val IMAGEINFO_ROUTE_JSON = """{ "query": { "pages": [$GORGE_IMAGEINFO, $FALLS_IMAGEINFO] } }"""
     }
 }

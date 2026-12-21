@@ -3,8 +3,9 @@ package app.openhikes.core.model
 import java.io.IOException
 
 /**
- * Incremental arrival updates emitted while Wikimedia Commons thumbnails download along a curated
- * trail preview so tiles and map pins appear in walking order as they land.
+ * Incremental arrival updates delivered serially while Wikimedia Commons thumbnails download.
+ * [Picked] reports the number of attempts. [Landed] reports each successfully staged photo in
+ * completion order. Consumers can use its route distance and page ID to display walking order.
  */
 sealed interface CommonsRouteProgress {
     data class Picked(val count: Int) : CommonsRouteProgress
@@ -46,6 +47,7 @@ interface CommonsPhotoSource {
      */
     suspend fun photosAlongRoute(route: List<RouteCoordinate>, stagingDirectoryPath: String): List<CommonsTrailPhoto>
 
+    /** Like [photosAlongRoute], optionally reporting [CommonsRouteProgress] during downloads. */
     suspend fun photosAlongRoute(
         route: List<RouteCoordinate>,
         stagingDirectoryPath: String,

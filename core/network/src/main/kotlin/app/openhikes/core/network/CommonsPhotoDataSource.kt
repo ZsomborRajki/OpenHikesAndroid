@@ -33,11 +33,12 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -99,18 +100,24 @@ class HttpCommonsPhotoSource @Inject constructor(
     override suspend fun photosAlongRoute(
         route: List<RouteCoordinate>,
         stagingDirectoryPath: String
-    ): List<CommonsTrailPhoto> = photosAlongRoute(route, stagingDirectoryPath) {}
+    ): List<CommonsTrailPhoto> = findRoutePhotos(route, stagingDirectoryPath, onProgress = null)
 
     override suspend fun photosAlongRoute(
         route: List<RouteCoordinate>,
         stagingDirectoryPath: String,
         onProgress: suspend (CommonsRouteProgress) -> Unit
+    ): List<CommonsTrailPhoto> = findRoutePhotos(route, stagingDirectoryPath, onProgress)
+
+    private suspend fun findRoutePhotos(
+        route: List<RouteCoordinate>,
+        stagingDirectoryPath: String,
+        onProgress: (suspend (CommonsRouteProgress) -> Unit)?
     ): List<CommonsTrailPhoto> {
         val plan = planRoutePhotos(route)
         val landed = if (plan.photos.isEmpty()) {
             emptyList()
         } else {
-            onProgress(CommonsRouteProgress.Picked(plan.photos.size))
+            onProgress?.invoke(CommonsRouteProgress.Picked(plan.photos.size))
             downloadOrdered(plan.photos, File(stagingDirectoryPath), onProgress)
         }
         // None is an answer only when everything asked about was answered and nothing picked
@@ -170,7 +177,7 @@ class HttpCommonsPhotoSource @Inject constructor(
         stagingDirectoryPath: String
     ): List<CommonsTrailPhoto> {
         val planned = planAreaPhotos(area)
-        return if (planned.isEmpty()) emptyList() else downloadOrdered(planned, File(stagingDirectoryPath)) {}
+        return downloadOrdered(planned, File(stagingDirectoryPath))
     }
 
     /**
@@ -185,7 +192,7 @@ class HttpCommonsPhotoSource @Inject constructor(
         val search = fetchGeosearch(asked)
         return if (search.answered) {
             val planned = chooseAreaPhotos(asked, search.candidates)
-            val landed = if (planned.isEmpty()) emptyList() else downloadOrdered(planned, File(stagingDirectoryPath)) {}
+            val landed = downloadOrdered(planned, File(stagingDirectoryPath))
             CommonsAreaPhotoAnswer.Photos(landed)
         } else {
             CommonsAreaPhotoAnswer.Unanswered(areaRefusal() ?: PlaceSearchOutage.UNAVAILABLE)
@@ -370,33 +377,58 @@ class HttpCommonsPhotoSource @Inject constructor(
     private suspend fun downloadOrdered(
         planned: List<CommonsTrailPhoto>,
         stagingDir: File,
-        onProgress: suspend (CommonsRouteProgress) -> Unit
+        onProgress: (suspend (CommonsRouteProgress) -> Unit)? = null
     ): List<CommonsTrailPhoto> {
         if (planned.isEmpty()) return emptyList()
-        val downloaded = coroutineScope {
-            planned.map { photo ->
-                async {
-                    downloadGate.withPermit {
-                        currentCoroutineContext().ensureActive()
-                        downloadSingle(photo, stagingDir)
+        val staged = arrayOfNulls<CommonsTrailPhoto>(planned.size)
+        val claimed = BooleanArray(planned.size)
+        var completed = false
+        try {
+            coroutineScope {
+                val arrivals = Channel<Int>(planned.size)
+                planned.forEachIndexed { index, photo ->
+                    launch {
+                        downloadGate.withPermit {
+                            // Track the file before cancellation can drop a dispatched result.
+                            downloadSingle(photo, stagingDir) { staged[index] = it }
+                        }
+                        arrivals.send(index)
                     }
                 }
-            }.awaitAll()
+                repeat(planned.size) {
+                    val index = arrivals.receive()
+                    val photo = staged[index]
+                    if (photo != null && onProgress != null) {
+                        ensureActive()
+                        onProgress(CommonsRouteProgress.Landed(photo))
+                        claimed[index] = true
+                    }
+                }
+            }
+            completed = true
+        } finally {
+            if (!completed) {
+                // The workers have stopped. Keep only the files already handed to the caller.
+                withContext(NonCancellable + ioDispatcher) {
+                    staged.forEachIndexed { index, photo ->
+                        if (!claimed[index]) photo?.localFilePath?.let { File(it).delete() }
+                    }
+                }
+            }
         }
-        val landed = downloaded.filterNotNull()
-        for (photo in landed) {
-            currentCoroutineContext().ensureActive()
-            onProgress(CommonsRouteProgress.Landed(photo))
-        }
-        return landed
+        return staged.filterNotNull()
     }
 
-    private suspend fun downloadSingle(photo: CommonsTrailPhoto, stagingDir: File): CommonsTrailPhoto? =
+    private suspend fun downloadSingle(
+        photo: CommonsTrailPhoto,
+        stagingDir: File,
+        onStaged: (CommonsTrailPhoto) -> Unit = {}
+    ): CommonsTrailPhoto? =
         withContext(ioDispatcher) {
             if (!isAllowedImageUrl(photo.thumbnailUrl) || !canIssueNetworkRequest()) return@withContext null
             val bytes = try {
                 val request = Request.Builder().url(photo.thumbnailUrl).get().build()
-                httpClient.newCall(request).execute().use { response ->
+                httpClient.executeCancellably(request) { response ->
                     when (response.code) {
                         HTTP_OK -> response.body.bytes()
                         RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
@@ -412,7 +444,7 @@ class HttpCommonsPhotoSource @Inject constructor(
             if (!CommonsPhotoQuery.isValidImageBytes(bytes)) return@withContext null
             currentCoroutineContext().ensureActive()
             val target = writeStagedImage(stagingDir, photo.pageId, bytes) ?: return@withContext null
-            photo.copy(localFilePath = target.absolutePath)
+            photo.copy(localFilePath = target.absolutePath).also(onStaged)
         }
 
     private fun writeStagedImage(stagingDir: File, pageId: Int, bytes: ByteArray): File? {

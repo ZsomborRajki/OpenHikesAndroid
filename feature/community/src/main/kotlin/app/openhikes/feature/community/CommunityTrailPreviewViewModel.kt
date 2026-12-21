@@ -383,7 +383,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         loadJob?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
-        commonsJob?.cancel()
+        stopCommonsPhotoDiscovery()
+        if (photosState.value.photos.isNotEmpty()) publishPreviewPhotos(emptyList())
+        photosState.value = PreviewPhotosState()
         val initialListing = sessionStore.listingById(listingId)
         contentState.update {
             it.copy(
@@ -516,6 +518,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             val landedById = LinkedHashMap<String, CommonsTrailPhoto>()
             val finalPhotos = runCatching {
                 commonsPhotoSource.photosAlongRoute(route, dir.absolutePath) { progress ->
+                    ensureActive()
                     when (progress) {
                         is CommonsRouteProgress.Picked -> {
                             photosState.update { it.copy(placeholderCount = progress.count) }
@@ -528,14 +531,19 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                         }
                     }
                 }
-            }.getOrDefault(emptyList())
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                photosState.value.photos
+            }
+            ensureActive()
             val orderedFinal = orderTrailPhotos(finalPhotos)
+            val alreadyPublished = photosState.value.photos == orderedFinal
             photosState.value = PreviewPhotosState(
                 photos = orderedFinal,
                 placeholderCount = 0,
                 isSearching = false
             )
-            publishPreviewPhotos(orderedFinal)
+            if (!alreadyPublished) publishPreviewPhotos(orderedFinal)
         }
     }
 
@@ -603,23 +611,29 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             .thenBy { it.pageId }
     )
 
-    override fun onCleared() {
+    private fun stopCommonsPhotoDiscovery() {
         val runningCommons = commonsJob
         val dirToClean = visitStagingDir
+        commonsJob = null
+        visitStagingDir = null
+        runningCommons?.cancel()
+        if (dirToClean != null) {
+            applicationScope.launch {
+                runningCommons?.join()
+                stagingManager.deleteDirectory(dirToClean)
+            }
+        }
+    }
+
+    override fun onCleared() {
         loadJob?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
-        runningCommons?.cancel()
+        stopCommonsPhotoDiscovery()
         routeHighlightState.clearIfHike(highlightHikeId)
         trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
         sessionStore.clearPreviewIfActive(listingId)
-        if (dirToClean != null) {
-            applicationScope.launch {
-                runCatching { runningCommons?.join() }
-                stagingManager.deleteDirectory(dirToClean)
-            }
-        }
     }
 
     companion object {
