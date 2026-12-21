@@ -1,9 +1,14 @@
 <resources>
     <string name="settings_title">設定</string>
-    <string name="settings_section_units">単位</string>
-    <string name="settings_unit_metric">メートル法</string>
-    <string name="settings_unit_imperial">ヤード・ポンド法</string>
-    <string name="settings_section_recording">記録とトレイル</string>
+    <string name="settings_hiking">ハイキング</string>
+    <string name="settings_hiking_summary">自動一時停止、画面</string>
+    <string name="settings_notifications">通知と追跡</string>
+    <string name="settings_notifications_summary">リマインダー、ライブ アップデート、バックグラウンドの位置情報</string>
+    <string name="settings_health_photos">健康と写真</string>
+    <string name="settings_health_photos_summary">ヘルスコネクト、フォトライブラリ、Wikimedia</string>
+    <string name="settings_storage_summary">タイルを自動保存、マップのキャッシュ、写真</string>
+    <string name="settings_backup_menu_summary">ライブラリをバックアップまたは復元</string>
+    <string name="settings_about_summary">プライバシー、利用規約、サポート、バージョン</string>
     <string name="settings_auto_pause_title">自動一時停止</string>
     <string name="settings_auto_pause_summary">5分間立ち止まると記録を一時停止し、歩き出すと再開します。</string>
     <string name="settings_motion_sensors_title">モーションセンサー</string>
@@ -105,6 +110,10 @@
     <string name="settings_restore_error_too_large">このバックアップはサイズが大きすぎるため、復元できません。空き容量を増やしてから、もう一度お試しください。</string>
     <string name="settings_restore_error_unreadable">このバックアップを読み込めませんでした。ファイルが破損しているか、不完全な可能性があります。</string>
     <string name="settings_restore_error_save">一部のハイキングを保存できませんでした。ストレージの空き容量を確認して、残りのハイキングをもう一度復元してください。</string>
+    <string name="settings_remove_recovery_files">元のライブラリファイルを削除</string>
+    <string name="settings_recovery_files_summary">バックアップからライブラリを復元したときに残されたファイルです。</string>
+    <string name="settings_remove_recovery_confirm">復元時に別に保管された元のデータベースと写真を完全に削除しますか?</string>
+    <string name="settings_remove_recovery_failed">元のライブラリファイルの一部を削除できませんでした。もう一度お試しください。</string>
     <string name="settings_library_unavailable_error">保存済みのハイキングを開けなかったため、現在はバックアップと復元を利用できません。保存済みのハイキングはそのまま残っています。</string>
     <string name="settings_backup_outcome_dismiss">閉じる</string>
     <string name="settings_section_about">情報</string>
@@ -116,7 +125,7 @@
     <string name="settings_github">GitHubのプロジェクト</string>
     <string name="settings_open_external_link">ブラウザで開きます</string>
     <string name="settings_version_label">バージョン</string>
-    <string name="settings_about_footer">GitHubでフィードバックを送ったり、問題を報告したりできます。上記のバージョンを記載してください。</string>
+    <string name="settings_about_footer">ヘルプが必要な場合やフィードバックを送る場合は、「サポート」を開いてください。上記のバージョンを記載してください。</string>
     <string name="settings_save_error_message">設定を保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</string>
     <string name="settings_save_error_single_message">「%1$s」を保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</string>
     <plurals name="settings_save_error_multiple_message">

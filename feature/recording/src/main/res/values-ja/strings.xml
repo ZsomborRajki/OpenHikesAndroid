@@ -52,6 +52,8 @@
     <string name="recording_kept_unreadable_body">デバイス内に一時保管されたハイキングを読み込めませんでした。記録はそのまま残り、OpenHikesを開いたときか、「やり直す」をタップしたときに再試行します。上書きを防ぐため、新しく記録するにはこのハイキングを破棄してください。</string>
     <string name="recording_kept_actions_hint">今すぐコピーを残すには、GPXファイルとして共有してください。記録はここに残ります。新しいハイキングを記録する場合は、破棄してください。</string>
     <string name="recording_kept_share_gpx">GPXファイルを共有</string>
+    <string name="recording_kept_share_without_photos">GPXファイルには、ルートと利用できる場所が含まれます。写真と撮影場所は含まれません。</string>
+    <string name="recording_kept_share_track_only">GPXファイルに含まれるのはルートだけです。場所は利用できません。写真と撮影場所は含まれません。</string>
     <string name="recording_kept_share_failed">このハイキングを共有する準備ができませんでした。もう一度お試しください。</string>
     <string name="recording_kept_discard_title">このハイキングを破棄しますか?</string>
     <string name="recording_kept_discard_body">「%1$s」はこのデバイスから削除され、保存済みのハイキングには追加されません。この操作は元に戻せません。</string>

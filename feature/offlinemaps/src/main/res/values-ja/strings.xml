@@ -44,10 +44,6 @@
     <string name="offline_maps_removal_failed_advice">ストレージの空き容量を確認して、もう一度お試しください。</string>
     <string name="offline_maps_search_empty_title">「%1$s」の検索結果はありません</string>
     <string name="offline_maps_search_empty_body">国や地域の名前で検索してみてください。</string>
-    <string name="offline_maps_status_waiting_wifi">Wi-Fiを待機中</string>
-    <string name="offline_maps_status_paused_conserving">バッテリーセーバーがオフになり、デバイスの温度が下がるまで一時停止中</string>
-    <string name="offline_maps_status_downloading">%1$s/%2$s</string>
-    <string name="offline_maps_status_checking">確認中…</string>
     <string name="offline_maps_status_downloaded_with_elevation">標高データあり · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">標高データなし · %1$s</string>
     <string name="offline_maps_status_update_available">アップデートあり · %1$s</string>

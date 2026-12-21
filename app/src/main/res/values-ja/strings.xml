@@ -49,6 +49,9 @@
     <string name="library_storage_temporary_body">OpenHikesは保存済みのハイキングを開けませんでした。今回の起動では一時的なストレージを使用しているため、変更は再起動後に残りません。既存のデータには手を加えていません。</string>
     <string name="library_storage_temporary_recording">今から記録するハイキングはこのデバイスに残り、保存済みのハイキングを再び開けるようになると自動的に追加されます。一時保管できる記録は1件だけなので、保存または破棄するまで新たに記録を開始できません。</string>
     <string name="library_storage_temporary_dismiss">OK</string>
+    <string name="library_recovery_offer">ライブラリのファイルが破損しています。OpenHikesのバックアップを選択して、ハイキングを復元してください。元のファイルは後で設定から削除できます。</string>
+    <string name="library_recovery_ready">バックアップを復元しました。ハイキングは次回OpenHikesを起動したときに表示されます。</string>
+    <string name="library_recovery_failed">ライブラリを復元できませんでした。元のファイルはそのまま残っています。</string>
     <string name="map_search_area_label">このエリアを検索</string>
     <string name="map_search_area_searching">検索中…</string>
     <string name="walk_started_pill_label">%1$sでハイキングを開始しました</string>

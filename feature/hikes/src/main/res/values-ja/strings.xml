@@ -128,6 +128,7 @@
     <string name="hikes_control_save_failed_error">「%1$s」を保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</string>
     <string name="hikes_control_save_try_again">やり直す</string>
     <string name="hikes_export_failed_error">このGPXファイルを書き出せませんでした。もう一度お試しください。</string>
+    <string name="hikes_export_expired_error">この書き出しの有効期限が切れました。もう一度ファイルへの保存を選択してください。</string>
     <string name="hikes_export_success_message">GPXファイルを保存しました。</string>
     <string name="hikes_share_failed_error">このハイキングを共有する準備ができませんでした。もう一度お試しください。</string>
     <string name="hikes_archive_too_large_error">このハイキングはサイズが大きすぎるため、写真と一緒に1つのアーカイブに書き出せません。GPXファイルを書き出すか、写真を別々に共有してください。</string>
@@ -153,6 +154,10 @@
     <string name="hike_archive_no_photos_share_body">このハイキングの写真はこのデバイスにありません。GPXファイルは共有できます。</string>
     <string name="hike_detail_share_picture">画像を共有</string>
     <string name="hike_detail_share_sheet_title">ハイキングを共有</string>
+    <string name="hike_gpx_limit_title">GPXが読み込みの上限を超えています</string>
+    <string name="hike_gpx_limit_body">このGPXファイルは、ファイルサイズまたはトラックポイント数の上限を超えているため、OpenHikesで再び開くことができません。ファイル全体を書き出して、ほかの用途に使うことはできます。</string>
+    <string name="hike_gpx_limit_save_full">GPX全体を保存</string>
+    <string name="hike_gpx_limit_share_full">GPX全体を共有</string>
     <string name="hike_detail_offline_action_label">オフライン</string>
     <string name="hike_detail_offline_saved">保存済み</string>
     <string name="hike_detail_offline_partly_saved">一部保存済み</string>
