@@ -75,13 +75,9 @@ class HikeNotificationsViewModel @Inject constructor(
             .catch { failure -> if (failure is IOException) emit(UserSettings()) else throw failure }
             .first()
             .notificationsDeclined
-        if (allowed) {
-            showMissedNotification()
-            if (declined) rememberDeclined(false)
-            return false
-        }
-        seenWithout = true
-        if (asked || declined || refusedBefore || !hikeRunning.value) return false
+        if (allowed) onAllowed(declined) else seenWithout = true
+        val answered = allowed || refusedBefore || declined
+        if (answered || asked || !hikeRunning.value) return false
         asked = true
         return true
     }
@@ -91,10 +87,11 @@ class HikeNotificationsViewModel @Inject constructor(
         rememberDeclined(true)
     }
 
-    /** Android shows nothing for a hike that started without the grant until it is posted again. */
-    private fun showMissedNotification() {
+    private fun onAllowed(declined: Boolean) {
+        if (declined) rememberDeclined(false)
         if (!seenWithout) return
         seenWithout = false
+        // Android shows nothing for a hike that started without the grant until it is posted again.
         liveUpdates.onNotificationsAllowed()
     }
 

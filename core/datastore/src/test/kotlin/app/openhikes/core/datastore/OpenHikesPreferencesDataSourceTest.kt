@@ -67,6 +67,20 @@ class OpenHikesPreferencesDataSourceTest {
     }
 
     @Test
+    fun aNotificationQuestionTurnedDownIsStillKnownInTheNextProcess() = runTest {
+        val file = tempFolder.newFile("prefs_notifications.pb")
+        val writerScope = CoroutineScope(coroutineContext + Job())
+        OpenHikesPreferencesDataSource(createDataStore(writerScope, file)).setNotificationsDeclined(true)
+        writerScope.cancel()
+
+        val reloaded = OpenHikesPreferencesDataSource(createDataStore(backgroundScope, file))
+        assertThat(reloaded.userSettings.first().notificationsDeclined).isTrue()
+
+        reloaded.setNotificationsDeclined(false)
+        assertThat(reloaded.userSettings.first().notificationsDeclined).isFalse()
+    }
+
+    @Test
     fun distinguishesUnsetFromExplicitFalseOnDefaultTrueSettings() = runTest {
         val file = tempFolder.newFile("prefs_false.pb")
         val writerScope = CoroutineScope(coroutineContext + Job())
@@ -89,7 +103,6 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setCommonsPhotosEnabled(false)
         firstSource.setMotionAccessAsked(true)
         firstSource.setMotionDisclosureAccepted(2)
-        firstSource.setNotificationsDeclined(true)
         firstSource.setBackgroundTrailTrackingEnabled(true)
         val customLayout = WalkShareLayout.Standard
             .copy(
@@ -120,7 +133,6 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.savePhotosToLibrary).isTrue()
         assertThat(reloaded.motionAccessAsked).isTrue()
         assertThat(reloaded.motionDisclosureAcceptedVersion).isEqualTo(2)
-        assertThat(reloaded.notificationsDeclined).isTrue()
         assertThat(reloaded.commonsPhotosEnabled).isFalse()
         assertThat(reloaded.backgroundTrailTrackingEnabled).isTrue()
         assertThat(reloaded.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
