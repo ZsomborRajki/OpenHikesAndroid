@@ -35,10 +35,13 @@ import app.openhikes.core.ui.navigation.HikeDetailRoute
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Rule
 import org.junit.Test
 
@@ -132,6 +135,35 @@ class HikeDetailPinViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun photoPinsCanBeTappedAsSoonAsAnAlreadyLoadedHikeOpens() = runTest {
+        val hike = sampleDetailHike()
+        val photo = HikePhoto(
+            id = "p1",
+            hikeId = hike.id,
+            capturedAtEpochMillis = 1_000L,
+            coordinate = GeoCoordinate(47.7190, 12.8310)
+        )
+        val photosOverlay = TrailPhotosOverlayState()
+        // Main.immediate can publish the first photo pins during ViewModel construction.
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            createViewModel(
+                hike.copy(photos = listOf(photo)),
+                FakeTrailWalkController(),
+                MapClaimCoordinator(),
+                RouteHighlightState(),
+                photosOverlay
+            )
+        } finally {
+            Dispatchers.setMain(mainDispatcherRule.testDispatcher)
+        }
+
+        val claim = checkNotNull(photosOverlay.claimFor(HikeDetailRoute(hike.id)))
+        checkNotNull(claim.handler).onTapPhotoPin(claim.overlay.pins.single().id)
+        assertThat(photosOverlay.claimFor(claim.routeKey)?.overlay?.selectedPinId).isEqualTo(photo.id)
     }
 
     @Test

@@ -496,6 +496,25 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
+    // A cached hike can publish pins synchronously when init starts observing photos.
+    private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
+        override fun onTapPhotoPin(pinId: String) {
+            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+        }
+
+        override fun onTapPhotoCallout(photoId: String) {
+            trailPhotosOverlayState.selectPhoto(routeKey, null)
+            pendingOpenPhotoIdState.value = photoId
+        }
+
+        override fun onDismissPhotoCallout() {
+            trailPhotosOverlayState.selectPhoto(routeKey, null)
+        }
+
+        override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
+            hikeRepository.readPhotoThumbnailBytes(photo)
+    }
+
     init {
         viewModelScope.launch { keptTileStore.load() }
         mapClaimCoordinator.registerClaim(
@@ -602,24 +621,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         trailPhotosOverlayState.clearClaim(routeKey)
         photoCaptureController.releaseSubject(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
-    }
-
-    private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
-        override fun onTapPhotoPin(pinId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
-        }
-
-        override fun onTapPhotoCallout(photoId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
-            pendingOpenPhotoIdState.value = photoId
-        }
-
-        override fun onDismissPhotoCallout() {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
-        }
-
-        override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
-            hikeRepository.readPhotoThumbnailBytes(photo)
     }
 
     suspend fun loadPhotoThumbnailBytes(photo: HikePhoto): ByteArray? = hikeRepository.readPhotoThumbnailBytes(photo)
