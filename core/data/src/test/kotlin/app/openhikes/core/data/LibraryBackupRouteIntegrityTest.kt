@@ -23,6 +23,7 @@ import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteGeometry
@@ -220,24 +221,30 @@ class LibraryBackupRouteIntegrityTest {
     }
 
     @Test
-    fun aSignalGapAwayFromTrailsRoundTripsItsCheckRouteStateWithNoTrace() = runTest {
+    fun signalGapsThatKeptNoTraceRoundTripTheirCheckRouteState() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)
-        val prepared = recordingBesideTrail(longitude = 12.80000)
-        assertThat(prepared.rawRoute).isEmpty()
-        saveRecording(source, "gap", prepared)
+        val gap = recordingBesideTrail(longitude = 12.80000)
+        // Bridged on the trail the fixes were already on: only the count in the backup says that
+        // this hike never had a trace.
+        val bridged = recordingBesideTrail(longitude = 12.83100, latitudes = listOf(47.71800, 47.72180))
+        assertThat(bridged.assembly!!.checks.single().savedChoice).isEqualTo(RouteCheck.Choice.Matched)
+        val recordings = mapOf("gap" to gap, "gap-uncounted" to gap, "bridged" to bridged)
+        for ((id, prepared) in recordings) {
+            assertThat(prepared.rawRoute).isEmpty()
+            saveRecording(source, id, prepared)
+        }
         // Saved by a build from before the trace's point count was stored.
-        saveRecording(source, "gap-uncounted", prepared)
         source.forgetRawPointCount("gap-uncounted")
 
         assertThat(source.backup.backUp(BACKUP_URI))
-            .isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 2, photoCount = 0))
+            .isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0))
         val fresh = newPhone(dispatcher)
         assertThat(fresh.backup.restore(BACKUP_URI)).isEqualTo(
-            LibraryBackupOutcome.Restored(restoredHikeCount = 2, alreadyPresentCount = 0, unreadableCount = 0)
+            LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 0, unreadableCount = 0)
         )
 
-        for (id in listOf("gap", "gap-uncounted")) {
+        for ((id, prepared) in recordings) {
             assertSamePortableRows(source, fresh, id)
             val restored = fresh.db.hikeDao().getHikeById(id)!!
             val edit = decodeRouteEdit(restored.routeEditJson)!!
@@ -246,7 +253,40 @@ class LibraryBackupRouteIntegrityTest {
             assertThat(restored.rawRoutePointCount).isEqualTo(0)
         }
         assertThat(fresh.backup.backUp(FIRST_BACKUP_URI))
-            .isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 2, photoCount = 0))
+            .isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0))
+    }
+
+    @Test
+    fun restoreCountsAHikeWhoseCountedTraceIsMissingAsUnreadableAndLeavesItForAGoodBackup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val matched = recordingBesideTrail(longitude = 12.83105)
+        val whole = ArchivedHike(
+            id = "with-checks",
+            title = "Test Hike",
+            distanceMeters = matched.distanceMeters,
+            dateEpochMillis = matched.startedAtEpochMillis,
+            routeEdit = LibraryArchiveCodec.encodeRouteEdit(RouteEdit(assembly = matched.assembly)),
+            route = matched.route.map(ArchivedRoutePoint::from),
+            rawRoute = matched.rawRoute.map(ArchivedRoutePoint::from),
+            rawRoutePointCount = matched.rawRoute.size
+        )
+        val hikes = listOf(whole, whole.copy(id = "without-checks", routeEdit = null))
+        val damaged = hikes.map { it.copy(rawRoute = emptyList()) }
+        fileIo.documents[DAMAGED_URI] = archiveOf(*damaged.toTypedArray())
+        fileIo.documents[BACKUP_URI] = archiveOf(*hikes.toTypedArray())
+
+        val fresh = newPhone(dispatcher)
+        assertThat(fresh.backup.restore(DAMAGED_URI)).isEqualTo(
+            LibraryBackupOutcome.Restored(restoredHikeCount = 0, alreadyPresentCount = 0, unreadableCount = 2)
+        )
+        for (hike in hikes) assertThat(fresh.db.hikeDao().getHikeById(hike.id)).isNull()
+
+        assertThat(fresh.backup.restore(BACKUP_URI)).isEqualTo(
+            LibraryBackupOutcome.Restored(restoredHikeCount = 2, alreadyPresentCount = 0, unreadableCount = 0)
+        )
+        for (hike in hikes) {
+            assertThat(fresh.db.hikeDao().getHikeById(hike.id)?.rawRoutePointCount).isEqualTo(matched.rawRoute.size)
+        }
     }
 
     @Test
@@ -463,11 +503,14 @@ class LibraryBackupRouteIntegrityTest {
     }.toByteArray()
 
     /**
-     * Four fixes north along [longitude] that lose the signal for 667 m, as Stop saves them with a
-     * straight trail at 12.83100° E downloaded: near it the line moves onto the trail.
+     * Fixes north along [longitude], by default four that lose the signal for 667 m, as Stop saves
+     * them with a straight trail at 12.83100° E downloaded: near it the line moves onto the trail.
      */
-    private fun recordingBesideTrail(longitude: Double): PreparedRecording {
-        val points = listOf(47.71800, 47.71820, 47.72420, 47.72440).mapIndexed { index, latitude ->
+    private fun recordingBesideTrail(
+        longitude: Double,
+        latitudes: List<Double> = listOf(47.71800, 47.71820, 47.72420, 47.72440)
+    ): PreparedRecording {
+        val points = latitudes.mapIndexed { index, latitude ->
             RecordingPoint(latitude, longitude, STARTED_AT_MILLIS + index * 200_000L, horizontalAccuracyMeters = 5.0)
         }
         val graph = TrailGraph(

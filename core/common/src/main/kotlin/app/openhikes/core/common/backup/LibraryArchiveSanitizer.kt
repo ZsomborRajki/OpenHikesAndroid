@@ -45,14 +45,15 @@ object LibraryArchiveSanitizer {
     /**
      * [hike] with every field brought within bounds, or `null` when the record cannot be restored:
      * its id is unsafe, it carries more route points, places, walks, or photos than [limits] allow,
-     * or any of its route lines holds a point off the globe. A route point cannot be dropped the way
+     * any of its route lines holds a point off the globe, or its raw trace is not the
+     * [ArchivedHike.rawRoutePointCount] points it was written with. A route point cannot be dropped the way
      * GPX import drops one: the hike's and its walks' distances, coverage, edit indices, and pause
      * breaks were all measured along the line as saved, so a hole in it would make a transfer look
      * walked. Places off the globe are dropped. A record without a title takes [words]'
      * restored-hike title, in the language of the restore.
      */
     fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits, words: HikeTitleWords): ArchivedHike? {
-        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits) || !hike.hasEveryRoutePointOnGlobe()) return null
+        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits) || !hike.hasWholeRouteLines()) return null
         val places = hike.places.mapNotNull(::sanitizePlace)
         val placeIds = places.mapTo(HashSet()) { it.id }
         val sanitizedRoute = sanitizeRoute(hike.route)
@@ -201,6 +202,9 @@ private fun sanitizeLicense(license: HikePhotoLicense): HikePhotoLicense? {
         null
     }
 }
+
+private fun ArchivedHike.hasWholeRouteLines(): Boolean =
+    (rawRoutePointCount == null || rawRoutePointCount == rawRoute.size) && hasEveryRoutePointOnGlobe()
 
 private fun ArchivedHike.hasEveryRoutePointOnGlobe(): Boolean = sequenceOf(route, originalRoute, rawRoute)
     .flatMap { it.asSequence() }

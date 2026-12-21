@@ -237,7 +237,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     photo metadata. `rawRoutePointCount` tells a recording that never kept a raw
     trace (`0`) from one whose trace was lost; backups from before it was written
     leave it out, and `RouteAssembly.isWholeWith` reads the answer from the
-    Check Route state.
+    Check Route state. A restore counts a record whose raw trace is not that
+    many points as unreadable and adds nothing of it.
   - `hikes/<n>/photos/<k>.<ext>`: photo originals, named by
     `ArchivedPhoto.file`. Folder and file names are counters, never ids or
     titles.

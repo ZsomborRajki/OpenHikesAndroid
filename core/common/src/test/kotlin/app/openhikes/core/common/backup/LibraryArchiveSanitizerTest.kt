@@ -260,8 +260,20 @@ class LibraryArchiveSanitizerTest {
         // A backup from before the count was written: a stretch saved on the trail had a trace.
         assertThat(keepsEdit(hike(RouteCheck.Choice.Gps, rawPointCount = null))).isTrue()
         assertThat(keepsEdit(hike(RouteCheck.Choice.Matched, rawPointCount = null))).isFalse()
-        assertThat(keepsEdit(hike(RouteCheck.Choice.Gps, rawPointCount = 2))).isFalse()
-        assertThat(keepsEdit(hike(RouteCheck.Choice.Matched, rawPointCount = 2))).isFalse()
+    }
+
+    @Test
+    fun rejectsAHikeWhoseRawTraceIsNotThePointsItCounts() {
+        val trace = listOf(ArchivedRoutePoint(47.0, 8.0), ArchivedRoutePoint(47.1, 8.1))
+        fun sanitized(points: List<ArchivedRoutePoint>, count: Int?) =
+            sanitize(baseHike().copy(rawRoute = points, rawRoutePointCount = count), limits)
+
+        assertThat(sanitized(emptyList(), count = 2)).isNull()
+        assertThat(sanitized(trace.take(1), count = 2)).isNull()
+        assertThat(sanitized(trace, count = 0)).isNull()
+        assertThat(sanitized(trace, count = 2)?.rawRoute).isEqualTo(trace)
+        assertThat(sanitized(trace, count = null)?.rawRoute).isEqualTo(trace)
+        assertThat(sanitized(emptyList(), count = 0)).isNotNull()
     }
 
     private fun baseHike() = ArchivedHike(

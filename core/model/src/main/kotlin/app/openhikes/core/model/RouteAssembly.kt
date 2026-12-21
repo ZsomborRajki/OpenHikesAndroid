@@ -147,6 +147,8 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
      * for none. It is `null` for a hike or a backup from before the count was stored; there the
      * checks tell. A line that was moved always has a stretch saved on the trail, so a plan saved
      * on GPS throughout never had a trace, and any other plan without one is taken to have lost it.
+     * That includes a gap bridged by a trail the fixes were already on, whose line did not move:
+     * nothing stored without the count tells it from a lost trace.
      */
     fun isWholeWith(savedSize: Int, rawSize: Int, keptRawSize: Int?): Boolean {
         val savedHolds = pieces.all { it !is Piece.Kept || it.range.isValidFor(savedSize) } &&
