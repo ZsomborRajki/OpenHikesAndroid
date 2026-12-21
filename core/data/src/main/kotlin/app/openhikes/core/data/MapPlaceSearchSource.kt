@@ -16,18 +16,13 @@ import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.MapSearchResult
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal interface ForwardGeocoderBackend {
     fun isPresent(): Boolean
@@ -79,7 +74,7 @@ internal class AndroidMapPlaceSearchSource internal constructor(
     private val context: Context,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val ioDispatcher: CoroutineDispatcher,
-    private val requestTimeoutMillis: Long = DEFAULT_REQUEST_TIMEOUT_MILLIS,
+    private val requestTimeoutMillis: Long = GEOCODER_REQUEST_TIMEOUT_MILLIS,
     private val geocoderBackend: ForwardGeocoderBackend = PlatformForwardGeocoderBackend
 ) : MapPlaceSearchSource {
     @Inject
@@ -91,7 +86,7 @@ internal class AndroidMapPlaceSearchSource internal constructor(
         context = context,
         tileNetworkPolicy = tileNetworkPolicy,
         ioDispatcher = ioDispatcher,
-        requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MILLIS,
+        requestTimeoutMillis = GEOCODER_REQUEST_TIMEOUT_MILLIS,
         geocoderBackend = PlatformForwardGeocoderBackend
     )
 
@@ -99,7 +94,7 @@ internal class AndroidMapPlaceSearchSource internal constructor(
         val trimmed = query.trim()
         val canQuery = trimmed.isNotEmpty() &&
             geocoderBackend.isPresent() &&
-            tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+            tileNetworkPolicy.allowsGeocoderLookup()
         if (!canQuery) return emptyList()
         return withContext(ioDispatcher) {
             when (val outcome = runForwardSearch(trimmed, biasRegion, MAX_SUGGESTIONS)) {
@@ -113,7 +108,7 @@ internal class AndroidMapPlaceSearchSource internal constructor(
         val trimmed = query.trim()
         return when {
             trimmed.isEmpty() -> MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.NO_RESULTS))
-            !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
+            !tileNetworkPolicy.allowsGeocoderLookup() ->
                 MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE))
             !geocoderBackend.isPresent() ->
                 MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.UNAVAILABLE))
@@ -152,43 +147,17 @@ internal class AndroidMapPlaceSearchSource internal constructor(
         query: String,
         bounds: GeoBoundingBox?,
         maxResults: Int
-    ): ForwardOutcome = try {
-        withTimeoutOrNull(requestTimeoutMillis) {
-            suspendCancellableCoroutine { cont ->
-                val listener = object : Geocoder.GeocodeListener {
-                    override fun onGeocode(addresses: MutableList<Address>) {
-                        if (cont.isActive) {
-                            val places = addresses.mapIndexedNotNull { index, address ->
-                                address.toPlaceSuggestionOrNull(index)
-                            }
-                            cont.resume(ForwardOutcome.Results(places))
-                        }
-                    }
-
-                    override fun onError(errorMessage: String?) {
-                        if (cont.isActive) {
-                            cont.resume(ForwardOutcome.Error(classifyGeocoderError(errorMessage)))
-                        }
-                    }
-                }
-                geocoderBackend.lookup(
-                    context = context,
-                    locale = locale,
-                    query = query,
-                    maxResults = maxResults,
-                    bounds = bounds,
-                    listener = listener
-                )
-            }
-        } ?: ForwardOutcome.Error(MapSearchFailureReason.UNAVAILABLE)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: IllegalArgumentException) {
-        ForwardOutcome.Error(classifyGeocoderError(error.message))
-    } catch (error: IllegalStateException) {
-        ForwardOutcome.Error(classifyGeocoderError(error.message))
-    } catch (error: SecurityException) {
-        ForwardOutcome.Error(classifyGeocoderError(error.message))
+    ): ForwardOutcome {
+        val answer = tileNetworkPolicy.requestGeocoder(requestTimeoutMillis) { listener ->
+            geocoderBackend.lookup(context, locale, query, maxResults, bounds, listener)
+        }
+        return when (answer) {
+            is GeocoderAnswer.Addresses -> ForwardOutcome.Results(
+                answer.values.mapIndexedNotNull { index, address -> address.toPlaceSuggestionOrNull(index) }
+            )
+            is GeocoderAnswer.Error -> ForwardOutcome.Error(classifyGeocoderError(answer.message))
+            GeocoderAnswer.NetworkDenied -> ForwardOutcome.Error(MapSearchFailureReason.OFFLINE)
+        }
     }
 
     private fun Address.toPlaceSuggestionOrNull(index: Int): MapPlaceSuggestion? {
@@ -247,7 +216,6 @@ internal class AndroidMapPlaceSearchSource internal constructor(
     }
 
     companion object {
-        internal const val DEFAULT_REQUEST_TIMEOUT_MILLIS = 8_000L
         private const val MAX_SUGGESTIONS = 6
         private const val MAX_RESOLVE_RESULTS = 3
         private const val MAX_LATITUDE = 85.0

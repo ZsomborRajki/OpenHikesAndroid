@@ -2,23 +2,19 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.location.Address
-import android.location.Geocoder
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteGeometry
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.network.TileNetworkPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,11 +59,17 @@ internal class AndroidStopPlaceSearchSource internal constructor(
             Result.success(emptyList())
         } else {
             withContext(ioDispatcher) {
-                runCatching {
-                    // The network may have changed while this waited for an IO thread.
-                    if (!canLookUp(isGeocoderPresent = true)) return@runCatching emptyList()
-                    val addresses = queryForward(trimmed, biasBounds)
-                    addresses.mapIndexedNotNull { index, address -> address.toSearchResultOrNull(index) }
+                if (launchConfigHolder.current.value.isUiTesting) return@withContext Result.success(emptyList())
+                val locale = Locale.getDefault()
+                val answer = tileNetworkPolicy.requestGeocoder { listener ->
+                    forwardGeocoder.lookup(context, locale, trimmed, MAX_SEARCH_RESULTS, biasBounds, listener)
+                }
+                when (answer) {
+                    is GeocoderAnswer.Addresses -> runCatching {
+                        answer.values.mapIndexedNotNull { index, address -> address.toSearchResultOrNull(index) }
+                    }
+                    is GeocoderAnswer.Error -> answer.cause?.let { Result.failure(it) } ?: Result.success(emptyList())
+                    GeocoderAnswer.NetworkDenied -> Result.success(emptyList())
                 }
             }
         }
@@ -89,15 +91,11 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         }
     }
 
-    /**
-     * Asks the reverse geocoder about [coordinate] only if the policy still allows it now, on the IO
-     * thread: the network may have changed while the lookup waited to be dispatched.
-     */
     private suspend fun lookUpAddressNow(coordinate: GeoCoordinate): Address? =
-        if (canLookUp(isGeocoderPresent = true)) {
-            runCatching { reverseGeocoder.firstAddress(context, coordinate) }.getOrNull()
-        } else {
+        if (launchConfigHolder.current.value.isUiTesting) {
             null
+        } else {
+            reverseGeocoder.firstAddress(context, coordinate, tileNetworkPolicy)
         }
 
     /**
@@ -107,27 +105,7 @@ internal class AndroidStopPlaceSearchSource internal constructor(
      */
     private fun canLookUp(isGeocoderPresent: Boolean): Boolean = !launchConfigHolder.current.value.isUiTesting &&
         isGeocoderPresent &&
-        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
-
-    private suspend fun queryForward(query: String, biasBounds: GeoBoundingBox?): List<Address> =
-        suspendCancellableCoroutine { cont ->
-            forwardGeocoder.lookup(
-                context = context,
-                locale = Locale.getDefault(),
-                query = query,
-                maxResults = MAX_SEARCH_RESULTS,
-                bounds = biasBounds,
-                listener = object : Geocoder.GeocodeListener {
-                    override fun onGeocode(addresses: MutableList<Address>) {
-                        if (cont.isActive) cont.resume(addresses)
-                    }
-
-                    override fun onError(errorMessage: String?) {
-                        if (cont.isActive) cont.resume(emptyList())
-                    }
-                }
-            )
-        }
+        tileNetworkPolicy.allowsGeocoderLookup()
 
     private fun Address.toSearchResultOrNull(index: Int): TrailStopSearchResult? {
         val primaryName = if (hasLatitude() && hasLongitude()) {

@@ -11,6 +11,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +85,75 @@ class StopPlaceSearchSourceTest {
         assertThat(address.await()).isNull()
         assertThat(geocoder.forwardQueries).isEmpty()
         assertThat(geocoder.reverseCoordinates).isEmpty()
+    }
+
+    @Test
+    fun silentStopSearchFinishesAtTheDeadlineAndCanBeRetried() = runTest {
+        geocoder.respondsImmediately = false
+        val source = sourceWith(TestTileNetworkPolicy())
+        val search = async { source.search("Thumsee").getOrThrow() }
+
+        advanceTimeBy(GEOCODER_REQUEST_TIMEOUT_MILLIS - 1)
+        assertThat(search.isCompleted).isFalse()
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(search.isCompleted).isTrue()
+        assertThat(search.await()).isEmpty()
+
+        geocoder.forwardListeners.single().onGeocode(mutableListOf(thumseeAddress()))
+        geocoder.respondsImmediately = true
+        assertThat(source.search("Thumsee").getOrThrow().map { it.name }).containsExactly("Thumsee")
+    }
+
+    @Test
+    fun reverseLookupTimeoutLetsTheStopAndPinKeepTheirLocalLabels() = runTest {
+        geocoder.respondsImmediately = false
+        val source = sourceWith(TestTileNetworkPolicy())
+        val name = async { source.reverseName(THUMSEE) }
+        val address = async { source.reverseAddress(THUMSEE) }
+
+        advanceTimeBy(GEOCODER_REQUEST_TIMEOUT_MILLIS - 1)
+        assertThat(name.isCompleted).isFalse()
+        assertThat(address.isCompleted).isFalse()
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(name.isCompleted).isTrue()
+        assertThat(address.isCompleted).isTrue()
+        assertThat(name.await()).isNull()
+        assertThat(address.await()).isNull()
+
+        geocoder.reverseListeners.forEach { it.onGeocode(mutableListOf(thumseeAddress())) }
+        geocoder.respondsImmediately = true
+        assertThat(source.reverseName(THUMSEE)).isEqualTo("Thumsee, Bad Reichenhall")
+    }
+
+    @Test
+    fun cancellingForwardAndReverseLookupsDoesNotPublishEmptyResultsOrLateAnswers() = runTest {
+        geocoder.respondsImmediately = false
+        val source = sourceWith(TestTileNetworkPolicy())
+        var searchReturned = false
+        var reverseReturned = false
+        val search = async {
+            source.search("Thumsee")
+            searchReturned = true
+        }
+        val reverse = async {
+            source.reverseName(THUMSEE)
+            reverseReturned = true
+        }
+        runCurrent()
+
+        search.cancel()
+        reverse.cancel()
+        runCurrent()
+        geocoder.forwardListeners.single().onGeocode(mutableListOf(thumseeAddress()))
+        geocoder.reverseListeners.single().onError("late error")
+        runCurrent()
+
+        assertThat(search.isCancelled).isTrue()
+        assertThat(reverse.isCancelled).isTrue()
+        assertThat(searchReturned).isFalse()
+        assertThat(reverseReturned).isFalse()
     }
 
     private fun TestScope.sourceWith(

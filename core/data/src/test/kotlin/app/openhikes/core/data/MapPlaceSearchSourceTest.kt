@@ -1,30 +1,25 @@
 package app.openhikes.core.data
 
 import android.content.Context
-import android.location.Address
-import android.location.Geocoder
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.model.CommunityMapRegion
-import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.MapSearchResult
 import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
-import app.openhikes.core.network.TileNetworkPolicy
 import com.google.common.truth.Truth.assertThat
-import java.util.Locale
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +31,9 @@ import org.robolectric.shadows.ShadowGeocoder
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MapPlaceSearchSourceTest {
+    private val bavaria = CommunityMapRegion(center = THUMSEE, latitudeDelta = 0.2, longitudeDelta = 0.3)
+    private val backend = TestGeocoderBackend(addresses = listOf(thumseeAddress()))
+
     @Test
     fun convertsValidRegionsAndSkipsAntimeridianOrInvalidBounds() {
         val bavaria = CommunityMapRegion(
@@ -84,7 +82,7 @@ class MapPlaceSearchSourceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = AndroidMapPlaceSearchSource(
             context = context,
-            tileNetworkPolicy = StubTileNetworkPolicy(isOnline = false),
+            tileNetworkPolicy = TestTileNetworkPolicy(TileNetworkConditions(isOnline = false)),
             ioDispatcher = UnconfinedTestDispatcher(testScheduler)
         )
 
@@ -103,7 +101,7 @@ class MapPlaceSearchSourceTest {
         )
         val liveSource = AndroidMapPlaceSearchSource(
             context = context,
-            tileNetworkPolicy = StubTileNetworkPolicy(isOnline = true),
+            tileNetworkPolicy = TestTileNetworkPolicy(),
             ioDispatcher = UnconfinedTestDispatcher(testScheduler)
         )
         val source = LaunchAwareMapPlaceSearchSource(liveSource = liveSource, launchConfigHolder = configHolder)
@@ -137,47 +135,100 @@ class MapPlaceSearchSourceTest {
 
     @Test
     fun androidSourceTimesOutStalledGeocoderIntoRetryableFailureAndRecoversOnRetry() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        var shouldRespond = false
-        val backend = object : ForwardGeocoderBackend {
-            override fun isPresent(): Boolean = true
+        backend.respondsImmediately = false
+        val source = sourceWith(TestTileNetworkPolicy())
 
-            override fun lookup(
-                context: Context,
-                locale: Locale,
-                query: String,
-                maxResults: Int,
-                bounds: GeoBoundingBox?,
-                listener: Geocoder.GeocodeListener
-            ) {
-                if (shouldRespond) {
-                    val address = Address(locale).apply {
-                        featureName = "Watzmann"
-                        locality = "Berchtesgaden"
-                        countryName = "Germany"
-                        latitude = 47.5546
-                        longitude = 12.9221
-                    }
-                    listener.onGeocode(mutableListOf(address))
-                }
-            }
-        }
-        val source = AndroidMapPlaceSearchSource(
-            context = context,
-            tileNetworkPolicy = StubTileNetworkPolicy(isOnline = true),
-            ioDispatcher = StandardTestDispatcher(testScheduler),
-            requestTimeoutMillis = 500L,
-            geocoderBackend = backend
-        )
+        val resolve = async { source.resolve("Thumsee", bavaria) }
+        val suggest = async { source.suggest("Thumsee", bavaria) }
+        advanceTimeBy(GEOCODER_REQUEST_TIMEOUT_MILLIS - 1)
+        assertThat(resolve.isCompleted).isFalse()
+        assertThat(suggest.isCompleted).isFalse()
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(resolve.isCompleted).isTrue()
+        assertThat(suggest.isCompleted).isTrue()
 
-        assertThat(source.resolve("Watzmann"))
+        assertThat(resolve.await())
             .isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.UNAVAILABLE)))
-        assertThat(source.suggest("Watzmann")).isEmpty()
+        assertThat(suggest.await()).isEmpty()
+        assertThat(backend.forwardQueries).hasSize(2)
 
-        shouldRespond = true
-        val retried = source.resolve("Watzmann")
+        backend.forwardListeners.first().onGeocode(mutableListOf(thumseeAddress()))
+        backend.respondsImmediately = true
+        val retried = source.resolve("Thumsee")
         assertThat(retried).isInstanceOf(MapSearchResult.Found::class.java)
-        assertThat((retried as MapSearchResult.Found).place.title).isEqualTo("Watzmann")
+        assertThat((retried as MapSearchResult.Found).place.title).isEqualTo("Thumsee")
+    }
+
+    @Test
+    fun lateCallbacksFromACancelledSearchCannotCompleteItsReplacement() = runTest {
+        backend.respondsImmediately = false
+        val source = sourceWith(TestTileNetworkPolicy())
+        var returned = false
+        val cancelled = async {
+            source.resolve("old query", bavaria)
+            returned = true
+        }
+        runCurrent()
+        val oldListener = backend.forwardListeners.single()
+        cancelled.cancel()
+        runCurrent()
+
+        val replacement = async { source.suggest("Thumsee") }
+        runCurrent()
+        oldListener.onGeocode(mutableListOf())
+        oldListener.onError("late error")
+        runCurrent()
+        assertThat(cancelled.isCancelled).isTrue()
+        assertThat(returned).isFalse()
+        assertThat(replacement.isCompleted).isFalse()
+        assertThat(backend.forwardQueries).containsExactly("old query", "Thumsee").inOrder()
+
+        backend.forwardListeners.last().onGeocode(mutableListOf(thumseeAddress()))
+        backend.forwardListeners.last().onError("duplicate error")
+        assertThat(replacement.await().map { it.title }).containsExactly("Thumsee")
+    }
+
+    @Test
+    fun dataSaverEnabledWhileQueuedBlocksBothSearchAndSuggestions() = runTest {
+        val policy = TestTileNetworkPolicy(TileNetworkConditions(isMetered = true))
+        val ioDispatcher = HeldDispatcher()
+        val source = sourceWith(policy, ioDispatcher)
+        val caller = UnconfinedTestDispatcher(testScheduler)
+
+        val resolve = async(caller) { source.resolve("Thumsee", bavaria) }
+        val suggest = async(caller) { source.suggest("Thumsee", bavaria) }
+        policy.setConditions(TileNetworkConditions(isMetered = true, isDataSaverEnabled = true))
+        ioDispatcher.release()
+
+        assertThat(resolve.await()).isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE)))
+        assertThat(suggest.await()).isEmpty()
+        assertThat(backend.forwardQueries).isEmpty()
+    }
+
+    @Test
+    fun viewportMissRechecksDataSaverBeforeGlobalFallback() = runTest {
+        backend.respondsImmediately = false
+        val policy = TestTileNetworkPolicy(TileNetworkConditions(isMetered = true))
+        val source = sourceWith(policy)
+        val bounds = AndroidMapPlaceSearchSource.toGeocoderBounds(bavaria)
+
+        val blocked = async { source.resolve("Thumsee", bavaria) }
+        runCurrent()
+        backend.forwardListeners.single().onGeocode(mutableListOf())
+        policy.setConditions(TileNetworkConditions(isMetered = true, isDataSaverEnabled = true))
+
+        assertThat(blocked.await()).isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE)))
+        assertThat(backend.forwardBounds).containsExactly(bounds)
+
+        policy.setConditions(TileNetworkConditions(isMetered = false, isDataSaverEnabled = true))
+        val allowed = async { source.resolve("Thumsee", bavaria) }
+        runCurrent()
+        backend.forwardListeners.last().onGeocode(mutableListOf())
+        runCurrent()
+        assertThat(backend.forwardBounds).containsExactly(bounds, bounds, null).inOrder()
+        backend.forwardListeners.last().onGeocode(mutableListOf(thumseeAddress()))
+        assertThat((allowed.await() as MapSearchResult.Found).place.title).isEqualTo("Thumsee")
     }
 
     @Test
@@ -186,7 +237,7 @@ class MapPlaceSearchSourceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = AndroidMapPlaceSearchSource(
             context = context,
-            tileNetworkPolicy = StubTileNetworkPolicy(isOnline = true),
+            tileNetworkPolicy = TestTileNetworkPolicy(),
             ioDispatcher = StandardTestDispatcher(testScheduler),
             requestTimeoutMillis = 500L
         )
@@ -195,15 +246,13 @@ class MapPlaceSearchSourceTest {
         assertThat(result).isInstanceOf(MapSearchResult.Failed::class.java)
     }
 
-    private class StubTileNetworkPolicy(private val isOnline: Boolean) : TileNetworkPolicy {
-        override val conditions: StateFlow<TileNetworkConditions> =
-            MutableStateFlow(TileNetworkConditions(isOnline = isOnline))
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(isOnline)
-
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision = TileNetworkPolicyEvaluator.evaluate(
-            purpose = purpose,
-            conditions = conditions.value,
-            simulatesOffline = !isOnline
-        )
-    }
+    private fun TestScope.sourceWith(
+        policy: TestTileNetworkPolicy,
+        ioDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
+    ): AndroidMapPlaceSearchSource = AndroidMapPlaceSearchSource(
+        context = ApplicationProvider.getApplicationContext<Context>(),
+        tileNetworkPolicy = policy,
+        ioDispatcher = ioDispatcher,
+        geocoderBackend = backend
+    )
 }
