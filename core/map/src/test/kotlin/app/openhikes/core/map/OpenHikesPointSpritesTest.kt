@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -38,12 +39,18 @@ class OpenHikesPointSpritesTest {
             }
         }.toSet()
         assertThat(symbols).containsAtLeast("carto-amenity-bench", "carto-historic-castle", "carto-tourism-guidepost")
-        assertThat(index.keys).containsExactlyElementsIn(symbols.flatMap { listOf(it, "dark-$it") })
+        val hiking = listOf(
+            "water", "toilets", "shelter", "viewpoint", "camp", "hospital", "train", "lift", "peak", "saddle"
+        ).map { "openhikes-$it" }
+        assertThat(index.keys).containsExactlyElementsIn(symbols.flatMap { listOf(it, "dark-$it") } + hiking)
         for ((key, rect) in index) {
             fun coordinate(name: String) = rect.jsonObject.getValue(name).jsonPrimitive.int
             val icon = sheet.getSubimage(coordinate("x"), coordinate("y"), coordinate("width"), coordinate("height"))
             val pixels = icon.getRGB(0, 0, icon.width, icon.height, null, 0, icon.width)
-            assertWithMessage(key).that(pixels.any { (it ushr 24) > 0 }).isTrue()
+            val sdf = rect.jsonObject["sdf"]?.jsonPrimitive?.boolean == true
+            assertWithMessage(key).that(sdf).isEqualTo(key in hiking)
+            val threshold = if (sdf) 191 else 0
+            assertWithMessage(key).that(pixels.any { (it ushr 24) > threshold }).isTrue()
         }
     }
 

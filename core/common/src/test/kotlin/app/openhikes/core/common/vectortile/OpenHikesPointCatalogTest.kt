@@ -15,15 +15,33 @@ class OpenHikesPointCatalogTest {
     }
 
     @Test
-    fun theShopWaitsForTheArchiveAndTheCastleIconPrecedesItsName() {
+    fun archiveZoomRanksCartoPointsWithoutDelayingTheInnsbruckBusStop() {
         val tile = compose(
             base = listOf(
-                point("bakery", "name" to "Bread", "min_zoom" to 18),
-                point("castle", "name" to "Castle")
+                point("bus_stop", "name" to "Polizeidirektion", "min_zoom" to 18),
+                point("castle", "name" to "Castle", "min_zoom" to 15)
             )
         )
-        assertThat(tile.icons.map { it.number("min_zoom") }).containsExactly(18.0, 14.0)
-        assertThat(tile.labels.map { it.number("min_zoom") }).containsExactly(18.0, 15.0)
+        val (small, bus, castle) = tile.icons
+        assertThat(small.number("min_zoom")).isEqualTo(15.0)
+        assertThat(small.number("max_zoom")).isEqualTo(bus.number("min_zoom"))
+        assertThat(bus.string("icon")).isEqualTo("carto-highway-bus_stop")
+        assertThat(bus.number("min_zoom")).isEqualTo(16.0)
+        assertThat(bus.number("sort")).isEqualTo(18.0)
+        assertThat(castle.number("sort")).isEqualTo(15.0)
+        assertThat(castle.number("min_zoom")).isEqualTo(14.0)
+        assertThat(tile.labels.map { it.number("min_zoom") }).containsExactly(16.0, 15.0)
+    }
+
+    @Test
+    fun largerAreasClaimRoomBeforeSmallerAreasAndPoints() {
+        val tile = compose(
+            base = listOf(point("castle", "min_zoom" to 14)),
+            extras = listOf(point("parking", "area" to 0.0001), point("parking", "area" to 0.0002))
+        )
+        val (small, large, castle) = tile.icons.map { it.number("sort")!! }
+        assertThat(large).isLessThan(small)
+        assertThat(small).isLessThan(castle)
     }
 
     @Test
@@ -53,7 +71,8 @@ class OpenHikesPointCatalogTest {
     fun distinctFoodAndLodgingIconsStillNameTheirAndroidCategories() {
         val kinds = listOf("restaurant", "fast_food", "bar", "cafe", "hotel", "hostel", "pharmacy")
         val tile = compose(base = kinds.map { point(it, "min_zoom" to 17, "name" to it) })
-        assertThat(tile.icons.map { it.string("icon") }).containsExactly(
+        val fullIcons = tile.icons.filter { it.number("max_zoom")!! > 17 }
+        assertThat(fullIcons.map { it.string("icon") }).containsExactly(
             "carto-amenity-restaurant",
             "carto-amenity-fast_food",
             "carto-amenity-bar",
@@ -90,7 +109,7 @@ class OpenHikesPointCatalogTest {
                 point("unrecognized", id = 721)
             )
         )
-        assertThat(tile.icons.single().string("icon")).isEqualTo("carto-shop-bakery")
+        assertThat(tile.icons.map { it.string("icon") }).containsExactly("carto-dot-4x4-AC39AC", "carto-shop-bakery")
     }
 
     @Test

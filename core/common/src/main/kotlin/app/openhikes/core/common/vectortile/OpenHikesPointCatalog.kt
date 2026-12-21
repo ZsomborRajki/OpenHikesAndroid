@@ -1,7 +1,6 @@
 package app.openhikes.core.common.vectortile
 
 import app.openhikes.core.model.CARTO_ZOOM_OFFSET
-import kotlin.math.floor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -9,8 +8,8 @@ import kotlinx.serialization.json.Json
  * OpenStreetMap Carto's point rules, compiled alongside the two sprite palettes by
  * core/map/tools/carto_points.py. Read once on the label tile worker, never during composition.
  * The extras give areas as a fraction of a 256-pixel world. At the same geographic scale,
- * MapLibre's 512-dp world shows Carto zoom z + 1. The archived min_zoom stays in source units.
- * Write the resulting zooms into the tile so a z14 offline tile can gain detail on overzoom.
+ * MapLibre's 512-dp world shows Carto zoom z + 1. Write the resulting zooms into the tile so
+ * a z14 offline tile can gain detail on overzoom.
  */
 internal object OpenHikesPointCatalog {
     private const val AREA_FACTOR = 4.0
@@ -70,7 +69,8 @@ internal object OpenHikesPointCatalog {
         val smallZoom: Int,
         val nameZoom: Int,
         val maxZoom: Int,
-        val low: Boolean
+        val low: Boolean,
+        val rank: Double
     )
 
     fun contains(kind: String?): Boolean = kind in byKind
@@ -81,10 +81,14 @@ internal object OpenHikesPointCatalog {
         val restricted = feature.string("access") in table.restrictedAccess
         val variants = entry.restricted?.takeIf { restricted } ?: entry.normal
         val area = feature.number("area")?.takeIf { it.isFinite() && it > 0 }
-        val archiveZoom = feature.number("min_zoom")?.takeIf { it.isFinite() }?.let { floor(it).toInt() } ?: 0
+        // Swift's VectorTilePoints.Rank gives larger areas room first, then points in archive
+        // min_zoom order. Using min_zoom as a cutoff hid the stops in the Innsbruck sample
+        // until z18, two zooms after Carto shows the full symbol.
+        val rank = area?.let { -it } ?: feature.number("min_zoom")?.takeIf { it.isFinite() && it >= 0.0 }
+            ?: OpenHikesLabelCategory.NO_LAST_ZOOM.toDouble()
         val limit = area?.let { areaZoom(it, table.areaLimit, inclusive = true) }
             ?: OpenHikesLabelCategory.NO_LAST_ZOOM
-        val look = variants.resolve(area, entry, archiveZoom, limit)
+        val look = variants.resolve(area, entry, rank, limit)
         return look.takeIf { minOf(it.smallZoom, it.iconZoom) < limit || named && it.nameZoom < limit }
     }
 
@@ -96,7 +100,7 @@ internal object OpenHikesPointCatalog {
     }
 
     /** Keep Android’s earlier amenities and trail-side parking. Street parking follows Carto. */
-    private fun Variants.resolve(area: Double?, entry: Entry, archiveZoom: Int, limit: Int): Look {
+    private fun Variants.resolve(area: Double?, entry: Entry, rank: Double, limit: Int): Look {
         var icon = firstZoom(area) { it.iconZoom }
         var name = firstZoom(area) { it.nameZoom }
         var small = point.smallZoom?.minus(CARTO_ZOOM_OFFSET) ?: OpenHikesLabelCategory.NO_LAST_ZOOM
@@ -113,11 +117,12 @@ internal object OpenHikesPointCatalog {
         }
         return Look(
             style = point,
-            iconZoom = maxOf(archiveZoom, icon),
-            smallZoom = maxOf(archiveZoom, small),
-            nameZoom = maxOf(archiveZoom, name),
+            iconZoom = icon,
+            smallZoom = small,
+            nameZoom = name,
             maxZoom = limit,
-            low = entry.low
+            low = entry.low,
+            rank = rank
         )
     }
 

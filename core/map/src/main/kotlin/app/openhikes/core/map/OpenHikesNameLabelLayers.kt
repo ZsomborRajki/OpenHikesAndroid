@@ -28,6 +28,7 @@ import org.maplibre.compose.expressions.dsl.lt
 import org.maplibre.compose.expressions.dsl.lte
 import org.maplibre.compose.expressions.dsl.switch
 import org.maplibre.compose.expressions.dsl.textOffset
+import org.maplibre.compose.expressions.dsl.textVariableAnchorOffset
 import org.maplibre.compose.expressions.dsl.zoom
 import org.maplibre.compose.expressions.value.ColorValue
 import org.maplibre.compose.expressions.value.ListValue
@@ -260,6 +261,7 @@ private fun PointNameLayer(
         textMaxWidth = const(if (details) 5.em else LABEL_MAX_WIDTH_EM.em),
         textLineHeight = const(LABEL_LINE_HEIGHT_EM.em),
         textPadding = const(if (details) 1.dp else LABEL_PADDING_DP.dp),
+        textVariableAnchorOffset = if (details) detailAnchors(category) else null,
         textAnchor = switch(
             input = category,
             case(label = OpenHikesLabelStyle.LANDMARKS, output = const(SymbolAnchor.Top)),
@@ -272,6 +274,19 @@ private fun PointNameLayer(
         )
     )
 }
+
+/** A street can take the room below a shop. Try above its icon too, keeping area names centered. */
+private fun detailAnchors(category: Expression<StringValue>) = switch(
+    input = category,
+    case(
+        label = OpenHikesLabelStyle.AREAS,
+        output = textVariableAnchorOffset(SymbolAnchor.Center to textOffset(0.em, 0.em))
+    ),
+    fallback = textVariableAnchorOffset(
+        SymbolAnchor.Top to textOffset(0.em, LANDMARK_OFFSET_EM.em),
+        SymbolAnchor.Bottom to textOffset(0.em, (-LANDMARK_OFFSET_EM).em)
+    )
+)
 
 /**
  * House numbers and building names from the label [source], the lowest of the map's symbols

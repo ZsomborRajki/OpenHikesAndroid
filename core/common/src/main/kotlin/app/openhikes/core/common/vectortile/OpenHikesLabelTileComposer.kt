@@ -14,8 +14,8 @@ import kotlin.math.ln
  * `VectorTileLabelStyle.Category`; then the summits, huts and water a hiker steers by; then the
  * smaller places and landmarks.
  *
- * [firstZoom] is the map zoom the name is written from at the earliest; the archive's own
- * `min_zoom`, where it gives one, can hold it back further. A country's or a region's name is
+ * [firstZoom] is the default starting zoom. For places and trail landmarks the archive's
+ * `min_zoom` can hold a name back. Carto points follow [OpenHikesPointCatalog]. A country's or a region's name is
  * written only below its [lastZoom], so it does not stand over a valley. [showsHeight] marks the
  * points whose height is written under their name, as Carto writes a summit's, a pass's or a hut's.
  */
@@ -508,7 +508,7 @@ object OpenHikesLabelTileComposer {
                         PROP_MAX_ZOOM to MvtValue.IntNum(end.toLong()),
                         PROP_OPACITY to MvtValue.FloatNum(look.style.opacity),
                         PROP_LOW_PRIORITY to MvtValue.Bool(look.low),
-                        PROP_SORT to MvtValue.IntNum(first.toLong())
+                        PROP_SORT to MvtValue.DoubleNum(look.rank)
                     ),
                     geometry = encodePoint(point.x, point.y)
                 )

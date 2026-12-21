@@ -360,12 +360,15 @@ decision diverges them:
 - **Names and symbols on the OpenHikes maps:** `OpenHikesLabelTileComposer`
   combines basemap and extras points on the tile worker. It chooses the app
   language (`name:<language>`, then `name`) and the hiker’s units. MapLibre
-  places names and icons independently, with everyday details below hiking
-  route signs and place names on top (`OpenHikesVectorLayerSlot`). Glyphs come
-  from the phone’s sans-serif font (`openhikes-glyphs://`). The additional
-  point symbols come from a bundled two-palette sprite (`openhikes-sprites://`).
+  places names and icons independently, with everyday points below street
+  names and hiking route signs (`OpenHikesVectorLayerSlot`). A shop’s name
+  can go above its icon if the space below is taken. Glyphs come from the
+  phone’s sans-serif font (`openhikes-glyphs://`). The bundled sprite
+  (`openhikes-sprites://`) carries both Carto palettes and the Android hiking
+  symbols as signed distance fields that the active map palette colors.
   Both work offline. To refresh the symbols and zoom rules from the CC0
-  OpenStreetMap Carto catalog used by iOS, see `core/map/tools/carto_points.py`.
+  OpenStreetMap Carto catalog used by iOS and the app’s vector drawables,
+  see `core/map/tools/carto_points.py`.
 - **Seam:** Expose `MapCameraState`, `MapOverlayState`, `MapInteractionEvents`,
   and `TrailMapHost` from `:core:map`. In JVM/Robolectric UI tests,
   `:core:testing-android` binds a lightweight semantic fake exposing

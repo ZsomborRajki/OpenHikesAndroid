@@ -7,7 +7,9 @@ Only the generated files ship. Neither a checkout of iOS nor Python is needed to
 """
 import io
 import json
+import math
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import resvg_py
@@ -17,6 +19,9 @@ SOURCE = Path("../OpenHikes/OpenHikes/Tiles/Vector")
 OUTPUT = Path("core/map/src/main/resources")
 RULES = Path("core/common/src/main/resources/openhikes-point-rules.json")
 PALETTE = (SOURCE / "VectorTileDarkPalette.swift").read_text()
+DRAWABLES = Path("core/designsystem/src/main/res/drawable")
+HIKING = {"water": 16, "toilets": 16, "shelter": 16, "viewpoint": 16, "camp": 16,
+          "hospital": 16, "train": 16, "lift": 6, "peak": 11, "saddle": 11}
 
 
 def colors(*roles):
@@ -112,6 +117,47 @@ def rules():
                      ",\n".join(json.dumps(row) for row in entries) + "\n]}\n")
 
 
+def distances(mask):
+    """Euclidean distances to the ink, including partially covered edge pixels."""
+    def squared(alpha):
+        return max(0, .5 - alpha / 255) ** 2 if alpha else math.inf
+
+    grid = [[squared(mask.getpixel((x, y))) for x in range(mask.width)] for y in range(mask.height)]
+    # These are tiny. Minimize along each axis in turn, transposing between passes.
+    for _ in range(2):
+        grid = [[min(d + (x - i) ** 2 for i, d in enumerate(line)) for x in range(len(line))]
+                for line in zip(*grid)]
+    return [math.sqrt(d) for row in grid for d in row]
+
+
+def hiking_symbol(name, size, ratio):
+    # Reuse Android's own single-path drawables. Store signed distances so that
+    # MapLibre can still set the tint and halo from the active map palette.
+    side = size * ratio
+    if name == "lift":
+        alpha = Image.new("L", (side, side), 255)
+    else:
+        vector = ET.parse(DRAWABLES / f"ic_poi_{name}_24.xml").getroot()
+        ns = "{http://schemas.android.com/apk/res/android}"
+        path, = vector
+        assert path.tag == "path" and set(path.attrib) == {ns + "fillColor", ns + "pathData"}
+        width, height = (vector.attrib[ns + "viewport" + key] for key in ("Width", "Height"))
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">'
+               f'<path d="{path.attrib[ns + "pathData"]}"/></svg>')
+        raw = resvg_py.svg_to_bytes(svg_string=svg, width=side, height=side, skip_system_fonts=True)
+        alpha = Image.open(io.BytesIO(raw)).getchannel("A")
+    # MapLibre Compose uses an 8 dp radius and a 0.25 cutoff for an SDF painter.
+    pad = 6 * ratio
+    mask = Image.new("L", (side + 2 * pad, side + 2 * pad))
+    mask.paste(alpha, (pad, pad))
+    outside = distances(mask)
+    inside = distances(mask.point(lambda a: 255 - a))
+    mask.putdata([round(255 * (.75 - (a - b) / (8 * ratio))) for a, b in zip(outside, inside)])
+    mark = Image.new("RGBA", mask.size)
+    mark.putalpha(mask)
+    return mark
+
+
 def sprite():
     # A single 2x sheet also serves mdpi devices. Leave a transparent border
     # for texture filtering and bake the halo once, out of the rendering path.
@@ -119,7 +165,8 @@ def sprite():
     cell = 48
     columns = 24
     count = 2 * len(symbols)
-    sheet = Image.new("RGBA", (cell * columns, cell * ((count + columns - 1) // columns)))
+    rows = (count + columns - 1) // columns
+    sheet = Image.new("RGBA", (cell * columns, cell * rows + (max(HIKING.values()) + 12) * ratio))
     index = {}
     for (asset, w, h, fill), name in symbols.items():
         width, height = round(w * ratio), round(h * ratio)
@@ -150,6 +197,14 @@ def sprite():
             sheet.paste(mark, (x, y))
             key = "dark-" + name if dark else name
             index[key] = dict(x=x, y=y, width=size[0], height=size[1], pixelRatio=ratio)
+    x, y = 0, rows * cell
+    for name, size in HIKING.items():
+        mark = hiking_symbol(name, size, ratio)
+        assert x + mark.width <= sheet.width
+        sheet.paste(mark, (x, y))
+        index["openhikes-" + name] = dict(x=x, y=y, width=mark.width, height=mark.height,
+                                         pixelRatio=ratio, sdf=True)
+        x += mark.width
     OUTPUT.mkdir(parents=True, exist_ok=True)
     sheet.save(OUTPUT / "openhikes-points.png")
     (OUTPUT / "openhikes-points.json").write_text("{\n" + ",\n".join(

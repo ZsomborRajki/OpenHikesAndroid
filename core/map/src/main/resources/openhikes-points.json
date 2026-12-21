@@ -446,5 +446,15 @@
   "carto-shop-video": {"x": 576, "y": 864, "width": 36, "height": 36, "pixelRatio": 2},
   "dark-carto-shop-video": {"x": 624, "y": 864, "width": 36, "height": 36, "pixelRatio": 2},
   "carto-shop-video_games": {"x": 672, "y": 864, "width": 36, "height": 36, "pixelRatio": 2},
-  "dark-carto-shop-video_games": {"x": 720, "y": 864, "width": 36, "height": 36, "pixelRatio": 2}
+  "dark-carto-shop-video_games": {"x": 720, "y": 864, "width": 36, "height": 36, "pixelRatio": 2},
+  "openhikes-water": {"x": 0, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-toilets": {"x": 56, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-shelter": {"x": 112, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-viewpoint": {"x": 168, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-camp": {"x": 224, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-hospital": {"x": 280, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-train": {"x": 336, "y": 912, "width": 56, "height": 56, "pixelRatio": 2, "sdf": true},
+  "openhikes-lift": {"x": 392, "y": 912, "width": 36, "height": 36, "pixelRatio": 2, "sdf": true},
+  "openhikes-peak": {"x": 428, "y": 912, "width": 46, "height": 46, "pixelRatio": 2, "sdf": true},
+  "openhikes-saddle": {"x": 474, "y": 912, "width": 46, "height": 46, "pixelRatio": 2, "sdf": true}
 }

@@ -1,18 +1,15 @@
 package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
@@ -85,32 +82,6 @@ class OpenHikesMapDetailRenderInstrumentedTest {
         assertWithMessage("extras chairlift").that(chair.count { it.isRed() }).isGreaterThan(MIN_LINE_INK)
         assertWithMessage("basemap cable car").that(cable.count { it.isRed() }).isGreaterThan(MIN_LINE_INK)
         assertWithMessage("no second street").that(street.count { it.isRed() }).isAtMost(MAX_STRAY_INK)
-    }
-
-    @Test
-    fun aLiftTerminalGetsASmallSquareWhileARailwayStationKeepsItsTrain() {
-        fun station(detail: String): PixelMap {
-            val provider = SeededProvider { y ->
-                val station = MvtFeature(
-                    MvtGeometryType.POINT,
-                    mapOf("kind" to MvtValue.Text("station"), "kind_detail" to MvtValue.Text(detail)),
-                    intArrayOf(9, EXTENT, y shl 1)
-                )
-                MvtLayer("pois", EXTENT, listOf(station))
-            }
-            return capture(Color.White, ROAD_ZOOM, Scene(provider, RED_ROADS, Layer.POIS))
-        }
-
-        val lift = station("aerialway")
-        val train = station("railway")
-        val middle = lift.width / 2
-        val outer = (8 * DENSITY).toInt()
-        fun PixelMap.outsideSquare() = (0 until width).any { x ->
-            abs(x - middle) >= outer / 2 && (0 until height).any { y -> this[x, y].isRed() }
-        }
-        assertWithMessage("lift terminal").that(lift[middle, middle].isRed()).isTrue()
-        assertWithMessage("small square").that(lift.outsideSquare()).isFalse()
-        assertWithMessage("full train icon").that(train.outsideSquare()).isTrue()
     }
 
     @Test
@@ -204,7 +175,7 @@ class OpenHikesMapDetailRenderInstrumentedTest {
         return capture(background = palette.earth, zoom = zoom, scene = Scene(provider, palette, Layer.GROUND))
     }
 
-    private enum class Layer { ROADS, EXTRAS_ROADS, TREES, GROUND, POIS }
+    private enum class Layer { ROADS, EXTRAS_ROADS, TREES, GROUND }
 
     private class Scene(val provider: VectorTileProvider, val palette: OpenHikesVectorPalette, val layer: Layer)
 
@@ -263,8 +234,7 @@ class OpenHikesMapDetailRenderInstrumentedTest {
             railwayDash = Color.Red,
             railwayMinor = Color.Red,
             aerialway = Color.Red,
-            aerialwayTick = Color.Red,
-            poiTransit = Color.Red
+            aerialwayTick = Color.Red
         )
 
         fun longitude(worldX: Double): Double = worldX * 360.0 - 180.0
@@ -296,12 +266,6 @@ class OpenHikesMapDetailRenderInstrumentedTest {
                 provider = scene.provider
             )
             when (scene.layer) {
-                Layer.POIS -> {
-                    val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
-                    CompositionLocalProvider(LocalResources provides resources) {
-                        OpenHikesPoiLayers(source = source, idPrefix = "stations", palette = scene.palette)
-                    }
-                }
                 Layer.TREES -> OpenHikesTreeLayers(source = source, palette = scene.palette)
                 Layer.GROUND -> OpenHikesGroundPatternLayers(basemapSource = source, palette = scene.palette)
                 Layer.ROADS, Layer.EXTRAS_ROADS -> {

@@ -49,10 +49,63 @@ import org.maplibre.spatialk.geojson.Position
 @RunWith(AndroidJUnit4::class)
 class OpenHikesPointRenderInstrumentedTest {
     @Test
-    fun viennaMemorialWaitsForItsArchiveZoom() {
+    fun waterKeepsItsHollowDropAndToiletsKeepTheirTwoFigures() {
+        for (kind in listOf("drinking_water", "toilets")) {
+            val point = Sample(17009, 11667, 1865, 2903, kind)
+            capture(point, zoom = 17.0) { image, dark ->
+                // Both icons have blue ink. The droplet is open where the two figures stand.
+                val x = image.width / 2
+                val y = image.height / 2
+                val ink = image.count { color, _ -> color.blue - color.green > 0.1f }
+                assertWithMessage("$kind visible dark=$dark").that(ink).isGreaterThan(60)
+                val inside = (x - 6 until x + 6).sumOf { column ->
+                    (y - 2 until y + 2).count { row ->
+                        val color = image[column, row]
+                        color.blue - color.green > 0.1f
+                    }
+                }
+                val center = assertWithMessage("$kind shape dark=$dark").that(inside)
+                if (kind == "drinking_water") center.isEqualTo(0) else center.isGreaterThan(12)
+            }
+        }
+    }
+
+    @Test
+    fun aLiftTerminalGetsASmallSquareWhileARailwayStationKeepsItsTrain() {
+        for (detail in listOf("aerialway", "railway")) {
+            val station = Sample(17008, 11665, 1024, 1024, "station", detail = detail)
+            capture(station, zoom = 16.5) { image, dark ->
+                val middle = image.width / 2
+                fun Color.isBlue() = blue - red > 0.3f
+                val outside = (0 until image.width).any { x ->
+                    abs(x - middle) >= 8 && (0 until image.height).any { y -> image[x, y].isBlue() }
+                }
+                if (detail == "aerialway") {
+                    assertWithMessage("lift terminal dark=$dark").that(image[middle, middle].isBlue()).isTrue()
+                    assertWithMessage("small square dark=$dark").that(outside).isFalse()
+                } else {
+                    assertWithMessage("full train icon dark=$dark").that(outside).isTrue()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun viennaMemorialAppearsAtTheSameScaleAsCartoZoom17() {
         val memorial = Sample(17874, 11362, 1672, 1936, "memorial", minZoom = 17)
-        checkInk(memorial, zoom = 16.5, visible = false)
-        checkInk(memorial, zoom = 17.5, visible = true)
+        checkInk(memorial, zoom = 15.5, visible = false)
+        checkInk(memorial, zoom = 16.5, visible = true)
+    }
+
+    @Test
+    fun innsbruckBusStopIsVisibleBeforeTheArchiveRankOf18() {
+        val stop = Sample(17421, 11489, 2502, 1096, "bus_stop", minZoom = 18, name = "Polizeidirektion")
+        capture(stop, zoom = 16.0) { image, dark ->
+            val bus = image.count { color, y -> y < image.height / 2 + 20 && color.blue - color.red > 0.2f }
+            val name = image.count { color, y -> y > image.height / 2 + 20 && color.blue - color.red > 0.2f }
+            assertWithMessage("bus icon dark=$dark").that(bus).isGreaterThan(60)
+            assertWithMessage("stop name dark=$dark").that(name).isGreaterThan(20)
+        }
     }
 
     @Test
@@ -69,11 +122,23 @@ class OpenHikesPointRenderInstrumentedTest {
 
     @Test
     fun aRouteSignKeepsItsPlaceOverTheBakery() {
-        capture(bakery, zoom = 17.5, sign = true) { image, dark ->
+        capture(bakery, zoom = 17.5, sign = bakery.center) { image, dark ->
             val blue = image.count { color, _ -> color.blue > color.red + 0.3f }
             val pink = image.count { color, y -> y < image.height / 2 + 20 && color.red > color.green + 0.1f }
             assertWithMessage("route sign dark=$dark").that(blue).isGreaterThan(20)
             assertWithMessage("colliding bakery icon dark=$dark").that(pink).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun theShopNameMovesAboveItsIconWhenASignNeedsTheSpaceBelow() {
+        // At z17 and 2x each source unit is one pixel. Put the sign across the first line of text.
+        capture(bakery, zoom = 17.0, sign = bakery.positionAt(bakery.y + 38)) { image, dark ->
+            val middle = image.height / 2
+            val sign = image.count { color, y -> y > middle + 20 && color.blue > color.red + 0.3f }
+            val name = image.count { color, y -> y < middle - 20 && color.red > color.green + 0.1f }
+            assertWithMessage("sign below dark=$dark").that(sign).isGreaterThan(20)
+            assertWithMessage("name above dark=$dark").that(name).isGreaterThan(20)
         }
     }
 
@@ -132,7 +197,7 @@ class OpenHikesPointRenderInstrumentedTest {
     }
 
     @OptIn(ExperimentalMaplibreComposeApi::class)
-    private fun capture(sample: Sample, zoom: Double, sign: Boolean = false, check: (PixelMap, Boolean) -> Unit) =
+    private fun capture(sample: Sample, zoom: Double, sign: Position? = null, check: (PixelMap, Boolean) -> Unit) =
         runBlocking(Dispatchers.Main) {
             val runtime = createMapRuntime { resourceProvider = LocalSymbols() }
             try {
@@ -147,17 +212,22 @@ class OpenHikesPointRenderInstrumentedTest {
                         val palette = if (dark) OpenHikesDarkPalette else OpenHikesCartoLightPalette
                         OpenHikesDetailLabelLayers(source, palette)
                         OpenHikesCatalogIcons(source, dark)
-                        if (sign) {
+                        if (sign != null) {
                             // Stand in for a sign with a blue sprite so its ink is unambiguous. The
                             // real sign layers and their own source still compete with the bakery.
                             val signs = rememberCustomGeometrySource {
                                 val properties = buildJsonObject {
                                     put(HikingRoutesRenderPlan.SIGN_PROPERTY, JsonPrimitive("carto-amenity-parking"))
                                 }
-                                FeatureCollection(listOf(Feature(Point(sample.center), properties)))
+                                FeatureCollection(listOf(Feature(Point(sign), properties)))
                             }
                             HikingRouteSignLayers(signs)
                         }
+                        val raw = rememberCustomVectorTileSource(
+                            options = CustomVectorTileSourceOptions { maxZoom = SOURCE_ZOOM },
+                            provider = { sample.encode() }
+                        )
+                        OpenHikesPoiLayers(raw, "fixture", palette)
                     }
                     val image = try {
                         snapshotter.capture(DpSize(96.dp, 96.dp)) {
@@ -197,8 +267,8 @@ class OpenHikesPointRenderInstrumentedTest {
     }
 
     private class Sample(
-        tileX: Int,
-        tileY: Int,
+        private val tileX: Int,
+        private val tileY: Int,
         val x: Int,
         val y: Int,
         val kind: String,
@@ -207,9 +277,11 @@ class OpenHikesPointRenderInstrumentedTest {
         val name: String? = null,
         val nearby: Sample? = null
     ) {
-        val center = Position(
+        val center = positionAt(y)
+
+        fun positionAt(row: Int) = Position(
             longitude = (tileX + x / EXTENT) / WORLD * 360.0 - 180.0,
-            latitude = Math.toDegrees(atan(sinh(PI * (1 - 2 * (tileY + y / EXTENT) / WORLD))))
+            latitude = Math.toDegrees(atan(sinh(PI * (1 - 2 * (tileY + row / EXTENT) / WORLD))))
         )
 
         private fun point(): MvtFeature {
@@ -222,18 +294,17 @@ class OpenHikesPointRenderInstrumentedTest {
             return MvtFeature(MvtGeometryType.POINT, tags, intArrayOf(9, x shl 1, y shl 1))
         }
 
-        fun tile(): ByteArray {
-            fun encode(sample: Sample): ByteArray {
-                val layer = MvtLayer("pois", features = listOf(sample.point()))
-                return MapboxVectorTile.encode(MapboxVectorTile(mapOf("pois" to layer)))
-            }
-            return OpenHikesLabelTileComposer.compose(
-                basemapBytes = if (detail == null) encode(this) else nearby?.let(::encode) ?: byteArrayOf(),
-                extrasBytes = if (detail == null) null else encode(this),
-                language = "en",
-                heightText = { "" }
-            )
+        fun encode(): ByteArray {
+            val layer = MvtLayer("pois", features = listOf(point()))
+            return MapboxVectorTile.encode(MapboxVectorTile(mapOf("pois" to layer)))
         }
+
+        fun tile(): ByteArray = OpenHikesLabelTileComposer.compose(
+            basemapBytes = if (detail == null) encode() else nearby?.encode() ?: byteArrayOf(),
+            extrasBytes = if (detail == null) null else encode(),
+            language = "en",
+            heightText = { "" }
+        )
     }
 
     private companion object {
