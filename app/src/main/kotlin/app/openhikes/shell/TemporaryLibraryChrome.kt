@@ -1,61 +1,168 @@
 package app.openhikes.shell
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
+import app.openhikes.core.data.LibraryBackupRepository
+import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import app.openhikes.feature.settings.R as SettingsR
+import kotlinx.coroutines.flow.StateFlow
 
 private val TemporaryLibraryTouchTarget = 48.dp
 private val TemporaryLibraryParagraphSpacing = 12.dp
 
-/** Shows [TemporaryLibraryDialog] while the shell has the notice to give. */
+internal class TemporaryLibraryChrome(
+    val showsNotice: StateFlow<Boolean>,
+    val canRecover: StateFlow<Boolean>,
+    val recovery: StateFlow<LibraryRecoveryState>,
+    val onSourcePicked: (String?) -> Unit,
+    val onDismiss: () -> Unit
+)
+
 @Composable
-internal fun TemporaryLibraryNoticeHost(showsNotice: Boolean, onDismiss: () -> Unit) {
-    if (showsNotice) TemporaryLibraryDialog(onDismiss = onDismiss)
+internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
+    val showsNotice by chrome.showsNotice.collectAsStateWithLifecycle()
+    if (!showsNotice) return
+    val canRecover by chrome.canRecover.collectAsStateWithLifecycle()
+    val recovery by chrome.recovery.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        chrome.onSourcePicked(uri?.toString())
+    }
+    TemporaryLibraryDialog(
+        onDismiss = chrome.onDismiss,
+        onPickBackup = if (canRecover) {
+            { picker.launch(LibraryBackupRepository.pickerTypes()) }
+        } else {
+            null
+        },
+        recovery = recovery
+    )
 }
 
-/**
- * Tells the hiker, as the launch opens, that the hike library on this device could not be opened:
- * the launch runs on temporary storage, nothing saved in it survives, and the library's files were
- * left as they were for a version of OpenHikes that can read them. A hike recorded meanwhile is the
- * exception, kept on the device for a launch that can add it to them, so the hiker is not put off
- * recording by the rest.
- */
+/** On temporary launches the hiker can record. Confirmed corruption also offers backup recovery. */
 @Composable
-internal fun TemporaryLibraryDialog(onDismiss: () -> Unit) {
+internal fun TemporaryLibraryDialog(
+    onDismiss: () -> Unit,
+    onPickBackup: (() -> Unit)? = null,
+    recovery: LibraryRecoveryState = LibraryRecoveryState.Idle
+) {
+    val working = recovery == LibraryRecoveryState.Restoring
+    val canPickBackup = onPickBackup != null && !working && recovery !is LibraryRecoveryState.Ready
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!working) onDismiss() },
         title = { Text(text = stringResource(R.string.library_storage_temporary_title)) },
         text = {
-            // Scrolls at the largest text sizes rather than cutting the second paragraph short.
             Column(
                 verticalArrangement = Arrangement.spacedBy(TemporaryLibraryParagraphSpacing),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                Text(text = stringResource(R.string.library_storage_temporary_body))
-                Text(text = stringResource(R.string.library_storage_temporary_recording))
+                TemporaryLibraryMessage(recovery, offersRecovery = onPickBackup != null)
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TemporaryLibraryTouchTarget)
-                    .testTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS)
-            ) {
-                Text(text = stringResource(R.string.library_storage_temporary_dismiss))
+            if (canPickBackup) {
+                TextButton(
+                    onClick = checkNotNull(onPickBackup),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = TemporaryLibraryTouchTarget)
+                        .testTag(LibraryStorageTestTags.PICK_RECOVERY_BACKUP)
+                ) {
+                    Text(text = stringResource(SettingsR.string.settings_restore_title))
+                }
+            } else if (!working) {
+                TemporaryLibraryDismissButton(onDismiss)
             }
+        },
+        dismissButton = if (canPickBackup) {
+            { TemporaryLibraryDismissButton(onDismiss) }
+        } else {
+            null
         }
     )
+}
+
+@Composable
+private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecovery: Boolean) {
+    when (recovery) {
+        LibraryRecoveryState.Restoring -> {
+            Text(text = stringResource(SettingsR.string.settings_restore_running))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        is LibraryRecoveryState.Ready -> {
+            Text(text = stringResource(R.string.library_recovery_ready))
+            val restored = recovery.restored
+            if (restored.missingPhotoCount > 0) {
+                Text(
+                    text = pluralStringResource(
+                        SettingsR.plurals.settings_restore_photos_missing,
+                        restored.missingPhotoCount,
+                        restored.missingPhotoCount
+                    )
+                )
+            }
+            if (restored.invalidPhotoCount > 0) {
+                Text(
+                    text = pluralStringResource(
+                        SettingsR.plurals.settings_restore_photos_invalid,
+                        restored.invalidPhotoCount,
+                        restored.invalidPhotoCount
+                    )
+                )
+            }
+        }
+        else -> {
+            Text(text = stringResource(R.string.library_storage_temporary_body))
+            if (offersRecovery) Text(text = stringResource(R.string.library_recovery_offer))
+            Text(text = stringResource(R.string.library_storage_temporary_recording))
+            if (recovery is LibraryRecoveryState.Failed) {
+                Text(
+                    text = stringResource(recoveryFailureMessage(recovery.reason)),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+    }
+}
+
+private fun recoveryFailureMessage(reason: LibraryBackupFailure): Int = when (reason) {
+    LibraryBackupFailure.NOT_A_BACKUP -> SettingsR.string.settings_restore_error_not_backup
+    LibraryBackupFailure.NEWER_VERSION -> SettingsR.string.settings_restore_error_newer
+    LibraryBackupFailure.TOO_LARGE -> SettingsR.string.settings_restore_error_too_large
+    LibraryBackupFailure.UNREADABLE -> SettingsR.string.settings_restore_error_unreadable
+    else -> R.string.library_recovery_failed
+}
+
+@Composable
+private fun TemporaryLibraryDismissButton(onDismiss: () -> Unit) {
+    TextButton(
+        onClick = onDismiss,
+        modifier = Modifier
+            .defaultMinSize(minHeight = TemporaryLibraryTouchTarget)
+            .testTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS)
+    ) {
+        Text(text = stringResource(R.string.library_storage_temporary_dismiss))
+    }
 }

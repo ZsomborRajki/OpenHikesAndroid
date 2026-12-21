@@ -33,8 +33,8 @@ enum class KeptRecordingProblem {
 
 /**
  * The kept hike's way out, from its card on the recording screen ([RecordingKeptCard]): *Share
- * GPX File* hands the file its save will make to another app and keeps the hike, *Discard* deletes
- * it from the device once the hiker confirms, and *Try again* runs the save again for a hike whose
+ * GPX File* shares the track and available places with another app and keeps the hike, *Discard*
+ * deletes it once the hiker confirms, and *Try again* runs the save again for a hike whose
  * save failed. A recording under way offers none of them: the card only stands where Start would.
  */
 internal class KeptRecordingActions(

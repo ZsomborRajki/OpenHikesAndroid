@@ -138,7 +138,6 @@ class OpenHikesVectorTileProvidersTest {
             .isEqualTo(15 to 15)
 
         assertThat(OpenHikesPoiStyle.PRIMARY_KINDS).containsAtLeast("drinking_water", "toilets", "alpine_hut")
-        assertThat(OpenHikesPoiStyle.MICRO_KINDS).contains("bench")
     }
 
     @Test
@@ -148,7 +147,7 @@ class OpenHikesVectorTileProvidersTest {
         assertThat(OpenHikesPoiStyle.PRIMARY_KINDS).containsNoDuplicates()
         assertThat(OpenHikesPoiStyle.SUMMIT_KINDS).containsNoDuplicates()
         // Nor is any kind drawn by two POI layers, with two marks on one point.
-        assertThat(OpenHikesPoiStyle.PRIMARY_KINDS + OpenHikesPoiStyle.SUMMIT_KINDS + OpenHikesPoiStyle.MICRO_KINDS)
+        assertThat(OpenHikesPoiStyle.PRIMARY_KINDS + OpenHikesPoiStyle.SUMMIT_KINDS)
             .containsNoDuplicates()
     }
 

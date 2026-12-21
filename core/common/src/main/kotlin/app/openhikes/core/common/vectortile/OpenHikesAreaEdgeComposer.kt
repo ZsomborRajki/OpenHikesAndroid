@@ -397,12 +397,3 @@ object OpenHikesAreaEdgeComposer {
         }
     }
 }
-
-private fun MvtFeature.number(key: String): Double? = when (val value = properties[key]) {
-    is MvtValue.DoubleNum -> value.value
-    is MvtValue.FloatNum -> value.value.toDouble()
-    is MvtValue.IntNum -> value.value.toDouble()
-    is MvtValue.UintNum -> value.value.toDouble()
-    is MvtValue.SintNum -> value.value.toDouble()
-    else -> null
-}

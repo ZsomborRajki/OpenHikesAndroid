@@ -2,7 +2,6 @@ package app.openhikes.releasetest
 
 import android.app.UiAutomation
 import android.graphics.Rect
-import kotlin.math.abs
 
 /**
  * What a band of the screen shows: how many points were sampled, how many show the map's
@@ -13,14 +12,12 @@ data class BandColors(val samples: Int, val background: Int, val hikeLine: Int) 
 }
 
 /**
- * Reads what the screen shows in a band of it, against the map style's own background color and
- * the colors of a hike's line: a map MapLibre has drawn shows the background where it has no data,
- * and a map it failed to draw never does (it stays black or shows the window behind it). Counting
- * the line's own colors, rather than anything that is not background, keeps the hiker's dot, its
- * accuracy circle, or a marker from passing for the hike.
+ * Reads what the screen shows in a band of it. MapLibre draws the style's background where it
+ * has no data. Counting the hike's base tint and elevation shades keeps the hiker's dot, its
+ * accuracy circle, and other map features from passing for the hike.
  */
 object ScreenColors {
-    fun inBand(automation: UiAutomation, band: Rect, backgroundRgb: Int, hikeLineRgbs: List<Int>): BandColors {
+    fun inBand(automation: UiAutomation, band: Rect): BandColors {
         val screenshot = automation.takeScreenshot() ?: return NOTHING
         val clipped = Rect(band)
         var samples = 0
@@ -32,8 +29,8 @@ object ScreenColors {
                     samples++
                     val pixel = screenshot.getPixel(x, y)
                     when {
-                        isNear(pixel, backgroundRgb) -> background++
-                        hikeLineRgbs.any { rgb -> isNear(pixel, rgb) } -> hikeLine++
+                        matchesRgb(pixel, AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB) -> background++
+                        AppMapLook.isHikeLineColor(pixel) -> hikeLine++
                     }
                 }
             }
@@ -52,7 +49,7 @@ object ScreenColors {
             for (y in clipped.top until clipped.bottom step SAMPLE_STEP_PX) {
                 for (x in clipped.left until clipped.right step SAMPLE_STEP_PX) {
                     samples++
-                    if (isNear(screenshot.getPixel(x, y), rgb)) matching++
+                    if (matchesRgb(screenshot.getPixel(x, y), rgb)) matching++
                 }
             }
         }
@@ -60,18 +57,8 @@ object ScreenColors {
         return if (samples == 0) 0f else matching.toFloat() / samples
     }
 
-    private fun isNear(pixel: Int, rgb: Int): Boolean = CHANNEL_SHIFTS.all { shift ->
-        abs((pixel shr shift and CHANNEL) - (rgb shr shift and CHANNEL)) <= CHANNEL_TOLERANCE
-    }
-
     private val NOTHING = BandColors(samples = 0, background = 0, hikeLine = 0)
     private const val SAMPLE_STEP_PX = 4
-    private const val CHANNEL = 0xFF
-    private val CHANNEL_SHIFTS = intArrayOf(16, 8, 0)
-
-    // Room for rounding in the renderer; no chrome color comes this close to the map's water or
-    // land, and no two of the colors read here come this close to each other.
-    private const val CHANNEL_TOLERANCE = 6
 }
 
 /** The bands of the map a journey reads, clear of the chrome that floats over it. */

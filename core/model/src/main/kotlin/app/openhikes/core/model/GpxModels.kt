@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Resource bounds enforced when parsing untrusted GPX files.
  */
@@ -42,8 +44,9 @@ enum class GpxImportFailure {
 }
 
 /**
- * Parsed `<wpt>` place from a GPX file.
+ * The place details carried by a GPX `<wpt>`.
  */
+@Serializable
 data class GpxWaypoint(
     val coordinate: GeoCoordinate,
     val elevationMeters: Double? = null,

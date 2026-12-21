@@ -136,7 +136,8 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
         fun contourLabelsUrlTemplate(style: MapReliefStyle, distanceUnit: DistanceUnit, revision: String): String {
             val slug = styleSlug(style)
             val unitSlug = if (distanceUnit == DistanceUnit.IMPERIAL) FEET_SLUG else METERS_SLUG
-            return "$SCHEME_PREFIX$LABELS_HOST/$slug/$unitSlug/$revision/{z}/{x}/{y}$PNG_SUFFIX"
+            // Keep the old 512 dp checkerboard out of the new figures' ambient cache entries.
+            return "$SCHEME_PREFIX$LABELS_HOST/$slug/$unitSlug/v2-$revision/{z}/{x}/{y}$PNG_SUFFIX"
         }
 
         internal fun parseUrl(url: String): ParsedReliefRequest? {

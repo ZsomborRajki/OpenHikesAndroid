@@ -1,6 +1,9 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.RecordingDraftPlacesJournal
+import app.openhikes.core.model.GpxWaypoint
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingPauseInterval
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
@@ -27,7 +30,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * Append-only, crash-safe track journal writing fixed-width binary track points (`recording.otrk`)
- * alongside an atomic JSON metadata file (`recording.json`).
+ * alongside an atomic JSON metadata file (`recording.json`). A separate bounded file holds the
+ * current session’s GPX waypoints. GPS batches never rewrite it.
  */
 @Suppress("TooManyFunctions")
 class TrackJournal(
@@ -40,10 +44,11 @@ class TrackJournal(
     private val flushScope: CoroutineScope? = null,
     /** Deletes one journal file; replaced only by tests that make a deletion fail. */
     private val deleteFile: (File) -> Boolean = File::delete
-) {
+) : RecordingDraftPlacesJournal {
     val journalFile: File = File(directory, JOURNAL_FILE_NAME)
     val metadataFile: File = File(directory, METADATA_FILE_NAME)
 
+    private val placesFile = RecordingJournalPlaces(directory)
     private val mutex = Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
@@ -133,6 +138,7 @@ class TrackJournal(
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
                     cancelScheduledFlush()
                     writeMetadata(newMetadata)
+                    placesFile.initialize(newMetadata)
                     committed = true
                 } finally {
                     if (!committed) cleanupAbortedStart()
@@ -306,7 +312,7 @@ class TrackJournal(
      * journal is deleted: if the deletion then fails, the next launch lets go of the journal rather
      * than save it again over whatever the hiker did to the hike since (a deletion above all).
      */
-    suspend fun markSaved(sessionId: String) = mutex.withLock {
+    suspend fun markSaved(sessionId: String): Unit = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {
                 val onDisk = json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
@@ -319,8 +325,14 @@ class TrackJournal(
                 val updated = onDisk.copy(savedAtEpochMillis = clock.now().toEpochMilli())
                 if (metadata?.sessionId == sessionId) metadata = updated
                 writeMetadata(updated)
+                // The authoritative saved mark still stands if cleanup has to be retried.
+                runCatching { placesFile.clear() }
             }
         }
+    }
+
+    override suspend fun replace(hikeId: HikeId, places: List<GpxWaypoint>?): Result<Boolean> = mutex.withLock {
+        withContext(ioDispatcher) { placesFile.replace(hikeId, places, metadata, metadataFile) }
     }
 
     suspend fun loadSession(): TrackJournalSession? = mutex.withLock {
@@ -351,7 +363,8 @@ class TrackJournal(
                 // header cannot be read, fails here and is kept.
                 TrackJournalSession(
                     metadata = loadedMeta,
-                    points = decodeValidatedPoints(journalFile, loadedMeta)
+                    points = decodeValidatedPoints(journalFile, loadedMeta),
+                    sharePlaces = if (loadedMeta.isSettled) null else placesFile.read(loadedMeta)
                 )
             }
         }
@@ -619,10 +632,9 @@ class TrackJournal(
     }
 
     /**
-     * Lets go of the session in memory first, so nothing later written from memory (a pause, a
-     * finish) can put back the metadata the discard marks, then marks it discarded on disk and
-     * deletes the track before its metadata: a deletion that fails partway leaves either a settled
-     * pair the next launch lets go of, or a lone file it keeps for the hiker, never a recording.
+     * Lets go of the session in memory first, so later writes cannot undo the discard, then marks
+     * it discarded on disk. Removes the track before cleaning up its waypoint copy, and removes
+     * the settled metadata last so a later launch can retry incomplete cleanup.
      */
     private fun discardInternal() {
         cancelScheduledFlush()
@@ -633,6 +645,7 @@ class TrackJournal(
         if (!deleteIfPresent(journalFile)) {
             throw TrackJournalException.Io("Failed to delete track journal file")
         }
+        placesFile.clear()
         if (!deleteIfPresent(metadataFile)) {
             throw TrackJournalException.Io("Failed to delete journal metadata file")
         }
@@ -697,20 +710,6 @@ class TrackJournal(
         pendingBreakOnNextAppend = false
     }
 
-    private inline fun <T> runIo(block: () -> T): T = try {
-        block()
-    } catch (journalError: TrackJournalException) {
-        throw journalError
-    } catch (error: IOException) {
-        throw TrackJournalException.Io(error.message ?: "Journal IO failed", error)
-    } catch (error: SecurityException) {
-        throw TrackJournalException.Io(error.message ?: "Journal access denied", error)
-    } catch (error: SerializationException) {
-        throw TrackJournalException.Io(error.message ?: "Corrupt journal metadata", error)
-    } catch (error: IllegalArgumentException) {
-        throw TrackJournalException.Io(error.message ?: "Invalid journal data", error)
-    }
-
     companion object {
         const val JOURNAL_FILE_NAME = "recording.otrk"
         const val METADATA_FILE_NAME = "recording.json"
@@ -720,6 +719,20 @@ class TrackJournal(
         const val FLUSH_RETRY_BASE_DELAY_MILLIS = MAX_FLUSH_INTERVAL_MILLIS
         private const val FLUSH_FAILURE_BUFFER_CAPACITY = 4
     }
+}
+
+private inline fun <T> runIo(block: () -> T): T = try {
+    block()
+} catch (journalError: TrackJournalException) {
+    throw journalError
+} catch (error: IOException) {
+    throw TrackJournalException.Io(error.message ?: "Journal IO failed", error)
+} catch (error: SecurityException) {
+    throw TrackJournalException.Io(error.message ?: "Journal access denied", error)
+} catch (error: SerializationException) {
+    throw TrackJournalException.Io(error.message ?: "Corrupt journal metadata", error)
+} catch (error: IllegalArgumentException) {
+    throw TrackJournalException.Io(error.message ?: "Invalid journal data", error)
 }
 
 /**

@@ -84,19 +84,19 @@ internal class KeptRecordingSupport(
                 ),
             startedAtEpochMillis = metadata.startedAtEpochMillis,
             distanceMeters = distanceMeters,
-            recordedSeconds = success?.recordedSeconds
+            recordedSeconds = success?.recordedSeconds,
+            placesAvailable = session.sharePlaces != null
         )
     }
 
     /**
-     * The kept hike [kept] as the GPX file its save will make: its journal prepared and named as
-     * the launch that saves it prepares and names it ([RecordingRecoverySupport]), then written as
-     * the library writes a saved hike's ([RecordedHike.gpx]). Reads the journal and nothing else.
+     * Prepares and names the kept recording the same way as a save ([RecordingRecoverySupport]),
+     * then exports the route and any available places from the journal.
      */
     suspend fun export(kept: KeptRecording): Result<ExportedGpx> {
         val pending = try {
             journal.loadSession()
-                ?.takeIf { it.metadata.sessionId == kept.sessionId }
+                ?.takeIf { it.metadata.sessionId == kept.sessionId && !it.metadata.isSettled }
                 ?.let { found ->
                     val metadata = found.metadata
                     prepareSave(
@@ -113,6 +113,13 @@ internal class KeptRecordingSupport(
         return if (pending == null) {
             Result.failure(IllegalStateException("The kept recording cannot be read as a hike"))
         } else {
+            val summary = kept.summary
+            val placesAvailable = pending.session.sharePlaces != null
+            if (summary != null && summary.placesAvailable != placesAvailable) {
+                val updated = kept.copy(summary = summary.copy(placesAvailable = placesAvailable))
+                runtime.keptRecording = updated
+                runtime.stateFlow.value = runtime.stateFlow.value.copy(keptRecording = updated)
+            }
             Result.success(
                 withContext(defaultDispatcher) {
                     RecordedHike.gpx(
@@ -120,7 +127,8 @@ internal class KeptRecordingSupport(
                         title = pending.title,
                         customName = pending.customName,
                         startedAtEpochMillis = pending.session.metadata.startedAtEpochMillis,
-                        prepared = pending.prepared
+                        prepared = pending.prepared,
+                        places = pending.session.sharePlaces.orEmpty()
                     )
                 }
             )
@@ -130,8 +138,8 @@ internal class KeptRecordingSupport(
     /**
      * Deletes the kept hike's journal, as the hiker asked, and lets recording start again. A draft it
      * may have in a library this launch can open goes too; one in a library it cannot open is left to
-     * the orphaned-draft sweep of the next launch that can. A saved hike is never touched. A journal
-     * that cannot be deleted keeps the hike as it was.
+     * the orphaned-draft sweep of the next launch that can. A saved hike is never touched.
+     * Incomplete journal cleanup is reported so it can be retried.
      */
     suspend fun discard(kept: KeptRecording): Boolean {
         try {

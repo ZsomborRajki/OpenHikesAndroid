@@ -1,5 +1,7 @@
 package app.openhikes.core.ui.format
 
+import app.openhikes.core.model.DistanceFigure
+import app.openhikes.core.model.DistanceFigure.Length
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkTimeLeft
 import java.time.Instant
@@ -21,58 +23,28 @@ object HikeMetricsFormatter {
     private const val METERS_PER_KILOMETER = 1000.0
     private const val METERS_PER_MILE = 1609.344
     private const val FEET_PER_METER = 3.280839895
-    private const val SHORT_DISTANCE_FEET_THRESHOLD = 528.0
-    private const val METRIC_KM_THRESHOLD_METERS = 1000.0
     private const val MPS_TO_KMH = 3.6
     private const val MPS_TO_MPH = 2.23693629
     private const val SECONDS_PER_MINUTE = 60L
     private const val MINUTES_PER_HOUR = 60L
-    private const val HIGH_DISTANCE_DECIMALS_THRESHOLD = 100.0
     private const val PERCENT_SCALE = 100.0
     private const val MAX_PERCENT = 100
 
-    fun formatDistance(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        val safeMeters = meters.coerceAtLeast(0.0)
+    fun formatDistance(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
+        formatDistance(DistanceFigure.from(meters, unit), locale, spoken = false)
+
+    fun formatSpokenDistance(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
+        formatDistance(DistanceFigure.from(meters, unit), locale, spoken = true)
+
+    private fun formatDistance(figure: DistanceFigure, locale: Locale, spoken: Boolean): String {
         val units = LocaleUnits.of(locale)
-        return when (unit) {
-            DistanceUnit.METRIC -> if (safeMeters >= METRIC_KM_THRESHOLD_METERS) {
-                val km = safeMeters / METERS_PER_KILOMETER
-                units.kilometersShort.format(km, if (km >= HIGH_DISTANCE_DECIMALS_THRESHOLD) 0 else 1)
-            } else {
-                units.metersShort.format(safeMeters, 0)
-            }
-
-            DistanceUnit.IMPERIAL -> {
-                val feet = safeMeters * FEET_PER_METER
-                if (feet < SHORT_DISTANCE_FEET_THRESHOLD) {
-                    units.feetShort.format(feet, 0)
-                } else {
-                    val miles = safeMeters / METERS_PER_MILE
-                    units.milesShort.format(miles, if (miles >= HIGH_DISTANCE_DECIMALS_THRESHOLD) 0 else 1)
-                }
-            }
+        val formatter = when (figure.length) {
+            Length.METERS -> if (spoken) units.metersWide else units.metersShort
+            Length.KILOMETERS -> if (spoken) units.kilometersWide else units.kilometersShort
+            Length.FEET -> if (spoken) units.feetWide else units.feetShort
+            Length.MILES -> if (spoken) units.milesWide else units.milesShort
         }
-    }
-
-    fun formatSpokenDistance(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        val safeMeters = meters.coerceAtLeast(0.0)
-        val units = LocaleUnits.of(locale)
-        return when (unit) {
-            DistanceUnit.METRIC -> if (safeMeters >= METRIC_KM_THRESHOLD_METERS) {
-                units.kilometersWide.format(safeMeters / METERS_PER_KILOMETER, 1)
-            } else {
-                units.metersWide.format(safeMeters, 0)
-            }
-
-            DistanceUnit.IMPERIAL -> {
-                val feet = safeMeters * FEET_PER_METER
-                if (feet < SHORT_DISTANCE_FEET_THRESHOLD) {
-                    units.feetWide.format(feet, 0)
-                } else {
-                    units.milesWide.format(safeMeters / METERS_PER_MILE, 1)
-                }
-            }
-        }
+        return formatter.format(figure.value, figure.fractionDigits)
     }
 
     fun formatElevation(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =

@@ -1,6 +1,7 @@
 package app.openhikes.feature.walks
 
 import android.content.Context
+import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -20,7 +21,7 @@ import kotlin.math.roundToInt
 
 /**
  * Presentation resources and locale-aware formatting for walk share card figures and accessibility
- * announcements.
+ * descriptions.
  */
 object WalkShareFormatting {
     private const val PERCENT_SCALE = 100.0
@@ -142,16 +143,15 @@ object WalkShareFormatting {
     fun captionMap(context: Context): Map<WalkShareStat, String> =
         WalkShareStat.menuOrder.associateWith { stat -> context.getString(captionRes(stat)) }
 
-    fun spokenPlacement(
-        centerFraction: WalkSharePoint,
+    internal fun spokenPlacement(
+        drawnCenter: WalkSharePoint,
         scale: Double,
         canvas: WalkShareSize,
-        context: Context
+        resources: Resources
     ): String {
-        val center = WalkSharePoint(x = centerFraction.x * canvas.width, y = centerFraction.y * canvas.height)
-        val region = WalkShareLayout.region(center = center, canvas = canvas)
-        val regionLabel = context.getString(regionRes(region))
+        val region = WalkShareLayout.region(center = drawnCenter, canvas = canvas)
+        val regionLabel = resources.getString(regionRes(region))
         val percent = (scale * PERCENT_SCALE).roundToInt()
-        return context.getString(R.string.walk_share_spoken_placement, regionLabel, percent)
+        return resources.getString(R.string.walk_share_spoken_placement, regionLabel, percent)
     }
 }

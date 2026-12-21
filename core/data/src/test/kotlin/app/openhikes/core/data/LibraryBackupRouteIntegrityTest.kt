@@ -293,7 +293,7 @@ class LibraryBackupRouteIntegrityTest {
         val routeLess = finishedHikeEntity(id = "route-less", distanceMeters = 0.0, routePointCount = 0)
         source.db.hikeDao().insertHike(routeLess)
 
-        val current = fivePointRouteWithPause()
+        val current = fivePointRouteWithPause().map { it.copy(elevationMeters = 0.0) }
         val original = current + RouteCoordinate(0.0103, 0.0)
         val raw = listOf(RouteCoordinate(0.0, 0.0001)) + original
         val edit = RouteEdit(
@@ -343,6 +343,7 @@ class LibraryBackupRouteIntegrityTest {
         assertThat(restoredCurrent.map { it.boundary })
             .containsExactly(null, null, RouteBoundary.PAUSED, null, null)
             .inOrder()
+        assertThat(restoredCurrent.map { it.elevationMeters }).containsExactly(0.0, 0.0, 0.0, 0.0, 0.0)
     }
 
     @Test

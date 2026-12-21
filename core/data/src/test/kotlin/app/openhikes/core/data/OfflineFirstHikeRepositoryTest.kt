@@ -9,7 +9,9 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
+import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeLocalStateEntity
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -144,6 +146,25 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(repo.renameHike(paused.id, "First Fail").isFailure).isTrue()
         assertThat(repo.renameHike(paused.id, "Second Succeeds").isSuccess).isTrue()
         assertThat(repo.observeHike(paused.id).first()?.displayTitle).isEqualTo("Second Succeeds")
+    }
+
+    @Test
+    fun aLibraryReadFailureWhileCheckingTheRecordingDraftIsReturnedToThePlaceEditor() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val failure = SQLiteException("Could not read the recording draft")
+        val hikeDao = object : HikeDao by portableDb.hikeDao() {
+            override suspend fun getHikeById(hikeId: String): HikeEntity? = throw failure
+        }
+        val repo = createRepository(
+            LaunchConfigHolder(LaunchConfig.Production),
+            LinkedHashMap(),
+            dispatcher,
+            hikeDao = hikeDao
+        )
+
+        val result = repo.editPlace(HikeId("hike"), "place", "Ridge", null, "", null)
+
+        assertThat(result.exceptionOrNull()).isEqualTo(failure)
     }
 
     @Test
@@ -335,14 +356,15 @@ class OfflineFirstHikeRepositoryTest {
         writtenUris: MutableMap<String, String>,
         dispatcher: CoroutineDispatcher,
         localStateDao: HikeLocalStateDao = localDb.hikeLocalStateDao(),
-        documents: Map<String, GpxFilePayload> = emptyMap()
+        documents: Map<String, GpxFilePayload> = emptyMap(),
+        hikeDao: HikeDao = portableDb.hikeDao()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
         return OfflineFirstHikeRepository(
             context = context,
             database = portableDb,
-            hikeDao = portableDb.hikeDao(),
+            hikeDao = hikeDao,
             trailPointDao = portableDb.trailPointDao(),
             hikePhotoDao = portableDb.hikePhotoDao(),
             hikeWalkDao = portableDb.hikeWalkDao(),

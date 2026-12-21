@@ -18,14 +18,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Fake platform geocoder that answers every lookup with [addresses] and records each request, so a
- * test can prove a lookup never left the app.
+ * Fake platform geocoder that records each request, so a test can prove a lookup never left the
+ * app. By default it immediately answers with [addresses]. Tests may deliver callbacks themselves.
  */
 internal class TestGeocoderBackend(var addresses: List<Address> = emptyList()) :
     ForwardGeocoderBackend,
     ReverseGeocoderBackend {
     val forwardQueries = mutableListOf<String>()
+    val forwardBounds = mutableListOf<GeoBoundingBox?>()
     val reverseCoordinates = mutableListOf<GeoCoordinate>()
+    val forwardListeners = mutableListOf<Geocoder.GeocodeListener>()
+    val reverseListeners = mutableListOf<Geocoder.GeocodeListener>()
+    var respondsImmediately = true
 
     override fun isPresent(): Boolean = true
 
@@ -38,7 +42,9 @@ internal class TestGeocoderBackend(var addresses: List<Address> = emptyList()) :
         listener: Geocoder.GeocodeListener
     ) {
         forwardQueries += query
-        listener.onGeocode(addresses.take(maxResults).toMutableList())
+        forwardBounds += bounds
+        forwardListeners += listener
+        if (respondsImmediately) listener.onGeocode(addresses.take(maxResults).toMutableList())
     }
 
     override fun lookup(
@@ -49,7 +55,8 @@ internal class TestGeocoderBackend(var addresses: List<Address> = emptyList()) :
         listener: Geocoder.GeocodeListener
     ) {
         reverseCoordinates += coordinate
-        listener.onGeocode(addresses.take(maxResults).toMutableList())
+        reverseListeners += listener
+        if (respondsImmediately) listener.onGeocode(addresses.take(maxResults).toMutableList())
     }
 }
 

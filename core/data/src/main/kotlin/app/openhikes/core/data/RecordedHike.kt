@@ -3,9 +3,11 @@ package app.openhikes.core.data
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.model.ExportedGpx
+import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
+import app.openhikes.core.model.TrailPoint
 import java.time.ZoneId
 
 /**
@@ -27,8 +29,8 @@ object RecordedHike {
     /**
      * The GPX file a recording saved as [hikeId] exports: the hike's name ([customName], else
      * [title]) on the file and its track, its start as the file's time and in the file name, and
-     * the prepared line with each pause as a break between track segments. A recording has no places
-     * or photos of its own until it is saved, so it carries none.
+     * the prepared line with each pause as a break between track segments. Places come from the
+     * recording journal when available. Photos and their waypoints stay in the library.
      */
     fun gpx(
         hikeId: HikeId,
@@ -36,7 +38,8 @@ object RecordedHike {
         customName: String?,
         startedAtEpochMillis: Long,
         prepared: PreparedRecording,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        places: List<GpxWaypoint> = emptyList()
     ): ExportedGpx = GpxExporter.export(
         Hike(
             id = hikeId,
@@ -45,7 +48,19 @@ object RecordedHike {
             distanceMeters = prepared.distanceMeters,
             durationSeconds = prepared.recordedSeconds,
             dateEpochMillis = startedAtEpochMillis,
-            route = prepared.route
+            route = prepared.route,
+            places = places.map { place ->
+                TrailPoint(
+                    id = "",
+                    hikeId = hikeId,
+                    coordinate = place.coordinate,
+                    elevationMeters = place.elevationMeters,
+                    name = place.name,
+                    symbol = place.symbol,
+                    note = place.note,
+                    osm = place.osm
+                )
+            }
         ),
         zoneId
     )
