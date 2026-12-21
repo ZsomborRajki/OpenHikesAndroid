@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -50,10 +51,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.PhotoMatchEvidence
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.rememberIs24HourClock
@@ -360,10 +361,10 @@ private fun DiscoveryPhotoCell(
         val bytes = loadThumbnailBytes(match.asset.localIdentifier)
         value = if (bytes != null) {
             withContext(Dispatchers.Default) {
-                PhotoBitmapDecoder.decodeUpright(
+                PhotoBitmapDecoder.decodeUprightBitmap(
                     bytes = bytes,
                     maxEdgePx = DISCOVERY_CELL_DECODE_MAX_EDGE_PX
-                )
+                )?.asImageBitmap()
             }
         } else {
             null

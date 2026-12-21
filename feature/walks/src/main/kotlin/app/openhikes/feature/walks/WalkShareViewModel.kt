@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.TrailMapPictureRenderer
@@ -35,7 +36,6 @@ import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkShareRouteShape
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareWidget
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
 import dagger.assisted.Assisted

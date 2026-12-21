@@ -3,6 +3,7 @@ package app.openhikes.feature.walks
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import app.cash.turbine.test
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
@@ -22,7 +23,6 @@ import app.openhikes.core.model.WalkShareVector
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
