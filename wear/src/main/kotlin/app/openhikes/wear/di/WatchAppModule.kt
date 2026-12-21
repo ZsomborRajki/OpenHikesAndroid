@@ -2,9 +2,11 @@ package app.openhikes.wear.di
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import app.openhikes.core.common.AppVersionCode
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
@@ -82,19 +84,26 @@ object WatchAppModule {
     fun provideApplicationScope(@DefaultDispatcher defaultDispatcher: CoroutineDispatcher): CoroutineScope =
         CoroutineScope(SupervisorJob() + defaultDispatcher)
 
-    /**
-     * Monotonic time is [SystemClock.elapsedRealtime], the base the ongoing activity's stopwatch
-     * counts in, so a reading's arrival anchors both the app's clock and the watch face's.
-     */
     /** The watch app's version, which a rejection by the phone is remembered against. */
     @Provides
     @AppVersionCode
     fun provideAppVersion(@ApplicationContext context: Context): Long =
         context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
 
+    /**
+     * Monotonic time is [SystemClock.elapsedRealtime], the base the ongoing activity's stopwatch
+     * counts in, so a reading's arrival anchors both the app's clock and the watch face's.
+     */
     @Provides
     @Singleton
-    fun provideClock(): OpenHikesClock = SystemOpenHikesClock { SystemClock.elapsedRealtime() }
+    fun provideClock(@ApplicationContext context: Context): OpenHikesClock = SystemOpenHikesClock(
+        monotonicMillisProvider = SystemClock::elapsedRealtime,
+        bootCountProvider = { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0) }
+    )
+
+    @Provides
+    @Singleton
+    fun provideHikeClock(clock: OpenHikesClock): HikeClock = HikeClock(clock)
 }
 
 /**

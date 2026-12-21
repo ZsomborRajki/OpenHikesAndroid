@@ -2,7 +2,8 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.walkWasKept
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -49,7 +50,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 internal class DefaultTrailWalkController @Inject constructor(
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
     weatherRepository: WeatherRepository,
@@ -97,6 +98,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private var arrivalGiveUpJob: Job? = null
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
+        clock = clock,
         hikeRepository = hikeRepository,
         weatherRepository = weatherRepository,
         locationFeed = locationFeed,
@@ -308,14 +310,18 @@ internal class DefaultTrailWalkController @Inject constructor(
             if (!ready || profile.totalDistanceMeters <= 0.0) {
                 return@withLock false
             }
+            // The walk begins with the tap, by the phone's time now, not by that of any fix before it.
+            clock.release(HikeClockUse.SETTING_OFF)
+            clock.hold(HikeClockUse.FOLLOWING)
+            val startedAt = clock.now().toEpochMilli()
             val started = TrailWalkRecord(
                 hikeId = hike.id.value,
-                startedAtEpochMillis = now,
+                startedAtEpochMillis = startedAt,
                 routeDistanceMeters = profile.totalDistanceMeters,
                 routeRevision = TrailWalkRecord.routeRevision(hike.route),
                 walkId = TrailWalkRecord.newWalkId()
             )
-            activateFollowingWalkLocked(started, hike, profile, startNotice = null, byHand = true, now = now) !=
+            activateFollowingWalkLocked(started, hike, profile, startNotice = null, byHand = true, now = startedAt) !=
                 WalkActivation.NOT_STARTED
         }
     }
@@ -368,6 +374,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 runtime.arrivalProfile = profile
                 runtime.arrivalConfirmation = confirmation
                 if (runtime.syncLocationFeed() is LocationRegistrationResult.Registered) {
+                    keepClockLocked()
                     giveUpArrivalLater(confirmation)
                     TrailArrivalStart.CONFIRMING
                 } else {
@@ -941,6 +948,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         now: Long,
         serviceRunning: Boolean = false
     ): WalkActivation {
+        clock.hold(HikeClockUse.FOLLOWING)
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
         if (runtime.arrivingHike != null) giveUpAlarm.cancel()
         arrivalGiveUpJob?.cancel()
@@ -1023,7 +1031,19 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlowsLocked(now)
     }
 
+    /**
+     * Keeps the hike clock running as it is while a walk is under way, or while fixes add up to one
+     * that may start: a wall clock changed meanwhile would put them out of order. Lets it go after.
+     */
+    private fun keepClockLocked() {
+        val isWalking = runtime.activeRecord != null
+        val maySetOff = !isWalking && (runtime.pendingStart != null || runtime.arrivalConfirmation != null)
+        if (isWalking) clock.hold(HikeClockUse.FOLLOWING) else clock.release(HikeClockUse.FOLLOWING)
+        if (maySetOff) clock.hold(HikeClockUse.SETTING_OFF) else clock.release(HikeClockUse.SETTING_OFF)
+    }
+
     private fun publishFlowsLocked(nowEpochMillis: Long) {
+        keepClockLocked()
         sessionStateFlow.value = runtime.currentSessionState()
         progressStateFlow.value = runtime.currentProgressState(nowEpochMillis)
     }

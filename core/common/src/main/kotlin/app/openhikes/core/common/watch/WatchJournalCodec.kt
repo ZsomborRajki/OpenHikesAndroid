@@ -1,5 +1,6 @@
 package app.openhikes.core.common.watch
 
+import app.openhikes.core.model.HikeClockMark
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchWalk
@@ -102,11 +103,12 @@ object WatchJournalCodec {
             schemaVersion = SCHEMA_VERSION,
             walkId = walkId,
             at = startedAtEpochMillis,
-            trailName = trailName
+            trailName = trailName,
+            clockMark = clockMark
         )
         is WatchJournalEntry.Point -> EntryWire(kind = POINT, point = WalkPointWire.from(point))
         is WatchJournalEntry.Paused -> EntryWire(kind = PAUSED, at = atEpochMillis)
-        is WatchJournalEntry.Resumed -> EntryWire(kind = RESUMED, at = atEpochMillis)
+        is WatchJournalEntry.Resumed -> EntryWire(kind = RESUMED, at = atEpochMillis, clockMark = clockMark)
         WatchJournalEntry.Unreadable -> error("An unreadable record is only ever read")
     }
 
@@ -116,7 +118,7 @@ object WatchJournalCodec {
             BEGAN -> toBegan(at)
             POINT -> point?.toModel()?.let(WatchJournalEntry::Point)
             PAUSED -> at?.let(WatchJournalEntry::Paused)
-            RESUMED -> at?.let(WatchJournalEntry::Resumed)
+            RESUMED -> at?.let { WatchJournalEntry.Resumed(it, clockMark) }
             else -> null
         }
     }
@@ -126,7 +128,7 @@ object WatchJournalCodec {
         // A name too long reads as no name, which differs from the one written.
         val name = trailName?.takeIf { it.length <= MAX_TRAIL_NAME_CHARACTERS }
         return if (id != null && at != null && name == trailName) {
-            WatchJournalEntry.Began(walkId = id, startedAtEpochMillis = at, trailName = name)
+            WatchJournalEntry.Began(walkId = id, startedAtEpochMillis = at, trailName = name, clockMark = clockMark)
         } else {
             null
         }
@@ -145,7 +147,8 @@ private data class EntryWire(
     val walkId: String? = null,
     val at: Long? = null,
     val trailName: String? = null,
-    @SerialName("p") val point: WalkPointWire? = null
+    @SerialName("p") val point: WalkPointWire? = null,
+    @SerialName("c") val clockMark: HikeClockMark? = null
 )
 
 /**

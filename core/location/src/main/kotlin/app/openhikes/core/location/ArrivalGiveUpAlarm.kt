@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.HikeClock
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
  * no exact-alarm permission is asked for.
  */
 interface ArrivalGiveUpAlarm {
-    /** Wakes the phone at about [atEpochMillis], replacing any earlier wake-up. */
+    /** Wakes the phone when the hike clock reads about [atEpochMillis], replacing any earlier wake-up. */
     fun schedule(atEpochMillis: Long)
 
     /** Forgets the wake-up; safe when none was set. */
@@ -41,12 +42,18 @@ interface ArrivalGiveUpAlarm {
 
 /** [ArrivalGiveUpAlarm] on the platform [AlarmManager], delivered to [ArrivalGiveUpReceiver]. */
 @Singleton
-internal class AndroidArrivalGiveUpAlarm @Inject constructor(@ApplicationContext private val context: Context) :
-    ArrivalGiveUpAlarm {
+internal class AndroidArrivalGiveUpAlarm @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val clock: HikeClock
+) : ArrivalGiveUpAlarm {
     private val alarmManager: AlarmManager? = context.getSystemService(AlarmManager::class.java)
 
     override fun schedule(atEpochMillis: Long) {
-        alarmManager?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMillis, wakeUpIntent())
+        alarmManager?.setAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            clock.elapsedRealtimeAt(atEpochMillis),
+            wakeUpIntent()
+        )
     }
 
     override fun cancel() {

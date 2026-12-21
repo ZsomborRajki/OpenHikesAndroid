@@ -4,6 +4,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * Raw GPS/fused location sample delivered by a location feed before recording fix filtering.
+ *
+ * @property timestampEpochMillis when the fix was taken, on the hike clock (`HikeClock` in
+ * `:core:common`): its elapsed realtime, never the time the satellites gave it, which the device's
+ * wall clock may disagree with by minutes.
  */
 data class LocationFix(
     val latitude: Double,
@@ -171,7 +175,12 @@ data class TrackJournalMetadata(
      */
     val isStarting: Boolean = false,
     /** File offset of the next fix after a torn record was removed during recovery. */
-    val tornTailBreakOffset: Long? = null
+    val tornTailBreakOffset: Long? = null,
+    /**
+     * The hike clock when this was last written, for a recovery to carry on; `null` in a journal
+     * written before it was kept.
+     */
+    val clockMark: HikeClockMark? = null
 ) {
     /**
      * Whether this metadata proves the journal no longer holds an unsaved recording (already saved,
@@ -188,7 +197,16 @@ data class TrackJournalSession(
     val metadata: TrackJournalMetadata,
     val points: List<RecordingPoint>,
     val sharePlaces: List<GpxWaypoint>? = null
-)
+) {
+    /** The latest time the session has stored: nothing recorded after it may be earlier. */
+    val lastStoredAtEpochMillis: Long
+        get() = listOfNotNull(
+            metadata.lastUpdatedAtEpochMillis,
+            metadata.endedAtEpochMillis,
+            metadata.pausedIntervals.lastOrNull()?.let { it.endedAtEpochMillis ?: it.startedAtEpochMillis },
+            points.maxOfOrNull { it.timestampEpochMillis }
+        ).max()
+}
 
 /**
  * Summary of an interrupted recording surfaced when user confirmation is needed after relaunch.

@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -15,14 +16,13 @@ import kotlinx.coroutines.flow.first
  * re-arming pause reminders or live following feeds for active ones.
  */
 internal class TrailWalkRecoverySupport(
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     private val hikeRepository: HikeRepository,
     private val runtime: TrailWalkRuntimeState,
     private val syncJunctionGuide: () -> Unit,
     private val publishFlows: (Long) -> Unit
 ) {
     suspend fun restoreAtLaunchLocked() {
-        val now = clock.now().toEpochMilli()
         val openWalks = hikeRepository.getOpenWalksInProgress().getOrNull().orEmpty()
         val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis } ?: return
         val alreadyFinished = hikeRepository.observeWalk(newest.durableWalkId).first()
@@ -34,6 +34,13 @@ internal class TrailWalkRecoverySupport(
         if (alreadyFinished != null || hike == null) {
             hikeRepository.saveWalkInProgress(HikeId(newest.hikeId), null)
         } else {
+            // The walk goes on on the clock it was on; publishing lets go of it if the walk is over.
+            clock.hold(
+                HikeClockUse.FOLLOWING,
+                from = newest.clockMark,
+                notBeforeEpochMillis = newest.lastStoredAtEpochMillis
+            )
+            val now = clock.now().toEpochMilli()
             val profile = RouteProfile.from(hike.route)
             when {
                 newest.isStaleAtLaunch(now) -> finishRestoredWalkLocked(

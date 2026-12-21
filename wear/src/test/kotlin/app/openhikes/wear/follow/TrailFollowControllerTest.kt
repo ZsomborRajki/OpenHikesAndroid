@@ -1,5 +1,6 @@
 package app.openhikes.wear.follow
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
@@ -73,7 +74,7 @@ class TrailFollowControllerTest {
     }
 
     private fun TestScope.controller(trails: WatchTrailRepository) =
-        TrailFollowController(trails, location, { taps += it }, service, clock, backgroundScope)
+        TrailFollowController(trails, location, { taps += it }, service, HikeClock(clock), backgroundScope)
 
     private fun walkTo(metersNorth: Double) {
         clock.set(clock.now().plusMillis(STEP_MILLIS))

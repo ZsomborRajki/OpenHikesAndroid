@@ -299,7 +299,9 @@ data class TrailWalkRecord(
     val lastFollowedDistanceMeters: Double? = null,
     val routeDistanceMeters: Double,
     val routeRevision: String? = null,
-    val walkId: String? = null
+    val walkId: String? = null,
+    /** The hike clock when this was last stored, for a relaunch to carry on. */
+    val clockMark: HikeClockMark? = null
 ) {
     /**
      * Durable identifier carried from the in-progress record into portable history so crash
@@ -313,6 +315,10 @@ data class TrailWalkRecord(
 
     val lastActivityAtEpochMillis: Long
         get() = lastMatchedAtEpochMillis ?: startedAtEpochMillis
+
+    /** The latest time stored: nothing the walk stores after it may be earlier. */
+    val lastStoredAtEpochMillis: Long
+        get() = maxOf(startedAtEpochMillis, phaseChangedAtEpochMillis, lastActivityAtEpochMillis)
 
     val coveredFraction: Double
         get() = coverage.fractionComplete(routeDistanceMeters) ?: 0.0

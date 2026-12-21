@@ -2,7 +2,7 @@ package app.openhikes.core.location
 
 import android.database.SQLException
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
@@ -145,7 +145,7 @@ class BackgroundTrailTracker @Inject constructor(
     private val accessSource: BackgroundLocationAccessSource,
     private val allowancesSource: BackgroundAllowancesSource,
     private val notifier: TrailArrivalNotifier,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     private val libraryStorage: LibraryStorage,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : BackgroundTrailTracking {

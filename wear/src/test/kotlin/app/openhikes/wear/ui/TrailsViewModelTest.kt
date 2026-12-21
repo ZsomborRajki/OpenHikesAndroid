@@ -1,5 +1,6 @@
 package app.openhikes.wear.ui
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
@@ -81,6 +82,7 @@ class TrailsViewModelTest {
 
     /** A process of the watch's app as its start leaves it: the journal read, nothing asked for. */
     private fun TestScope.process(): TrailsViewModel {
+        val hikeClock = HikeClock(clock)
         val io = UnconfinedTestDispatcher(testScheduler)
         mirror = PhoneRecordingRepository(phone, clock, backgroundScope)
         sender = WatchWalkSender(
@@ -103,7 +105,7 @@ class TrailsViewModelTest {
 
                 override fun stop() = Unit
             },
-            clock = clock,
+            clock = hikeClock,
             scope = backgroundScope
         )
         recorder = WatchRecorder(
@@ -115,7 +117,7 @@ class TrailsViewModelTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            clock = clock,
+            clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope
         )

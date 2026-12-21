@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.ActivityHaptic
@@ -36,6 +37,7 @@ import kotlin.math.roundToInt
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class TrailWalkRuntimeState(
+    private val clock: HikeClock,
     private val hikeRepository: HikeRepository,
     private val weatherRepository: WeatherRepository,
     locationFeed: LocationFeed,
@@ -257,7 +259,7 @@ internal class TrailWalkRuntimeState(
             runState = runState,
             distanceMeters = progress.metersLeft,
             timerStartEpochMillis = if (record.phase == TrailWalkPhase.FOLLOWING) {
-                nowEpochMillis - (record.activeSeconds(nowEpochMillis) * MILLIS_PER_SECOND).toLong()
+                clock.toWallClock(nowEpochMillis - (record.activeSeconds(nowEpochMillis) * MILLIS_PER_SECOND).toLong())
             } else {
                 null
             },
@@ -370,6 +372,7 @@ internal class TrailWalkRuntimeState(
         val hike = walkedHike?.takeIf { record != null && it.id.value == record.hikeId && it.route.isNotEmpty() }
         val seed = if (record != null && hike != null && record.isAlong(hike.route)) {
             RecordingSeed.carrying(record, along = walkedProfile ?: RouteProfile.from(hike.route))
+                ?.copy(clockMark = clock.mark())
         } else {
             null
         }
@@ -398,7 +401,7 @@ internal class TrailWalkRuntimeState(
     }
 
     suspend fun persistMilestone(record: TrailWalkRecord, nowEpochMillis: Long): Boolean {
-        val result = hikeRepository.saveWalkInProgress(HikeId(record.hikeId), record)
+        val result = hikeRepository.saveWalkInProgress(HikeId(record.hikeId), record.copy(clockMark = clock.mark()))
         return if (result.isSuccess) {
             lastPersistedAtMillis = nowEpochMillis
             lastPersistedRecord = record
@@ -545,7 +548,9 @@ internal class TrailWalkRuntimeState(
             coverage = record.coverage,
             activeSeconds = record.activeSeconds(nowEpochMillis)
         ) ?: return
-        val finishAt = nowEpochMillis + (secondsLeft * MILLIS_PER_SECOND).toLong()
+        // Dusk falls by the wall clock, and the reminder names times the hiker reads off it.
+        val wallNow = clock.wallEpochMillis()
+        val finishAt = wallNow + (secondsLeft * MILLIS_PER_SECOND).toLong()
         val hikeId = HikeId(record.hikeId)
         val coordinate = profile.coordinateAt(distanceAlongRoute)
         val walkDaylight = weatherRepository.daylightForWalk(hikeId, coordinate)
@@ -554,7 +559,7 @@ internal class TrailWalkRuntimeState(
             civilDuskEpochMillis = walkDaylight?.daylight?.civilDuskEpochMillis,
             hikeId = hikeId,
             trailTitle = walkedHike?.displayTitle.orEmpty(),
-            atEpochMillis = nowEpochMillis,
+            atEpochMillis = wallNow,
             timeZoneId = walkDaylight?.timeZoneId
         )
     }

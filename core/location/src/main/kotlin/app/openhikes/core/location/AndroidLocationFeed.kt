@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
@@ -81,12 +82,14 @@ internal class PlatformLocationUpdateRegistrar(
 @Singleton
 internal class AndroidLocationFeed internal constructor(
     private val context: Context,
+    private val clock: HikeClock,
     private val registrar: LocationUpdateRegistrar,
     private val permissionReader: () -> LocationPermissionStatus
 ) : LocationFeed {
     @Inject
-    constructor(@ApplicationContext context: Context) : this(
+    constructor(@ApplicationContext context: Context, clock: HikeClock) : this(
         context = context,
+        clock = clock,
         registrar = PlatformLocationUpdateRegistrar(
             locationManager = context.getSystemService(LocationManager::class.java),
             executor = context.mainExecutor
@@ -107,7 +110,7 @@ internal class AndroidLocationFeed internal constructor(
 
     private val listener = LocationListener { location ->
         if (location.toValidCoordinate() != null) latestFix = location
-        fixesFlow.tryEmit(location.toLocationFix())
+        fixesFlow.tryEmit(location.toLocationFix(clock))
     }
 
     override val permissionStatus: StateFlow<LocationPermissionStatus> = permissionStatusState.asStateFlow()
@@ -277,11 +280,15 @@ internal fun LocationRegistrationResult.toRecordingFailure(): RecordingFailure? 
     is LocationRegistrationResult.ProviderUnavailable -> RecordingFailure.LocationUnavailable
 }
 
-/** The platform [Location] as a [LocationFix]; a missing accuracy reads as unknown, never as exact. */
-internal fun Location.toLocationFix(): LocationFix = LocationFix(
+/**
+ * The platform [Location] as a [LocationFix]; a missing accuracy reads as unknown, never as exact.
+ * It is stamped on the hike [clock] by its elapsed realtime, never by [Location.getTime]: that is
+ * the satellites' time, which the phone's own clock may be seconds or hours away from.
+ */
+internal fun Location.toLocationFix(clock: HikeClock): LocationFix = LocationFix(
     latitude = latitude,
     longitude = longitude,
-    timestampEpochMillis = time,
+    timestampEpochMillis = clock.epochMillisAt(elapsedRealtimeMillis),
     horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.NaN,
     elevationMeters = if (hasAltitude()) altitude else null,
     verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,

@@ -1,7 +1,7 @@
 package app.openhikes.wear.follow
 
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.LocationFix
@@ -62,7 +62,7 @@ class TrailFollowController @Inject constructor(
     private val location: WatchLocationSource,
     private val tapper: WristTapper,
     private val service: FollowServiceStarter,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     @ApplicationScope private val scope: CoroutineScope
 ) {
     private val lock = Any()

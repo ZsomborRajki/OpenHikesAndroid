@@ -542,6 +542,19 @@ decision diverges them:
   disk during recording; write the final `Hike` route at Stop (or recover on
   next launch after process death). Only a draft with positive local ownership
   is eligible for orphan cleanup.
+- **The hike clock (`HikeClock`, `:core:common`):** Every time a hike is made of
+  (its fixes, pauses, Auto-Pause's wait, step counts, a followed walk's active
+  time) is on one clock, on the phone and on the watch. A location fix is
+  stamped on it by its elapsed realtime, never by `Location.time`, which is the
+  satellites', so how old a fix is never depends on the device's wall clock.
+  While a recording or a walk is under way the clock is the wall clock as it read
+  when the hike began, carried on by elapsed realtime: a wall clock changed
+  meanwhile moves nothing. The journal, a walk in progress, a walk handed to
+  *Record Instead*, and the watch's journal each keep a `HikeClockMark`, which
+  a later process carries on from: exactly within one boot (told by Android's
+  boot count), and after a reboot by the wall-clock time that passed, never
+  behind a time already stored. What runs on the wall clock (a notification's
+  stopwatch, a photo's time, dusk) is converted where it meets the hike.
 - **Live Updates & Android 16.0 compatibility:**
   - Declare `android.permission.POST_PROMOTED_NOTIFICATIONS` in the manifest.
   - Build ongoing foreground-service notifications with
@@ -750,7 +763,7 @@ own crash-safe journal and hands it to the phone's library.
   `RecordingFixPolicy` (`WatchRecordingSession`, `:core:model`), and are
   appended to `FileWatchJournalStore` (`noBackupFilesDir/recording`, one JSON
   line each) before the walk counts them; a pause is a journal entry, never
-  distance. Writer and readers share one rule for a point
+  distance, and the walk's start and each resume mark the hike clock. Writer and readers share one rule for a point
   (`WatchWalk.isValidPoint`, a course of 360 kept as 0). Reading never changes
   the file: a torn last line is left out, a whole line that no longer reads
   costs that record alone, and the point after it always starts a new piece of

@@ -6,15 +6,24 @@ package app.openhikes.core.model
  * replaying them rebuilds the walk exactly as it stood ([WatchRecordingSession.replay]).
  */
 sealed interface WatchJournalEntry {
-    /** Always the first entry, and only the first. */
-    data class Began(val walkId: String, val startedAtEpochMillis: Long, val trailName: String?) : WatchJournalEntry
+    /**
+     * Always the first entry, and only the first. [clockMark] is the hike clock as the walk began,
+     * for a later process to carry on; `null` in a journal written before it was kept.
+     */
+    data class Began(
+        val walkId: String,
+        val startedAtEpochMillis: Long,
+        val trailName: String?,
+        val clockMark: HikeClockMark? = null
+    ) : WatchJournalEntry
 
     /** A fix the recording rules kept, as it was kept: it is never gated again on replay. */
     data class Point(val point: RecordingPoint) : WatchJournalEntry
 
     data class Paused(val atEpochMillis: Long) : WatchJournalEntry
 
-    data class Resumed(val atEpochMillis: Long) : WatchJournalEntry
+    /** [clockMark] as in [Began]: a walk carried on after a reboot has a clock measured in the new one. */
+    data class Resumed(val atEpochMillis: Long, val clockMark: HikeClockMark? = null) : WatchJournalEntry
 
     /**
      * A record the journal holds but can no longer read (a damaged line, or one a later version
@@ -52,6 +61,10 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
 
     /** A record before the next point could not be read: the point may not follow the last one. */
     private var gapPending = false
+
+    /** The hike clock as the journal last marked it, for a walk carried on by a later process. */
+    var clockMark: HikeClockMark? = began.clockMark
+        private set
 
     /** When the journal last recorded anything: a point, a pause or a resume, or the start. */
     var lastRecordedAtEpochMillis: Long = startedAtEpochMillis
@@ -119,22 +132,23 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         if (isPaused) null else WatchJournalEntry.Paused(maxOf(atEpochMillis, lastRecordedAtEpochMillis))
 
     /** The entry that resumes the walk at [atEpochMillis], or `null` when it is not paused. */
-    fun resumeEntry(atEpochMillis: Long): WatchJournalEntry.Resumed? =
-        if (isPaused) WatchJournalEntry.Resumed(maxOf(atEpochMillis, lastRecordedAtEpochMillis)) else null
+    fun resumeEntry(atEpochMillis: Long, clockMark: HikeClockMark? = null): WatchJournalEntry.Resumed? =
+        if (isPaused) WatchJournalEntry.Resumed(maxOf(atEpochMillis, lastRecordedAtEpochMillis), clockMark) else null
 
     /**
      * What carries a walk on after the process died at [nowEpochMillis]: the time since the journal
      * last recorded anything becomes a pause, so the ground covered meanwhile is a break and the
      * clock does not count it. A walk that was paused stays paused.
      */
-    fun continueEntries(nowEpochMillis: Long): List<WatchJournalEntry> = if (isPaused) {
-        emptyList()
-    } else {
-        listOf(
-            WatchJournalEntry.Paused(lastRecordedAtEpochMillis),
-            WatchJournalEntry.Resumed(maxOf(nowEpochMillis, lastRecordedAtEpochMillis))
-        )
-    }
+    fun continueEntries(nowEpochMillis: Long, clockMark: HikeClockMark? = null): List<WatchJournalEntry> =
+        if (isPaused) {
+            emptyList()
+        } else {
+            listOf(
+                WatchJournalEntry.Paused(lastRecordedAtEpochMillis),
+                WatchJournalEntry.Resumed(maxOf(nowEpochMillis, lastRecordedAtEpochMillis), clockMark)
+            )
+        }
 
     /**
      * Applies an entry the journal holds. Answers `false`, changing nothing, for one that does not
@@ -156,7 +170,9 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             lastRecordedAtEpochMillis = entry.atEpochMillis
             true
         }
-        is WatchJournalEntry.Resumed -> applyResumed(entry.atEpochMillis)
+        is WatchJournalEntry.Resumed -> applyResumed(entry.atEpochMillis).also { applied ->
+            if (applied) clockMark = entry.clockMark ?: clockMark
+        }
         WatchJournalEntry.Unreadable -> {
             gapPending = true
             true

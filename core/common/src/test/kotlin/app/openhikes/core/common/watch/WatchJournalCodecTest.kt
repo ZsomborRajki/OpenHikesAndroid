@@ -1,5 +1,6 @@
 package app.openhikes.core.common.watch
 
+import app.openhikes.core.model.HikeClockMark
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
@@ -45,6 +46,18 @@ class WatchJournalCodecTest {
         assertThat(read.entries).containsExactlyElementsIn(entries).inOrder()
         assertThat(read.skippedRecords).isEqualTo(0)
         assertThat(read.tornTailBytes).isEqualTo(0)
+    }
+
+    @Test
+    fun theHikeClocksMarkIsKeptAndALineWrittenBeforeThereWasOneStillReads() {
+        val mark =
+            HikeClockMark(epochMillis = 1_000L, elapsedRealtimeMillis = 40L, wallEpochMillis = 900L, bootCount = 7)
+        val marked = listOf(began.copy(clockMark = mark), WatchJournalEntry.Resumed(9_000L, mark))
+        assertThat(entriesOf(journal(*marked.toTypedArray())).entries).containsExactlyElementsIn(marked).inOrder()
+
+        val before = journal(began, WatchJournalEntry.Resumed(9_000L))
+        assertThat(before.decodeToString()).doesNotContain("\"c\"")
+        assertThat(entriesOf(before).entries).containsExactly(began, WatchJournalEntry.Resumed(9_000L)).inOrder()
     }
 
     @Test

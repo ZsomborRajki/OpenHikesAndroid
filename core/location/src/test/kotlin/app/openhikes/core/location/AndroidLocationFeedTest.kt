@@ -9,15 +9,21 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyPolicy
 import app.openhikes.core.model.RecordingEnergyProfile
+import app.openhikes.core.model.RecordingFixPolicy
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -38,6 +44,16 @@ class AndroidLocationFeedTest {
     private lateinit var shadowLocationManager: ShadowLocationManager
     private lateinit var feed: AndroidLocationFeed
 
+    /** The phone's own clock, as wrong as a test makes it, over the elapsed realtime fixes carry. */
+    private var phoneTime: Instant = Instant.parse("2026-08-14T09:00:00Z")
+    private val clock = HikeClock(
+        object : OpenHikesClock {
+            override fun now(): Instant = phoneTime
+
+            override fun monotonicMillis(): Long = SystemClock.elapsedRealtime()
+        }
+    )
+
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -46,7 +62,7 @@ class AndroidLocationFeedTest {
         val manager = context.getSystemService(LocationManager::class.java)
         shadowLocationManager = Shadows.shadowOf(manager)
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
-        feed = AndroidLocationFeed(context)
+        feed = AndroidLocationFeed(context, clock)
     }
 
     @Test
@@ -113,6 +129,7 @@ class AndroidLocationFeedTest {
         val registrar = FakeLocationUpdateRegistrar(provider = null)
         val seamFeed = AndroidLocationFeed(
             context = context,
+            clock = clock,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -136,6 +153,7 @@ class AndroidLocationFeedTest {
         )
         val seamFeed = AndroidLocationFeed(
             context = context,
+            clock = clock,
             registrar = registrar,
             permissionReader = { permission }
         )
@@ -152,6 +170,7 @@ class AndroidLocationFeedTest {
         val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
         val seamFeed = AndroidLocationFeed(
             context = context,
+            clock = clock,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -176,6 +195,7 @@ class AndroidLocationFeedTest {
         val registrar = FakeLocationUpdateRegistrar(provider = null)
         val seamFeed = AndroidLocationFeed(
             context = context,
+            clock = clock,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -216,6 +236,55 @@ class AndroidLocationFeedTest {
             assertThat(pausedRequest.minUpdateIntervalMillis).isEqualTo(autoPaused.updateIntervalMillis)
             assertThat(pausedRequest.minUpdateDistanceMeters)
                 .isEqualTo(autoPaused.distanceFilterMeters.toFloat())
+        } finally {
+            seamFeed.stopUpdates()
+            collectJob.cancel()
+        }
+    }
+
+    @Test
+    fun aFreshFixIsKeptHoweverFarTheSatellitesTimeIsFromThePhones() = runTest {
+        for (secondsApart in listOf(-600L, -6L, 31L, 600L)) {
+            val fix = deliver(satelliteTimeMillis = phoneTime.minusSeconds(secondsApart).toEpochMilli())
+
+            assertWithMessage("phone $secondsApart s ahead").that(isAccepted(fix)).isTrue()
+            assertWithMessage("phone $secondsApart s ahead").that(fix.timestampEpochMillis)
+                .isEqualTo(phoneTime.toEpochMilli())
+        }
+    }
+
+    @Test
+    fun aFixThatIsOldByElapsedRealtimeIsRefusedThoughItsSatelliteTimeIsThePhones() = runTest {
+        val fix = deliver(satelliteTimeMillis = phoneTime.toEpochMilli(), age = Duration.ofSeconds(31))
+
+        assertThat(isAccepted(fix)).isFalse()
+    }
+
+    private fun isAccepted(fix: LocationFix): Boolean = RecordingFixPolicy.accepts(
+        fix = fix,
+        afterPrevious = null,
+        nowEpochMillis = clock.nowEpochMillis()
+    )
+
+    /** What the feed hands on for a location taken [age] ago, which the satellites timed otherwise. */
+    private fun TestScope.deliver(satelliteTimeMillis: Long, age: Duration = Duration.ZERO): LocationFix {
+        val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
+        val seamFeed = AndroidLocationFeed(
+            context = context,
+            clock = clock,
+            registrar = registrar,
+            permissionReader = { LocationPermissionStatus.GRANTED_FINE }
+        )
+        val collected = mutableListOf<LocationFix>()
+        val collectJob = seamFeed.fixes
+            .onEach { collected.add(it) }
+            .launchIn(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        try {
+            seamFeed.startUpdates(RecordingEnergyProfile.Precise)
+            val location = locationAt(47.71842, 12.83177, satelliteTimeMillis)
+            ShadowSystemClock.advanceBy(age)
+            registrar.activeListeners.single().onLocationChanged(location)
+            return collected.single()
         } finally {
             seamFeed.stopUpdates()
             collectJob.cancel()

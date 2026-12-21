@@ -10,7 +10,7 @@ import androidx.wear.tiles.Material3TileService
 import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
 import androidx.wear.tiles.tile
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecorder
@@ -52,7 +52,7 @@ class PhoneRecordingTileService :
     lateinit var recorder: WatchRecorder
 
     @Inject
-    lateinit var clock: OpenHikesClock
+    lateinit var clock: HikeClock
 
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
         val clicked = requestParams.currentState.lastClickableId
