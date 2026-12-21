@@ -12,6 +12,7 @@ import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.model.widgetPosition
@@ -448,9 +449,10 @@ class RecordingAndWalkWidgetSyncTest {
         val clock = TestClock(startInstant)
         val store = SyncWidgetStore()
         val hike = sampleWalkHike(clock.nowEpochMillis())
+        val repository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike))
         val sync = TrailWalkWidgetSync(
             trailWalkController = SyncWalkStub(),
-            hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)),
+            hikeRepository = repository,
             snapshotStore = store,
             updateDispatcher = SyncWidgetDispatcher(store),
             clock = clock,
@@ -470,7 +472,8 @@ class RecordingAndWalkWidgetSyncTest {
             secondsLeft = 600.0,
             ascentLeftMeters = 80.0,
             lastMatchedDistanceMeters = 400.0,
-            direction = TrailWalkDirection.TOWARDS_START
+            direction = TrailWalkDirection.TOWARDS_START,
+            routeRevision = TrailWalkRecord.routeRevision(hike.route)
         )
 
         sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(walkSession, walkProgress))
@@ -481,6 +484,17 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(saved.widgetPosition?.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
         assertThat(saved.liveFix?.distanceAlongRouteMeters).isEqualTo(400.0)
         assertThat(saved.progressFraction).isEqualTo(0.5)
+
+        // The library has committed a reversal but the controller still measures the original.
+        val revised = hike.copy(route = hike.route.reversed())
+        repository.replaceHikes(listOf(revised))
+        clock.advanceBy(Duration.ofMinutes(1))
+        sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(walkSession, walkProgress))
+
+        val refreshed = checkNotNull(store.loadSelectedTrail())
+        assertThat(refreshed.polyline.first()).isEqualTo(revised.route.first().coordinate)
+        assertThat(refreshed.widgetPosition).isNull()
+        assertThat(refreshed.progressFraction).isEqualTo(saved.progressFraction)
     }
 
     @Test

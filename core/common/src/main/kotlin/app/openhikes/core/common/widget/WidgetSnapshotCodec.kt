@@ -56,6 +56,7 @@ private fun SharedTrailSnapshot.toWire(): TrailSnapshotWire = TrailSnapshotWire(
     totalDistanceMeters = totalDistanceMeters,
     polyline = polyline.map { CoordWire(it.latitude, it.longitude) },
     polylineDistancesMeters = polylineDistancesMeters,
+    routeRevision = routeRevision,
     pauseIndices = pauseIndices,
     elevationLowMeters = elevationLowMeters,
     elevationHighMeters = elevationHighMeters,
@@ -136,7 +137,8 @@ private fun TrailSnapshotWire.toModel(): SharedTrailSnapshot? {
                 distances.size == coords.size &&
                     distances.all { it in 0.0..totalDistanceMeters } &&
                     distances.zipWithNext().all { (left, right) -> left <= right }
-            }
+            },
+            routeRevision = routeRevision
         )
     } else {
         null
@@ -319,6 +321,7 @@ private data class TrailSnapshotWire(
     val totalDistanceMeters: Double,
     val polyline: List<CoordWire>,
     val polylineDistancesMeters: List<Double>? = null,
+    val routeRevision: String? = null,
     val pauseIndices: List<Int> = emptyList(),
     val elevationLowMeters: Double? = null,
     val elevationHighMeters: Double? = null,

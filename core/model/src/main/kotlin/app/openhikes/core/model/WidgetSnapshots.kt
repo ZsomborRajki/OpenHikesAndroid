@@ -33,7 +33,9 @@ data class SharedTrailSnapshot(
     val updatedAtEpochMillis: Long,
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     /** Original pause-aware distances at retained polyline vertices, present on new snapshots. */
-    val polylineDistancesMeters: List<Double>? = null
+    val polylineDistancesMeters: List<Double>? = null,
+    /** The full route revision behind the distance axis, including points omitted by decimation. */
+    val routeRevision: String? = null
 ) {
     /**
      * Walk progress snapshot for a trail currently being followed.
@@ -142,11 +144,8 @@ data class SharedTrailSnapshot(
 
     /**
      * Whether this snapshot carries the same persisted trail content (identity, title, tint,
-     * distance, decimated polyline, pause breaks, elevation metrics and profile, and schema
-     * version) as [other], ignoring live walk state and snapshot write timestamps.
-     *
-     * A payload written before the profile existed differs from one built now, so the next pass
-     * over the hike writes the profile in.
+     * geometry and its revision, elevation metrics and profile, and schema version) as [other],
+     * ignoring live walk state and snapshot write timestamps.
      */
     fun hasSameTrailContent(other: SharedTrailSnapshot): Boolean = copy(
         liveFix = null,
@@ -192,7 +191,8 @@ data class SharedTrailSnapshot(
                 liveFix = liveFix,
                 walk = walk,
                 updatedAtEpochMillis = updatedAtEpochMillis,
-                polylineDistancesMeters = decimated.sourceIndices.map { resolvedProfile.distances[it] }
+                polylineDistancesMeters = decimated.sourceIndices.map { resolvedProfile.distances[it] },
+                routeRevision = TrailWalkRecord.routeRevision(hike.route)
             )
         }
     }

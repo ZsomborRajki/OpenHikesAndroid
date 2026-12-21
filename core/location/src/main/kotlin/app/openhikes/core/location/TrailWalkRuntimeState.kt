@@ -225,7 +225,8 @@ internal class TrailWalkRuntimeState(
             isOnRoute = lastIsOnRoute,
             followMarkerHikeId = followMarkerHikeId,
             followMarkerDistanceMeters = followMarkerDistanceMeters,
-            direction = record?.coverage?.direction
+            direction = record?.coverage?.direction,
+            routeRevision = record?.routeRevision
         )
     }
 

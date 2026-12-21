@@ -187,7 +187,8 @@ data class TrailWalkProgressState(
     val isOnRoute: Boolean = true,
     val followMarkerHikeId: HikeId? = null,
     val followMarkerDistanceMeters: Double? = null,
-    val direction: TrailWalkDirection? = null
+    val direction: TrailWalkDirection? = null,
+    val routeRevision: String? = null
 )
 
 /**

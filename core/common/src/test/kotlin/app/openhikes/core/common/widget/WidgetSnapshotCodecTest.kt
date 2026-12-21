@@ -27,6 +27,7 @@ class WidgetSnapshotCodecTest {
             ),
             pauseIndices = listOf(2),
             polylineDistancesMeters = listOf(0.0, 8_000.0, 8_000.0),
+            routeRevision = "23abb5",
             elevationLowMeters = 530.0,
             elevationHighMeters = 910.0,
             elevationGainMeters = 420.0,
@@ -180,6 +181,7 @@ class WidgetSnapshotCodecTest {
         assertThat(decoded.widgetPosition).isNull()
         assertThat(decoded.walk?.direction).isNull()
         assertThat(decoded.polylineDistancesMeters).isNull()
+        assertThat(decoded.routeRevision).isNull()
     }
 
     @Test

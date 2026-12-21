@@ -151,6 +151,7 @@ class DefaultTrailWalkControllerTest {
 
         emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
         assertThat(controller.progressState.value.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
+        assertThat(controller.progressState.value.routeRevision).isEqualTo(TrailWalkRecord.routeRevision(hike.route))
     }
 
     @Test

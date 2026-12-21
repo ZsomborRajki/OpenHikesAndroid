@@ -209,16 +209,20 @@ class TrailWalkWidgetSync @Inject constructor(
             startedAtEpochMillis = session.walkStartedAtEpochMillis ?: nowEpochMillis,
             secondsLeft = progress.secondsLeft,
             metersLeft = progress.metersLeft,
-            ascentLeftMeters = progress.ascentLeftMeters,
-            direction = progress.direction.takeIf { progress.hikeId == hike.id }
+            ascentLeftMeters = progress.ascentLeftMeters
         )
-        return SharedTrailSnapshot.fromHike(
+        val snapshot = SharedTrailSnapshot.fromHike(
             hike = hike,
             updatedAtEpochMillis = nowEpochMillis,
             profile = profile,
             liveFix = liveFix,
             walk = walk
         )
+        // The repository can deliver an edit before the controller ends the walk along the old line.
+        val direction = progress.direction?.takeIf {
+            progress.hikeId == hike.id && progress.routeRevision == snapshot.routeRevision
+        } ?: return snapshot
+        return snapshot.copy(walk = walk.copy(direction = direction))
     }
 
     internal data class WalkSyncInput(val session: TrailWalkSessionState, val progress: TrailWalkProgressState)

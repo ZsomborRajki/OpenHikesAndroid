@@ -285,9 +285,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
 }
 
 private fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
-    val sameLine = polyline == current.polyline &&
-        pauseIndices == current.pauseIndices &&
-        polylineDistancesMeters == current.polylineDistancesMeters
+    val sameLine = routeRevision != null && routeRevision == current.routeRevision
     return copy(
         liveFix = current.liveFix,
         // A match on the route before an edit cannot place a direction cue on the new line.
