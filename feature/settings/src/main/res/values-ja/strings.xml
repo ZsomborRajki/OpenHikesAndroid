@@ -104,7 +104,7 @@
     <string name="settings_restore_photos_incomplete_guidance">画像ファイルがなくても、ハイキングの詳細と撮影場所は保存されました。スマートフォンを買い替える前に、見つからない写真や読み込めない写真のコピーを古いスマートフォンから保存してください。再び復元するときは、すでにこのスマートフォンにあるハイキングは、先に削除しない限りスキップされます。</string>
     <string name="settings_backup_error_write">バックアップを保存できませんでした。保存先の空き容量を確認して、もう一度お試しください。</string>
     <string name="settings_backup_error_too_large">ライブラリが大きすぎるため、1つのファイルにバックアップできません。各ハイキングの画面から個別に保存するか、不要なハイキングを削除して、もう一度お試しください。</string>
-    <string name="settings_backup_error_unreadable_route">保存済みのハイキングのルートが破損しているため、バックアップできませんでした。保存済みのハイキングはそのまま残っています。正常なハイキングを個別に保存するか、破損したハイキングを削除して、もう一度お試しください。</string>
+    <string name="settings_backup_error_unreadable_route">保存済みのハイキング「%1$s」のルートが破損しているため、バックアップできませんでした。保存済みのハイキングはそのまま残っています。正常なハイキングを個別に保存するか、破損したハイキングを削除して、もう一度お試しください。</string>
     <string name="settings_restore_error_not_backup">このファイルはOpenHikesのライブラリのバックアップではありません。</string>
     <string name="settings_restore_error_newer">このバックアップは新しいバージョンのOpenHikesで作成されました。アプリを更新して、もう一度お試しください。</string>
     <string name="settings_restore_error_too_large">このバックアップはサイズが大きすぎるため、復元できません。空き容量を増やしてから、もう一度お試しください。</string>
