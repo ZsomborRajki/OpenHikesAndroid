@@ -15,10 +15,12 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RoutePath
 import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
@@ -264,10 +266,15 @@ class RouteEditViewModel @AssistedInject constructor(
         }
     }
 
-    private fun handleSaveOutcome(outcome: RouteEditOutcome, onDone: () -> Unit) {
+    /**
+     * A refusal because the hike's line is another one now starts the visit over on that line, so the
+     * hiker is told over the line the next try is made on. Nothing of the old one is left to undo to.
+     */
+    private suspend fun handleSaveOutcome(outcome: RouteEditOutcome, onDone: () -> Unit) {
         when (outcome) {
             is RouteEditOutcome.Refused -> {
-                session.refusal = outcome.refusal
+                val reloadRefusal = if (outcome.refusal == RouteEditRefusal.LINE_CHANGED) loadLine() else null
+                session.refusal = reloadRefusal ?: outcome.refusal
                 publishCoarseState()
             }
             is RouteEditOutcome.Saved -> {
@@ -280,38 +287,50 @@ class RouteEditViewModel @AssistedInject constructor(
 
     private fun loadInitial() {
         viewModelScope.launch {
-            val hike = hikeRepository.observeHike(hikeId).first()
-            val sources = hikeRepository.loadRouteEditSources(hikeId)
-            if (hike == null || sources == null || sources.current.size <= 1) {
-                session.refusal = RouteEditRefusal.LINE_CHANGED
-                publishCoarseState()
-                return@launch
+            val refusal = loadLine() ?: return@launch
+            session.refusal = refusal
+            publishCoarseState()
+        }
+    }
+
+    /**
+     * Starts the visit over on the hike's line as it is stored now, with the edit saved with it as the
+     * only one made. Answers why it could not, leaving what is shown as it was, or `null` once it has.
+     */
+    private suspend fun loadLine(): RouteEditRefusal? {
+        val hike = hikeRepository.observeHike(hikeId).first()
+        val sources = hikeRepository.loadRouteEditSources(hikeId)
+        return when {
+            hike == null || sources == null || sources.current.size <= 1 -> RouteEditRefusal.LINE_CHANGED
+            sources.isMissingOriginal || sources.isMissingTrace || sources.isUnreadable ->
+                RouteEditRefusal.NOT_HERE_YET
+            else -> {
+                showLoaded(hike, sources)
+                null
             }
-            if (sources.isMissingOriginal || sources.isMissingTrace || sources.isUnreadable) {
-                session.refusal = RouteEditRefusal.NOT_HERE_YET
-                publishCoarseState()
-                return@launch
-            }
-            val (measured, junctions, choiceMeters) = withContext(defaultDispatcher) {
-                val line = RouteTrimLine.measure(
-                    sources = sources,
-                    assembly = sources.edit?.assembly,
-                    steps = sources.edit?.steps.orEmpty()
-                )
-                Triple(
-                    line,
-                    RouteEditSession.detectJunctionDistances(line),
-                    RouteEditSession.computeChoiceMeters(sources)
-                )
-            }
-            session.applyLoaded(hike, sources, measured, junctions, choiceMeters)
-            lookUpForks()
-            publishAll()
-            if (!hasAutoFitted) {
-                measured.profile.boundingBox?.let { bounds ->
-                    hasAutoFitted = true
-                    requestFitBounds(bounds)
-                }
+        }
+    }
+
+    private suspend fun showLoaded(hike: Hike, sources: RouteEditSources) {
+        val (measured, junctions, choiceMeters) = withContext(defaultDispatcher) {
+            val line = RouteTrimLine.measure(
+                sources = sources,
+                assembly = sources.edit?.assembly,
+                steps = sources.edit?.steps.orEmpty()
+            )
+            Triple(
+                line,
+                RouteEditSession.detectJunctionDistances(line),
+                RouteEditSession.computeChoiceMeters(sources)
+            )
+        }
+        session.applyLoaded(hike, sources, measured, junctions, choiceMeters)
+        lookUpForks()
+        publishAll()
+        if (!hasAutoFitted) {
+            measured.profile.boundingBox?.let { bounds ->
+                hasAutoFitted = true
+                requestFitBounds(bounds)
             }
         }
     }
@@ -346,6 +365,7 @@ class RouteEditViewModel @AssistedInject constructor(
                         val line = RouteTrimLine.measure(loaded, assembly = updatedAssembly, steps = session.steps)
                         line to RouteEditSession.detectJunctionDistances(line)
                     }
+                    if (session.sources !== loaded) return@holdingSteps
                     val bounds = session.applyChecksChanged(
                         nextChecks = updatedChecks,
                         measured = measured,
@@ -566,7 +586,9 @@ class RouteEditViewModel @AssistedInject constructor(
         val sameRoute = after.route == before.route &&
             nextSteps.size >= session.steps.size &&
             selectingStretch == session.isSelectingStretch
-        val unchanged = noOpNewStep || sameRoute
+        // A refused revert can load the hike's new line while this one is measured on the old.
+        val superseded = session.sources !== loaded
+        val unchanged = noOpNewStep || sameRoute || superseded
         if (!unchanged) {
             session.applyRedrawn(
                 nextSteps = nextSteps,

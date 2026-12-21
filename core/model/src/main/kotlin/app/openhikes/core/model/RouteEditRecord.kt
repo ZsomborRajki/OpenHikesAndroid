@@ -216,6 +216,20 @@ data class EditedLine(
                 }
             }
         }
+
+        /** The part of [whole] these cuts leave: all of it when there are none. */
+        fun keptOf(
+            whole: List<RouteCoordinate>,
+            distances: List<Double> = RouteTrim.distances(whole)
+        ): List<RouteCoordinate> = range?.let { kept ->
+            RouteTrim.trimmed(
+                route = whole,
+                startMeters = kept.start,
+                endMeters = kept.endInclusive,
+                distances = distances,
+                takingOff = takingOff
+            )
+        } ?: whole
     }
 
     data class Steps(
@@ -244,15 +258,7 @@ data class EditedLine(
             steps: Steps = Steps(),
             recordedBefore: Double? = null
         ): EditedLine? {
-            val kept = cuts.range?.let { range ->
-                RouteTrim.trimmed(
-                    route = whole,
-                    startMeters = range.start,
-                    endMeters = range.endInclusive,
-                    distances = distances,
-                    takingOff = cuts.takingOff
-                )
-            } ?: whole
+            val kept = cuts.keptOf(whole, distances)
             val length = if (kept.size > 1) RouteGeometry.routeLengthMeters(kept) else 0.0
             if (length <= 0.0) return null
 

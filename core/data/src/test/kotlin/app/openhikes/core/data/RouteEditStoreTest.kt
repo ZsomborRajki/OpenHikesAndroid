@@ -7,15 +7,20 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.EditedLine
+import app.openhikes.core.model.ElevationFetchResult
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.PreparedRecording
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCarriedEnds
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
@@ -25,7 +30,9 @@ import app.openhikes.core.model.TrailDifficulty
 import app.openhikes.core.model.TrailSurface
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.samplesOf
 import app.openhikes.core.testing.FakeCommonsPhotoSource
+import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -351,6 +358,113 @@ class RouteEditStoreTest {
         val afterRevert = repo.observeHike(hikeId).first()!!
         assertThat(afterRevert.surfaceBreakdown).isNull()
         assertThat(afterRevert.difficultyBreakdown).isNull()
+    }
+
+    @Test
+    fun heightsFilledInWhileEditingNeitherRefuseTheEditNorAreLostWithIt() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val hikeId = HikeId("no-heights")
+        val opened = sampleWalkThenDriveRoute(1_780_000_000_000L).map { it.copy(elevationMeters = null) }
+        val length = RouteGeometry.routeLengthMeters(opened)
+        seedRecordedHikeWithExtraWalk(repo, hikeId, opened, length, dispatcher)
+        val edited = trimmed(opened, length * 0.1..length * 0.7)
+
+        fillHeights(repo, hikeId, opened)
+        val filled = repo.observeHike(hikeId).first()!!.route
+        assertThat(filled).isNotEqualTo(opened)
+        val expected = trimmed(filled, length * 0.1..length * 0.7).route
+
+        assertThat(repo.applyRouteEdit(hikeId, expectedCurrentRoute = opened, edited = edited))
+            .isEqualTo(RouteEditOutcome.Saved(expected))
+
+        assertThat(expected.all { it.elevationMeters != null }).isTrue()
+        assertThat(repo.observeHike(hikeId).first()!!.route).isEqualTo(expected)
+        val localState = repo.observeLocalState(hikeId).first()!!
+        assertThat(localState.elevationRouteRevision).isEqualTo(RouteElevationRevision.of(expected))
+        assertThat(localState.climbMeters).isGreaterThan(0.0)
+        // The original kept by this first edit is the line as stored, heights included.
+        assertThat(repo.loadRouteEditSources(hikeId)!!.saved).isEqualTo(filled)
+        assertThat(repo.revertRouteEdit(hikeId, expected)).isEqualTo(RouteEditOutcome.Saved(filled))
+    }
+
+    @Test
+    fun heightsThatCameAfterAnEarlierEditSurviveTheNextEditAndNeverRefuseARevert() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val hikeId = HikeId("edited-before-heights")
+        val original = sampleWalkThenDriveRoute(1_780_000_000_000L).map { it.copy(elevationMeters = null) }
+        val length = RouteGeometry.routeLengthMeters(original)
+        seedRecordedHikeWithExtraWalk(repo, hikeId, original, length, dispatcher)
+        val first = trimmed(original, 0.0..length * 0.8)
+        assertThat(repo.applyRouteEdit(hikeId, original, first)).isEqualTo(RouteEditOutcome.Saved(first.route))
+
+        // The editor opens on the first edit, then its heights land.
+        fillHeights(repo, hikeId, first.route)
+        val second = trimmed(original, 0.0..length * 0.5, replacing = first.route)
+        val saved = repo.applyRouteEdit(hikeId, expectedCurrentRoute = first.route, edited = second)
+
+        assertThat(saved).isInstanceOf(RouteEditOutcome.Saved::class.java)
+        val route = repo.observeHike(hikeId).first()!!.route
+        assertThat(route.map { it.copy(elevationMeters = null) }).isEqualTo(second.route)
+        assertThat(route.all { it.elevationMeters != null }).isTrue()
+        assertThat(repo.revertRouteEdit(hikeId, expectedCurrentRoute = second.route))
+            .isEqualTo(RouteEditOutcome.Saved(original))
+    }
+
+    @Test
+    fun aLineThatReallyChangedIsNeverWrittenOver() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val hikeId = HikeId("changed-line")
+        val opened = sampleWalkThenDriveRoute(1_780_000_000_000L).map { it.copy(elevationMeters = null) }
+        val length = RouteGeometry.routeLengthMeters(opened)
+        seedRecordedHikeWithExtraWalk(repo, hikeId, opened, length, dispatcher)
+        val edited = trimmed(opened, 0.0..length * 0.5)
+        val filled = opened.map { it.copy(elevationMeters = 500.0) }
+        val changedPoint = filled[3]
+
+        for (change in listOf(
+            changedPoint.copy(longitude = changedPoint.longitude + 0.0001),
+            changedPoint.copy(boundary = RouteBoundary.PAUSED),
+            changedPoint.copy(timestampEpochMillis = null)
+        )) {
+            val stored = filled.toMutableList().also { it[3] = change }
+            val entity = portableDb.hikeDao().getHikeById(hikeId.value)!!
+            val chunks = RouteBlobCodec.encodeChunked(stored).mapIndexed { index, blob ->
+                HikeRouteChunkEntity(hikeId = hikeId.value, chunkIndex = index, chunkBlob = blob)
+            }
+            portableDb.hikeDao().updateExistingHikeWithRoute(entity, chunks)
+
+            assertThat(repo.applyRouteEdit(hikeId, opened, edited))
+                .isEqualTo(RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED))
+            assertThat(repo.revertRouteEdit(hikeId, opened))
+                .isEqualTo(RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED))
+            assertThat(repo.observeHike(hikeId).first()!!.route).isEqualTo(stored)
+        }
+    }
+
+    private fun trimmed(
+        whole: List<RouteCoordinate>,
+        range: ClosedFloatingPointRange<Double>,
+        replacing: List<RouteCoordinate> = whole
+    ): EditedLine = EditedLine.build(
+        whole = whole,
+        distances = RouteTrim.distances(whole),
+        cuts = EditedLine.Cuts(range = range),
+        replacing = replacing
+    )!!
+
+    /** Fills in heights the way the hike's page does, from readings that climb along [route]. */
+    private suspend fun fillHeights(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId,
+        route: List<RouteCoordinate>
+    ) {
+        val source = FakeRouteElevationSource(
+            handler = { asked -> ElevationFetchResult.Heights(asked.indices.map { 500.0 + it * 10.0 }) }
+        )
+        assertThat(repo.fillHikeElevation(hikeId, source.samplesOf(route)!!).getOrThrow()).isTrue()
     }
 
     private fun createRepository(

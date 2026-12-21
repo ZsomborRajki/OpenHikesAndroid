@@ -23,6 +23,9 @@ import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.isSameLineAs
+import app.openhikes.core.model.lacksHeightsOf
+import app.openhikes.core.model.withHeightsOf
 import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
@@ -81,68 +84,88 @@ internal class RouteEditStore(
             return@withContext RouteEditOutcome.Refused(RouteEditRefusal.NOT_SAVED)
         }
 
-        val (newStats, newChunks) = withContext(defaultDispatcher) {
-            HikeRouteStatistics.from(edited.lengthMeters, edited.route) to encodeRouteChunks(hikeId.value, edited.route)
-        }
+        val prepared = prepareEdit(hikeId.value, edited)
         runOutcomeCatching {
-            val outcome = database.withTransaction {
-                commitRouteEditInTransaction(
-                    hikeId = hikeId.value,
-                    expectedCurrentRoute = expectedCurrentRoute,
-                    edited = edited,
-                    newStats = newStats,
-                    newChunks = newChunks
-                )
+            val (outcome, savedStats) = database.withTransaction {
+                commitRouteEditInTransaction(hikeId.value, expectedCurrentRoute, prepared)
             }
-            if (outcome is RouteEditOutcome.Saved) {
+            if (outcome is RouteEditOutcome.Saved && savedStats != null) {
                 invalidateLocalElevationCache(
                     hikeId = hikeId.value,
-                    climbMeters = newStats.elevationGainMeters,
-                    descentMeters = newStats.elevationLossMeters,
-                    elevationRevision = RouteElevationRevision.of(edited.route)
+                    climbMeters = savedStats.elevationGainMeters,
+                    descentMeters = savedStats.elevationLossMeters,
+                    elevationRevision = RouteElevationRevision.of(outcome.route)
                 )
             }
             outcome
         }
     }
 
+    /** An edited line with its figures and stored chunks, worked out off the main thread. */
+    private class PreparedEdit(
+        val edited: EditedLine,
+        val stats: HikeRouteStatistics,
+        val chunks: List<HikeRouteChunkEntity>
+    )
+
+    private suspend fun prepareEdit(hikeId: String, edited: EditedLine): PreparedEdit =
+        withContext(defaultDispatcher) {
+            PreparedEdit(
+                edited = edited,
+                stats = HikeRouteStatistics.from(edited.lengthMeters, edited.route),
+                chunks = encodeRouteChunks(hikeId, edited.route)
+            )
+        }
+
+    /**
+     * [prepared] with the heights the stored line has and the edit was made without. Read inside the
+     * transaction that writes it, so heights filled in up to the last moment are not written over.
+     */
+    private suspend fun keepingStoredHeights(
+        hikeId: String,
+        currentRoute: List<RouteCoordinate>,
+        baseEdit: RouteEdit,
+        prepared: PreparedEdit
+    ): PreparedEdit {
+        if (!prepared.edited.lacksHeightsOf(currentRoute)) return prepared
+        val stored = loadStoredSources(hikeId, currentRoute, baseEdit)
+        return prepareEdit(hikeId, withContext(defaultDispatcher) { prepared.edited.withHeightsOf(stored) })
+    }
+
     private suspend fun commitRouteEditInTransaction(
         hikeId: String,
         expectedCurrentRoute: List<RouteCoordinate>,
-        edited: EditedLine,
-        newStats: HikeRouteStatistics,
-        newChunks: List<HikeRouteChunkEntity>
-    ): RouteEditOutcome {
+        prepared: PreparedEdit
+    ): Pair<RouteEditOutcome, HikeRouteStatistics?> {
         val hike = hikeDao.getHikeById(hikeId)
         val currentChunks = if (hike != null) hikeDao.getRouteChunks(hikeId) else emptyList()
         val currentRoute = if (hike != null) RouteEditEntityMapper.decodeRouteChunks(currentChunks) else emptyList()
-        if (hike == null || currentRoute != expectedCurrentRoute) {
-            return RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
+        if (hike == null || !expectedCurrentRoute.isSameLineAs(currentRoute)) {
+            return RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED) to null
         }
         val rawEdit = hike.routeEditJson
         val decoded = decodeRouteEditOrNull(rawEdit)
         return if (rawEdit != null && decoded == null) {
-            RouteEditOutcome.Refused(RouteEditRefusal.NOT_HERE_YET)
+            RouteEditOutcome.Refused(RouteEditRefusal.NOT_HERE_YET) to null
         } else {
-            writeEditedHikeInTransaction(hike, currentRoute, currentChunks, decoded, edited, newStats, newChunks)
+            writeEditedHikeInTransaction(hike, currentRoute, currentChunks, decoded, prepared)
         }
     }
 
-    @Suppress("LongParameterList")
     private suspend fun writeEditedHikeInTransaction(
         hike: HikeEntity,
         currentRoute: List<RouteCoordinate>,
         currentChunks: List<HikeRouteChunkEntity>,
         decoded: RouteEdit?,
-        edited: EditedLine,
-        newStats: HikeRouteStatistics,
-        newChunks: List<HikeRouteChunkEntity>
-    ): RouteEditOutcome {
+        prepared: PreparedEdit
+    ): Pair<RouteEditOutcome, HikeRouteStatistics?> {
         val baseEdit = when {
             decoded == null -> RouteEdit()
             !decoded.describes(currentRoute) -> decoded.rebased
             else -> decoded
         }
+        val landing = keepingStoredHeights(hike.id, currentRoute, baseEdit, prepared)
+        val edited = landing.edited
         val recordedWalkEntity = hikeWalkDao.getByHikeId(hike.id)
             .firstOrNull { it.endReasonId == TrailWalkEndReason.RECORDED.storedId }
         val original = baseEdit.original ?: RouteEdit.Original(
@@ -152,7 +175,7 @@ internal class RouteEditStore(
             recordedWalk = recordedWalkEntity?.let { RouteEdit.RecordedWalk.from(it.toDomain()) },
             notOnFoot = baseEdit.notOnFoot
         )
-        val updatedHike = RouteEditEntityMapper.updatedHike(hike, baseEdit, original, edited, newStats, json)
+        val updatedHike = RouteEditEntityMapper.updatedHike(hike, baseEdit, original, edited, landing.stats, json)
         val updatedWalk = recordedWalkEntity?.let {
             RouteEditEntityMapper.updateRecordedWalk(it, edited, original, json)
         }
@@ -162,12 +185,12 @@ internal class RouteEditStore(
                 RouteEditEntityMapper.copyAsOriginalChunks(hike.id, currentChunks)
             )
         }
-        val updated = hikeDao.updateExistingHikeWithRoute(updatedHike, newChunks)
+        val updated = hikeDao.updateExistingHikeWithRoute(updatedHike, landing.chunks)
         if (updated && updatedWalk != null) hikeWalkDao.insert(updatedWalk)
         return if (updated) {
-            RouteEditOutcome.Saved(edited.route)
+            RouteEditOutcome.Saved(edited.route) to landing.stats
         } else {
-            RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
+            RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED) to null
         }
     }
 
@@ -201,7 +224,7 @@ internal class RouteEditStore(
         } else {
             emptyList()
         }
-        if (hike == null || currentRoute != expectedCurrentRoute) {
+        if (hike == null || !expectedCurrentRoute.isSameLineAs(currentRoute)) {
             return RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED) to null
         }
         val edit = decodeRouteEditOrNull(hike.routeEditJson)
@@ -276,7 +299,7 @@ internal class RouteEditStore(
                     emptyList()
                 }
                 val decoded = decodeRouteEditOrNull(hike?.routeEditJson)
-                val matches = hike != null && currentRoute == expectedCurrentRoute && decoded == expectedEdit
+                val matches = hike != null && expectedCurrentRoute.isSameLineAs(currentRoute) && decoded == expectedEdit
                 when {
                     !matches -> RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
                     !decoded.isOwedALook -> RouteEditOutcome.Saved(currentRoute)
