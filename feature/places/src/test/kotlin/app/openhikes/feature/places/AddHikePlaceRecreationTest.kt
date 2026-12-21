@@ -137,7 +137,7 @@ class AddHikePlaceRecreationTest {
         ).hasSize(STAGED_COUNT)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME).assertTextContains("Windy Col")
         assertThat(overlayState.claims.value.values.single().overlay.showCenterPlacementPin).isTrue()
-        assertThat(viewModel.uiState.value.coordinate).isEqualTo(PANNED)
+        assertThat(viewModel.coordinate.value).isEqualTo(PANNED)
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD).performClick()
         composeRule.waitUntil(TIMEOUT_MILLIS) {
