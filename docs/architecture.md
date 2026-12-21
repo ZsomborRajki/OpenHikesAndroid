@@ -357,10 +357,12 @@ decision diverges them:
     backed by a `CustomGeometrySource` (`OpenHikesReliefContourTileProvider`)
     in the active distance unit.
   - **Contour labels (`OpenHikesReliefContourLabelsLayer`):** Zoom-pinned
-    `RasterLayer` bands (`openhikes-relief-contour-labels-z13`..`z16`, from z13
+    `RasterLayer` bands (`openhikes-relief-contour-labels-z12`..`z16`, from z12
     with canonical tiles up to z16) served in-process over
     `openhikes-relief://labels/...`, drawing curved, haloed contour elevation
-    figures aligned with the contour line source.
+    figures aligned with the contour line source. Each 512 dp source tile
+    covers four 256 dp Carto tiles. The checkerboard marks its northwest and
+    southeast quarters, both drawn from the same contour runs.
 - **Hiking Routes:** drawn by the app from the `routes` squares as MapLibre
   line and symbol layers (a `CustomGeometrySource` whose tiles wait for every
   square they overlap), in Waymarked Trails’ look figure for figure, over
@@ -371,14 +373,18 @@ decision diverges them:
   (`HikingRoutesStyle.OverDarkMap`); a light map draws Waymarked’s figures
   unchanged. Squares are kept in the app’s cache directory and drawn offline
   once seen; the layer is never auto-saved or downloaded with a country.
-- **Names on the OpenHikes maps:** one `SymbolLayer` (`openhikes-name-labels`)
-  over a label source composed on-device from the basemap and extras tiles
-  (`OpenHikesLabelTileComposer`): places, water, summits, passes and huts in
-  the app language (`name:<language>`, then `name`), with heights in the
-  chosen units. Its glyphs are drawn from the phone’s own sans-serif font in
-  process (`openhikes-glyphs://`, `OpenHikesGlyphResourceProvider`), so names
-  show offline and no font server is called. The OpenHikes maps’ layers stack
-  in the order `OpenHikesVectorLayerSlot` lists, names on top.
+- **Names and symbols on the OpenHikes maps:** `OpenHikesLabelTileComposer`
+  combines basemap and extras points on the tile worker. It chooses the app
+  language (`name:<language>`, then `name`) and the hiker’s units. MapLibre
+  places names and icons independently, with everyday points below street
+  names and hiking route signs (`OpenHikesVectorLayerSlot`). A shop’s name
+  can go above its icon if the space below is taken. Glyphs come from the
+  phone’s sans-serif font (`openhikes-glyphs://`). The bundled sprite
+  (`openhikes-sprites://`) carries both Carto palettes and the Android hiking
+  symbols as signed distance fields that the active map palette colors.
+  Both work offline. To refresh the symbols and zoom rules from the CC0
+  OpenStreetMap Carto catalog used by iOS and the app’s vector drawables,
+  see `core/map/tools/carto_points.py`.
 - **Seam:** Expose `MapCameraState`, `MapOverlayState`, `MapInteractionEvents`,
   and `TrailMapHost` from `:core:map`. In JVM/Robolectric UI tests,
   `:core:testing-android` binds a lightweight semantic fake exposing
@@ -397,8 +403,8 @@ decision diverges them:
   sends `MapLibreNative/1.0` and refuses any other `User-Agent` at the version
   we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
   one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
-  every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
-  answered in process, and every web request (OpenStreetMap and OpenFreeMap
+  every request. It answers `openhikes-relief://`, `openhikes-glyphs://` and
+  `openhikes-sprites://` in process. Every web request (OpenStreetMap and OpenFreeMap
   tiles, styles, TileJSON, sprites, glyphs) is
   fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
   from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with

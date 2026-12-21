@@ -13,6 +13,8 @@ private const val MUL_1: ULong = 0xBF58_476D_1CE4_E5B9uL
 private const val MUL_2: ULong = 0x94D0_49BB_1331_11EBuL
 private const val EDGE_INSET_FRACTION = 0.08f
 private const val MAX_BEND_RADIANS = 0.65
+private const val SLIDE_REACH_PX = 48f
+private const val MIN_STEP_PX = 4f
 private const val HALF = 2f
 private const val FULL_TURN_RADIANS = 2.0 * PI
 private const val MIN_CLOSED_POINTS = 3
@@ -146,57 +148,86 @@ object ReliefContourFigures {
     }
 
     /**
-     * Selects the single best contour figure placement for [tile] on a square tile canvas of
-     * [tileSidePx], returning `null` below [INDEX_ZOOM], on unmarked tiles, or when no suitable
-     * smooth in-bounds span exists near the mark.
+     * A 512 dp MapLibre tile covers four 256 px Carto tiles at the next zoom. The checkerboard
+     * marks the northwest and southeast quarters of *every* source tile. Trace and project the
+     * original contours once so both figures follow the same lines as the map.
      */
-    fun selectPlacement(
+    fun selectPlacements(
         tile: TileAddress,
         heights: ReliefHeights,
         runs: List<ReliefContours.Run>,
         unit: ReliefContours.Unit,
         tileSidePx: Float,
         labelLengthPx: Float
-    ): PlacedFigure? {
-        val targetMark = if (tile.z >= INDEX_ZOOM) mark(tile, tileSidePx) else null
-        val eligible = if (targetMark != null) runs.filter { it.isIndex || tile.z >= EVERY_LINE_ZOOM } else emptyList()
-        return if (targetMark == null || eligible.isEmpty()) {
-            null
-        } else {
-            findBestPlacedFigure(
-                eligible = eligible,
-                heights = heights,
-                targetMark = targetMark,
-                unit = unit,
-                tileSidePx = tileSidePx,
-                labelLengthPx = labelLengthPx
-            )
+    ): List<PlacedFigure> {
+        val styleZoom = tile.z + CARTO_ZOOM_OFFSET
+        val eligible = runs.filter { it.isIndex || styleZoom >= EVERY_LINE_ZOOM }
+        if (styleZoom < INDEX_ZOOM || eligible.isEmpty()) return emptyList()
+        val mapped = projectRuns(eligible, heights, tileSidePx)
+        val side = tileSidePx / HALF
+        return (0..1).mapNotNull { diagonal ->
+            val child = TileAddress(styleZoom, tile.x * 2 + diagonal, tile.y * 2 + diagonal)
+            val local = checkNotNull(mark(child, side))
+            val origin = diagonal * side
+            val target = ReliefContours.Point(local.x + origin, local.y + origin)
+            findBestPlacedFigure(eligible, mapped, LabelSquare(target, origin, side), unit, labelLengthPx)
         }
     }
 }
 
 private data class ContourFigureCandidate(val runIndex: Int, val along: Float, val rank: Float)
 
-private fun findBestPlacedFigure(
+private class LabelSquare(val mark: ReliefContours.Point, origin: Float, side: Float) {
+    val scale = side / ReliefContourFigures.BASE_TILE_PX
+    private val inset = side * EDGE_INSET_FRACTION
+    private val min = origin + inset
+    private val max = origin + side - inset
+
+    /**
+     * Try half-label steps either side of the mark, up to the Swift renderer's 48 px reach. Prefer a span
+     * within 60° of horizontal. On a near-vertical slope keep the closest usable span even if
+     * it is steep. Each attempt stays on the same elevation and inside this quarter of the tile.
+     */
+    fun readableSpan(points: List<ReliefContours.Point>, along: Float, length: Float): List<ReliefContours.Point>? {
+        val distances = cumulativeDistances(points)
+        val step = maxOf(length / HALF, MIN_STEP_PX * scale)
+        val steps = (SLIDE_REACH_PX * scale / step).toInt()
+        var fallback: List<ReliefContours.Point>? = null
+        for (attempt in 0..steps * 2) {
+            val offset = if (attempt % 2 == 0) -(attempt / 2) else (attempt + 1) / 2
+            val span = extractLabelSpan(points, distances, along + offset * step, length)
+            if (span == null || !isInsideTile(span, min, max) || !isSmoothEnough(span)) continue
+            val oriented = orientLeftToRight(span)
+            if (oriented.last().x - oriented.first().x >= length / HALF) return oriented
+            if (fallback == null) fallback = oriented
+        }
+        return fallback
+    }
+}
+
+private fun projectRuns(
     eligible: List<ReliefContours.Run>,
     heights: ReliefHeights,
-    targetMark: ReliefContours.Point,
-    unit: ReliefContours.Unit,
-    tileSidePx: Float,
-    labelLengthPx: Float
-): ReliefContourFigures.PlacedFigure? {
+    tileSidePx: Float
+): List<List<ReliefContours.Point>> {
     val pixelScale = tileSidePx / heights.side.toFloat()
     val shift = (ReliefHeights.Frame.MIDDLE.toFloat() - heights.margin.toFloat()) * pixelScale
-    val unitRatio = tileSidePx / ReliefContourFigures.BASE_TILE_PX
-    val mapped = eligible.map { run ->
+    return eligible.map { run ->
         val pts = run.points.map { p ->
             ReliefContours.Point(x = p.x * pixelScale + shift, y = p.y * pixelScale + shift)
         }
         if (run.isClosed && pts.size >= 2) pts + pts.first() else pts
     }
-    val candidates = rankedContourCandidates(eligible, mapped, targetMark, unitRatio)
-    val inset = tileSidePx * EDGE_INSET_FRACTION
-    val maxBound = tileSidePx - inset
+}
+
+private fun findBestPlacedFigure(
+    eligible: List<ReliefContours.Run>,
+    mapped: List<List<ReliefContours.Point>>,
+    square: LabelSquare,
+    unit: ReliefContours.Unit,
+    labelLengthPx: Float
+): ReliefContourFigures.PlacedFigure? {
+    val candidates = rankedContourCandidates(eligible, mapped, square.mark, square.scale)
     return candidates.firstNotNullOfOrNull { candidate ->
         val run = eligible[candidate.runIndex]
         val rawPoints = mapped[candidate.runIndex]
@@ -205,16 +236,12 @@ private fun findBestPlacedFigure(
         } else {
             rawPoints to candidate.along
         }
-        val span = extractLabelSpan(linePoints, centerAlong, labelLengthPx)
-        val oriented = span?.let(::orientLeftToRight)
-        if (oriented != null && isInsideTile(oriented, inset, maxBound) && isSmoothEnough(oriented)) {
+        square.readableSpan(linePoints, centerAlong, labelLengthPx)?.let { oriented ->
             ReliefContourFigures.PlacedFigure(
                 text = ReliefContourFigures.figure(run.heightMeters, unit),
                 points = oriented,
                 isIndex = run.isIndex
             )
-        } else {
-            null
         }
     }
 }
@@ -255,10 +282,10 @@ private fun cumulativeDistances(points: List<ReliefContours.Point>): FloatArray 
 
 private fun extractLabelSpan(
     points: List<ReliefContours.Point>,
+    distances: FloatArray,
     centerAlong: Float,
     spanLength: Float
 ): List<ReliefContours.Point>? {
-    val distances = cumulativeDistances(points)
     val total = distances.lastOrNull() ?: 0f
     val start = centerAlong - spanLength / HALF
     val end = centerAlong + spanLength / HALF

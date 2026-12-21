@@ -122,7 +122,7 @@ class OpenHikesMapResourceProviderTest {
     fun theAppsOwnSchemesAreAnsweredOnThePhone() = runTest {
         val provider = provider()
 
-        for (url in listOf(RELIEF_TILE, GLYPHS)) {
+        for (url in listOf(RELIEF_TILE, GLYPHS, "${OpenHikesPointSprites.URL}@2x.png")) {
             assertThat(provider.accepts(url)).isTrue()
             assertThat(provider.acceptsUrl(url)).isTrue()
         }
@@ -155,6 +155,7 @@ class OpenHikesMapResourceProviderTest {
                 defaultDispatcher = dispatcher
             ),
             glyphs = OpenHikesGlyphResourceProvider(rasterizer = { _, _ -> null }, defaultDispatcher = dispatcher),
+            sprites = OpenHikesPointSprites(dispatcher),
             web = MapHttpResources(fetcher = fetcher, tileNetworkPolicy = policy)
         )
     }
