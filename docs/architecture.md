@@ -841,8 +841,10 @@ own crash-safe journal and hands it to the phone's library.
 
 - **Surface hierarchy** uses the local M3 scheme’s `mapControlSurface` and
   `mapSheetSurface`. Light controls and sheets use `surfaceContainerLowest`
-  with shadows to separate them from the map. In dark schemes the controls
-  stay a tone above the sheet. Selected states and Record keep their accents.
+  with shadows to separate them from the map. Dark controls use `surfaceBright`
+  above a `surface` sheet. Floating chips, small map buttons, and the secondary
+  toolbar get a 1dp dark edge where shadows would blend into the map. Selected
+  states and Record keep their accents.
 - **Fallback palette:** High-contrast, outdoor-legible nature palette (forest /
   moss primary, warm trail-blaze tertiary, neutral stone surfaces) used when
   Dynamic Color is off and pinned in screenshot tests.

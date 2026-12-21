@@ -1,5 +1,6 @@
 package app.openhikes.shell
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.ui.components.MapControlButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -51,9 +53,9 @@ internal fun MapSecondaryToolbar(
     modifier: Modifier = Modifier
 ) {
     val isMapRotated by cameraChrome.isRotatedFlow.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
     // On a north-up phone Map Modes stands alone in a 40dp circle.
     if (!isMapRotated && !showZoomButtons) {
-        val colors = MaterialTheme.colorScheme
         MapControlButton(
             onClick = onOpenMapModes,
             containerColor = if (isMapModesOpen) colors.secondaryContainer else colors.mapControlSurface,
@@ -63,14 +65,17 @@ internal fun MapSecondaryToolbar(
         ) { MapModesIcon(modifier = Modifier.padding(8.dp)) }
         return
     }
+    val border = colors.mapControlBorder
     VerticalFloatingToolbar(
         expanded = true,
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-            toolbarContainerColor = MaterialTheme.colorScheme.mapControlSurface
+            toolbarContainerColor = colors.mapControlSurface
         ),
         contentPadding = PaddingValues(0.dp),
         expandedShadowElevation = ToolbarElevation,
-        modifier = modifier.width(MapActionSize)
+        modifier = modifier
+            .width(MapActionSize)
+            .then(if (border == null) Modifier else Modifier.border(border, FloatingToolbarDefaults.ContainerShape))
     ) {
         MapModesToolbarButton(isOpen = isMapModesOpen, onClick = onOpenMapModes)
         if (isMapRotated) {

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
 
 /**
@@ -48,6 +49,7 @@ fun MapControlButton(
     ) {
         Surface(
             shape = CircleShape,
+            border = MaterialTheme.colorScheme.mapControlBorder,
             color = containerColor,
             contentColor = contentColor,
             shadowElevation = shadowElevation

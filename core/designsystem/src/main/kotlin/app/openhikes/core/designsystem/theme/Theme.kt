@@ -1,5 +1,6 @@
 package app.openhikes.core.designsystem.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 private const val DARK_SURFACE_LUMINANCE_THRESHOLD = 0.5f
 
@@ -22,14 +24,18 @@ private val ColorScheme.isDark: Boolean
 
 /**
  * Neutral surfaces over a busy map. In daylight the lightest container and a shadow separate
- * controls from the map without a gray wash. Dark schemes keep their tonal elevation. Read the
- * local scheme because a map and the sheet above it can have different appearances.
+ * controls from the map without a gray wash. At night, lift the controls above the base surface
+ * and give the small buttons a dark edge where shadows would blend into the map. Read the local
+ * scheme because a map and the sheet above it can have different appearances.
  */
 val ColorScheme.mapControlSurface: Color
-    get() = if (isDark) surfaceContainerHigh else surfaceContainerLowest
+    get() = if (isDark) surfaceBright else surfaceContainerLowest
+
+val ColorScheme.mapControlBorder: BorderStroke?
+    get() = if (isDark) BorderStroke(1.dp, surface) else null
 
 val ColorScheme.mapSheetSurface: Color
-    get() = if (isDark) surfaceContainerLow else surfaceContainerLowest
+    get() = if (isDark) surface else surfaceContainerLowest
 
 /**
  * Top-level OpenHikes Material 3 Expressive theme with dynamic color support

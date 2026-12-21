@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
@@ -147,6 +148,7 @@ private fun CommunityChip(isSelected: Boolean, floatsOverMap: Boolean, onToggle:
             shape = CircleShape,
             contentPadding = HomeChipContentPadding,
             elevation = FilterChipDefaults.elevatedFilterChipElevation(elevation = HomeChipElevation),
+            border = MaterialTheme.colorScheme.mapControlBorder,
             colors = FilterChipDefaults.elevatedFilterChipColors(
                 containerColor = MaterialTheme.colorScheme.mapControlSurface,
                 labelColor = MaterialTheme.colorScheme.onSurface,
@@ -192,6 +194,7 @@ private fun HomeShortcutChip(
             shape = CircleShape,
             contentPadding = HomeChipContentPadding,
             elevation = AssistChipDefaults.elevatedAssistChipElevation(elevation = HomeChipElevation),
+            border = MaterialTheme.colorScheme.mapControlBorder,
             colors = AssistChipDefaults.elevatedAssistChipColors(
                 containerColor = MaterialTheme.colorScheme.mapControlSurface,
                 labelColor = MaterialTheme.colorScheme.onSurface,

@@ -18,6 +18,7 @@ import app.openhikes.core.model.MapStyleId
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.HomeDockedHeader
+import app.openhikes.shell.MapCameraChromeState
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.OpenHikesShellContent
 import app.openhikes.shell.ShellHomeScope
@@ -36,6 +37,19 @@ fun ShellCompactPortraitPreview() {
 @Composable
 fun ShellHomePeekPreview() {
     ShellPreviewHost(widthDp = 360f, heightDp = 880f, darkTheme = false, startsRaised = false)
+}
+
+@PreviewTest
+@Preview(name = "Shell Home Dark Compass", showBackground = true, widthDp = 360, heightDp = 880)
+@Composable
+fun ShellHomeDarkCompassPreview() {
+    ShellPreviewHost(
+        widthDp = 360f,
+        heightDp = 880f,
+        darkTheme = true,
+        mapStyleId = MapStyleId.OPENHIKES_DARK,
+        camera = MapCameraState(bearing = 10.0)
+    )
 }
 
 @PreviewTest
@@ -82,7 +96,8 @@ private fun ShellPreviewHost(
     heightDp: Float,
     darkTheme: Boolean,
     mapStyleId: String = MapStyleId.OPENHIKES,
-    startsRaised: Boolean = true
+    startsRaised: Boolean = true,
+    camera: MapCameraState = MapCameraState()
 ) {
     val previewRenderer = remember { PreviewBlankMapRenderer() }
     val searchQueryState = remember { mutableStateOf("") }
@@ -101,7 +116,11 @@ private fun ShellPreviewHost(
                 windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(widthDp, heightDp),
                 chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
                 searchQueryState = searchQueryState,
-                initialCameraState = MapCameraState(),
+                initialCameraState = camera,
+                cameraChrome = MapCameraChromeState(
+                    isRotatedFlow = MutableStateFlow(camera.isRotatedOrTilted),
+                    bearingFlow = MutableStateFlow(camera.bearing)
+                ),
                 pendingCameraCommandState = MutableStateFlow(null),
                 routeHighlightState = MutableStateFlow(null),
                 onSyncBackStack = {},
