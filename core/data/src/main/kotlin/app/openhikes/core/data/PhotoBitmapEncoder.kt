@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -76,7 +77,7 @@ internal object PhotoBitmapEncoder {
         var upright: Bitmap? = null
         var complete = false
         try {
-            upright = Bitmap.createBitmap(
+            upright = createBitmap(
                 width,
                 height,
                 firstStrip.config ?: Bitmap.Config.ARGB_8888,
