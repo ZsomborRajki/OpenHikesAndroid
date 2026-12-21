@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -130,6 +131,7 @@ class HikeOfflineCountryDialogTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MIN_TOUCH_TARGET)
+            .assertTextEquals("Offline")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
             .performClick()
         assertThat(opened).isEqualTo(1)

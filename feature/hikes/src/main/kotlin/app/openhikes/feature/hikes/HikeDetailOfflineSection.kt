@@ -80,7 +80,6 @@ private fun HikeOfflineCountryActionButton(
 ) {
     val activeDownload = coverage.activeDownload
     val progress = offlineDownloadProgress(activeDownload)
-    val label = progress?.label ?: stringResource(R.string.hike_detail_offline_action_label)
     val stateText = progress?.label ?: resolveStateDescription(coverage)
     val accessibilityLabel = stringResource(R.string.hike_detail_offline_content_description)
 
@@ -111,9 +110,13 @@ private fun HikeOfflineCountryActionButton(
             )
         }
         Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-        // The action already exposes this status through stateDescription.
-        Box(modifier = Modifier.clearAndSetSemantics {}) {
-            Text(text = label, textAlign = TextAlign.Center)
+        if (progress != null) {
+            // The action already exposes this status through stateDescription.
+            Box(modifier = Modifier.clearAndSetSemantics {}) {
+                Text(text = progress.label, textAlign = TextAlign.Center)
+            }
+        } else {
+            Text(text = stringResource(R.string.hike_detail_offline_action_label), maxLines = 1)
         }
     }
 }
