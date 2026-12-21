@@ -74,6 +74,22 @@ class LocaleUnitsTest {
             val afternoon = 1_781_535_900_000L // 2026-06-15 15:05 UTC
             assertThat(HikeMetricsFormatter.formatTimeOfDay(afternoon, arabic, ZoneOffset.UTC, is24Hour = true))
                 .isEqualTo("١٥:٠٥")
+            assertThat(
+                HikeMetricsFormatter.formatTimeOfDay(afternoon, arabic, ZoneOffset.UTC, is24Hour = false)
+                    .replace('\u202F', ' ')
+                    .replace('\u00A0', ' ')
+            ).isEqualTo("٣:٠٥ PM")
+        }
+    }
+
+    @Test
+    fun fallbackDistancesKeepTheConfiguredGrouping() {
+        val bulgarian = Locale.forLanguageTag("bg-BG")
+        withPhoneLocale(bulgarian) {
+            assertThat(HikeMetricsFormatter.formatDistance(1_234_000.0, DistanceUnit.METRIC, bulgarian))
+                .isEqualTo("1234 km")
+            assertThat(HikeMetricsFormatter.formatSpokenDistance(1_234_000.0, DistanceUnit.METRIC, bulgarian))
+                .isEqualTo("1234 kilometers")
         }
     }
 

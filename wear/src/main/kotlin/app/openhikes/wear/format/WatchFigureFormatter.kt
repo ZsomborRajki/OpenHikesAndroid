@@ -99,11 +99,13 @@ object WatchFigureFormatter {
             Length.FEET -> MeasureUnit.FOOT
             Length.MILES -> MeasureUnit.MILE
         }
-        return spoken(resources.figureLocale)
-            .unit(measure)
-            .precision(Precision.fixedFraction(decimals))
-            .format(value)
-            .toString()
+        val locale = resources.figureLocale
+        val words = locale.wordsLocale
+        val wordsFormatter = NumberFormatter.withLocale(words).precision(Precision.fixedFraction(decimals))
+        val measurement = wordsFormatter.unit(measure).unitWidth(UnitWidth.FULL_NAME).format(value).toString()
+        if (words == locale) return measurement
+        val wordsFigure = wordsFormatter.format(value).toString()
+        return measurement.replaceFirst(wordsFigure, number(value, decimals, locale))
     }
 
     /** ICU's numbers in [locale], with the unit's full name in the language of the app's words. */

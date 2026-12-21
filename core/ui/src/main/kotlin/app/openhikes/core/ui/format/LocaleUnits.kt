@@ -27,13 +27,21 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class LocaleUnits private constructor(locales: FormattingLocales, private val preferred: LocaleList?) {
     private val locale = locales.words
-    private val base: LocalizedNumberFormatter = NumberFormatter.withLocale(locale).let {
-        if (locale == locales.figures) it else it.symbols(DecimalFormatSymbols.getInstance(locales.figures))
+    private val units = NumberFormatter.withLocale(locale)
+    private val figures = NumberFormatter.withLocale(locales.figures)
+    private val usesFallbackWords = locale != locales.figures
+    private val base = if (usesFallbackWords) {
+        units.symbols(DecimalFormatSymbols.getInstance(locales.figures))
+    } else {
+        units
     }
+    private val unitsInteger = units.precision(Precision.integer())
+    private val unitsTenths = units.precision(Precision.fixedFraction(1))
+    private val figuresTenths = figures.precision(Precision.fixedFraction(1))
+    private val countedUnits = base.precision(Precision.integer())
 
-    val integer: LocalizedNumberFormatter = base.precision(Precision.integer())
-    val percent: LocalizedNumberFormatter =
-        NumberFormatter.withLocale(locales.figures).precision(Precision.integer()).unit(MeasureUnit.PERCENT)
+    val integer: LocalizedNumberFormatter = figures.precision(Precision.integer())
+    val percent: LocalizedNumberFormatter = integer.unit(MeasureUnit.PERCENT)
 
     val kilometersShort = Fixed(MeasureUnit.KILOMETER, UnitWidth.SHORT)
     val kilometersWide = Fixed(MeasureUnit.KILOMETER, UnitWidth.FULL_NAME)
@@ -48,9 +56,9 @@ internal class LocaleUnits private constructor(locales: FormattingLocales, priva
     val milesPerHourShort = Fixed(MeasureUnit.MILE_PER_HOUR, UnitWidth.SHORT)
     val milesPerHourWide = Fixed(MeasureUnit.MILE_PER_HOUR, UnitWidth.FULL_NAME)
 
-    val celsiusWide: LocalizedNumberFormatter = integer.unit(MeasureUnit.CELSIUS).unitWidth(UnitWidth.FULL_NAME)
+    val celsiusWide: LocalizedNumberFormatter = countedUnits.unit(MeasureUnit.CELSIUS).unitWidth(UnitWidth.FULL_NAME)
     val fahrenheitWide: LocalizedNumberFormatter =
-        integer.unit(MeasureUnit.FAHRENHEIT).unitWidth(UnitWidth.FULL_NAME)
+        countedUnits.unit(MeasureUnit.FAHRENHEIT).unitWidth(UnitWidth.FULL_NAME)
 
     val hectopascals = UpTo(MeasureUnit.HECTOPASCAL)
     val inchesOfMercury = UpTo(MeasureUnit.INCH_HG)
@@ -106,12 +114,18 @@ internal class LocaleUnits private constructor(locales: FormattingLocales, priva
 
     /** A unit shown with exactly 0 or 1 decimal: `750 m`, `5.4 km`, `2.0 mi`. */
     inner class Fixed(unit: MeasureUnit, width: UnitWidth) {
-        private val withUnit = base.unit(unit).unitWidth(width)
-        private val whole = withUnit.precision(Precision.integer())
-        private val tenths = withUnit.precision(Precision.fixedFraction(1))
+        private val whole = unitsInteger.unit(unit).unitWidth(width)
+        private val tenths = unitsTenths.unit(unit).unitWidth(width)
 
-        fun format(value: Double, fractionDigits: Int): String =
-            (if (fractionDigits == 0) whole else tenths).format(value).toString()
+        fun format(value: Double, fractionDigits: Int): String {
+            val isWhole = fractionDigits == 0
+            val measurement = (if (isWhole) whole else tenths).format(value).toString()
+            if (!usesFallbackWords) return measurement
+            // Grouping rules belong to the number's locale and are independent of its symbols.
+            val unitsFigure = (if (isWhole) unitsInteger else unitsTenths).format(value).toString()
+            val nativeFigure = (if (isWhole) integer else figuresTenths).format(value).toString()
+            return measurement.replaceFirst(unitsFigure, nativeFigure)
+        }
     }
 
     /** A unit shown with as many decimals as it has, up to two: `10 km`, `6.2 mi`, `29.92 inHg`. */
@@ -126,7 +140,7 @@ internal class LocaleUnits private constructor(locales: FormattingLocales, priva
 
     /** Whole days, hours, minutes and seconds at one width, each with the plural its number takes. */
     inner class DurationUnits(width: UnitWidth, private val keepFigureWithUnit: Boolean = false) {
-        private val counted = integer.unitWidth(width)
+        private val counted = countedUnits.unitWidth(width)
         private val days = counted.unit(MeasureUnit.DAY)
         private val hours = counted.unit(MeasureUnit.HOUR)
         private val minutes = counted.unit(MeasureUnit.MINUTE)

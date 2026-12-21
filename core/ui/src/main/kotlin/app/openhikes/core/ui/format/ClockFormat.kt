@@ -110,7 +110,7 @@ object ClockFormat {
     private const val SKELETON_DATE_TIME_12 = "yMMMdhm"
     private const val SKELETON_DATE_TIME_LOCALE = "yMMMdjm"
 
-    private data class PatternKey(val locale: Locale, val skeleton: String)
+    private data class PatternKey(val locale: Locale, val words: Locale, val skeleton: String)
 
     private val formatters = ConcurrentHashMap<PatternKey, DateTimeFormatter>()
 
@@ -157,25 +157,29 @@ object ClockFormat {
     }
 
     private fun format(epochMillis: Long, locale: Locale, zoneId: ZoneId, skeleton: String): String {
-        val key = PatternKey(locale, skeleton)
+        // Plain JVM unit tests have no Android locale list.
+        val words = runCatching { LocaleUnits.appLanguage(locale) }.getOrDefault(locale)
+        val key = PatternKey(locale, words, skeleton)
         val formatter = formatters[key] ?: run {
             if (formatters.size >= MAX_CACHED_PATTERNS) formatters.clear()
-            formatters.computeIfAbsent(key) { buildFormatter(locale, skeleton) }
+            formatters.computeIfAbsent(key) { buildFormatter(locale, words, skeleton) }
         }
         return formatter.withZone(zoneId).format(Instant.ofEpochMilli(epochMillis))
     }
 
-    private fun buildFormatter(locale: Locale, skeleton: String): DateTimeFormatter {
+    private fun buildFormatter(locale: Locale, words: Locale, skeleton: String): DateTimeFormatter {
         val pattern = try {
             DateFormat.getBestDateTimePattern(locale, skeleton)
         } catch (_: RuntimeException) {
             // Plain JVM unit tests run against stubbed android.jar without Robolectric.
             null
         }
-        if (pattern != null) {
-            return DateTimeFormatter.ofPattern(pattern, locale).withDecimalStyle(DecimalStyle.of(locale))
+        val formatter = if (pattern != null) {
+            DateTimeFormatter.ofPattern(pattern, words)
+        } else {
+            jvmFallbackFormatter(words, skeleton)
         }
-        return jvmFallbackFormatter(locale, skeleton)
+        return formatter.withDecimalStyle(DecimalStyle.of(locale))
     }
 
     private fun jvmFallbackFormatter(locale: Locale, skeleton: String): DateTimeFormatter = when (skeleton) {

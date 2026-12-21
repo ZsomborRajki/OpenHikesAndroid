@@ -163,6 +163,15 @@ class WatchFigureFormatterTest {
         ).isEqualTo("٣:٠٥ PM")
     }
 
+    @Test
+    fun fallbackDistancesKeepTheConfiguredGrouping() {
+        val bulgarian = resources(Locale.forLanguageTag("bg-BG"))
+        assertThat(WatchFigureFormatter.distance(bulgarian, 1_234_000.0, DistanceUnit.METRIC))
+            .isEqualTo("1234\u00A0km")
+        assertThat(WatchFigureFormatter.spokenDistance(bulgarian, 1_234_000.0, DistanceUnit.METRIC))
+            .isEqualTo("1234 kilometers")
+    }
+
     /** Every language rounds its spoken figure as it draws it, and speaks a unit's name, not its symbol. */
     @Test
     fun everyLanguageSpeaksTheFigureItDraws() {
