@@ -1,6 +1,5 @@
 package app.openhikes.core.ui.format
 
-import android.os.LocaleList
 import app.openhikes.core.model.DistanceUnit
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -18,26 +17,15 @@ class LocaleUnitsTest {
     @Test
     fun aLanguageTheAppShipsIsUsedAsAsked() {
         val german = Locale.GERMANY
-        assertThat(LocaleUnits.appLanguage(german, LocaleList(german))).isSameInstanceAs(german)
-        assertThat(LocaleUnits.appLanguage(Locale.forLanguageTag("pt-BR"), LocaleList.getEmptyLocaleList()))
+        assertThat(LocaleUnits.appLanguage(german)).isSameInstanceAs(german)
+        assertThat(LocaleUnits.appLanguage(Locale.forLanguageTag("pt-BR")))
             .isEqualTo(Locale.forLanguageTag("pt-BR"))
     }
 
     @Test
-    fun aPhoneLanguageTheAppDoesNotShipFollowsTheLanguageItsStringsFallBackTo() {
-        val swedish = Locale.forLanguageTag("sv-SE")
-        // Strings fall back to English: figures are English too, with the Swedish region's digits.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish))).isEqualTo(Locale.forLanguageTag("en-SE"))
-        // Strings fall down the phone's list to German: so do the figures.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.GERMANY)))
-            .isEqualTo(Locale.forLanguageTag("de-SE"))
-        // Portuguese keeps the country its strings were chosen for.
-        val japanese = Locale.JAPAN
-        assertThat(LocaleUnits.appLanguage(japanese, LocaleList(japanese, Locale.forLanguageTag("pt-PT"))))
-            .isEqualTo(Locale.forLanguageTag("pt-PT"))
-        // A changed phone list is read again.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.FRANCE)))
-            .isEqualTo(Locale.forLanguageTag("fr-SE"))
+    fun aPhoneLanguageTheAppDoesNotShipUsesEnglishInItsRegion() {
+        val finnish = Locale.forLanguageTag("fi-FI")
+        assertThat(LocaleUnits.appLanguage(finnish)).isEqualTo(Locale.forLanguageTag("en-FI"))
     }
 
     @Test

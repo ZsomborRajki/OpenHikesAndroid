@@ -7,7 +7,7 @@ import android.icu.number.Precision
 import android.icu.text.ListFormatter
 import android.icu.text.MeasureFormat
 import android.icu.util.MeasureUnit
-import android.os.LocaleList
+import app.openhikes.core.model.MapNameLanguage
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -150,51 +150,27 @@ internal class LocaleUnits private constructor(locale: Locale) {
          * The languages the app's strings ship in, as `app/src/main/res/xml/locales_config.xml`
          * declares them (`LocaleUnitsTest` holds the two together).
          */
-        internal val SHIPPED_LANGUAGES = setOf(
-            "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt"
-        )
+        internal val SHIPPED_LANGUAGES = MapNameLanguage.APP_LANGUAGES
 
         private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr")
 
         private val byLocale = ConcurrentHashMap<Locale, LocaleUnits>()
-        private val resolved = ConcurrentHashMap<Locale, Resolution>()
 
-        fun of(locale: Locale): LocaleUnits {
-            val language = appLanguage(locale)
-            return byLocale[language] ?: run {
-                if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
-                byLocale.computeIfAbsent(language, ::LocaleUnits)
-            }
+        fun of(locale: Locale): LocaleUnits = byLocale[locale] ?: run {
+            if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
+            byLocale.computeIfAbsent(locale) { LocaleUnits(appLanguage(it)) }
         }
-
-        /** The language the app's strings are in when [requested] is asked for, on this phone. */
-        internal fun appLanguage(requested: Locale): Locale =
-            if (requested.language in SHIPPED_LANGUAGES) requested else appLanguage(requested, LocaleList.getDefault())
 
         /**
-         * [requested] where the app ships its language. Otherwise the app's strings fall back down
-         * the phone's language list ([preferred]) to the first language they have, or to English,
-         * and the figures follow them, keeping [requested]'s region for the digits around them.
+         * Android has already matched [locale] to the packaged translations. If it is still an
+         * unshipped language, its context uses the default English strings. Keep the region for
+         * the figures, as in English text with a Swedish decimal comma.
          */
-        internal fun appLanguage(requested: Locale, preferred: LocaleList): Locale = when {
-            requested.language in SHIPPED_LANGUAGES -> requested
-            else -> resolved[requested]?.takeIf { it.preferred == preferred }?.locale
-                ?: fallBack(requested, preferred).also { locale ->
-                    if (resolved.size >= MAX_CACHED_LOCALES) resolved.clear()
-                    resolved[requested] = Resolution(preferred, locale)
-                }
+        internal fun appLanguage(locale: Locale): Locale = if (locale.language in SHIPPED_LANGUAGES) {
+            locale
+        } else {
+            runCatching { Locale.Builder().setLocale(Locale.ENGLISH).setRegion(locale.country).build() }
+                .getOrDefault(Locale.ENGLISH)
         }
-
-        private fun fallBack(requested: Locale, preferred: LocaleList): Locale {
-            val fallback = (0 until preferred.size()).map { preferred[it] }
-                .firstOrNull { it.language in SHIPPED_LANGUAGES }
-            val language = fallback?.language ?: "en"
-            // Portuguese differs by country, so it keeps the country its strings were chosen for.
-            val region = if (language == "pt") fallback?.country.orEmpty() else requested.country
-            return runCatching { Locale.Builder().setLanguage(language).setRegion(region).build() }
-                .getOrElse { Locale.forLanguageTag(language) }
-        }
-
-        private class Resolution(val preferred: LocaleList, val locale: Locale)
     }
 }

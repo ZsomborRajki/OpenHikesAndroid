@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.xmlpull.v1.XmlPullParser
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [36, 37], application = Application::class)
+@Config(sdk = [35, 36, 37], application = Application::class)
 class PhoneLanguageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -76,9 +76,10 @@ class PhoneLanguageTest {
     }
 
     @Test
-    fun thePhoneUsesEnglishWordsWhenItsListHasNoShippedLanguage() {
+    @Config(qualifiers = "de-rDE")
+    fun thePhoneUsesEnglishWordsAndFiguresWhenItsContextHasNoShippedLanguage() {
         val localized = localizedContext("fi-FI,ko-KR")
-        assertThat(localized.getString(RecordingR.string.recording_phase_recording)).isEqualTo("Recording")
+        assertThat(recordingText(localized)).containsAtLeast("Recording", "5,2 km", "1 hour 2 minutes")
     }
 
     private fun recordingText(localized: Context): List<String> {
