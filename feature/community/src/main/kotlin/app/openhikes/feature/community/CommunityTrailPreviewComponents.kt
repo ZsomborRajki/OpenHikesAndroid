@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +59,7 @@ import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberFocusReturn
+import app.openhikes.core.ui.components.rememberPhotoStripState
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -237,16 +239,21 @@ private fun collectPreviewStatRows(
     }
 }
 
+/**
+ * The strip of Commons photos along the trail. While they download, each of [pickedPhotoIds] has its
+ * tile at its place along the walk from the start, a placeholder until its photo lands, so a landing
+ * moves nothing and "Photo 2 of 12" holds. Once the search is over only the landed [photos] remain.
+ */
 @Composable
 internal fun CommunityPreviewPhotosSection(
     photos: List<CommonsTrailPhoto>,
-    placeholderCount: Int,
+    pickedPhotoIds: List<String>,
     isSearching: Boolean,
     onOpenPhoto: (CommonsTrailPhoto) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (!isSearching && photos.isEmpty() && placeholderCount <= 0) return
-    val totalTiles = maxOf(photos.size, placeholderCount)
+    val tileIds = remember(photos, pickedPhotoIds) { pickedPhotoIds.ifEmpty { photos.map { it.id } } }
+    if (!isSearching && tileIds.isEmpty()) return
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth()
@@ -259,25 +266,10 @@ internal fun CommunityPreviewPhotosSection(
                 .semantics { heading() }
                 .testTag(OpenHikesTestTags.COMMUNITY_PHOTOS_HEADING)
         )
-        if (isSearching && totalTiles == 0) {
+        if (isSearching && tileIds.isEmpty()) {
             CommonsPhotosSearchingRow()
-        } else if (totalTiles > 0) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(HikePhotoTileSpacing),
-                contentPadding = PaddingValues(0.dp)
-            ) {
-                itemsIndexed(items = photos, key = { _, photo -> photo.id }) { index, photo ->
-                    CommonsPhotoTile(
-                        photo = photo,
-                        index = index,
-                        totalCount = totalTiles,
-                        onClick = { onOpenPhoto(photo) }
-                    )
-                }
-                items(count = (placeholderCount - photos.size).coerceAtLeast(0)) {
-                    CommonsPhotoPlaceholderTile()
-                }
-            }
+        } else {
+            CommonsPhotoStrip(tileIds = tileIds, photos = photos, onOpenPhoto = onOpenPhoto)
         }
         if (photos.isNotEmpty()) {
             Text(
@@ -286,6 +278,34 @@ internal fun CommunityPreviewPhotosSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag(OpenHikesTestTags.COMMUNITY_COMMONS_ATTRIBUTION)
             )
+        }
+    }
+}
+
+@Composable
+private fun CommonsPhotoStrip(
+    tileIds: List<String>,
+    photos: List<CommonsTrailPhoto>,
+    onOpenPhoto: (CommonsTrailPhoto) -> Unit
+) {
+    val landed = remember(photos) { photos.associateBy { it.id } }
+    LazyRow(
+        state = rememberPhotoStripState(tileIds),
+        horizontalArrangement = Arrangement.spacedBy(HikePhotoTileSpacing),
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        itemsIndexed(items = tileIds, key = { _, id -> id }) { index, id ->
+            val photo = landed[id]
+            if (photo != null) {
+                CommonsPhotoTile(
+                    photo = photo,
+                    index = index,
+                    totalCount = tileIds.size,
+                    onClick = { onOpenPhoto(photo) }
+                )
+            } else {
+                CommonsPhotoPlaceholderTile()
+            }
         }
     }
 }

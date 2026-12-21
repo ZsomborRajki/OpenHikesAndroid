@@ -96,7 +96,8 @@ data class CommunityTrailPreviewUiState(
     val surfaceBreakdown: TrailSurfaceBreakdown? = null,
     val difficultyBreakdown: TrailDifficultyBreakdown? = null,
     val photos: List<CommonsTrailPhoto> = emptyList(),
-    val photoPlaceholderCount: Int = 0,
+    /** The photos being downloaded and landed, in walking order; empty once the search is over. */
+    val pickedPhotoIds: List<String> = emptyList(),
     val isSearchingPhotos: Boolean = false,
     val existingHikeId: HikeId? = null,
     val isImporting: Boolean = false,
@@ -128,7 +129,7 @@ private data class PreviewLoadedContent(
 
 private data class PreviewPhotosState(
     val photos: List<CommonsTrailPhoto> = emptyList(),
-    val placeholderCount: Int = 0,
+    val pickedPhotoIds: List<String> = emptyList(),
     val isSearching: Boolean = false
 )
 
@@ -235,7 +236,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             surfaceBreakdown = content.surfaceBreakdown,
             difficultyBreakdown = content.difficultyBreakdown,
             photos = photos.photos,
-            photoPlaceholderCount = photos.placeholderCount,
+            pickedPhotoIds = photos.pickedPhotoIds,
             isSearchingPhotos = photos.isSearching,
             existingHikeId = savedHike.hikeId,
             isImporting = importStatus.isImporting,
@@ -519,7 +520,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                     ensureActive()
                     when (progress) {
                         is CommonsRouteProgress.Picked -> {
-                            photosState.update { it.copy(placeholderCount = progress.count) }
+                            photosState.update { it.copy(pickedPhotoIds = progress.photoIds) }
                         }
                         is CommonsRouteProgress.Landed -> {
                             landedById[progress.photo.id] = progress.photo
@@ -538,7 +539,6 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             val alreadyPublished = photosState.value.photos == orderedFinal
             photosState.value = PreviewPhotosState(
                 photos = orderedFinal,
-                placeholderCount = 0,
                 isSearching = false
             )
             if (!alreadyPublished) publishPreviewPhotos(orderedFinal)

@@ -96,7 +96,7 @@ class CommunityTrailPreviewViewModelTest {
 
         val partial = harness.viewModel.uiState.value
         assertThat(partial.isSearchingPhotos).isTrue()
-        assertThat(partial.photoPlaceholderCount).isEqualTo(2)
+        assertThat(partial.pickedPhotoIds).containsExactly("commons:9001", "commons:9002").inOrder()
         assertThat(partial.photos.map { it.pageId }).containsExactly(9002)
         assertThat(harness.sessionStore.photosForOwner(harness.trail.listingId).map { it.pageId }).containsExactly(9002)
         val pins = harness.photosOverlayState.claimFor(route)?.overlay?.pins.orEmpty()
@@ -107,9 +107,32 @@ class CommunityTrailPreviewViewModelTest {
 
         val finished = harness.viewModel.uiState.value
         assertThat(finished.photos.map { it.pageId }).containsExactly(9001, 9002).inOrder()
-        assertThat(finished.photoPlaceholderCount).isEqualTo(0)
+        assertThat(finished.pickedPhotoIds).isEmpty()
         assertThat(finished.isSearchingPhotos).isFalse()
         assertThat(harness.photosOverlayState.claimFor(route)?.overlay?.pins).hasSize(2)
+        collector.cancel()
+    }
+
+    @Test
+    fun aPhotoWhoseDownloadFailedKeepsNoPlaceOnceTheSearchIsOver() = runTest {
+        val releaseSearch = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            undeliveredPhotos = listOf(trailPhotos.first())
+            trailPhotos = listOf(trailPhotos.last())
+            reportsLandings = true
+            afterLanding = { releaseSearch.await() }
+        })
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.pickedPhotoIds).hasSize(2)
+
+        releaseSearch.complete(Unit)
+        advanceUntilIdle()
+
+        val finished = harness.viewModel.uiState.value
+        assertThat(finished.photos.map { it.pageId }).containsExactly(9002)
+        assertThat(finished.pickedPhotoIds).isEmpty()
+        assertThat(finished.isSearchingPhotos).isFalse()
         collector.cancel()
     }
 

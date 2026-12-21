@@ -3,6 +3,7 @@ package app.openhikes.core.network
 import app.openhikes.core.model.CommonsAreaPhotoAnswer
 import app.openhikes.core.model.CommonsRouteProgress
 import app.openhikes.core.model.CommonsRouteUnansweredException
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchOutage
@@ -102,7 +103,8 @@ class HttpCommonsPhotoSourceTest {
         assertThat(first.single().pageId).isEqualTo(9001)
         assertThat(first.single().credit.author).isEqualTo("Clara Berg")
         assertThat(File(first.single().localFilePath!!).isFile).isTrue()
-        assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Picked>().single().count).isEqualTo(1)
+        assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Picked>().single().photoIds)
+            .containsExactly(CommonsTrailPhoto.idForPage(9001))
         assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Landed>()).hasSize(1)
 
         // Second query re-asks imageinfo for page 9002 (because thumberror was NOT negative-cached) and now gets both!
@@ -191,7 +193,7 @@ class HttpCommonsPhotoSourceTest {
                     .photosAlongRoute(ROUTE.asReversed(), staging.absolutePath) { progress.send(it) }
             }
             try {
-                assertThat(progress.receive()).isEqualTo(CommonsRouteProgress.Picked(2))
+                assertThat(progress.receive()).isEqualTo(CommonsRouteProgress.Picked(REVERSED_ROUTE_PHOTO_IDS))
                 held.requested.await()
                 val landed = progress.receive() as CommonsRouteProgress.Landed
                 assertThat(landed.photo.pageId).isEqualTo(firstPage)
@@ -416,6 +418,8 @@ class HttpCommonsPhotoSourceTest {
             RouteCoordinate(47.6740, 13.0190),
             RouteCoordinate(47.6810, 13.0120)
         )
+
+        val REVERSED_ROUTE_PHOTO_IDS = listOf(9002, 9001).map(CommonsTrailPhoto::idForPage)
 
         val GEOSEARCH_JSON = """
             {
