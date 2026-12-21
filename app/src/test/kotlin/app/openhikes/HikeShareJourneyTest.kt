@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.gpx.GpxParseResult
+import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
@@ -41,6 +44,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -219,6 +223,61 @@ class HikeShareJourneyTest {
     }
 
     @Test
+    fun savingGpxUsesTheHikeShownWhenFilesOpened() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 0)).use { scenario ->
+            openSeededHike()
+            val hike = runBlocking { hikeRepository.hikes.first().single() }
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON)
+            val picker = awaitSavePicker(scenario)
+            assertThat(picker.type).isEqualTo(GPX_MIME)
+            assertThat(picker.getStringExtra(Intent.EXTRA_TITLE)).startsWith(hike.displayTitle)
+
+            runBlocking { hikeRepository.renameHike(hike.id, "Renamed after Files opened").getOrThrow() }
+            val destination = File(context.filesDir, "exports/hike.gpx").apply {
+                parentFile!!.mkdirs()
+                writeText("old file".repeat(1_000))
+            }
+            scenario.answerSavePicker(Uri.fromFile(destination))
+            awaitSaveSuccess()
+
+            val parsed = (GpxParser.parseSingle(destination.readBytes()) as GpxParseResult.Success).value
+            assertThat(parsed.name).isEqualTo(hike.displayTitle)
+            assertThat(destination.readText()).endsWith("</gpx>\n")
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
+        }
+    }
+
+    @Test
+    fun restoredHikeDetailFinishesTheGpxSaveOpenInFiles() {
+        val intent = seededHikeIntent(photoCount = 0)
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        openSeededHike()
+        chooseFromShareMenu(OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON)
+        val shadow = shadowOf(first.get())
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { shadow.peekNextStartedActivity() != null }
+        val picker = checkNotNull(shadow.nextStartedActivityForResult)
+        assertThat(picker.intent.action).isEqualTo(Intent.ACTION_CREATE_DOCUMENT)
+        shadow.clearNextStartedActivities()
+
+        val saved = Bundle()
+        first.pause().stop().saveInstanceState(saved).destroy()
+        Robolectric.buildActivity(MainActivity::class.java, intent).setup(saved).use { restored ->
+            val activity = restored.get()
+            val destination = File(context.filesDir, "restored.gpx")
+            activity.activityResultRegistry.dispatchResult(
+                picker.requestCode,
+                Activity.RESULT_OK,
+                Intent().setData(Uri.fromFile(destination))
+            )
+            awaitSaveSuccess()
+
+            val parsed = (GpxParser.parseSingle(destination.readBytes()) as GpxParseResult.Success).value
+            assertThat(parsed.name).isEqualTo(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+            assertThat(shadowOf(activity).peekNextStartedActivity()).isNull()
+        }
+    }
+
+    @Test
     fun savingWhileAnOriginalGoesAsksAgainKeepsTheOldCopyAndSavesEverythingOnceItIsBack() {
         ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
             openSeededHike()
@@ -353,6 +412,10 @@ class HikeShareJourneyTest {
 
     private fun chooseFromShareMenu(scenario: ActivityScenario<MainActivity>, itemTag: String) {
         scenario.onActivity { shadowOf(it).clearNextStartedActivities() }
+        chooseFromShareMenu(itemTag)
+    }
+
+    private fun chooseFromShareMenu(itemTag: String) {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(itemTag), WAIT_TIMEOUT_MILLIS)

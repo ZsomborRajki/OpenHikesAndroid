@@ -5,7 +5,6 @@ import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
@@ -98,11 +97,9 @@ data class HikeDetailUiState(
      * the hike, the settings or the walk say.
      */
     val shownControlValues: Map<HikeControl, Boolean> = emptyMap(),
-    val pendingExport: ExportedGpx? = null,
-    val pendingArchiveFileName: String? = null,
     val archivePhotosPrompt: HikeArchivePhotosPrompt? = null,
     val exportSuccess: Boolean = false,
-    val isPreparingArchive: Boolean = false,
+    val isPreparingDocument: Boolean = false,
     val share: HikeShareState = HikeShareState(),
     val orderedPhotos: List<HikePhoto> = emptyList(),
     val anchoredPhotoCount: Int = 0,
@@ -144,6 +141,7 @@ enum class HikeDetailError {
     RENAME_FAILED,
     DELETE_FAILED,
     EXPORT_FAILED,
+    EXPORT_EXPIRED,
     SHARE_FAILED,
     ARCHIVE_TOO_LARGE,
     KEPT_TILES_DELETE_FAILED

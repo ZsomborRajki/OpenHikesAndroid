@@ -40,7 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
@@ -89,6 +88,13 @@ fun HikeDetailRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
+    val saveRequest by viewModel.saveRequest.collectAsStateWithLifecycle()
+    HikeSaveDocumentPicker(
+        request = saveRequest,
+        claimLaunch = viewModel::claimSaveDocumentLaunch,
+        onResult = viewModel::onSaveDocumentResult,
+        onLaunchFailed = viewModel::onSaveDocumentLaunchFailed
+    )
     HikeDetailRouteEffects(
         hikeId = hikeId,
         uiState = uiState,
@@ -157,8 +163,6 @@ private fun buildDetailEffectCallbacks(
     onAddPlaceAt: (HikeId, GeoCoordinate) -> Unit,
     onOpenPhoto: (HikeId, String) -> Unit
 ): HikeDetailEffectCallbacks = HikeDetailEffectCallbacks(
-    onExportDestinationPicked = viewModel::onExportDestinationPicked,
-    onArchiveExportDestinationPicked = viewModel::onArchiveExportDestinationPicked,
     onShareSheetOpened = viewModel::onShareSheetOpened,
     onPermissionResult = { fine, coarse ->
         viewModel.onWalkAction(HikeWalkAction.PermissionResult(fine, coarse), onOpenWalkSummary = onOpenWalkSummary)
@@ -174,8 +178,6 @@ private fun buildDetailEffectCallbacks(
 )
 
 private data class HikeDetailEffectCallbacks(
-    val onExportDestinationPicked: (String?) -> Unit,
-    val onArchiveExportDestinationPicked: (String?) -> Unit,
     val onShareSheetOpened: (Boolean) -> Unit,
     val onPermissionResult: (Boolean, Boolean) -> Unit,
     val onConsumeEndedWalk: () -> Unit,
@@ -190,24 +192,12 @@ private data class HikeDetailEffectCallbacks(
 
 @Composable
 private fun HikeDetailRouteEffects(hikeId: HikeId, uiState: HikeDetailUiState, callbacks: HikeDetailEffectCallbacks) {
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(HikeExportFormat.GPX.mimeType)
-    ) { uri -> callbacks.onExportDestinationPicked(uri?.toString()) }
-    val archiveExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(HikeExportFormat.PHOTO_ARCHIVE.mimeType)
-    ) { uri -> callbacks.onArchiveExportDestinationPicked(uri?.toString()) }
     val context = LocalContext.current
     val shareSheetTitle = stringResource(R.string.hike_detail_share_sheet_title)
     WalkLocationPermissionEffect(
         requestLocationPermission = uiState.requestLocationPermission,
         onPermissionResult = callbacks.onPermissionResult
     )
-    LaunchedEffect(uiState.pendingExport) {
-        uiState.pendingExport?.let { exportLauncher.launch(it.fileName) }
-    }
-    LaunchedEffect(uiState.pendingArchiveFileName) {
-        uiState.pendingArchiveFileName?.let { archiveExportLauncher.launch(it) }
-    }
     LaunchedEffect(uiState.share.ready) {
         val prepared = uiState.share.ready ?: return@LaunchedEffect
         callbacks.onShareSheetOpened(HikeShareSheet.open(context, prepared, shareSheetTitle))
@@ -495,7 +485,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             onShareAction = callbacks.onShareAction,
             // Place markers from a GPX file are not photographs an archive could carry.
             hasPhotos = uiState.orderedPhotos.any { !it.recordsPlaceOnly },
-            isPreparingShare = uiState.share.preparing != null || uiState.isPreparingArchive,
+            isPreparingShare = uiState.share.preparing != null || uiState.isPreparingDocument,
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
             canSharePicture = uiState.latestWalkId != null,
@@ -679,6 +669,7 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
         error == HikeDetailError.RENAME_FAILED -> stringResource(R.string.hikes_save_failed_error)
         error == HikeDetailError.DELETE_FAILED -> stringResource(R.string.hikes_delete_failed_error)
         error == HikeDetailError.EXPORT_FAILED -> stringResource(R.string.hikes_export_failed_error)
+        error == HikeDetailError.EXPORT_EXPIRED -> stringResource(R.string.hikes_export_expired_error)
         error == HikeDetailError.SHARE_FAILED -> stringResource(R.string.hikes_share_failed_error)
         error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
         error == HikeDetailError.KEPT_TILES_DELETE_FAILED ->
