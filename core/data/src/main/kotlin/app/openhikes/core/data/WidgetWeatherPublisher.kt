@@ -1,15 +1,14 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.publishesToWidget
 import app.openhikes.core.model.toSharedWeatherReading
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 
 /**
@@ -30,7 +29,7 @@ class WidgetWeatherPublisher @Inject constructor(
      * What a widget's weather corner renders: rounded whole degrees in the active unit paired with
      * the subject identity that determines which placed widgets display it.
      */
-    data class Drawing(val roundedDegrees: Int, val unit: DistanceUnit, val subject: SharedWeatherReading.Subject)
+    data class Drawing(val roundedDegrees: Int, val unit: TemperatureUnit, val subject: SharedWeatherReading.Subject)
 
     /**
      * Persists [state] (skipping in-flight [WeatherBadgeState.Loading]) and requests a widget
@@ -40,11 +39,11 @@ class WidgetWeatherPublisher @Inject constructor(
      */
     suspend fun publish(state: WeatherBadgeState): Boolean {
         if (!state.publishesToWidget) return false
-        val unit = runCatching { userSettingsRepository.userSettings.first().distanceUnit }
+        val unit = runCatching { userSettingsRepository.userSettings.first().units.temperature }
             .recoverCatching { error ->
-                if (error is IOException) DistanceUnit.METRIC else throw error
+                if (error is IOException) TemperatureUnit.CELSIUS else throw error
             }
-            .getOrDefault(DistanceUnit.METRIC)
+            .getOrDefault(TemperatureUnit.CELSIUS)
         return publish(reading = state.toSharedWeatherReading(), unit = unit)
     }
 
@@ -52,7 +51,7 @@ class WidgetWeatherPublisher @Inject constructor(
      * Writes or clears [reading], compares the persisted before/after drawings at the current
      * clock time, manages the expiry refresh timer, and requests a redraw only on visible change.
      */
-    suspend fun publish(reading: SharedWeatherReading?, unit: DistanceUnit): Boolean {
+    suspend fun publish(reading: SharedWeatherReading?, unit: TemperatureUnit): Boolean {
         val now = clock.nowEpochMillis()
         val previous = store.loadWeather()
         if (reading != null) {
@@ -74,20 +73,11 @@ class WidgetWeatherPublisher @Inject constructor(
     }
 
     companion object {
-        private const val FAHRENHEIT_SCALE = 9.0 / 5.0
-        private const val FAHRENHEIT_OFFSET = 32.0
-
-        fun drawingFor(reading: SharedWeatherReading?, nowEpochMillis: Long, unit: DistanceUnit): Drawing? {
-            val active = reading
-                ?.takeIf { !it.isExpired(nowEpochMillis) && it.temperatureCelsius.isFinite() }
-                ?: return null
-            val degrees = when (unit) {
-                DistanceUnit.METRIC -> active.temperatureCelsius.roundToInt()
-                DistanceUnit.IMPERIAL -> {
-                    (active.temperatureCelsius * FAHRENHEIT_SCALE + FAHRENHEIT_OFFSET).roundToInt()
-                }
+        fun drawingFor(reading: SharedWeatherReading?, nowEpochMillis: Long, unit: TemperatureUnit): Drawing? {
+            val active = reading?.takeUnless { it.isExpired(nowEpochMillis) } ?: return null
+            return unit.roundedDegrees(active.temperatureCelsius)?.let { degrees ->
+                Drawing(roundedDegrees = degrees, unit = unit, subject = active.subject)
             }
-            return Drawing(roundedDegrees = degrees, unit = unit, subject = active.subject)
         }
     }
 }

@@ -50,6 +50,7 @@ import androidx.glance.unit.ColorProvider
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailStatsProfile
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.TrailWidgetPosition
@@ -103,14 +104,14 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
             context.applicationContext,
             TrailGlanceWidget.TrailWidgetEntryPoint::class.java
         ).userSettingsRepository()
-        val unit = runCatching { settings.userSettings.first().distanceUnit }
-            .recoverCatching { error -> if (error is IOException) DistanceUnit.METRIC else throw error }
-            .getOrDefault(DistanceUnit.METRIC)
+        val units = runCatching { settings.userSettings.first().units }
+            .recoverCatching { error -> if (error is IOException) RegionalUnits() else throw error }
+            .getOrDefault(RegionalUnits())
         provideContent {
             GlanceTheme {
                 TrailStatsWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
-                    distanceUnit = unit,
+                    units = units,
                     is24Hour = context.is24HourClock()
                 )
             }
@@ -235,14 +236,14 @@ internal data class TrailStatsMap(
 }
 
 /** How a placed Trail Stats widget is drawn in its live session, on the clock the session read. */
-internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, distanceUnit, _, is24Hour ->
-    TrailStatsWidgetContent(entry = entry, distanceUnit = distanceUnit, is24Hour = is24Hour)
+internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, units, _, is24Hour ->
+    TrailStatsWidgetContent(entry = entry, units = units, is24Hour = is24Hour)
 }
 
 @Composable
 internal fun TrailStatsWidgetContent(
     entry: TrailWidgetEntry,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     is24Hour: Boolean,
     modifier: GlanceModifier = GlanceModifier,
     measure: TrailStatsTextMeasure = PaintTextMeasure
@@ -256,7 +257,7 @@ internal fun TrailStatsWidgetContent(
         .clickable(actionStartActivity(buildWidgetLaunchIntent(context, entry.deepLink)))
     val subject = TrailStatsSubject.of(
         entry = entry,
-        unit = distanceUnit,
+        unit = units.distance,
         words = ResourceFormatterWords(context),
         is24Hour = is24Hour
     )
@@ -266,7 +267,7 @@ internal fun TrailStatsWidgetContent(
     }
     val size = LocalSize.current
     val weather = entry.weather
-    val temperature = weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) }
+    val temperature = weather?.let { TrailWidgetFormatter.temperatureNarrow(it, units.temperature) }
     val layout = TrailStatsLayout.of(
         widthDp = size.width.value,
         heightDp = size.height.value,
@@ -277,7 +278,7 @@ internal fun TrailStatsWidgetContent(
     )
     val spoken = subject.presentation.accessibilityDescription(
         showing = if (layout.isLarge) TrailStatsPresentation.Detail.GRID else TrailStatsPresentation.Detail.LINES,
-        weatherSpoken = weather?.let { TrailWidgetFormatter.temperatureSpoken(it, distanceUnit) }
+        weatherSpoken = weather?.let { TrailWidgetFormatter.temperatureSpoken(it, units.temperature) }
     )
     val panel = StatsPanel(subject = subject, layout = layout, temperature = temperature)
     Box(modifier = rootModifier.semantics { contentDescription = spoken }) {

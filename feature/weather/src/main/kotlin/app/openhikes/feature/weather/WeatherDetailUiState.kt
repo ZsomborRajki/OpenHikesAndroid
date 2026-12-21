@@ -1,7 +1,7 @@
 package app.openhikes.feature.weather
 
 import androidx.compose.runtime.Immutable
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
@@ -14,7 +14,7 @@ data class WeatherDetailUiState(
     val badgeState: WeatherBadgeState = WeatherBadgeState.Idle,
     val resolvedCityName: String? = null,
     val forecastTimeZoneId: String? = null,
-    val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
+    val units: RegionalUnits = RegionalUnits(),
     val nowEpochMillis: Long = 0L,
     val refreshStatus: WeatherRefreshStatus = WeatherRefreshStatus.IDLE,
     val hasRefreshFailure: Boolean = refreshStatus == WeatherRefreshStatus.FAILED

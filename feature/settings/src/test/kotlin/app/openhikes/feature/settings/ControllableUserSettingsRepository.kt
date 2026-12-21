@@ -1,7 +1,6 @@
 package app.openhikes.feature.settings
 
 import app.openhikes.core.data.UserSettingsRepository
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import java.io.IOException
@@ -32,10 +31,6 @@ internal class ControllableUserSettingsRepository(
         val gate = CompletableDeferred<IOException?>()
         writeGates.getOrPut(preference) { ArrayDeque() }.addLast(gate)
         return gate
-    }
-
-    override suspend fun setDistanceUnit(unit: DistanceUnit) {
-        runControlledWrite(SettingsPreference.DISTANCE_UNIT) { delegate.setDistanceUnit(unit) }
     }
 
     override suspend fun setAutoPauseEnabled(enabled: Boolean) {

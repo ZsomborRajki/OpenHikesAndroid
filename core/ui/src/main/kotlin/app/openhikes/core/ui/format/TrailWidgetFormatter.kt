@@ -1,9 +1,11 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailStatsFigures
 import app.openhikes.core.model.TrailWidgetMetricCandidate
 import app.openhikes.core.model.TrailWidgetMetricKind
@@ -116,13 +118,13 @@ object TrailWidgetFormatter {
 
     fun temperatureNarrow(
         reading: SharedWeatherReading,
-        unit: DistanceUnit,
+        unit: TemperatureUnit,
         locale: Locale = Locale.getDefault()
     ): String = WeatherReadingFormatter.formatTemperatureNarrow(reading.temperatureCelsius, unit, locale)
 
     fun temperatureSpoken(
         reading: SharedWeatherReading,
-        unit: DistanceUnit,
+        unit: TemperatureUnit,
         locale: Locale = Locale.getDefault()
     ): String = WeatherReadingFormatter.formatTemperatureSpoken(reading.temperatureCelsius, unit, locale)
 
@@ -130,16 +132,16 @@ object TrailWidgetFormatter {
         snapshot: SharedTrailSnapshot,
         metrics: List<FormattedTrailWidgetMetric>,
         weather: SharedWeatherReading?,
-        unit: DistanceUnit,
+        units: RegionalUnits,
         words: TrailWidgetWords,
         locale: Locale = Locale.getDefault()
     ): String = joinSpeechParts(
         listOf(
             snapshot.title,
-            progressStatusText(snapshot, unit, words, locale),
+            progressStatusText(snapshot, units.distance, words, locale),
             snapshot.widgetPosition?.direction?.let(words::walkDirection),
             metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
-            weather?.let { temperatureSpoken(it, unit, locale) }
+            weather?.let { temperatureSpoken(it, units.temperature, locale) }
         )
     )
 
@@ -147,7 +149,7 @@ object TrailWidgetFormatter {
         snapshot: SharedRecordingSnapshot,
         metrics: List<FormattedTrailWidgetMetric>,
         weather: SharedWeatherReading?,
-        unit: DistanceUnit,
+        units: RegionalUnits,
         words: TrailWidgetWords,
         locale: Locale = Locale.getDefault()
     ): String = joinSpeechParts(
@@ -155,7 +157,7 @@ object TrailWidgetFormatter {
             recordingTitle(snapshot, words),
             if (snapshot.pointCount > 0) pointCountText(snapshot.pointCount, words, locale) else null,
             metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
-            weather?.let { temperatureSpoken(it, unit, locale) }
+            weather?.let { temperatureSpoken(it, units.temperature, locale) }
         )
     )
 

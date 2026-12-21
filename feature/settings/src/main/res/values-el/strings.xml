@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ρυθμίσεις</string>
-    <string name="settings_section_units">Μονάδες</string>
-    <string name="settings_unit_metric">Μετρικό</string>
-    <string name="settings_unit_imperial">Αγγλοσαξονικό</string>
-    <string name="settings_section_recording">Εγγραφή και μονοπάτι</string>
+    <string name="settings_hiking">Πεζοπορία</string>
+    <string name="settings_hiking_summary">Αυτόματη παύση, οθόνη</string>
+    <string name="settings_notifications">Ειδοποιήσεις και παρακολούθηση</string>
+    <string name="settings_notifications_summary">Υπενθυμίσεις, ζωντανές ενημερώσεις, τοποθεσία στο παρασκήνιο</string>
+    <string name="settings_health_photos">Υγεία και Φωτογραφίες</string>
+    <string name="settings_health_photos_summary">Health Connect, βιβλιοθήκη φωτογραφιών, Wikimedia</string>
+    <string name="settings_storage_summary">Αυτόματη αποθήκευση πλακιδίων, προσωρινή μνήμη χάρτη, φωτογραφίες</string>
+    <string name="settings_backup_menu_summary">Δημιουργία ή επαναφορά αντιγράφου της βιβλιοθήκης</string>
+    <string name="settings_about_summary">Απόρρητο, όροι, υποστήριξη, έκδοση</string>
     <string name="settings_auto_pause_title">Αυτόματη παύση</string>
     <string name="settings_auto_pause_summary">Θέτει την εγγραφή σε παύση όταν σταματάτε για πέντε λεπτά και τη συνεχίζει όταν ξεκινάτε πάλι.</string>
     <string name="settings_motion_sensors_title">Αισθητήρες κίνησης</string>

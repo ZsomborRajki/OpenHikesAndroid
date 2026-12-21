@@ -1,6 +1,9 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
@@ -24,15 +27,15 @@ class WeatherReadingFormatterTest {
     @Test
     fun temperatureNarrowAndSpokenAlwaysAgreeOnSameRoundedIntegerInMetricAndImperial() {
         // 12.4 °C -> 12° / "12 degrees Celsius"; 12.4 °C = 54.32 °F -> 54° / "54 degrees Fahrenheit"
-        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(12.4, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(12.4, TemperatureUnit.CELSIUS, Locale.US))
             .isEqualTo("12°")
-        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, TemperatureUnit.CELSIUS, Locale.US))
             .isEqualTo("12 degrees Celsius")
-        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(12.4, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(12.4, TemperatureUnit.FAHRENHEIT, Locale.US))
             .isEqualTo("54°")
-        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, TemperatureUnit.FAHRENHEIT, Locale.US))
             .isEqualTo("54 degrees Fahrenheit")
-        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(1.0, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(1.0, TemperatureUnit.CELSIUS, Locale.US))
             .isEqualTo("1 degree Celsius")
     }
 
@@ -67,17 +70,17 @@ class WeatherReadingFormatterTest {
 
     @Test
     fun pressureVisibilityPrecipitationUvAndChanceFloorFormatByUnit() {
-        assertThat(WeatherReadingFormatter.formatPressure(1013.2, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPressure(1013.2, PressureUnit.HECTOPASCALS, Locale.US))
             .isEqualTo("1,013 hPa")
-        assertThat(WeatherReadingFormatter.formatPressure(1013.2, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPressure(1013.2, PressureUnit.INCHES_OF_MERCURY, Locale.US))
             .isEqualTo("29.92 inHg")
         assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.METRIC, Locale.US))
             .isEqualTo("10 km")
         assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.IMPERIAL, Locale.US))
             .isEqualTo("6.2 mi")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(2.5, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPrecipitation(2.5, PrecipitationUnit.MILLIMETERS_PER_HOUR, Locale.US))
             .isEqualTo("2.5 mm/h")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, PrecipitationUnit.INCHES_PER_HOUR, Locale.US))
             .isEqualTo("1 in/h")
         val moderate = WeatherUvIndex(3, WeatherUvCategory.MODERATE)
         assertThat(WeatherReadingFormatter.formatUvIndex(moderate, words, Locale.US))
@@ -85,9 +88,10 @@ class WeatherReadingFormatterTest {
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(null, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.05, Locale.US)).isEqualTo("5%")
-        assertThat(WeatherReadingFormatter.formatPressure(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatPressure(null, PressureUnit.HECTOPASCALS, Locale.US)).isEqualTo("—")
         assertThat(WeatherReadingFormatter.formatVisibility(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatPrecipitation(null, PrecipitationUnit.MILLIMETERS_PER_HOUR, Locale.US))
+            .isEqualTo("—")
         assertThat(WeatherReadingFormatter.formatPercentage(null, Locale.US)).isEqualTo("—")
     }
 
@@ -113,7 +117,7 @@ class WeatherReadingFormatterTest {
     @Test
     fun aNarrowTemperatureReadsInItsOwnOrderInARightToLeftLayoutInEveryShippedLanguage() {
         val readings = listOf(-30.0, -12.0, -0.6, 0.0, 12.0, 40.0).flatMap { celsius ->
-            DistanceUnit.entries.map { unit -> celsius to unit }
+            TemperatureUnit.entries.map { unit -> celsius to unit }
         }
         for (language in LocaleUnits.SHIPPED_LANGUAGES) {
             val locale = Locale.forLanguageTag(language)
@@ -123,7 +127,7 @@ class WeatherReadingFormatterTest {
                 assertWithMessage("$language, $celsius °C in $unit: $narrow")
                     .that(drawnRightToLeft(narrow))
                     .isEqualTo(written)
-                val rounded = checkNotNull(WeatherReadingFormatter.roundedTemperatureDegrees(celsius, unit))
+                val rounded = checkNotNull(unit.roundedDegrees(celsius))
                 val number = LocaleUnits.of(locale).integer.format(rounded.toLong()).toString()
                 // The locale's own figure and sign, only set apart, and nothing added at or above zero.
                 assertThat(written).isEqualTo("$number°")
@@ -132,7 +136,7 @@ class WeatherReadingFormatterTest {
         }
         // Croatian writes a true minus sign, and keeps it.
         val croatian = Locale.forLanguageTag("hr")
-        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(-12.0, DistanceUnit.METRIC, croatian))
+        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(-12.0, TemperatureUnit.CELSIUS, croatian))
             .isEqualTo("\u2066\u221212°\u2069")
         // What the isolate prevents: the sign drawn after the figure.
         assertThat(drawnRightToLeft("-12°")).isEqualTo("12°-")
@@ -163,7 +167,7 @@ class WeatherReadingFormatterTest {
         assertThat(
             WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(8, WeatherUvCategory.VERY_HIGH), germanWords, german)
         ).isEqualTo("8 Sehr hoch")
-        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.METRIC, german))
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, TemperatureUnit.CELSIUS, german))
             .isEqualTo("12 Grad Celsius")
         assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L, german))
             .isEqualTo("2 Stunden, 10 Minuten")

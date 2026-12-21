@@ -52,6 +52,7 @@ import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,7 +191,12 @@ fun OpenHikesApp(
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
 ) {
     val state = collectShellAppState(shellViewModel)
-    val chrome = rememberShellViewModelChrome(shellViewModel, state.communitySearchPill, state.walkSession)
+    val chrome = rememberShellViewModelChrome(
+        shellViewModel = shellViewModel,
+        communitySearchPill = state.communitySearchPill,
+        temperatureUnit = state.chromeUiState.temperatureUnit,
+        walkSession = state.walkSession
+    )
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
@@ -275,6 +281,7 @@ private data class ShellViewModelChrome(
 private fun rememberShellViewModelChrome(
     shellViewModel: MapShellViewModel,
     communitySearchPill: MapCommunitySearchPillState?,
+    temperatureUnit: TemperatureUnit,
     walkSession: TrailWalkSessionState
 ): ShellViewModelChrome {
     val uriHandler = LocalUriHandler.current
@@ -282,7 +289,7 @@ private fun rememberShellViewModelChrome(
         community = remember(shellViewModel, communitySearchPill) {
             shellViewModel.createCommunityChrome(communitySearchPill)
         },
-        weather = remember(shellViewModel) { shellViewModel.createWeatherChrome() },
+        weather = remember(shellViewModel, temperatureUnit) { shellViewModel.createWeatherChrome(temperatureUnit) },
         basemap = remember(shellViewModel) { shellViewModel.createBasemapChrome() },
         activity = remember(shellViewModel, walkSession) { shellViewModel.createActivityChrome(walkSession) },
         tip = remember(shellViewModel) { shellViewModel.createTipChrome() },

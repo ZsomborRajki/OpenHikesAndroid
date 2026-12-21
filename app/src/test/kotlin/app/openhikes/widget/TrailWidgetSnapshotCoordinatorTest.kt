@@ -31,7 +31,6 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeMinuteTicks
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
-import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import com.google.common.truth.Truth.assertThat
@@ -664,7 +663,6 @@ class TrailWidgetSnapshotCoordinatorTest {
             recordingWidgetSync = recordingSync,
             trailWalkWidgetSync = walkSync,
             hikeRepository = repository,
-            userSettingsRepository = FakeUserSettingsRepository(),
             snapshotStore = snapshotStore,
             updateDispatcher = updateDispatcher,
             clock = clock,

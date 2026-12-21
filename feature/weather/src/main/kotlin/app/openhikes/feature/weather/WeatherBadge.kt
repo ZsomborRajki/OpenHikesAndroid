@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlSurface
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.model.WeatherSubject
@@ -58,7 +58,7 @@ private const val STALE_CONTENT_ALPHA = 0.45f
 @Composable
 fun WeatherBadgeSlot(
     badgeStateFlow: StateFlow<WeatherBadgeState>,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     nowEpochMillisProvider: () -> Long = { System.currentTimeMillis() }
@@ -66,7 +66,7 @@ fun WeatherBadgeSlot(
     val state by badgeStateFlow.collectAsStateWithLifecycle()
     WeatherBadge(
         state = state,
-        distanceUnit = distanceUnit,
+        temperatureUnit = temperatureUnit,
         onClick = onClick,
         modifier = modifier,
         nowEpochMillisProvider = nowEpochMillisProvider
@@ -82,7 +82,7 @@ fun WeatherBadgeSlot(
 @Composable
 fun WeatherBadge(
     state: WeatherBadgeState,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard,
@@ -107,7 +107,7 @@ fun WeatherBadge(
         MaterialTheme.colorScheme.onSurface
     }
     val accessibilityLabel = badgeAccessibilityLabel(state.subject)
-    val accessibilityValue = badgeSpokenValue(state, distanceUnit, isStale, nowEpochMillisProvider)
+    val accessibilityValue = badgeSpokenValue(state, temperatureUnit, isStale, nowEpochMillisProvider)
     val clickHint = stringResource(R.string.weather_badge_click_label)
 
     MapControlButton(
@@ -129,7 +129,7 @@ fun WeatherBadge(
                 .heightIn(min = BadgeMinHeight)
                 .padding(horizontal = BadgeHorizontalPadding, vertical = BadgeVerticalPadding)
         ) {
-            WeatherBadgeContent(state = state, distanceUnit = distanceUnit)
+            WeatherBadgeContent(state = state, temperatureUnit = temperatureUnit)
         }
     }
 }
@@ -166,7 +166,7 @@ private fun rememberWeatherStaleness(
 }
 
 @Composable
-private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: DistanceUnit) {
+private fun WeatherBadgeContent(state: WeatherBadgeState, temperatureUnit: TemperatureUnit) {
     val contentColor = LocalContentColor.current
     when (state) {
         WeatherBadgeState.Idle -> Unit
@@ -189,7 +189,7 @@ private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: Distance
             Text(
                 text = WeatherReadingFormatter.formatTemperatureNarrow(
                     celsius = state.snapshot.temperatureCelsius,
-                    unit = distanceUnit
+                    unit = temperatureUnit
                 ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -220,7 +220,7 @@ private fun badgeAccessibilityLabel(subject: WeatherSubject?): String = when (su
 @ReadOnlyComposable
 private fun badgeSpokenValue(
     state: WeatherBadgeState,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     isStale: Boolean,
     nowEpochMillisProvider: () -> Long
 ): String = when (state) {
@@ -230,7 +230,7 @@ private fun badgeSpokenValue(
     is WeatherBadgeState.Reading -> {
         val temp = WeatherReadingFormatter.formatTemperatureSpoken(
             celsius = state.snapshot.temperatureCelsius,
-            unit = distanceUnit
+            unit = temperatureUnit
         )
         val condition = stringResource(WeatherPresentationMapper.conditionStringRes(state.snapshot.conditionCode))
         if (isStale) {

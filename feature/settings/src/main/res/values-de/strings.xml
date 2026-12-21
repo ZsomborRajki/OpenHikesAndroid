@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Einstellungen</string>
-    <string name="settings_section_units">Einheiten</string>
-    <string name="settings_unit_metric">Metrisch</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Aufzeichnung und Weg</string>
+    <string name="settings_hiking">Wandern</string>
+    <string name="settings_hiking_summary">Automatisches Anhalten, Bildschirm</string>
+    <string name="settings_notifications">Benachrichtigungen &amp; Tracking</string>
+    <string name="settings_notifications_summary">Erinnerungen, Live-Updates, Standort im Hintergrund</string>
+    <string name="settings_health_photos">Health &amp; Fotos</string>
+    <string name="settings_health_photos_summary">Health Connect, Fotomediathek, Wikimedia</string>
+    <string name="settings_storage_summary">Kacheln automatisch speichern, Karten-Cache, Fotos</string>
+    <string name="settings_backup_menu_summary">Bibliothek sichern oder wiederherstellen</string>
+    <string name="settings_about_summary">Datenschutz, Bedingungen, Support, Version</string>
     <string name="settings_auto_pause_title">Automatisch anhalten</string>
     <string name="settings_auto_pause_summary">Pausiert eine Aufzeichnung, wenn du fünf Minuten stehen bleibst, und setzt sie fort, wenn du weitergehst.</string>
     <string name="settings_motion_sensors_title">Bewegungssensoren</string>

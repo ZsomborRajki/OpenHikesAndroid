@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ayarlar</string>
-    <string name="settings_section_units">Birimler</string>
-    <string name="settings_unit_metric">Metrik</string>
-    <string name="settings_unit_imperial">Emperyal</string>
-    <string name="settings_section_recording">Kayıt ve Parkur</string>
+    <string name="settings_hiking">Yürüyüş</string>
+    <string name="settings_hiking_summary">Otomatik duraklatma, ekran</string>
+    <string name="settings_notifications">Bildirimler ve Takip</string>
+    <string name="settings_notifications_summary">Hatırlatmalar, canlı güncellemeler, arka planda konum</string>
+    <string name="settings_health_photos">Sağlık ve Fotoğraflar</string>
+    <string name="settings_health_photos_summary">Health Connect, fotoğraf arşivi, Wikimedia</string>
+    <string name="settings_storage_summary">Karoları otomatik kaydetme, harita önbelleği, fotoğraflar</string>
+    <string name="settings_backup_menu_summary">Kitaplığı yedekleyin veya geri yükleyin</string>
+    <string name="settings_about_summary">Gizlilik, koşullar, destek, sürüm</string>
     <string name="settings_auto_pause_title">Otomatik Duraklatma</string>
     <string name="settings_auto_pause_summary">Beş dakika durduğunuzda kaydı duraklatır, yürümeye devam ettiğinizde sürdürür.</string>
     <string name="settings_motion_sensors_title">Hareket Sensörleri</string>

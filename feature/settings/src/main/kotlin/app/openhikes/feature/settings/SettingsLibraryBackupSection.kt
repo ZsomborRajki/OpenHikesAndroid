@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,7 +65,6 @@ internal fun SettingsLibraryBackupSection(
 ) {
     val isIdle = state !is LibraryBackupState.Running
     SettingsSection(
-        title = stringResource(R.string.settings_section_backup),
         footer = stringResource(R.string.settings_backup_footer)
     ) {
         when (state) {
@@ -178,11 +178,11 @@ private fun LibraryBackupActionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
+@ReadOnlyComposable
+internal fun backupProgressLabel(state: LibraryBackupState.Running): String {
     val total = state.totalHikes
-    val label = when (state.operation) {
+    return when (state.operation) {
         LibraryBackupOperation.BACK_UP -> if (total == null) {
             stringResource(R.string.settings_backup_running)
         } else {
@@ -194,6 +194,11 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
             pluralStringResource(R.plurals.settings_restore_progress, total, state.completedHikes, total)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -201,7 +206,7 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
         verticalArrangement = Arrangement.spacedBy(StatusSpacing)
     ) {
         Text(
-            text = label,
+            text = backupProgressLabel(state),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
