@@ -180,12 +180,12 @@
     <string name="hike_archive_no_photos_dialog_title">No Photos Available</string>
     <string name="hike_archive_no_photos_save_body">None of this hike’s photos are on this device. You can still save the GPX file instead.</string>
     <string name="hike_archive_no_photos_share_body">None of this hike’s photos are on this device. You can still share the GPX file instead.</string>
+    <string name="hike_detail_share_picture">Share Picture</string>
+    <string name="hike_detail_share_sheet_title">Share hike</string>
     <string name="hike_gpx_limit_title">GPX Exceeds Import Limits</string>
     <string name="hike_gpx_limit_body">OpenHikes can’t reopen this GPX because it exceeds the file size or point limit. You can still export the full file for use elsewhere.</string>
     <string name="hike_gpx_limit_save_full">Save Full GPX</string>
     <string name="hike_gpx_limit_share_full">Share Full GPX</string>
-    <string name="hike_detail_share_picture">Share Picture</string>
-    <string name="hike_detail_share_sheet_title">Share hike</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Saved</string>
     <string name="hike_detail_offline_partly_saved">Partly Saved</string>
