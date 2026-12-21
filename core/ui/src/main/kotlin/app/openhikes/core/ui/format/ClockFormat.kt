@@ -23,6 +23,7 @@ import java.time.ZoneId
 import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -172,7 +173,7 @@ object ClockFormat {
             null
         }
         if (pattern != null) {
-            return DateTimeFormatter.ofPattern(pattern, locale)
+            return DateTimeFormatter.ofPattern(pattern, locale).withDecimalStyle(DecimalStyle.of(locale))
         }
         return jvmFallbackFormatter(locale, skeleton)
     }

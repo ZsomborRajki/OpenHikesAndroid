@@ -4,6 +4,7 @@ import android.icu.number.LocalizedNumberFormatter
 import android.icu.number.NumberFormatter
 import android.icu.number.NumberFormatter.UnitWidth
 import android.icu.number.Precision
+import android.icu.text.DecimalFormatSymbols
 import android.icu.text.ListFormatter
 import android.icu.text.MeasureFormat
 import android.icu.util.MeasureUnit
@@ -21,15 +22,18 @@ import java.util.concurrent.ConcurrentHashMap
  * it and kept: the recording clock, GPS fixes and the widget format on every tick, and a tick only
  * formats a number. A change of language arrives as a new [Locale], which gets its own entry.
  *
- * The words are in the language the app's own strings are in ([of] resolves it), never in a phone
- * language the app does not ship: a Swedish phone reads the app in English, and its figures say
- * `1h 30m`, not `1 tim 30 min`.
+ * Unit words follow the app's strings. When none of the phone's languages is shipped, unit words
+ * fall back to English and figures keep the phone's digits and separators.
  */
-internal class LocaleUnits private constructor(locale: Locale) {
-    private val base: LocalizedNumberFormatter = NumberFormatter.withLocale(locale)
+internal class LocaleUnits private constructor(locales: FormattingLocales, private val preferred: LocaleList?) {
+    private val locale = locales.words
+    private val base: LocalizedNumberFormatter = NumberFormatter.withLocale(locale).let {
+        if (locale == locales.figures) it else it.symbols(DecimalFormatSymbols.getInstance(locales.figures))
+    }
 
     val integer: LocalizedNumberFormatter = base.precision(Precision.integer())
-    val percent: LocalizedNumberFormatter = integer.unit(MeasureUnit.PERCENT)
+    val percent: LocalizedNumberFormatter =
+        NumberFormatter.withLocale(locales.figures).precision(Precision.integer()).unit(MeasureUnit.PERCENT)
 
     val kilometersShort = Fixed(MeasureUnit.KILOMETER, UnitWidth.SHORT)
     val kilometersWide = Fixed(MeasureUnit.KILOMETER, UnitWidth.FULL_NAME)
@@ -160,10 +164,20 @@ internal class LocaleUnits private constructor(locale: Locale) {
         private val resolved = ConcurrentHashMap<Locale, Resolution>()
 
         fun of(locale: Locale): LocaleUnits {
-            val language = appLanguage(locale)
-            return byLocale[language] ?: run {
+            val preferred = if (locale.language in SHIPPED_LANGUAGES) null else LocaleList.getDefault()
+            return byLocale[locale]?.takeIf { it.preferred == preferred } ?: run {
                 if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
-                byLocale.computeIfAbsent(language, ::LocaleUnits)
+                val units = byLocale.compute(locale) { _, cached ->
+                    cached?.takeIf { it.preferred == preferred } ?: run {
+                        val locales = if (preferred == null) {
+                            FormattingLocales(locale, locale)
+                        } else {
+                            formattingLocales(locale, preferred)
+                        }
+                        LocaleUnits(locales, preferred)
+                    }
+                }
+                checkNotNull(units)
             }
         }
 
@@ -173,28 +187,33 @@ internal class LocaleUnits private constructor(locale: Locale) {
 
         /**
          * [requested] where the app ships its language. Otherwise the app's strings fall back down
-         * the phone's language list ([preferred]) to the first language they have, or to English,
-         * and the figures follow them, keeping [requested]'s region for the digits around them.
+         * the phone's language list ([preferred]) to the first language they have. With no match,
+         * the words fall back to English in the requested region and the figures stay as requested.
          */
-        internal fun appLanguage(requested: Locale, preferred: LocaleList): Locale = when {
-            requested.language in SHIPPED_LANGUAGES -> requested
-            else -> resolved[requested]?.takeIf { it.preferred == preferred }?.locale
-                ?: fallBack(requested, preferred).also { locale ->
-                    if (resolved.size >= MAX_CACHED_LOCALES) resolved.clear()
-                    resolved[requested] = Resolution(preferred, locale)
-                }
-        }
+        internal fun appLanguage(requested: Locale, preferred: LocaleList): Locale =
+            formattingLocales(requested, preferred).words
 
-        private fun fallBack(requested: Locale, preferred: LocaleList): Locale {
+        private fun formattingLocales(requested: Locale, preferred: LocaleList): FormattingLocales =
+            resolved[requested]?.takeIf { it.preferred == preferred }?.locales
+                ?: fallBack(requested, preferred).also { locales ->
+                    if (resolved.size >= MAX_CACHED_LOCALES) resolved.clear()
+                    resolved[requested] = Resolution(preferred, locales)
+                }
+
+        private fun fallBack(requested: Locale, preferred: LocaleList): FormattingLocales {
+            if (requested.language in SHIPPED_LANGUAGES) return FormattingLocales(requested, requested)
             val fallback = (0 until preferred.size()).map { preferred[it] }
                 .firstOrNull { it.language in SHIPPED_LANGUAGES }
             val language = fallback?.language ?: "en"
             // Portuguese differs by country, so it keeps the country its strings were chosen for.
             val region = if (language == "pt") fallback?.country.orEmpty() else requested.country
-            return runCatching { Locale.Builder().setLanguage(language).setRegion(region).build() }
+            val words = runCatching { Locale.Builder().setLanguage(language).setRegion(region).build() }
                 .getOrElse { Locale.forLanguageTag(language) }
+            return FormattingLocales(words, if (fallback == null) requested else words)
         }
 
-        private class Resolution(val preferred: LocaleList, val locale: Locale)
+        private class Resolution(val preferred: LocaleList, val locales: FormattingLocales)
     }
+
+    private data class FormattingLocales(val words: Locale, val figures: Locale)
 }
