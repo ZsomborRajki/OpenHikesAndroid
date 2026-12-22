@@ -374,30 +374,7 @@ private fun ScalingLazyListScope.activeItems(
         }
     }
     item { WalkControls(state.isPaused, onPause = actions.onPause, onResume = actions.onResume, onStop = onStop) }
-    if (state.storageFull) {
-        // Paused, no position is lost: what waits for space is Resume.
-        val note = if (state.isPaused) R.string.record_refusal_storage else R.string.record_storage_full
-        item { RecordNote(stringResource(note), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
-    }
-    if (state.serviceRefused) {
-        item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
-    }
-    // Resume was refused precise location: the walk waits for it, and says how, below Stop.
-    val permissionRefused = state.isPaused && needsPermission
-    val saysWhyPaused = state.serviceRefused || state.locationUnavailable || permissionRefused
-    if (permissionRefused) {
-        item {
-            RecordNote(
-                stringResource(R.string.record_refusal_needs_location),
-                tag = WatchTestTags.RECORD_PERMISSION_NOTE
-            )
-        }
-    } else if (waitsForLocation) {
-        item { LocationOffNote() }
-        item { LocationSettingsButton(actions.onOpenLocationSettings) }
-    } else if (state.locationUnavailable) {
-        item { RecordNote(stringResource(R.string.record_paused_location), tag = WatchTestTags.RECORD_LOCATION_NOTE) }
-    }
+    val saysWhyPaused = activeProblemNotes(state, needsPermission, waitsForLocation, actions.onOpenLocationSettings)
     if (!state.isPaused && !state.hasFix) item { RecordNote(stringResource(R.string.follow_finding)) }
     state.trailName?.let { trail ->
         item {

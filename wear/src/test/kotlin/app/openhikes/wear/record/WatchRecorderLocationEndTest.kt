@@ -440,6 +440,72 @@ class WatchRecorderLocationEndTest {
         assertThat(replayed.distanceMeters).isWithin(0.5).of(20.0)
     }
 
+    @Test
+    fun withLocationOffStartBeginsNothingAndSaysSoAndOnlyAnotherTapStartsOnceItIsOn() = runTest {
+        location.nextFlow = { MutableSharedFlow() }
+        location.isOn = false
+        val recorder = recorder()
+        recorder.start()
+        runCurrent()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.LOCATION_OFF))
+        assertThat(service.starts).isEqualTo(0)
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.bytes).isNull()
+
+        location.isOn = true
+        runCurrent()
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Idle::class.java)
+
+        recorder.start()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isFalse()
+    }
+
+    @Test
+    fun withLocationOffContinueLeavesTheWalkInterruptedAndSaysSoAndItCanStillBeSaved() = runTest {
+        switchedOffMidWalk()
+        val startsBefore = service.starts
+        val journalBefore = journal.bytes!!.copyOf()
+        // The app is opened again after its process died.
+        val recovered = recorder()
+
+        recovered.continueInterrupted()
+        runCurrent()
+
+        val interrupted = recovered.state.value as WatchRecordingState.Interrupted
+        assertThat(interrupted.refusal).isEqualTo(WatchStartRefusal.LOCATION_OFF)
+        assertThat(interrupted.isStarting).isFalse()
+        assertThat(service.starts).isEqualTo(startsBefore)
+        assertThat(journal.bytes).isEqualTo(journalBefore)
+
+        recovered.saveInterrupted()
+        runCurrent()
+        assertThat((recovered.state.value as WatchRecordingState.Stopped).outcome)
+            .isInstanceOf(WatchStopOutcome.Kept::class.java)
+    }
+
+    @Test
+    fun withLocationOffResumingAWalkPausedByHandSaysSoAndLeavesItPaused() = runTest {
+        location.nextFlow = { MutableSharedFlow() }
+        val recorder = recorder()
+        recorder.start()
+        runCurrent()
+        recorder.pause()
+        runCurrent()
+        assertThat(recorder.active().locationUnavailable).isFalse()
+
+        location.isOn = false
+        recorder.resume()
+        runCurrent()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(service.starts).isEqualTo(1)
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.entries.last()).isInstanceOf(WatchJournalEntry.Paused::class.java)
+    }
+
     /** A walk of two fixes, ten metres, whose feed ended as Location was switched off. */
     private fun TestScope.switchedOffMidWalk(whenOff: () -> Unit = {}): WatchRecorder {
         val channel = Channel<LocationFix>(Channel.UNLIMITED)

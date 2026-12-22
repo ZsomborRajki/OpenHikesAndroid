@@ -31,9 +31,12 @@ import androidx.wear.compose.foundation.LocalAmbientModeManager
 import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
+import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.wear.follow.TrailFollowState
+import app.openhikes.wear.record.WatchRecordingState
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -131,17 +134,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val push: (String) -> Unit = { screen -> stack = stack + screen }
     val screen: @Composable (String) -> Unit = { key ->
         when (key) {
-            HOME -> WatchHomeScreen(
-                watch = recording,
-                waitingCount = waiting.waitingIds.size,
-                phone = phone.display,
-                trails = shelf?.trails,
-                following = following,
-                onOpenRecord = { push(RECORD) },
-                onOpenPhone = { push(PHONE) },
-                onOpenFollow = { push(FOLLOW) },
-                onOpenTrail = { push(TRAIL_PREFIX + it) }
-            )
+            HOME -> HomeRoute(recording, waiting, phone.display, shelf?.trails, following, onOpen = push)
             PHONE -> PhoneRecordingRoute()
             RECORD -> WatchRecordingRoute()
             FOLLOW -> FollowRoute(
@@ -171,6 +164,29 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
         }
     }
     ScreenStack(stack = stack, onPop = pop, screen = screen)
+}
+
+/** The home list, whose rows open the screens of their own keys. */
+@Composable
+private fun HomeRoute(
+    watch: WatchRecordingState,
+    waiting: WaitingWalks,
+    phone: WatchPhoneRecordingDisplay,
+    trails: List<WatchTrail>?,
+    following: TrailFollowState?,
+    onOpen: (String) -> Unit
+) {
+    WatchHomeScreen(
+        watch = watch,
+        waitingCount = waiting.waitingIds.size,
+        phone = phone,
+        trails = trails,
+        following = following,
+        onOpenRecord = { onOpen(RECORD) },
+        onOpenPhone = { onOpen(PHONE) },
+        onOpenFollow = { onOpen(FOLLOW) },
+        onOpenTrail = { onOpen(TRAIL_PREFIX + it) }
+    )
 }
 
 /**
