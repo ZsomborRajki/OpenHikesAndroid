@@ -157,6 +157,11 @@ class PhotoShareJourneyTest {
             waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.pins?.size == 1 }
             val photoId = requireNotNull(renderer.lastTrailPhotosOverlay.value).pins.single().pin.photo.id
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
+            // The strip can show the photo a moment after the map shows its pin.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.hikePhotoTile(photoId)),
+                JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(photoId)).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON), JOURNEY_WAIT_MILLIS)
             val hike = runBlocking { hikeRepository.observeHike(hikeRepository.hikes.first().single().id).first()!! }
