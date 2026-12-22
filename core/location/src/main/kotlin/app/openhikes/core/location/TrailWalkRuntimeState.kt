@@ -6,6 +6,7 @@ import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.FollowAnchor
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
@@ -62,6 +63,13 @@ internal class TrailWalkRuntimeState(
     var foregroundHike: Hike? = null
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
+
+    /**
+     * Where the last fix matched along the line being followed. It belongs to the walk under way, or
+     * before one to the [pendingStart] or [arrivalConfirmation] progress that may become it, and
+     * lasts no longer: without either, the next fix is matched afresh.
+     */
+    var followAnchor: FollowAnchor? = null
 
     /** The armed trail an arrival noticed with OpenHikes closed waits at; see [ArrivalConfirmation]. */
     var arrivingHike: Hike? = null
@@ -284,6 +292,10 @@ internal class TrailWalkRuntimeState(
         }
         walkedHike = hike
         walkedProfile = profile ?: RouteProfile.from(hike.route)
+        // A walk that grew out of the matches so far goes on from them. One restored at launch has
+        // only its last match, and one started by hand none.
+        followAnchor = followAnchor?.takeIf { it.distanceMeters == record.lastFollowedDistanceMeters }
+            ?: record.lastFollowedDistanceMeters?.let(FollowAnchor::restored)
         endedHikeIds.remove(hike.id)
         pendingStart = null
         lastEndedWalk = null
@@ -383,6 +395,7 @@ internal class TrailWalkRuntimeState(
         activeRecord = null
         walkedHike = null
         walkedProfile = null
+        followAnchor = null
         lastPersistedAtMillis = null
         lastPersistedRecord = null
         startNotice = null
@@ -506,6 +519,7 @@ internal class TrailWalkRuntimeState(
     suspend fun recordMatchedActiveFix(
         current: TrailWalkRecord,
         distanceAlongRoute: Double,
+        leftLegAtMeters: Double?,
         accuracyMeters: Double,
         matchedAt: Long,
         nowEpochMillis: Long
@@ -521,7 +535,7 @@ internal class TrailWalkRuntimeState(
             persistIfDue(updated, nowEpochMillis)
             false
         } else {
-            val nextCoverage = current.coverage.withRecordedMatch(distanceAlongRoute, accuracyMeters)
+            val nextCoverage = current.coverage.withFollowed(distanceAlongRoute, leftLegAtMeters, accuracyMeters)
             val updated = current.copy(
                 coverage = nextCoverage,
                 lastMatchedAtEpochMillis = matchedAt,

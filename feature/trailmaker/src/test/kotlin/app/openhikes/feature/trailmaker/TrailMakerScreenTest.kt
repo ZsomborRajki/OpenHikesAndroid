@@ -327,11 +327,6 @@ class TrailMakerScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 TrailMakerScreen(
                     uiState = TrailMakerUiState(
-                        stopSearch = TrailStopSearchUiState(
-                            target = TrailStopSearchTarget.Open(TrailStopRole.Start),
-                            recents = listOf(recent),
-                            myLocationAvailable = true
-                        ),
                         placeCard = TrailPlaceCardState(
                             isDroppedPin = true,
                             waypointId = null,
@@ -351,7 +346,14 @@ class TrailMakerScreenTest {
                     onConfirmSave = {},
                     onRetryClose = {},
                     onSharePlace = { _, _ -> },
-                    onAction = { actions.add(it) }
+                    onAction = { actions.add(it) },
+                    stopSearch = {
+                        TrailStopSearchUiState(
+                            target = TrailStopSearchTarget.Open(TrailStopRole.Start),
+                            recents = listOf(recent),
+                            myLocationAvailable = true
+                        )
+                    }
                 )
             }
         }
