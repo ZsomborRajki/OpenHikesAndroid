@@ -72,6 +72,9 @@ internal class TrailWalkRuntimeState(
     /** See [TrailWalkSessionState.isLocationOff]. Kept in memory only: a relaunch finds the walk paused. */
     var isLocationOff: Boolean = false
 
+    /** [LocationFix.locationOffAtElapsedMillis] of the last fix heard. */
+    var heardLocationOffAtMillis: Long? = null
+
     /**
      * Where the last fix matched along the line being followed. It belongs to the walk under way, or
      * before one to the [pendingStart] or [arrivalConfirmation] progress that may become it, and
@@ -260,6 +263,17 @@ internal class TrailWalkRuntimeState(
 
     fun syncLocationFeed(): LocationRegistrationResult? = location.syncLocationFeed(this)
 
+    /**
+     * Since when nobody saw [record] being followed, given that Location went off
+     * [locationOffAtMillis] by elapsed realtime, or `null` when a fix has been heard since, or a
+     * pause has left that time out already.
+     */
+    fun unseenSinceMillis(record: TrailWalkRecord, locationOffAtMillis: Long?): Long? = locationOffAtMillis
+        ?.takeIf { it != heardLocationOffAtMillis && record.phase == TrailWalkPhase.FOLLOWING }
+        ?.let(clock::epochMillisAt)
+        ?.takeIf { it >= record.phaseChangedAtEpochMillis }
+        ?.let { maxOf(it, record.lastStoredAtEpochMillis) }
+
     fun needsPausedWatchLocation(): Boolean = location.needsPausedWatchLocation(this)
 
     fun publishLiveUpdate(nowEpochMillis: Long) {
@@ -338,7 +352,9 @@ internal class TrailWalkRuntimeState(
         nowEpochMillis: Long,
         endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED
     ): TrailWalkEnd {
-        val closing = activeRecord ?: return TrailWalkEnd.Discarded
+        val current = activeRecord ?: return TrailWalkEnd.Discarded
+        // Ended before a fix came again: the time since Location went off was not seen to be walked.
+        val closing = unseenSinceMillis(current, location.locationOffAtMillis)?.let(current::pausedAt) ?: current
         val endedAt = if (endsAtLastActivity) {
             min(closing.lastActivityAtEpochMillis, nowEpochMillis)
         } else {

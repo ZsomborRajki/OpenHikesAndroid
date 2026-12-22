@@ -775,6 +775,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         keepClockLocked()
         val now = clock.now().toEpochMilli()
         val fix = clock.placed(delivered)
+        phaseSupport.heardLocked(fix)
         if (runtime.arrivalConfirmation?.hasGivenUp(clock.monotonicMillis()) == true) endArrivalLocked(now)
         val maxAccuracy = if (runtime.activeRecord?.phase == TrailWalkPhase.PAUSED) {
             HikeReminderPolicy.MAXIMUM_FIX_ACCURACY_METERS

@@ -19,6 +19,10 @@ internal class TrailWalkLocationSupport(
     val isLocationOff: Boolean
         get() = locationFeed.isLocationOff.value
 
+    /** See [LocationFeed.locationOffAtElapsedMillis]. */
+    val locationOffAtMillis: Long?
+        get() = locationFeed.locationOffAtElapsedMillis.value
+
     fun syncLocationFeed(walk: TrailWalkRuntimeState): LocationRegistrationResult? {
         val desiredProfile = if (isRecordingActive()) null else desiredLocationProfile(walk)
         return when {
@@ -71,6 +75,11 @@ internal class TrailWalkLocationSupport(
 
     fun disarmPausedWalkWatch() {
         hikeReminderController.walkDidResumeOrEnd()
+    }
+
+    /** As at any pause; the walk that waits for Location arms no reminder of its own. */
+    fun dropWalkWarnings() {
+        hikeReminderController.walkDidLoseLocation()
     }
 
     private fun desiredLocationProfile(walk: TrailWalkRuntimeState): RecordingEnergyProfile? {

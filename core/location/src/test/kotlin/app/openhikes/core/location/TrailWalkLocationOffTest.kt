@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionSpeechStatus
@@ -20,10 +21,12 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -42,7 +45,7 @@ class TrailWalkLocationOffTest {
     private val hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike))
     private val settingsRepository = LocalFakeUserSettingsRepository()
     private val reminderNotifier = LocalFakeHikeReminderNotifier()
-    private val locationFeed = LocalFakeLocationFeed()
+    private val locationFeed = LocalFakeLocationFeed(clock)
     private val recordingController = LocalFakeRecordingController()
     private val serviceBridge = LocalFakeServiceBridge()
     private val notificationPoster = LocalFakeNotificationPoster()
@@ -84,7 +87,7 @@ class TrailWalkLocationOffTest {
     }
 
     @Test
-    fun offAndOnWithinASecondIsNothing() = runTest {
+    fun offAndOnWithinASecondIsNotTold() = runTest {
         val controller = createController()
         controller.startByHand(hike.id)
         walkTo(20.0)
@@ -97,6 +100,82 @@ class TrailWalkLocationOffTest {
 
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
         assertThat(notificationPoster.posted).hasSize(posted)
+    }
+
+    @Test
+    fun anOutageTooShortToBeToldIsNeitherCoveredNorWalkedTime() = runTest {
+        val controller = createController()
+        controller.startByHand(hike.id)
+        walkTo(20.0)
+        locationFeed.isLocationOn = false
+        passes(Duration.ofSeconds(5))
+        locationFeed.isLocationOn = true
+        walkTo(40.0)
+        walkTo(60.0)
+        val covered = controller.progressState.value.coveredFraction
+        val walkedSeconds = controller.activeSeconds()
+
+        locationFeed.isLocationOn = false
+        passes(Duration.ofSeconds(25))
+        locationFeed.isLocationOn = true
+        walkTo(260.0)
+
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(controller.progressState.value.lastMatchedDistanceMeters).isGreaterThan(200.0)
+        assertThat(controller.progressState.value.coveredFraction).isEqualTo(covered)
+        assertThat(controller.activeSeconds()).isEqualTo(walkedSeconds)
+    }
+
+    @Test
+    fun aWalkEndedBeforeAFixCameAgainLeavesTheOutageOut() = runTest {
+        val controller = createController()
+        controller.startByHand(hike.id)
+        for (distance in 1..12) walkTo(distance * 20.0)
+        val walkedSeconds = controller.activeSeconds()
+        locationFeed.isLocationOn = false
+        // Asleep, no coroutine's delay runs on; the phone's elapsed realtime does.
+        clock.advanceBy(Duration.ofMinutes(9))
+        locationFeed.isLocationOn = true
+        runCurrent()
+
+        val end = controller.endWalk() as TrailWalkEnd.Kept
+
+        assertThat(end.walk.durationSeconds).isEqualTo(walkedSeconds)
+    }
+
+    @Test
+    fun closingTheHikeWhileTheWaitIsStoredStillSaysThatTheWalkWaits() = runTest {
+        val controller = createController()
+        locationFeed.isLocationOn = false
+        val gates = listOf(CompletableDeferred<Unit>(), CompletableDeferred())
+        hikeRepository.nextPersistGate = gates.first()
+        val sheet = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val start = sheet.launch { controller.startByHand(hike.id) }
+        hikeRepository.nextPersistGate = gates.last()
+        gates.first().complete(Unit)
+        runCurrent()
+
+        start.cancel()
+        gates.last().complete(Unit)
+        runCurrent()
+
+        assertThat(controller.sessionState.value.isLocationOff).isTrue()
+        assertThat(statusShown()).isEqualTo("Location is off")
+    }
+
+    @Test
+    fun aQuestionWhetherTheHikerLeftTheTrailMakesWayForTheSwitch() = runTest {
+        val controller = createController()
+        controller.startByHand(hike.id)
+        walkTo(20.0)
+        repeat(14) { emitFix(GeoCoordinate(47.7300, 12.7900)) }
+        assertThat(controller.sessionState.value.offTrailQuestion).isNotNull()
+
+        locationFeed.isLocationOn = false
+        passes(Duration.ofSeconds(4))
+
+        assertThat(controller.sessionState.value.isLocationOff).isTrue()
+        assertThat(controller.sessionState.value.offTrailQuestion).isNull()
     }
 
     @Test
@@ -168,9 +247,10 @@ class TrailWalkLocationOffTest {
         assertThat(controller.sessionState.value.phase).isNull()
     }
 
-    private suspend fun TestScope.walkTo(distanceMeters: Double) {
+    private suspend fun TestScope.walkTo(distanceMeters: Double) = emitFix(profile.coordinateAt(distanceMeters)!!)
+
+    private suspend fun TestScope.emitFix(coordinate: GeoCoordinate) {
         passes(Duration.ofSeconds(10))
-        val coordinate = profile.coordinateAt(distanceMeters)!!
         locationFeed.emitFix(
             LocationFix(
                 latitude = coordinate.latitude,

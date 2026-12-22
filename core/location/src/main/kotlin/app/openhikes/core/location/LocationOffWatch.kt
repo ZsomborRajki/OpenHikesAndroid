@@ -4,18 +4,30 @@ import app.openhikes.core.common.HikeClock
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 /**
- * Tells an engine when Location went off on the phone under its outing, and when it is back.
+ * Tells an engine when to say that its outing waits because Location is off on the phone, and when
+ * Location is back.
  *
  * Going off is told only once it has lasted [SETTLES_AFTER_MILLIS], so a switch turned off and on
- * again is nothing, and [FLAPPING_SETTLES_AFTER_MILLIS] when Location had only just come back, so
+ * again posts nothing, and [FLAPPING_SETTLES_AFTER_MILLIS] when Location had only just come back, so
  * one that keeps going off and on does not post, pause and resume over and over. It is told with
- * the time Location really went. Coming back is told at once.
+ * the time Location really went. Coming back is told at once. All three times are counted by the
+ * time that passes, never by the phone's clock, which can be changed meanwhile.
  *
- * A [delay] stands still while the phone sleeps. An outage slept through is measured by elapsed
- * realtime when Location is back, and told then, so its gap is marked all the same.
+ * What is told here is only the wait and its words. The break in the route does not hang on it: it
+ * belongs to every stretch Location was off for, one of a second too, and is on the fixes themselves
+ * ([app.openhikes.core.model.LocationFix.locationOffAtElapsedMillis]). iOS draws no line between
+ * short and long either: a recording there ends its line the moment Location goes. A leg that is
+ * merely long for want of a signal stays a leg, which *Check Route* offers to look at; across this
+ * one the phone was told not to look. A flicker so costs the few meters between two fixes, never a
+ * straight line over ground nobody saw.
+ *
+ * A [delay] stands still while the phone sleeps. An outage slept through is not told, as there is
+ * nothing left to wait for, and its break is on the first fix after it all the same.
  */
 internal class LocationOffWatch(
     private val locationFeed: LocationFeed,
@@ -23,24 +35,29 @@ internal class LocationOffWatch(
     private val onWentOff: suspend (sinceEpochMillis: Long) -> Unit,
     private val onCameBack: suspend () -> Unit
 ) {
-    private class Outage(val sinceEpochMillis: Long, val sinceElapsedMillis: Long, val settlesAfterMillis: Long) {
-        var isTold: Boolean = false
-    }
+    private class Outage(val sinceEpochMillis: Long, val sinceElapsedMillis: Long, val settlesAfterMillis: Long)
 
     private var outage: Outage? = null
     private var lastBackElapsedMillis: Long? = null
 
+    /**
+     * Collects when Location went off beside whether it is: a switch that was off and on again
+     * before this looked is seen by the first alone, and an engine may have begun to wait meanwhile.
+     */
     suspend fun run() {
-        locationFeed.isLocationOff.collectLatest { isOff ->
-            if (isOff) {
-                val began = beginOutage()
-                delay(began.settlesAfterMillis)
-                // Told to the end, whatever the switch does meanwhile: the engine writes as it goes.
-                withContext(NonCancellable) { tell(began) }
-            } else {
-                withContext(NonCancellable) { endOutage() }
+        combine(locationFeed.isLocationOff, locationFeed.locationOffAtElapsedMillis, ::Pair)
+            .distinctUntilChanged()
+            .collectLatest { (isOff, _) ->
+                if (isOff) {
+                    val current = outage ?: beginOutage()
+                    val lasted = clock.monotonicMillis() - current.sinceElapsedMillis
+                    delay(current.settlesAfterMillis - lasted)
+                    // Told to the end, whatever the switch does meanwhile: the engine writes as it goes.
+                    withContext(NonCancellable) { onWentOff(current.sinceEpochMillis) }
+                } else {
+                    withContext(NonCancellable) { endOutage() }
+                }
             }
-        }
     }
 
     private fun beginOutage(): Outage {
@@ -53,17 +70,8 @@ internal class LocationOffWatch(
         ).also { outage = it }
     }
 
-    private suspend fun tell(current: Outage) {
-        current.isTold = true
-        onWentOff(current.sinceEpochMillis)
-    }
-
     private suspend fun endOutage() {
-        val now = clock.monotonicMillis()
-        outage?.let { ended ->
-            if (!ended.isTold && now - ended.sinceElapsedMillis >= ended.settlesAfterMillis) tell(ended)
-            lastBackElapsedMillis = now
-        }
+        if (outage != null) lastBackElapsedMillis = clock.monotonicMillis()
         outage = null
         onCameBack()
     }

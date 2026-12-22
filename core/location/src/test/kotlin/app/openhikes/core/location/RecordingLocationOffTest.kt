@@ -95,8 +95,9 @@ class RecordingLocationOffTest {
     }
 
     @Test
-    fun offAndOnWithinASecondIsNothing() = recording {
+    fun offAndOnWithinASecondIsNotToldButBreaksTheRoute() = recording {
         walkThreePoints()
+        val walked = controller.stats.value.distanceMeters
         val posted = notificationPoster.posted.size
 
         locationFeed.isLocationOn = false
@@ -106,7 +107,68 @@ class RecordingLocationOffTest {
 
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
         assertThat(notificationPoster.posted).hasSize(posted)
-        assertThat(journal.loadSession()!!.metadata.pausedIntervals).isEmpty()
+
+        walkTo(47.72100)
+        walkTo(47.72160)
+        assertThat(breaks()).containsExactly(false, false, false, true, false).inOrder()
+        assertThat(controller.stats.value.distanceMeters - walked).isWithin(5.0).of(67.0)
+    }
+
+    @Test
+    fun anOutageTooSoonAfterAnotherToBeToldBreaksTheRouteAllTheSame() = recording {
+        walkThreePoints()
+        locationFeed.isLocationOn = false
+        passes(Duration.ofSeconds(5))
+        locationFeed.isLocationOn = true
+        walkTo(47.72100)
+
+        locationFeed.isLocationOn = false
+        passes(Duration.ofSeconds(25))
+        assertThat(controller.state.value.isLocationOff).isFalse()
+        locationFeed.isLocationOn = true
+        // Too coarse to keep, it is the first to come after the outage all the same.
+        launch.emitFix(47.72400, accuracyMeters = 200.0)
+        walkTo(47.72500)
+
+        assertThat(breaks()).containsExactly(false, false, false, true, true).inOrder()
+    }
+
+    @Test
+    fun aFixThatComesBeforeTheWordThatLocationIsBackIsNotJoinedToTheRouteBefore() = recording {
+        walkThreePoints()
+        val walked = controller.stats.value.distanceMeters
+        locationFeed.isLocationOn = false
+        testScope.runCurrent()
+        clock.advanceBy(Duration.ofMinutes(9))
+
+        launch.emitFix(47.73000)
+        locationFeed.isLocationOn = true
+        testScope.runCurrent()
+
+        assertThat(controller.stats.value.distanceMeters).isEqualTo(walked)
+        walkTo(47.73060)
+        assertThat(breaks()).containsExactly(false, false, false, true, false).inOrder()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+    }
+
+    @Test
+    fun thePhonesClockPutBackOrForwardMeanwhileMovesNothing() = recording {
+        walkThreePoints()
+        for (hours in listOf(-5L, 9L)) {
+            locationFeed.isLocationOn = false
+            passes(Duration.ofSeconds(2))
+            clock.set(clock.now().plus(Duration.ofHours(hours)))
+            passes(Duration.ofMillis(900))
+            assertThat(controller.state.value.isLocationOff).isFalse()
+            passes(Duration.ofMillis(200))
+            assertThat(controller.state.value.isLocationOff).isTrue()
+
+            locationFeed.isLocationOn = true
+            passes(Duration.ofSeconds(61))
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+        val gaps = journal.loadSession()!!.metadata.pausedIntervals
+        assertThat(gaps.map { it.endedAtEpochMillis!! - it.startedAtEpochMillis }).containsExactly(3_100L, 3_100L)
     }
 
     @Test
@@ -142,8 +204,10 @@ class RecordingLocationOffTest {
         testScope.runCurrent()
 
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
-        val gap = journal.loadSession()!!.metadata.pausedIntervals.single()
-        assertThat(gap.endedAtEpochMillis!! - gap.startedAtEpochMillis).isEqualTo(Duration.ofMinutes(9).toMillis())
+        val walked = controller.stats.value.distanceMeters
+        walkTo(47.73000)
+        assertThat(controller.stats.value.distanceMeters).isEqualTo(walked)
+        assertThat(breaks()).containsExactly(false, false, false, true).inOrder()
     }
 
     @Test
@@ -252,7 +316,7 @@ class RecordingLocationOffTest {
         }
     }
 
-    private class Scenario(private val launch: RecordingEngineLaunch, val testScope: TestScope) {
+    private class Scenario(val launch: RecordingEngineLaunch, val testScope: TestScope) {
         val controller = launch.controller
         val locationFeed = launch.locationFeed
         val serviceBridge = launch.serviceBridge
@@ -282,6 +346,10 @@ class RecordingLocationOffTest {
             testScope.testScheduler.advanceTimeBy(duration.toMillis())
             testScope.runCurrent()
         }
+
+        /** For each point in the journal, whether the route breaks before it. */
+        suspend fun breaks(): List<Boolean> =
+            journal.loadSession()!!.points.map { it.hasFlag(RecordingPointFlags.RESUMED) }
 
         fun statusShown(): String =
             notificationPoster.posted.last().extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString()
