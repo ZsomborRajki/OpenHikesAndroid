@@ -19,14 +19,17 @@ import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import java.io.File
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -177,7 +180,7 @@ class CommunityBrowseViewModelTest {
             curatedTrailSource = curatedSource,
             commonsPhotoSource = commonsSource,
             stopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
             applicationScope = sessionScope,
@@ -233,7 +236,7 @@ class CommunityBrowseViewModelTest {
             curatedTrailSource = curatedSource,
             commonsPhotoSource = FakeCommonsPhotoSource(),
             stopPlaceSearchSource = stubStopPlaceSearchSource(null),
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
             applicationScope = sessionScope,
@@ -429,6 +432,49 @@ class CommunityBrowseViewModelTest {
         assertThat(sessionStore.snapshot.value.areaPhotos).hasSize(photosA.size)
         assertThat(overlayState.overlay.value?.areaPhotoGroups).hasSize(2)
         collector.cancel()
+    }
+
+    @Test
+    fun aReplacedSearchsPhotosGoEvenIfTheHikerLeavesAsTheNewOnesAppear() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val folders = mutableListOf<File>()
+        val commonsSource = object : app.openhikes.core.model.CommonsPhotoSource by FakeCommonsPhotoSource() {
+            override suspend fun photosInArea(
+                area: app.openhikes.core.model.CommunitySearchArea,
+                stagingDirectoryPath: String
+            ): List<app.openhikes.core.model.CommonsTrailPhoto> {
+                folders += File(stagingDirectoryPath)
+                return CommunityTestFixtures.sampleCommonsPhotos()
+            }
+        }
+        // Deleting waits here until the test lets it run.
+        val diskWork = ArrayDeque<Runnable>()
+        val disk = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = diskWork.addLast(block)
+        }
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val store = createSessionStore(
+            context,
+            FakeCuratedTrailSource(CuratedTrailOutcome.Trails(emptyList())),
+            commonsSource,
+            MapCameraTracker(),
+            sessionScope,
+            stagingDispatcher = disk
+        )
+        store.searchAround(GeoCoordinate(47.674, 13.019))
+        sessionScope.runCurrent()
+        store.searchAround(GeoCoordinate(47.900, 13.400))
+        sessionScope.runCurrent()
+        val (replaced, shown) = folders
+        assertThat(replaced.exists()).isTrue()
+        assertThat(diskWork).hasSize(1)
+
+        store.stopBrowsing()
+        diskWork.removeFirst().run()
+        sessionScope.runCurrent()
+
+        assertThat(replaced.exists()).isFalse()
+        assertThat(shown.exists()).isTrue()
     }
 
     @Test
@@ -629,13 +675,14 @@ class CommunityBrowseViewModelTest {
         cameraTracker: MapCameraTracker,
         sessionScope: TestScope,
         overlayState: CommunityOverlayState = CommunityOverlayState(),
-        names: StopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden")
+        names: StopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
+        stagingDispatcher: CoroutineDispatcher = mainDispatcherRule.testDispatcher
     ): CommunitySessionStore = CommunitySessionStore(
         context = context,
         curatedTrailSource = curatedSource,
         commonsPhotoSource = commonsSource,
         stopPlaceSearchSource = names,
-        stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+        stagingManager = CommunityStagingManager(context, stagingDispatcher),
         mapCameraTracker = cameraTracker,
         communityOverlayState = overlayState,
         applicationScope = sessionScope,

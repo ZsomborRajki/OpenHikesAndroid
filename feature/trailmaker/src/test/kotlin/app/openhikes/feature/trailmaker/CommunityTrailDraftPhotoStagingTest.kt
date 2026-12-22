@@ -3,7 +3,6 @@ package app.openhikes.feature.trailmaker
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityStagingManager
-import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,18 +29,22 @@ class CommunityTrailDraftPhotoStagingTest {
     }
 
     @Test
-    fun aDrawingsPhotosLeftByAKilledProcessGoWhenTheNextDrawingStagesItsOwn() {
+    fun aDrawingsPhotosLeftByAKilledProcessGoAtTheNextLaunchAndThisProcesssStayUntilDiscarded() {
         val dispatcher = StandardTestDispatcher()
         val scope = TestScope(dispatcher)
         scope.runTest {
-            val manager = CommunityStagingManager(context, TestClock(), dispatcher)
-            val leftBehind = manager.createVisitDirectory("maker").apply { File(this, "area-1.jpg").writeText("x") }
-            val community = manager.createVisitDirectory("visit")
+            val leftBehind = CommunityTrailDraftPhotoStaging(
+                CommunityStagingManager(context, dispatcher),
+                backgroundScope,
+                dispatcher
+            ).createDirectory().apply { File(this, "area-1.jpg").writeText("x") }
+            val manager = CommunityStagingManager(context, dispatcher)
             val staging = CommunityTrailDraftPhotoStaging(manager, backgroundScope, dispatcher)
-
             val first = staging.createDirectory()
+
+            manager.sweepAbandoned()
             assertThat(leftBehind.exists()).isFalse()
-            assertThat(community.exists()).isTrue()
+            assertThat(first.exists()).isTrue()
 
             // A second drawing in the same process leaves the first one's photos alone.
             val second = staging.createDirectory()

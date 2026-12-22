@@ -23,8 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -43,9 +41,9 @@ interface TrailDraftPhotoStaging {
 }
 
 /**
- * The directories this process made and has not discarded yet are remembered, so making one also
- * deletes any other a killed process left behind: nothing about them is kept with the drawing, so
- * nothing could ever show them again.
+ * [CommunityStagingManager] keeps a directory until it is discarded here, and deletes one a killed
+ * process left behind at the next launch: nothing about it is kept with the drawing, so nothing
+ * could ever show it again.
  */
 @Singleton
 internal class CommunityTrailDraftPhotoStaging @Inject constructor(
@@ -53,23 +51,14 @@ internal class CommunityTrailDraftPhotoStaging @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : TrailDraftPhotoStaging {
-    private val lock = Mutex()
-    private val live = HashSet<File>()
-
     override suspend fun createDirectory(): File = withContext(ioDispatcher) {
-        lock.withLock {
-            stagingManager.deleteVisitDirectories(DIRECTORY_PREFIX, keep = live)
-            stagingManager.createVisitDirectory(DIRECTORY_PREFIX).also { live += it }
-        }
+        stagingManager.createVisitDirectory(DIRECTORY_PREFIX)
     }
 
     override fun discard(directory: File, pending: Job?) {
         applicationScope.launch {
             pending?.cancelAndJoin()
-            lock.withLock {
-                stagingManager.deleteDirectory(directory)
-                live -= directory
-            }
+            stagingManager.deleteDirectory(directory)
         }
     }
 
