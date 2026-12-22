@@ -214,6 +214,24 @@ class HttpPlaceSquareDataSourceTest {
     }
 
     @Test
+    fun aSquareTheServerSaysIsMissingIsNotTakenForGroundWithNoPlaces() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet()))
+            .isEqualTo(PlaceSquaresAnswer.Unreachable(PlaceSearchOutage.UNAVAILABLE))
+        assertThat(File(tempDir, "place_squares").listFiles().orEmpty()).isEmpty()
+
+        harness.clock.advanceBy(Duration.ofSeconds(61L))
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
+        val back = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+
+        assertThat((back as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Thumsee Kopf")
+        harness.scope.cancel()
+    }
+
+    @Test
     fun aDenseDownloadedSquareAnswersEveryPathWithTheKindsShownBeforeTheLimit() = runTest {
         val square = PlaceSquareGrid.squaresCovering(TrailPointQuery.searchBoxes(VALLEY).single()).single()
         val harness = createDataSource(

@@ -5,32 +5,21 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.community.TrailCellFile
 import app.openhikes.core.model.CuratedTrailOutage
-import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailCell
 import app.openhikes.core.model.TrailCellGrid
-import app.openhikes.core.model.TrailsArchiveSource
-import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Batch answer from reading pre-built `OHTC` v1 curated OSM hiking trail cells.
@@ -80,9 +69,9 @@ interface TrailCellDataSource {
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HttpTrailCellDataSource(
-    private val httpClient: OkHttpClient,
-    private val archivesManager: VectorTileArchivesManager,
-    private val tileNetworkPolicy: TileNetworkPolicy,
+    httpClient: OkHttpClient,
+    archivesManager: VectorTileArchivesManager,
+    tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
     cacheDir: File,
     private val ioDispatcher: CoroutineDispatcher,
@@ -108,9 +97,8 @@ internal class HttpTrailCellDataSource(
         cacheDisk = SystemCacheDisk
     )
 
-    private val inFlight = ConcurrentHashMap<CellFetchKey, Deferred<CellAnswer>>()
-    private val rateLimitedUntilEpochMillis = AtomicLong(0L)
-    private val requestGate = Semaphore(CONCURRENT_REQUESTS)
+    private val inFlight = ConcurrentHashMap<TrailCell, Deferred<SquareAnswer<TrailCellFile>>>()
+    private val server = SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock)
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock, disk = cacheDisk)
 
     override suspend fun readCachedCells(cells: List<TrailCell>): Map<TrailCell, TrailCellFile> =
@@ -128,72 +116,25 @@ internal class HttpTrailCellDataSource(
         if (unique.isEmpty()) return TrailCellsBatchAnswer.Complete(emptyMap())
         val cached = readCachedCells(unique)
         val missing = unique.filter { it !in cached }
-        val currentSource = archivesManager.activeSource.value
-        val archive = currentSource?.trails
-        val blockedOutage = currentBlockOutage()
-        return when {
-            missing.isEmpty() -> TrailCellsBatchAnswer.Complete(cached)
-            archive == null -> if (cached.isNotEmpty()) {
-                TrailCellsBatchAnswer.Partial(cached, CuratedTrailOutage.UNAVAILABLE)
-            } else {
-                TrailCellsBatchAnswer.Uncovered
-            }
-            blockedOutage != null -> if (cached.isNotEmpty()) {
-                TrailCellsBatchAnswer.Partial(cached, blockedOutage)
-            } else {
-                TrailCellsBatchAnswer.Unreachable(blockedOutage)
-            }
-            else -> fetchBatchWithRetirementRetry(cached, missing, currentSource, archive)
-        }
+        if (missing.isEmpty()) return TrailCellsBatchAnswer.Complete(cached)
+        val refusal = server.refusal(TileNetworkPurpose.INTERACTIVE) { it.trails?.archiveUrl }
+        val answers = if (refusal != null) missing.associateWith { refusal } else fetchMissing(missing)
+        return batchAnswer(cached, answers)
     }
 
-    private suspend fun fetchBatchWithRetirementRetry(
-        cached: Map<TrailCell, TrailCellFile>,
-        missing: List<TrailCell>,
-        currentSource: VectorTileSource,
-        archive: TrailsArchiveSource
-    ): TrailCellsBatchAnswer {
-        val firstRound = fetchMissingFromArchive(missing, archive)
-        if (!firstRound.values.any { it is CellAnswer.Retired }) {
-            return batchAnswer(cached, missing, firstRound)
-        }
-        val moved = archivesManager.movedFrom(retiredSource = currentSource)
-        val refreshed = if (moved) archivesManager.activeSource.value?.trails else null
-        val blockedOutage = currentBlockOutage()
-        return when {
-            refreshed == null -> if (cached.isNotEmpty()) {
-                TrailCellsBatchAnswer.Partial(cached, CuratedTrailOutage.UNAVAILABLE)
-            } else {
-                TrailCellsBatchAnswer.Uncovered
-            }
-            blockedOutage != null -> if (cached.isNotEmpty()) {
-                TrailCellsBatchAnswer.Partial(cached, blockedOutage)
-            } else {
-                TrailCellsBatchAnswer.Unreachable(blockedOutage)
-            }
-            else -> batchAnswer(cached, missing, fetchMissingFromArchive(missing, refreshed))
-        }
+    private suspend fun fetchMissing(missing: List<TrailCell>): Map<TrailCell, SquareAnswer<TrailCellFile>> {
+        val fetches = missing.associateWith(::sharedFetch)
+        trimOnceSettled(fetches.values)
+        return fetches.mapValues { (_, fetch) -> fetch.await() }
     }
 
-    private suspend fun fetchMissingFromArchive(
-        missing: List<TrailCell>,
-        archive: TrailsArchiveSource
-    ): Map<TrailCell, CellAnswer> {
-        val fetches = missing.map { cell -> cell to sharedFetch(cell, archive) }
-        trimOnceSettled(fetches.map { (_, fetch) -> fetch })
-        return fetches.associate { (cell, fetch) -> cell to fetch.await() }
-    }
-
-    /** The shared fetch of [cell] from [archive], joined or started; it runs whether or not anyone awaits it. */
-    private fun sharedFetch(cell: TrailCell, archive: TrailsArchiveSource): Deferred<CellAnswer> {
-        currentBlockOutage()?.let { return CompletableDeferred(CellAnswer.Failed(it)) }
-        val key = CellFetchKey(archiveName = archive.archiveName, cell = cell)
-        return inFlight.joinOrStartSharedFetch(key) {
+    /** The shared fetch of [cell], joined or started; it runs whether or not anyone awaits it. */
+    private fun sharedFetch(cell: TrailCell): Deferred<SquareAnswer<TrailCellFile>> =
+        inFlight.joinOrStartSharedFetch(cell) {
             applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-                fetchAndKeepCell(cell, archive)
+                fetchAndKeepCell(cell)
             }
         }
-    }
 
     /**
      * Trims the disk cache once a batch's [fetches] have all ended, in [applicationScope], so the
@@ -203,7 +144,7 @@ internal class HttpTrailCellDataSource(
      * each batch that waits on that fetch; a trim that finds the cache within its limit only lists
      * it.
      */
-    private fun trimOnceSettled(fetches: List<Deferred<CellAnswer>>) {
+    private fun trimOnceSettled(fetches: Collection<Deferred<*>>) {
         applicationScope.launch(ioDispatcher) {
             fetches.forEach { it.join() }
             directory.trim(MAX_CACHED_FILES)
@@ -213,90 +154,56 @@ internal class HttpTrailCellDataSource(
     /**
      * The body of one shared fetch, on [ioDispatcher] in [applicationScope]. It looks at the disk
      * first, for a cell written by a fetch that ended after this fetch's reader missed the disk;
-     * then downloads the cell and, before it completes, writes it to the disk cache if it decodes.
-     * A cell that does not decode is never written. Nothing is written once the data source's
-     * scope is cancelled; a write already under way is not interrupted, and lands whole through a
-     * temporary file renamed into place, so no reader ever opens half a cell.
+     * then downloads the cell and, before it completes, writes it to the disk cache if it decodes;
+     * the batch's [trimOnceSettled] trims the cache after it. Nothing is written once the data
+     * source's scope is cancelled; a write already under way is not interrupted, and lands whole
+     * through a temporary file renamed into place, so no reader ever opens half a cell.
      */
-    private suspend fun fetchAndKeepCell(cell: TrailCell, archive: TrailsArchiveSource): CellAnswer {
-        readCachedCell(cell)?.let { return CellAnswer.Loaded(it) }
-        val downloaded = requestGate.withPermit {
-            currentBlockOutage()?.let { CellHttpAnswer.Failed(it) }
-                ?: fetchCellHttp(archive.squareTileUrl(cell))
-        }
-        val name = TrailCellGrid.recordName(cell)
-        return when (downloaded) {
-            is CellHttpAnswer.Bytes -> runCatching { TrailCellFile.decode(downloaded.payload) }.getOrNull()
-                ?.also { keep(name, downloaded.payload) }
-                ?.let(CellAnswer::Loaded)
-                ?: CellAnswer.Failed(CuratedTrailOutage.UNAVAILABLE)
-            CellHttpAnswer.Empty -> CellAnswer.Loaded(TrailCellFile.EMPTY).also { keep(name, ByteArray(0)) }
-            CellHttpAnswer.Retired -> CellAnswer.Retired
-            is CellHttpAnswer.Failed -> CellAnswer.Failed(downloaded.outage)
-        }
-    }
+    private suspend fun fetchAndKeepCell(cell: TrailCell): SquareAnswer<TrailCellFile> =
+        readCachedCell(cell)?.let { SquareAnswer.Found(it) } ?: server.square(
+            format = FORMAT,
+            purpose = TileNetworkPurpose.INTERACTIVE,
+            keep = { bytes -> keep(TrailCellGrid.recordName(cell), bytes) }
+        ) { source -> source.trails?.squareTileUrl(cell) }
 
-    /** Writes the cell; the batch's [trimOnceSettled] trims the cache after it. */
-    private suspend fun keep(cellName: String, bytes: ByteArray) {
-        currentCoroutineContext().ensureActive()
-        if (TrailCellGrid.cellNamed(cellName) == null) return
-        directory.write(cellName, bytes)
+    private fun keep(cellName: String, bytes: ByteArray) {
+        if (TrailCellGrid.cellNamed(cellName) != null) directory.write(cellName, bytes)
     }
 
     /**
-     * [cached] with every cell of [missing] its fetch answered, which the fetch has already written
-     * to the disk cache: [TrailCellsBatchAnswer.Complete] when every one of them was answered, or
-     * else the first outage met, with whatever cells did come.
+     * [cached] with every cell of [answers] that was read, which its fetch has already written to the
+     * disk cache: [TrailCellsBatchAnswer.Complete] when every one of them was, or else the first
+     * outage met, with whatever cells did come.
      */
     private fun batchAnswer(
         cached: Map<TrailCell, TrailCellFile>,
-        missing: List<TrailCell>,
-        answers: Map<TrailCell, CellAnswer>
+        answers: Map<TrailCell, SquareAnswer<TrailCellFile>>
     ): TrailCellsBatchAnswer {
-        val result = LinkedHashMap<TrailCell, TrailCellFile>(cached.size + missing.size).apply { putAll(cached) }
+        val result = LinkedHashMap(cached)
         var firstOutage: CuratedTrailOutage? = null
-        for (cell in missing) {
-            val outage = when (val answer = answers[cell]) {
-                is CellAnswer.Loaded -> {
-                    result[cell] = answer.file
+        for ((cell, answer) in answers) {
+            val outage = when (answer) {
+                is SquareAnswer.Found -> {
+                    result[cell] = answer.square
                     null
                 }
-                is CellAnswer.Failed -> answer.outage
-                CellAnswer.Retired, null -> CuratedTrailOutage.UNAVAILABLE
+                is SquareAnswer.Failed -> answer.outage.toCuratedTrailOutage()
+                SquareAnswer.Uncovered -> CuratedTrailOutage.UNAVAILABLE
             }
             if (firstOutage == null) firstOutage = outage
         }
         return when {
             firstOutage == null -> TrailCellsBatchAnswer.Complete(result)
             result.isNotEmpty() -> TrailCellsBatchAnswer.Partial(result, firstOutage)
+            answers.values.any { it == SquareAnswer.Uncovered } -> TrailCellsBatchAnswer.Uncovered
             else -> TrailCellsBatchAnswer.Unreachable(firstOutage)
         }
     }
 
-    private fun fetchCellHttp(url: String): CellHttpAnswer = try {
-        val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> {
-                    val bytes = response.body.bytes()
-                    if (bytes.isEmpty()) CellHttpAnswer.Empty else CellHttpAnswer.Bytes(bytes)
-                }
-                HTTP_NO_CONTENT -> CellHttpAnswer.Empty
-                HTTP_GONE -> CellHttpAnswer.Retired
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    applyRateLimitCooldown(response.header(RETRY_AFTER_HEADER))
-                    CellHttpAnswer.Failed(CuratedTrailOutage.RATE_LIMITED)
-                }
-                else -> CellHttpAnswer.Failed(CuratedTrailOutage.UNAVAILABLE)
-            }
-        }
-    } catch (_: IOException) {
-        val outage = if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
-            CuratedTrailOutage.UNAVAILABLE
-        } else {
-            CuratedTrailOutage.OFFLINE
-        }
-        CellHttpAnswer.Failed(outage)
+    private fun SquareOutage.toCuratedTrailOutage(): CuratedTrailOutage = when (this) {
+        SquareOutage.OFFLINE -> CuratedTrailOutage.OFFLINE
+        SquareOutage.RATE_LIMITED -> CuratedTrailOutage.RATE_LIMITED
+        SquareOutage.UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
     }
 
     private fun readCachedCell(cell: TrailCell): TrailCellFile? {
@@ -315,58 +222,12 @@ internal class HttpTrailCellDataSource(
         }
     }
 
-    private fun currentBlockOutage(): CuratedTrailOutage? = when {
-        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> CuratedTrailOutage.OFFLINE
-        clock.nowEpochMillis() < rateLimitedUntilEpochMillis.get() -> CuratedTrailOutage.RATE_LIMITED
-        else -> null
-    }
-
-    private fun applyRateLimitCooldown(retryAfterHeader: String?) {
-        val now = clock.nowEpochMillis()
-        val parsed = RetryAfterParser.parseDelayMillis(
-            statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
-            headerValue = retryAfterHeader,
-            nowEpochMillis = now
-        )
-        val deadline = now + (parsed ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS)
-        rateLimitedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
-    }
-
-    private data class CellFetchKey(val archiveName: String, val cell: TrailCell)
-
-    /**
-     * What a shared fetch hands every reader waiting on it: a decoded cell (an empty one where the
-     * server has none), or why there is none. A download that does not decode is a [Failed], as a
-     * failed request is.
-     */
-    private sealed interface CellAnswer {
-        data class Loaded(val file: TrailCellFile) : CellAnswer
-
-        data object Retired : CellAnswer
-
-        data class Failed(val outage: CuratedTrailOutage) : CellAnswer
-    }
-
-    private sealed interface CellHttpAnswer {
-        data class Bytes(val payload: ByteArray) : CellHttpAnswer
-
-        data object Empty : CellHttpAnswer
-
-        data object Retired : CellHttpAnswer
-
-        data class Failed(val outage: CuratedTrailOutage) : CellHttpAnswer
-    }
-
     companion object {
         const val CACHE_DIR_NAME = "trail_cells"
         const val MAX_CACHED_FILES = 512
-        private const val CONCURRENT_REQUESTS = 8
         private const val FILE_EXTENSION = ".ohtc"
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 60_000L
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_NO_CONTENT = 204
-        private const val HTTP_GONE = 410
+        private val FORMAT =
+            SquareFormat(empty = TrailCellFile.EMPTY, emptyBytes = ByteArray(0), decode = TrailCellFile::decode)
     }
 }

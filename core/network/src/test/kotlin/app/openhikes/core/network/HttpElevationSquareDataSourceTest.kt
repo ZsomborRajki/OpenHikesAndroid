@@ -330,8 +330,7 @@ class HttpElevationSquareDataSourceTest {
         val clock = TestClock(1_780_000_000_000L)
         val landTempFiles = mutableListOf<File>()
         val seaTempFiles = mutableListOf<File>()
-        // A second writer of the same square: a sea answer from a fetch under another archive name,
-        // or another cache over the same directory.
+        // A second writer of the same square: another cache over the same directory.
         val seaWriter = ElevationSquareDiskCache(cacheDir, clock, beforeMoveIntoPlace = { seaTempFiles += it })
         val landWriter = ElevationSquareDiskCache(cacheDir, clock, beforeMoveIntoPlace = { landTemp ->
             landTempFiles += landTemp
@@ -387,6 +386,23 @@ class HttpElevationSquareDataSourceTest {
         } finally {
             offline.scope.cancel()
         }
+    }
+
+    @Test
+    fun aSquareTheServerSaysIsMissingIsNotTakenForTheSea() = runTest {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(harness.dataSource.readSquares(listOf(square))).isEqualTo(ElevationSquaresBatchAnswer.Unreachable)
+        assertThat(harness.dataSource.fetchAvailableSquares(listOf(square))).isEmpty()
+        assertThat(keptFile(square).exists()).isFalse()
+        assertThat(server.requestCount).isEqualTo(1)
+
+        harness.clock.advanceBy(Duration.ofSeconds(61L))
+        serveSquare(square, constantHeight = 612)
+        assertThat(harness.dataSource.fetchAvailableSquares(listOf(square))[square]?.heightAt(0)).isEqualTo(612.0)
+        harness.scope.cancel()
     }
 
     @Test

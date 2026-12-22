@@ -6,14 +6,11 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.hikingroutes.DrawnRouteSquare
 import app.openhikes.core.common.hikingroutes.RouteSquareFile
-import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.RouteSquare
 import app.openhikes.core.model.RouteSquareGrid
-import app.openhikes.core.model.VectorTileSource
+import app.openhikes.core.model.TileNetworkPurpose
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -28,8 +25,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 
 /**
  * What the hiking-routes layer gets for one tile's squares: every one of them, or none.
@@ -67,12 +62,9 @@ interface HikingRouteSquareDataSource {
 /**
  * Production [HikingRouteSquareDataSource].
  *
- * - **Only from a set that is the whole world.** Every archive the server lists is built from the
- *   whole planet, so a square with no tile (204, 404, an empty 200) is ground with no routes, and is
- *   kept as such. With no `routes` archive listed, nothing is drawn.
- * - **A retired archive (410)** has the manifest read again and the square asked of the new one.
- * - **A square that failed** is left for [FAILED_RETRY_MILLIS] before it is asked for again, and a
- *   429 holds every request until its `Retry-After`.
+ * - **From the tile server** as [SquareArchiveServer] says. A square that failed in any way is left for
+ *   [SquareArchiveServer.FAILED_RETRY_MILLIS] before it is asked for again. With no `routes` archive
+ *   listed, nothing is drawn.
  * - **Kept on disk** in the app's cache directory, which Android may clear: everything here is
  *   OpenStreetMap's and comes back with the next fetch. A kept square older than
  *   [STALE_AFTER_MILLIS] is fetched again when the network allows, and drawn as it is when it does not.
@@ -81,8 +73,9 @@ interface HikingRouteSquareDataSource {
  */
 @Singleton
 internal class HttpHikingRouteSquareDataSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
-    private val archivesManager: VectorTileArchivesManager,
+    @TileOkHttpClient httpClient: OkHttpClient,
+    archivesManager: VectorTileArchivesManager,
+    tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
     private val launchConfigHolder: LaunchConfigHolder,
     @HikingRouteSquaresDir cacheDir: File,
@@ -91,8 +84,10 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 ) : HikingRouteSquareDataSource {
     private val held = HeldSquares()
     private val inFlight = ConcurrentHashMap<RouteSquare, Deferred<DrawnRouteSquare?>>()
-    private val failedUntil = ConcurrentHashMap<RouteSquare, Long>()
-    private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+
+    /** Leaves every failed square alone for a while: tiles short of one ask again with no tap. */
+    private val server =
+        SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock, leavesEveryFailure = true)
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
     private val arrivalEvents = MutableSharedFlow<Set<RouteSquare>>(
         extraBufferCapacity = ARRIVAL_BUFFER,
@@ -125,11 +120,9 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     }
 
     private fun isDueForRefresh(square: RouteSquare, entry: HeldSquare, allowNetwork: Boolean): Boolean {
-        val now = clock.nowEpochMillis()
-        return allowNetwork &&
-            now >= entry.staleAtEpochMillis &&
-            now >= (failedUntil[square] ?: 0L) &&
-            now >= rateLimitedUntilEpochMillis.get()
+        val isStale = allowNetwork && clock.nowEpochMillis() >= entry.staleAtEpochMillis
+        return isStale &&
+            server.refusal(TileNetworkPurpose.INTERACTIVE) { it.routes?.squareTileUrl(square) } == null
     }
 
     /** One square from disk or the network, shared by every tile that asks for it meanwhile. */
@@ -146,8 +139,7 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         val stale = stored?.takeIf { it.isStale }
         val fresh = stored?.takeUnless { it.isStale }
         val now = clock.nowEpochMillis()
-        val mayFetch = allowNetwork && now >= (failedUntil[square] ?: 0L) && now >= rateLimitedUntilEpochMillis.get()
-        val fetched = if (fresh == null && mayFetch) fetch(square, name) else null
+        val fetched = if (fresh == null && allowNetwork) fetch(square, name) else null
         val file = fresh?.file ?: fetched ?: stale?.file ?: return null
         val staleAt = when {
             fresh != null -> fresh.staleAtEpochMillis
@@ -162,64 +154,12 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
     /** The square from the server, kept on disk, or `null` when it could not be read. */
     private suspend fun fetch(square: RouteSquare, name: String): RouteSquareFile? {
-        val source = archivesManager.activeSource.value
-        val archive = source?.routes ?: return null
-        val answer = when (val first = request(archive.squareTileUrl(square))) {
-            SquareAnswer.Retired -> retryAfterManifestRefresh(source, square)
-            else -> first
-        }
-        return when (answer) {
-            is SquareAnswer.Bytes -> decodeAndKeep(square, name, answer.payload)
-            SquareAnswer.Empty -> RouteSquareFile.EMPTY.also { keep(name, it.encode()) }
-            SquareAnswer.Retired, SquareAnswer.Failed -> null.also { failed(square) }
-        }
-    }
-
-    private suspend fun retryAfterManifestRefresh(retired: VectorTileSource, square: RouteSquare): SquareAnswer {
-        val moved = archivesManager.movedFrom(retired)
-        val archive = if (moved) archivesManager.activeSource.value?.routes else null
-        return archive?.let { request(it.squareTileUrl(square)) } ?: SquareAnswer.Failed
-    }
-
-    private fun decodeAndKeep(square: RouteSquare, name: String, payload: ByteArray): RouteSquareFile? {
-        val file = runCatching { RouteSquareFile.decode(payload) }.getOrNull()
-        if (file == null) {
-            failed(square)
-        } else {
-            keep(name, payload)
-        }
-        return file
-    }
-
-    private fun failed(square: RouteSquare) {
-        failedUntil[square] = clock.nowEpochMillis() + FAILED_RETRY_MILLIS
-    }
-
-    private fun request(url: String): SquareAnswer = try {
-        httpClient.newCall(Request.Builder().url(url).get().build()).execute().use(::answer)
-    } catch (_: IOException) {
-        SquareAnswer.Failed
-    }
-
-    private fun answer(response: Response): SquareAnswer = when (response.code) {
-        HTTP_OK -> response.body.bytes().let { if (it.isEmpty()) SquareAnswer.Empty else SquareAnswer.Bytes(it) }
-        HTTP_NO_CONTENT, HTTP_NOT_FOUND -> SquareAnswer.Empty
-        HTTP_GONE -> SquareAnswer.Retired
-        RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-            holdForRateLimit(response.header(RETRY_AFTER_HEADER))
-            SquareAnswer.Failed
-        }
-        else -> SquareAnswer.Failed
-    }
-
-    private fun holdForRateLimit(retryAfterHeader: String?) {
-        val now = clock.nowEpochMillis()
-        val delay = RetryAfterParser.parseDelayMillis(
-            statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
-            headerValue = retryAfterHeader,
-            nowEpochMillis = now
-        ) ?: FAILED_RETRY_MILLIS
-        rateLimitedUntilEpochMillis.accumulateAndGet(now + delay, ::maxOf)
+        val answer = server.square(
+            format = FORMAT,
+            purpose = TileNetworkPurpose.INTERACTIVE,
+            keep = { bytes -> keep(name, bytes) }
+        ) { source -> source.routes?.squareTileUrl(square) }
+        return (answer as? SquareAnswer.Found)?.square
     }
 
     private fun readStored(name: String): StoredSquare? {
@@ -254,16 +194,6 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
     /** A square in memory and when it is due to be read again online: at once for one drawn stale. */
     private class HeldSquare(val drawn: DrawnRouteSquare, val staleAtEpochMillis: Long)
-
-    private sealed interface SquareAnswer {
-        class Bytes(val payload: ByteArray) : SquareAnswer
-
-        data object Empty : SquareAnswer
-
-        data object Retired : SquareAnswer
-
-        data object Failed : SquareAnswer
-    }
 
     /**
      * The squares in memory, the one drawn longest ago let go first once more than
@@ -304,15 +234,14 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         const val MAXIMUM_HELD_SQUARES = 400
         const val MAXIMUM_STORED_SQUARES = 600
         const val MAXIMUM_STORED_BYTES = 96L * 1024L * 1024L
-        const val FAILED_RETRY_MILLIS = 60_000L
         const val STALE_AFTER_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
         private const val FILE_EXTENSION = ".ohrs"
         private const val ARRIVAL_BUFFER = 64
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_NO_CONTENT = 204
-        private const val HTTP_NOT_FOUND = 404
-        private const val HTTP_GONE = 410
+        private val FORMAT = SquareFormat(
+            empty = RouteSquareFile.EMPTY,
+            emptyBytes = RouteSquareFile.EMPTY.encode(),
+            decode = RouteSquareFile::decode
+        )
     }
 }

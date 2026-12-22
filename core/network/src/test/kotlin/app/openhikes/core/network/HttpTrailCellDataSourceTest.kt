@@ -264,7 +264,39 @@ class HttpTrailCellDataSourceTest {
         assertThat(keptFile(cell).exists()).isFalse()
         assertThat(harness.dataSource.readCells(listOf(cell)))
             .isEqualTo(TrailCellsBatchAnswer.Unreachable(CuratedTrailOutage.UNAVAILABLE))
+        // The same bytes are not downloaded again for a minute.
+        assertThat(server.requestCount).isEqualTo(1)
+
+        harness.clock.advanceBy(Duration.ofSeconds(61L))
+        harness.dataSource.readCells(listOf(cell))
         assertThat(server.requestCount).isEqualTo(2)
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun aCellTheServerSaysIsMissingIsNotTakenForGroundWithNoTrailsAndTheOthersAreKept() = runTest {
+        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val missing = TrailCell(row = cell.row, column = cell.column + 1)
+        val payload = sampleTrailCellBytes()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.target.endsWith("/${cell.column}/${cell.row}.bin")) {
+                    MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
+                } else {
+                    MockResponse.Builder().code(404).build()
+                }
+        }
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        val answer = harness.dataSource.readCells(listOf(cell, missing)) as TrailCellsBatchAnswer.Partial
+
+        assertThat(answer.outage).isEqualTo(CuratedTrailOutage.UNAVAILABLE)
+        assertThat(answer.cells.keys).containsExactly(cell)
+        assertThat(keptNames()).containsExactly(keptFileName(cell))
+        harness.clock.advanceBy(Duration.ofSeconds(61L))
+        serveCell(payload)
+        assertThat(harness.dataSource.readCells(listOf(cell, missing)))
+            .isInstanceOf(TrailCellsBatchAnswer.Complete::class.java)
         harness.scope.cancel()
     }
 
