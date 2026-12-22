@@ -60,7 +60,8 @@ internal class PreviewBlankMapRenderer : TrailMapRenderer {
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
         sheetTopProvider: () -> Float,
-        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>,
+        isMapCovered: () -> Boolean
     ) {
         Box(
             modifier = modifier

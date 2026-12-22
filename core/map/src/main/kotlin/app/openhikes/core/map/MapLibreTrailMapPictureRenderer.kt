@@ -180,7 +180,8 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
                     waterTileProviderFactory = waterTileProviderFactory,
                     labelTileProviderFactory = labelTileProviderFactory,
                     pathTileProviderFactory = pathTileProviderFactory,
-                    sourceSpec = sourceSpec
+                    sourceSpec = sourceSpec,
+                    retries = null
                 )
             }
         }
