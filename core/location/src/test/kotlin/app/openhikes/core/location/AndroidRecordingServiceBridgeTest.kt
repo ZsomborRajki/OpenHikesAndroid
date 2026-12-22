@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -42,13 +43,13 @@ class AndroidRecordingServiceBridgeTest {
     @Test
     fun stopRefusedBeforePromotionIsHeldUntilTheServicePromotes() = runTest {
         val start = askForService()
-        assertThat(shadowApp.nextStartedService).isNotNull()
+        val delivered = checkNotNull(shadowApp.nextStartedService)
         assertThat(start.isCompleted).isFalse()
 
         bridge.stopService()
 
         assertThat(shadowApp.nextStoppedService).isNull()
-        assertThat(gate.promoted()).isTrue()
+        assertThat(promote(delivered)).isTrue()
         start.await()
         bridge.stopService()
         assertThat(shadowApp.nextStoppedService).isNotNull()
@@ -60,7 +61,9 @@ class AndroidRecordingServiceBridgeTest {
         bridge.stopService()
         val second = askForService()
 
-        assertThat(gate.promoted()).isFalse()
+        assertThat(promote(shadowApp.nextStartedService)).isFalse()
+        assertThat(second.isCompleted).isFalse()
+        assertThat(promote(shadowApp.nextStartedService)).isFalse()
         assertThat(shadowApp.nextStoppedService).isNull()
         first.await()
         second.await()
@@ -72,12 +75,12 @@ class AndroidRecordingServiceBridgeTest {
         val second = askForService()
         val refusal = SecurityException("Starting FGS with type location requires permissions")
 
-        gate.refused(refusal)
+        refuse(shadowApp.nextStartedService, refusal)
 
         assertThat(first.await()).isEqualTo(refusal)
         assertThat(second.isCompleted).isFalse()
         // Android may allow the second, made from the screen, what it refused the first.
-        gate.promoted()
+        promote(shadowApp.nextStartedService)
         assertThat(second.await()).isNull()
         assertThat(gate.stopNowOrWhenPromoted()).isTrue()
     }
@@ -88,10 +91,10 @@ class AndroidRecordingServiceBridgeTest {
         val second = askForService()
         bridge.stopService()
 
-        gate.refused(SecurityException("Starting FGS with type location requires permissions"))
+        refuse(shadowApp.nextStartedService, SecurityException("Starting FGS with type location requires permissions"))
         assertThat(shadowApp.nextStoppedService).isNull()
 
-        assertThat(gate.promoted()).isTrue()
+        assertThat(promote(shadowApp.nextStartedService)).isTrue()
         assertThat(first.await()).isInstanceOf(SecurityException::class.java)
         assertThat(second.await()).isNull()
     }
@@ -101,13 +104,13 @@ class AndroidRecordingServiceBridgeTest {
         val refused = askForService()
         bridge.stopService()
 
-        gate.refused(SecurityException("Starting FGS with type location requires permissions"))
+        refuse(shadowApp.nextStartedService, SecurityException("Starting FGS with type location requires permissions"))
         refused.await()
         // Nothing waits any more, so a stop is not held for a promotion that never comes.
         assertThat(gate.stopNowOrWhenPromoted()).isTrue()
 
         val next = askForService()
-        assertThat(gate.promoted()).isFalse()
+        assertThat(promote(shadowApp.nextStartedService)).isFalse()
         assertThat(next.await()).isNull()
     }
 
@@ -134,8 +137,71 @@ class AndroidRecordingServiceBridgeTest {
 
         assertThat(refusal).isInstanceOf(IllegalStateException::class.java)
         assertThat(earlier.isCompleted).isFalse()
-        gate.promoted()
+        promote(shadowApp.nextStartedService)
         assertThat(earlier.await()).isNull()
+    }
+
+    @Test
+    fun aStopHeldForAStartAndroidThenTurnsDownIsCarriedOut() = runTest {
+        val turningDown = object : ContextWrapper(app) {
+            override fun startForegroundService(service: Intent?): ComponentName {
+                bridge.stopService()
+                assertThat(shadowApp.nextStoppedService).isNull()
+                error("Background start not allowed")
+            }
+        }
+
+        val refusal = askForService(AndroidRecordingServiceBridge(turningDown, gate)).await()
+
+        assertThat(refusal).isInstanceOf(IllegalStateException::class.java)
+        // The service another start brought up would otherwise outlive the stop.
+        assertThat(shadowApp.nextStoppedService).isNotNull()
+    }
+
+    @Test
+    fun aStartWithoutAnIdOrWithOneAlreadyAnsweredAnswersNobody() = runTest {
+        val refusal = SecurityException("Starting FGS with type location requires permissions")
+        val first = askForService()
+        val delivered = checkNotNull(shadowApp.nextStartedService)
+        promote(delivered)
+        assertThat(first.await()).isNull()
+        val waiting = askForService()
+
+        refuse(delivered, refusal)
+        promote(delivered)
+        refuse(Intent(RecordingForegroundService.ACTION_START), refusal)
+        promote(Intent(RecordingForegroundService.ACTION_START))
+
+        assertThat(waiting.isCompleted).isFalse()
+        promote(shadowApp.nextStartedService)
+        assertThat(waiting.await()).isNull()
+    }
+
+    /**
+     * Two threads: the recording is noted down first, but the trail's start reaches Android before
+     * it. The trail asks in the background scope, so that one left waiting fails the test here
+     * rather than holding it up for good: the wait cannot be cancelled.
+     */
+    @Test
+    fun aRefusalReachesTheStartItBelongsToThoughAnotherWasNotedDownBeforeIt() = runTest {
+        val refusal = SecurityException("Starting FGS with type location requires permissions")
+        val notAllowed = IllegalStateException("Background start not allowed")
+        lateinit var trail: Deferred<RuntimeException?>
+        val overtaken = object : ContextWrapper(app) {
+            override fun startForegroundService(service: Intent?): ComponentName {
+                trail = backgroundScope.askForService()
+                refuse(shadowApp.nextStartedService, refusal)
+                throw notAllowed
+            }
+        }
+
+        val recording = backgroundScope.askForService(AndroidRecordingServiceBridge(overtaken, gate))
+        runCurrent()
+
+        assertThat(recording.getCompleted()).isEqualTo(notAllowed)
+        assertThat(trail.isCompleted).isTrue()
+        assertThat(trail.getCompleted()).isEqualTo(refusal)
+        assertThat(gate.stopNowOrWhenPromoted()).isTrue()
     }
 
     @Test
@@ -154,11 +220,20 @@ class AndroidRecordingServiceBridgeTest {
         val left = launch { caller.cancelAndJoin() }
         runCurrent()
         assertThat(caller.isCompleted).isFalse()
-        gate.refused(refusal)
+        refuse(shadowApp.nextStartedService, refusal)
         left.join()
 
         assertThat(heard).isEqualTo(refusal)
     }
+
+    /** The service answers the start that [intent] delivers to it with [refusal]. */
+    private fun refuse(intent: Intent, refusal: RuntimeException) = gate.refused(requestIdOf(intent), refusal)
+
+    /** The service went to the foreground for the start that [intent] delivers; returns whether a stop is due. */
+    private fun promote(intent: Intent): Boolean = gate.promoted(requestIdOf(intent))
+
+    private fun requestIdOf(intent: Intent): String? =
+        intent.getStringExtra(RecordingForegroundService.EXTRA_START_REQUEST_ID)
 
     /** What the start was refused with, or `null` once the service was in the foreground. */
     private fun CoroutineScope.askForService(asked: RecordingServiceBridge = bridge) =

@@ -82,7 +82,7 @@ class RecordingForegroundService : Service() {
             NotificationActionDispatch.isTargetedAction(action) ->
                 handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(checkNotNull(intent)))
             action == ACTION_STOP_SERVICE -> stopForegroundService()
-            else -> handleStart(startId)
+            else -> handleStart(startId, intent?.getStringExtra(EXTRA_START_REQUEST_ID))
         }
         return START_NOT_STICKY
     }
@@ -136,7 +136,7 @@ class RecordingForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun handleStart(startId: Int) {
+    private fun handleStart(startId: Int, requestId: String?) {
         val state = recordingController.state.value
         val walkSession = trailWalkController.sessionState.value
         val arriving = walkSession.arrivingTrail
@@ -176,12 +176,12 @@ class RecordingForegroundService : Service() {
         val refusal = enterForeground(notification)
         when {
             refusal != null -> {
-                promotionGate.refused(refusal)
+                promotionGate.refused(requestId, refusal)
                 // By the refused start's ID, which never cancels one queued since: Android ends the
                 // app when a service is stopped with a start still to be answered.
                 stopSelf(startId)
             }
-            promotionGate.promoted() -> stopForegroundService()
+            promotionGate.promoted(requestId) -> stopForegroundService()
             else -> observeSessionCompletion()
         }
     }
@@ -295,6 +295,9 @@ class RecordingForegroundService : Service() {
         const val ACTION_RESUME = "app.openhikes.location.action.RESUME_RECORDING"
         const val ACTION_STOP_SERVICE = "app.openhikes.location.action.STOP_SERVICE"
         const val ACTION_DISMISS_ARRIVAL = "app.openhikes.location.action.DISMISS_ARRIVAL"
+
+        /** Which request to [RecordingServicePromotionGate] a start answers. */
+        const val EXTRA_START_REQUEST_ID = "app.openhikes.location.extra.START_REQUEST_ID"
         const val EXTRA_OPEN_RECORDING = "app.openhikes.location.extra.OPEN_RECORDING"
         const val EXTRA_OPEN_WALK_HIKE_ID = "app.openhikes.location.extra.OPEN_WALK_HIKE_ID"
         const val EXTRA_TARGET_KIND = "app.openhikes.location.extra.TARGET_KIND"

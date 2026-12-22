@@ -85,12 +85,12 @@ class RecordingServiceRefusedForegroundTest {
             InvalidForegroundServiceTypeException("Starting FGS with type location has been prohibited")
         )
         for (refusal in refusals) {
-            val answer = promotionGate.startRequested()
+            val answer = promotionGate.startRequested("asked")
             val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
             val service = serviceController.get()
             shadowOf(service).setThrowInStartForeground(refusal)
 
-            service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID)
+            service.onStartCommand(startFor("asked"), 0, START_ID)
 
             assertWithMessage("$refusal").that(shadowOf(service).isStoppedBySelf).isTrue()
             assertWithMessage("$refusal").that(shadowOf(service).stopSelfId).isEqualTo(START_ID)
@@ -109,9 +109,9 @@ class RecordingServiceRefusedForegroundTest {
         val service = serviceController.get()
         service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID)
 
-        val answer = promotionGate.startRequested()
+        val answer = promotionGate.startRequested("later")
         shadowOf(service).setThrowInStartForeground(REFUSAL)
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID + 1)
+        service.onStartCommand(startFor("later"), 0, START_ID + 1)
 
         // It runs in the foreground, which is all that was asked for.
         assertThat(answer.await()).isNull()
@@ -121,23 +121,26 @@ class RecordingServiceRefusedForegroundTest {
         Unit
     }
 
-    /** Two starts at once, a trail's in the background and a recording's from the screen. */
+    /**
+     * Two starts at once, a trail's in the background and a recording's from the screen. The
+     * recording was noted down first, but the trail's start reached Android before it.
+     */
     @Test
     fun aRefusedStartNeitherAnswersNorStopsTheOneQueuedBehindIt() = runBlocking {
         recordingController.start()
         val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
         val service = serviceController.get()
-        val background = promotionGate.startRequested()
-        val fromTheScreen = promotionGate.startRequested()
+        val fromTheScreen = promotionGate.startRequested("screen")
+        val background = promotionGate.startRequested("background")
 
         shadowOf(service).setThrowInStartForeground(REFUSAL)
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID)
-        assertThat(background.await()).isEqualTo(REFUSAL)
+        service.onStartCommand(startFor("background"), 0, START_ID)
         assertThat(fromTheScreen.isCompleted).isFalse()
+        assertThat(background.await()).isEqualTo(REFUSAL)
         assertThat(shadowOf(service).stopSelfId).isEqualTo(START_ID)
 
         shadowOf(service).setThrowInStartForeground(null)
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID + 1)
+        service.onStartCommand(startFor("screen"), 0, START_ID + 1)
         assertThat(fromTheScreen.await()).isNull()
         assertThat(shadowOf(service).lastForegroundNotification).isNotNull()
         serviceController.destroy()
@@ -185,12 +188,16 @@ class RecordingServiceRefusedForegroundTest {
     /** Resumes with [service] getting the start the engine asks for; returns what kept it from going on. */
     private suspend fun resumeThrough(service: RecordingForegroundService): RecordingFailure? {
         serviceBridge.onEnsureStarted = {
-            val answer = promotionGate.startRequested()
-            service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID)
+            val answer = promotionGate.startRequested("resume")
+            service.onStartCommand(startFor("resume"), 0, START_ID)
             answer.await()?.let { throw it }
         }
         return recordingController.resume(recordingController.state.value.sessionId)
     }
+
+    /** The start that asks for the service under [requestId], as the bridge sends it. */
+    private fun startFor(requestId: String): Intent = Intent(RecordingForegroundService.ACTION_START)
+        .putExtra(RecordingForegroundService.EXTRA_START_REQUEST_ID, requestId)
 
     private companion object {
         const val START_ID = 7
