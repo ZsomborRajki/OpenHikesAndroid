@@ -45,6 +45,17 @@ class WaymarkPlacementTest {
         assertThat(drawn.waymarks(deepest - 1, square).size).isLessThan(placed.size)
     }
 
+    /** Squares are let go of by their bytes, and a crowded valley's signs take half as much as its lines. */
+    @Test
+    fun theSignsPlacedAtEachZoomCountTowardWhatTheSquareTakesToHold() {
+        val drawn = DrawnRouteSquare.from(file(listOf(LOCAL), way(listOf(0), 12.8, 12.9)))
+        val lines = drawn.byteCount
+        val signs = listOf(17, 18, 18, 19).map { drawn.waymarks(it, square).size }
+
+        assertThat(signs[1]).isGreaterThan(signs[0])
+        assertThat(drawn.byteCount - lines).isEqualTo(20L * (signs[0] + signs[1]))
+    }
+
     @Test
     fun oneLinesSignsStandItsSpacingApartEvenlyFromHalfAStepIn() {
         // 0.1° of longitude is 1,165 tile pixels at zoom 14: room for three.

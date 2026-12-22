@@ -10,6 +10,7 @@ import app.openhikes.core.model.RouteNetworkSet
 import app.openhikes.core.model.RouteSquareGrid
 import app.openhikes.core.model.RouteSquareLevel
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.testing.CountryRouteSquareFixture
 import com.google.common.truth.Correspondence
 import com.google.common.truth.Truth.assertThat
 import kotlin.math.floor
@@ -21,8 +22,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.Geometry
-import org.maplibre.spatialk.geojson.LineString
+import org.maplibre.spatialk.geojson.MultiLineString
 import org.maplibre.spatialk.geojson.Point
+import org.maplibre.spatialk.geojson.Position
+import org.maplibre.spatialk.geojson.toJson
 
 /**
  * One tile of the hiking-routes source: the squares it waits for, the lines that reach it, cut to
@@ -55,7 +58,7 @@ class HikingRoutesTileFeaturesTest {
         val square = DrawnRouteSquare.from(thumsee)
         val features = HikingRoutesTileFeatures.build(tile, listOf(square), measure)
 
-        val lines = features.features.filter { it.geometry is LineString }
+        val lines = features.features.filter { it.geometry is MultiLineString }
         assertThat(lines.map { it.properties[HikingRoutesRenderPlan.NETWORKS_PROPERTY]?.jsonPrimitive?.int })
             .contains((RouteNetworkSet.INTERNATIONAL + RouteNetworkSet.LOCAL).bits)
         assertThat(lines.all { HikingRoutesRenderPlan.SIGN_PROPERTY !in it.properties }).isTrue()
@@ -95,7 +98,7 @@ class HikingRoutesTileFeaturesTest {
         val square = DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", longLine))
         val tile = tileAt(latitude = 47.70, longitude = 12.84, zoom = 13)
 
-        val pieces = build(tile, square).lines().map { it.coordinates }
+        val pieces = build(tile, square).lines()
 
         assertThat(pieces).hasSize(1)
         val longitudes = pieces.single().map { it.longitude }
@@ -106,14 +109,75 @@ class HikingRoutesTileFeaturesTest {
 
     @Test
     fun verticesWithinHalfAPixelOfTheLastKeptAreLeftOutAndTheEndIsAlwaysKept() {
-        val dense = (0..400).map { RouteSquareFile.Point(47_700_000, 12_830_000 + it) }
+        val dense = (0..400).map { RouteSquareFile.Point(47_700_000, 12_830_000 + it * 11) }
         val square = DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", dense))
         val tile = tileAt(latitude = 47.70, longitude = 12.8302, zoom = 6)
 
-        val piece = HikingRoutesTileFeatures.build(tile, listOf(square), measure).features.lines().single().coordinates
+        val piece = build(tile, square).lines().single()
 
         assertThat(piece).hasSize(2)
-        assertThat(piece.last().longitude).isWithin(1e-9).of(12.8304)
+        assertThat(piece.last().longitude).isWithin(1e-9).of(12.8344)
+    }
+
+    /** MapLibre leaves a line no longer than the source's tolerance out of the tile it builds. */
+    @Test
+    fun aLineTooShortForMapLibreToDrawIsNotWrittenAndOneJustLongerIs() {
+        val tile = tileAt(latitude = 47.70, longitude = 12.83, zoom = 6)
+        fun linesOfLength(pixels: Double): List<List<Position>> {
+            val degrees = pixels * 360 / (512 * 64)
+            val points = listOf(0.0, degrees).map { RouteSquareFile.Point(47_700_000, 12_830_000 + (it * 1e6).toInt()) }
+            return build(tile, DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", points))).lines()
+        }
+
+        assertThat(linesOfLength(pixels = 0.37)).isEmpty()
+        assertThat(linesOfLength(pixels = 0.38)).hasSize(1)
+    }
+
+    /** MapLibre measures a line as it is handed over, before it cuts it to the tile, so a long one is kept whole. */
+    @Test
+    fun aLongLineOfWhichTheTileHoldsLessThanTheToleranceIsWritten() {
+        val tile = tileAt(latitude = 47.70, longitude = 12.83, zoom = 6)
+        val across = 360.0 / 64
+        val reachesFrom = (tile.x + 1) * across - 180 + across * HikingRoutesTileFeatures.REACH_DP / 512
+        val points = listOf(-across * 0.1 / 512, across / 4)
+            .map { RouteSquareFile.Point(47_700_000, ((reachesFrom + it) * 1e6).toInt()) }
+
+        val lines = build(tile, DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", points))).lines()
+
+        assertThat(lines.single()).hasSize(2)
+    }
+
+    /**
+     * Zoomed out over a country, one tile holds four overview squares of 22,000 lines. With a feature a
+     * line its GeoJSON was 7 million characters, and a map asks for several such tiles at once.
+     */
+    @Test
+    fun aTileOverACrowdedCountryIsOneFeatureForAllTheLinesDrawnAlike() {
+        val tile = tileAt(latitude = 49.0, longitude = 11.0, zoom = 6)
+        val squares = HikingRoutesTileFeatures.neededSquares(tile).map { square ->
+            val bounds = square.bounds
+            val file = CountryRouteSquareFixture.square(bounds.southLat.toInt(), bounds.westLon.toInt())
+            DrawnRouteSquare.from(file, square)
+        }
+
+        val features = HikingRoutesTileFeatures.build(tile, squares, measure)
+        val lines = features.features.filter { it.geometry is MultiLineString }
+
+        assertThat(squares.sumOf { it.lines.size }).isAtLeast(4 * CountryRouteSquareFixture.LINE_COUNT)
+        assertThat(lines.map { it.properties[HikingRoutesRenderPlan.NETWORKS_PROPERTY]?.jsonPrimitive?.int })
+            .containsExactly(
+                RouteNetworkSet.NATIONAL.bits,
+                (RouteNetworkSet.NATIONAL + RouteNetworkSet.INTERNATIONAL).bits
+            )
+        // Every line that stands in the tile is there, each by its first point, but for the four in ten
+        // that are a third of a dp long.
+        val written = lines.flatMap { (it.geometry as MultiLineString).coordinates }.map { it.first() }.toSet()
+        val inTile = squares.flatMap { it.lines }
+            .filter { it.isIn(tile) && it.east - it.west > 0.01 }
+            .map { Position(longitude = it.longitudes.first(), latitude = it.latitudes.first()) }
+        assertThat(inTile.size).isAtLeast(CountryRouteSquareFixture.LINE_COUNT / 2)
+        assertThat(inTile.count { it !in written }).isEqualTo(0)
+        assertThat(features.toJson().length).isLessThan(MOST_TILE_CHARACTERS)
     }
 
     @Test
@@ -124,8 +188,8 @@ class HikingRoutesTileFeaturesTest {
         val westEdge = tileAt(latitude = -16.8, longitude = -179.95, zoom = 9)
         val eastEdge = tileAt(latitude = -16.8, longitude = 179.95, zoom = 9)
 
-        val west = build(westEdge, square).lines().single().coordinates
-        val east = build(eastEdge, square).lines().single().coordinates
+        val west = build(westEdge, square).lines().single()
+        val east = build(eastEdge, square).lines().single()
 
         assertThat(
             west.map {
@@ -160,8 +224,11 @@ class HikingRoutesTileFeaturesTest {
         feature.properties.getValue(HikingRoutesRenderPlan.SIGN_PROPERTY).jsonPrimitive.content
     )
 
-    private fun List<Feature<Geometry, JsonObject>>.lines(): List<LineString> =
-        mapNotNull { it.geometry as? LineString }
+    private fun List<Feature<Geometry, JsonObject>>.lines(): List<List<Position>> =
+        flatMap { (it.geometry as? MultiLineString)?.coordinates.orEmpty() }
+
+    private fun DrawnRouteSquare.Line.isIn(tile: TileAddress): Boolean =
+        tileAt(south, west, tile.z) == tile && tileAt(north, east, tile.z) == tile
 
     private fun tileAt(latitude: Double, longitude: Double, zoom: Int): TileAddress {
         val n = (1 shl zoom).toDouble()
@@ -172,6 +239,8 @@ class HikingRoutesTileFeaturesTest {
     }
 
     private companion object {
+        const val MOST_TILE_CHARACTERS = 3_000_000
+
         /** Every sign as wide as it is high, as the layer draws one with no text. */
         val measure = WaymarkSignMeasure { WaymarkSign.SIDE }
 

@@ -49,8 +49,17 @@ class PlacedWaymarks internal constructor(
 internal class WaymarkPlacements {
     private val placed = ConcurrentHashMap<Int, Lazy<PlacedWaymarks>>()
 
+    /** What the signs placed so far take to hold. */
+    val byteCount: Long
+        get() = placed.values.sumOf { if (it.isInitialized()) it.value.size * BYTES_PER_SIGN else 0L }
+
     fun at(zoom: Int, place: () -> PlacedWaymarks): PlacedWaymarks =
         placed.computeIfAbsent(zoom) { lazy(LazyThreadSafetyMode.SYNCHRONIZED, place) }.value
+
+    private companion object {
+        /** Where a sign stands, and which it is. */
+        const val BYTES_PER_SIGN = 20L
+    }
 }
 
 /**

@@ -30,7 +30,7 @@ class DrawnRouteSquare private constructor(
     val lines: List<Line>,
     /** Every different sign among the square's routes. */
     val signs: List<WaymarkSign>,
-    /** Every line's points, counted: what the square costs to hold. */
+    /** Every line's points, counted. */
     val pointCount: Int,
     /**
      * The ground whose signs are this square's to place, in Web Mercator units, or `null` for a
@@ -39,6 +39,14 @@ class DrawnRouteSquare private constructor(
     private val ground: Ground? = null
 ) {
     private val placements = WaymarkPlacements()
+
+    /**
+     * About how many bytes the square takes to hold: its lines, and the signs placed so far, which
+     * for a square drawn up to the deepest zoom come to half as much again. Points alone say too
+     * little: zoomed out, a line is a handful of points, and costs more than they do.
+     */
+    val byteCount: Long
+        get() = lines.size * BYTES_PER_LINE + pointCount * BYTES_PER_POINT + placements.byteCount
 
     /**
      * Where the square's signs stand at slippy [zoom] ([WaymarkPlacer]), each [measure]d as the
@@ -156,6 +164,15 @@ class DrawnRouteSquare private constructor(
         }
 
         private const val FULL_TURN_DEGREES = 360.0
+
+        /**
+         * A [Line] with its two arrays before their first number and its share of the lists of signs:
+         * 156 over the sixteen overview squares of Germany and the Alps.
+         */
+        private const val BYTES_PER_LINE = 160L
+
+        /** A latitude and a longitude. */
+        private const val BYTES_PER_POINT = 16L
     }
 }
 

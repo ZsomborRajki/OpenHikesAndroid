@@ -15,12 +15,15 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.maplibre.compose.map.MissingImageResolver
@@ -39,6 +42,13 @@ import org.maplibre.spatialk.geojson.Geometry
  * reads them from memory, disk, or the network the interactive tile policy allows; and a tile that
  * cannot have all of them is drawn empty rather than with a line stopping at a square's edge, and is
  * remembered so [collectInvalidations] can have it drawn again.
+ *
+ * **[TILES_DRAWN_AT_ONCE] tiles are drawn at a time**, on a phone with any number of cores, since
+ * zooming out asks for every tile and square of the new zoom together. A tile has its turn from
+ * before it is handed its squares until it is written as text ([takeTurn]), so one that waits holds
+ * neither squares that memory has since let go nor lines not yet written. It waits for the network
+ * before its turn, never in it: a tile whose squares are on the phone is not held up by one whose
+ * squares are slow to come.
  */
 @Singleton
 internal class HikingRoutesTileProvider @Inject constructor(
@@ -47,6 +57,7 @@ internal class HikingRoutesTileProvider @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : GeometryTileProvider {
     private val retries = HikingRoutesTileRetries()
+    private val turns = Semaphore(TILES_DRAWN_AT_ONCE)
 
     /** Measures a sign as [HikingRouteSignRenderer] draws it, which is the same at every density. */
     private val signMeasure = HikingRouteSignRenderer(density = 1f)
@@ -54,10 +65,13 @@ internal class HikingRoutesTileProvider @Inject constructor(
     override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<Geometry, JsonObject> =
         loadTile(TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt()))
 
+    /** The tile at [address], drawn in a turn that ends with the coroutine this is called in ([takeTurn]). */
     suspend fun loadTile(address: TileAddress): FeatureCollection<Geometry, JsonObject> {
         val needed = if (address.isValid) HikingRoutesTileFeatures.neededSquares(address) else emptyList()
         if (needed.isEmpty()) return HikingRoutesTileFeatures.EMPTY
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
+        squares.fetchMissing(needed, allowNetwork)
+        takeTurn()
         return when (val answer = squares.squares(needed, allowNetwork)) {
             HikingRouteSquaresAnswer.Unavailable -> {
                 retries.markIncomplete(address, needed.toSet())
@@ -65,9 +79,23 @@ internal class HikingRoutesTileProvider @Inject constructor(
             }
             is HikingRouteSquaresAnswer.Squares -> {
                 retries.markComplete(address)
-                withContext(defaultDispatcher) { HikingRoutesTileFeatures.build(address, answer.squares, signMeasure) }
+                withContext(defaultDispatcher) {
+                    HikingRoutesTileFeatures.build(address, answer.squares, signMeasure)
+                }
             }
         }
+    }
+
+    /**
+     * Waits for one of the [TILES_DRAWN_AT_ONCE] turns and keeps it until the calling coroutine ends,
+     * drawn, failed or cancelled. MapLibre Compose starts a coroutine for each tile it asks for, and
+     * writes the tile as GeoJSON text in it after [loadTile] returns (`MlnFfiTileRequestCoordinator`
+     * 0.20.0), which takes as much memory as drawing it. `HikingRoutesTileTurnsInstrumentedTest` draws
+     * a map through the library itself, and fails on a version whose requests keep their turns.
+     */
+    private suspend fun takeTurn() {
+        turns.acquire()
+        currentCoroutineContext().job.invokeOnCompletion { turns.release() }
     }
 
     /**
@@ -94,6 +122,10 @@ internal class HikingRoutesTileProvider @Inject constructor(
             networkAllowed = tileNetworkPolicy.allowsInteractiveRequests,
             onInvalidate = onInvalidate
         )
+    }
+
+    private companion object {
+        const val TILES_DRAWN_AT_ONCE = 2
     }
 }
 
