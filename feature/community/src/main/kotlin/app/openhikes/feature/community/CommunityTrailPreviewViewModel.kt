@@ -401,9 +401,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     fun onOpeningSavedHike(): Boolean {
         val pending = importState.value.pendingOpenHike ?: return false
         importState.update { it.copy(pendingOpenHike = null) }
-        val save = pending.save ?: return true
-        val mayOpen = trailSaver.holds(save.focus)
-        if (mayOpen) save.markSeen() else trailSaver.sayElsewhere(save)
+        val save = pending.save
+        val mayOpen = save == null || trailSaver.holds(save.focus)
+        if (mayOpen) save?.markSeen() else trailSaver.sayElsewhere(save)
         return mayOpen
     }
 
