@@ -1,0 +1,15 @@
+<resources>
+    <string name="weather_alert_channel_name">気象警報</string>
+    <string name="weather_alert_channel_description">記録中またはトレイルをたどっている間に重大な気象警報を通知します</string>
+    <string name="weather_alert_title">重大な気象警報</string>
+    <string name="weather_alert_title_at_place">重大な気象警報：%1$s</string>
+    <string name="photo_share_credit_by">写真: %1$s</string>
+    <string name="photo_share_credit_by_license">写真: %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">写真 · %1$s</string>
+    <string name="hike_title_drawn_trail">トレイル、%1$s</string>
+    <string name="hike_title_track">トラック%1$d</string>
+    <string name="hike_title_file_track">%1$s、トラック%2$d</string>
+    <string name="hike_title_imported">読み込んだハイキング</string>
+    <string name="hike_title_restored">復元したハイキング</string>
+    <string name="hike_title_watch_hike">ウォッチのハイキング、%1$s</string>
+</resources>

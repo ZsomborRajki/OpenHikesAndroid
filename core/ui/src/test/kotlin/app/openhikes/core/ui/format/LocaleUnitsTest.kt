@@ -40,6 +40,15 @@ class LocaleUnitsTest {
     }
 
     @Test
+    fun japaneseTakesPrecedenceAndKeepsUnitsAndSpeechInJapanese() {
+        val japanese = Locale.JAPAN
+        assertThat(LocaleUnits.appLanguage(japanese)).isSameInstanceAs(japanese)
+        assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, japanese)).isEqualTo("5.4 km")
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(120.0, DistanceUnit.METRIC, japanese))
+            .isEqualTo("120 メートル")
+    }
+
+    @Test
     fun aFinnishPhoneKeepsItsDecimalCommaBesideTheAppsEnglishWords() {
         val finnish = Locale.forLanguageTag("fi-FI")
         assertThat(HikeMetricsFormatter.formatDuration(5400.0, finnish)).isEqualTo("1h 30m")

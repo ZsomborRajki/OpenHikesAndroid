@@ -223,13 +223,12 @@ class AndroidJunctionVoiceTest {
 
     @Test
     fun unsupportedDeviceLocaleFallsBackToEnglishSentenceUnitsAndVoiceTogether() {
-        val jaVoice = installedVoice("ja-jp", Locale.JAPAN)
+        val koVoice = installedVoice("ko-kr", Locale.KOREA)
         val gbVoice = installedVoice("en-gb", Locale.UK)
-        factory.voicesProvider = { setOf(jaVoice, gbVoice) }
+        factory.voicesProvider = { setOf(koVoice, gbVoice) }
         factory.autoInitStatuses = ArrayDeque(listOf(TextToSpeech.SUCCESS))
 
-        // Japanese isn't in OpenHikes's catalog locales -> falls back to English catalog, units, and English voice.
-        preferredLocales = listOf(Locale.JAPAN)
+        preferredLocales = listOf(Locale.KOREA)
         voice.prepare()
         assertThat(voice.speechStatus.value).isEqualTo(JunctionSpeechStatus.READY)
 
@@ -242,6 +241,27 @@ class AndroidJunctionVoiceTest {
         val spoken = factory.allSpokenCalls.single()
         assertThat(spoken.voice).isEqualTo(gbVoice)
         assertThat(spoken.text).isEqualTo("Turn right at the junction in 400 feet")
+    }
+
+    @Test
+    fun japaneseFirstMatchesJapaneseSentenceUnitsAndVoice() {
+        val japanese = installedVoice("ja-jp", Locale.JAPAN)
+        val german = installedVoice("de-de", Locale.GERMANY)
+        factory.voicesProvider = { setOf(japanese, german) }
+        factory.autoInitStatuses = ArrayDeque(listOf(TextToSpeech.SUCCESS))
+        preferredLocales = listOf(Locale.JAPAN, Locale.GERMANY)
+        voice.prepare()
+        assertThat(voice.speechStatus.value).isEqualTo(JunctionSpeechStatus.READY)
+
+        voice.speak(
+            JunctionSpeechPrompt.Cue(
+                cue = JunctionCue(0, JunctionManeuver.KEEP_LEFT, metersAhead = 120.0),
+                distanceUnit = DistanceUnit.METRIC
+            )
+        )
+        val spoken = factory.allSpokenCalls.single()
+        assertThat(spoken.voice).isEqualTo(japanese)
+        assertThat(spoken.text).isEqualTo("120 メートル先の分かれ道で左に進んでください")
     }
 
     @Test

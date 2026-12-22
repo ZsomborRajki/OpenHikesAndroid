@@ -486,6 +486,55 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS")
+    fun japaneseIosCreditsSurviveRestoreAndReshareOnAnEnglishPhone() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        val anchored = GeoCoordinate(47.719474, 12.830948)
+        val cases = listOf(anchored to "Aki", null to "ユキ", anchored to null, null to null)
+        val originals = cases.mapIndexed { index, (coordinate, _) ->
+            source.insertCommonsPhoto(
+                hikeId = hikeId,
+                id = "japanese-ios-$index",
+                seed = 60 + index,
+                coordinate = coordinate,
+                author = "Original $index",
+                license = THUMSEE_LICENSE
+            )
+        }
+        val archive = source.exportArchive(hikeId)
+        val iosCredits = creditsTextOf(archive.bytes).lineSequence()
+            .filter(String::isNotBlank)
+            .joinToString("\n\n") { line ->
+                val path = line.substringBefore(" — ")
+                val index = line.substringAfter("Photo by Original ").substringBefore(" · ").toInt()
+                val author = cases[index].second
+                val notice = if (author == null) "写真" else "写真: $author"
+                "$path\n$notice · CC BY-SA 4.0\n${THUMSEE_LICENSE.sourceUrl}\n${THUMSEE_LICENSE.url}"
+            }
+        val fromIos = archive.copy(bytes = replaceCredits(archive.bytes, iosCredits))
+        val restoredDevice = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to fromIos))
+        val restored = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri(ARCHIVE_URI))
+        assertThat(restored.photos).hasSize(cases.size)
+        val byBytes = restored.photos.associateBy { restoredDevice.repo.readPhotoBytes(it)!!.toList() }
+        val reexported = creditsByPhotoBytes(restoredDevice.exportArchive(restored.id).bytes)
+        originals.zip(cases).forEach { (original, expected) ->
+            val bytes = source.repo.readPhotoBytes(original)!!.toList()
+            val photo = byBytes.getValue(bytes)
+            val (coordinate, author) = expected
+            assertThat(photo.coordinate).isEqualTo(coordinate)
+            assertThat(photo.importedAuthorName).isEqualTo(author)
+            assertThat(photo.license).isEqualTo(THUMSEE_LICENSE)
+            assertThat(photo.isOwn).isFalse()
+            assertThat(reexported.getValue(bytes)).isEqualTo(
+                "Photo by ${author ?: "Unknown author"} · CC BY-SA 4.0 (${THUMSEE_LICENSE.url}) · " +
+                    THUMSEE_LICENSE.sourceUrl
+            )
+        }
+    }
+
+    @Test
     fun aRestoredCommonsCopyWhoseFileGoesMissingIsAskedForAgainByTheCreditItCameBackWith() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newDevice(dispatcher)
