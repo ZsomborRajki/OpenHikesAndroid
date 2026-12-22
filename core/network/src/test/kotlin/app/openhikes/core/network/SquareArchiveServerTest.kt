@@ -202,6 +202,20 @@ class SquareArchiveServerTest {
         assertThat(archives.read(THERE)).isEqualTo(SquareAnswer.Found(EMPTY_SQUARE))
     }
 
+    /** OkHttp left to itself asks again at once for the first, and throws for the second. */
+    @Test
+    fun aServerThatIsDownIsAskedOnceWhateverDelayItNames() = runTest {
+        val archives = archives()
+        answerWith(503, retryAfter = "0")
+        assertThat(archives.read(HERE)).isEqualTo(UNAVAILABLE)
+        assertThat(archives.pauseRemainingMillis()).isEqualTo(0L)
+
+        answerWith(503, retryAfter = "99999999999")
+        assertThat(archives.read(HERE)).isEqualTo(UNAVAILABLE)
+        assertThat(archives.pauseRemainingMillis()).isEqualTo(RetryAfterParser.MAX_DELAY_MILLIS)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
     @Test
     fun aRetiredArchiveHasTheManifestReadAgainAndTheSquareAskedOfTheNextOne() = runTest {
         val archives = archives(archivesManager(refreshed = NEXT_ARCHIVE))
@@ -382,7 +396,7 @@ class SquareArchiveServerTest {
             }
             whileAsking?.invoke()
             chain.proceed(chain.request())
-        }.build(),
+        }.keepRetryAfterFromOkHttp().build(),
         archivesManager = manager ?: archivesManager(),
         tileNetworkPolicy = policy,
         clock = clock,
