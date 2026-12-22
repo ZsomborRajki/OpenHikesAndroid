@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,10 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +58,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.hilt.android.AndroidEntryPoint
@@ -94,7 +94,8 @@ class TrailWidgetConfigActivity : ComponentActivity() {
     private var currentPinnedHikeId by mutableStateOf<HikeId?>(null)
     private var isSaving by mutableStateOf(false)
     private var saveFailed by mutableStateOf(false)
-    private var lastChoice: HikeId? = null
+    private var saveFailureCount by mutableIntStateOf(0)
+    private var lastChoice by mutableStateOf<HikeId?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,9 +126,11 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                     state = TrailWidgetConfigUiState(
                         hikes = finishedHikes,
                         distanceUnit = settings.distanceUnit,
-                        pinnedHikeId = currentPinnedHikeId,
+                        // The row tapped is marked at once, and unmarked again if it could not be applied.
+                        pinnedHikeId = if (isSaving) lastChoice else currentPinnedHikeId,
                         isSaving = isSaving,
                         saveFailed = saveFailed,
+                        saveFailureCount = saveFailureCount,
                         titleRes = titleRes
                     ),
                     onSelectFollowSelected = { applySelection(null) },
@@ -171,10 +174,12 @@ class TrailWidgetConfigActivity : ComponentActivity() {
             } finally {
                 isSaving = false
             }
+            if (applied) currentPinnedHikeId = pinnedHikeId
             // Pins are read again whatever the outcome, in case a rollback could not put one back.
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) snapshotCoordinator.onInstalledWidgetsChanged()
             if (!applied) {
                 saveFailed = true
+                saveFailureCount++
                 return@launch
             }
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -194,6 +199,8 @@ internal data class TrailWidgetConfigUiState(
     val pinnedHikeId: HikeId? = null,
     val isSaving: Boolean = false,
     val saveFailed: Boolean = false,
+    /** How many choices could not be applied: tells the same error twice apart. */
+    val saveFailureCount: Int = 0,
     @StringRes val titleRes: Int = R.string.trail_widget_config_title
 )
 
@@ -216,7 +223,7 @@ internal fun TrailWidgetConfigScreen(
                 WidgetConfigTopBar(title = stringResource(state.titleRes), onClose = onClose)
                 // Above the list rather than in it, so the error shows however far the hiker scrolled.
                 if (state.saveFailed) {
-                    WidgetConfigSaveError(onRetry = onRetry)
+                    WidgetConfigSaveError(failureCount = state.saveFailureCount, onRetry = onRetry)
                 }
             }
         }
@@ -321,7 +328,7 @@ private fun WidgetConfigTopBar(title: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun WidgetConfigSaveError(onRetry: () -> Unit) {
+private fun WidgetConfigSaveError(failureCount: Int, onRetry: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(CARD_RADIUS_DP.dp),
@@ -341,7 +348,7 @@ private fun WidgetConfigSaveError(onRetry: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .announced(occurrence = failureCount)
                     .testTag(OpenHikesTestTags.WIDGET_CONFIG_SAVE_ERROR)
             )
             TextButton(
@@ -373,6 +380,11 @@ private fun WidgetOptionCard(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * A radio button that can be tapped while it is the chosen one too: setup opens on what the widget
+ * shows now, and tapping that finishes it. So it is not `selectable`, which leaves a chosen radio
+ * button without the click that TalkBack and Switch Access look for.
+ */
 @Composable
 private fun WidgetConfigOptionRow(
     title: String,
@@ -388,7 +400,7 @@ private fun WidgetConfigOptionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = ROW_MIN_HEIGHT_DP.dp)
             .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .toggleable(value = selected, enabled = enabled, role = Role.RadioButton, onValueChange = { onClick() })
             .padding(horizontal = ROW_HORIZONTAL_PADDING_DP.dp, vertical = ROW_VERTICAL_PADDING_DP.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -412,7 +424,7 @@ private fun WidgetConfigOptionRow(
             Spacer(modifier = Modifier.size(CHECK_GAP_DP.dp))
             Icon(
                 painter = painterResource(OpenHikesIcons.Check),
-                contentDescription = stringResource(R.string.trail_widget_config_selected_badge),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(CHECK_ICON_DP.dp)
             )

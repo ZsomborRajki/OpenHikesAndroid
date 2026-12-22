@@ -75,6 +75,14 @@ fun MapModesScreen(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         MapModesTopBar(onClose = onClose)
+        // Above the list rather than in it, so the error is seen and read out however far it is scrolled.
+        if (uiState.saveError) {
+            MapModesSaveErrorBanner(
+                failureCount = uiState.saveFailureCount,
+                onDismiss = onDismissSaveError,
+                modifier = Modifier.padding(vertical = TopListPadding)
+            )
+        }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -82,11 +90,6 @@ fun MapModesScreen(
             contentPadding = PaddingValues(top = TopListPadding, bottom = BottomListPadding),
             verticalArrangement = Arrangement.spacedBy(SectionSpacing)
         ) {
-            if (uiState.saveError) {
-                item(key = "save-error") {
-                    MapModesSaveErrorBanner(onDismiss = onDismissSaveError)
-                }
-            }
             item(key = "map-styles") {
                 MapStylePickerSection(
                     styles = uiState.styles,

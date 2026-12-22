@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Выбранная тропа</string>
     <string name="trail_widget_config_selected_summary">Показывает поход, открытый в OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Закрепить определенный поход</string>
-    <string name="trail_widget_config_selected_badge">Выбрано</string>
     <string name="qs_tile_start_hike">Начать поход</string>
     <string name="qs_tile_stop_hike">Завершить поход</string>
     <string name="qs_tile_finishing">Завершение…</string>

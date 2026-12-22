@@ -35,32 +35,36 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * without real GPS hardware or OS permission revocation.
  */
 internal interface LocationUpdateRegistrar {
-    fun resolveProvider(): String?
+    fun resolveProvider(): ResolvedLocationProvider?
 
     fun requestUpdates(provider: String, request: LocationRequest, listener: LocationListener)
 
     fun removeUpdates(listener: LocationListener)
 }
 
+/** The provider updates are asked of; not [isEnabled] while Location is switched off on the phone. */
+internal data class ResolvedLocationProvider(val name: String, val isEnabled: Boolean)
+
 internal class PlatformLocationUpdateRegistrar(
     private val locationManager: LocationManager?,
     private val executor: Executor
 ) : LocationUpdateRegistrar {
     /**
-     * Only an enabled provider counts: with system Location off, the platform can accept a request
-     * for a present but disabled provider and never deliver a fix, which would look like a receiver
-     * waiting for signal.
+     * An enabled provider first. With none, the phone's Location switch is off, which takes them
+     * all: the platform still accepts a request for a present but disabled one and delivers nothing
+     * until the switch is on, so it is named as disabled rather than look like a receiver waiting
+     * for signal.
      */
-    override fun resolveProvider(): String? {
+    override fun resolveProvider(): ResolvedLocationProvider? {
         val manager = locationManager ?: return null
         val allProviders = runCatching { manager.allProviders }.getOrDefault(emptyList())
-        fun usable(provider: String) = provider in allProviders &&
-            runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
-        return when {
-            usable(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            usable(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            else -> null
+        val present = PROVIDERS.filter { it in allProviders }.map { provider ->
+            ResolvedLocationProvider(
+                name = provider,
+                isEnabled = runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+            )
         }
+        return present.firstOrNull { it.isEnabled } ?: present.firstOrNull()
     }
 
     @SuppressLint("MissingPermission")
@@ -72,12 +76,23 @@ internal class PlatformLocationUpdateRegistrar(
     override fun removeUpdates(listener: LocationListener) {
         locationManager?.removeUpdates(listener)
     }
+
+    private companion object {
+        /** In the order they are preferred. */
+        val PROVIDERS = listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER)
+    }
 }
 
 /**
  * Production [LocationFeed] backed by Android's [LocationManager] using GPS/Fused providers
  * with explicit permission gating, atomic registration/replacement, and full sensor teardown
  * when paused or stopped.
+ *
+ * Location switched off on the phone does not end a registration: Android keeps it, says so
+ * through the listener, and delivers fixes again once the switch is back on ([isLocationOff]).
+ * No one word of that is relied on, because an outing waits for it: each time the listener or a
+ * broadcast ([LocationSwitchReceiver]) says anything, and once a request made while Location was off
+ * is in, the providers are read again, and any new fix says that Location is on ([LocationSwitch]).
  */
 @Singleton
 internal class AndroidLocationFeed internal constructor(
@@ -103,46 +118,94 @@ internal class AndroidLocationFeed internal constructor(
     private val permissionStatusState = MutableStateFlow(permissionReader())
     private val fixesFlow = MutableSharedFlow<LocationFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
     private val activeProfileState = MutableStateFlow<RecordingEnergyProfile?>(null)
+    private val switch = LocationSwitch(clock)
+    private val switchReceiver = LocationSwitchReceiver(context) { locationSwitched() }
+
+    @Volatile
     private var isListening = false
+
+    /** The provider updates were asked of; read and written under this feed's lock. */
+    private var listenedProvider: String? = null
 
     @Volatile
     private var latestFix: Location? = null
 
-    private val listener = LocationListener { location ->
-        if (location.toValidCoordinate() != null) latestFix = location
-        fixesFlow.tryEmit(location.toLocationFix(clock))
+    private val listener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (location.toValidCoordinate() != null) latestFix = location
+            val fix = synchronized(this@AndroidLocationFeed) { switch.marked(location.toLocationFix(clock)) }
+            fixesFlow.tryEmit(fix)
+        }
+
+        override fun onProviderDisabled(provider: String) = locationSwitched(wentOff = true)
+
+        override fun onProviderEnabled(provider: String) = locationSwitched()
     }
 
     override val permissionStatus: StateFlow<LocationPermissionStatus> = permissionStatusState.asStateFlow()
     override val fixes: Flow<LocationFix> = fixesFlow.asSharedFlow()
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileState.asStateFlow()
+    override val isLocationOff: StateFlow<Boolean> = switch.isOff
+    override val locationOffAtElapsedMillis: StateFlow<Long?> = switch.offAtElapsedMillis
+
+    /**
+     * Android said something of the switch: how it stands is read afresh, because the word can come
+     * late or twice, and one still on its way as updates ended says nothing. When the provider
+     * listened to is off and another is on, updates are asked of that one.
+     */
+    @Synchronized
+    private fun locationSwitched(wentOff: Boolean = false) {
+        val profile = activeProfileState.value
+        if (!isListening || profile == null) return
+        val provider = registrar.resolveProvider()
+        val isOff = provider?.isEnabled != true
+        switch.stands(isOff = isOff, wentOff = isOff || wentOff)
+        if (provider != null && !isOff && provider.name != listenedProvider) startUpdates(profile)
+    }
 
     override fun refreshPermissionStatus() {
         permissionStatusState.value = permissionReader()
     }
 
+    @Synchronized
     override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
         refreshPermissionStatus()
         val status = permissionStatusState.value
         val provider = if (status == LocationPermissionStatus.GRANTED_FINE) registrar.resolveProvider() else null
-        stopUpdates()
-        return when {
+        removeListener()
+        val result = when {
             status != LocationPermissionStatus.GRANTED_FINE -> LocationRegistrationResult.PermissionDenied(status)
             provider == null -> LocationRegistrationResult.ProviderUnavailable("No usable location provider available")
             else -> requestUpdatesWithRegistrar(provider, profile)
         }
+        if (result.isTaken) {
+            switchReceiver.start()
+        } else {
+            switchReceiver.stop()
+            switch.isNotWatched()
+        }
+        return result
     }
 
     private fun requestUpdatesWithRegistrar(
-        provider: String,
+        provider: ResolvedLocationProvider,
         profile: RecordingEnergyProfile
     ): LocationRegistrationResult {
         val request = buildLocationRequest(profile)
+        isListening = true
+        listenedProvider = provider.name
         return try {
-            registrar.requestUpdates(provider, request, listener)
-            isListening = true
+            registrar.requestUpdates(provider.name, request, listener)
             activeProfileState.value = profile
-            LocationRegistrationResult.Registered
+            // Android tells a listener that its provider is off, but not that it came on between the
+            // look at it and the request.
+            val current = if (provider.isEnabled) provider else registrar.resolveProvider() ?: provider
+            switch.stands(isOff = !current.isEnabled)
+            when {
+                !current.isEnabled -> LocationRegistrationResult.LocationOff
+                current.name != provider.name -> startUpdates(profile)
+                else -> LocationRegistrationResult.Registered
+            }
         } catch (_: SecurityException) {
             isListening = false
             activeProfileState.value = null
@@ -155,14 +218,22 @@ internal class AndroidLocationFeed internal constructor(
         }
     }
 
+    @Synchronized
     override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult =
-        if (activeProfileState.value == profile && isListening) {
+        if (activeProfileState.value == profile && isListening && !switch.isOff.value) {
             LocationRegistrationResult.Registered
         } else {
             startUpdates(profile)
         }
 
+    @Synchronized
     override fun stopUpdates() {
+        removeListener()
+        switchReceiver.stop()
+        switch.isNotWatched()
+    }
+
+    private fun removeListener() {
         if (isListening) {
             runCatching { registrar.removeUpdates(listener) }
             isListening = false
@@ -275,8 +346,10 @@ internal class AndroidLocationFeed internal constructor(
     }
 }
 
+/** What a refused registration fails a recording with; one waiting for Location has not failed. */
 internal fun LocationRegistrationResult.toRecordingFailure(): RecordingFailure? = when (this) {
-    LocationRegistrationResult.Registered -> null
+    LocationRegistrationResult.Registered,
+    LocationRegistrationResult.LocationOff -> null
     is LocationRegistrationResult.PermissionDenied -> when (status) {
         LocationPermissionStatus.GRANTED_COARSE -> RecordingFailure.PreciseLocationRequired
         LocationPermissionStatus.DENIED,
