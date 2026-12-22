@@ -408,6 +408,7 @@ internal fun OpenHikesShellContent(
             walkSession = walkSession,
             onDismissWalkStartNotice = onDismissWalkStartNotice,
             navHostState = navHostState,
+            onOpenMapModes = rememberOpenMapModes(navHostState),
             searchAreaPill = placesRuntime.searchAreaPill,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
@@ -467,15 +468,22 @@ private fun HandleAddPlaceRequest(
 }
 
 /**
- * The chrome's state with what it opens filled in. Its callbacks are the shell's own, which stay the
- * same objects, so the chrome is left alone when the shell runs with nothing new to show.
+ * What the basemap notice opens Map Modes with. The floating button toggles it; the notice only opens
+ * it, and leaves it open. Kept, since [navHostState] is new on each pass and would run the notice.
  */
-@Suppress("LongParameterList")
 @Composable
+private fun rememberOpenMapModes(navHostState: ShellNavigationHostState): () -> Unit {
+    val isOpen = navHostState.isMapModesOpen
+    val onToggle = navHostState.onOpenMapModes
+    return remember(isOpen, onToggle) { { if (!isOpen) onToggle() } }
+}
+
+@Suppress("LongParameterList")
 private fun buildFloatingChromeBundle(
     walkSession: TrailWalkSessionState,
     onDismissWalkStartNotice: () -> Unit,
     navHostState: ShellNavigationHostState,
+    onOpenMapModes: () -> Unit,
     searchAreaPill: MapSearchAreaPillState?,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
@@ -484,34 +492,28 @@ private fun buildFloatingChromeBundle(
     tipChrome: MapTipChromeState,
     myLocationChrome: MapMyLocationChromeState,
     cameraChrome: MapCameraChromeState
-): ShellFloatingChromeBundle {
-    // Read out of the host state, which is new on each pass, so that the callback below is not.
-    val isMapModesOpen = navHostState.isMapModesOpen
-    val toggleMapModes = navHostState.onOpenMapModes
-    return ShellFloatingChromeBundle(
-        walkChrome = MapWalkChromeState(
-            session = walkSession,
-            onOpenWalkedHike = navHostState.onOpenHike,
-            onDismissStartNotice = onDismissWalkStartNotice
-        ),
-        searchAreaPill = searchAreaPill,
-        communityChrome = communityChrome,
-        weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
-        basemapChrome = basemapChrome.copy(
-            onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
-            // The floating Map Modes button toggles it; the notice only opens it, and leaves it open.
-            onOpenMapModes = { if (!isMapModesOpen) toggleMapModes() }
-        ),
-        activityChrome = activityChrome.copy(
-            recordingOnTop = navHostState.isRecordingOnTop,
-            hikeOnTop = navHostState.topHikeId,
-            onOpenActivity = navHostState.onOpenActivity
-        ),
-        tipChrome = tipChrome,
-        myLocationChrome = myLocationChrome,
-        cameraChrome = cameraChrome
-    )
-}
+): ShellFloatingChromeBundle = ShellFloatingChromeBundle(
+    walkChrome = MapWalkChromeState(
+        session = walkSession,
+        onOpenWalkedHike = navHostState.onOpenHike,
+        onDismissStartNotice = onDismissWalkStartNotice
+    ),
+    searchAreaPill = searchAreaPill,
+    communityChrome = communityChrome,
+    weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
+    basemapChrome = basemapChrome.copy(
+        onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
+        onOpenMapModes = onOpenMapModes
+    ),
+    activityChrome = activityChrome.copy(
+        recordingOnTop = navHostState.isRecordingOnTop,
+        hikeOnTop = navHostState.topHikeId,
+        onOpenActivity = navHostState.onOpenActivity
+    ),
+    tipChrome = tipChrome,
+    myLocationChrome = myLocationChrome,
+    cameraChrome = cameraChrome
+)
 
 /** The requests the activity asked for, with the ones the shell itself raises added. */
 private fun ShellExternalNavRequests.withShellRequests(
