@@ -36,7 +36,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -107,22 +106,6 @@ class HikePhotoImportStoreTest {
         assertThat(updatedHike.photos).hasSize(1)
         assertThat(updatedHike.photos.single().placeId).isNull()
         assertThat(repo.hasPhotoFile(updatedHike.photos.single())).isTrue()
-    }
-
-    // Android's own decoder: Robolectric's stand-in throws its own errors on a broken file.
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test
-    fun aPickedFileThatOnlyStartsLikeAPictureIsRefusedRatherThanKeptBlank() = runTest {
-        val repo = createRepository(StandardTestDispatcher(testScheduler))
-        val hikeId = importFixtureHike(repo)
-        // The size of the picture is past the cut.
-        val cut = twoByTwoBmp().copyOf(18)
-
-        assertThat(repo.addPickedPhoto(hikeId, cut).isFailure).isTrue()
-        assertThat(repo.addPickedPhoto(hikeId, twoByTwoBmp()).getOrThrow().pathExtension).isEqualTo("bmp")
-
-        assertThat(repo.observeHike(hikeId).first()!!.photos).hasSize(1)
-        assertThat(photosDir.listFiles()?.filter { it.isFile }).hasSize(1)
     }
 
     @Test

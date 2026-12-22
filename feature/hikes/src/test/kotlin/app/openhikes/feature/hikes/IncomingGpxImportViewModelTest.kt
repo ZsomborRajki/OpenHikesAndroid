@@ -318,9 +318,8 @@ class IncomingGpxImportViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.importReport).isEqualTo(
-            IncomingImportReport(token = 7, GpxImportReport(importedCount = 1, offeredTrackCount = 1, photosLeftOut = 2))
-        )
+        val report = GpxImportReport(importedCount = 1, offeredTrackCount = 1, photosLeftOut = 2)
+        assertThat(viewModel.uiState.value.importReport).isEqualTo(IncomingImportReport(token = 7, report = report))
     }
 
     @Test

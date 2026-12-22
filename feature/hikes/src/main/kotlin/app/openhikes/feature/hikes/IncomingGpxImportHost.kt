@@ -120,10 +120,7 @@ fun IncomingGpxImportHost(
             )
         }
         report != null -> key(report.token) {
-            GpxImportReportDialog(
-                report = report.report,
-                onDismiss = { viewModel.onDismissImportReport(report.token) }
-            )
+            GpxImportReportDialog(report.report, onDismiss = { viewModel.onDismissImportReport(report.token) })
         }
         summary != null -> GpxImportSummaryDialog(
             summary = summary.summary,
