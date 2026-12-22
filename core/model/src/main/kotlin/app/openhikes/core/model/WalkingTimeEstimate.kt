@@ -61,6 +61,68 @@ fun RouteProfile.climb(coverage: TrailWalkCoverage): RouteClimb? {
 }
 
 /**
+ * How far from a point, along the route, a stretch that begins or ends on it may read. The same line
+ * measured on another device or by the iOS app, as a restored walk's was, can differ in the last digits
+ * of its sum of legs; this is far more than that and no distance on the ground.
+ */
+private const val ON_THE_POINT_METERS = 1e-6
+
+/**
+ * The greatest height on the points [stretches] cover, or `null` when none of those points has one.
+ * [route] is the route this profile was built from, and [stretches] are in order along it and apart, as
+ * [TrailWalkCoverage.ranges] gives them, so that runs and stretches are gone through once together.
+ *
+ * A point's height, never one between two points: a record is a height the walk passed. And a height
+ * on the side of a pause that was walked: the point the line stopped on and the one it resumed on
+ * stand at one distance, so a stretch reaches the points of a run ([TrailRuns.walkedRuns]) only when
+ * it covers some of that run. A run that is all on one spot has nothing to cover, and is reached by a
+ * stretch that goes on past it on both sides. A lone point between two pauses is on no run: nothing is
+ * matched to or from it, so a walk across its join never reached its height.
+ *
+ * Every point on the spot where a stretch begins or ends counts, where iOS counts one of them: a walk
+ * of the whole trail then reached the highest point its graph names ([RouteProfile.elevation]), also
+ * when two heights were read at the trailhead.
+ */
+fun RouteProfile.highestMeters(
+    route: List<RouteCoordinate>,
+    stretches: List<ClosedFloatingPointRange<Double>>
+): Double? {
+    if (elevation.highMeters == null) return null
+    val runs = trailRuns.walkedRuns
+    var highest: Double? = null
+    var run = 0
+    var next = 0
+    while (run < runs.size && next < stretches.size) {
+        val stretch = stretches[next]
+        for (index in pointsReached(runs[run], stretch)) {
+            val height = route[index].elevationMeters?.takeIf { it.isFinite() }
+            if (height != null) highest = max(highest ?: height, height)
+        }
+        // Whichever ends first has nothing in common with what follows the other.
+        if (distances[runs[run].last] < stretch.endInclusive) run++ else next++
+    }
+    return highest
+}
+
+private fun RouteProfile.pointsReached(run: IntRange, stretch: ClosedFloatingPointRange<Double>): IntRange {
+    val runStart = distances[run.first]
+    val runEnd = distances[run.last]
+    val start = max(stretch.start, runStart)
+    val end = min(stretch.endInclusive, runEnd)
+    val isReached = if (runEnd - runStart <= ON_THE_POINT_METERS) {
+        runStart - stretch.start > ON_THE_POINT_METERS && stretch.endInclusive - runEnd > ON_THE_POINT_METERS
+    } else {
+        end - start > ON_THE_POINT_METERS
+    }
+    if (!isReached) return IntRange.EMPTY
+    return firstPointPast(start - ON_THE_POINT_METERS, run) until firstPointPast(end + ON_THE_POINT_METERS, run)
+}
+
+/** The first of [run]'s points that lies past [meters], or the index after its last when none does. */
+private fun RouteProfile.firstPointPast(meters: Double, run: IntRange): Int =
+    distances.binarySearch(fromIndex = run.first, toIndex = run.last + 1) { if (it > meters) 1 else -1 }.inv()
+
+/**
  * Extracts polyline coordinate runs covering [ranges] along the route, splitting cleanly
  * across pause boundaries so highlighted covered stretches never bridge pauses.
  */
