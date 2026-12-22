@@ -3,6 +3,7 @@ package app.openhikes.core.ui.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import kotlinx.serialization.Serializable
 
 /**
@@ -226,9 +227,18 @@ data class SearchedPlaceRoute(val title: String, val subtitle: String, val latit
 /**
  * The forecast sheet for one given place, pushed from a looked-up place's sheet. It shows that
  * place whatever the map's weather badge is about, and carries the place so it survives recreation.
+ *
+ * Opened from a severe-weather notification it is about where the warning was checked, and carries
+ * the [warning] as well, so the sheet shows it with no forecast to be had. [name] is empty when the
+ * notification named no place.
  */
 @Serializable
-data class PlaceWeatherRoute(val name: String, val latitude: Double, val longitude: Double) : OpenHikesRoute
+data class PlaceWeatherRoute(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val warning: OpenedWeatherWarning? = null
+) : OpenHikesRoute
 
 /**
  * Full-detail weather forecast sheet pushed over any screen when tapping the map's weather badge.

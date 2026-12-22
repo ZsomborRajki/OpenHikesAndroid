@@ -134,6 +134,14 @@
             android:taskAffinity=""
             android:theme="@style/Theme.OpenHikes" />
 
+        <!-- Opened by the severe-weather notification only: shows the forecast behind a warning. -->
+        <activity
+            android:name=".weather.WeatherWarningActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenHikes" />
+
         <activity
             android:name=".health.HealthConnectPrivacyActivity"
             android:excludeFromRecents="true"
