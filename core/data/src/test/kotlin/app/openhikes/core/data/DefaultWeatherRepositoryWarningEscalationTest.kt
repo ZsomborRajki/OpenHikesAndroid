@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.weather.NwsAlertsDecoder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
@@ -54,12 +55,11 @@ class DefaultWeatherRepositoryWarningEscalationTest {
         val delivered = mutableListOf<WeatherAlertSummary>()
 
         override suspend fun notifySevereAlert(
-            alert: WeatherAlertSummary,
-            placeName: String?,
+            warning: OpenedWeatherWarning,
             postIfCurrent: suspend (post: () -> Boolean) -> Boolean
         ): Boolean = postIfCurrent {
-            attempts.add(alert)
-            if (permitted) delivered.add(alert)
+            attempts.add(warning.alert)
+            if (permitted) delivered.add(warning.alert)
             permitted
         }
     }

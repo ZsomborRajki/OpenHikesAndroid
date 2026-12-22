@@ -1,0 +1,82 @@
+package app.openhikes.core.model
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class OpenedWeatherWarningTest {
+    private val checkedAt = 1_750_000_000_000L
+    private val later = checkedAt + 600_000L
+    private val here = GeoCoordinate(40.0, -105.28)
+    private val storm = WeatherAlertSummary(
+        id = "storm-1",
+        summary = "Severe Thunderstorm Warning",
+        severity = WeatherAlertSeverity.SEVERE,
+        detailsUrl = "https://forecast.weather.gov",
+        source = "NWS Denver CO",
+        endsAtEpochMillis = checkedAt + 3_600_000L
+    )
+    private val warning = OpenedWeatherWarning(storm, WeatherAlertOrigin(here, checkedAt), "Flatirons")
+
+    private fun reading(alerts: WeatherAlerts?, at: Long, coordinate: GeoCoordinate = here) = StoredWeatherReading(
+        snapshot = WeatherSnapshot(
+            icon = null,
+            temperatureCelsius = 12.0,
+            conditionCode = null,
+            isDaylight = true,
+            capturedAtEpochMillis = at,
+            conditions = WeatherConditions(),
+            alerts = alerts
+        ),
+        subject = WeatherSubject.Me(coordinate)
+    )
+
+    @Test
+    fun onlyANewerAnsweredCheckOfTheSamePlaceHasASay() {
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Clear, later), later)).isFalse()
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Active(listOf(storm)), later), later)).isTrue()
+        val update = storm.copy(id = "storm-2", replacesIds = listOf("storm-1"))
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Active(listOf(update)), later), later)).isTrue()
+        val other = storm.copy(id = "flood-1")
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Active(listOf(other)), later), later)).isFalse()
+
+        assertThat(warning.isListedBy(reading(null, later), later)).isNull()
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Unavailable, later), later)).isNull()
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Clear, checkedAt - 1), later)).isNull()
+        val away = GeoCoordinate(here.latitude + 0.01, here.longitude)
+        assertThat(warning.isListedBy(reading(WeatherAlerts.Clear, later, away), later)).isNull()
+    }
+
+    @Test
+    fun itStandsUntilItsEndUnlessTheNewestCheckThereSaysOtherwise() {
+        val end = checkNotNull(storm.endsAtEpochMillis)
+        assertThat(warning.standsAt(end - 1)).isTrue()
+        assertThat(warning.standsAt(end)).isFalse()
+
+        val listed = reading(WeatherAlerts.Active(listOf(storm)), later)
+        val cleared = reading(WeatherAlerts.Clear, later + 1)
+        assertThat(warning.standsAt(later + 1, listOf(cleared, listed))).isFalse()
+        val extended = storm.copy(id = "storm-2", replacesIds = listOf("storm-1"), endsAtEpochMillis = end + 1)
+        assertThat(warning.standsAt(end, listOf(reading(WeatherAlerts.Active(listOf(extended)), later)))).isTrue()
+    }
+
+    @Test
+    fun aWarningWithNoEndAfterItsCheckCountsForADay() {
+        val day = 86_400_000L
+        listOf(null, checkedAt - 1).forEach { end ->
+            val undated = warning.copy(alert = storm.copy(endsAtEpochMillis = end))
+            assertThat(undated.standsAt(checkedAt + day - 1)).isTrue()
+            assertThat(undated.standsAt(checkedAt + day)).isFalse()
+        }
+    }
+
+    @Test
+    fun aReadingWithNoSayInItShowsItAsCheckedWhereItCameFrom() {
+        val unchecked = reading(null, later)
+        val shown = warning.shownIn(unchecked, later)
+        assertThat(shown.standingAlertsAt(later)).isEqualTo(WeatherAlerts.Active(listOf(storm)))
+        assertThat(shown.alertOrigin).isEqualTo(warning.origin)
+
+        val cleared = reading(WeatherAlerts.Clear, later)
+        assertThat(warning.shownIn(cleared, later)).isEqualTo(cleared.snapshot)
+    }
+}
