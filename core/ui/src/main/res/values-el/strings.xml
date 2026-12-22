@@ -276,4 +276,5 @@
     <string name="location_off_title">Η Τοποθεσία είναι ανενεργή</string>
     <string name="location_off_body">Η πεζοπορία σας συνεχίζεται αυτόματα μόλις ενεργοποιηθεί ξανά η Τοποθεσία. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
     <string name="location_off_turn_on">Ενεργοποίηση Τοποθεσίας</string>
+    <string name="community_photos_retry_failed">Δεν ήταν δυνατή η προσθήκη ορισμένων φωτογραφιών. Δοκιμάστε να τις προσθέσετε ξανά.</string>
 </resources>

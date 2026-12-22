@@ -310,6 +310,12 @@ internal class RecordingDraftStore(
                     localStateRepairer.deleteBestEffort(draftId)
                 }
             }
+            // A start claims its draft before adding it, so a refused one can leave a claim to nothing.
+            for (claimedId in ownedDraftIds - recordingIds.toSet()) {
+                if (claimedId != exceptHikeId?.value && hikeDao.getHikeById(claimedId) == null) {
+                    localStateRepairer.deleteBestEffort(claimedId)
+                }
+            }
             Result.success(deletedCount)
         }
     }

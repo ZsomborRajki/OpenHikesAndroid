@@ -5,13 +5,17 @@ import androidx.room.RoomDatabase
 private val OPERATIONS = listOf("INSERT", "UPDATE", "DELETE")
 
 /**
- * Makes [database] refuse every write to [tables] (all of its tables unless named) until
- * [allowWrites], as SQLite refuses one when the disk is full: with an `SQLException`, thrown out of
+ * Makes [database] refuse every write to [tables] (all of its tables unless named), or those of
+ * [operations] alone, until [allowWrites], as SQLite refuses one when the disk is full: with an `SQLException`, thrown out of
  * the statement, whose transaction is rolled back.
  */
-internal fun refuseWrites(database: RoomDatabase, tables: List<String> = tableNames(database)) {
+internal fun refuseWrites(
+    database: RoomDatabase,
+    tables: List<String> = tableNames(database),
+    operations: List<String> = OPERATIONS
+) {
     for (table in tables) {
-        for (operation in OPERATIONS) {
+        for (operation in operations) {
             database.openHelper.writableDatabase.execSQL(
                 "CREATE TRIGGER ${triggerName(operation, table)} BEFORE $operation ON $table " +
                     "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"

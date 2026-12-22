@@ -36,7 +36,7 @@ enum class GpxImportFailure {
     TOO_SHORT,
     UNREADABLE,
 
-    /** The file was read, but the library refused to keep its hikes (a full disk), so none was imported. */
+    /** The device refused to keep what the file holds (a full disk), so no hike of it was imported. */
     NOT_SAVED,
 
     /**

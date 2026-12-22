@@ -175,6 +175,41 @@ class RefusedHikeWriteTest {
         assertThat(gateway.sessions.value).isEmpty()
     }
 
+    /** Once the row is gone the hike is deleted: what is left behind is never said as "not deleted". */
+    @Test
+    fun aDeletionWhoseDeviceLocalCleanupIsRefusedIsStillADeletion() = runTest {
+        val repository = createRepository()
+        recordTestHike(repository, HIKE, clock.nowEpochMillis())
+        repository.addCameraPhoto(HIKE, SeededPhotoGenerator.generateJpeg(1)).getOrThrow()
+        val photo = repository.observeHike(HIKE).first()!!.photos.single()
+        refuseWrites(localDb)
+
+        assertThat(repository.deleteHike(HIKE).isSuccess).isTrue()
+
+        assertThat(repository.observeHike(HIKE).first()).isNull()
+        assertThat(repository.hasPhotoFile(photo)).isFalse()
+        assertThat(tiles.releasedHikes).containsExactly(HIKE)
+    }
+
+    @Test
+    fun aClaimLeftByARefusedStartIsSweptAndTheClaimOfTheSessionBeingRecoveredStays() = runTest {
+        val repository = createRepository()
+        val recovering = HikeId("recovering")
+        refuseWrites(portableDb)
+        refuseWrites(localDb, operations = listOf("DELETE"))
+        for (id in listOf(DRAFT, recovering)) {
+            assertThat(repository.createOrClaimRecordingDraft(id, clock.nowEpochMillis(), "Hike").isFailure).isTrue()
+        }
+        val local = localDb.hikeLocalStateDao()
+        assertThat(local.getOwnedRecordingDraftIds()).containsExactly(DRAFT.value, recovering.value)
+        allowWrites(portableDb)
+        allowWrites(localDb)
+
+        repository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = recovering).getOrThrow()
+
+        assertThat(local.getOwnedRecordingDraftIds()).containsExactly(recovering.value)
+    }
+
     /** A draft its device does not own is never swept, so one whose claim was refused may not stay. */
     @Test
     fun aRecordingWhoseDraftCannotBeClaimedLeavesNoDraftInTheLibrary() = runTest {

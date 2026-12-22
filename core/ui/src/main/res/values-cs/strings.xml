@@ -284,4 +284,5 @@
     <string name="location_off_title">Poloha je vypnutá</string>
     <string name="location_off_body">Túra bude pokračovat sama, jakmile bude poloha zase zapnutá. Vše dosavadní zůstává zachováno.</string>
     <string name="location_off_turn_on">Zapnout polohu</string>
+    <string name="community_photos_retry_failed">Některé fotky se nepodařilo přidat. Zkuste je přidat znovu.</string>
 </resources>

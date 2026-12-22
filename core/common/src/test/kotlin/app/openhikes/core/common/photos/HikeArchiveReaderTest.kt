@@ -226,6 +226,13 @@ class HikeArchiveReaderTest {
     }
 
     @Test
+    fun aPhotoThatCannotBeStagedIsNotTheArchivesFault() {
+        val zip = zipOf("Hike.gpx" to gpx, "Photos/a.png" to png)
+
+        assertThat(readFailure(zip, File(temporaryFolder.root, "no-such-folder"))).isEqualTo(GpxImportFailure.NOT_SAVED)
+    }
+
+    @Test
     fun anArchiveCutOffInsideATooLargePhotoIsRefused() {
         val staging = temporaryFolder.newFolder("staging")
         val zip = zipOf("Hike.gpx" to gpx, "Photos/a.dng" to Random(0).nextBytes(100_000)).copyOf(50_000)

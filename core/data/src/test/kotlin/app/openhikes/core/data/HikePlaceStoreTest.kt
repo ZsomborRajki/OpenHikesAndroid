@@ -20,8 +20,12 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -189,11 +193,39 @@ class HikePlaceStoreTest {
     /** The recording's copy of its places, for a share, is set aside while one is written. */
     @Test
     fun aRefusedPlaceDuringARecordingPutsTheRecordingsCopyOfItsPlacesBack() = runTest {
-        val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val draftId = HikeId("draft")
-        createRepository(dispatcher).createOrClaimRecordingDraft(draftId, 0L, "Morning hike").getOrThrow()
         var journaled: List<String>? = null
-        val store = HikePlaceStore(
+        val store = createDraftPlaceStore { places -> journaled = places }
+        store.addPlace(DRAFT, DRAFT_BENCH).getOrThrow()
+        refuseWrites(portableDb)
+
+        assertThat(store.addPlace(DRAFT, DRAFT_BENCH.copy(id = "hut", name = "Hut")).isFailure).isTrue()
+
+        assertThat(journaled).containsExactly("Bench")
+    }
+
+    @Test
+    fun leavingTheScreenWhileAPlaceIsWrittenCostsTheRecordingNoneOfItsPlaces() = runTest {
+        var journaled: List<String>? = null
+        lateinit var adding: Job
+        val store = createDraftPlaceStore { places ->
+            journaled = places
+            if (places == null) adding.cancel()
+        }
+        adding = launch(start = CoroutineStart.LAZY) { store.addPlace(DRAFT, DRAFT_BENCH) }
+
+        adding.start()
+        adding.join()
+
+        assertThat(adding.isCancelled).isTrue()
+        assertThat(portableDb.trailPointDao().getByHikeId(DRAFT.value).map { it.name }).containsExactly("Bench")
+        assertThat(journaled).containsExactly("Bench")
+    }
+
+    /** The places of the recording draft [DRAFT], whose copy for a share [onJournaled] hears by name. */
+    private suspend fun TestScope.createDraftPlaceStore(onJournaled: (List<String>?) -> Unit): HikePlaceStore {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        createRepository(dispatcher).createOrClaimRecordingDraft(DRAFT, 0L, "Morning hike").getOrThrow()
+        return HikePlaceStore(
             database = portableDb,
             hikeDao = portableDb.hikeDao(),
             trailPointDao = portableDb.trailPointDao(),
@@ -202,24 +234,11 @@ class HikePlaceStoreTest {
             shouldFailFirstSave = { false },
             ioDispatcher = dispatcher,
             recordingJournal = { _, places ->
-                journaled = places?.map { it.name }
+                onJournaled(places?.map { it.name })
                 Result.success(true)
             },
             libraryStorage = LibraryStorage.Durable
         )
-        val bench = TrailPoint(
-            id = "bench-3",
-            hikeId = draftId,
-            coordinate = GeoCoordinate(47.7190, 12.8310),
-            name = "Bench",
-            symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
-        )
-        store.addPlace(draftId, bench).getOrThrow()
-        refuseWrites(portableDb)
-
-        assertThat(store.addPlace(draftId, bench.copy(id = "hut", name = "Hut")).isFailure).isTrue()
-
-        assertThat(journaled).containsExactly("Bench")
     }
 
     private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {
@@ -333,6 +352,17 @@ class HikePlaceStoreTest {
             clock = TestClock(1_780_000_000_000L),
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher
+        )
+    }
+
+    private companion object {
+        val DRAFT = HikeId("draft")
+        val DRAFT_BENCH = TrailPoint(
+            id = "bench-3",
+            hikeId = DRAFT,
+            coordinate = GeoCoordinate(47.7190, 12.8310),
+            name = "Bench",
+            symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
         )
     }
 }
