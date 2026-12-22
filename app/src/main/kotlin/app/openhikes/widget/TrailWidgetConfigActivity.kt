@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -94,7 +94,7 @@ class TrailWidgetConfigActivity : ComponentActivity() {
     private var currentPinnedHikeId by mutableStateOf<HikeId?>(null)
     private var isSaving by mutableStateOf(false)
     private var saveFailed by mutableStateOf(false)
-    private var lastChoice: HikeId? = null
+    private var lastChoice by mutableStateOf<HikeId?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,7 +125,8 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                     state = TrailWidgetConfigUiState(
                         hikes = finishedHikes,
                         distanceUnit = settings.distanceUnit,
-                        pinnedHikeId = currentPinnedHikeId,
+                        // The row tapped is marked at once, and unmarked again if it could not be applied.
+                        pinnedHikeId = if (isSaving) lastChoice else currentPinnedHikeId,
                         isSaving = isSaving,
                         saveFailed = saveFailed,
                         titleRes = titleRes
@@ -171,6 +172,7 @@ class TrailWidgetConfigActivity : ComponentActivity() {
             } finally {
                 isSaving = false
             }
+            if (applied) currentPinnedHikeId = pinnedHikeId
             // Pins are read again whatever the outcome, in case a rollback could not put one back.
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) snapshotCoordinator.onInstalledWidgetsChanged()
             if (!applied) {
@@ -388,7 +390,7 @@ private fun WidgetConfigOptionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = ROW_MIN_HEIGHT_DP.dp)
             .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = ROW_HORIZONTAL_PADDING_DP.dp, vertical = ROW_VERTICAL_PADDING_DP.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -412,7 +414,7 @@ private fun WidgetConfigOptionRow(
             Spacer(modifier = Modifier.size(CHECK_GAP_DP.dp))
             Icon(
                 painter = painterResource(OpenHikesIcons.Check),
-                contentDescription = stringResource(R.string.trail_widget_config_selected_badge),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(CHECK_ICON_DP.dp)
             )

@@ -2,8 +2,12 @@ package app.openhikes.feature.map
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -118,6 +122,25 @@ class MapModesScreenTest {
             .assertIsDisplayed()
             .performClick()
         assertThat(selected).containsExactly(MapStyleId.OPENHIKES_DARK, MapStyleId.OPENHIKES_TERRAIN_DARK).inOrder()
+    }
+
+    @Test
+    fun aChoiceThatDidNotSaveIsReadOutByTalkBack() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapModesScreen(
+                    uiState = MapModesUiState(saveError = true),
+                    onClose = {},
+                    onSelectStyle = {},
+                    onSetShowsHikingRoutes = {},
+                    onOpenOfflineMaps = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Couldn’t save", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test

@@ -7,10 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +33,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -63,6 +65,8 @@ class TrailWidgetConfigActivityTest {
 
     private var importedHikeId: HikeId? = null
     private val hikeId: HikeId get() = checkNotNull(importedHikeId)
+    private val selectedHike
+        get() = hasTestTag(OpenHikesTestTags.widgetConfigHikeOption(hikeId.value)) and isSelected()
 
     @Before
     fun setUp() {
@@ -82,8 +86,7 @@ class TrailWidgetConfigActivityTest {
                 WAIT_TIMEOUT_MILLIS
             )
             assertThat(isFinishing(scenario)).isFalse()
-            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL)
-                .assert(hasContentDescription(SELECTED_BADGE))
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsSelected()
             assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isNull()
 
             pins.failSaves = false
@@ -144,6 +147,35 @@ class TrailWidgetConfigActivityTest {
         }
     }
 
+    @Test
+    fun aTappedHikeIsTheSelectedRowWhileItIsBeingSaved() {
+        val gate = CompletableDeferred<Unit>()
+        pins.saveGate = gate
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use { scenario ->
+            pickHike()
+
+            composeRule.waitUntilExactlyOneExists(selectedHike, WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsNotSelected()
+
+            gate.complete(Unit)
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
+            assertThat(scenario.result.resultCode).isEqualTo(Activity.RESULT_OK)
+        }
+    }
+
+    @Test
+    fun theHikeAWidgetIsPinnedToIsStillTheSelectedRowAfterRotation() {
+        runBlocking { pins.savePinnedHikeId(WIDGET_ID, hikeId) }
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(selectedHike, WAIT_TIMEOUT_MILLIS)
+
+            scenario.recreate()
+
+            composeRule.waitUntilExactlyOneExists(selectedHike, WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsNotSelected()
+        }
+    }
+
     private fun pickHike() {
         val hikeOptionTag = OpenHikesTestTags.widgetConfigHikeOption(hikeId.value)
         composeRule.waitUntilExactlyOneExists(hasTestTag(hikeOptionTag), WAIT_TIMEOUT_MILLIS)
@@ -162,7 +194,6 @@ class TrailWidgetConfigActivityTest {
 
     private companion object {
         const val WIDGET_ID = 42
-        const val SELECTED_BADGE = "Selected"
         const val CLOSE_DESCRIPTION = "Close"
         const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }

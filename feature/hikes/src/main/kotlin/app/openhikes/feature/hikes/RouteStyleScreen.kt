@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +43,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -135,7 +138,7 @@ fun RouteStyleScreen(
     Column(modifier = modifier.fillMaxSize()) {
         RouteStyleTopBar(onBack = onBack)
         if (uiState.hasSaveError) {
-            RouteStyleErrorBanner(onDismiss = onDismissError)
+            RouteStyleErrorBanner(failureCount = uiState.saveFailureCount, onDismiss = onDismissError)
         }
         LazyColumn(
             modifier = Modifier
@@ -542,8 +545,12 @@ private fun PatternChip(
     }
 }
 
+/**
+ * TalkBack reads the message out as it appears, and again when another change does not save either:
+ * a new [failureCount] makes the text a new one.
+ */
 @Composable
-private fun RouteStyleErrorBanner(onDismiss: () -> Unit) {
+private fun RouteStyleErrorBanner(failureCount: Int, onDismiss: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(16.dp),
@@ -559,12 +566,16 @@ private fun RouteStyleErrorBanner(onDismiss: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = stringResource(R.string.hikes_save_failed_error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
-            )
+            key(failureCount) {
+                Text(
+                    text = stringResource(R.string.hikes_save_failed_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)

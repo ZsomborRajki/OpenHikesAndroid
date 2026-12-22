@@ -1,6 +1,8 @@
 package app.openhikes.wear.ui
 
 import androidx.compose.runtime.Composable
+import app.openhikes.core.model.WatchCommandRefusal
+import app.openhikes.core.model.WatchCommandWait
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.wear.WatchScreenPreviews
@@ -27,6 +29,17 @@ fun PhoneRecordingPausedPreview() {
 @Composable
 fun PhoneRecordingOutOfReachPreview() {
     PhoneRecordingPreview(WatchScreenshotFixtures.phoneOutOfReach)
+}
+
+/** The phone would not pause: the note stands above the hike it is about. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun PhoneRecordingRefusedPreview() {
+    PhoneRecordingPreview(
+        WatchScreenshotFixtures.phoneHike(WatchPhoneRecordingState.RECORDING)
+            .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.PHONE_UNREACHABLE))
+    )
 }
 
 @Composable

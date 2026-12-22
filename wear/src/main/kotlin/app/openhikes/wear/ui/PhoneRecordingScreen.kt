@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -16,8 +18,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,11 @@ fun PhoneRecordingScreen(
     val listState = rememberWatchListState()
     val resources = LocalResources.current
     val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
+    // First in the list and brought into view: a lazy list draws, and TalkBack reads out, nothing
+    // that is scrolled away, and the button pressed may be further down.
+    LaunchedEffect(state.wait.refusal, state.wait.refusedCommandId) {
+        if (state.wait.refusal != null) listState.animateScrollToItem(0)
+    }
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
@@ -69,6 +78,13 @@ fun PhoneRecordingScreen(
             autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
+            if (refusal != null) {
+                item {
+                    key(state.wait.refusedCommandId) {
+                        RefusalNote(text = refusal, onDismiss = onAcknowledgeRefusal)
+                    }
+                }
+            }
             when (val display = state.display) {
                 is WatchPhoneRecordingDisplay.Active -> activeItems(
                     display = display,
@@ -81,9 +97,6 @@ fun PhoneRecordingScreen(
                     messageItems(R.string.phone_out_of_reach_title, R.string.phone_out_of_reach_body)
                 WatchPhoneRecordingDisplay.NotRecording ->
                     messageItems(R.string.phone_not_recording_title, R.string.phone_not_recording_body)
-            }
-            if (refusal != null) {
-                item { RefusalNote(text = refusal, onDismiss = onAcknowledgeRefusal) }
             }
         }
     }
@@ -317,7 +330,7 @@ private fun RecordingControls(
 
 /**
  * What the phone said when it would not do something. Stays until read: a hiker glancing at a
- * wrist under a sleeve misses a banner that fades.
+ * wrist under a sleeve misses a banner that fades. TalkBack reads it out as it appears.
  */
 @Composable
 private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
@@ -332,6 +345,7 @@ private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier 
             modifier = Modifier
                 .watchListTextPadding()
                 .testTag(WatchTestTags.REFUSAL)
+                .semantics { liveRegion = LiveRegionMode.Polite }
         )
         TextButton(onClick = onDismiss) {
             Text(stringResource(R.string.refusal_dismiss))

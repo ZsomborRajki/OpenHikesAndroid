@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -411,7 +413,9 @@ internal fun HikeFollowTrailCard(enabled: Boolean, onToggle: (Boolean) -> Unit, 
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = WalkRowMinHeight)
-                .padding(horizontal = WalkCardPadding, vertical = 12.dp),
+                .toggleable(value = enabled, role = Role.Switch, onValueChange = onToggle)
+                .padding(horizontal = WalkCardPadding, vertical = 12.dp)
+                .testTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -432,10 +436,11 @@ internal fun HikeFollowTrailCard(enabled: Boolean, onToggle: (Boolean) -> Unit, 
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            // The row is the switch; this one keeps the room a switch of its own would take.
             Switch(
                 checked = enabled,
-                onCheckedChange = onToggle,
-                modifier = Modifier.testTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH)
+                onCheckedChange = null,
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
         }
     }
