@@ -108,9 +108,8 @@ class WalkShareFormattingTest {
             locale = Locale.US,
             zoneId = ZoneId.of("UTC")
         )
-        assertThat(
-            withDate
-        ).isEqualTo("Ridge Loop, ${WalkShareFormatting.dateText(figures, Locale.US, ZoneId.of("UTC"))}, Distance 5.0 km")
+        val date = WalkShareFormatting.dateText(figures, Locale.US, ZoneId.of("UTC"))
+        assertThat(withDate).isEqualTo("Ridge Loop, $date, Distance 5.0 km")
     }
 
     @Test

@@ -100,7 +100,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val photoCaptureController: PhotoCaptureController,
     private val stagedPlacePhotoStore: StagedPlacePhotoStore,
-    private val savedState: SavedStateHandle = SavedStateHandle()
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {

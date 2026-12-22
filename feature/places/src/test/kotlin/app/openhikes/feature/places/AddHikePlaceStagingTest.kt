@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.common.photos.PhotoAssetIdentity
 import app.openhikes.core.common.photos.PickedImageLocation
@@ -319,7 +320,8 @@ class AddHikePlaceStagingTest {
         mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
         trailPlacesOverlayState = overlayState,
         photoCaptureController = photoController,
-        stagedPlacePhotoStore = store
+        stagedPlacePhotoStore = store,
+        savedState = SavedStateHandle()
     )
 
     private companion object {

@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraState
@@ -91,7 +92,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         val store = ViewModelStore().apply { put("add", viewModel) }
         advanceUntilIdle()
@@ -161,7 +163,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -203,7 +206,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -270,7 +274,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -329,7 +334,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -391,7 +397,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -443,7 +450,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -489,7 +497,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = photoController,
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -619,7 +628,8 @@ class AddHikePlaceViewModelTest {
         mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
         trailPlacesOverlayState = overlayState,
         photoCaptureController = photoController,
-        stagedPlacePhotoStore = store
+        stagedPlacePhotoStore = store,
+        savedState = SavedStateHandle()
     )
 
     private companion object {

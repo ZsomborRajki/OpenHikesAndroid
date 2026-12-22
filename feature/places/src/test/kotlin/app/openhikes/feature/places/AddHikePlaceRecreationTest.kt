@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraState
@@ -175,7 +176,8 @@ class AddHikePlaceRecreationTest {
                         },
                         trailPlacesOverlayState = overlayState,
                         photoCaptureController = PhotoCaptureController(),
-                        stagedPlacePhotoStore = store
+                        stagedPlacePhotoStore = store,
+                        savedState = SavedStateHandle()
                     ).also(created::add)
                 }
                 AddHikePlaceRoute(
