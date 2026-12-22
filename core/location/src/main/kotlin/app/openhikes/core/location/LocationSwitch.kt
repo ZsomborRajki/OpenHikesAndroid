@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * What [AndroidLocationFeed] knows of the phone's Location switch, and what each fix has to say of
  * it: every time Location went off is on the fixes that follow
  * ([LocationFix.locationOffAtElapsedMillis]), however soon it was back, because no fix came
- * meanwhile. Its caller holds the feed's lock.
+ * meanwhile. A switch turned back within a fraction of a second, before Android stopped its
+ * providers, is none: the fixes went on. Its caller holds the feed's lock.
  */
 internal class LocationSwitch(private val clock: OpenHikesClock) {
     private val offState = MutableStateFlow(false)
