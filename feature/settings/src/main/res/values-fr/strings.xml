@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Paramètres</string>
-    <string name="settings_section_units">Unités</string>
-    <string name="settings_unit_metric">Métrique</string>
-    <string name="settings_unit_imperial">Impérial</string>
-    <string name="settings_section_recording">Enregistrement et sentier</string>
+    <string name="settings_hiking">Randonnée</string>
+    <string name="settings_hiking_summary">Pause auto, écran</string>
+    <string name="settings_notifications">Notifications et suivi</string>
+    <string name="settings_notifications_summary">Rappels, mises à jour en direct, localisation en arrière-plan</string>
+    <string name="settings_health_photos">Santé et Photos</string>
+    <string name="settings_health_photos_summary">Health Connect, photothèque, Wikimedia</string>
+    <string name="settings_storage_summary">Enregistrement automatique des tuiles, cache de la carte, photos</string>
+    <string name="settings_backup_menu_summary">Sauvegarder ou restaurer la bibliothèque</string>
+    <string name="settings_about_summary">Confidentialité, conditions, assistance, version</string>
     <string name="settings_auto_pause_title">Pause auto</string>
     <string name="settings_auto_pause_summary">Met un enregistrement en pause quand vous vous arrêtez cinq minutes, et le reprend quand vous repartez.</string>
     <string name="settings_motion_sensors_title">Capteurs de mouvement</string>
@@ -135,7 +140,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Les détails des randonnées et les emplacements des photos ont été enregistrés sans ces fichiers image. Avant de remplacer votre ancien téléphone, enregistrez-en des copies des photos manquantes ou illisibles — une nouvelle restauration ignore les randonnées déjà sur ce téléphone sauf si vous les supprimez d’abord.</string>
     <string name="settings_backup_error_write">Impossible d’enregistrer la sauvegarde. Vérifiez que l’emplacement choisi a de la place, puis réessayez.</string>
     <string name="settings_backup_error_too_large">Votre bibliothèque est trop volumineuse pour être sauvegardée en un seul fichier. Enregistrez certaines randonnées séparément depuis leur page ou supprimez celles dont vous n’avez pas besoin, puis réessayez.</string>
-    <string name="settings_backup_error_unreadable_route">Impossible de sauvegarder votre bibliothèque, car l’une de vos randonnées enregistrées comporte un itinéraire endommagé. Vos randonnées enregistrées n’ont pas été modifiées. Enregistrez les randonnées intactes depuis leur page ou supprimez celle qui est endommagée, puis réessayez.</string>
+    <string name="settings_backup_error_unreadable_route">Impossible de sauvegarder votre bibliothèque, car l’une de vos randonnées enregistrées, « %1$s », comporte un itinéraire endommagé. Vos randonnées enregistrées n’ont pas été modifiées. Enregistrez les randonnées intactes depuis leur page ou supprimez celle qui est endommagée, puis réessayez.</string>
     <string name="settings_restore_error_not_backup">Ce fichier n’est pas une sauvegarde de bibliothèque OpenHikes.</string>
     <string name="settings_restore_error_newer">Cette sauvegarde provient d’une version plus récente d’OpenHikes. Mettez l’app à jour, puis réessayez.</string>
     <string name="settings_restore_error_too_large">Cette sauvegarde est trop volumineuse pour être restaurée. Libérez de l’espace, puis réessayez.</string>

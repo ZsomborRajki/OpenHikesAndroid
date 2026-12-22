@@ -15,8 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.PlaceForecastState
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherRefreshStatus
@@ -181,7 +181,7 @@ class WeatherMissingFieldsPresentationTest {
         val viewModel = PlaceWeatherDetailViewModel(
             place = place,
             weatherRepository = weatherRepo,
-            userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.METRIC)),
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
             clock = TestClock(Instant.ofEpochMilli(nowMillis))
         )
 
@@ -210,7 +210,7 @@ class WeatherMissingFieldsPresentationTest {
                 WeatherDetailScreen(
                     uiState = WeatherDetailUiState(
                         badgeState = WeatherBadgeState.Reading(snapshot, subject),
-                        distanceUnit = DistanceUnit.METRIC,
+                        units = RegionalUnits(),
                         nowEpochMillis = nowEpochMillis
                     ),
                     onClose = {},
