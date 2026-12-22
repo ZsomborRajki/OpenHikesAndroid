@@ -195,6 +195,68 @@ class WatchRecorderTest {
     }
 
     @Test
+    fun pausingWithTheStorageFullStopsTheClockAndTheFixesAndTheBreakIsWrittenOnceThereIsSpace() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        journal.failWrites = true
+
+        recorder.pause()
+        runCurrent()
+
+        assertPausedWithTheBreakWrittenOnceThereIsSpace(recorder)
+        assertThat(recorder.active().serviceRefused).isFalse()
+    }
+
+    @Test
+    fun aServiceLostWithTheStorageFullStopsTheClockAndTheFixesAndTheBreakIsWrittenOnceThereIsSpace() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        journal.failWrites = true
+
+        recorder.onServiceRefused()
+        runCurrent()
+
+        assertThat(recorder.active().serviceRefused).isTrue()
+        assertPausedWithTheBreakWrittenOnceThereIsSpace(recorder)
+    }
+
+    /** A walk paused ten seconds and ten meters in, whose pause the full disk of [journal] did not take. */
+    private fun TestScope.assertPausedWithTheBreakWrittenOnceThereIsSpace(recorder: WatchRecorder) {
+        val pausedAt = clock.nowEpochMillis()
+        val written = journal.bytes!!.copyOf()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().storageFull).isTrue()
+        assertThat(location.listeners).isEqualTo(0)
+
+        // Minutes go by, on foot, with the disk still full.
+        walk(300, 400.0)
+        advanceTimeBy(Duration.ofMinutes(5).toMillis())
+        assertThat(recorder.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(10_000L)
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(10.0)
+        assertThat(recorder.active().storageFull).isTrue()
+        assertThat(journal.bytes).isEqualTo(written)
+
+        // There is space again, and nobody touches the watch: the pause is written as it was made.
+        journal.failWrites = false
+        advanceTimeBy(Duration.ofMinutes(1).toMillis())
+        assertThat(journal.entries.last()).isEqualTo(WatchJournalEntry.Paused(pausedAt))
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().storageFull).isFalse()
+
+        recorder.resume()
+        runCurrent()
+        walk(5, 900.0)
+        walk(5, 910.0)
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(20.0)
+        assertThat(journal.entries.filterIsInstance<WatchJournalEntry.Paused>()).hasSize(1)
+        val replayed = checkNotNull(WatchRecordingSession.replay(journal.entries))
+        assertThat(replayed.distanceMeters).isWithin(0.5).of(20.0)
+        assertThat(replayed.activeMillisAt(clock.nowEpochMillis())).isEqualTo(20_000L)
+    }
+
+    @Test
     fun stopKeepsTheWalkForThePhoneThenLetsTheJournalGo() = runTest {
         val recorder = started()
         walk(5, 0.0)

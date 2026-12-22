@@ -114,6 +114,35 @@ class WatchSurfacesSyncTest {
     }
 
     @Test
+    fun aPausedWalkRedrawsTheTileWhenThereIsSpaceToResumeOnAgain() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingFixtures.active())
+        var tileRefreshes = 0
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
+        runCurrent()
+
+        // Recording, the tile offers Pause with or without space.
+        watch.value = WatchRecordingFixtures.active().copy(storageFull = true)
+        runCurrent()
+        assertThat(tileRefreshes).isEqualTo(0)
+
+        val paused = WatchRecordingFixtures.active(isPaused = true)
+        watch.value = paused.copy(storageFull = true)
+        runCurrent()
+        assertThat(tileRefreshes).isEqualTo(1)
+
+        watch.value = paused
+        runCurrent()
+        assertThat(tileRefreshes).isEqualTo(2)
+    }
+
+    @Test
     fun aWalkFoundInterruptedRedrawsTheTile() = runTest {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
