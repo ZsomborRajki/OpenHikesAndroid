@@ -273,6 +273,7 @@
 
     <string name="offline_download_status_waiting_wifi">Čeka se Wi‑Fi</string>
     <string name="offline_download_status_paused_conserving">Pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi</string>
+    <string name="offline_download_status_retrying">Automatski se pokušava ponovno</string>
     <string name="offline_download_status_downloading">%1$s od %2$s</string>
     <string name="offline_download_status_checking">Provjera…</string>
 </resources>

@@ -21,17 +21,27 @@ internal data class ByteContentRange(val firstByte: Long, val lastByte: Long, va
 
 private const val HEADER_CONTENT_LENGTH = "Content-Length"
 private const val HEADER_CONTENT_RANGE = "Content-Range"
+private const val HEADER_RETRY_AFTER = "Retry-After"
 private const val GROUP_FIRST_BYTE = 1
 private const val GROUP_LAST_BYTE = 2
 private const val GROUP_TOTAL_LENGTH = 3
 private val BYTE_CONTENT_RANGE_PATTERN = Regex("^bytes (\\d+)-(\\d+)/(\\d+)$", RegexOption.IGNORE_CASE)
+private val SERVER_ERROR_CODES = 500..599
 
-internal fun resolveOfflineTransferPlan(response: Response, request: OfflineTransferRequest): OfflineTransferPlan =
-    if (request.requestedRange) {
+internal fun resolveOfflineTransferPlan(response: Response, request: OfflineTransferRequest): OfflineTransferPlan {
+    if (response.code in SERVER_ERROR_CODES) {
+        throw OfflineConnectionException(
+            message = "Server error ${response.code} for ${request.fileName}",
+            isServerError = true,
+            retryAfter = response.header(HEADER_RETRY_AFTER)
+        )
+    }
+    return if (request.requestedRange) {
         resolveRangedTransferPlan(response, request)
     } else {
         resolveUnrangedTransferPlan(response, request)
     }
+}
 
 private fun requireTransfer(condition: Boolean, lazyMessage: () -> String) {
     if (!condition) {

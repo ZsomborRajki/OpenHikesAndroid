@@ -277,6 +277,7 @@
 
     <string name="offline_download_status_waiting_wifi">Очікування Wi-Fi</string>
     <string name="offline_download_status_paused_conserving">Призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне</string>
+    <string name="offline_download_status_retrying">Автоматична повторна спроба</string>
     <string name="offline_download_status_downloading">%1$s з %2$s</string>
     <string name="offline_download_status_checking">Перевірка…</string>
 </resources>
