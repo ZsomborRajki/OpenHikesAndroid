@@ -205,6 +205,20 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aWalkPausedWithTheStorageFullSaysSoAndKeepsResumeAndStop() {
+        show(WatchRecordingFixtures.active(isPaused = true).copy(storageFull = true))
+
+        composeRule.onNodeWithText("Watch storage full").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertExists()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_STORAGE_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STORAGE_NOTE)
+            .assert(hasTextEqualTo("This watch is out of storage. Free up some space, then try again."))
+
+        assertThat(calls).containsExactly("resume")
+    }
+
+    @Test
     fun withoutLocationStartAsksForItAndSaysWhy() {
         needsPermission = true
         show(WatchRecordingState.Idle())

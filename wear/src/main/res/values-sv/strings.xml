@@ -103,6 +103,7 @@
     <string name="record_refusal_service">Klockan kunde inte starta inspelningen. Försök igen.</string>
     <string name="record_paused_service">Inspelningen pausades eftersom klockan inte kunde fortsätta spela in med skärmen av. Återuppta för att fortsätta.</string>
     <string name="record_paused_location">Inspelningen pausades eftersom klockan inte kunde hitta din plats. Återuppta för att försöka igen.</string>
+    <string name="record_paused_storage_title">Klocklagring full</string>
     <string name="record_storage_full">Lagringsutrymmet på klockan är fullt. Nya positioner sparas inte.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d vandring väntar på telefonen</item>

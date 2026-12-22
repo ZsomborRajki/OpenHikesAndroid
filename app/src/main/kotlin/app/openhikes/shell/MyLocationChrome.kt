@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -109,10 +111,14 @@ internal fun MyLocationPermissionHost(
     showDeniedNotice: Boolean,
     callbacks: MyLocationPermissionCallbacks
 ) {
+    val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        callbacks.onResult(grants.values.any { granted -> granted })
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        // Android answers nothing at all for a question it withdrew, which is no refusal.
+        if (granted || grants.isNotEmpty()) callbacks.onResult(granted)
     }
 
     LaunchedEffect(permissionRequestToken) {
