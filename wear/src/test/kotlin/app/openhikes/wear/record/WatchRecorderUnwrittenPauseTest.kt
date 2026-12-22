@@ -96,6 +96,15 @@ class WatchRecorderUnwrittenPauseTest {
         runCurrent()
     }
 
+    /** The pauses and resumes in the journal, in order, and when each was. */
+    private fun breaks(): List<Pair<String, Long>> = journal.entries.mapNotNull { entry ->
+        when (entry) {
+            is WatchJournalEntry.Paused -> "paused" to entry.atEpochMillis
+            is WatchJournalEntry.Resumed -> "resumed" to entry.atEpochMillis
+            else -> null
+        }
+    }
+
     private fun WatchRecorder.active(): WatchRecordingState.Active = state.value as WatchRecordingState.Active
 
     @Test
@@ -125,15 +134,12 @@ class WatchRecorderUnwrittenPauseTest {
         assertThat(recorder.active().isPaused).isFalse()
         assertThat(recorder.active().storageFull).isFalse()
         assertThat(location.listeners).isEqualTo(1)
-        val breakInTheWalk = listOf(
-            WatchJournalEntry.Paused(pausedAt),
-            WatchJournalEntry.Resumed(clock.nowEpochMillis())
-        )
-        assertThat(journal.entries.takeLast(2)).isEqualTo(breakInTheWalk)
+        val breakInTheWalk = listOf("paused" to pausedAt, "resumed" to clock.nowEpochMillis())
+        assertThat(breaks()).isEqualTo(breakInTheWalk)
 
         // Resume wrote the pause, so there is none left to write behind it.
         advanceTimeBy(Duration.ofMinutes(1).toMillis())
-        assertThat(journal.entries.takeLast(2)).isEqualTo(breakInTheWalk)
+        assertThat(breaks()).isEqualTo(breakInTheWalk)
         assertThat(recorder.active().isPaused).isFalse()
     }
 
@@ -293,11 +299,9 @@ class WatchRecorderUnwrittenPauseTest {
         assertThat(location.timesAsked).isEqualTo(timesAsked)
         assertThat(recorder.active().serviceRefused).isTrue()
         assertThat(recorder.active().storageFull).isFalse()
-        assertThat(journal.entries.takeLast(3)).containsExactly(
-            WatchJournalEntry.Paused(pausedAt),
-            WatchJournalEntry.Resumed(resumedAt),
-            WatchJournalEntry.Paused(resumedAt)
-        ).inOrder()
+        assertThat(breaks())
+            .containsExactly("paused" to pausedAt, "resumed" to resumedAt, "paused" to resumedAt)
+            .inOrder()
 
         recorder.resume()
         runCurrent()
@@ -335,7 +339,7 @@ class WatchRecorderUnwrittenPauseTest {
         recorder.pause()
         runCurrent()
 
-        clock.advanceBy(Duration.ofHours(-1))
+        clock.set(clock.now().minus(Duration.ofHours(1)))
         journal.failWrites = false
         advanceTimeBy(Duration.ofMinutes(1).toMillis())
 
