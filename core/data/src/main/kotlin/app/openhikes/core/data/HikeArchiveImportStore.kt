@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.photos.ArchivedPhotoCredit
 import app.openhikes.core.common.photos.HikeArchiveContents
@@ -13,6 +14,7 @@ import app.openhikes.core.model.GpxPhotoWaypoint
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.PlausibleTimestamp
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -30,8 +32,9 @@ import kotlinx.coroutines.withContext
  *   folder is deleted whatever the outcome.
  * - A photo waypoint whose `<link href>` finds a readable image becomes a photo with the waypoint's
  *   place, time, and credit; one whose file is missing stays a place-only marker. Any other image in
- *   `Photos/` is an unanchored photo (the `.gpx` cannot mention one), dated by its EXIF capture time,
- *   else by the hike's date.
+ *   `Photos/` is an unanchored photo (the `.gpx` cannot mention one). A photo the `.gpx` gives no usable
+ *   time is dated by its EXIF capture time, held to the same rule ([PlausibleTimestamp]), else by the
+ *   hike's date.
  * - A Wikimedia Commons copy keeps the credit the archive gives its file ([HikeArchiveCredits]),
  *   else the one its waypoint gives. A file the archive credits to somebody else but whose credit
  *   cannot be kept is left out rather than restored as the hiker's own picture, and counted in
@@ -43,6 +46,7 @@ internal class HikeArchiveImportStore(
     private val stagingRoot: File,
     private val gpxImportStore: GpxImportStore,
     private val photoStore: HikePhotoStore,
+    private val clock: OpenHikesClock,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
@@ -89,6 +93,7 @@ internal class HikeArchiveImportStore(
         credits: Map<String, ArchivedPhotoCredit>
     ): GpxImportResult {
         val written = ArrayList<GpxImportStore.RestoredPhoto>()
+        val originals = ArrayList<HikePhoto>()
         var committed = false
         try {
             val markers = ArrayList<GpxPhotoWaypoint>()
@@ -99,7 +104,8 @@ internal class HikeArchiveImportStore(
                 val credit = path?.let { credits[it] ?: waypoint.credit() }
                 if (credit == ArchivedPhotoCredit.Unusable) leftOut += 1
                 val restored = path?.takeUnless { credit == ArchivedPhotoCredit.Unusable }?.let {
-                    restorePhoto(contents.photoFiles.getValue(it), waypoint, credit as? ArchivedPhotoCredit.Credited)
+                    val credited = credit as? ArchivedPhotoCredit.Credited
+                    restorePhoto(contents.photoFiles.getValue(it), waypoint, credited, originals::add)
                 }
                 if (restored != null) written.add(restored) else markers.add(waypoint)
             }
@@ -108,7 +114,8 @@ internal class HikeArchiveImportStore(
                 when {
                     path in claimed -> Unit
                     credit == ArchivedPhotoCredit.Unusable -> leftOut += 1
-                    else -> restorePhoto(file, null, credit as? ArchivedPhotoCredit.Credited)?.let(written::add)
+                    else -> restorePhoto(file, null, credit as? ArchivedPhotoCredit.Credited, originals::add)
+                        ?.let(written::add)
                 }
             }
             // The rows own the files from the moment they commit, even if this call is cancelled after.
@@ -121,7 +128,7 @@ internal class HikeArchiveImportStore(
             return if (result is GpxImportResult.Success) result.copy(photosLeftOut = leftOut) else result
         } finally {
             if (!committed) {
-                withContext(NonCancellable) { photoStore.deleteFiles(written.map { it.asStoredFile() }) }
+                withContext(NonCancellable) { photoStore.deleteFiles(originals) }
             }
         }
     }
@@ -129,20 +136,25 @@ internal class HikeArchiveImportStore(
     /**
      * Copies one staged image into the photo store, as a Wikimedia Commons copy under [credited] or
      * else as the hiker's own, or returns `null` when it is not an image this app can show. A failed
-     * write throws, failing the whole restore rather than dropping a photo.
+     * write throws, failing the whole restore rather than dropping a photo. [onStoring] is told of the
+     * original before it is written, since a restore stopped during the write or after it returns nothing.
      */
     private suspend fun restorePhoto(
         file: File,
         waypoint: GpxPhotoWaypoint?,
-        credited: ArchivedPhotoCredit.Credited?
+        credited: ArchivedPhotoCredit.Credited?,
+        onStoring: (HikePhoto) -> Unit
     ): GpxImportStore.RestoredPhoto? {
         val bytes = file.readBytes()
         val extension = ImageDataFormat.detectExtension(bytes) ?: return null
         val id = UUID.randomUUID().toString()
+        onStoring(storedFile(id, extension))
         photoStore.writeOriginal(id, bytes, extension).getOrElse { throw IOException("Unable to store photo", it) }
         file.delete()
-        val capturedAt = waypoint?.capturedAtEpochMillis
-            ?: withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes).capturedAtEpochMillis }
+        val capturedAt = waypoint?.capturedAtEpochMillis ?: PlausibleTimestamp.validated(
+            withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes).capturedAtEpochMillis },
+            clock.nowEpochMillis()
+        )
         return GpxImportStore.RestoredPhoto(
             id = id,
             pathExtension = extension,
@@ -159,7 +171,7 @@ internal class HikeArchiveImportStore(
     }
 
     /** The photo store names an original and its thumbnail by id and extension alone. */
-    private fun GpxImportStore.RestoredPhoto.asStoredFile() = HikePhoto(
+    private fun storedFile(id: String, pathExtension: String) = HikePhoto(
         id = id,
         hikeId = HikeId(id),
         capturedAtEpochMillis = 0L,

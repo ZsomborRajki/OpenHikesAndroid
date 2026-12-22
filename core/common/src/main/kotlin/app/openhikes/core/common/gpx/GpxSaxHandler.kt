@@ -1,5 +1,6 @@
 package app.openhikes.core.common.gpx
 
+import app.openhikes.core.model.PlausibleTimestamp
 import app.openhikes.core.model.TrailPlaceOsm
 import java.time.Instant
 import java.time.LocalDateTime
@@ -46,6 +47,7 @@ private data class PendingPoint(
     var longitude: Double?,
     var elevationMeters: Double? = null,
     var timestampEpochMillis: Long? = null,
+    var hasImplausibleTime: Boolean = false,
     var name: String? = null,
     var symbol: String? = null,
     var note: String? = null,
@@ -54,7 +56,8 @@ private data class PendingPoint(
     var firstRelativeLinkHref: String? = null
 )
 
-internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandler() {
+internal class GpxSaxHandler(private val maximumPointCount: Int, private val nowEpochMillis: Long) :
+    DefaultHandler() {
     val document = ParsedGpxDocument()
 
     private val path = ArrayList<String>()
@@ -186,7 +189,11 @@ internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandle
         if (path.size != point.depth + 1 || path[path.lastIndex - 1] != point.element) return
         when (element) {
             ELEM_ELEVATION -> point.elevationMeters = value.toDoubleOrNull()
-            ELEM_TIME -> point.timestampEpochMillis = parseIsoTimestamp(value)
+            ELEM_TIME -> {
+                val written = parseIsoTimestamp(value)
+                point.timestampEpochMillis = PlausibleTimestamp.validated(written, nowEpochMillis)
+                point.hasImplausibleTime = written != null && point.timestampEpochMillis == null
+            }
             ELEM_NAME -> if (point.kind == PointKind.WAYPOINT) point.name = value
             ELEM_SYMBOL -> if (point.kind == PointKind.WAYPOINT) point.symbol = value
             ELEM_DESCRIPTION -> if (point.kind == PointKind.WAYPOINT) point.note = value
@@ -200,7 +207,8 @@ internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandle
             isPath(ELEM_GPX, ELEM_METADATA, ELEM_AUTHOR, ELEM_NAME) -> document.metadataAuthor = value
             isPath(ELEM_GPX, ELEM_METADATA, ELEM_KEYWORDS) -> document.metadataKeywords = value
             isPath(ELEM_GPX, ELEM_METADATA, ELEM_TIME) ->
-                document.metadataTimeEpochMillis = parseIsoTimestamp(value)
+                document.metadataTimeEpochMillis =
+                    PlausibleTimestamp.validated(parseIsoTimestamp(value), nowEpochMillis)
             element == ELEM_TRACK_POINT || element == ELEM_ROUTE_POINT || element == ELEM_WAYPOINT ->
                 finishPoint(element)
             else -> applyContainerWord(element, value)
@@ -235,6 +243,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandle
             longitude = point.longitude,
             elevationMeters = point.elevationMeters,
             timestampEpochMillis = point.timestampEpochMillis,
+            hasImplausibleTime = point.hasImplausibleTime,
             name = point.name,
             symbol = point.symbol,
             note = point.note,

@@ -10,13 +10,18 @@ internal data class RawGpxPoint(
     val longitude: Double?,
     val elevationMeters: Double?,
     val timestampEpochMillis: Long?,
+    /** The file gave a time, but not one a person can have walked at, so [timestampEpochMillis] is `null`. */
+    val hasImplausibleTime: Boolean = false,
     val name: String? = null,
     val symbol: String? = null,
     val note: String? = null,
     val linkHref: String? = null,
     val firstHttpsLinkHref: String? = null,
     val firstRelativeLinkHref: String? = null
-)
+) {
+    /** Whether the file gave this point a time at all, a false one included: what tells a photo marker from a place. */
+    val isTimed: Boolean get() = timestampEpochMillis != null || hasImplausibleTime
+}
 
 internal data class ValidatedGpxPoint(
     val coordinate: GeoCoordinate,

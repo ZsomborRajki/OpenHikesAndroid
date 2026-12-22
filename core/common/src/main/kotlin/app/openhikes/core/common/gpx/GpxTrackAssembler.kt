@@ -33,9 +33,8 @@ internal object GpxTrackAssembler {
             ),
             author = BoundedText.bounded(document.metadataAuthor, TextBound.CREDIT),
             keywords = BoundedText.bounded(document.metadataKeywords, TextBound.KEYWORDS),
-            startTimeEpochMillis = document.metadataTimeEpochMillis
-                ?: segments.asSequence().flatten().firstOrNull { it.timestampEpochMillis != null }
-                    ?.timestampEpochMillis,
+            // The file's own time only for a line with no clock, such as a planned route.
+            startTimeEpochMillis = firstTime(segments) ?: document.metadataTimeEpochMillis,
             route = route,
             distanceMeters = RouteGeometry.routeLengthMeters(route),
             places = places,
@@ -69,8 +68,7 @@ internal object GpxTrackAssembler {
                 ),
                 author = BoundedText.bounded(document.metadataAuthor, TextBound.CREDIT),
                 keywords = BoundedText.bounded(document.metadataKeywords, TextBound.KEYWORDS),
-                startTimeEpochMillis = segments.asSequence().flatten()
-                    .firstOrNull { it.timestampEpochMillis != null }?.timestampEpochMillis,
+                startTimeEpochMillis = firstTime(segments),
                 route = route,
                 distanceMeters = RouteGeometry.routeLengthMeters(route),
                 places = placeOffsets[index].map { places[it] },
@@ -86,6 +84,15 @@ internal object GpxTrackAssembler {
         val placed = placeOffsets.sumOf { it.size } + photoOffsets.sumOf { it.size }
         return GpxFileContents(tracks = tracks, waypointsOffTrack = places.size + photos.size - placed)
     }
+
+    /**
+     * When a timed track began, and so its hike's date, whether it is alone in its file or one of
+     * several. The file's `<metadata>` time is not it: GPX makes that the moment the file was
+     * written, which put a New Year's Eve walk exported in June in June, while the History and
+     * Totals, which read the line's first time, had it in December.
+     */
+    private fun firstTime(segments: List<List<ValidatedGpxPoint>>): Long? =
+        segments.asSequence().flatten().firstNotNullOfOrNull { it.timestampEpochMillis }
 
     fun groupSegmentsByContainer(
         usableSegments: List<Pair<Int, List<ValidatedGpxPoint>>>
@@ -116,13 +123,17 @@ internal object GpxTrackAssembler {
         }
     }
 
+    /**
+     * A photo marker needs a time in the file. One a camera with an unset clock wrote is read as
+     * missing but keeps the marker, since the file still says where the photo was taken, whose it
+     * is, and in a hike archive which picture it is.
+     */
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
-        val timestamp = raw.timestampEpochMillis
-        if (!GpxWaypointKind.isPhotograph(raw) || timestamp == null) return null
+        if (!GpxWaypointKind.isPhotograph(raw) || !raw.isTimed) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
             GpxPhotoWaypoint(
                 coordinate = point.coordinate,
-                capturedAtEpochMillis = timestamp,
+                capturedAtEpochMillis = raw.timestampEpochMillis,
                 authorName = extractPhotoAuthor(raw.note),
                 sourceUrl = raw.firstHttpsLinkHref,
                 licenseName = extractPhotoLicense(raw.note),
