@@ -46,8 +46,11 @@ data class FollowAnchor(
     val agreeingFixes: Int = 0,
     /** How many fixes in a row had a course that picked another leg than continuity did. */
     val contraryFixes: Int = 0,
-    /** When the last matched fix was taken: the same fix delivered again is no new evidence. */
-    val lastFixAtEpochMillis: Long? = null
+    /**
+     * When the last matched fix was taken ([LocationFix.takenAtMillis]): the same fix delivered again
+     * is no new evidence, and how far the hiker can have walked since depends on it.
+     */
+    val lastFixTakenAtMillis: Long? = null
 ) {
     /** It stays settled when the hiker stops for a photo. */
     private val isSettled: Boolean
@@ -67,7 +70,7 @@ data class FollowAnchor(
      * way back can be in reach when the way out no longer is. A lost signal gives the hiker the time.
      */
     private fun isTooFarToWalk(match: RouteProjection, fix: LocationFix): Boolean {
-        val seconds = (fix.timestampEpochMillis - (lastFixAtEpochMillis ?: return false)) / MILLIS_PER_SECOND
+        val seconds = (fix.takenAtMillis - (lastFixTakenAtMillis ?: return false)) / MILLIS_PER_SECOND
         return abs(match.distanceAlongRouteMeters - distanceMeters) >
             TrailWalkPolicy.UNSEEN_TURN_METERS + seconds * MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS
     }
@@ -104,10 +107,10 @@ data class FollowAnchor(
                 nearDistanceMeters = anchor?.distanceMeters,
                 headingDegrees = course.takeIf { anchor == null }
             )
-            val lastFixAt = anchor?.lastFixAtEpochMillis
+            val lastFixAt = anchor?.lastFixTakenAtMillis
             return when {
                 steady == null || !steady.isOnTrail() -> FollowStep(anchor?.interrupted(), steady)
-                lastFixAt != null && fix.timestampEpochMillis <= lastFixAt -> FollowStep(anchor, steady)
+                lastFixAt != null && fix.takenAtMillis <= lastFixAt -> FollowStep(anchor, steady)
                 else -> weighed(
                     previous = anchor ?: FollowAnchor(steady.distanceAlongRouteMeters),
                     steady = steady,
@@ -139,7 +142,7 @@ data class FollowAnchor(
                         )
                     },
                     contraryFixes = if (leg != null) 0 else run,
-                    lastFixAtEpochMillis = fix.timestampEpochMillis
+                    lastFixTakenAtMillis = fix.takenAtMillis
                 ),
                 match = match,
                 leftLegAtMeters = when {

@@ -14,6 +14,10 @@ package app.openhikes.core.model
  * moved outward along the route [PendingWalkStart.CONFIRMING_METERS] in
  * [PendingWalkStart.CONFIRMING_STEPS] steps, and starts at the moment the hiker set off.
  *
+ * How long it has run, and whether a fix was taken after it began, are told on the device's elapsed
+ * realtime, which no change of the wall clock moves and which counts on while the phone sleeps: GPS
+ * runs for [GIVE_UP_AFTER_MILLIS] at most.
+ *
  * On top of that rule, which trusts a screen the hiker is looking at, three things the closed app
  * cannot see for itself:
  * - **On foot.** A fix with no speed says nothing about walking and is passed over; one faster than
@@ -35,18 +39,19 @@ data class ArrivalConfirmation(
     val routeDistanceMeters: Double,
     val endsApartMeters: Double,
     val routeRevision: String,
-    val beganAtEpochMillis: Long,
+    val beganAtElapsedMillis: Long,
     val pending: PendingWalkStart? = null
 ) {
-    val givesUpAtEpochMillis: Long
-        get() = beganAtEpochMillis + GIVE_UP_AFTER_MILLIS
+    val givesUpAtElapsedMillis: Long
+        get() = beganAtElapsedMillis + GIVE_UP_AFTER_MILLIS
 
-    fun hasGivenUp(nowEpochMillis: Long): Boolean = nowEpochMillis >= givesUpAtEpochMillis
+    fun hasGivenUp(nowElapsedMillis: Long): Boolean = nowElapsedMillis >= givesUpAtElapsedMillis
 
     /**
-     * One fix, taken at [atEpochMillis]: [distanceAlongMeters] along the route where it matched,
-     * or `null` off the trail, [offRouteMeters] from the line (`null` when unknown), with its
-     * [speedMps] and [accuracyMeters].
+     * One fix, taken at [takenAtElapsedMillis], which was [atEpochMillis] on the hike clock:
+     * [distanceAlongMeters] along the route where it matched, or `null` off the trail,
+     * [offRouteMeters] from the line (`null` when unknown), with its [speedMps] and
+     * [accuracyMeters].
      */
     @Suppress("LongParameterList")
     fun observed(
@@ -54,7 +59,8 @@ data class ArrivalConfirmation(
         speedMps: Double?,
         accuracyMeters: Double,
         atEpochMillis: Long,
-        nowEpochMillis: Long,
+        takenAtElapsedMillis: Long,
+        nowElapsedMillis: Long,
         offRouteMeters: Double? = null
     ): Step {
         val onFoot = speedMps?.takeIf { it.isFinite() && it >= 0.0 }
@@ -63,8 +69,8 @@ data class ArrivalConfirmation(
             accuracyMeters >= 0.0 &&
             offRouteMeters - accuracyMeters >= TrailArrivalDecision.AWAY_METERS
         return when {
-            hasGivenUp(nowEpochMillis) -> Step.GaveUp
-            atEpochMillis < beganAtEpochMillis -> Step.Waiting(this)
+            hasGivenUp(nowElapsedMillis) -> Step.GaveUp
+            takenAtElapsedMillis < beganAtElapsedMillis -> Step.Waiting(this)
             surelyAway -> Step.GaveUp
             onFoot == null -> Step.Waiting(this)
             distanceAlongMeters == null || onFoot > MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS ->
@@ -112,13 +118,13 @@ data class ArrivalConfirmation(
          */
         const val GIVE_UP_AFTER_MILLIS = 15L * 60L * 1000L
 
-        fun begin(hikeId: HikeId, profile: RouteProfile, routeRevision: String, nowEpochMillis: Long) =
+        fun begin(hikeId: HikeId, profile: RouteProfile, routeRevision: String, nowElapsedMillis: Long) =
             ArrivalConfirmation(
                 hikeId = hikeId,
                 routeDistanceMeters = profile.totalDistanceMeters,
                 endsApartMeters = PendingWalkStart.endsApartMeters(profile),
                 routeRevision = routeRevision,
-                beganAtEpochMillis = nowEpochMillis
+                beganAtElapsedMillis = nowElapsedMillis
             )
     }
 }

@@ -185,9 +185,12 @@ class PhotoJourneyTest {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
             }
             val secondPhotoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.get(1)?.pin?.photo?.id)
+            assertThat(renderer.isMapCovered()).isFalse()
 
             openPhotoInViewer(secondPhotoId)
             composeRule.waitUntilExactlyOneExists(hasText("2 of 2"), JOURNEY_WAIT_MILLIS)
+            // The map under it stays composed, and is told that nobody sees it.
+            assertThat(renderer.isMapCovered()).isTrue()
 
             // Turned to a landscape phone, the same photo still covers the whole window.
             RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
@@ -202,6 +205,7 @@ class PhotoJourneyTest {
             Espresso.pressBack()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            assertThat(renderer.isMapCovered()).isFalse()
             val panelEdge = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
                 .getUnclippedBoundsInRoot().right.value
             assertThat(panelEdge).isLessThan(rootWidth.value * 0.55f)

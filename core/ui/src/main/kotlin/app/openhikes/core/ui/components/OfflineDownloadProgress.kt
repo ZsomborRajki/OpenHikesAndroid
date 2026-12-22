@@ -7,7 +7,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineDownloadPhase
@@ -15,8 +19,11 @@ import app.openhikes.core.ui.R
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.storageSizeText
 
-/** Transfer progress for an active offline download. A null fraction indicates verification. */
-data class OfflineDownloadProgress(val fraction: Float?, val label: String)
+/**
+ * Transfer progress for an active offline download. A null fraction indicates verification.
+ * [isRetrying] while the download waits to try again after a connection error.
+ */
+data class OfflineDownloadProgress(val fraction: Float?, val label: String, val isRetrying: Boolean = false)
 
 @Composable
 fun offlineDownloadProgress(
@@ -28,6 +35,9 @@ fun offlineDownloadProgress(
 
     OfflineDownloadPhase.PAUSED_CONSERVING ->
         download.progressWithStatus(stringResource(pausedStatusResource))
+
+    OfflineDownloadPhase.RETRYING ->
+        download.progressWithStatus(stringResource(R.string.offline_download_status_retrying)).copy(isRetrying = true)
 
     OfflineDownloadPhase.DOWNLOADING -> download.progressWithStatus(
         stringResource(
@@ -54,6 +64,16 @@ private fun OfflineCountryDownload.progressWithStatus(status: String): OfflineDo
         status
     }
     return OfflineDownloadProgress(fraction, label)
+}
+
+/**
+ * Exposes [progress] as the accessibility state of the action it is shown on. TalkBack says it by
+ * itself when the download begins to wait for another try, and only then: the label holds still for
+ * that whole wait, while the bytes of a running download, which change twice a second, stay quiet.
+ */
+fun SemanticsPropertyReceiver.offlineDownloadState(progress: OfflineDownloadProgress) {
+    stateDescription = progress.label
+    if (progress.isRetrying) liveRegion = LiveRegionMode.Polite
 }
 
 /** The parent action exposes [OfflineDownloadProgress.label] as its accessibility state. */

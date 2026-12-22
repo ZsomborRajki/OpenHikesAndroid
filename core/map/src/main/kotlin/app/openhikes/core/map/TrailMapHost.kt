@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
  * services only while its whole target shows clear of them. The camera insets alone are not enough
  * for that, since an expanded sheet covers more of the map than the half height it frames for.
  * [walkTimeLeftState] is the walk's time left, drawn on the walked line itself; see [MapWalkTimeLeft].
+ * [isMapCovered] reads whether a screen over the map hides all of it right now. The map stays as it is
+ * under one, but asks for no tile again until the hiker can see it.
  */
 @Composable
 fun TrailMapHost(
@@ -51,7 +53,8 @@ fun TrailMapHost(
     cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
     placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
     sheetTopProvider: () -> Float = NoSheetTop,
-    walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) }
+    walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) },
+    isMapCovered: () -> Boolean = MapNeverCovered
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -79,6 +82,7 @@ fun TrailMapHost(
         cameraFocusPadding = cameraFocusPadding,
         placeMarkerState = placeMarkerState,
         sheetTopProvider = sheetTopProvider,
-        walkTimeLeftState = walkTimeLeftState
+        walkTimeLeftState = walkTimeLeftState,
+        isMapCovered = isMapCovered
     )
 }

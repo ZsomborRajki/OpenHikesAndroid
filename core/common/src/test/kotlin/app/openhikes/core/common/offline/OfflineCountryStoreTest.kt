@@ -2,6 +2,7 @@ package app.openhikes.core.common.offline
 
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
+import app.openhikes.core.model.OfflineConnectionRetry
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineFileRole
@@ -155,6 +156,42 @@ class OfflineCountryStoreTest {
         store.pendingFile.writeText(validPending)
         assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Holding(listOf(record)))
         assertThat(store.readPending()).isEqualTo(OfflineStoreList.Holding(listOf(pending)))
+    }
+
+    @Test
+    fun aPlannedTryIsKeptInThePendingListAndAListWrittenBeforeTriesExistedStillReads() {
+        val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
+        store.prepare()
+        val country = OfflineCountry(
+            id = "AT",
+            build = "20261117",
+            schema = 4,
+            bounds = OfflineBounds(9.5, 46.4, 17.0, 49.0),
+            files = emptyList()
+        )
+        val retrying = PendingCountryDownload(
+            country = country,
+            roles = listOf(OfflineFileRole.BASEMAP),
+            connectionRetry = OfflineConnectionRetry(
+                count = 3,
+                sinceBytes = 4_000_000_000L,
+                delayMillis = 120_000L,
+                tryAtEpochMillis = 1_795_000_000_000L
+            )
+        )
+        store.writePending(listOf(retrying))
+        assertThat(store.readPending()).isEqualTo(OfflineStoreList.Holding(listOf(retrying)))
+
+        // The list of the version before, which knew of no tries: none is waited for.
+        store.pendingFile.writeText(
+            """
+            [{"country":{"id":"AT","names":{},"build":"20261117","schema":4,
+              "bounds":{"west":9.5,"south":46.4,"east":17.0,"north":49.0},"outline":[],"files":[]},
+              "roles":["basemap"],"pausedConserving":true}]
+            """.trimIndent()
+        )
+        val older = PendingCountryDownload(country, listOf(OfflineFileRole.BASEMAP), pausedConserving = true)
+        assertThat(store.readPending()).isEqualTo(OfflineStoreList.Holding(listOf(older)))
     }
 
     @Test

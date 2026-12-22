@@ -31,8 +31,15 @@ import kotlin.math.roundToLong
  * The stretches say which way each was walked but not when, so those walked the way the walk is
  * going now are taken to come last. Nothing is carried for the ground between the trail and where
  * the hiker stands when the recording starts: the recording's first fix opens a new segment.
+ *
+ * @property clockMark the walk's clock as it was handed over, for the recording to carry on, so its
+ * own points follow the carried ones whatever the device's wall clock did meanwhile.
  */
-data class RecordingSeed(val startedAtEpochMillis: Long, val points: List<RecordingPoint>) {
+data class RecordingSeed(
+    val startedAtEpochMillis: Long,
+    val points: List<RecordingPoint>,
+    val clockMark: HikeClockMark? = null
+) {
     companion object {
         /** How good a fix a carried point claims: on the trail's line, not a match's slack. */
         const val CARRIED_ACCURACY_METERS = 10.0

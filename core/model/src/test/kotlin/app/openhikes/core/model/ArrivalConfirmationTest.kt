@@ -9,7 +9,7 @@ class ArrivalConfirmationTest {
         routeDistanceMeters = 2_000.0,
         endsApartMeters = 1_500.0,
         routeRevision = "rev1",
-        beganAtEpochMillis = BEGAN
+        beganAtElapsedMillis = BEGAN_ELAPSED
     )
 
     private fun ArrivalConfirmation.step(
@@ -22,7 +22,8 @@ class ArrivalConfirmationTest {
         speedMps = speedMps,
         accuracyMeters = 8.0,
         atEpochMillis = BEGAN + takenSecondsAfter * 1_000L,
-        nowEpochMillis = BEGAN + secondsAfter * 1_000L
+        takenAtElapsedMillis = BEGAN_ELAPSED + takenSecondsAfter * 1_000L,
+        nowElapsedMillis = BEGAN_ELAPSED + secondsAfter * 1_000L
     )
 
     private fun ArrivalConfirmation.Step.waiting(): ArrivalConfirmation =
@@ -52,7 +53,8 @@ class ArrivalConfirmationTest {
                 speedMps = 22.0,
                 accuracyMeters = 10.0,
                 atEpochMillis = BEGAN + 60_000L,
-                nowEpochMillis = BEGAN + 61_000L,
+                takenAtElapsedMillis = BEGAN_ELAPSED + 60_000L,
+                nowElapsedMillis = BEGAN_ELAPSED + 61_000L,
                 offRouteMeters = TrailArrivalDecision.AWAY_METERS + 11.0
             )
 
@@ -66,7 +68,8 @@ class ArrivalConfirmationTest {
             speedMps = null,
             accuracyMeters = 10.0,
             atEpochMillis = BEGAN + 60_000L,
-            nowEpochMillis = BEGAN + 61_000L,
+            takenAtElapsedMillis = BEGAN_ELAPSED + 60_000L,
+            nowElapsedMillis = BEGAN_ELAPSED + 61_000L,
             offRouteMeters = TrailArrivalDecision.AWAY_METERS - 50.0
         )
         val coarse = arrived.observed(
@@ -74,7 +77,8 @@ class ArrivalConfirmationTest {
             speedMps = null,
             accuracyMeters = 200.0,
             atEpochMillis = BEGAN + 60_000L,
-            nowEpochMillis = BEGAN + 61_000L,
+            takenAtElapsedMillis = BEGAN_ELAPSED + 60_000L,
+            nowElapsedMillis = BEGAN_ELAPSED + 61_000L,
             offRouteMeters = TrailArrivalDecision.AWAY_METERS + 100.0
         )
         // A cached fix from before the arrival says nothing about where the hiker is now.
@@ -83,7 +87,8 @@ class ArrivalConfirmationTest {
             speedMps = null,
             accuracyMeters = 10.0,
             atEpochMillis = BEGAN - 60_000L,
-            nowEpochMillis = BEGAN + 1_000L,
+            takenAtElapsedMillis = BEGAN_ELAPSED - 60_000L,
+            nowElapsedMillis = BEGAN_ELAPSED + 1_000L,
             offRouteMeters = 5_000.0
         )
 
@@ -122,8 +127,8 @@ class ArrivalConfirmationTest {
     @Test
     fun itGivesUpAfterFifteenMinutes() {
         assertThat(ArrivalConfirmation.GIVE_UP_AFTER_MILLIS).isEqualTo(15L * 60L * 1_000L)
-        assertThat(arrived.hasGivenUp(BEGAN + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS - 1L)).isFalse()
-        assertThat(arrived.hasGivenUp(arrived.givesUpAtEpochMillis)).isTrue()
+        assertThat(arrived.hasGivenUp(BEGAN_ELAPSED + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS - 1L)).isFalse()
+        assertThat(arrived.hasGivenUp(arrived.givesUpAtElapsedMillis)).isTrue()
     }
 
     @Test
@@ -169,6 +174,7 @@ class ArrivalConfirmationTest {
 
     private companion object {
         const val BEGAN = 1_800_000_000_000L
+        const val BEGAN_ELAPSED = 90_000_000L
         const val WALKING_SPEED = 1.3
     }
 }
