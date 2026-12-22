@@ -141,7 +141,8 @@ class HikeRemindersJourneyTest {
             }
 
             // Resume opens the app the way the Quick Settings tile does, with the recording it is about.
-            val reminded = hikeReminderNotifier.postedReminders.last { it.kind == HikeReminderKind.RESUME_RECORDING }
+            val reminded = hikeReminderNotifier.postedReminders
+                .last { reminder -> reminder.kind == HikeReminderKind.RESUME_RECORDING }
             Robolectric.buildActivity(QuickSettingsCommandActivity::class.java, resumeScreen.intentFor(reminded.target))
                 .create()
                 .destroy()
