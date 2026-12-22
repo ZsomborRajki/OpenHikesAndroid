@@ -135,7 +135,7 @@ private fun WatchRecordingPreview(
     }
 }
 
-/** The climb's place in the list of a hike under way: after the header, the clock with the distance, and the buttons. */
+/** The climb's place in the list: after the header, the clock with the distance, and the buttons. */
 private const val CLIMB_ITEM = 3
 
 private const val TWO_HOURS_MILLIS = 7_200_000L
