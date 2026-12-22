@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.common.vectortile.OpenHikesIconTurn
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.OpenHikesVectorPaletteId
@@ -229,8 +230,15 @@ internal enum class OpenHikesVectorLayerSlot {
     PATHS,
 
     /**
-     * House numbers and building names ([OpenHikesAddressLabelLayers]): placed after every other
-     * symbol, so they only fill the room left.
+     * Trail signs, map boards and bins before Carto's own zoom for them
+     * ([OpenHikesIconTurn.EARLY]): placed after every other symbol, as iOS places them, so a
+     * guidepost never costs the map a name.
+     */
+    EARLY_ICONS,
+
+    /**
+     * House numbers and building names ([OpenHikesAddressLabelLayers]): placed after every symbol
+     * above them, so they only fill the room left.
      */
     ADDRESSES,
 
@@ -364,6 +372,11 @@ internal fun OpenHikesVectorBaseLayers(
                     OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                 }
+                OpenHikesVectorLayerSlot.EARLY_ICONS -> OpenHikesCatalogIcons(
+                    source = labelSource,
+                    dark = palette.isDark,
+                    turn = OpenHikesIconTurn.EARLY
+                )
                 OpenHikesVectorLayerSlot.ADDRESSES -> OpenHikesAddressLabelLayers(
                     source = labelSource,
                     palette = palette
@@ -376,7 +389,7 @@ internal fun OpenHikesVectorBaseLayers(
                     OpenHikesCatalogIcons(
                         source = labelSource,
                         dark = palette.isDark,
-                        lowPriority = true
+                        turn = OpenHikesIconTurn.LOW
                     )
                     OpenHikesDetailLabelLayers(source = labelSource, palette = palette)
                 }

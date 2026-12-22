@@ -32,4 +32,24 @@ class OpenHikesLabelStyleTest {
             assertThat(inked).contains(category.key)
         }
     }
+
+    @Test
+    fun anEarlyTrailSignTakesNoRoomFromAnyNameOrOtherSymbol() {
+        // MapLibre places the top layer's symbols first: every later slot wins its room.
+        val slots = OpenHikesVectorLayerSlot.entries
+        val early = slots.indexOf(OpenHikesVectorLayerSlot.EARLY_ICONS)
+        for (symbols in listOf(
+            OpenHikesVectorLayerSlot.ADDRESSES,
+            OpenHikesVectorLayerSlot.AREA_NAMES,
+            OpenHikesVectorLayerSlot.DETAILS,
+            OpenHikesVectorLayerSlot.DETAIL_ICONS,
+            OpenHikesVectorLayerSlot.LINE_LABELS,
+            OpenHikesVectorLayerSlot.HIKING_ROUTES,
+            OpenHikesVectorLayerSlot.POI_ICONS,
+            OpenHikesVectorLayerSlot.NAME_LABELS
+        )) {
+            assertThat(slots.indexOf(symbols)).isGreaterThan(early)
+        }
+        assertThat(early).isGreaterThan(slots.indexOf(OpenHikesVectorLayerSlot.PATHS))
+    }
 }

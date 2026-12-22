@@ -20,6 +20,9 @@ internal object OpenHikesPointCatalog {
     private const val TYPE_SHIFT = 44
     private const val ID_RADIX = 10L
 
+    /** Room for every [Look.rank] of one trail zoom, the largest being that of an unranked point. */
+    private const val TRAIL_ZOOM_STRIDE = OpenHikesLabelCategory.NO_LAST_ZOOM + 1.0
+
     @Serializable
     private class Table(
         val source: String,
@@ -28,12 +31,19 @@ internal object OpenHikesPointCatalog {
         val entries: List<Entry>
     )
 
+    /**
+     * [trailZoom] is the Carto zoom iOS shows a trail sign, a map board, a bench or a bin from, one or
+     * two before Carto's own `iconZoom` (its `VectorTilePointStyle.trailIcons`). Only the icon comes
+     * early, only in the room everything else leaves ([OpenHikesIconTurn.EARLY]), and never for a
+     * point whose access is restricted. Benches already start earlier than that on Android.
+     */
     @Serializable
     private class Entry(
         val kind: String,
         val detail: String? = null,
         val named: Boolean? = null,
         val low: Boolean = false,
+        val trailZoom: Int? = null,
         val normal: Variants,
         val restricted: Variants? = null
     )
@@ -63,15 +73,26 @@ internal object OpenHikesPointCatalog {
     }
     private val byKind by lazy { table.entries.groupBy { it.kind } }
 
+    /** [earlyZoom] is the first zoom the icon is drawn at in spare room, where that is before [iconZoom]. */
     class Look(
         val style: Style,
+        val earlyZoom: Int,
         val iconZoom: Int,
         val smallZoom: Int,
         val nameZoom: Int,
         val maxZoom: Int,
         val low: Boolean,
-        val rank: Double
-    )
+        val rank: Double,
+        private val trailZoom: Int?
+    ) {
+        /**
+         * Which icon of one [turn] claims its room first, lowest first, as iOS's
+         * `VectorTilePoints.Rank` has it: gates before benches and benches before bins, a guidepost or
+         * a map before a board, and then by [rank].
+         */
+        fun order(turn: OpenHikesIconTurn): Double =
+            if (turn == OpenHikesIconTurn.MAIN) rank else (trailZoom ?: 0) * TRAIL_ZOOM_STRIDE + rank
+    }
 
     fun contains(kind: String?): Boolean = kind in byKind
 
@@ -88,8 +109,10 @@ internal object OpenHikesPointCatalog {
             ?: OpenHikesLabelCategory.NO_LAST_ZOOM.toDouble()
         val limit = area?.let { areaZoom(it, table.areaLimit, inclusive = true) }
             ?: OpenHikesLabelCategory.NO_LAST_ZOOM
-        val look = variants.resolve(area, entry, rank, limit)
-        return look.takeIf { minOf(it.smallZoom, it.iconZoom) < limit || named && it.nameZoom < limit }
+        val look = variants.resolve(area, entry, rank, limit, restricted)
+        return look.takeIf {
+            minOf(it.earlyZoom, it.smallZoom, it.iconZoom) < limit || named && it.nameZoom < limit
+        }
     }
 
     private fun entry(kind: String?, detail: String?, hasName: Boolean): Entry? {
@@ -100,7 +123,7 @@ internal object OpenHikesPointCatalog {
     }
 
     /** Keep Android’s earlier amenities and trail-side parking. Street parking follows Carto. */
-    private fun Variants.resolve(area: Double?, entry: Entry, rank: Double, limit: Int): Look {
+    private fun Variants.resolve(area: Double?, entry: Entry, rank: Double, limit: Int, restricted: Boolean): Look {
         var icon = firstZoom(area) { it.iconZoom }
         var name = firstZoom(area) { it.nameZoom }
         var small = point.smallZoom?.minus(CARTO_ZOOM_OFFSET) ?: OpenHikesLabelCategory.NO_LAST_ZOOM
@@ -117,12 +140,15 @@ internal object OpenHikesPointCatalog {
         }
         return Look(
             style = point,
+            earlyZoom = entry.trailZoom?.takeUnless { restricted }?.minus(CARTO_ZOOM_OFFSET)
+                ?: OpenHikesLabelCategory.NO_LAST_ZOOM,
             iconZoom = icon,
             smallZoom = small,
             nameZoom = name,
             maxZoom = limit,
             low = entry.low,
-            rank = rank
+            rank = rank,
+            trailZoom = entry.trailZoom
         )
     }
 

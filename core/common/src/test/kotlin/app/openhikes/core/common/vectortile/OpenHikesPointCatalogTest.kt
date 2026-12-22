@@ -2,6 +2,7 @@ package app.openhikes.core.common.vectortile
 
 import app.openhikes.core.model.TileAddress
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class OpenHikesPointCatalogTest {
@@ -127,8 +128,88 @@ class OpenHikesPointCatalogTest {
         assertThat(
             icons.keys
         ).containsExactly("carto-amenity-bench", "carto-tourism-picnic-14x14-666666", "carto-tourism-guidepost")
-        assertThat(icons.getValue("carto-amenity-bench").boolean("low")).isTrue()
-        assertThat(icons.getValue("carto-tourism-guidepost").boolean("low")).isFalse()
+        assertThat(icons.getValue("carto-amenity-bench").string("turn")).isEqualTo("low")
+        assertThat(icons.getValue("carto-tourism-guidepost").string("turn")).isEqualTo("main")
+    }
+
+    @Test
+    fun trailSignsBoardsAndBinsComeInAtTheZoomsIosShowsThem() {
+        // Carto zooms in iOS's VectorTilePointStyle.trailIcons. The camera is one zoom behind.
+        val signs = listOf(
+            Triple("guidepost", "carto-tourism-guidepost", 17),
+            Triple("map", "carto-tourism-map", 17),
+            Triple("tactile_map", "carto-tourism-map", 17),
+            Triple("board", "carto-tourism-board", 18)
+        ).map { (detail, icon, zoom) ->
+            Triple(point("information", "kind_detail" to detail, "name" to "Sign"), icon, zoom)
+        }
+        val bin = Triple(point("waste_basket", "min_zoom" to 17), "carto-amenity-waste_basket", 18)
+        for ((feature, icon, cartoZoom) in signs + bin) {
+            val tile = compose(extras = listOf(feature))
+            val (early, regular) = tile.icons
+            val sign = feature.string("kind_detail") ?: feature.string("kind")
+            for (mark in tile.icons) {
+                assertWithMessage("$sign icon").that(mark.string("icon")).isEqualTo(icon)
+                assertWithMessage("$sign opacity").that(mark.number("opacity")).isEqualTo(1.0)
+            }
+            assertWithMessage("$sign turn").that(early.string("turn")).isEqualTo("early")
+            assertWithMessage("$sign first zoom").that(early.number("min_zoom")).isEqualTo(cartoZoom - 1.0)
+            assertWithMessage("$sign handover").that(early.number("max_zoom")).isEqualTo(18.0)
+            assertWithMessage("$sign Carto zoom").that(regular.number("min_zoom")).isEqualTo(18.0)
+            assertWithMessage("$sign regular turn").that(regular.string("turn")).isNotEqualTo("early")
+            // The name waits for Carto's own zoom.
+            for (name in tile.labels) {
+                assertWithMessage("$sign name").that(name.number("min_zoom")).isEqualTo(18.0)
+            }
+        }
+    }
+
+    @Test
+    fun pointsIosDoesNotBringForwardKeepTheirZooms() {
+        val others = listOf(
+            point("information", "kind_detail" to "terminal") to 18.0,
+            point("information", "kind_detail" to "audioguide") to 18.0,
+            point("information", "kind_detail" to "office") to 16.0,
+            point("waste_disposal") to 18.0,
+            point("gate") to 16.0,
+            // Android has shown benches one zoom before iOS since the point rules came in.
+            point("bench") to 15.0
+        )
+        for ((feature, zoom) in others) {
+            val icon = compose(extras = listOf(feature)).icons.single()
+            val kind = feature.string("kind_detail") ?: feature.string("kind")
+            assertWithMessage("$kind zoom").that(icon.number("min_zoom")).isEqualTo(zoom)
+            assertWithMessage("$kind turn").that(icon.string("turn")).isNotEqualTo("early")
+        }
+    }
+
+    @Test
+    fun aBinOrSignNotOpenToEveryoneWaitsForCartosZoom() {
+        for (access in listOf("private", "customers")) {
+            val bin = compose(extras = listOf(point("waste_basket", "access" to access))).icons.single()
+            assertWithMessage("$access bin").that(bin.number("min_zoom")).isEqualTo(18.0)
+            assertWithMessage("$access bin").that(bin.number("opacity")!!.toFloat()).isEqualTo(0.33f)
+            val board = point("information", "kind_detail" to "board", "access" to access)
+            val sign = compose(extras = listOf(board)).icons.single()
+            assertWithMessage("$access board").that(sign.number("min_zoom")).isEqualTo(18.0)
+        }
+    }
+
+    @Test
+    fun gatesClaimRoomBeforeBenchesAndGuidepostsBeforeBoardsAndBins() {
+        // Archive ranks that would settle every pair the other way round.
+        val tile = compose(
+            base = listOf(point("waste_basket", "min_zoom" to 15), point("bench", "min_zoom" to 17), point("gate")),
+            extras = listOf(
+                point("information", "kind_detail" to "board", "min_zoom" to 15),
+                point("information", "kind_detail" to "guidepost")
+            )
+        )
+        fun turn(key: String) = tile.icons.filter { it.string("turn") == key }
+            .sortedBy { it.number("sort") }.map { it.string("icon")?.substringAfterLast('-') }
+        assertThat(turn("low")).containsExactly("gate", "bench", "waste_basket").inOrder()
+        assertThat(turn("early").first()).isEqualTo("guidepost")
+        assertThat(turn("early")).containsExactly("guidepost", "board", "waste_basket")
     }
 
     @Test
@@ -157,7 +238,7 @@ class OpenHikesPointCatalogTest {
     @Test
     fun extrasFromAParentTileOnlyAppearInTheChildThatContainsThem() {
         val parent = TileAddress(14, 100, 100)
-        val guide = point("information", "kind_detail" to "map")
+        val guide = point("information", "kind_detail" to "office")
         val inside = compose(extras = listOf(guide), parent = parent, target = TileAddress(15, 200, 200))
         val outside = compose(extras = listOf(guide), parent = parent, target = TileAddress(15, 201, 200))
         assertThat(inside.icons.single().geometry.toList()).containsExactly(9, 2048, 2048).inOrder()
