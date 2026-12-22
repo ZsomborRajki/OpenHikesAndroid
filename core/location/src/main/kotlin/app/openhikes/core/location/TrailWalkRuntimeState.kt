@@ -326,7 +326,12 @@ internal class TrailWalkRuntimeState(
                 hikeId = HikeId(record.hikeId),
                 trailTitle = hike?.displayTitle.orEmpty(),
                 anchorDistanceMeters = record.lastFollowedDistanceMeters ?: record.coverage.furthestDistanceMeters,
-                pausedAtEpochMillis = record.phaseChangedAtEpochMillis
+                pausedAtEpochMillis = record.phaseChangedAtEpochMillis,
+                walk = LiveUpdateActionTarget.Walk(
+                    hikeId = HikeId(record.hikeId),
+                    startedAtEpochMillis = record.startedAtEpochMillis,
+                    walkId = record.durableWalkId
+                )
             )
         } else {
             hikeReminderController.walkDidResumeOrEnd()

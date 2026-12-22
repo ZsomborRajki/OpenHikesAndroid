@@ -161,12 +161,14 @@ object HikeReminderFormatter {
 
 /**
  * Production [HikeReminderNotifier] posting high-priority safety alerts and standard activity
- * reminders on separate Android notification channels with background Pause/Resume actions.
+ * reminders on separate Android notification channels. Pause acts in the background, and Resume
+ * opens the app ([HikeReminderResumeScreen]).
  */
 @Singleton
 internal class AndroidHikeReminderNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val launchConfigHolder: LaunchConfigHolder,
+    private val resumeScreen: HikeReminderResumeScreen,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : HikeReminderNotifier {
     private data class PendingDelayedPost(val token: Any, val job: Job)
@@ -287,7 +289,7 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
                 NotificationCompat.Action.Builder(
                     IconCompat.createWithResource(context, iconRes),
                     actionTitle,
-                    createActionBroadcastIntent(reminder.kind, action)
+                    createActionIntent(reminder, action)
                 ).build()
             )
         }
@@ -324,17 +326,22 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
         )
     }
 
-    private fun createActionBroadcastIntent(kind: HikeReminderKind, action: HikeReminderAction): PendingIntent {
-        val intent = Intent(context, HikeReminderActionReceiver::class.java)
-            .setAction(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
-            .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND, kind.storageKey)
-            .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION, action.wireValue)
-        return PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE_ACTION_BASE + kind.ordinal,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+    /** The button's intent names the outing the reminder is about, the only one it may act on. */
+    private fun createActionIntent(reminder: HikeReminder, action: HikeReminderAction): PendingIntent {
+        val requestCode = REQUEST_CODE_ACTION_BASE + reminder.kind.ordinal
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return when (action) {
+            HikeReminderAction.PAUSE -> {
+                val intent = Intent(context, HikeReminderActionReceiver::class.java)
+                    .setAction(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
+                    .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND, reminder.kind.storageKey)
+                    .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION, action.wireValue)
+                reminder.target?.let { NotificationActionDispatch.writeTarget(intent, it) }
+                PendingIntent.getBroadcast(context, requestCode, intent, flags)
+            }
+            HikeReminderAction.RESUME ->
+                PendingIntent.getActivity(context, requestCode, resumeScreen.intentFor(reminder.target), flags)
+        }
     }
 
     companion object {

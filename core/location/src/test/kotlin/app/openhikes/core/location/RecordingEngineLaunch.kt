@@ -46,6 +46,13 @@ internal fun launchRecordingEngine(
     val locationFeed = LocalFakeLocationFeed()
     val notificationPoster = LocalFakeNotificationPoster()
     val powerMonitor = LocalFakeDevicePowerMonitor()
+    val reminderNotifier = LocalFakeHikeReminderNotifier()
+    val reminderController = DefaultHikeReminderController(
+        notifier = reminderNotifier,
+        userSettingsRepository = userSettingsRepository,
+        clock = hikeClock,
+        applicationScope = scope
+    )
     val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
     val controller = DefaultRecordingController(
         clock = hikeClock,
@@ -64,12 +71,7 @@ internal fun launchRecordingEngine(
             clock = clock
         ),
         serviceBridge = serviceBridge,
-        hikeReminderController = DefaultHikeReminderController(
-            notifier = LocalFakeHikeReminderNotifier(),
-            userSettingsRepository = userSettingsRepository,
-            clock = hikeClock,
-            applicationScope = scope
-        ),
+        hikeReminderController = reminderController,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         titleWords = EnglishRecordingTitleWords,
         startTownSource = town,
@@ -87,6 +89,8 @@ internal fun launchRecordingEngine(
         notificationPoster = notificationPoster,
         locationFeed = locationFeed,
         powerMonitor = powerMonitor,
+        reminderNotifier = reminderNotifier,
+        reminderController = reminderController,
         controller = controller
     )
 }
@@ -102,6 +106,8 @@ internal class RecordingEngineLaunch(
     val notificationPoster: LocalFakeNotificationPoster,
     val locationFeed: LocalFakeLocationFeed,
     val powerMonitor: LocalFakeDevicePowerMonitor,
+    val reminderNotifier: LocalFakeHikeReminderNotifier,
+    val reminderController: DefaultHikeReminderController,
     val controller: DefaultRecordingController
 ) {
     suspend fun emitFix(latitude: Double) {

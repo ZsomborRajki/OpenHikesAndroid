@@ -227,6 +227,7 @@ internal class DefaultRecordingController @Inject constructor(
         }
         runtime.onRecordingEnded = { hikeReminderController.recordingDidEnd() }
         hikeReminderController.hasActiveRecording = { runtime.stateFlow.value.isActive }
+        hikeReminderController.activeRecordingId = { runtime.stateFlow.value.sessionId }
         hikeReminderController.onPausedRecordingWatchEnded = {
             applicationScope.launch {
                 engineMutex.withLock {
