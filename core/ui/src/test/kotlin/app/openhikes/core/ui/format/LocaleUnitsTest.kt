@@ -30,13 +30,23 @@ class LocaleUnitsTest {
     }
 
     @Test
-    fun aSwedishPhoneKeepsItsDecimalCommaBesideTheAppsEnglishWords() {
+    fun aSwedishPhoneReadsSwedishFiguresBesideTheSwedishStrings() {
         val swedish = Locale.forLanguageTag("sv-SE")
-        assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1h 30m")
-        // English as the Swedish region writes it: international spelling, Swedish decimal comma.
-        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish))
-            .isEqualTo("1 metre")
+        assertThat(LocaleUnits.appLanguage(swedish)).isSameInstanceAs(swedish)
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish)).isEqualTo("1 meter")
         assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1\u00A0tim 30\u00A0min")
+        assertThat(HikeMetricsFormatter.formatSpokenDuration(5400.0, swedish)).isEqualTo("1 timme 30 minuter")
+    }
+
+    @Test
+    fun aFinnishPhoneKeepsItsDecimalCommaBesideTheAppsEnglishWords() {
+        val finnish = Locale.forLanguageTag("fi-FI")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, finnish)).isEqualTo("1h 30m")
+        // English as the Finnish region writes it: international spelling, Finnish decimal comma.
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, finnish))
+            .isEqualTo("1 metre")
+        assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, finnish)).isEqualTo("5,4 km")
     }
 
     @Test
