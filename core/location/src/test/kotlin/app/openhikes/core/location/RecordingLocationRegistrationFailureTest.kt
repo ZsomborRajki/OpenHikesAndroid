@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
@@ -395,6 +396,7 @@ class RecordingLocationRegistrationFailureTest {
         launchConfig: LaunchConfig = LaunchConfig.Production
     ): TestHarness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val locationFeed = LocalFakeLocationFeed()
         val motionFeed = LocalFakeMotionFeed()
@@ -403,9 +405,9 @@ class RecordingLocationRegistrationFailureTest {
         val serviceBridge = LocalFakeServiceBridge()
         val hikeRepository = LocalFakeHikeRepository()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
-        val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope)
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = motionFeed,
             barometerFeed = barometerFeed,
@@ -424,7 +426,7 @@ class RecordingLocationRegistrationFailureTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = userSettingsRepository,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ),
             launchConfigHolder = LaunchConfigHolder(launchConfig),

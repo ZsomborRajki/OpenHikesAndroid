@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
@@ -174,11 +175,12 @@ class RecordingWidgetCadenceTest {
     private fun TestScope.createHarness(): Harness {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val userSettingsRepository = LocalFakeUserSettingsRepository()
         val locationFeed = LocalFakeLocationFeed()
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),
@@ -187,7 +189,7 @@ class RecordingWidgetCadenceTest {
             powerMonitor = LocalFakeDevicePowerMonitor(),
             userSettingsRepository = userSettingsRepository,
             hikeRepository = LocalFakeHikeRepository(),
-            journal = TrackJournal(tempFolder.newFolder(), clock, dispatcher, flushScope = scope),
+            journal = TrackJournal(tempFolder.newFolder(), hikeClock, dispatcher, flushScope = scope),
             notificationController = LiveUpdateNotificationController(
                 builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
                 poster = LocalFakeNotificationPoster(),
@@ -197,7 +199,7 @@ class RecordingWidgetCadenceTest {
             hikeReminderController = DefaultHikeReminderController(
                 LocalFakeHikeReminderNotifier(),
                 userSettingsRepository,
-                clock,
+                hikeClock,
                 scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),

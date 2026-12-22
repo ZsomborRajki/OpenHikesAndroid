@@ -1,5 +1,6 @@
 package app.openhikes.wear.follow
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
@@ -81,7 +82,7 @@ class TrailFollowControllerTest {
     }
 
     private fun TestScope.controller(trails: WatchTrailRepository) =
-        TrailFollowController(trails, location, { taps += it }, service, clock, backgroundScope)
+        TrailFollowController(trails, location, { taps += it }, service, HikeClock(clock), backgroundScope)
 
     private fun walkTo(metersNorth: Double, course: Double = NORTH, afterMillis: Long = STEP_MILLIS) {
         clock.set(clock.now().plusMillis(afterMillis))
@@ -208,6 +209,30 @@ class TrailFollowControllerTest {
         assertThat(controller.start("hike-1")).isFalse()
         assertThat(controller.state.value).isNull()
         assertThat(service.running).isFalse()
+    }
+
+    @Test
+    fun aFixWaitingWhileTheWatchsClockIsPutBackIsStillMatched() = runTest {
+        val controller = controller(keptTrails())
+        controller.start("hike-1")
+        runCurrent()
+        val takenAt = clock.monotonicMillis()
+
+        // Stamped as it was delivered, then the paired phone puts the watch's clock back.
+        val delivered = clock.now().toEpochMilli()
+        clock.set(clock.now().minusSeconds(3_600L))
+        location.fixes.tryEmit(
+            LocationFix(
+                latitude = 46.0,
+                longitude = 8.0,
+                timestampEpochMillis = delivered,
+                horizontalAccuracyMeters = 5.0,
+                elapsedRealtimeMillis = takenAt
+            )
+        )
+        runCurrent()
+
+        assertThat(controller.state.value?.reading?.isOnTrail).isTrue()
     }
 
     @Test

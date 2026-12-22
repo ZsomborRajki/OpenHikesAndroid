@@ -2,8 +2,8 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
@@ -80,7 +80,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class DefaultRecordingController @Inject constructor(
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     private val locationFeed: LocationFeed,
     motionFeed: MotionFeed,
     barometerFeed: BarometerFeed,
@@ -217,7 +217,7 @@ internal class DefaultRecordingController @Inject constructor(
         applicationScope.launch {
             locationFeed.fixes.collect { fix ->
                 engineMutex.withLock {
-                    lifecycleSupport.acceptFix(fix, clock.now().toEpochMilli())
+                    lifecycleSupport.acceptFix(clock.placed(fix), clock.now().toEpochMilli())
                 }
             }
         }

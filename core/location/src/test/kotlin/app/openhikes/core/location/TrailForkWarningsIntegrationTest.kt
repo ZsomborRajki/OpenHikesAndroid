@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
@@ -251,6 +252,7 @@ class TrailForkWarningsIntegrationTest {
     }
 
     private fun TestScope.createController(graphAvailable: Boolean): DefaultTrailWalkController {
+        val hikeClock = HikeClock(clock)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val scope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
@@ -262,7 +264,7 @@ class TrailForkWarningsIntegrationTest {
             }
         )
         return DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)),
             userSettingsRepository = settingsRepository,
             weatherRepository = LocalFakeWeatherRepository(),
@@ -277,7 +279,7 @@ class TrailForkWarningsIntegrationTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settingsRepository,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ),
             junctionProvider = DefaultTrailJunctionProvider(

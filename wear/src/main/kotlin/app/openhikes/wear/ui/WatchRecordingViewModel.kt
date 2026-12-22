@@ -1,6 +1,7 @@
 package app.openhikes.wear.ui
 
 import androidx.lifecycle.ViewModel
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.wear.follow.WatchLocationSource
@@ -19,7 +20,8 @@ class WatchRecordingViewModel @Inject constructor(
     private val recorder: WatchRecorder,
     private val sender: WatchWalkSender,
     private val location: WatchLocationSource,
-    private val phone: PhoneRecordingRepository
+    private val phone: PhoneRecordingRepository,
+    private val clock: HikeClock
 ) : ViewModel() {
     val state: StateFlow<WatchRecordingState> = recorder.state
     val waiting: StateFlow<WaitingWalks> = sender.waiting
@@ -34,6 +36,9 @@ class WatchRecordingViewModel @Inject constructor(
     }
 
     fun hasPreciseLocation(): Boolean = location.hasPreciseLocation()
+
+    /** The time on the clock the walk's own is counted on. */
+    fun nowEpochMillis(): Long = clock.nowEpochMillis()
 
     fun start() {
         recorder.start()

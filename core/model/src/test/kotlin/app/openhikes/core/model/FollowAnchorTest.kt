@@ -95,6 +95,25 @@ class FollowAnchorTest {
         assertThat(follow.to(fix(Spot(570.0), SOUTH, second = 3)).distanceAlongRouteMeters).isGreaterThan(halfway)
     }
 
+    /** The watch's follow does not hold the hike clock, so the times of two fixes can be on two clocks. */
+    @Test
+    fun aClockChangedBetweenTwoFixesNeitherHidesAJumpNorMakesOne() {
+        val straight = RouteProfile.from(FollowFixtures.line(Spot(0.0), Spot(3_000.0)))
+        for (changedBySeconds in listOf(0, 3_600, -3_600, 590, -590)) {
+            fun leftLegAfter(seconds: Int): Double? {
+                val before = fix(Spot(600.0), course = NORTH, second = 0).copy(elapsedRealtimeMillis = 1_000L)
+                val after = fix(Spot(1_400.0), course = NORTH, second = seconds + changedBySeconds)
+                    .copy(elapsedRealtimeMillis = 1_000L + seconds * 1_000L)
+                val anchor = FollowAnchor.advance(null, straight, before).anchor
+                return FollowAnchor.advance(anchor, straight, after).leftLegAtMeters
+            }
+
+            val change = "clock changed by $changedBySeconds s"
+            assertWithMessage("800 m in 5 s, $change").that(leftLegAfter(seconds = 5)).isNotNull()
+            assertWithMessage("800 m in 10 min, $change").that(leftLegAfter(seconds = 600)).isNull()
+        }
+    }
+
     @Test
     fun aFixThatCannotBeUsedOrIsOffTheTrailEndsTheRunOfContraryFixes() {
         val interruptions = mapOf<String, Follow.() -> Unit>(

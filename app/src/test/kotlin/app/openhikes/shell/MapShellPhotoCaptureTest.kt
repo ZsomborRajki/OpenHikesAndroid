@@ -105,6 +105,29 @@ class MapShellPhotoCaptureTest {
     }
 
     @Test
+    fun aRecordingPhotoTakenAroundAClockChangeIsSavedWithoutAPosition() = runTest {
+        val recordingController = FakeRecordingController()
+        recordingController.start()
+        val hikeId = HikeId(requireNotNull(recordingController.state.value.sessionId))
+        recordingController.photoCoordinateLookup = { GeoCoordinate(47.7185, 12.8318) }
+        val repo = FakeHikeRepository(listOf(recordingDraftHike(hikeId)))
+        val viewModel = createShellViewModel(repo, recordingController)
+
+        viewModel.onCameraPhotoCaptured(
+            hikeId = hikeId,
+            placeId = null,
+            bytes = createExifStampedJpeg(1_781_510_460_000L),
+            fallbackCapturedAtMillis = 1_781_506_860_000L,
+            clockChanged = true
+        )
+        advanceUntilIdle()
+
+        val photo = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(photo.capturedAtEpochMillis).isEqualTo(1_781_510_460_000L)
+        assertThat(photo.coordinate).isNull()
+    }
+
+    @Test
     fun cameraCaptureSavesToOriginalHikeAndPlaceWithLibraryOptInAfterOpeningAnotherHike() = runTest {
         val hikeA = HikeId("hike-original")
         val hikeB = HikeId("hike-other")

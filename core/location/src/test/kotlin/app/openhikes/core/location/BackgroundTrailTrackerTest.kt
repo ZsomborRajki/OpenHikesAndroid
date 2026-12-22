@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.storage.LibraryStorage
@@ -59,6 +60,9 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class BackgroundTrailTrackerTest {
     private lateinit var clock: TestClock
+
+    /** The process's own, which stamps every fix; a new one with each [createTracker]. */
+    private lateinit var hikeClock: HikeClock
     private lateinit var hike: Hike
     private lateinit var profile: RouteProfile
     private lateinit var hikeRepository: DefaultTrailWalkControllerTest.WalkTestHikeRepository
@@ -149,7 +153,8 @@ class BackgroundTrailTrackerTest {
         assertThat(session.arrivingTrail?.title).isEqualTo(hike.displayTitle)
         assertThat(session.arrivingTrail?.arrivalId).isNotEmpty()
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
-        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
+        assertThat(locationFeed.activeProfile.value?.copy(endsAtElapsedMillis = null))
+            .isEqualTo(RecordingEnergyProfile.Precise)
         assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
         // The arming stays, watching, but this arrival is spent until the hiker is seen away again.
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
@@ -180,6 +185,18 @@ class BackgroundTrailTrackerTest {
         walkAlong(700.0, 800.0)
         controller.endWalk(null)
         assertThat(hikeRepository.savedWalks().map { it.hikeId }).containsExactly(hike.id)
+    }
+
+    @Test
+    fun aClockPutRightWhileTheHikerSetsOffStillStartsTheWalk() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        walkAlong(300.0, 400.0)
+
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        walkAlong(500.0, 600.0)
+
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
     }
 
     @Test
@@ -279,7 +296,9 @@ class BackgroundTrailTrackerTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         assertThat(giveUpAlarm.scheduledAt)
-            .isEqualTo(clock.now().toEpochMilli() + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
+            .isEqualTo(clock.monotonicMillis() + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
+        // The platform ends the GPS itself then, however late the inexact alarm rings.
+        assertThat(locationFeed.activeProfile.value?.endsAtElapsedMillis).isEqualTo(giveUpAlarm.scheduledAt)
 
         // Indoors with the screen off: no fix, and the timer counts no time while the phone sleeps.
         clock.advanceBy(Duration.ofMinutes(5))
@@ -686,7 +705,7 @@ class BackgroundTrailTrackerTest {
                 LocationFix(
                     latitude = point.latitude,
                     longitude = point.longitude,
-                    timestampEpochMillis = clock.now().toEpochMilli() - 1_000L,
+                    timestampEpochMillis = hikeClock.nowEpochMillis() - 1_000L,
                     horizontalAccuracyMeters = 6.0,
                     speedMps = 1.3
                 )
@@ -715,18 +734,19 @@ class BackgroundTrailTrackerTest {
         junctionProvider: TrailJunctionProvider = NoJunctions,
         libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
+        hikeClock = HikeClock(clock)
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val context = ApplicationProvider.getApplicationContext<Context>()
         val reminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = settings,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         ).apply {
             hasActiveRecording = { recordingController.state.value.isActive }
         }
         val controller = DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = hikeRepository,
             userSettingsRepository = settings,
             weatherRepository = LocalFakeWeatherRepository(),
@@ -755,7 +775,7 @@ class BackgroundTrailTrackerTest {
             accessSource = access,
             allowancesSource = allowances,
             notifier = notifier,
-            clock = clock,
+            clock = hikeClock,
             libraryStorage = libraryStorage,
             applicationScope = scope
         )
@@ -767,7 +787,7 @@ class BackgroundTrailTrackerTest {
     private fun fixAt(coordinate: GeoCoordinate, speedMps: Double? = 1.3, accuracyMeters: Double = 15.0) = LocationFix(
         latitude = coordinate.latitude,
         longitude = coordinate.longitude,
-        timestampEpochMillis = clock.now().toEpochMilli() - FIX_AGE_MILLIS,
+        timestampEpochMillis = hikeClock.nowEpochMillis() - FIX_AGE_MILLIS,
         horizontalAccuracyMeters = accuracyMeters,
         speedMps = speedMps
     )
@@ -789,8 +809,8 @@ class BackgroundTrailTrackerTest {
     private class RecordingGiveUpAlarm : ArrivalGiveUpAlarm {
         var scheduledAt: Long? = null
 
-        override fun schedule(atEpochMillis: Long) {
-            scheduledAt = atEpochMillis
+        override fun schedule(atElapsedMillis: Long) {
+            scheduledAt = atElapsedMillis
         }
 
         override fun cancel() {
