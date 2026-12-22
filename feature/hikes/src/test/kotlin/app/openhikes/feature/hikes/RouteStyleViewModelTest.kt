@@ -71,7 +71,16 @@ class RouteStyleViewModelTest {
             repo.nextStyleFailure = IOException("Read-only")
             viewModel.onPatternSelected(RouteLinePattern.DOTTED)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().hasSaveError).isTrue()
+            val firstFailure = expectMostRecentItem()
+            assertThat(firstFailure.hasSaveError).isTrue()
+
+            // The same error of another try is a failure of its own, for TalkBack to read out again.
+            repo.nextStyleFailure = IOException("Read-only")
+            viewModel.onPatternSelected(RouteLinePattern.DOTTED)
+            advanceUntilIdle()
+            val secondFailure = expectMostRecentItem()
+            assertThat(secondFailure.hasSaveError).isTrue()
+            assertThat(secondFailure.saveFailureCount).isEqualTo(firstFailure.saveFailureCount + 1)
             viewModel.onDismissError()
             advanceUntilIdle()
             assertThat(expectMostRecentItem().hasSaveError).isFalse()

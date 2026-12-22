@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Trilha Selecionada</string>
     <string name="trail_widget_config_selected_summary">Acompanha a trilha que estiver aberta no OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Fixar uma Trilha Específica</string>
-    <string name="trail_widget_config_selected_badge">Selecionada</string>
     <string name="qs_tile_start_hike">Iniciar Trilha</string>
     <string name="qs_tile_stop_hike">Parar Trilha</string>
     <string name="qs_tile_finishing">Finalizando…</string>

@@ -61,6 +61,7 @@ import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.testing.RouteStyleTestTags
 import app.openhikes.core.ui.theme.OpenHikesMapLand
@@ -135,7 +136,7 @@ fun RouteStyleScreen(
     Column(modifier = modifier.fillMaxSize()) {
         RouteStyleTopBar(onBack = onBack)
         if (uiState.hasSaveError) {
-            RouteStyleErrorBanner(onDismiss = onDismissError)
+            RouteStyleErrorBanner(failureCount = uiState.saveFailureCount, onDismiss = onDismissError)
         }
         LazyColumn(
             modifier = Modifier
@@ -542,8 +543,12 @@ private fun PatternChip(
     }
 }
 
+/**
+ * TalkBack reads the message out as it appears, and again when another change does not save either,
+ * which a new [failureCount] tells.
+ */
 @Composable
-private fun RouteStyleErrorBanner(onDismiss: () -> Unit) {
+private fun RouteStyleErrorBanner(failureCount: Int, onDismiss: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(16.dp),
@@ -563,7 +568,9 @@ private fun RouteStyleErrorBanner(onDismiss: () -> Unit) {
                 text = stringResource(R.string.hikes_save_failed_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .announced(occurrence = failureCount)
             )
             TextButton(
                 onClick = onDismiss,

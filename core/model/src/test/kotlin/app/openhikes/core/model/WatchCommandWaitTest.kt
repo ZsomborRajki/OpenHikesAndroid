@@ -56,6 +56,20 @@ class WatchCommandWaitTest {
     }
 
     @Test
+    fun theSameRefusalOfTwoPressesIsToldApart() {
+        val refusals = listOf("a", "b").map { id ->
+            val (waiting, _) = checkNotNull(
+                WatchCommandWait().press(WatchRecordingAction.PAUSE, id = id, recordingToken = null)
+            )
+            waiting.receive(WatchCommandAnswer.Undelivered(id))
+        }
+
+        assertThat(refusals.map { it.refusal }.distinct()).containsExactly(WatchCommandRefusal.PHONE_UNREACHABLE)
+        assertThat(refusals.map { it.refusedCommandId }).containsExactly("a", "b").inOrder()
+        assertThat(refusals.last().acknowledgeRefusal()).isEqualTo(WatchCommandWait())
+    }
+
+    @Test
     fun losingThePhoneFreesTheButtons() {
         val (waiting, _) = checkNotNull(
             WatchCommandWait().press(WatchRecordingAction.STOP, id = "a", recordingToken = null)

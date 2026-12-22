@@ -43,6 +43,7 @@ import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
@@ -675,6 +676,7 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
             onDismiss = onDismiss,
+            failureCount = uiState.failureCount,
             modifier = Modifier.testTag(OpenHikesTestTags.HIKE_ACTION_ERROR)
         )
     } else if (uiState.exportSuccess) {
@@ -687,13 +689,18 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
     }
 }
 
+/**
+ * What became of an action, with a way to dismiss it. TalkBack reads [message] out as it appears,
+ * and again when the same action fails again, which a new [failureCount] tells.
+ */
 @Composable
 private fun StatusBannerSurface(
     message: String,
     containerColor: Color,
     contentColor: Color,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    failureCount: Int = 0
 ) {
     Surface(
         color = containerColor,
@@ -713,7 +720,9 @@ private fun StatusBannerSurface(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = contentColor,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .announced(occurrence = failureCount)
             )
             TextButton(
                 onClick = onDismiss,

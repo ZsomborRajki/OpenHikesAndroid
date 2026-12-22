@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Seçili Parkur</string>
     <string name="trail_widget_config_selected_summary">OpenHikes’ta açık olan yürüyüşü takip eder</string>
     <string name="trail_widget_config_pin_heading">Belirli Bir Yürüyüşü Sabitle</string>
-    <string name="trail_widget_config_selected_badge">Seçili</string>
     <string name="qs_tile_start_hike">Yürüyüşü Başlat</string>
     <string name="qs_tile_stop_hike">Yürüyüşü Durdur</string>
     <string name="qs_tile_finishing">Bitiriliyor…</string>
