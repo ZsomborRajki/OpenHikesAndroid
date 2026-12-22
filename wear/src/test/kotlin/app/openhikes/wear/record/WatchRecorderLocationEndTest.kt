@@ -2,6 +2,7 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchJournalCodec
+import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
@@ -585,6 +586,78 @@ class WatchRecorderLocationEndTest {
         assertThat((journal.entries.last() as WatchJournalEntry.Paused).atEpochMillis).isEqualTo(pausedAt)
         assertThat(recorder.active().storageFull).isFalse()
         assertThat(recorder.active().locationUnavailable).isTrue()
+
+        // There is space again, but Resume still has no Location to resume on.
+        val journalBefore = journal.bytes!!.copyOf()
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(journal.bytes).isEqualTo(journalBefore)
+    }
+
+    /**
+     * The phone is in reach and does not answer: the watch waits for it, Location goes off
+     * meanwhile, and the phone's silence is then taken for nothing recording.
+     */
+    private fun TestScope.locationGoesOffWhileThePhoneIsAsked(tap: () -> Unit) {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        tap()
+        runCurrent()
+        location.isOn = false
+        advanceTimeBy(PHONE_WAIT_MILLIS)
+        runCurrent()
+    }
+
+    @Test
+    fun locationSwitchedOffWhileStartWaitsForThePhoneBeginsNoHike() = runTest {
+        val recorder = recorder()
+
+        locationGoesOffWhileThePhoneIsAsked {
+            recorder.start()
+            runCurrent()
+            assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(isStarting = true))
+        }
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.LOCATION_OFF))
+        assertThat(journal.bytes).isNull()
+    }
+
+    @Test
+    fun locationSwitchedOffWhileContinueWaitsForThePhoneLeavesTheWalkAsItWas() = runTest {
+        switchedOffMidWalk()
+        location.isOn = true
+        val journalBefore = journal.bytes!!.copyOf()
+        // The app is opened again after its process died.
+        val recovered = recorder()
+
+        locationGoesOffWhileThePhoneIsAsked {
+            recovered.continueInterrupted()
+            runCurrent()
+            assertThat((recovered.state.value as WatchRecordingState.Interrupted).isStarting).isTrue()
+        }
+
+        val interrupted = recovered.state.value as WatchRecordingState.Interrupted
+        assertThat(interrupted.refusal).isEqualTo(WatchStartRefusal.LOCATION_OFF)
+        assertThat(journal.bytes).isEqualTo(journalBefore)
+    }
+
+    @Test
+    fun locationSwitchedOffWhileResumeWritesTheWaitingPauseLeavesTheWalkPaused() = runTest {
+        val recorder = switchedOffMidWalk { journal.failWrites = true }
+        location.isOn = true
+        journal.failWrites = false
+        // The storage takes the pause that waited for it, and Location goes off as it does.
+        journal.beforeAppend = { location.isOn = false }
+
+        recorder.resume()
+        runCurrent()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(recorder.active().storageFull).isFalse()
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.entries.count { it is WatchJournalEntry.Paused }).isEqualTo(1)
+        assertThat(journal.entries.last()).isInstanceOf(WatchJournalEntry.Paused::class.java)
     }
 
     @Test
@@ -635,5 +708,10 @@ class WatchRecorderLocationEndTest {
         assertThat(recorder.active().locationUnavailable).isTrue()
         assertThat(service.starts).isEqualTo(startsBefore)
         assertThat(journal.entries).hasSize(entriesBefore)
+    }
+
+    private companion object {
+        /** Longer than a Start waits for the phone's answer. */
+        const val PHONE_WAIT_MILLIS = 10_000L
     }
 }

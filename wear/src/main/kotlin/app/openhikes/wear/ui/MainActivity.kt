@@ -304,7 +304,7 @@ private val LOCATION_PERMISSIONS = arrayOf(
  * comes back from the settings to its button.
  */
 @Composable
-private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchRecordingViewModel = hiltViewModel()) {
+internal fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchRecordingViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
     val isLocationOn by viewModel.isLocationOn.collectAsStateWithLifecycle()
@@ -327,6 +327,8 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
     val actions = remember(permissions, context) {
         fun withLocation(after: String, run: () -> Unit) {
             if (viewModel.hasPreciseLocation()) {
+                // Allowed meanwhile in Settings: the earlier refusal no longer applies.
+                needsPermission = false
                 run()
             } else {
                 afterPermission = after

@@ -180,7 +180,7 @@ class WatchRecorder @Inject constructor(
     fun start(): Job = act {
         if (mutableState.value !is WatchRecordingState.Idle) return@act
         mutableState.value = WatchRecordingState.Idle(isStarting = true)
-        val refusal = locationRefusal() ?: startService() ?: phoneRefusal() ?: serviceRefusal()
+        val refusal = startRefusal()
         if (refusal != null) {
             mutableState.value = WatchRecordingState.Idle(refusal)
             return@act
@@ -235,10 +235,20 @@ class WatchRecorder @Inject constructor(
             publish()
             return@act
         }
-        // Location and the service are there again: from here only the storage can be in the way.
+        // Location and the service are there again: neither is why the walk is paused any more.
         pausedForService = false
         pausedForLocation = false
-        if (!writeUnwrittenPause() || !append(entry)) {
+        if (!writeUnwrittenPause()) {
+            publish()
+            return@act
+        }
+        // Location may have gone off while the disk took that pause.
+        if (locationRefusal() != null) {
+            pausedForLocation = true
+            publish()
+            return@act
+        }
+        if (!append(entry)) {
             publish()
             return@act
         }
@@ -277,7 +287,7 @@ class WatchRecorder @Inject constructor(
         val current = (mutableState.value as? WatchRecordingState.Interrupted)?.copy(refusal = null, isStarting = false)
             ?: return@act
         mutableState.value = current.copy(isStarting = true)
-        val refusal = locationRefusal() ?: startService() ?: phoneRefusal() ?: serviceRefusal()
+        val refusal = startRefusal()
         if (refusal != null) {
             mutableState.value = current.copy(refusal = refusal)
             return@act
@@ -372,6 +382,13 @@ class WatchRecorder @Inject constructor(
             else -> WatchQueueHold.None
         }
     }
+
+    /**
+     * Why a Start or Continue cannot begin, before anything of it is written. Location is asked for
+     * again at the end: the phone can take seconds to answer, and Location may go off meanwhile.
+     */
+    private suspend fun startRefusal(): WatchStartRefusal? =
+        locationRefusal() ?: startService() ?: phoneRefusal() ?: serviceRefusal() ?: locationRefusal()
 
     /** Starts the recording service on a tap: [WatchStartRefusal.SERVICE] when Android refused. */
     private fun startService(): WatchStartRefusal? {
