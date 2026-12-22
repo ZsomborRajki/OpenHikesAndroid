@@ -193,7 +193,7 @@ class HikeShareJourneyTest {
     fun sharingWithAnOriginalGoneSaysHowManyAreMissingAndSharesOnlyWhatIsLeftOnceTheHikerAgrees() {
         ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
             openSeededHike()
-            val photos = seededPhotos()
+            val photos = awaitSeededPhotos(count = 2)
             assertThat(photos).hasSize(2)
             checkNotNull(runBlocking { photoStore.originalFile(photos[1]) }).delete()
 
@@ -281,7 +281,7 @@ class HikeShareJourneyTest {
     fun savingWhileAnOriginalGoesAsksAgainKeepsTheOldCopyAndSavesEverythingOnceItIsBack() {
         ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
             openSeededHike()
-            val photos = seededPhotos()
+            val photos = awaitSeededPhotos(count = 2)
             val destination = File(context.filesDir, "exports/hike.zip").apply {
                 parentFile!!.mkdirs()
                 writeBytes(PREVIOUS_COPY)
@@ -325,7 +325,9 @@ class HikeShareJourneyTest {
     fun savingWithEveryOriginalGoneOffersTheGpxInsteadOfAZipWithoutPhotos() {
         ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
             openSeededHike()
-            seededPhotos().forEach { photo -> checkNotNull(runBlocking { photoStore.originalFile(photo) }).delete() }
+            awaitSeededPhotos(count = 2).forEach { photo ->
+                checkNotNull(runBlocking { photoStore.originalFile(photo) }).delete()
+            }
 
             chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON)
             composeRule.waitUntilExactlyOneExists(
@@ -343,6 +345,12 @@ class HikeShareJourneyTest {
             assertThat(picker.type).isEqualTo(GPX_MIME)
             assertThat(picker.getStringExtra(Intent.EXTRA_TITLE)).endsWith(".gpx")
         }
+    }
+
+    /** The seeded photos once all [count] are there: the launch adds them one by one, after the hike is listed. */
+    private fun awaitSeededPhotos(count: Int): List<HikePhoto> {
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { seededPhotos().size == count }
+        return seededPhotos()
     }
 
     private fun seededPhotos(): List<HikePhoto> = runBlocking {
