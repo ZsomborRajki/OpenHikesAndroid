@@ -9,6 +9,7 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import com.google.common.truth.Truth.assertThat
@@ -73,6 +74,31 @@ class ShellReturnToScreenTest {
 
         assertThat(searchExits).isEqualTo(1)
         assertThat(controllers.backStack.toList()).containsExactly(MapHomeRoute, trail).inOrder()
+        assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
+    }
+
+    @Test
+    fun aTappedWeatherWarningOpensOneFullHeightForecastOverTheRecordingAndGivesItsHeightBack() {
+        val controllers = controllersOn(MapHomeRoute, RecordingRoute, detent = SheetDetent.PEEK)
+
+        repeat(2) { controllers.openForecast(exitSearch = {}, clearFocus = {}) }
+
+        assertThat(controllers.backStack.toList())
+            .containsExactly(MapHomeRoute, RecordingRoute, WeatherDetailRoute).inOrder()
+        assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.EXPANDED)
+        // Closing it lowers the sheet to where the hiker had it.
+        assertThat(controllers.detentBeforeWeather).isEqualTo(SheetDetent.PEEK)
+    }
+
+    @Test
+    fun aRouteEditOverAnOpenForecastIsAskedFirstAndKeepsItsHeight() {
+        val edit = RouteEditRoute(HikeId("h-1"))
+        val controllers = controllersOn(MapHomeRoute, WeatherDetailRoute, trail, edit)
+
+        controllers.openForecast(exitSearch = {}, clearFocus = {})
+
+        assertThat(controllers.backStack.toList()).containsExactly(MapHomeRoute, WeatherDetailRoute, edit).inOrder()
+        assertThat(controllers.navigator.backRequestedOn).isEqualTo(edit)
         assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
     }
 

@@ -5,6 +5,7 @@ import app.openhikes.core.data.WeatherReadingStore
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.flow
 /**
  * Deterministic [WeatherRepository] fake for ViewModel and shell tests.
  */
+@Suppress("TooManyFunctions")
 class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeState.Idle) : WeatherRepository {
     val badgeStateFlow = MutableStateFlow(initialBadgeState)
     val refreshStateFlow = MutableStateFlow(WeatherRefreshState())
@@ -109,6 +111,8 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
     override fun refreshNow() {
         refreshCalls += 1
     }
+
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
 
     override suspend fun resolvePlaceForCurrentSubject() {
         resolvePlaceCalls += 1

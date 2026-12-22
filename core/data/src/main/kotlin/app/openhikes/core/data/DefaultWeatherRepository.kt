@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
@@ -100,6 +101,7 @@ class DefaultWeatherRepository internal constructor(
     private val cache = LinkedHashMap<String, StoredWeatherReading>()
     private val places = LinkedHashMap<String, KnownPlace>()
     private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
+    private val openedWarnings = OpenedWeatherWarnings()
     private val inFlightSubjects = HashMap<String, WeatherSubject>()
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
 
@@ -204,6 +206,13 @@ class DefaultWeatherRepository internal constructor(
     override fun refreshNow() {
         start()
         commands.trySend(WeatherCommand.RefreshNow)
+    }
+
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
+        start()
+        val answer = CompletableDeferred<Boolean>()
+        commands.send(WeatherCommand.OpenWarning(warning, answer))
+        return answer.await()
     }
 
     override suspend fun resolvePlaceForCurrentSubject() {
@@ -315,6 +324,7 @@ class DefaultWeatherRepository internal constructor(
             WeatherCommand.ExpiryDue -> evaluateCurrentSubject(WeatherRequestReason.EXPIRY, loopScope)
             is WeatherCommand.Answered -> handleAnswered(command.subject, command.result, loopScope)
             is WeatherCommand.WarningsFollowed -> handleWarningsFollowed(command.subject, command.reading, loopScope)
+            is WeatherCommand.OpenWarning -> handleOpenWarning(command, loopScope)
             is WeatherCommand.ResolvePlace -> handleResolvePlace(command.completion, loopScope)
             is WeatherCommand.PlaceResolved -> handlePlaceResolved(command)
             is WeatherCommand.RetractAlertPass -> alertWatches[command.key]?.retract(command.passId)
@@ -351,6 +361,17 @@ class DefaultWeatherRepository internal constructor(
         }
         requestState.clearBackoff(subject.key)
         evaluateCurrentSubject(WeatherRequestReason.ASKED, loopScope)
+    }
+
+    private fun handleOpenWarning(command: WeatherCommand.OpenWarning, loopScope: CoroutineScope) {
+        openedWarnings.add(command.warning, alertWatches.values)
+        val shown = badgeStateFlow.value.subject
+        val next = focusState.onForecastHolding(command.warning, shown, cache, clock.nowEpochMillis())
+        if (next != null && next != focusState) {
+            focusState = next
+            evaluateCurrentSubject(WeatherRequestReason.FOCUS, loopScope)
+        }
+        command.answer.complete(next != null)
     }
 
     private fun evaluateCurrentSubject(reason: WeatherRequestReason, loopScope: CoroutineScope) {
@@ -602,7 +623,7 @@ class DefaultWeatherRepository internal constructor(
         if (!eligible) return
 
         val key = current.subject.key
-        val watch = alertWatches.getOrPut(key) { WeatherAlertWatch() }
+        val watch = alertWatches.getOrPut(key) { openedWarnings.newWatch() }
         alertWatches.touchWeatherRecency(
             key = key,
             keepingInFront = null,
@@ -722,6 +743,8 @@ private sealed interface WeatherCommand {
     data object ExpiryDue : WeatherCommand
     data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
     data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
+    data class OpenWarning(val warning: OpenedWeatherWarning, val answer: CompletableDeferred<Boolean>) :
+        WeatherCommand
     data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
     data class PlaceResolved(val key: String, val source: WeatherSubject, val description: WeatherPlaceDescription?) :
         WeatherCommand

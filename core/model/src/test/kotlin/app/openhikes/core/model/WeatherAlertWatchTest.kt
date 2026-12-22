@@ -38,6 +38,23 @@ class WeatherAlertWatchTest {
     }
 
     @Test
+    fun aWarningOpenedFromItsNotificationIsNotAnnouncedAgainButItsUpgradeIs() {
+        val watch = WeatherAlertWatch()
+        watch.opened(OpenedWeatherWarning("a3", WeatherAlertSeverity.SEVERE))
+
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(severe)))).isEmpty()
+        val reissue = severe.copy(id = "a6", replacesIds = listOf("a3"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue)))).isEmpty()
+
+        val upgrade = reissue.copy(id = "a7", severity = WeatherAlertSeverity.EXTREME, replacesIds = listOf("a6"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(upgrade)))).containsExactly(upgrade)
+
+        // Opening the notification of the earlier, lower grade afterwards takes nothing back.
+        watch.opened(OpenedWeatherWarning("a7", WeatherAlertSeverity.SEVERE))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(upgrade)))).isEmpty()
+    }
+
+    @Test
     fun alertSessionCoversOnlyActiveRecordingOrMatchingWalk() {
         val coord = GeoCoordinate(47.674, 13.019)
         val me = WeatherSubject.Me(coord)

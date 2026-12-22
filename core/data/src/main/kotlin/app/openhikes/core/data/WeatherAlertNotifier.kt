@@ -4,12 +4,15 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.WeatherAlertSummary
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -38,11 +41,24 @@ interface WeatherAlertNotifier {
     ): Boolean
 }
 
+/**
+ * What the severe-weather notification takes from the app around this module: its icon, and where a
+ * tap leads.
+ */
+interface WeatherAlertAppLink {
+    @get:DrawableRes
+    val smallIcon: Int
+
+    /** Opens the app on [warning], which must stay this notification's own when another is posted. */
+    fun openIntent(warning: OpenedWeatherWarning): PendingIntent
+}
+
 @Singleton
 internal class AndroidWeatherAlertNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userSettingsRepository: UserSettingsRepository,
-    private val launchConfigHolder: LaunchConfigHolder
+    private val launchConfigHolder: LaunchConfigHolder,
+    private val appLink: WeatherAlertAppLink
 ) : WeatherAlertNotifier {
     private val notificationManager: NotificationManagerCompat = NotificationManagerCompat.from(context)
 
@@ -58,18 +74,24 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
     @SuppressLint("MissingPermission")
     private fun post(alert: WeatherAlertSummary, placeName: String?): Boolean {
         if (!systemAllowsDelivery()) return false
-        val title = if (placeName.isNullOrBlank()) {
-            context.getString(R.string.weather_alert_title)
-        } else {
-            context.getString(R.string.weather_alert_title_at_place, placeName)
-        }
+        val place = placeName?.takeUnless { it.isBlank() }
+        val plainTitle = context.getString(R.string.weather_alert_title)
+        val title = place?.let { context.getString(R.string.weather_alert_title_at_place, it) } ?: plainTitle
+        val warning = "${alert.summary} (${alert.source})"
+        // A title is one line, cut off where it is long, so expanded the place is in the text.
+        val expanded = NotificationCompat.BigTextStyle()
+            .setBigContentTitle(plainTitle)
+            .bigText(listOfNotNull(warning, place).joinToString("\n"))
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setSmallIcon(appLink.smallIcon)
             .setContentTitle(title)
-            .setContentText("${alert.summary} (${alert.source})")
+            .setContentText(warning)
+            .setStyle(expanded)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setContentIntent(appLink.openIntent(OpenedWeatherWarning(alert.id, alert.severity)))
             .build()
         notificationManager.notify(NOTIFICATION_ID, notification)
         return true

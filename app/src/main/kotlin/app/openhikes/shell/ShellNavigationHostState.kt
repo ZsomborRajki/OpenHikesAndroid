@@ -119,6 +119,7 @@ private data class ShellNavActions(
     val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
+    val onOpenForecast: () -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
 )
@@ -253,6 +254,7 @@ internal data class ShellExternalNavRequests(
     val openWalkConflictRequestCount: Int = 0,
     val openTrailMakerRequestCount: Int = 0,
     val openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
+    val openForecastRequestCount: Int = 0,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
@@ -306,7 +308,7 @@ internal fun rememberShellNavigationHost(
         onRequestEndWalkForRecording = onRequestEndWalkForRecording,
         onClearSearch = onClearSearch
     )
-    OpenTrailMakerOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
+    OpenScreensOnRequest(externalRequests, actions.onOpenTrailMaker, actions.onOpenForecast)
     ReportMapFocusEffect(controllers, searchQueryState, currentSearchQuery, mapFocusGate)
     CoordinateShellNavigation(
         controllers = controllers,
@@ -484,6 +486,7 @@ private fun rememberShellNavActions(
         onProceedToRecording = proceedToRecording,
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
         onOpenWeather = { controllers.toggleWeatherDetailRoute(exitSearch, clearFocus) },
+        onOpenForecast = { controllers.openForecast(exitSearch, clearFocus) },
         onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )
