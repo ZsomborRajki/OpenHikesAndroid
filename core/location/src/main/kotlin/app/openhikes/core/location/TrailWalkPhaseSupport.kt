@@ -1,8 +1,11 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.ActivityHaptic
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Pauses and resumes the walk under [DefaultTrailWalkController]'s lock, each only once its
@@ -33,14 +36,21 @@ internal class TrailWalkPhaseSupport(
      * Location went off on the phone at [sinceEpochMillis]: the walk waits for it in a pause of its
      * own, and goes on by itself ([locationCameBackLocked]). The trail passed meanwhile was not
      * seen, so it is not covered, and its time is not walked time. No reminder is armed: with no
-     * fixes there is nothing to notice the hiker walking on by.
+     * fixes there is nothing to notice the hiker walking on by. A question whether they left the
+     * trail goes, as at any pause: it would stand in front of the way to the switch.
+     *
+     * Not cut short when the caller is, such as by the closing of the hike's sheet: a walk that
+     * waits without saying so would say that it follows the trail until Location is back.
      */
-    suspend fun locationWentOffLocked(sinceEpochMillis: Long, now: Long) {
+    suspend fun locationWentOffLocked(sinceEpochMillis: Long, now: Long) = withContext(NonCancellable) {
         val current = runtime.activeRecord
-        if (current?.phase != TrailWalkPhase.FOLLOWING) return
+        // Back while this waited for its turn, there is nothing to wait for.
+        if (current?.phase != TrailWalkPhase.FOLLOWING || !runtime.location.isLocationOff) return@withContext
         val waiting = current.pausedAt(maxOf(sinceEpochMillis, current.lastStoredAtEpochMillis))
         runtime.activeRecord = waiting
         runtime.isLocationOff = true
+        runtime.offTrailQuestion = null
+        runtime.location.dropWalkWarnings()
         // Not refused as the hiker's own pause is: Location is off whether or not this is stored.
         runtime.persistMilestone(waiting, now)
         runtime.signal(ActivityHaptic.PAUSED)
@@ -66,6 +76,24 @@ internal class TrailWalkPhaseSupport(
         runtime.syncLocationFeed()
         syncJunctionGuide()
         publishFlows(now)
+    }
+
+    /**
+     * The walk hears [fix], maybe the first since Location went off, for however short a time: the
+     * trail and the time in between were not seen, also when the walk never waited for it, and a
+     * walk about to start by itself sets off afresh.
+     */
+    fun heardLocked(fix: LocationFix) {
+        if (fix.locationOffAtElapsedMillis == runtime.heardLocationOffAtMillis) return
+        val following = runtime.activeRecord?.takeIf { it.phase == TrailWalkPhase.FOLLOWING }
+        val unseenSince = following?.let { runtime.unseenSinceMillis(it, fix.locationOffAtElapsedMillis) }
+        if (following != null && unseenSince != null) {
+            runtime.activeRecord = following.pausedAt(unseenSince)
+                .resumedAt(maxOf(unseenSince, fix.timestampEpochMillis))
+        }
+        runtime.pendingStart = null
+        runtime.arrivalConfirmation = runtime.arrivalConfirmation?.copy(pending = null)
+        runtime.heardLocationOffAtMillis = fix.locationOffAtElapsedMillis
     }
 
     /** A walk that already waits for Location goes on by itself, the moment there is anything to go on with. */

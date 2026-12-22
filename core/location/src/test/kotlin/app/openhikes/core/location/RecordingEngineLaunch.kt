@@ -43,7 +43,7 @@ internal fun launchRecordingEngine(
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val userSettingsRepository = LocalFakeUserSettingsRepository()
     val serviceBridge = LocalFakeServiceBridge()
-    val locationFeed = LocalFakeLocationFeed()
+    val locationFeed = LocalFakeLocationFeed(clock)
     val notificationPoster = LocalFakeNotificationPoster()
     val powerMonitor = LocalFakeDevicePowerMonitor()
     val reminderNotifier = LocalFakeHikeReminderNotifier()
@@ -110,13 +110,13 @@ internal class RecordingEngineLaunch(
     val reminderController: DefaultHikeReminderController,
     val controller: DefaultRecordingController
 ) {
-    suspend fun emitFix(latitude: Double) {
+    suspend fun emitFix(latitude: Double, accuracyMeters: Double = 4.0) {
         locationFeed.emitFix(
             LocationFix(
                 latitude = latitude,
                 longitude = 12.83177,
                 timestampEpochMillis = clock.now().toEpochMilli(),
-                horizontalAccuracyMeters = 4.0,
+                horizontalAccuracyMeters = accuracyMeters,
                 elevationMeters = 540.0,
                 verticalAccuracyMeters = 3.0,
                 speedMps = 1.4

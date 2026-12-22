@@ -3,6 +3,7 @@ package app.openhikes.core.location
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -165,6 +166,78 @@ class AndroidLocationFeedTest {
         switchLocation(on = false)
         feed.stopUpdates()
         assertThat(feed.isLocationOff.value).isFalse()
+    }
+
+    @Test
+    fun locationTurnedOnWhileItIsAskedForIsSeenThoughAndroidSaysNothingOfIt() {
+        val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER, isEnabled = false)
+        registrar.onRequested = { registrar.isEnabled = true }
+        val seamFeed = feedOver(registrar)
+
+        assertThat(seamFeed.startUpdates(RecordingEnergyProfile.Precise))
+            .isEqualTo(LocationRegistrationResult.Registered)
+        assertThat(seamFeed.isLocationOff.value).isFalse()
+        seamFeed.stopUpdates()
+    }
+
+    @Test
+    fun aNewFixSaysThatLocationIsOnThoughAndroidNeverDid() {
+        val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
+        val seamFeed = feedOver(registrar)
+        seamFeed.startUpdates(RecordingEnergyProfile.Precise)
+        val listener = registrar.activeListeners.single()
+        val beforeItWentOff = locationAt(47.71842, 12.83177, 1_000L)
+        listener.onLocationChanged(beforeItWentOff)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        registrar.isEnabled = false
+        listener.onProviderDisabled(LocationManager.GPS_PROVIDER)
+
+        listener.onLocationChanged(beforeItWentOff)
+        assertThat(seamFeed.isLocationOff.value).isTrue()
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        listener.onLocationChanged(locationAt(47.71842, 12.83177, 11_000L))
+        assertThat(seamFeed.isLocationOff.value).isFalse()
+        seamFeed.stopUpdates()
+    }
+
+    @Test
+    fun aLateOrRepeatedWordThatLocationWentOffIsNotTakenWhenItIsOn() {
+        val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
+        val seamFeed = feedOver(registrar)
+        seamFeed.startUpdates(RecordingEnergyProfile.Precise)
+
+        repeat(2) { registrar.activeListeners.single().onProviderDisabled(LocationManager.GPS_PROVIDER) }
+
+        assertThat(seamFeed.isLocationOff.value).isFalse()
+        seamFeed.stopUpdates()
+    }
+
+    @Test
+    fun locationBackThroughAnotherProviderIsSeenByItsBroadcastAndListenedTo() = runTest {
+        shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
+        shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, false)
+        val collected = mutableListOf<LocationFix>()
+        val collectJob = feed.fixes
+            .onEach { collected.add(it) }
+            .launchIn(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        try {
+            feed.startUpdates(RecordingEnergyProfile.Precise)
+            assertThat(feed.isLocationOff.value).isTrue()
+
+            shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
+            context.sendBroadcast(Intent(LocationManager.MODE_CHANGED_ACTION))
+            ShadowLooper.idleMainLooper()
+
+            assertThat(feed.isLocationOff.value).isFalse()
+            val location = locationAt(47.71842, 12.83177, 9_000L).apply { provider = LocationManager.FUSED_PROVIDER }
+            shadowLocationManager.simulateLocation(location)
+            ShadowLooper.idleMainLooper()
+            assertThat(collected).hasSize(1)
+        } finally {
+            feed.stopUpdates()
+            collectJob.cancel()
+        }
     }
 
     @Test
@@ -375,21 +448,33 @@ class AndroidLocationFeedTest {
             speed = 0f
         }
 
+    private fun feedOver(registrar: LocationUpdateRegistrar) = AndroidLocationFeed(
+        context = context,
+        clock = clock,
+        registrar = registrar,
+        permissionReader = { LocationPermissionStatus.GRANTED_FINE }
+    )
+
     private data class RecordedRequest(val provider: String, val request: LocationRequest)
 
-    private class FakeLocationUpdateRegistrar(var provider: String?, var requestFailure: (() -> Throwable?)? = null) :
-        LocationUpdateRegistrar {
+    private class FakeLocationUpdateRegistrar(
+        var provider: String?,
+        var isEnabled: Boolean = true,
+        var requestFailure: (() -> Throwable?)? = null
+    ) : LocationUpdateRegistrar {
+        var onRequested: () -> Unit = {}
         val activeListeners = mutableListOf<LocationListener>()
         val removedListeners = mutableListOf<LocationListener>()
         val requests = mutableListOf<RecordedRequest>()
 
         override fun resolveProvider(): ResolvedLocationProvider? =
-            provider?.let { ResolvedLocationProvider(name = it, isEnabled = true) }
+            provider?.let { ResolvedLocationProvider(name = it, isEnabled = isEnabled) }
 
         override fun requestUpdates(provider: String, request: LocationRequest, listener: LocationListener) {
             requestFailure?.invoke()?.let { throw it }
             requests += RecordedRequest(provider = provider, request = request)
             activeListeners += listener
+            onRequested()
         }
 
         override fun removeUpdates(listener: LocationListener) {

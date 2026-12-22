@@ -139,12 +139,17 @@ internal class RecordingLifecycleSupport(
             nowEpochMillis = receivedAtMillis
         )
         if (isCurrent) runtime.latestHorizontalAccuracyMeters = fix.horizontalAccuracyMeters
-        val isKept = RecordingFixPolicy.accepts(
-            fix = fix,
-            afterPrevious = runtime.lastAcceptedPoint,
-            motionState = runtime.latestMotionState,
-            nowEpochMillis = receivedAtMillis
-        )
+        val previous = runtime.lastAcceptedPoint
+        val isAfterLocationOff = previous != null &&
+            fix.locationOffAtElapsedMillis != runtime.lastAcceptedLocationOffAtMillis
+        // The way here from before Location went off was not seen, so it says nothing of this fix.
+        val isKept = (previous == null || fix.timestampEpochMillis > previous.timestampEpochMillis) &&
+            RecordingFixPolicy.accepts(
+                fix = fix,
+                afterPrevious = previous.takeUnless { isAfterLocationOff },
+                motionState = runtime.latestMotionState,
+                nowEpochMillis = receivedAtMillis
+            )
         val fusedElevation = if (isKept) runtime.elevationFilter.elevation(fix) else null
         val barometricElevation = fusedElevation.takeIf { runtime.elevationFilter.isBarometric }
         val pausedNow = isCurrent && autoPauseSupport.observeWhileRecording(fix, barometricElevation)
@@ -152,8 +157,9 @@ internal class RecordingLifecycleSupport(
             if (!isKept) {
                 runtime.publishSnapshots()
             } else {
+                runtime.lastAcceptedLocationOffAtMillis = fix.locationOffAtElapsedMillis
                 var flags = RecordingPointFlags.NONE
-                if (runtime.pendingResumeFlag) {
+                if (runtime.pendingResumeFlag || isAfterLocationOff) {
                     flags = flags or RecordingPointFlags.RESUMED
                     runtime.pendingResumeFlag = false
                 }
