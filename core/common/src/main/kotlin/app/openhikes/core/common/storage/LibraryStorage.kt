@@ -22,8 +22,8 @@ package app.openhikes.core.common.storage
  * - place edits, which never replace the recording journal’s shareable waypoint snapshot from the
  *   stand-in;
  * - Health Connect, which is neither filed with nor written to from the stand-in;
- * - the Trail widget's selected and pinned snapshots, which are neither pruned nor replaced;
- * - the launcher's recent-hike shortcuts, which are neither reordered, removed, nor disabled;
+ * - the Trail widget's selected and pinned snapshots, which are neither pruned, replaced, nor added to;
+ * - the launcher's recent-hike shortcuts, which are neither reordered, removed, disabled, nor enabled;
  * - a paired watch, which is offered no trail and whose trail check goes unanswered rather than
  *   being told every trail it keeps is gone;
  * - the walks a paired watch recorded on its own, which are neither stored nor acknowledged: an

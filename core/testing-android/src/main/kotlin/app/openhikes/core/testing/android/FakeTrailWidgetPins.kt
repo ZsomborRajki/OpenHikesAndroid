@@ -48,6 +48,9 @@ class FakeTrailWidgetPins @Inject constructor() : TrailWidgetPins {
     /** The hike widget [appWidgetId] is pinned to right now, read without any simulated failure. */
     suspend fun pinnedHikeId(appWidgetId: Int): HikeId? = mutex.withLock { pins[appWidgetId] }
 
+    /** Every hike a widget is pinned to right now, whether or not anything can be drawn for it. */
+    suspend fun pinnedHikeIds(): Set<HikeId> = mutex.withLock { pins.values.toSet() }
+
     /** Every widget drawn again so far, in order. */
     suspend fun redrawnWidgetIds(): List<Int> = mutex.withLock { redraws.toList() }
 }
