@@ -12,7 +12,6 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.QuickSettingsToggleOutcome
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
@@ -156,11 +155,10 @@ class WatchRecordingMirror @Inject constructor(
             null
         }
         WatchRecordingAction.RESUME -> {
-            if (state.phase == RecordingPhase.PAUSED) recordingController.resume(expectedSessionId = sessionId)
+            val refused = state.phase == RecordingPhase.PAUSED &&
+                recordingController.resume(expectedSessionId = sessionId) != null
             // With the app closed Android can refuse it; opened on the phone, the hike goes on there.
-            WatchCommandRefusal.FINISH_ON_PHONE.takeIf {
-                recordingController.state.value.failure == RecordingFailure.ResumeRefused
-            }
+            WatchCommandRefusal.FINISH_ON_PHONE.takeIf { refused }
         }
         WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording(expectedSessionId = sessionId).refusal()
     }

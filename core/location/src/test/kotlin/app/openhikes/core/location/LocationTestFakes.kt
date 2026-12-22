@@ -754,14 +754,15 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.PAUSED)
     }
 
-    override suspend fun resume(expectedSessionId: String?) {
-        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return null
         resumeCount += 1
         stateFlow.value = if (refusesResume) {
             stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
         } else {
             stateFlow.value.copy(phase = RecordingPhase.RECORDING, failure = null)
         }
+        return stateFlow.value.failure
     }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? = null

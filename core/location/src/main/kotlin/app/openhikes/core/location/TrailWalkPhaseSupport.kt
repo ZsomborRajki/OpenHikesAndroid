@@ -100,6 +100,9 @@ internal class TrailWalkPhaseSupport(
      * A walk that already waits for Location goes on by itself, the moment there is anything to go
      * on with. Any other goes on now, to the end though whoever asked is gone: a refusal halfway
      * would otherwise leave it shown as followed.
+     *
+     * The service is asked for first. When Android refuses it, the walk stays in the pause it is in,
+     * on disk too, with its reminder still up.
      */
     suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean =
         (runtime.isLocationOff && runtime.location.isLocationOff) ||
@@ -107,17 +110,18 @@ internal class TrailWalkPhaseSupport(
 
     private suspend fun goOnLocked(current: TrailWalkRecord, now: Long): Boolean {
         val resumed = current.resumedAt(now)
-        if (!runtime.persistMilestone(resumed, now)) return refusedLocked(now)
+        if (!runtime.location.tryEnsureServiceStarted() || !runtime.persistMilestone(resumed, now)) {
+            return refusedLocked(now)
+        }
         runtime.activeRecord = resumed
         runtime.isLocationOff = false
         runtime.isLocationConfirmed = false
         runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
         publishFlows(now)
         runtime.publishLiveUpdate(now)
-        // Felt only once the service and location feed are running: the phase above is published
-        // first, and taken back below if either fails.
-        val serviceStarted = runtime.location.tryEnsureServiceStarted()
-        val registration = if (serviceStarted) runtime.syncLocationFeed() else null
+        // Felt only once the location feed is running: the phase above is published first, and taken
+        // back below if that fails.
+        val registration = runtime.syncLocationFeed()
         return if (registration?.isTaken == true) {
             runtime.isLocationConfirmed = true
             syncJunctionGuide()
@@ -133,7 +137,7 @@ internal class TrailWalkPhaseSupport(
             runtime.location.disarmPausedWalkWatch()
             runtime.publishLiveUpdate(now)
             runtime.syncLocationFeed()
-            if (serviceStarted) runtime.location.stopServiceIfUnused()
+            runtime.location.stopServiceIfUnused()
             publishFlows(now)
             false
         }

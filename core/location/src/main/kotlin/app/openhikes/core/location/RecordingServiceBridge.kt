@@ -37,7 +37,10 @@ interface RecordingServiceBridge {
  * service stops itself as soon as it has promoted; a newer start request withdraws the held stop.
  *
  * And it carries the answer back to whoever asked, since a start Android accepted can still be
- * refused there: with location allowed only while using the app, the `location` type is.
+ * refused there: with location allowed only while using the app, the `location` type is. Two can be
+ * asked for at once, by a recording and by a trail, one in the background and one from the screen.
+ * Once the service is in the foreground it is there for both; a refusal is only the oldest one's,
+ * since the service answers starts in the order they were made and the next may be allowed.
  */
 @Singleton
 class RecordingServicePromotionGate @Inject constructor() {
@@ -63,13 +66,7 @@ class RecordingServicePromotionGate @Inject constructor() {
     }
 
     /** Called once the service has promoted itself; answers whether a held stop is due. */
-    fun promoted(): Boolean = answer(refusal = null)
-
-    /** Called when Android refused the promotion with [refusal]; answers whether a held stop is due. */
-    fun refused(refusal: RuntimeException): Boolean = answer(refusal)
-
-    /** One `startForeground` answers every request made before it, for Android as for those who asked. */
-    private fun answer(refusal: RuntimeException?): Boolean {
+    fun promoted(): Boolean {
         val answered: List<CompletableDeferred<RuntimeException?>>
         val stopDue: Boolean
         synchronized(lock) {
@@ -78,8 +75,16 @@ class RecordingServicePromotionGate @Inject constructor() {
             stopDue = stopWhenPromoted
             stopWhenPromoted = false
         }
-        answered.forEach { it.complete(refusal) }
+        answered.forEach { it.complete(null) }
         return stopDue
+    }
+
+    /** Called when Android refused the promotion with [refusal]; a held stop waits on for a start still pending. */
+    fun refused(refusal: RuntimeException) {
+        val answered = synchronized(lock) {
+            pending.removeFirstOrNull().also { if (pending.isEmpty()) stopWhenPromoted = false }
+        }
+        answered?.complete(refusal)
     }
 }
 

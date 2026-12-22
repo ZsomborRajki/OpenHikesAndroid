@@ -116,6 +116,40 @@ class TrailWalkRemindersIntegrationTest {
     }
 
     @Test
+    fun aResumeAndroidRefusesLeavesTheStoredPauseAndItsReminderUntilTheNextOneGoesOn() = runTest {
+        val (controller, reminderController) = createControllers()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        emitAtDistance(distanceMeters = 100.0, stepMillis = 15_000L)
+        assertThat(controller.pause()).isTrue()
+        emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
+        reminderController.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+        val withdrawn = reminderNotifier.withdrawn
+        val paused = controller.sessionState.value
+        val stored = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
+
+        var storedWhenAsked: TrailWalkRecord? = null
+        serviceBridge.onEnsureStarted = {
+            storedWhenAsked = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
+        }
+        serviceBridge.nextEnsureStartedError = SecurityException("Starting FGS with type location requires permissions")
+        assertThat(controller.resume()).isFalse()
+        reminderController.settle()
+
+        assertThat(storedWhenAsked).isEqualTo(stored)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single()).isEqualTo(stored)
+        assertThat(controller.sessionState.value.copy(hapticCue = paused.hapticCue)).isEqualTo(paused)
+        assertThat(reminderNotifier.withdrawn).isEqualTo(withdrawn)
+        assertThat(reminderController.isWatchingPausedWalk).isTrue()
+        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+        assertThat(controller.resume()).isTrue()
+        reminderController.settle()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(reminderNotifier.withdrawn.drop(withdrawn.size)).contains(HikeReminderKind.RESUME_WALK)
+    }
+
+    @Test
     fun restoringPausedWalkStartsForegroundServiceAndPausedWatchAndDisarmsOnRefusal() = runTest {
         val pausedRecord = TrailWalkRecord(
             hikeId = hike.id.value,

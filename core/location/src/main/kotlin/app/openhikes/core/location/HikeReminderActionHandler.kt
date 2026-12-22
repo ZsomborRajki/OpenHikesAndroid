@@ -2,7 +2,6 @@ package app.openhikes.core.location
 
 import app.openhikes.core.model.HikeReminderAction
 import app.openhikes.core.model.HikeReminderKind
-import app.openhikes.core.model.RecordingFailure
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,10 +25,7 @@ class HikeReminderActionHandler @Inject constructor(
                 recordingController.pause()
                 true
             }
-            HikeReminderKind.RESUME_RECORDING -> {
-                recordingController.resume()
-                recordingController.state.value.failure != RecordingFailure.ResumeRefused
-            }
+            HikeReminderKind.RESUME_RECORDING -> recordingController.resume() == null
             HikeReminderKind.RESUME_WALK -> trailWalkController.resume()
         }
     }

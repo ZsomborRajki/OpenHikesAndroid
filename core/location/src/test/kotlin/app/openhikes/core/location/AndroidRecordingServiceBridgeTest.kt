@@ -67,20 +67,47 @@ class AndroidRecordingServiceBridgeTest {
     }
 
     @Test
-    fun aRefusedPromotionIsThrownToEveryStartItAnswersAndLeavesTheNextOneFree() = runTest {
+    fun aRefusedPromotionIsThrownToTheStartItAnswersAndLeavesTheNextOneItsOwnAnswer() = runTest {
         val first = askForService()
         val second = askForService()
         val refusal = SecurityException("Starting FGS with type location requires permissions")
 
-        assertThat(gate.refused(refusal)).isFalse()
+        gate.refused(refusal)
 
         assertThat(first.await()).isEqualTo(refusal)
-        assertThat(second.await()).isEqualTo(refusal)
+        assertThat(second.isCompleted).isFalse()
+        // Android may allow the second, made from the screen, what it refused the first.
+        gate.promoted()
+        assertThat(second.await()).isNull()
+        assertThat(gate.stopNowOrWhenPromoted()).isTrue()
+    }
+
+    @Test
+    fun aStopHeldWhileOneStartIsRefusedWaitsForTheOneStillPending() = runTest {
+        val first = askForService()
+        val second = askForService()
+        bridge.stopService()
+
+        gate.refused(SecurityException("Starting FGS with type location requires permissions"))
+        assertThat(shadowApp.nextStoppedService).isNull()
+
+        assertThat(gate.promoted()).isTrue()
+        assertThat(first.await()).isInstanceOf(SecurityException::class.java)
+        assertThat(second.await()).isNull()
+    }
+
+    @Test
+    fun aStopHeldForARefusedStartIsNotDueOnTheNextOne() = runTest {
+        val refused = askForService()
+        bridge.stopService()
+
+        gate.refused(SecurityException("Starting FGS with type location requires permissions"))
+        refused.await()
         // Nothing waits any more, so a stop is not held for a promotion that never comes.
         assertThat(gate.stopNowOrWhenPromoted()).isTrue()
 
         val next = askForService()
-        gate.promoted()
+        assertThat(gate.promoted()).isFalse()
         assertThat(next.await()).isNull()
     }
 

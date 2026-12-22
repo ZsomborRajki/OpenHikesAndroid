@@ -657,9 +657,32 @@ internal class RecordingLifecycleSupport(
             recoverySettled = true
         )
         seed?.let(::adoptCarriedSeed)
-        if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
+        if (!registrationGuard.startForegroundService()) {
+            // To its end though the screen that asked is gone, or it would look recorded and not be.
+            withContext(NonCancellable) { settleRefusedStart(carriesPoints) }
+            return
+        }
+        if (!registrationGuard.startLocation(pauseJournalOnFailure = true)) return
         locationOffPause.startSensorsOrBegin(activatedAtMillis)
         runtime.publishSnapshots()
+    }
+
+    /**
+     * Android refused the service to a recording just begun. One that holds the ground a walk covered
+     * is kept, paused as after a refused Resume; one that holds nothing yet is taken back, journal
+     * and draft, so that no empty recording comes of a Start that failed.
+     */
+    private suspend fun settleRefusedStart(carriesPoints: Boolean) {
+        if (carriesPoints) {
+            liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+            liveTrailMatcher.cancelPrefetches()
+            journal.pauseSafely(clock.now().toEpochMilli())
+            runtime.stateFlow.value = runtime.stateFlow.value.movedTo(RecordingPhase.PAUSED)
+                .copy(failure = RecordingFailure.ResumeRefused)
+            runtime.publishSnapshots()
+        } else if (discard()) {
+            runtime.fail(RecordingFailure.StartRefused)
+        }
     }
 
     /**
@@ -742,19 +765,6 @@ private class RecordingRegistrationGuard(
     private val journalQueue: SerialTaskQueue,
     private val serviceBridge: RecordingServiceBridge
 ) {
-    /** Asks for the service, for a recording just begun, and for fixes. */
-    suspend fun startForegroundServiceAndLocation(pauseJournalOnFailure: Boolean): Boolean {
-        if (!startForegroundService()) {
-            handleActivationFailure(
-                RecordingFailure.StartRefused,
-                pauseJournalOnFailure = pauseJournalOnFailure,
-                resetAutoPause = false
-            )
-            return false
-        }
-        return startLocation(pauseJournalOnFailure)
-    }
-
     /** Asks for fixes, for a recording whose service runs. */
     suspend fun startLocation(pauseJournalOnFailure: Boolean): Boolean {
         val profile = runtime.computeEnergyProfile(isAutoPaused = false)
@@ -765,8 +775,7 @@ private class RecordingRegistrationGuard(
         } else {
             handleActivationFailure(
                 registrationFailure,
-                pauseJournalOnFailure = pauseJournalOnFailure,
-                resetAutoPause = true
+                pauseJournalOnFailure = pauseJournalOnFailure
             )
             false
         }
@@ -781,7 +790,7 @@ private class RecordingRegistrationGuard(
             if (active) runtime.publishEnergyProfile(profile)
             true
         } else {
-            resetForLocationFailure(resetAutoPause = true)
+            resetForLocationFailure()
             if (pauseJournalOnFailure) {
                 val pausedAtMillis = clock.now().toEpochMilli()
                 journalQueue.enqueue { journal.pauseSafely(pausedAtMillis) }
@@ -804,20 +813,17 @@ private class RecordingRegistrationGuard(
     /** Runs to its end for a caller gone meanwhile, or the session would go on as if it were recording. */
     private suspend fun handleActivationFailure(
         failure: RecordingFailure,
-        pauseJournalOnFailure: Boolean,
-        resetAutoPause: Boolean
+        pauseJournalOnFailure: Boolean
     ) = withContext(NonCancellable) {
-        resetForLocationFailure(resetAutoPause)
+        resetForLocationFailure()
         if (pauseJournalOnFailure) journal.pauseSafely(clock.now().toEpochMilli())
         runtime.fail(failure, endLocationUpdates = true)
     }
 
-    private fun resetForLocationFailure(resetAutoPause: Boolean) {
-        if (resetAutoPause) {
-            autoPauseSupport.reset()
-            runtime.pendingResumeFlag = true
-            runtime.lastAcceptedPoint = null
-        }
+    private fun resetForLocationFailure() {
+        autoPauseSupport.reset()
+        runtime.pendingResumeFlag = true
+        runtime.lastAcceptedPoint = null
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
         liveTrailMatcher.cancelPrefetches()
     }

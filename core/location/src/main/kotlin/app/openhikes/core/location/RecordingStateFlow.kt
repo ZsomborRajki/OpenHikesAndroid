@@ -2,7 +2,6 @@ package app.openhikes.core.location
 
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ActivityHapticCue
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,8 +45,8 @@ internal class RecordingStateFlow private constructor(private val backing: Mutab
         if (next.phase != previous.phase) {
             savingForRecovery = next.phase == RecordingPhase.SAVING && from == RecordingPhase.RECOVERING
         }
-        val isResumeRefused = next.failure == RecordingFailure.ResumeRefused && previous.failure != next.failure
-        val haptic = if (isResumeRefused) ActivityHaptic.FAILED else ActivityHaptic.forRecording(from, next.phase)
+        val isRefusal = next.isResumeRefused && !previous.isResumeRefused
+        val haptic = if (isRefusal) ActivityHaptic.FAILED else ActivityHaptic.forRecording(from, next.phase)
         val cue = haptic?.let { ActivityHapticCue(serial = (previous.hapticCue?.serial ?: 0L) + 1L, haptic = it) }
         return next.copy(hapticCue = cue ?: previous.hapticCue)
     }

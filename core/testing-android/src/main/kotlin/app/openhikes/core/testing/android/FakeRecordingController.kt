@@ -205,10 +205,10 @@ class FakeRecordingController(
         )
     }
 
-    override suspend fun resume(expectedSessionId: String?) {
-        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return null
         resumeCount += 1
-        if (!stateFlow.value.isActive) return
+        if (!stateFlow.value.isActive) return null
         val resumedPhase = if (statsFlow.value.pointCount > 0) {
             RecordingPhase.RECORDING
         } else {
@@ -226,6 +226,7 @@ class FakeRecordingController(
             )
         }
         refusesNextResume = false
+        return stateFlow.value.failure
     }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? {
@@ -432,8 +433,7 @@ class FakeRecordingController(
 
     override fun dismissFailure() {
         val current = stateFlow.value
-        val isDismissible = current.phase == RecordingPhase.FAILED || current.failure == RecordingFailure.ResumeRefused
-        if (!isDismissible || current.canRetrySave) return
+        if ((current.phase != RecordingPhase.FAILED && !current.isResumeRefused) || current.canRetrySave) return
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
             resetState()

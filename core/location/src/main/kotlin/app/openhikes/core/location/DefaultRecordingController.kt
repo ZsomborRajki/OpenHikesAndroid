@@ -394,12 +394,16 @@ internal class DefaultRecordingController @Inject constructor(
      * Carried through once asked for, though whoever asked is gone: a screen closed meanwhile, or
      * the service a notification's Resume came to, which stops when Android refuses it the foreground.
      */
-    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext + NonCancellable) {
-        engineMutex.withLock {
-            if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
-            lifecycleSupport.resume()
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? =
+        withContext(engineContext + NonCancellable) {
+            engineMutex.withLock {
+                val sessionId = runtime.stateFlow.value.sessionId
+                if (expectedSessionId != null && sessionId != expectedSessionId) return@withLock null
+                lifecycleSupport.resume()
+                // Read before the next Resume can clear it.
+                runtime.stateFlow.value.failure
+            }
         }
-    }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? =
         withContext(engineContext) {
@@ -483,8 +487,7 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
-        val isDismissible = current.phase == RecordingPhase.FAILED || current.failure == RecordingFailure.ResumeRefused
-        if (!isDismissible || current.canRetrySave) return
+        if ((current.phase != RecordingPhase.FAILED && !current.isResumeRefused) || current.canRetrySave) return
         // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
