@@ -208,7 +208,7 @@ class WatchRecordingScreenTest {
     fun aWalkPausedWithTheStorageFullSaysSoAndKeepsResumeAndStop() {
         show(WatchRecordingFixtures.active(isPaused = true).copy(storageFull = true))
 
-        composeRule.onNodeWithText("Paused on this watch").assertIsDisplayed()
+        composeRule.onNodeWithText("Watch storage full").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertExists()
         scrollTo(hasTestTag(WatchTestTags.RECORD_STORAGE_NOTE))

@@ -102,7 +102,8 @@ class PhoneRecordingTileService :
         if (active?.walkId != walkId) return
         when (action) {
             WatchRecordingAction.PAUSE -> recorder.pause().join()
-            // Location ended or the storage is full: that is for the app, so a Resume drawn before does nothing.
+            // Location ended, the service is gone, or the storage is full: that is for the app, so a
+            // Resume drawn before does nothing.
             WatchRecordingAction.RESUME -> if (!active.resumesInApp) recorder.resume().join()
             // Stop asks first, in the app; the tile never offers it.
             WatchRecordingAction.STOP -> Unit

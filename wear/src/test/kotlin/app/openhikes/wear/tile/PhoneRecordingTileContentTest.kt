@@ -214,6 +214,17 @@ class PhoneRecordingTileContentTest {
     }
 
     @Test
+    fun aWatchHikePausedForItsLostServiceOpensTheAppThatCanStartItAgain() {
+        val walk = WatchRecordingFixtures.active(isPaused = true).copy(serviceRefused = true)
+
+        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+
+        assertThat(content.primaryAction).isNull()
+        assertThat(content.primaryLabel).isEqualTo("Open")
+        assertThat(content.opensWatchWalk).isTrue()
+    }
+
+    @Test
     fun aWatchHikeRecordingWithTheStorageFullCanStillBePaused() {
         val walk = WatchRecordingFixtures.active().copy(storageFull = true)
 

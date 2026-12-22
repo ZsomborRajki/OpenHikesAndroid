@@ -17,7 +17,12 @@ import app.openhikes.wear.trail.WatchTrailRepository
 import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,9 +31,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
- * What follows a pause the watch's full storage did not take: Resume, another Pause, Stop, a late
- * fix, a process that dies, and a disk that stays full. That the pause itself holds is
- * [WatchRecorderTest]'s.
+ * What follows a pause the watch's storage did not take, or is slow to take: Resume, another Pause,
+ * Stop, a late fix, a lost service, a clock put right, a process that dies, and a disk that stays
+ * full. That the pause itself holds is [WatchRecorderTest]'s.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchRecorderUnwrittenPauseTest {
@@ -37,6 +42,7 @@ class WatchRecorderUnwrittenPauseTest {
     private val journal = InMemoryWatchJournalStore()
     private val outbox = InMemoryWatchWalkOutbox()
     private val location = FakeWatchLocationSource()
+    private val disk = StallingDisk()
 
     private fun TestScope.recorder(): WatchRecorder {
         val io = UnconfinedTestDispatcher(testScheduler)
@@ -70,7 +76,7 @@ class WatchRecorderUnwrittenPauseTest {
             ),
             units = { DistanceUnit.METRIC },
             clock = clock,
-            ioDispatcher = io,
+            ioDispatcher = disk,
             scope = backgroundScope
         ).also {
             it.load()
@@ -196,6 +202,147 @@ class WatchRecorderUnwrittenPauseTest {
     }
 
     @Test
+    fun aPauseIsShownBeforeTheStorageAnswersAndAStopPressedMeanwhileWaitsAndKeepsTheWalk() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        disk.isStalled = true
+
+        recorder.pause()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().storageFull).isFalse()
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.entries.last()).isInstanceOf(WatchJournalEntry.Point::class.java)
+
+        // Nothing can say that the walk is kept before the storage answers: it stays shown paused.
+        recorder.stop()
+        clock.advanceBy(Duration.ofSeconds(30))
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(10_000L)
+
+        disk.recover()
+        runCurrent()
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Stopped::class.java)
+        assertThat(outbox.walk(outbox.walkIds.single())!!.points).hasSize(2)
+        assertThat(journal.bytes).isNull()
+    }
+
+    @Test
+    fun aServiceLostWhileTheStorageStallsIsShownPausedAndSaysWhyBeforeItAnswers() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        disk.isStalled = true
+
+        recorder.onServiceRefused()
+        runCurrent()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().serviceRefused).isTrue()
+    }
+
+    @Test
+    fun aPausePressedWhileAFixIsStillBeingWrittenStopsTheClockAtTheTap() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        disk.isStalled = true
+        walk(5, 10.0)
+        val tappedAt = clock.nowEpochMillis()
+
+        recorder.pause()
+        runCurrent()
+        clock.advanceBy(Duration.ofSeconds(30))
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(10_000L)
+
+        disk.recover()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(10_000L)
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(10.0)
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.entries.last()).isEqualTo(WatchJournalEntry.Paused(tappedAt))
+    }
+
+    @Test
+    fun aServiceRefusedWhileResumeIsWrittenNeverShowsTheWalkRecordingNorAsksForItsFixes() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        val pausedAt = clock.nowEpochMillis()
+        journal.failWrites = true
+        recorder.pause()
+        runCurrent()
+        journal.failWrites = false
+        clock.advanceBy(Duration.ofMinutes(10))
+        val resumedAt = clock.nowEpochMillis()
+        val timesAsked = location.timesAsked
+        val shown = mutableListOf<WatchRecordingState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { recorder.state.toList(shown) }
+
+        disk.isStalled = true
+        recorder.resume()
+        runCurrent()
+        recorder.onServiceRefused()
+        clock.advanceBy(Duration.ofSeconds(30))
+        runCurrent()
+        disk.recover()
+        runCurrent()
+
+        assertThat(shown.filterNot { (it as WatchRecordingState.Active).isPaused }).isEmpty()
+        assertThat(location.timesAsked).isEqualTo(timesAsked)
+        assertThat(recorder.active().serviceRefused).isTrue()
+        assertThat(recorder.active().storageFull).isFalse()
+        assertThat(journal.entries.takeLast(3)).containsExactly(
+            WatchJournalEntry.Paused(pausedAt),
+            WatchJournalEntry.Resumed(resumedAt),
+            WatchJournalEntry.Paused(resumedAt)
+        ).inOrder()
+
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isFalse()
+        assertThat(recorder.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(5_000L)
+    }
+
+    @Test
+    fun aResumeThatFoundItsServiceButNoSpaceNoLongerBlamesTheService() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        journal.failWrites = true
+        recorder.onServiceRefused()
+        runCurrent()
+        assertThat(recorder.active().resumesInApp).isTrue()
+
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().storageFull).isTrue()
+        assertThat(recorder.active().serviceRefused).isFalse()
+
+        // Written later, with the service there: the tile can offer Resume again.
+        journal.failWrites = false
+        advanceTimeBy(Duration.ofMinutes(1).toMillis())
+        assertThat(recorder.active().resumesInApp).isFalse()
+    }
+
+    @Test
+    fun aPauseWrittenAfterTheWatchsClockWasMovedKeepsTheTimeItWasMadeAt() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        val pausedAt = clock.nowEpochMillis()
+        journal.failWrites = true
+        recorder.pause()
+        runCurrent()
+
+        clock.advanceBy(Duration.ofHours(-1))
+        journal.failWrites = false
+        advanceTimeBy(Duration.ofMinutes(1).toMillis())
+
+        assertThat(journal.entries.last()).isEqualTo(WatchJournalEntry.Paused(pausedAt))
+    }
+
+    @Test
     fun aWalkStoppedWithItsPauseUnwrittenIsKeptAndNothingIsWrittenAfterItsJournalWent() = runTest {
         val recorder = started()
         walk(5, 0.0)
@@ -237,5 +384,20 @@ class WatchRecorderUnwrittenPauseTest {
         walk(5, 910.0)
         assertThat(next.active().distanceMeters).isWithin(0.5).of(20.0)
         assertThat(next.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(20_000L)
+    }
+}
+
+/** The disk's dispatcher: answers at once, or while [isStalled] not until [recover]. */
+private class StallingDisk : CoroutineDispatcher() {
+    var isStalled = false
+    private val waiting = ArrayDeque<Runnable>()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        if (isStalled) waiting += block else block.run()
+    }
+
+    fun recover() {
+        isStalled = false
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
     }
 }

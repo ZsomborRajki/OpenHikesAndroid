@@ -100,17 +100,22 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     }
 }
 
-/** The watch's location, fed by the test, counting who listens. */
+/** The watch's location, fed by the test, counting who listens and how often it was asked for. */
 class FakeWatchLocationSource : WatchLocationSource {
     var precise = true
     var listeners = 0
+        private set
+    var timesAsked = 0
         private set
     val fixes = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
 
     override fun hasPreciseLocation(): Boolean = precise
 
     override fun fixes(): Flow<LocationFix> = fixes
-        .onStart { listeners += 1 }
+        .onStart {
+            listeners += 1
+            timesAsked += 1
+        }
         .onCompletion { listeners -= 1 }
 }
 

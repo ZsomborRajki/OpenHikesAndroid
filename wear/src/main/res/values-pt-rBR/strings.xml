@@ -107,6 +107,7 @@
     <string name="record_refusal_service">Este relógio não conseguiu iniciar a gravação. Tente novamente.</string>
     <string name="record_paused_service">Pausada porque este relógio não conseguiu continuar gravando com a tela apagada. Retome a gravação para continuar.</string>
     <string name="record_paused_location">Pausada porque este relógio não conseguiu obter a sua localização. Retome a gravação para tentar novamente.</string>
+    <string name="record_paused_storage_title">Relógio sem espaço</string>
     <string name="record_storage_full">Este relógio está sem armazenamento, então as novas posições não estão sendo salvas.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d trilha aguardando o celular</item>

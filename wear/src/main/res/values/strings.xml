@@ -116,6 +116,7 @@
     <string name="record_refusal_service">This watch couldn’t start recording. Try again.</string>
     <string name="record_paused_service">Paused because this watch couldn’t keep recording with the screen off. Resume to carry on.</string>
     <string name="record_paused_location">Paused because this watch couldn’t get your location. Resume to try again.</string>
+    <string name="record_paused_storage_title">Watch storage full</string>
     <string name="record_storage_full">This watch is out of storage, so new positions aren’t being saved.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d hike waiting for your phone</item>

@@ -106,7 +106,8 @@ data class PhoneRecordingTileContent(
             nowEpochMillis: Long
         ): PhoneRecordingTileContent {
             val elapsedSeconds = active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
-            // The app can ask for location, or say that the storage is full; the tile can do neither.
+            // The app can ask for location, start the service, or say that the storage is full; the
+            // tile can do none of them.
             val opensToResume = active.resumesInApp
             val primaryAction = when {
                 opensToResume -> null

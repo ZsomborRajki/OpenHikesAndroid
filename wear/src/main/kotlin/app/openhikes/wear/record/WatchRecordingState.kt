@@ -77,11 +77,12 @@ sealed interface WatchRecordingState {
             get() = !clock.isRunning
 
         /**
-         * Paused for a reason only the app can settle or explain: Resume must ask for location, or
-         * there is no storage to resume on. The tile opens the app rather than offer Resume.
+         * Paused for a reason only the app can settle or explain: Resume must ask for location, there
+         * is no storage to resume on, or the service is gone, which Android starts again only from the
+         * app on screen. The tile opens the app rather than offer Resume.
          */
         val resumesInApp: Boolean
-            get() = isPaused && (locationUnavailable || storageFull)
+            get() = isPaused && (locationUnavailable || storageFull || serviceRefused)
     }
 
     /**
