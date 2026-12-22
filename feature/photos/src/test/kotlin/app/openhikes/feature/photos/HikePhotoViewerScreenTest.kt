@@ -3,6 +3,7 @@ package app.openhikes.feature.photos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,8 +13,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -110,6 +114,36 @@ class HikePhotoViewerScreenTest {
 
         composeRule.waitUntil { viewModel.uiState.value.photos.map { it.id } == listOf("p2") }
         assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p2")
+        composeRule.onNodeWithText("1 of 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPhotoLandingOrLeavingDuringASwipeLeavesDeleteOnThePhotoShown() {
+        val hikeId = HikeId("h1")
+        val photos = (0..3).map { HikePhoto(id = "p$it", hikeId = hikeId, capturedAtEpochMillis = 1_000L * (it + 1)) }
+        val repo = ScreenTestHikeRepository(sampleHike(hikeId, photos.drop(1)))
+        val viewModel = createViewModel(hikeId, "p2", repo)
+        setViewerContent(viewModel)
+        composeRule.onNodeWithText("2 of 3").assertIsDisplayed()
+
+        composeRule.onRoot().performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(-width / 10f, 0f)) }
+        }
+        repo.updateHike(sampleHike(hikeId, photos))
+        composeRule.onNodeWithText("3 of 4").assertIsDisplayed()
+
+        // The open photo goes, and with it the one the viewer would have moved on to.
+        repo.updateHike(sampleHike(hikeId, photos.take(2)))
+        composeRule.onNodeWithText("2 of 2").assertIsDisplayed()
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.onRoot().performTouchInput { swipeRight() }
+        composeRule.onNodeWithText("1 of 2").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
+        composeRule.waitForIdle()
+        assertThat(repo.removedPhotoCalls).containsExactly(hikeId to "p0")
         composeRule.onNodeWithText("1 of 1").assertIsDisplayed()
     }
 

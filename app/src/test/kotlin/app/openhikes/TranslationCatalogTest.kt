@@ -3,7 +3,9 @@ package app.openhikes
 import android.app.Application
 import android.icu.text.PluralRules
 import android.icu.util.ULocale
+import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.location.JunctionCueFormatter
+import app.openhikes.core.model.MapNameLanguage
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.util.IllegalFormatException
@@ -14,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.w3c.dom.Element
+import org.xmlpull.v1.XmlPullParser
 
 /**
  * Holds every module's `strings.xml` to the rule the iOS String Catalogs follow: each translatable
@@ -41,11 +44,35 @@ class TranslationCatalogTest {
         assertWithMessage("JunctionCueFormatter supports the exact declared locales")
             .that(JunctionCueFormatter.supportedLocaleTags())
             .isEqualTo(declaredLocales)
+        assertWithMessage("Map label languages match the declared locales")
+            .that(MapNameLanguage.APP_LANGUAGES)
+            .containsExactlyElementsIn(declaredLocales.map { Locale.forLanguageTag(it).language }.toSet())
         assertWithMessage("modules with strings").that(modules).isNotEmpty()
         val problems = modules.flatMap { module ->
             (module.translations.keys - translatedLocales).map { "${module.path}: values for undeclared locale $it" }
         }
         assertWithMessage(problems.joinToString("\n")).that(problems).isEmpty()
+    }
+
+    @Test
+    fun androidsPerAppPickerOffersJapanese() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val supported = context.resources.getXml(R.xml.locales_config).use { parser ->
+            buildList {
+                while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                    if (parser.eventType == XmlPullParser.START_TAG && parser.name == "locale") {
+                        add(parser.getAttributeValue("http://schemas.android.com/apk/res/android", "name"))
+                    }
+                }
+            }
+        }
+        assertWithMessage("packaged locales for Android’s per-app language picker")
+            .that(supported)
+            .containsExactlyElementsIn(declaredLocales)
+            .inOrder()
+        assertWithMessage("Japanese is offered by the per-app language picker")
+            .that(supported)
+            .contains("ja")
     }
 
     @Test

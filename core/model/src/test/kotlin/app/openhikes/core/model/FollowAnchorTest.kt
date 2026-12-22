@@ -1,0 +1,379 @@
+package app.openhikes.core.model
+
+import app.openhikes.core.model.FollowFixtures.Spot
+import app.openhikes.core.model.FollowFixtures.fix
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+import org.junit.Test
+
+/** iOS's `OutAndBackFollowTests`, and the trails the same rule must leave alone. */
+class FollowAnchorTest {
+    /** A kilometer north, then back along the same path, the way back 3 m to the east. */
+    private val profile = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_000.0, apartMeters = 3.0))
+    private val halfway = profile.totalDistanceMeters / 2.0
+
+    private class Follow(private val profile: RouteProfile, var anchor: FollowAnchor? = null) {
+        /** What a walk following these matches has covered. */
+        var coverage = TrailWalkCoverage()
+            private set
+
+        fun to(fix: LocationFix): RouteProjection {
+            val step = FollowAnchor.advance(anchor, profile, fix)
+            val match = checkNotNull(step.match)
+            anchor = step.anchor
+            coverage = if (match.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS) {
+                coverage.withFollowed(
+                    match.distanceAlongRouteMeters,
+                    step.leftLegAtMeters,
+                    fix.horizontalAccuracyMeters
+                )
+            } else {
+                coverage.withBrokenContinuity()
+            }
+            return match
+        }
+    }
+
+    /** On the way out, 600 m along, with a course that has settled it. */
+    private fun followOnTheWayOut(on: RouteProfile = profile) = Follow(on).apply {
+        to(fix(Spot(600.0), course = NORTH, second = 0))
+    }
+
+    @Test
+    fun aHikerWalkingHomeIsFollowedAlongTheWayBack() {
+        val follow = Follow(profile)
+        var home = 0.0
+
+        val corners = FollowFixtures.outAndBackCorners(1_000.0, apartMeters = 3.0)
+        for (fix in FollowFixtures.walk(corners, stepMeters = 10.0)) {
+            val match = follow.to(fix)
+            assertThat(match.offRouteMeters).isAtMost(RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS)
+            home = match.distanceAlongRouteMeters
+        }
+
+        assertThat(home).isWithin(LAG_METERS).of(profile.totalDistanceMeters)
+        assertThat(follow.coverage.fractionComplete(profile.totalDistanceMeters))
+            .isAtLeast(TrailWalkPolicy.REACHED_END_FRACTION)
+        assertThat(follow.coverage.direction).isEqualTo(TrailWalkDirection.TOWARDS_END)
+    }
+
+    @Test
+    fun threeContraryFixesInARowMoveTheFollowAndTwoDoNot() {
+        val follow = followOnTheWayOut()
+
+        assertThat(follow.to(fix(Spot(590.0), SOUTH, second = 1)).distanceAlongRouteMeters).isLessThan(halfway)
+        assertThat(follow.to(fix(Spot(580.0), SOUTH, second = 2)).distanceAlongRouteMeters).isLessThan(halfway)
+        assertThat(follow.to(fix(Spot(570.0), SOUTH, second = 3)).distanceAlongRouteMeters).isGreaterThan(halfway)
+        // Standing still there says nothing new, so the way back stays.
+        assertThat(follow.to(fix(Spot(570.0), course = null, second = 4)).distanceAlongRouteMeters)
+            .isGreaterThan(halfway)
+    }
+
+    @Test
+    fun oneOddCourseOrAShortLookBackLeavesTheHikerOnTheWayOut() {
+        val follow = followOnTheWayOut()
+        val courses = listOf(SOUTH, NORTH, SOUTH, SOUTH, NORTH, SOUTH, SOUTH, null, NORTH)
+
+        courses.forEachIndexed { index, course ->
+            val match = follow.to(fix(Spot(600.0 + index), course, second = index + 1))
+            assertThat(match.distanceAlongRouteMeters).isWithin(LAG_METERS).of(600.0 + index)
+        }
+    }
+
+    @Test
+    fun readingOneFixAgainIsNotAnotherContraryFix() {
+        val follow = followOnTheWayOut()
+        val cached = fix(Spot(590.0), SOUTH, second = 1)
+
+        repeat(5) { assertThat(follow.to(cached).distanceAlongRouteMeters).isLessThan(halfway) }
+
+        assertThat(follow.to(fix(Spot(580.0), SOUTH, second = 2)).distanceAlongRouteMeters).isLessThan(halfway)
+        assertThat(follow.to(fix(Spot(570.0), SOUTH, second = 3)).distanceAlongRouteMeters).isGreaterThan(halfway)
+    }
+
+    @Test
+    fun aFixThatCannotBeUsedOrIsOffTheTrailEndsTheRunOfContraryFixes() {
+        val interruptions = mapOf<String, Follow.() -> Unit>(
+            "unusable" to { anchor = anchor?.interrupted() },
+            "off the trail" to { to(fix(Spot(590.0, east = -200.0), SOUTH, second = 3)) }
+        )
+        for ((name, interrupt) in interruptions) {
+            val follow = followOnTheWayOut()
+            follow.to(fix(Spot(599.0), SOUTH, second = 1))
+            follow.to(fix(Spot(598.0), SOUTH, second = 2))
+
+            follow.interrupt()
+
+            assertWithMessage(name)
+                .that(follow.to(fix(Spot(590.0), SOUTH, second = 4)).distanceAlongRouteMeters)
+                .isLessThan(halfway)
+        }
+    }
+
+    @Test
+    fun aCourseCannotReplaceAMatchOnTheTrailWithOneOffIt() {
+        val wide = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_000.0, apartMeters = 15.0))
+        val follow = followOnTheWayOut(on = wide)
+
+        for (second in 1..5) {
+            val match = follow.to(fix(Spot(600.0 - second, east = -70.0), SOUTH, second))
+
+            assertThat(match.offRouteMeters).isAtMost(RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS)
+            assertThat(match.distanceAlongRouteMeters).isLessThan(wide.totalDistanceMeters / 2.0)
+        }
+    }
+
+    /**
+     * A viewpoint 100 m east of the first kilometer of a trail 3 km out, its legs 5 m apart. Going
+     * there the hiker is 76 to 80 m from the way out and 5 m nearer the way back, 4 km along.
+     */
+    @Test
+    fun aViewpointBesideTheWayOutLeavesTheFollowOnIt() {
+        val long = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 3_000.0, apartMeters = 5.0))
+        val follow = Follow(long)
+        val detour = listOf(Spot(900.0), Spot(1_000.0), Spot(1_000.0, 100.0), Spot(1_000.0), Spot(1_200.0))
+
+        val last = FollowFixtures.walk(detour, stepMeters = 2.0).map(follow::to).last()
+
+        assertThat(last.distanceAlongRouteMeters).isWithin(LAG_METERS).of(1_200.0)
+    }
+
+    @Test
+    fun threeCoursesSettleWhereAHikerStandingStillWasPlaced() {
+        val follow = Follow(profile)
+        // Opened standing still on the way home: placed on the way out, nearest the start.
+        assertThat(follow.to(fix(Spot(300.0, 3.0), course = null, second = 0)).distanceAlongRouteMeters)
+            .isWithin(LAG_METERS).of(300.0)
+
+        val home = (1..3).map { follow.to(fix(Spot(300.0 - it * 7, 3.0), SOUTH, second = it)) }
+
+        assertThat(home.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(profile.totalDistanceMeters - 279.0)
+    }
+
+    /** Further back than the window around the last match reaches, where a run of contrary fixes finds nothing. */
+    @Test
+    fun aWalkRestoredOnTheWayHomeGoesOnAlongTheWayBack() {
+        val long = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 3_000.0))
+        val follow = Follow(long, FollowAnchor.restored(1_000.0))
+
+        // Standing still says nothing, so the last match still decides.
+        assertThat(follow.to(fix(Spot(990.0), course = null, second = 0)).distanceAlongRouteMeters)
+            .isWithin(LAG_METERS).of(990.0)
+        val home = (1..3).map { follow.to(fix(Spot(990.0 - it * 7), SOUTH, second = it)) }
+
+        assertThat(home.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(long.totalDistanceMeters - 969.0)
+    }
+
+    @Test
+    fun aWalkRestoredOnItsSecondLapStaysOnIt() {
+        val square = listOf(Spot(0.0), Spot(400.0), Spot(400.0, 400.0), Spot(0.0, 400.0), Spot(0.0))
+        val laps = RouteProfile.from(FollowFixtures.line(*(square + square.drop(1)).toTypedArray()))
+        val follow = Follow(laps, FollowAnchor.restored(1_800.0))
+
+        assertThat(follow.to(fix(Spot(210.0), NORTH, second = 0)).distanceAlongRouteMeters)
+            .isWithin(LAG_METERS).of(1_810.0)
+    }
+
+    @Test
+    fun oneBadBearingAfterARelaunchLeavesTheWalkOnItsLeg() {
+        val long = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_500.0))
+        val follow = Follow(long, FollowAnchor.restored(600.0))
+
+        assertThat(follow.to(fix(Spot(605.0), SOUTH, second = 0)).distanceAlongRouteMeters)
+            .isWithin(LAG_METERS).of(605.0)
+        for (step in 1..20) {
+            assertThat(follow.to(fix(Spot(605.0 + step * 7), NORTH, second = step * 5)).distanceAlongRouteMeters)
+                .isWithin(LAG_METERS).of(605.0 + step * 7)
+        }
+    }
+
+    /** One bad bearing may start a follow on the way back; the ones after it put that right. */
+    @Test
+    fun oneBadBearingAtTheStartOfAFollowIsPutRight() {
+        val long = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_500.0))
+        val follow = Follow(long)
+        follow.to(fix(Spot(600.0), SOUTH, second = 0))
+
+        val matches = (1..5).map { follow.to(fix(Spot(600.0 + it * 7), NORTH, second = it * 5)) }
+
+        assertThat(matches.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(635.0)
+    }
+
+    /** Off to a viewpoint southeast of the way out, across the way back 5 m beside it, and on north again. */
+    @Test
+    fun aDiagonalDetourLeavesTheFollowOnTheWayOut() {
+        val long = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_500.0, apartMeters = 5.0))
+        for (bearing in listOf(100.0, 120.0, 130.0)) {
+            val away = Math.toRadians(bearing)
+            val view = Spot(1_100.0 + 60.0 * cos(away), 60.0 * sin(away))
+            val follow = Follow(long)
+
+            val detour = listOf(Spot(900.0), Spot(1_100.0), view, Spot(1_100.0), Spot(1_300.0))
+            val matches = FollowFixtures.walk(detour, stepMeters = 10.0).map(follow::to)
+
+            assertWithMessage("bearing $bearing").that(matches.maxOf { it.distanceAlongRouteMeters })
+                .isLessThan(1_310.0)
+        }
+    }
+
+    /**
+     * A viewpoint 80 m east of a trail whose way back is 5 m nearer: out there only the way back is
+     * in reach. The follow is on the way out again once the hiker walks on, and the tip in between,
+     * 200 m off, was never walked.
+     */
+    @Test
+    fun aViewpointOnlyTheWayBackReachesCoversNothingOfTheTip() {
+        val long = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_500.0, apartMeters = 5.0))
+        val follow = Follow(long)
+        val detour = listOf(Spot(0.0), Spot(1_300.0), Spot(1_300.0, 79.0), Spot(1_300.0), Spot(1_400.0))
+
+        val matches = FollowFixtures.walk(detour, stepMeters = 2.0).map(follow::to)
+
+        assertThat(matches.maxOf { it.distanceAlongRouteMeters }).isGreaterThan(1_600.0)
+        assertThat(matches.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(1_400.0)
+        assertThat(follow.coverage.coveredMeters).isAtMost(1_450.0)
+    }
+
+    /** A line recorded with GPS: each of its points up to 4 m off, and so are the fixes and their courses. */
+    @Test
+    fun anUnevenlyDrawnOutAndBackIsFollowedHome() {
+        for (seed in 1..20) {
+            val random = Random(seed)
+            fun off(by: Double) = random.nextDouble(-by, by)
+            val corners = FollowFixtures.outAndBackCorners(1_000.0, apartMeters = 0.0)
+            val uneven = RouteProfile.from(
+                FollowFixtures.outAndBack(turnMeters = 1_000.0).map {
+                    it.copy(
+                        latitude = it.latitude + off(4.0) / 111_320.0,
+                        longitude =
+                        it.longitude + off(4.0) / 75_900.0
+                    )
+                }
+            )
+            val follow = Follow(uneven)
+            var switched = 0
+            var before = 0.0
+
+            for (fix in FollowFixtures.walk(corners, noiseMeters = 4.0)) {
+                val course = ((fix.courseDegrees ?: 0.0) + off(25.0) + 360.0) % 360.0
+                val match = follow.to(fix.copy(courseDegrees = course))
+                if (abs(match.distanceAlongRouteMeters - before) > 60.0) switched++
+                before = match.distanceAlongRouteMeters
+            }
+
+            val walk = "seed $seed, $switched jumps, covered ${follow.coverage.fractionComplete(
+                uneven.totalDistanceMeters
+            )}"
+            assertWithMessage(walk).that(before).isWithin(60.0).of(uneven.totalDistanceMeters)
+            assertWithMessage(walk).that(follow.coverage.fractionComplete(uneven.totalDistanceMeters)).isAtLeast(0.95)
+        }
+    }
+
+    /** Both ends of the loop are in the window all the way round. */
+    @Test
+    fun aShortLoopIsFollowedRoundToItsEndEitherWay() {
+        val corners = listOf(Spot(0.0), Spot(150.0), Spot(150.0, 150.0), Spot(0.0, 150.0), Spot(0.0))
+        val loop = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+
+        assertFollows(loop, FollowFixtures.walk(corners, noiseMeters = 4.0)) { it }
+
+        // The other way round starts on the wrong end, where both meet, until the way in is clear of it.
+        val reversed = Follow(loop).let { follow -> FollowFixtures.walk(corners.reversed()).map(follow::to) }
+        assertThat(reversed.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(0.0)
+        assertThat(reversed.count { it.distanceAlongRouteMeters in 100.0..500.0 }).isAtLeast(50)
+    }
+
+    /** Its two passes cross at 60 degrees, so walked backwards the other pass agrees with the course. */
+    @Test
+    fun aFigureOfEightKeepsToThePassTheHikerIsOnAtItsCrossingEitherWay() {
+        val corners = listOf(Spot(0.0), Spot(400.0, 231.0), Spot(400.0), Spot(0.0, 231.0))
+        val eight = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+
+        assertFollows(eight, FollowFixtures.walk(corners, noiseMeters = 4.0)) { it }
+        assertFollows(eight, FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)) {
+            eight.totalDistanceMeters - it
+        }
+    }
+
+    /**
+     * Out along a stem, round a loop of 800 m against the way it is stored, and home along the stem.
+     * Round a loop longer than the window the way home is out of the second opinion's reach.
+     */
+    @Test
+    fun aLoopAtTheEndOfAStemWalkedTheOtherWayRoundStillReachesTheEnd() {
+        val stem = listOf(Spot(0.0), Spot(600.0))
+        val loop = listOf(Spot(600.0, 200.0), Spot(800.0, 200.0), Spot(800.0))
+        val lollipop = RouteProfile.from(
+            FollowFixtures.line(*(stem + loop + Spot(600.0) + Spot(0.0)).toTypedArray())
+        )
+        val follow = Follow(lollipop)
+
+        val last = FollowFixtures.walk(stem + loop.reversed() + Spot(600.0) + Spot(0.0)).map(follow::to).last()
+
+        assertThat(last.distanceAlongRouteMeters).isWithin(LAG_METERS).of(lollipop.totalDistanceMeters)
+        assertThat(follow.coverage.fractionComplete(lollipop.totalDistanceMeters))
+            .isAtLeast(TrailWalkPolicy.REACHED_END_FRACTION)
+    }
+
+    /**
+     * Walked against the way they are stored, two legs look like a way out and a way back while both
+     * are within the tie, about 50 m either side of their hairpin. These are 23 degrees apart, too
+     * far for that, so the course changes nothing; under 20 the match may read the neighbor there.
+     */
+    @Test
+    fun switchbacksAreFollowedToTheirEndEitherWay() {
+        val corners = (0..6).map { bend -> Spot(north = bend * 60.0, east = if (bend % 2 == 0) 0.0 else 300.0) }
+        val zigzag = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+
+        assertFollows(zigzag, FollowFixtures.walk(corners, noiseMeters = 4.0)) { it }
+
+        val down = FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)
+        val matches = down.map(Follow(zigzag)::to)
+        assertThat(matches).isEqualTo(down.map { it.copy(courseDegrees = null) }.map(Follow(zigzag)::to))
+        assertThat(matches.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(0.0)
+    }
+
+    /** Recorded up, stopped at the hut, and resumed 40 m further on for the way down. */
+    @Test
+    fun theWayBackIsFoundAcrossAPauseAndThePausedLegNeverIs() {
+        val up = FollowFixtures.line(Spot(0.0), Spot(1_000.0))
+        val down = FollowFixtures.line(Spot(1_000.0, 40.0), Spot(960.0, 3.0), Spot(0.0, 3.0))
+        val route = up + down.mapIndexed { index, point ->
+            if (index == 0) point.copy(boundary = RouteBoundary.PAUSED) else point
+        }
+        val paused = RouteProfile.from(route)
+        val follow = Follow(paused)
+        val walked = listOf(Spot(0.0), Spot(1_000.0), Spot(1_000.0, 40.0), Spot(960.0, 3.0), Spot(0.0, 3.0))
+
+        val matches = FollowFixtures.walk(walked).map(follow::to)
+
+        assertThat(matches.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(paused.totalDistanceMeters)
+        // Halfway across the pause the nearest trail is 20 m away, at either end of it.
+        val between = Follow(paused).to(fix(Spot(1_000.0, 20.0), course = null, second = 0))
+        assertThat(between.offRouteMeters).isGreaterThan(10.0)
+    }
+
+    /** Every fix of [fixes] matches about where the hiker is, walked meters turned into a place by [along]. */
+    private fun assertFollows(profile: RouteProfile, fixes: List<LocationFix>, along: (Double) -> Double) {
+        val follow = Follow(profile)
+        fixes.forEachIndexed { index, fix ->
+            val walked = profile.totalDistanceMeters * index / fixes.lastIndex
+            assertWithMessage("fix $index of ${fixes.lastIndex}")
+                .that(follow.to(fix).distanceAlongRouteMeters)
+                .isWithin(FOLLOW_TOLERANCE_METERS).of(along(walked))
+        }
+    }
+
+    private companion object {
+        const val NORTH = 0.0
+        const val SOUTH = 180.0
+        const val LAG_METERS = FollowFixtures.LAG_METERS
+
+        /** Twice the tie between two legs, for the few fixes round a hairpin. */
+        const val FOLLOW_TOLERANCE_METERS = 45.0
+    }
+}

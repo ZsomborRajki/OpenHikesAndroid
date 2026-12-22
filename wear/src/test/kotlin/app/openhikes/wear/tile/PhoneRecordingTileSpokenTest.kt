@@ -22,6 +22,7 @@ import app.openhikes.core.model.WatchPhoneReach
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchWalkClock
@@ -54,7 +55,7 @@ class PhoneRecordingTileSpokenTest {
 
     @Test
     fun everyStateIsReadAsOneDescriptionInEveryLanguage() {
-        for (tag in SHIPPED_LOCALES) {
+        for (tag in declaredAppLocaleTags()) {
             val locale = Locale.forLanguageTag(tag)
             val resources = resources(locale)
             for (state in TileState.entries) {
@@ -319,11 +320,5 @@ class PhoneRecordingTileSpokenTest {
 
         /** Longer than the detail line has room for on any watch: drawn nowhere, read everywhere. */
         const val LONG_NAME = "Kienbergklamm and Ristfeuchthorn ridge via the Thumsee shore"
-
-        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
-        val SHIPPED_LOCALES = listOf(
-            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT"
-        )
     }
 }
