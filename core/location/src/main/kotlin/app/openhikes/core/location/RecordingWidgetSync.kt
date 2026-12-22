@@ -5,7 +5,6 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
-import app.openhikes.core.model.LiveUpdateArbiter
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -15,7 +14,6 @@ import app.openhikes.core.model.TrailWidgetPolicy
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,9 +58,10 @@ import kotlinx.coroutines.withContext
  * whole minutes. So while the recording captures fixes, and its foreground service keeps the
  * process alive, each new minute draws that widget again, from a snapshot written then when there
  * is anything new, or from the one already written. A paused recording leads with the word Paused
- * instead, and is not redrawn by the minute. The widget runs that clock on from the wall-clock
- * time of the snapshot, so a wall clock changed since counts as something new, also for a hiker
- * standing still.
+ * instead, and is not redrawn by the minute. The widget runs that clock on, and tells when the
+ * recording started, from the wall-clock time of the snapshot, so a wall clock changed since counts
+ * as something new, also for a hiker standing still and for a paused recording, and is written as
+ * soon as Android says so ([onWallClockChanged]).
  */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -84,7 +83,7 @@ class RecordingWidgetSync @Inject constructor(
     private var lastPublishedLinePoints: Int = 0
     private var lastPublishedTraceRevision: Long = 0L
     private var lastSnapshotAtElapsedMillis: Long? = null
-    private var lastSnapshotAtEpochMillis: Long = 0L
+    private var lastSnapshotWallClockAtBoot: Long = 0L
     private var reconciledSettledIdle: Boolean = false
     private var latestInput: RecordingSyncInput? = null
 
@@ -172,6 +171,9 @@ class RecordingWidgetSync @Inject constructor(
         writeLatestFigures(onlyForPlacedWidget = false)
     }
 
+    /** The wall clock was changed: writes the snapshot on it, unless one was since. Whether it wrote. */
+    internal suspend fun onWallClockChanged(): Boolean = writeLatestFigures(onlyForPlacedWidget = true)
+
     private suspend fun writeLatestFigures(onlyForPlacedWidget: Boolean): Boolean = publishMutex.withLock {
         val input = latestInput ?: return@withLock false
         val state = input.state
@@ -180,8 +182,7 @@ class RecordingWidgetSync @Inject constructor(
         // while the recording moved on (Stop saving it, a recovery) never writes the phase it left.
         val current = sessionId == lastSessionId && state.phase == lastPhase
         val publishing = current &&
-            state.isCapturingFixes &&
-            hasNewFigures(input) &&
+            (wallClockChanged() || (state.isCapturingFixes && hasNewFigures(input))) &&
             (!onlyForPlacedWidget || updateDispatcher.isTrailWidgetPlaced())
         if (publishing) {
             publishRecordingSnapshot(
@@ -197,16 +198,11 @@ class RecordingWidgetSync @Inject constructor(
     private fun hasNewFigures(input: RecordingSyncInput): Boolean = input.stats.pointCount != lastPublishedPointCount ||
         input.stats.distanceMeters != lastPublishedDistanceMeters ||
         input.trace.pointCount != lastPublishedLinePoints ||
-        input.trace.revision != lastPublishedTraceRevision ||
-        wallClockChanged()
+        input.trace.revision != lastPublishedTraceRevision
 
-    /** Whether the wall clock was changed since the last snapshot, by more than reading it can account for. */
-    private fun wallClockChanged(): Boolean {
-        val writtenAt = lastSnapshotAtElapsedMillis ?: return false
-        val passedOnTheWall = clock.nowEpochMillis() - lastSnapshotAtEpochMillis
-        val passed = clock.monotonicMillis() - writtenAt
-        return abs(passedOnTheWall - passed) >= LiveUpdateArbiter.MINIMUM_TIMER_SHIFT_MILLIS
-    }
+    /** Whether the wall clock was changed since the last snapshot. */
+    private fun wallClockChanged(): Boolean =
+        lastSnapshotAtElapsedMillis != null && clock.wallClockShiftSince(lastSnapshotWallClockAtBoot) != 0L
 
     private fun backstopElapsed(): Boolean {
         val previous = lastSnapshotAtElapsedMillis ?: return true
@@ -246,7 +242,7 @@ class RecordingWidgetSync @Inject constructor(
         lastPublishedLinePoints = input.trace.pointCount
         lastPublishedTraceRevision = input.trace.revision
         lastSnapshotAtElapsedMillis = nowElapsedMillis
-        lastSnapshotAtEpochMillis = nowEpochMillis
+        lastSnapshotWallClockAtBoot = nowEpochMillis - nowElapsedMillis
 
         updateDispatcher.requestTrailWidgetUpdate()
         if (phaseChanged) {

@@ -595,8 +595,9 @@ decision diverges them:
   behind a time already stored. What runs on the wall clock (a notification's
   stopwatch, a photo's time, dusk) is converted where it meets the hike. How often
   the notification, the widgets, and the watch's mirror are refreshed is timed in
-  elapsed realtime, and a changed wall clock is itself a reason to refresh a
-  stopwatch that Android draws from it. A photo
+  elapsed realtime, and a changed wall clock is itself a reason to refresh what
+  is drawn from it, once: with the next fix, or on Android's time-change
+  broadcast (`WallClockChange`) when none comes first. A photo
   taken during a recording while the wall clock was changed is saved without a
   position, since its shutter time may be on either clock. Following on the
   watch keeps no times and does not hold the clock: it only needs a fix's age and

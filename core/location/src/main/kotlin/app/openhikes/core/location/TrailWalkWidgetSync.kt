@@ -51,6 +51,7 @@ class TrailWalkWidgetSync @Inject constructor(
     private var lastWalkedHikeId: HikeId? = null
     private var lastWalkPhase: TrailWalkPhase? = null
     private var lastPublishedAtElapsedMillis: Long? = null
+    private var lastPublishedWallClockAtBoot: Long = 0L
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -94,7 +95,26 @@ class TrailWalkWidgetSync @Inject constructor(
             }
         }
 
-    internal suspend fun handleUpdate(input: WalkSyncInput) = syncMutex.withLock {
+    internal suspend fun handleUpdate(input: WalkSyncInput) {
+        syncMutex.withLock { publishIfDue(input) }
+    }
+
+    /**
+     * The wall clock was changed: writes the walk's snapshot on it, unless one was since. Put
+     * forward, the clock would otherwise make a snapshot just written look like one nobody has
+     * written for a while. Whether it had the widgets drawn.
+     */
+    internal suspend fun onWallClockChanged(): Boolean = syncMutex.withLock {
+        publishIfDue(
+            WalkSyncInput(
+                session = trailWalkController.sessionState.value,
+                progress = trailWalkController.progressState.value
+            )
+        )
+    }
+
+    /** Called holding [syncMutex]. Whether it had the widgets drawn. */
+    private suspend fun publishIfDue(input: WalkSyncInput): Boolean {
         val session = input.session
         val walkedId = session.walkedHikeId
         val phase = session.phase
@@ -107,20 +127,18 @@ class TrailWalkWidgetSync @Inject constructor(
             lastWalkedHikeId = null
             lastWalkPhase = null
             lastPublishedAtElapsedMillis = null
-            if (endedHikeId != null) {
-                clearWalkProgressFromStoredSnapshots(endedHikeId, now)
-            }
-            return@withLock
+            return endedHikeId != null && clearWalkProgressFromStoredSnapshots(endedHikeId, now)
         }
 
         val lifecycleChanged = walkedId != lastWalkedHikeId || phase != lastWalkPhase
         val intervalElapsed = lastPublishedAtElapsedMillis?.let { previous ->
             nowElapsed - previous >= TrailWidgetPolicy.WALK_SNAPSHOT_THROTTLE_MILLIS
         } ?: true
+        val wallClockChanged = clock.wallClockShiftSince(lastPublishedWallClockAtBoot) != 0L
 
-        if (!lifecycleChanged && !intervalElapsed) return@withLock
+        if (!lifecycleChanged && !intervalElapsed && !wallClockChanged) return false
 
-        val hike = hikeRepository.observeHike(walkedId).first() ?: return@withLock
+        val hike = hikeRepository.observeHike(walkedId).first() ?: return false
         val snapshot = withContext(defaultDispatcher) {
             buildWalkSnapshot(
                 hike = hike,
@@ -140,9 +158,8 @@ class TrailWalkWidgetSync @Inject constructor(
         lastWalkedHikeId = walkedId
         lastWalkPhase = phase
         lastPublishedAtElapsedMillis = nowElapsed
-        if (wroteAny) {
-            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
-        }
+        lastPublishedWallClockAtBoot = now - nowElapsed
+        return wroteAny && updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
     }
 
     /**
@@ -161,7 +178,7 @@ class TrailWalkWidgetSync @Inject constructor(
         )
     }
 
-    private suspend fun clearWalkProgressFromStoredSnapshots(hikeId: HikeId, nowEpochMillis: Long) {
+    private suspend fun clearWalkProgressFromStoredSnapshots(hikeId: HikeId, nowEpochMillis: Long): Boolean {
         // Each clear is one locked read-and-write, so a route refresh saved meanwhile is kept.
         val clearedSelected = snapshotStore.updateSelectedTrail { selected ->
             selected?.takeIf { it.hikeId == hikeId && it.hasLiveWalkData() }
@@ -171,9 +188,7 @@ class TrailWalkWidgetSync @Inject constructor(
             pinned?.takeIf { it.hasLiveWalkData() }
                 ?.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
         }
-        if (clearedSelected || clearedPinned) {
-            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
-        }
+        return (clearedSelected || clearedPinned) && updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
     }
 
     private fun SharedTrailSnapshot.hasLiveWalkData(): Boolean = walk != null || liveFix != null

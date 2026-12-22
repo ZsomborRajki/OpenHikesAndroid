@@ -1,6 +1,5 @@
 package app.openhikes.watch
 
-import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
@@ -71,7 +70,7 @@ class WatchRecordingMirrorTest {
                 updateDispatcher = FakeWidgetUpdateDispatcher(widgetStore)
             ),
             userSettingsRepository = settings,
-            clock = HikeClock(clock),
+            clock = clock,
             applicationScope = backgroundScope
         ).start()
         runCurrent()

@@ -1,7 +1,7 @@
 package app.openhikes.watch
 
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
@@ -60,7 +60,7 @@ class WatchRecordingMirror @Inject constructor(
     private val recordingController: RecordingController,
     private val stopCoordinator: QuickSettingsRecordingCoordinator,
     private val userSettingsRepository: UserSettingsRepository,
-    private val clock: HikeClock,
+    private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) {
     private val started = AtomicBoolean(false)
@@ -186,8 +186,9 @@ class WatchRecordingMirror @Inject constructor(
 
     /**
      * The next reading's time, always after the one before: the watch keeps the later of two
-     * readings, so one taken after the phone's clock was put back must not look older. The hike
-     * clock keeps this true for a recording carried on by a new process.
+     * readings, so one taken after the phone's clock was put back must not look older. A new process
+     * starts from the wall clock again: until that passes the last reading sent before the change,
+     * the watch drops what it sends.
      */
     private fun nextReadingAt(): Long = lastReadingAt.updateAndGet { last -> maxOf(clock.nowEpochMillis(), last + 1L) }
 

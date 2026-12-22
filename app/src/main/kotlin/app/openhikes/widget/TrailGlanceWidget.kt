@@ -64,6 +64,7 @@ import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.RecordingWidgetSync
+import app.openhikes.core.location.WallClockChange
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -128,6 +129,7 @@ class TrailGlanceWidget : GlanceAppWidget() {
         fun widgetUpdateDispatcher(): WidgetUpdateDispatcher
         fun trailStatsWidgetPreviews(): TrailStatsWidgetPreviews
         fun recordingWidgetSync(): RecordingWidgetSync
+        fun wallClockChange(): WallClockChange
         fun userSettingsRepository(): UserSettingsRepository
         fun clock(): OpenHikesClock
 

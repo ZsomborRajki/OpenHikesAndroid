@@ -66,6 +66,12 @@ data class LiveUpdatePayload(
     val hikeId: String? = null,
     val actionTarget: LiveUpdateActionTarget? = defaultActionTarget(kind, sessionId)
 ) {
+    /** The start of the stopwatch the notification shows, or `null` while the outing shows none, as when paused. */
+    val stopwatchStartEpochMillis: Long?
+        get() = timerStartEpochMillis.takeIf {
+            runState == LiveUpdateRunState.RECORDING || runState == LiveUpdateRunState.FOLLOWING
+        }
+
     companion object {
         const val PENDING_SESSION_ID = "pending"
 
@@ -92,7 +98,7 @@ enum class LiveUpdateDecision {
  * - Updates are throttled to at most once every 20 s or 25 m distance delta unless a state change occurs.
  * - Run state, control targets and clock availability change immediately, even without another fix.
  *   Repeated on/off-route changes have a 10 s floor.
- * - So does a stopwatch start that moved by [MINIMUM_TIMER_SHIFT_MILLIS] or more. While an outing
+ * - So does the start of a stopwatch on show that moved by [MINIMUM_TIMER_SHIFT_MILLIS] or more. While an outing
  *   runs it moves only when the device's wall clock is changed, and until it is posted Android
  *   draws the stopwatch wrong by the whole change, so it does not wait for the 20 s. One change
  *   costs one post; the few milliseconds between two readings of the clocks cost none.
@@ -199,10 +205,10 @@ class LiveUpdateArbiter {
         !timerChanged(previous, next) &&
             previous.copy(timerStartEpochMillis = next.timerStartEpochMillis) == next
 
-    /** Whether the stopwatch appeared, went, or starts from another moment than the one on show. */
+    /** Whether the stopwatch on show appeared, went, or starts from another moment. */
     private fun timerChanged(previous: LiveUpdatePayload, next: LiveUpdatePayload): Boolean {
-        val shown = previous.timerStartEpochMillis
-        val start = next.timerStartEpochMillis
+        val shown = previous.stopwatchStartEpochMillis
+        val start = next.stopwatchStartEpochMillis
         return if (shown == null || start == null) shown != start else abs(start - shown) >= MINIMUM_TIMER_SHIFT_MILLIS
     }
 

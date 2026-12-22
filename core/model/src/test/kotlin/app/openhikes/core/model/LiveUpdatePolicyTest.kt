@@ -57,6 +57,27 @@ class LiveUpdatePolicyTest {
     }
 
     @Test
+    fun aStopwatchThatIsNotOnShowPostsNothingWhenItsStartMoves() {
+        for (runState in listOf(LiveUpdateRunState.PAUSED, LiveUpdateRunState.AUTO_PAUSED)) {
+            val arbiter = LiveUpdateArbiter()
+            val paused = LiveUpdatePayload(
+                LiveUpdateKind.RECORDING,
+                "s",
+                "Trail",
+                runState,
+                100.0,
+                timerStartEpochMillis = baseMillis
+            )
+            assertThat(arbiter.submit(paused, 0L)).isEqualTo(LiveUpdateDecision.POST_IMMEDIATE)
+
+            val moved = paused.copy(timerStartEpochMillis = baseMillis - 3_600_000L)
+            assertThat(arbiter.submit(moved, 600_000L)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            assertThat(arbiter.submit(moved.copy(runState = LiveUpdateRunState.RECORDING), 600_001L))
+                .isEqualTo(LiveUpdateDecision.POST_IMMEDIATE)
+        }
+    }
+
+    @Test
     fun enforcesPrecedenceThrottlingFlipFloorsAndPauseBypass() {
         val arbiter = LiveUpdateArbiter()
         val follow = LiveUpdatePayload(
