@@ -149,6 +149,29 @@ class WatchTrailFollowerTest {
         }
     }
 
+    /** Nothing holds the hike clock while the watch only follows: it moves with the watch's own. */
+    @Test
+    fun aClockChangedOnTheWayOutLeavesTheHikerFollowedHome() {
+        for (changedBySeconds in listOf(3_600L, -3_600L)) {
+            val corners = FollowFixtures.outAndBackCorners(1_500.0, apartMeters = 0.0)
+            val follower = WatchTrailFollower(outAndBack(corners), startedAtEpochMillis = 0L)
+            val fixes = FollowFixtures.walk(corners)
+            val first = fixes.first().timestampEpochMillis
+
+            fixes.forEachIndexed { index, fix ->
+                val changed = if (index > fixes.size / 4) changedBySeconds * 1_000L else 0L
+                val delivered = fix.copy(
+                    timestampEpochMillis = fix.timestampEpochMillis + changed,
+                    elapsedRealtimeMillis = fix.timestampEpochMillis - first
+                )
+                follower.onFix(delivered, delivered.timestampEpochMillis, junctionWarningsEnabled = false)
+            }
+
+            val change = "clock changed by $changedBySeconds s, covered ${follower.reading.coveredFraction}"
+            assertWithMessage(change).that(follower.reading.hasReachedEnd).isTrue()
+        }
+    }
+
     @Test
     fun aShortLookBackKeepsTheWayOut() {
         val corners = FollowFixtures.outAndBackCorners(1_500.0, apartMeters = 0.0)

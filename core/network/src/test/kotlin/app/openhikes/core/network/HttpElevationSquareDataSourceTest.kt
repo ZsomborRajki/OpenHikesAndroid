@@ -180,6 +180,37 @@ class HttpElevationSquareDataSourceTest {
     }
 
     @Test
+    fun aRetryAfterWithA503IsWaitedOutAsWithA429AndA503WithoutOneAsksForNoPause() = runTest {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        var retryAfter: String? = null
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse.Builder().code(503)
+                .apply { retryAfter?.let { addHeader("Retry-After", it) } }.build()
+        }
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(harness.dataSource.fetchAvailableSquares(listOf(square))).isEmpty()
+        assertThat(harness.dataSource.pauseRemainingMillis()).isEqualTo(0L)
+
+        retryAfter = "600"
+        harness.dataSource.fetchAvailableSquares(listOf(square))
+        assertThat(server.requestCount).isEqualTo(2)
+        assertThat(harness.dataSource.pauseRemainingMillis()).isEqualTo(600_000L)
+
+        // The phone's clock set back a day does not make the pause a day longer.
+        harness.clock.set(harness.clock.now().minus(Duration.ofDays(1)))
+        harness.clock.advanceBy(Duration.ofSeconds(599L))
+        harness.dataSource.fetchAvailableSquares(listOf(square))
+        assertThat(server.requestCount).isEqualTo(2)
+        assertThat(harness.dataSource.pauseRemainingMillis()).isEqualTo(1_000L)
+
+        harness.clock.advanceBy(Duration.ofSeconds(1L))
+        harness.dataSource.fetchAvailableSquares(listOf(square))
+        assertThat(server.requestCount).isEqualTo(3)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun cancellingFirstReaderKeepsCoalescedFetchAliveForSecondReader() {
         val square = ElevationSquare(row = 338, column = 1_542)
         serveSquare(square, constantHeight = 777)

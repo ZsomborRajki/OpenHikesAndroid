@@ -1,7 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
@@ -87,7 +87,7 @@ interface HikeReminderController {
 internal class DefaultHikeReminderController @Inject constructor(
     private val notifier: HikeReminderNotifier,
     private val userSettingsRepository: UserSettingsRepository,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : HikeReminderController {
     private data class PausedRecording(
@@ -499,7 +499,8 @@ internal class DefaultHikeReminderController @Inject constructor(
     }
 
     private suspend fun postAuthorizedWarning(kind: HikeReminderKind, id: String) {
-        val now = clock.now().toEpochMilli()
+        // Only a warning about dusk runs out, and dusk falls by the wall clock.
+        val now = clock.wallEpochMillis()
         val pair = synchronized(stateLock) {
             if (!mayPostWarningLocked(kind)) {
                 null

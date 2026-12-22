@@ -27,13 +27,17 @@ enum class RecordingEnergyReason {
 
 /**
  * Location request accuracy, minimum displacement filter, and update interval for a recording phase.
+ *
+ * @property endsAtElapsedMillis when the platform itself ends the updates, on the device's elapsed
+ * realtime, asleep or awake; `null` for updates that run until they are stopped.
  */
 data class RecordingEnergyProfile(
     val name: String,
     val desiredAccuracyMeters: Double,
     val distanceFilterMeters: Double,
     val updateIntervalMillis: Long,
-    val reason: RecordingEnergyReason? = null
+    val reason: RecordingEnergyReason? = null,
+    val endsAtElapsedMillis: Long? = null
 ) {
     companion object {
         private const val BEST_ACCURACY_METERS = 3.0

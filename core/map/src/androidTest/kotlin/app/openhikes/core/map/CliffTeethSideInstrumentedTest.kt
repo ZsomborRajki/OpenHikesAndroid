@@ -127,9 +127,8 @@ class CliffTeethSideInstrumentedTest {
             basemapProvider = SeededProvider(seed, layer = "earth"),
             extrasProvider = if (seed.extrasFail) FailingProvider else SeededProvider(seed, layer = "cliffs"),
             extrasMaxZoom = seed.extrasMaxZoom,
-            tileNetworkPolicy = OnlinePolicy,
-            defaultDispatcher = UnconfinedTestDispatcher(),
-            nowMs = { 0L }
+            extrasRetries = ExtrasTileRetryTracker(OnlinePolicy, nowMs = { 0L }),
+            defaultDispatcher = UnconfinedTestDispatcher()
         )
         val snapshotter = DefaultMapRuntime.instance.createSnapshotter(BaseStyle.Json(styleWithNorth(seed))) {
             SeededCliffs(paths)

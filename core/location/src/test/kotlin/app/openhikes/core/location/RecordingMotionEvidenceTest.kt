@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
@@ -369,15 +370,16 @@ class RecordingMotionEvidenceTest {
     ) {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val steps = FakeStepCountSensor(clock)
         val movement = FakeSignificantMotionSensor()
         val userSettingsRepository = settings
         val motionFeed = SensorMotionFeed(steps, movement, access, userSettingsRepository, scope)
         val locationFeed = LocalFakeLocationFeed()
-        val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope)
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = motionFeed,
             barometerFeed = LocalFakeBarometerFeed(),
@@ -396,7 +398,7 @@ class RecordingMotionEvidenceTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = userSettingsRepository,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),

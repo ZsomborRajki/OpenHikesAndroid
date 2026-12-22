@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
@@ -102,7 +103,7 @@ class TrailFollowServiceTest {
             follow = controller,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            clock = clock,
+            clock = HikeClock(clock),
             ioDispatcher = io,
             scope = backgroundScope
         )
@@ -125,7 +126,7 @@ class TrailFollowServiceTest {
             location = location,
             tapper = { taps += it },
             service = SystemFollowServiceStarter(refusingContext),
-            clock = clock,
+            clock = HikeClock(clock),
             scope = backgroundScope
         )
 
@@ -160,7 +161,7 @@ class TrailFollowServiceTest {
             location = location,
             tapper = { taps += it },
             service = SystemFollowServiceStarter(refusingContext),
-            clock = clock,
+            clock = HikeClock(clock),
             scope = backgroundScope
         )
 
@@ -184,7 +185,7 @@ class TrailFollowServiceTest {
             location = location,
             tapper = { taps += it },
             service = SystemFollowServiceStarter(startContext),
-            clock = clock,
+            clock = HikeClock(clock),
             scope = backgroundScope
         )
 

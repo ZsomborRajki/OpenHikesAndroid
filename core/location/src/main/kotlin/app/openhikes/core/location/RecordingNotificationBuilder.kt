@@ -64,10 +64,8 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
     }
 
     private fun applyChronometer(builder: NotificationCompat.Builder, payload: LiveUpdatePayload) {
-        val timerStart = payload.timerStartEpochMillis
-        val isTicking = payload.runState == LiveUpdateRunState.RECORDING ||
-            payload.runState == LiveUpdateRunState.FOLLOWING
-        if (isTicking && timerStart != null) {
+        val timerStart = payload.stopwatchStartEpochMillis
+        if (timerStart != null) {
             builder.setWhen(timerStart)
                 .setShowWhen(true)
                 .setUsesChronometer(true)

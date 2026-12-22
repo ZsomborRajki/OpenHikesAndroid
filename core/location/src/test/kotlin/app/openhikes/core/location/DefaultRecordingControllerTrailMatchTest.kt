@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
@@ -235,8 +236,9 @@ class DefaultRecordingControllerTrailMatchTest {
 
     private fun createHarness(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrailMatchHarness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val journal = TrackJournal(tempFolder.newFolder(), clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(tempFolder.newFolder(), hikeClock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
         val barometerFeed = LocalFakeBarometerFeed()
         val ridgeGraph = fixtureJson.decodeFromString(
@@ -254,11 +256,11 @@ class DefaultRecordingControllerTrailMatchTest {
         val reminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = userSettingsRepository,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         )
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = barometerFeed,

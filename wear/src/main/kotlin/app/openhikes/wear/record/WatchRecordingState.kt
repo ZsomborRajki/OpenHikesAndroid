@@ -4,7 +4,8 @@ import app.openhikes.core.model.DistanceUnit
 
 /**
  * The walk's clock as a screen draws it: [activeMillisAtAnchor] of time hiking at
- * [anchorEpochMillis], counting on from there while [isRunning].
+ * [anchorEpochMillis], counting on from there while [isRunning]. Both it and the time it is read at
+ * are the hike clock's ([app.openhikes.core.common.HikeClock]).
  */
 data class WatchWalkClock(val activeMillisAtAnchor: Long, val anchorEpochMillis: Long, val isRunning: Boolean) {
     fun activeMillisAt(nowEpochMillis: Long): Long = if (isRunning) {

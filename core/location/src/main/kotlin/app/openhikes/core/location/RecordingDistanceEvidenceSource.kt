@@ -2,7 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.data.UserSettingsRepository
@@ -84,7 +84,7 @@ internal class StepCounterDistanceEvidenceSource @Inject constructor(
     private val sensor: StepCountSensor,
     private val access: MotionSensorAccess,
     userSettingsRepository: UserSettingsRepository,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope scope: CoroutineScope
 ) : RecordingDistanceEvidenceSource {

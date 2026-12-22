@@ -402,7 +402,9 @@ decision diverges them:
   language (`name:<language>`, then `name`) and the regional units. MapLibre
   places names and icons independently, with everyday points below street
   names and hiking route signs (`OpenHikesVectorLayerSlot`). A shop’s name
-  can go above its icon if the space below is taken. Glyphs come from the
+  can go above its icon if the space below is taken. Trail signs, map boards
+  and bins come in before Carto’s own zoom for them, as on iOS, in the room
+  every other symbol leaves (`OpenHikesIconTurn`). Glyphs come from the
   phone’s sans-serif font (`openhikes-glyphs://`). The bundled sprite
   (`openhikes-sprites://`) carries both Carto palettes and the Android hiking
   symbols as signed distance fields that the active map palette colors.
@@ -535,7 +537,16 @@ decision diverges them:
   and are one and the same through a drop (`OpenHikesVectorSourceSpec`): they
   are made anew once the connection is back only if a tile they asked for before
   that was answered by neither a downloaded country nor the archive in use
-  (`MissingMapTiles`). Ground with no tile at all shows
+  (`MissingMapTiles`). With a connection up throughout, a tile whose server
+  failed is asked for again with no gesture (`LiveMapTileRetries`): its MapLibre
+  request stays open, since MapLibre repeats none for a tile in view, and is
+  answered once the tile can be read. A composed tile drawn without its extras
+  is invalidated by itself instead (`ExtrasTileRetryTracker`). Every source waits
+  the same way, 61 seconds and then twice as long each time up to five minutes, or
+  until a server's `Retry-After` has passed, and nothing is asked for while the
+  tile is out of view, the hiker can see no map (the app is in the background, or
+  a full-window screen or the full-screen search covers it), or Data Saver says
+  no (`TileBackoff`). Ground with no tile at all shows
   the palette's `empty` gray, never the water color; the sea is a water polygon
   at every zoom.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
@@ -578,6 +589,30 @@ decision diverges them:
   disk during recording; write the final `Hike` route at Stop (or recover on
   next launch after process death). Only a draft with positive local ownership
   is eligible for orphan cleanup.
+- **The hike clock (`HikeClock`, `:core:common`):** Every time a hike is made of
+  (its fixes, pauses, Auto-Pause's wait, step counts, a followed walk's active
+  time) is on one clock, on the phone and on the watch. A location fix is
+  stamped on it by its elapsed realtime, never by `Location.time`, which is the
+  satellites', so how old a fix is never depends on the device's wall clock. The
+  fix carries that elapsed realtime until an engine uses it, and only then is it
+  put on the clock (`HikeClock.placed`): a clock changed while the fix waited in
+  a queue moves neither its age nor its place.
+  While a recording or a walk is under way the clock is the wall clock as it read
+  when the hike began, carried on by elapsed realtime: a wall clock changed
+  meanwhile moves nothing. The journal, a walk in progress, a walk handed to
+  *Record Instead*, and the watch's journal each keep a `HikeClockMark`, which
+  a later process carries on from: exactly within one boot (told by Android's
+  boot count), and after a reboot by the wall-clock time that passed, never
+  behind a time already stored. What runs on the wall clock (a notification's
+  stopwatch, a photo's time, dusk) is converted where it meets the hike. How often
+  the notification, the widgets, and the watch's mirror are refreshed is timed in
+  elapsed realtime, and a changed wall clock is itself a reason to refresh what
+  is drawn from it, once: with the next fix, or on Android's time-change
+  broadcast (`WallClockChange`) when none comes first. A photo
+  taken during a recording while the wall clock was changed is saved without a
+  position, since its shutter time may be on either clock. Following on the
+  watch keeps no times and does not hold the clock: it only needs a fix's age and
+  the time between two fixes (`LocationFix.takenAtMillis`), both elapsed realtime.
 - **Live Updates & Android 16.0 compatibility:**
   - Declare `android.permission.POST_PROMOTED_NOTIFICATIONS` in the manifest.
   - Build ongoing foreground-service notifications with
@@ -650,7 +685,9 @@ decision diverges them:
   start time. A delivery at the line is not a walk: once the hiker has been
   seen away from the trail since it was armed (`ArmedTrail.seenAway`), it
   starts `TrailWalkController.confirmArrival` in the `location` service, which
-  says *Near the trail* and watches GPS for up to 15 minutes. Only the same
+  says *Near the trail* and watches GPS for up to 15 minutes, counted in elapsed
+  realtime: the location request itself ends then, also while the phone sleeps
+  and the inexact alarm that ends the notification is late. Only the same
   evidence the in-app auto-start needs (`PendingWalkStart`: two steps and
   100 m along the line, on foot) turns it into the walk, in the service
   already running; otherwise it gives up and leaves nothing, and the next
@@ -787,7 +824,8 @@ own crash-safe journal and hands it to the phone's library.
   `RecordingFixPolicy` (`WatchRecordingSession`, `:core:model`), and are
   appended to `FileWatchJournalStore` (`noBackupFilesDir/recording`, one JSON
   line each) before the walk counts them; a pause is a journal entry, never
-  distance. Writer and readers share one rule for a point
+  distance, and the walk's start, each resume, and the first point after the watch's
+  wall clock was changed mark the hike clock. Writer and readers share one rule for a point
   (`WatchWalk.isValidPoint`, a course of 360 kept as 0). Reading never changes
   the file: a torn last line is left out, a whole line that no longer reads
   costs that record alone, and the point after it always starts a new piece of

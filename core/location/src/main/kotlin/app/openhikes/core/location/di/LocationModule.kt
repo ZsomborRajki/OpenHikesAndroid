@@ -2,6 +2,7 @@ package app.openhikes.core.location.di
 
 import android.content.Context
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitleWords
@@ -102,9 +103,13 @@ abstract class LocationBindingsModule {
 
         @Provides
         @Singleton
+        fun provideHikeClock(clock: OpenHikesClock): HikeClock = HikeClock(clock)
+
+        @Provides
+        @Singleton
         fun provideTrackJournal(
             @RecordingJournalDir journalDir: File,
-            clock: OpenHikesClock,
+            clock: HikeClock,
             @IoDispatcher ioDispatcher: CoroutineDispatcher,
             @ApplicationScope applicationScope: CoroutineScope
         ): TrackJournal = TrackJournal(

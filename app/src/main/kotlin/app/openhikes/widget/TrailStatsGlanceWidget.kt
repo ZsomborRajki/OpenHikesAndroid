@@ -48,6 +48,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.location.WallClockChange
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RegionalUnits
@@ -130,7 +131,9 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
  *
  * Android's *Use 24-hour format* switch announces itself as a time change, as a new time or zone
  * does. Either changes the clock times the widget leads with, so it is drawn again at once, even
- * when nothing else would redraw it (a paused recording), and so is its picture in the picker.
+ * when nothing else would redraw it (a paused recording), and so is its picture in the picker. A
+ * new time also reaches the notification and the snapshot of an outing under way, before the widget
+ * is drawn ([WallClockChange]).
  */
 class TrailStatsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TrailStatsGlanceWidget()
@@ -141,7 +144,7 @@ class TrailStatsWidgetReceiver : GlanceAppWidgetReceiver() {
                 context.applicationContext,
                 TrailGlanceWidget.TrailWidgetEntryPoint::class.java
             )
-            entryPoint.widgetUpdateDispatcher().requestTrailWidgetUpdate()
+            entryPoint.wallClockChange().onTimeChanged()
             entryPoint.trailStatsWidgetPreviews().onConfigurationChanged()
             return
         }
