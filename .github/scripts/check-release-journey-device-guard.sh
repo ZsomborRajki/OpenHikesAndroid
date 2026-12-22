@@ -6,8 +6,8 @@
 set -euo pipefail
 
 anchors=$(./gradlew -m connectedCheck connectedAndroidTest -q)
-if grep -E 'BenchmarkRelease' <<< "$anchors"; then
-    echo "::error::connectedCheck or connectedAndroidTest reaches the minified release journey (above)."
+if grep -E 'BenchmarkRelease|NonMinifiedRelease' <<< "$anchors"; then
+    echo "::error::connectedCheck or connectedAndroidTest reaches the release journey or the Baseline Profile module (above)."
     exit 1
 fi
 

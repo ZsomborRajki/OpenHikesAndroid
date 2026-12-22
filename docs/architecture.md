@@ -56,6 +56,9 @@ OpenHikesAndroid/
 ├── releasetest/                 # Test-only module: UiAutomator journeys that
 │                                #   drive the installed, minified :app build
 │                                #   (benchmarkRelease) from their own process
+├── baselineprofile/             # Test-only module: records the Baseline Profile
+│                                #   the release build ships and measures it, with
+│                                #   :releasetest's steps
 └── feature/
     ├── community/               # Community trail browse/search, trail preview &
     │                            #   import, Wikimedia Commons area photos & viewer
