@@ -123,10 +123,14 @@ class RecordingServiceRefusalTest {
         val fromThePhone = testScope.async { controller.resume() }
         testScope.runCurrent()
 
-        // The second try has taken the first one's reason off the screen.
-        assertThat(controller.state.value.failure).isNull()
-        assertThat(fromTheWatch.await()).isEqualTo(RecordingFailure.ResumeRefused)
+        val shownMeanwhile = controller.state.value.failure
+        val heardOnTheWatch = fromTheWatch.await()
+        // Answered before anything is asserted: a test that failed first would wait for it for good.
         secondAnswer.complete(Unit)
+
+        // The second try had taken the first one's reason off the screen.
+        assertThat(shownMeanwhile).isNull()
+        assertThat(heardOnTheWatch).isEqualTo(RecordingFailure.ResumeRefused)
         assertThat(fromThePhone.await()).isNull()
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
     }
