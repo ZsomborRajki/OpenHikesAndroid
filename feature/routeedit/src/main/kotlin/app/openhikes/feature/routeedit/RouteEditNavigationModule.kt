@@ -21,7 +21,9 @@ object RouteEditNavigationModule {
             RouteEditRoute(
                 hikeId = route.hikeId,
                 onBack = { navigator.pop() },
-                onDone = { navigator.pop() }
+                onDone = { navigator.pop() },
+                isBackRequested = navigator.backRequestedOn == route,
+                onBackRequestTaken = navigator::onBackRequestTaken
             )
         }
     }
