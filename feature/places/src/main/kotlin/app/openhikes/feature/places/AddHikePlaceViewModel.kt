@@ -43,9 +43,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * What the Add Place form holds.
+ *
+ * @property isNameTyped false until the hiker types a name. Until then the place goes by its kind,
+ *   which the screen puts in the name field in its own language ([withKindName]), and is stored
+ *   without a name, like every other unnamed place.
+ */
 @Immutable
 data class AddHikePlaceUiState(
-    val name: String = TrailPlaceSymbol.VIEWPOINT.rawValue,
+    val name: String = "",
+    val isNameTyped: Boolean = false,
     val symbol: TrailPlaceSymbol? = TrailPlaceSymbol.VIEWPOINT,
     val note: String = "",
     val stagedPhotos: List<StagedPlacePhoto> = emptyList(),
@@ -62,6 +70,9 @@ data class AddHikePlaceUiState(
         val typed = name.trim()
         return typed.ifEmpty { symbol?.let(symbolLabelProvider) ?: unnamedFallback }
     }
+
+    /** The form as the hiker reads it: named [kindLabel], its kind's word, until they type a name. */
+    fun withKindName(kindLabel: String): AddHikePlaceUiState = if (isNameTyped) this else copy(name = kindLabel)
 }
 
 /**
@@ -311,7 +322,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     }
 
     fun onNameChange(name: String) {
-        uiStateFlow.update { it.copy(name = name) }
+        uiStateFlow.update { it.copy(name = name, isNameTyped = true) }
     }
 
     /**
@@ -320,12 +331,12 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     fun onSymbolChange(next: TrailPlaceSymbol?, previousKindLabel: String, nextKindLabel: String) {
         uiStateFlow.update { current ->
-            val updatedName = if (current.name.trim() == previousKindLabel) {
-                nextKindLabel
-            } else {
-                current.name
-            }
-            current.copy(name = updatedName, symbol = next)
+            val keepsName = current.isNameTyped && current.name.trim() != previousKindLabel
+            current.copy(
+                name = if (keepsName) current.name else nextKindLabel,
+                isNameTyped = keepsName,
+                symbol = next
+            )
         }
         publishPlacementOverlay()
     }
@@ -413,7 +424,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
 
     private fun buildDraftPlace(current: AddHikePlaceUiState, currentKindLabel: String): TrailPoint {
         val boundedName = BoundedText.boundedOrEmpty(current.name, TextBound.TITLE)
-        val storedName = if (boundedName == currentKindLabel) "" else boundedName
+        val storedName = if (current.isNameTyped && boundedName != currentKindLabel) boundedName else ""
         return TrailPoint(
             id = placeId,
             hikeId = hikeId,
@@ -482,7 +493,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                         id = place.id,
                         coordinate = place.coordinate,
                         symbol = place.symbolKind,
-                        title = place.name.ifBlank { place.symbol ?: DEFAULT_PIN_TITLE }
+                        name = place.name
                     )
                 }
                 publishPlacementOverlay()
@@ -517,6 +528,5 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private companion object {
         const val INITIAL_CLAIM_DEPTH = 3
         const val PLACEMENT_ZOOM = 16.0
-        const val DEFAULT_PIN_TITLE = "Place"
     }
 }

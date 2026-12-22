@@ -92,6 +92,7 @@ class WalkShareCardRendererTest {
         photoFrame = WalkSharePhotoFrame(),
         distanceUnit = DistanceUnit.METRIC,
         statCaptions = captions,
+        untitledHike = "Hike",
         wordmarkText = "OpenHikes",
         wordmarkIcon = icon,
         showsRoute = showsRoute,

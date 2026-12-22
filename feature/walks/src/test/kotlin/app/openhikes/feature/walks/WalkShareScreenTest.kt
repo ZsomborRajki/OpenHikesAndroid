@@ -512,6 +512,7 @@ class WalkShareScreenTest {
             figures = state.figures!!,
             layout = state.layout,
             unit = state.distanceUnit,
+            untitledHike = context.getString(R.string.walk_share_fallback_hike_title),
             captionFor = { stat -> context.getString(WalkShareFormatting.captionRes(stat)) },
             fullNameFor = { stat -> context.getString(WalkShareFormatting.fullNameRes(stat)) },
             locale = java.util.Locale.US,

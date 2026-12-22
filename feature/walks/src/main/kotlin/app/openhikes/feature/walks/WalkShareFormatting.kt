@@ -122,17 +122,21 @@ object WalkShareFormatting {
         return (lead + rows).joinToString(separator = ", ")
     }
 
-    /** What the figures box of [layout] says about [figures], in [locale] and [unit]. */
+    /**
+     * What the figures box of [layout] says about [figures], in [locale] and [unit]. A hike with no
+     * title of its own goes by [untitledHike], the reader's word for a hike.
+     */
     internal fun statsContent(
         figures: WalkShareFigures,
         layout: WalkShareLayout,
         unit: DistanceUnit,
+        untitledHike: String,
         captionFor: (WalkShareStat) -> String,
         fullNameFor: (WalkShareStat) -> String,
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): WalkShareStatsContent = WalkShareStatsContent(
-        title = figures.title,
+        title = figures.title.ifBlank { untitledHike },
         date = if (layout.showsDate) dateText(figures, locale, zoneId) else null,
         figures = printedRows(figures, layout.shownStats, unit, locale).map { (stat, value) ->
             WalkShareFigureCell(caption = captionFor(stat).uppercaseForLabel(locale), value = value)

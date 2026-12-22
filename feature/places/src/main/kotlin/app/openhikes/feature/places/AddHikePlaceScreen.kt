@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -93,8 +94,9 @@ fun AddHikePlaceRoute(
         onBackRequestTaken = onBackRequestTaken
     )
 
+    val kindLabel = uiState.symbol?.let { stringResource(it.labelRes()) }.orEmpty()
     AddHikePlaceScreen(
-        uiState = uiState,
+        uiState = remember(uiState, kindLabel) { uiState.withKindName(kindLabel) },
         coordinateProvider = { coordinate.value },
         onNameChange = viewModel::onNameChange,
         onSymbolChange = { next ->
