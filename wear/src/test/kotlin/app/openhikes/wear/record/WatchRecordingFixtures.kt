@@ -58,6 +58,7 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     var bytes: ByteArray? = null
     var failWrites = false
     var failRemove = false
+    var failReads = false
 
     /** Runs as [remove] begins, before it fails or succeeds: what else the watch does meanwhile. */
     var beforeRemove: () -> Unit = {}
@@ -65,7 +66,10 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     val entries: List<WatchJournalEntry>
         get() = (bytes?.let(WatchJournalCodec::decode) as? WatchJournalRead.Entries)?.entries.orEmpty()
 
-    override fun read(): WatchJournalRead? = bytes?.let(WatchJournalCodec::decode)
+    override fun read(): WatchJournalRead? {
+        if (failReads) throw IOException("bad block")
+        return bytes?.let(WatchJournalCodec::decode)
+    }
 
     override fun begin(began: WatchJournalEntry.Began) {
         if (failWrites) throw IOException("full")

@@ -232,11 +232,11 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 | Permission | `android.permission.ACCESS_COARSE_LOCATION` | Requested together with precise location. Location permissions. |
 | Permission | `android.permission.FOREGROUND_SERVICE` | The watch’s recording and following services. Foreground service declaration. |
 | Permission | `android.permission.FOREGROUND_SERVICE_LOCATION` | Their `location` type. Foreground service declaration. |
-| Permission | `android.permission.POST_NOTIFICATIONS` | The recording and following notifications behind the ongoing activity. No form. |
+| Permission | `android.permission.POST_NOTIFICATIONS` | The recording and following notifications behind the ongoing activity, and the one that says a hike on the watch was interrupted. No form. |
 | Permission | `android.permission.VIBRATE` | The tap on the wrist before a junction. No form. |
 | Permission | `android.permission.WAKE_LOCK` | Added by WorkManager, which tries again in the background to hand the phone a hike the watch recorded (privacy policy §17, *Trying again in the background*). No form. |
 | Permission | `android.permission.ACCESS_NETWORK_STATE` | Added by WorkManager, for work that waits on a network. The watch’s retry asks for none: it reaches the phone only over the Wearable Data Layer. No form. |
-| Permission | `android.permission.RECEIVE_BOOT_COMPLETED` | Added by WorkManager, to keep a retry that is due across a restart. No form. |
+| Permission | `android.permission.RECEIVE_BOOT_COMPLETED` | After a restart (`BOOT_COMPLETED`), `InterruptedHikeCheckReceiver` (not exported) looks for a hike on the watch that the restart interrupted, as it does after an app update (`MY_PACKAGE_REPLACED`), and says so in a notification. It starts no service and uses no location. WorkManager declares it too, to keep a retry that is due across a restart. No form. |
 | Permission | `app.openhikes.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core’s own signature permission. No form. |
 | Foreground service | `app.openhikes.wear.follow.TrailFollowService` (`location`) | Following a trail sent from the phone. Foreground service declaration. |
 | Foreground service | `app.openhikes.wear.record.WatchRecordingService` (`location`) | Recording a hike on the watch, started by the hiker’s tap on **Start hike**. Foreground service declaration. |
@@ -797,7 +797,7 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (2,805 of 4,000 characters, leaving room for languages that run longer
+**Full description** (2,804 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
@@ -834,7 +834,7 @@ Wear OS
 And more
 • Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.
 • Back up your library to one file and restore it on a new phone.
-• Widgets, a Quick Settings tile, and translations into seventeen languages.
+• Widgets, a Quick Settings tile, and translations into eighteen languages.
 
 Private by design
 Free, with nothing to buy. No account, no ads, no tracking. Your hikes are left out of Android’s cloud backup. The privacy policy says what each feature sends, and to whom: https://openhikes.app/privacy/

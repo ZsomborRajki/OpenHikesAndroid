@@ -1,0 +1,145 @@
+<resources>
+    <string name="settings_title">設定</string>
+    <string name="settings_hiking">ハイキング</string>
+    <string name="settings_hiking_summary">自動一時停止、画面</string>
+    <string name="settings_notifications">通知と追跡</string>
+    <string name="settings_notifications_summary">リマインダー、ライブ アップデート、バックグラウンドの位置情報</string>
+    <string name="settings_health_photos">健康と写真</string>
+    <string name="settings_health_photos_summary">ヘルスコネクト、フォトライブラリ、Wikimedia</string>
+    <string name="settings_storage_summary">タイルを自動保存、マップのキャッシュ、写真</string>
+    <string name="settings_backup_menu_summary">ライブラリをバックアップまたは復元</string>
+    <string name="settings_about_summary">プライバシー、利用規約、サポート、バージョン</string>
+    <string name="settings_auto_pause_title">自動一時停止</string>
+    <string name="settings_auto_pause_summary">5分間立ち止まると記録を一時停止し、歩き出すと再開します。</string>
+    <string name="settings_motion_sensors_title">モーションセンサー</string>
+    <string name="settings_motion_sensors_summary_allowed">自動一時停止がオンの記録中に歩数を読み取り、GPSで判別できないときに休憩と歩行を区別したり、通った道を判別したりします。</string>
+    <string name="settings_motion_sensors_summary_not_allowed">自動一時停止がオンの記録中に歩数を読み取ることを許可します。GPSで判別できないときに休憩と歩行を区別し、通った道を判別できるようになります。</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">自動一時停止がオンの記録中に歩数を読み取り、休憩と歩行を区別します。GPSで通った道を判別できないときにも歩数を使う場合は、許可してください。</string>
+    <string name="settings_motion_sensors_allow">許可</string>
+    <string name="settings_motion_sensors_open_system_settings">システム設定を開きます</string>
+    <string name="settings_hike_reminders_title">ハイキング中のリマインダー</string>
+    <string name="settings_hike_reminders_summary">ハイキングの一時停止中に歩き出したとき、記録中に15分間または自動一時停止中に30分間止まったとき、たどっているトレイルから外れたとき、または日没後に到着しそうなときに通知します。</string>
+    <string name="settings_live_updates_title">ライブ アップデート</string>
+    <string name="settings_live_updates_summary">記録中やトレイルの追跡中に、Android 16以降のステータスバーとロック画面にハイキングの通知を表示するようリクエストします。オフまたは利用できない場合も、通常の継続通知に距離、時間、進み具合が表示されます。</string>
+    <string name="settings_background_tracking_title">バックグラウンドでのトレイル追跡</string>
+    <string name="settings_background_tracking_summary">アプリを閉じている間もときどき現在地を確認し、最後に開いたトレイルを歩き始めると、自動で追跡を開始します。</string>
+    <string name="settings_background_tracking_needs_all_the_time">位置情報の常時利用が許可されていないため、この機能を使えません。</string>
+    <string name="settings_background_tracking_needs_precise">おおよその位置情報のみ許可されているため、トレイルへの到着を判定できません。</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikesの通知が許可されていないため、この機能を使えません。</string>
+    <string name="settings_background_tracking_battery_restricted">OpenHikesのバッテリー使用が制限されているため、アプリを閉じている間は機能しないことがあります。</string>
+    <string name="settings_background_tracking_open_settings">“設定”を開く</string>
+    <string name="settings_background_tracking_waiting">「このトレイルをたどる」をオンにしたトレイルを開くと、追跡の対象に設定できます。</string>
+    <string name="settings_background_tracking_watching">%1$sへの到着を確認中</string>
+    <string name="settings_background_tracking_disclosure_title">アプリを閉じている間も位置情報を使いますか?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikesは、アプリを閉じている間や使用していないときも位置情報を取得し、最後に開いたトレイルに到着したことを検知します。歩き始めると追跡が始まります。確認した位置情報はこのスマートフォン内だけに残り、ハイキングには保存されず、外部にも送信されません。\n\n許可しない場合も、これまでどおり手動でトレイルの追跡を開始できます。この設定はいつでも変更できます。</string>
+    <string name="settings_background_tracking_disclosure_steps">オンにするには、Androidから求められたときに位置情報と通知を許可し、開いた設定で「%1$s」を選択します。</string>
+    <string name="settings_background_tracking_disclosure_continue">続ける</string>
+    <string name="settings_background_tracking_disclosure_not_now">今はしない</string>
+    <string name="settings_keep_screen_awake_title">画面をオンのままにする</string>
+    <string name="settings_keep_screen_awake_summary">アプリを表示してハイキング中は画面をオンのままにします。バッテリーの消費が増えます。</string>
+    <string name="settings_section_health">健康</string>
+    <string name="settings_health_connect_title">ハイキングをヘルスコネクトに保存</string>
+    <string name="settings_health_connect_summary">記録したハイキングを、ルート、距離、累積上昇量、一時停止を含むハイキングセッションとして保存します。ハイキングを編集するとセッションが更新され、削除するとセッションも削除されます。</string>
+    <string name="settings_health_connect_denied_summary">ヘルスコネクトでOpenHikesによる運動の保存が許可されていません。もう一度許可を求めるには、この設定をオンにするか、ヘルスコネクトで許可してください。</string>
+    <string name="settings_health_connect_update_summary">ハイキングを保存するには、ヘルスコネクトを更新してください。</string>
+    <string name="settings_health_connect_unavailable_summary">このデバイスではヘルスコネクトを利用できません。</string>
+    <string name="settings_section_photos">写真</string>
+    <string name="settings_offline_maps_title">オフラインマップ</string>
+    <string name="settings_offline_maps_empty">ダウンロードなし</string>
+    <string name="settings_photos_storage_title">写真</string>
+    <string name="settings_section_storage">ストレージ</string>
+    <string name="settings_storage_on_this_device">このデバイス上</string>
+    <string name="settings_storage_measuring_description">計測中</string>
+    <string name="settings_map_cache_title">マップのキャッシュ</string>
+    <string name="settings_clear_map_cache">マップのキャッシュを消去</string>
+    <string name="settings_map_cache_footer">地図キャッシュには最近表示した地図とトレイルのデータが入っています。オンラインになると再度読み込まれます。消去しても、オフラインマップ、写真、ハイキングはそのまま残ります。</string>
+    <string name="settings_save_photos_title">写真ライブラリにも保存</string>
+    <string name="settings_save_photos_summary">写真はこの設定にかかわらずハイキングに保存されます。オンにすると、デバイスのフォトライブラリにもコピーを保存します。</string>
+    <string name="settings_commons_photos_title">Wikimedia Commonsから写真を追加</string>
+    <string name="settings_commons_photos_summary">写真のないハイキングを初めて開くと、OpenHikesがそのルート沿いで撮影されたオープンライセンスの写真を追加します。</string>
+    <string name="settings_section_backup">バックアップ</string>
+    <string name="settings_backup_title">ライブラリをバックアップ</string>
+    <string name="settings_backup_summary">すべてのハイキングと歩行履歴、場所、写真を1つのファイルにまとめ、選択した場所に保存します。</string>
+    <string name="settings_backup_summary_empty">バックアップするハイキングがまだありません。</string>
+    <string name="settings_restore_title">ライブラリを復元</string>
+    <string name="settings_restore_summary">バックアップからハイキングを追加します。すでにこのスマートフォンにあるハイキングはそのまま残ります。</string>
+    <string name="settings_backup_footer">バックアップファイルは好きな場所に保存できます。OpenHikesのアカウントやサーバーは使いません。オフラインマップと記録中のハイキングはこのスマートフォンに残ります。</string>
+    <string name="settings_backup_running">ライブラリをバックアップ中…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="other">%2$d件中%1$d件目のハイキングをバックアップ中…</item>
+    </plurals>
+    <string name="settings_restore_running">バックアップを読み込み中…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="other">%2$d件中%1$d件目のハイキングを復元中…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="other">ハイキングを%d件バックアップしました。</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="other">写真が%d枚含まれています。</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="other">サイズが大きすぎる写真%d枚はバックアップに含まれていません。</item>
+    </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="other">写真%d枚の元画像がこのスマートフォンにないか、読み込めませんでした。</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">対象のハイキングの詳細と撮影場所は保存されました。スマートフォンを買い替える前に、ハイキングやフォトライブラリを確認して、バックアップされなかった写真のコピーを別に保存してください。</string>
+    <plurals name="settings_restore_done">
+        <item quantity="other">ハイキングを%d件復元しました。</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">新しく復元するハイキングはありません。</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="other">%d件はすでにこのスマートフォンにあります。</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="other">%d件を読み込めませんでした。</item>
+    </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="other">写真%d枚の画像がこのバックアップにありませんでした。</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="other">このバックアップの写真%d枚は、有効な画像ではありませんでした。</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">画像ファイルがなくても、ハイキングの詳細と撮影場所は保存されました。スマートフォンを買い替える前に、見つからない写真や読み込めない写真のコピーを古いスマートフォンから保存してください。再び復元するときは、すでにこのスマートフォンにあるハイキングは、先に削除しない限りスキップされます。</string>
+    <string name="settings_backup_error_write">バックアップを保存できませんでした。保存先の空き容量を確認して、もう一度お試しください。</string>
+    <string name="settings_backup_error_too_large">ライブラリが大きすぎるため、1つのファイルにバックアップできません。各ハイキングの画面から個別に保存するか、不要なハイキングを削除して、もう一度お試しください。</string>
+    <string name="settings_backup_error_unreadable_route">保存済みのハイキング「%1$s」のルートが破損しているため、バックアップできませんでした。保存済みのハイキングはそのまま残っています。正常なハイキングを個別に保存するか、破損したハイキングを削除して、もう一度お試しください。</string>
+    <string name="settings_restore_error_not_backup">このファイルはOpenHikesのライブラリのバックアップではありません。</string>
+    <string name="settings_restore_error_newer">このバックアップは新しいバージョンのOpenHikesで作成されました。アプリを更新して、もう一度お試しください。</string>
+    <string name="settings_restore_error_too_large">このバックアップはサイズが大きすぎるため、復元できません。空き容量を増やしてから、もう一度お試しください。</string>
+    <string name="settings_restore_error_unreadable">このバックアップを読み込めませんでした。ファイルが破損しているか、不完全な可能性があります。</string>
+    <string name="settings_restore_error_save">一部のハイキングを保存できませんでした。ストレージの空き容量を確認して、残りのハイキングをもう一度復元してください。</string>
+    <string name="settings_remove_recovery_files">元のライブラリファイルを削除</string>
+    <string name="settings_recovery_files_summary">バックアップからライブラリを復元したときに残されたファイルです。</string>
+    <string name="settings_remove_recovery_confirm">復元時に別に保管された元のデータベースと写真を完全に削除しますか?</string>
+    <string name="settings_remove_recovery_failed">元のライブラリファイルの一部を削除できませんでした。もう一度お試しください。</string>
+    <string name="settings_library_unavailable_error">保存済みのハイキングを開けなかったため、現在はバックアップと復元を利用できません。保存済みのハイキングはそのまま残っています。</string>
+    <string name="settings_backup_outcome_dismiss">閉じる</string>
+    <string name="settings_section_about">情報</string>
+    <string name="settings_privacy_policy">プライバシーポリシー</string>
+    <string name="settings_terms">利用規約</string>
+    <string name="settings_support">サポート</string>
+    <string name="settings_elevation_data">標高データ</string>
+    <string name="settings_weather_data">気象データ</string>
+    <string name="settings_github">GitHubのプロジェクト</string>
+    <string name="settings_open_external_link">ブラウザで開きます</string>
+    <string name="settings_version_label">バージョン</string>
+    <string name="settings_about_footer">ヘルプが必要な場合やフィードバックを送る場合は、「サポート」を開いてください。上記のバージョンを記載してください。</string>
+    <string name="settings_save_error_message">設定を保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</string>
+    <string name="settings_save_error_single_message">「%1$s」を保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="other">設定を%1$d件保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</item>
+    </plurals>
+    <string name="settings_save_error_retry">再試行</string>
+    <string name="settings_save_error_dismiss">閉じる</string>
+    <string name="settings_hike_maps_title">ハイキングと一緒に保存されたマップ</string>
+    <string name="settings_auto_save_tiles_title">タイルを自動保存</string>
+    <string name="settings_auto_save_tiles_summary">ハイキングの周辺地図を表示すると保存され、通信がない場所でも使えます。「オフラインマップ」では国全体をダウンロードできます。</string>
+    <string name="settings_delete_saved_tiles">保存済みのタイルをすべて削除</string>
+    <string name="settings_delete_saved_tiles_dialog_title">保存済みのマップタイルをすべて削除しますか?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">ハイキングのオフラインマップが削除され、マップのキャッシュも消去されます。オンラインで再びマップを表示すると、タイルが再ダウンロードされます。</string>
+    <string name="settings_delete_saved_tiles_confirm">すべて削除</string>
+    <string name="settings_delete_saved_tiles_cancel">キャンセル</string>
+    <string name="settings_delete_saved_tiles_failed">保存済みの地図タイルの一部を削除できませんでした。「ハイキングと一緒に保存されたマップ」で残りを確認できます。</string>
+</resources>

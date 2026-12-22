@@ -77,7 +77,7 @@ class CommunityPhotoViewerScreenTest {
             OpenHikesTheme(darkTheme = true, dynamicColor = false) {
                 CommunityPhotoViewerScreen(
                     uiState = CommunityPhotoViewerUiState(photos = listOf(photo), currentIndex = 0),
-                    onSelectIndex = {},
+                    onSelectPhoto = {},
                     onShowOnMap = {},
                     onShare = {},
                     onBack = {},

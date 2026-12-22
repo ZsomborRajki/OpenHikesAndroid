@@ -12,6 +12,7 @@ import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.surfaces.WatchSurfacesSync
 import app.openhikes.wear.trail.WatchTrailRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -31,7 +32,8 @@ class TrailsViewModel @Inject constructor(
     private val location: WatchLocationSource,
     phone: PhoneRecordingRepository,
     recorder: WatchRecorder,
-    private val sender: WatchWalkSender
+    private val sender: WatchWalkSender,
+    private val surfaces: WatchSurfacesSync
 ) : ViewModel() {
     private val removeFailed = MutableStateFlow<String?>(null)
 
@@ -48,13 +50,20 @@ class TrailsViewModel @Inject constructor(
     /**
      * The app came on screen, once a showing ([OnEachShowing]): read the kept trails, ask the phone
      * whether they are current, and offer it the walks kept for it. The hiker opening the app is an
-     * ask for a round, so it sends during a recording too; the process starting is not one.
+     * ask for a round, so it sends during a recording too; the process starting is not one. They may
+     * come from the watch's settings, where they allowed notifications.
      */
     fun onShown() {
         trails.load()
         trails.checkWithPhone()
         follow.onAppForegrounded()
         sender.send()
+        surfaces.retryNotification()
+    }
+
+    /** The hiker answered the app's own request to post notifications. */
+    fun onNotificationsAnswered() {
+        surfaces.retryNotification()
     }
 
     fun hasPreciseLocation(): Boolean = location.hasPreciseLocation()
