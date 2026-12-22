@@ -1,6 +1,9 @@
 package app.openhikes.core.location
 
+import android.location.Location
+import android.location.LocationManager
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
@@ -12,6 +15,7 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import java.io.File
 import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -35,14 +39,15 @@ internal fun launchRecordingEngine(
     town: FakeRecordingStartTownSource = FakeRecordingStartTownSource(),
     deleteJournalFile: (File) -> Boolean = File::delete
 ): RecordingEngineLaunch {
+    val hikeClock = HikeClock(clock)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val userSettingsRepository = LocalFakeUserSettingsRepository()
     val serviceBridge = LocalFakeServiceBridge()
     val locationFeed = LocalFakeLocationFeed()
     val notificationPoster = LocalFakeNotificationPoster()
-    val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
+    val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
     val controller = DefaultRecordingController(
-        clock = clock,
+        clock = hikeClock,
         locationFeed = locationFeed,
         motionFeed = LocalFakeMotionFeed(),
         barometerFeed = LocalFakeBarometerFeed(),
@@ -61,7 +66,7 @@ internal fun launchRecordingEngine(
         hikeReminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = userSettingsRepository,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         ),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
@@ -74,6 +79,7 @@ internal fun launchRecordingEngine(
     return RecordingEngineLaunch(
         scope = scope,
         clock = clock,
+        hikeClock = hikeClock,
         journal = journal,
         hikeRepository = hikeRepository,
         serviceBridge = serviceBridge,
@@ -87,6 +93,7 @@ internal fun launchRecordingEngine(
 internal class RecordingEngineLaunch(
     val scope: CoroutineScope,
     val clock: TestClock,
+    val hikeClock: HikeClock,
     val journal: TrackJournal,
     val hikeRepository: LocalFakeHikeRepository,
     val serviceBridge: LocalFakeServiceBridge,
@@ -106,6 +113,22 @@ internal class RecordingEngineLaunch(
                 speedMps = 1.4
             )
         )
+    }
+
+    /**
+     * What the phone's provider delivers at this moment: a [Location] stamped with the elapsed
+     * realtime, and with the satellites' own time, which need not be the phone's.
+     */
+    suspend fun emitLocation(latitude: Double, satelliteTime: Instant) {
+        val location = Location(LocationManager.FUSED_PROVIDER).apply {
+            this.latitude = latitude
+            longitude = 12.83177
+            accuracy = 4f
+            speed = 1.4f
+            time = satelliteTime.toEpochMilli()
+            elapsedRealtimeNanos = clock.monotonicMillis() * NANOS_PER_MILLI
+        }
+        locationFeed.emitFix(location.toLocationFix(hikeClock))
     }
 
     /** Start, two legs either side of a pause, and the clock moved on past the last point. */
@@ -129,4 +152,8 @@ internal class RecordingEngineLaunch(
 
     /** The process ends here, whatever it was doing. */
     fun end() = scope.cancel()
+
+    private companion object {
+        const val NANOS_PER_MILLI = 1_000_000L
+    }
 }

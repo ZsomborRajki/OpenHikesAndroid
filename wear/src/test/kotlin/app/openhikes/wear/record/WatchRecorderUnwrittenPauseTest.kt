@@ -1,5 +1,6 @@
 package app.openhikes.wear.record
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchJournalEntry
@@ -46,6 +47,7 @@ class WatchRecorderUnwrittenPauseTest {
 
     private fun TestScope.recorder(): WatchRecorder {
         val io = UnconfinedTestDispatcher(testScheduler)
+        val hikeClock = HikeClock(clock)
         val follow = TrailFollowController(
             trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope),
             location = location,
@@ -55,7 +57,7 @@ class WatchRecorderUnwrittenPauseTest {
 
                 override fun stop() = Unit
             },
-            clock = clock,
+            clock = hikeClock,
             scope = backgroundScope
         )
         return WatchRecorder(
@@ -75,7 +77,7 @@ class WatchRecorderUnwrittenPauseTest {
                 backgroundScope
             ),
             units = { DistanceUnit.METRIC },
-            clock = clock,
+            clock = hikeClock,
             ioDispatcher = disk,
             scope = backgroundScope
         ).also {
@@ -344,6 +346,8 @@ class WatchRecorderUnwrittenPauseTest {
         advanceTimeBy(Duration.ofMinutes(1).toMillis())
 
         assertThat(journal.entries.last()).isEqualTo(WatchJournalEntry.Paused(pausedAt))
+        // The walk's own clock did not move with the watch's.
+        assertThat(recorder.active().clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(5_000L)
     }
 
     @Test

@@ -15,6 +15,7 @@ import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.EnumMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -80,6 +81,9 @@ class LiveUpdateNotificationController @Inject constructor(
     private var latestRecordingPayload: LiveUpdatePayload? = null
     private var latestFollowingPayload: LiveUpdatePayload? = null
 
+    /** The wall clock ([wallClockAtBootMillis]) each outing's latest stopwatch start was read on. */
+    private val stopwatchReadOn = EnumMap<LiveUpdateKind, Long>(LiveUpdateKind::class.java)
+
     /**
      * The outing that ended last. The foreground service can ask for its first notification just
      * after its outing ended; what it is given then must not count as an outing under way.
@@ -94,9 +98,9 @@ class LiveUpdateNotificationController @Inject constructor(
             if (existing != null) {
                 lastDisplayedPayload = existing
             } else if (normalized.sessionId != lastEndedSessionId) {
-                latestFollowingPayload = normalized
+                keep(normalized)
                 lastDisplayedPayload = normalized
-                arbiter.submit(normalized, clock.now().toEpochMilli())
+                arbiter.submit(normalized, clock.monotonicMillis())
             }
             render(existing ?: normalized)
         }
@@ -120,9 +124,9 @@ class LiveUpdateNotificationController @Inject constructor(
         if (existing != null) {
             lastDisplayedPayload = existing
         } else if (initial != null && initial.sessionId != lastEndedSessionId) {
-            latestRecordingPayload = initial
+            keep(initial)
             lastDisplayedPayload = initial
-            arbiter.submit(initial, clock.now().toEpochMilli())
+            arbiter.submit(initial, clock.monotonicMillis())
         }
         render(
             existing ?: initial ?: LiveUpdatePayload(
@@ -162,6 +166,18 @@ class LiveUpdateNotificationController @Inject constructor(
         }
     }
 
+    /**
+     * The wall clock was changed: the stopwatch of an outing under way is posted again from its
+     * start as the clock tells it now, without waiting for a fix, which a hiker at rest may not get
+     * for a while. A fix that came first has put it right already, and nothing is posted.
+     */
+    internal fun onWallClockChanged() = synchronized(lock) {
+        for (payload in listOfNotNull(latestRecordingPayload, latestFollowingPayload)) {
+            val shift = stopwatchReadOn[payload.kind]?.let(clock::wallClockShiftSince) ?: 0L
+            if (shift != 0L) submit(payload.copy(timerStartEpochMillis = payload.timerStartEpochMillis?.plus(shift)))
+        }
+    }
+
     fun endRecording() {
         end(LiveUpdateKind.RECORDING)
     }
@@ -172,15 +188,21 @@ class LiveUpdateNotificationController @Inject constructor(
 
     private fun submit(payload: LiveUpdatePayload) = synchronized(lock) {
         if (payload.sessionId == lastEndedSessionId) lastEndedSessionId = null
+        keep(payload)
+        if (arbiter.submit(payload, clock.monotonicMillis()) == LiveUpdateDecision.POST_IMMEDIATE) {
+            lastDisplayedPayload = payload
+            postDisplayed()
+        }
+    }
+
+    /** Called holding [lock]. */
+    private fun keep(payload: LiveUpdatePayload) {
         if (payload.kind == LiveUpdateKind.RECORDING) {
             latestRecordingPayload = payload
         } else {
             latestFollowingPayload = payload
         }
-        if (arbiter.submit(payload, clock.now().toEpochMilli()) == LiveUpdateDecision.POST_IMMEDIATE) {
-            lastDisplayedPayload = payload
-            postDisplayed()
-        }
+        stopwatchReadOn[payload.kind] = clock.wallClockAtBootMillis()
     }
 
     private fun end(kind: LiveUpdateKind) = synchronized(lock) {
@@ -191,7 +213,7 @@ class LiveUpdateNotificationController @Inject constructor(
             latestFollowingPayload?.let { lastEndedSessionId = it.sessionId }
             latestFollowingPayload = null
         }
-        val restored = arbiter.end(kind, clock.now().toEpochMilli())
+        val restored = arbiter.end(kind, clock.monotonicMillis())
         // The other kind's notification, when that is the one on show, stays the one on show.
         if (lastDisplayedPayload?.kind == kind) lastDisplayedPayload = restored
         if (restored != null) {

@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
@@ -49,6 +50,7 @@ class WatchRecordingServiceTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val clock = TestClock(START_MILLIS)
+    private val hikeClock = HikeClock(clock)
     private val link = FakeWearableMessageLink()
 
     private class ScriptedLocation(var nextFlow: () -> Flow<LocationFix>) : WatchLocationSource {
@@ -72,7 +74,7 @@ class WatchRecordingServiceTest {
 
                 override fun stop() = Unit
             },
-            clock = clock,
+            clock = hikeClock,
             scope = backgroundScope
         )
         return WatchRecorder(
@@ -84,7 +86,7 @@ class WatchRecordingServiceTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            clock = clock,
+            clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope
         ).also {
@@ -96,7 +98,7 @@ class WatchRecordingServiceTest {
     private fun TestScope.buildService(recorder: WatchRecorder): WatchRecordingService =
         Robolectric.buildService(WatchRecordingService::class.java).get().apply {
             this.recorder = recorder
-            this.clock = this@WatchRecordingServiceTest.clock
+            this.clock = hikeClock
             this.mainDispatcher = UnconfinedTestDispatcher(testScheduler)
         }
 

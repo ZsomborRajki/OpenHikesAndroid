@@ -32,6 +32,9 @@ import kotlinx.serialization.json.Json
  * Append-only, crash-safe track journal writing fixed-width binary track points (`recording.otrk`)
  * alongside an atomic JSON metadata file (`recording.json`). A separate bounded file holds the
  * current session’s GPX waypoints. GPS batches never rewrite it.
+ *
+ * Every time in it is on the hike clock, which [clock] is in the app, and the metadata marks that
+ * clock at each write ([TrackJournalMetadata.clockMark]), so a recovery carries the same one on.
  */
 @Suppress("TooManyFunctions")
 class TrackJournal(
@@ -104,14 +107,15 @@ class TrackJournal(
                     throw TrackJournalException.Io("Failed to delete previous journal metadata file")
                 }
 
-                val nowMillis = clock.now().toEpochMilli()
+                val mark = clock.mark()
                 val newMetadata = TrackJournalMetadata(
                     sessionId = sessionId,
                     startedAtEpochMillis = startedAtEpochMillis,
                     endedAtEpochMillis = null,
-                    lastUpdatedAtEpochMillis = nowMillis,
+                    lastUpdatedAtEpochMillis = mark.epochMillis,
                     pausedIntervals = emptyList(),
-                    title = title
+                    title = title,
+                    clockMark = mark
                 )
                 var committed = false
                 try {
@@ -202,9 +206,8 @@ class TrackJournal(
                 val updated = current.copy(
                     pausedIntervals = intervals,
                     endedAtEpochMillis = null,
-                    customName = null,
-                    lastUpdatedAtEpochMillis = clock.now().toEpochMilli()
-                )
+                    customName = null
+                ).updatedNow()
                 metadata = updated
                 writeMetadata(updated)
             }
@@ -225,9 +228,8 @@ class TrackJournal(
                     pausedIntervals = intervals,
                     endedAtEpochMillis = atEpochMillis,
                     title = title ?: current.title,
-                    customName = customName,
-                    lastUpdatedAtEpochMillis = clock.now().toEpochMilli()
-                )
+                    customName = customName
+                ).updatedNow()
                 metadata = updated
                 writeMetadata(updated)
                 closeHandle()
@@ -462,12 +464,13 @@ class TrackJournal(
         if (intervals.isEmpty() || intervals.last().endedAtEpochMillis != null) {
             intervals.add(RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, endedAtEpochMillis = null))
         }
-        val updated = current.copy(
-            pausedIntervals = intervals,
-            lastUpdatedAtEpochMillis = clock.now().toEpochMilli()
-        )
+        val updated = current.copy(pausedIntervals = intervals).updatedNow()
         metadata = updated
         writeMetadata(updated)
+    }
+
+    private fun TrackJournalMetadata.updatedNow(): TrackJournalMetadata = clock.mark().let { mark ->
+        copy(lastUpdatedAtEpochMillis = mark.epochMillis, clockMark = mark)
     }
 
     /**
@@ -488,10 +491,9 @@ class TrackJournal(
         pending.clear()
         consecutiveFlushFailures = 0
         savedBatchCount += 1
-        val nowMillis = clock.now().toEpochMilli()
         lastFlushAtMonotonicMillis = clock.monotonicMillis()
         metadata?.let { current ->
-            val updated = current.copy(lastUpdatedAtEpochMillis = nowMillis, tornTailBreakOffset = null)
+            val updated = current.copy(tornTailBreakOffset = null).updatedNow()
             metadata = updated
             writeMetadata(updated)
         }

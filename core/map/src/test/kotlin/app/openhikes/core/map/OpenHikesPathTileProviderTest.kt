@@ -110,7 +110,7 @@ class OpenHikesPathTileProviderTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun retriesATileWhoseExtrasFailedOnlineAfterTheRetryInterval() = runTest {
+    fun retriesATileWhoseExtrasFailedOnlineAfterTheFirstDelay() = runTest {
         var now = 0L
         val paths = provider(
             extrasProvider = { throw TileUnavailableException("server busy") },
@@ -125,14 +125,14 @@ class OpenHikesPathTileProviderTest {
 
         testScheduler.advanceTimeBy(10_000L)
         assertThat(invalidated).isEmpty()
-        now = ExtrasTileRetryTracker.RETRY_INTERVAL_MS + 1
+        now = TileBackoff.FIRST_DELAY_MS + 1
         testScheduler.advanceTimeBy(10_000L)
         assertThat(invalidated).containsExactly(tile)
         collecting.cancel()
     }
 
     private fun CoroutineScope.launchCollect(paths: OpenHikesPathTileProvider, into: MutableList<TileCoordinate>) =
-        launch { paths.collectInvalidations(isTileVisible = { true }, onInvalidate = { into += it }) }
+        launch { paths.extrasRetries.collectInvalidations(isTileVisible = { true }, onInvalidate = { into += it }) }
 
     private class FakePolicy(startsOnline: Boolean) : TileNetworkPolicy {
         val online = MutableStateFlow(startsOnline)

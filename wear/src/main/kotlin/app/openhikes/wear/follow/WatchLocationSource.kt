@@ -8,6 +8,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import androidx.core.content.ContextCompat
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.LocationFix
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.Executors
@@ -47,8 +48,10 @@ interface WatchLocationSource {
  * recording at once ask twice, at the same rate, which the platform serves as one request.
  */
 @Singleton
-class PlatformWatchLocationSource @Inject constructor(@ApplicationContext private val context: Context) :
-    WatchLocationSource {
+class PlatformWatchLocationSource @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val clock: HikeClock
+) : WatchLocationSource {
     private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
     override fun hasPreciseLocation(): Boolean =
@@ -63,7 +66,7 @@ class PlatformWatchLocationSource @Inject constructor(@ApplicationContext privat
             return@callbackFlow
         }
         val executor = Executors.newSingleThreadExecutor()
-        val listener = LocationListener { location -> trySend(location.toFix()) }
+        val listener = LocationListener { location -> trySend(location.toFix(clock)) }
         val request = LocationRequest.Builder(INTERVAL_MILLIS)
             .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
             .setMinUpdateIntervalMillis(INTERVAL_MILLIS)
@@ -90,14 +93,19 @@ class PlatformWatchLocationSource @Inject constructor(@ApplicationContext privat
     }
 }
 
-internal fun Location.toFix(): LocationFix = LocationFix(
+/**
+ * Stamped on the hike [clock] by its elapsed realtime, as on the phone, never by [Location.getTime]:
+ * that is the satellites' time, which the watch's own clock may be seconds or hours away from.
+ */
+internal fun Location.toFix(clock: HikeClock): LocationFix = LocationFix(
     latitude = latitude,
     longitude = longitude,
-    timestampEpochMillis = time,
+    timestampEpochMillis = clock.epochMillisAt(elapsedRealtimeMillis),
     horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.MAX_VALUE,
     elevationMeters = if (hasAltitude()) altitude else null,
     verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
     courseDegrees = if (hasBearing()) bearing.toDouble() else null,
     courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
-    speedMps = if (hasSpeed()) speed.toDouble() else null
+    speedMps = if (hasSpeed()) speed.toDouble() else null,
+    elapsedRealtimeMillis = elapsedRealtimeMillis
 )

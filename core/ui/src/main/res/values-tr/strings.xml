@@ -269,6 +269,7 @@
 
     <string name="offline_download_status_waiting_wifi">Wi-Fi bekleniyor</string>
     <string name="offline_download_status_paused_conserving">Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı</string>
+    <string name="offline_download_status_retrying">Otomatik olarak yeniden deneniyor</string>
     <string name="offline_download_status_downloading">%1$s / %2$s</string>
     <string name="offline_download_status_checking">Denetleniyor…</string>
 </resources>

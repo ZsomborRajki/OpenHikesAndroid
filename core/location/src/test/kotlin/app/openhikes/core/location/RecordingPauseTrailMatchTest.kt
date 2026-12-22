@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.AssembledTrailGraph
@@ -515,8 +516,9 @@ class RecordingPauseTrailMatchTest {
         journalDir: File = tempFolder.newFolder()
     ): Harness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
         val hikeRepository = LocalFakeHikeRepository()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
@@ -528,11 +530,11 @@ class RecordingPauseTrailMatchTest {
         val reminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = userSettingsRepository,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         )
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),

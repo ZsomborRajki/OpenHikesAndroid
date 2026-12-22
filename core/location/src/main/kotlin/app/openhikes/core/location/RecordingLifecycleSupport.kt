@@ -1,5 +1,7 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
@@ -44,7 +46,7 @@ internal class RecordingLifecycleSupport(
     private val liveTrailMatcher: RecordingLiveTrailMatcher,
     private val startTownNamer: RecordingStartTownNamer,
     private val titleWords: RecordingTitleWords,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     private val hikeRepository: HikeRepository,
     private val locationFeed: LocationFeed,
     private val motionFeed: MotionFeed,
@@ -98,6 +100,7 @@ internal class RecordingLifecycleSupport(
             if (runtime.activeActivationId == activationId) {
                 runtime.activeActivationId = null
             }
+            if (runtime.stateFlow.value.sessionId == null) clock.release(HikeClockUse.RECORDING)
         }
     }
 
@@ -489,8 +492,13 @@ internal class RecordingLifecycleSupport(
 
     private suspend fun startAndClaimDraft(activationId: String, claimsDraft: Boolean) {
         val sessionId = UUID.randomUUID().toString()
-        val activatedAtMillis = clock.now().toEpochMilli()
         val seed = runtime.carriedSeed
+        clock.hold(
+            HikeClockUse.RECORDING,
+            from = seed?.clockMark,
+            notBeforeEpochMillis = seed?.points?.lastOrNull()?.timestampEpochMillis ?: 0L
+        )
+        val activatedAtMillis = clock.now().toEpochMilli()
         // A recording that takes over from a walk is that hike's, from when it began: its date,
         // default name and clock count from there.
         val startedAtMillis = seed?.startedAtEpochMillis ?: activatedAtMillis
@@ -607,7 +615,6 @@ internal class RecordingLifecycleSupport(
         runtime.lastAcceptedPoint = null
         runtime.latestHorizontalAccuracyMeters = null
         runtime.fixWindow = RecordingFixWindow(activatedAtMillis)
-        runtime.sessionMonotonicBaseMillis = clock.monotonicMillis() - (activatedAtMillis - startedAtMillis)
         runtime.accumulator = RecordingDistanceAccumulator()
         runtime.clearTracePoints()
         synchronized(runtime.recentAcceptedPoints) { runtime.recentAcceptedPoints.clear() }

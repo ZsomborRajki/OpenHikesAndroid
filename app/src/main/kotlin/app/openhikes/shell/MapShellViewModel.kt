@@ -1200,7 +1200,13 @@ class MapShellViewModel internal constructor(
         }
     }
 
-    fun onCameraPhotoCaptured(hikeId: HikeId, placeId: String?, bytes: ByteArray, fallbackCapturedAtMillis: Long) {
+    fun onCameraPhotoCaptured(
+        hikeId: HikeId,
+        placeId: String?,
+        bytes: ByteArray,
+        fallbackCapturedAtMillis: Long,
+        clockChanged: Boolean = false
+    ) {
         val busyToken = photoCaptureController.acquireBusyToken()
         viewModelScope.launch {
             try {
@@ -1213,7 +1219,13 @@ class MapShellViewModel internal constructor(
                     PhotoMetadataCodec.readMetadata(bytes).capturedAtEpochMillis
                 }
                 val resolvedShutterMillis = exifCapturedAt ?: fallbackCapturedAtMillis
-                val coordinate = resolveCapturedPhotoCoordinate(hikeId, placeId, resolvedShutterMillis)
+                // A recording places a photo by its shutter time. With the clock changed while the
+                // camera was open, that time may be on either clock: no position beats a wrong one.
+                val coordinate = if (clockChanged && placeId == null && isRecordingInto(hikeId)) {
+                    null
+                } else {
+                    resolveCapturedPhotoCoordinate(hikeId, placeId, resolvedShutterMillis)
+                }
                 val result = hikeRepository.addCameraPhoto(
                     hikeId = hikeId,
                     rawBytes = bytes,
@@ -1268,17 +1280,18 @@ class MapShellViewModel internal constructor(
         if (registered != null) {
             return registered.anchorProvider(shutterEpochMillis)
         }
-        val recording = recordingController.state.value
         return when {
             placeId != null -> hikeRepository.observeHike(hikeId).first()
                 ?.places
                 ?.firstOrNull { it.id == placeId }
                 ?.coordinate
-            recording.isActive && recording.sessionId == hikeId.value ->
-                recordingController.photoCoordinateAt(shutterEpochMillis)
+            isRecordingInto(hikeId) -> recordingController.photoCoordinateAt(shutterEpochMillis)
             else -> null
         }
     }
+
+    private fun isRecordingInto(hikeId: HikeId): Boolean =
+        recordingController.state.value.let { it.isActive && it.sessionId == hikeId.value }
 
     fun onRecoverySourcePicked(uriString: String?) {
         if (recoverableLibrary.value && uriString != null) libraryBackupRepository?.startRecovery(uriString)
@@ -1472,7 +1485,8 @@ class MapShellViewModel internal constructor(
         onDismissAlert = ::onDismissPhotoAlert,
         onCameraCaptureBusyChanged = ::onCameraCaptureBusyChanged,
         tempStore = cameraCaptureTempStore,
-        clockMillisProvider = ::currentEpochMillis
+        clockMillisProvider = ::currentEpochMillis,
+        clockOffsetMillisProvider = { clock.nowEpochMillis() - clock.monotonicMillis() }
     )
 
     fun onAppBackgrounded() {
