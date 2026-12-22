@@ -797,7 +797,7 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (2,805 of 4,000 characters, leaving room for languages that run longer
+**Full description** (2,804 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
@@ -834,7 +834,7 @@ Wear OS
 And more
 • Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.
 • Back up your library to one file and restore it on a new phone.
-• Widgets, a Quick Settings tile, and translations into seventeen languages.
+• Widgets, a Quick Settings tile, and translations into eighteen languages.
 
 Private by design
 Free, with nothing to buy. No account, no ads, no tracking. Your hikes are left out of Android’s cloud backup. The privacy policy says what each feature sends, and to whom: https://openhikes.app/privacy/

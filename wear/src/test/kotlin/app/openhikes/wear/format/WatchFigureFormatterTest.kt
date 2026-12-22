@@ -51,7 +51,7 @@ class WatchFigureFormatterTest {
             )
             for (figure in figures) {
                 assertWithMessage("“$figure” in $tag").that(figure).doesNotContainMatch("\\d ")
-                assertWithMessage("“$figure” in $tag").that(figure).containsMatch("\\d\u00A0")
+                assertWithMessage("“$figure” in $tag").that(figure).containsMatch("\\d[\u00A0\u2060]")
             }
         }
     }
@@ -201,21 +201,27 @@ class WatchFigureFormatterTest {
      */
     @Test
     fun aSpokenUnitIsInTheLanguageOfTheWatchsWords() {
-        val japanese = resources(LocaleList(Locale.JAPAN))
+        val korean = resources(LocaleList(Locale.KOREA))
+        val koreanThenGerman = resources(LocaleList(Locale.KOREA, Locale.GERMANY))
         val japaneseThenGerman = resources(LocaleList(Locale.JAPAN, Locale.GERMANY))
         val portugal = resources(LocaleList(Locale.forLanguageTag("pt-PT")))
 
-        assertThat(japanese.getString(R.string.tile_open)).isEqualTo("Open")
-        assertThat(WatchFigureFormatter.spokenMinutes(japanese, 600.0)).isEqualTo("10 minutes")
-        assertThat(WatchFigureFormatter.spokenDistance(japanese, 5_449.0, DistanceUnit.METRIC))
+        assertThat(korean.getString(R.string.tile_open)).isEqualTo("Open")
+        assertThat(WatchFigureFormatter.spokenMinutes(korean, 600.0)).isEqualTo("10 minutes")
+        assertThat(WatchFigureFormatter.spokenDistance(korean, 5_449.0, DistanceUnit.METRIC))
             .isEqualTo("5.4 kilometers")
-        assertThat(japaneseThenGerman.getString(R.string.ongoing_recording_title))
+        assertThat(koreanThenGerman.getString(R.string.ongoing_recording_title))
             .isEqualTo("Aufzeichnung auf deinem Telefon")
-        assertThat(WatchFigureFormatter.spokenMinutes(japaneseThenGerman, 3_754.0)).isEqualTo("1 Stunde, 2 Minuten")
-        assertThat(WatchFigureFormatter.spokenDistance(japaneseThenGerman, 5_449.0, DistanceUnit.METRIC))
+        assertThat(WatchFigureFormatter.spokenMinutes(koreanThenGerman, 3_754.0)).isEqualTo("1 Stunde, 2 Minuten")
+        assertThat(WatchFigureFormatter.spokenDistance(koreanThenGerman, 5_449.0, DistanceUnit.METRIC))
             .isEqualTo("5,4 Kilometer")
-        assertThat(WatchFigureFormatter.distance(japaneseThenGerman, 5_449.0, DistanceUnit.METRIC))
+        assertThat(WatchFigureFormatter.distance(koreanThenGerman, 5_449.0, DistanceUnit.METRIC))
             .isEqualTo("5,4\u00A0km")
+        assertThat(WatchFigureFormatter.spokenDistance(japaneseThenGerman, 5_449.0, DistanceUnit.METRIC))
+            .isEqualTo("5.4 キロメートル")
+        assertThat(WatchFigureFormatter.distance(japaneseThenGerman, 5_449.0, DistanceUnit.METRIC))
+            .isEqualTo("5.4\u00A0km")
+        assertThat(WatchFigureFormatter.minutes(japaneseThenGerman, 3_754.0)).isEqualTo("1\u2060時間\u200B02\u2060分")
         assertThat(WatchFigureFormatter.spokenDistance(portugal, 5_449.0, DistanceUnit.METRIC))
             .isEqualTo("5,4 quilómetros")
     }

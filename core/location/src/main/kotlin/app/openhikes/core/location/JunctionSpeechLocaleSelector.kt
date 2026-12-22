@@ -55,7 +55,8 @@ internal object JunctionSpeechLocaleSelector {
         "cs",
         "pt-BR",
         "pt-PT",
-        "sv"
+        "sv",
+        "ja"
     )
 
     private const val SCORE_EXACT_VARIANT = 4
@@ -81,7 +82,8 @@ internal object JunctionSpeechLocaleSelector {
         "el",
         "hu",
         "cs",
-        "sv"
+        "sv",
+        "ja"
     )
 
     fun resolveAppTarget(preferredLocales: List<Locale>): AppSpeechTarget {
