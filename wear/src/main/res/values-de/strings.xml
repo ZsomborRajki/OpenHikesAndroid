@@ -8,6 +8,8 @@
     <string name="tile_paused_title">Telefon: Pause</string>
     <string name="tile_watch_recording_title">Auf der Uhr</string>
     <string name="tile_watch_paused_title">Uhr: Pause</string>
+    <string name="complication_idle_short">Wandern</string>
+    <string name="complication_idle_long">Tippen, um eine Wanderung aufzuzeichnen</string>
     <string name="phone_recording_title">Auf deinem Telefon</string>
     <string name="phone_paused_title">Auf dem Telefon pausiert</string>
     <string name="phone_checking">Telefon wird geprüft…</string>

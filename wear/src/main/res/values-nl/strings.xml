@@ -8,6 +8,8 @@
     <string name="tile_paused_title">Telefoon: pauze</string>
     <string name="tile_watch_recording_title">Op horloge</string>
     <string name="tile_watch_paused_title">Horloge: pauze</string>
+    <string name="complication_idle_short">Tocht</string>
+    <string name="complication_idle_long">Tik om een wandeling op te nemen</string>
     <string name="phone_recording_title">Op je telefoon</string>
     <string name="phone_paused_title">Gepauzeerd op je telefoon</string>
     <string name="phone_checking">Telefoon controleren…</string>

@@ -49,8 +49,8 @@ OpenHikesAndroid/
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
 │                                #   & Compose UI helpers (depends on :core:testing)
 ├── wear/                        # Wear OS companion app and composition root:
-│                                #   phone-recording mirror, tile, ongoing activity,
-│                                #   own recording and its WorkManager retry
+│                                #   phone-recording mirror, tile, watch face complication,
+│                                #   ongoing activity, own recording and its WorkManager retry
 │                                #   (depends on :core:model, :core:common,
 │                                #   :core:wearable only)
 ├── releasetest/                 # Test-only module: UiAutomator journeys that
@@ -801,6 +801,20 @@ own crash-safe journal and hands it to the phone's library.
   expires after two missed keepalives; silence after a request means nothing is
   recording; an unanswered press ends as `PHONE_UNREACHABLE` and keeps the
   running hike on screen.
+- **On the watch face (`HikeComplicationService`):** a complication in short
+  text, long text, and a ranged value, from the same three states as the app and
+  the tile. `WatchGlanceOrder` (`:core:model`) is the one order for the tile and
+  the complication: the watch's recording, the phone's, a follow on the watch
+  (which the tile does not show), then a hike that waits on the hiker. A
+  `WatchGlance` holds figures and a state, never a position, trail name, or
+  title, since the face can be another developer's. `WatchComplicationSync` asks
+  the system for an update when `WatchGlanceAsk` says so: at once for a change of
+  state, otherwise no more than every five minutes, Android's limit. Between
+  requests the face counts the clock itself. Every glance under way ends on the
+  face by itself (30 minutes for the watch's own hike, renewed while the app
+  lives; 6 hours while paused; the phone's reading when it expires) and gives way
+  to a way into the app. Each start of the process asks once, so a restart or an
+  app update leaves nothing old.
 - **Sent trails:** `WatchTrailPackaging` (`:core:model`) simplifies the
   route per walked piece (Douglas–Peucker at 2, 4, 8, then 16 m, pause ends
   always kept, coordinates rounded to 5 decimals) to at most 2,000 points, and

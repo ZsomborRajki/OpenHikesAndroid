@@ -2,6 +2,7 @@ package app.openhikes.wear
 
 import android.app.Application
 import androidx.work.Configuration
+import app.openhikes.wear.complication.WatchComplicationSync
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.surfaces.WatchSurfacesSync
 import dagger.hilt.android.HiltAndroidApp
@@ -25,6 +26,9 @@ class OpenHikesWatchApplication :
     lateinit var surfacesSync: WatchSurfacesSync
 
     @Inject
+    lateinit var complicationSync: WatchComplicationSync
+
+    @Inject
     lateinit var recorder: WatchRecorder
 
     override val workManagerConfiguration: Configuration
@@ -33,6 +37,7 @@ class OpenHikesWatchApplication :
     override fun onCreate() {
         super.onCreate()
         surfacesSync.start()
+        complicationSync.start()
         // A journal left by a process that died mid-walk is read now, so every surface shows the
         // interrupted walk. The process starting is not a reason to send the walks kept for the
         // phone: the app on screen, the phone asking or coming back in reach, and the background

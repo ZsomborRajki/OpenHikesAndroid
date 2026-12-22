@@ -8,6 +8,8 @@
     <string name="tile_paused_title">Telefon: pauza</string>
     <string name="tile_watch_recording_title">Na satu</string>
     <string name="tile_watch_paused_title">Sat: pauza</string>
+    <string name="complication_idle_short">Tura</string>
+    <string name="complication_idle_long">Dodirnite za snimanje ture</string>
     <string name="phone_recording_title">Na telefonu</string>
     <string name="phone_paused_title">Pauzirano na telefonu</string>
     <string name="phone_checking">Provjera telefona…</string>

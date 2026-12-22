@@ -8,6 +8,8 @@
     <string name="tile_paused_title">Celular: pausa</string>
     <string name="tile_watch_recording_title">No relógio</string>
     <string name="tile_watch_paused_title">Relógio: pausa</string>
+    <string name="complication_idle_short">Trilha</string>
+    <string name="complication_idle_long">Toque para gravar uma trilha</string>
     <string name="phone_recording_title">No celular</string>
     <string name="phone_paused_title">Pausada no celular</string>
     <string name="phone_checking">Verificando o celular…</string>

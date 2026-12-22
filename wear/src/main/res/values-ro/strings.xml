@@ -8,6 +8,8 @@
     <string name="tile_paused_title">Telefon: pauză</string>
     <string name="tile_watch_recording_title">Pe ceas</string>
     <string name="tile_watch_paused_title">Ceas: pauză</string>
+    <string name="complication_idle_short">Tură</string>
+    <string name="complication_idle_long">Apăsați pentru a înregistra</string>
     <string name="phone_recording_title">Pe telefon</string>
     <string name="phone_paused_title">Întrerupt pe telefon</string>
     <string name="phone_checking">Se verifică telefonul…</string>

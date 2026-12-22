@@ -8,6 +8,8 @@
     <string name="tile_paused_title">Телефон: пауза</string>
     <string name="tile_watch_recording_title">На годиннику</string>
     <string name="tile_watch_paused_title">На годиннику</string>
+    <string name="complication_idle_short">Похід</string>
+    <string name="complication_idle_long">Торкніть, щоб записати похід</string>
     <string name="phone_recording_title">На телефоні</string>
     <string name="phone_paused_title">Призупинено на телефоні</string>
     <string name="phone_checking">Перевірка телефона…</string>

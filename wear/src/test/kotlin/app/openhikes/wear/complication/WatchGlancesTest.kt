@@ -1,0 +1,187 @@
+package app.openhikes.wear.complication
+
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.watch.WatchLinkCodec
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HeldPhoneRecording
+import app.openhikes.core.model.WatchFollowReading
+import app.openhikes.core.model.WatchGlance
+import app.openhikes.core.model.WatchGlancePhase
+import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.testing.FakeWearableMessageLink
+import app.openhikes.wear.follow.TrailFollowState
+import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.record.WatchRecordingState
+import com.google.common.truth.Truth.assertThat
+import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchGlancesTest {
+    private val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
+    private val following = MutableStateFlow<TrailFollowState?>(null)
+    private val link = FakeWearableMessageLink()
+
+    private inner class World(scope: TestScope) {
+        private val clock = object : OpenHikesClock {
+            override fun now(): Instant =
+                Instant.ofEpochMilli(WatchRecordingFixtures.START_MILLIS + scope.testScheduler.currentTime)
+
+            override fun monotonicMillis(): Long = scope.testScheduler.currentTime
+        }
+        val repository = PhoneRecordingRepository(link, clock, scope.backgroundScope)
+        val glances = WatchGlances(repository, watch, following, HikeClock(clock))
+
+        fun push(state: WatchPhoneRecordingState) = repository.receive(
+            WearableMessage(
+                sourceNodeId = "phone",
+                path = WatchLinkPaths.RECORDING,
+                payload = WatchLinkCodec.encodeRecording(
+                    WatchPhoneRecording(
+                        state = state,
+                        elapsedSeconds = 600.0,
+                        distanceMeters = 1_500.0,
+                        distanceUnit = DistanceUnit.IMPERIAL,
+                        trailName = "Rinnkendlsteig",
+                        updatedAtEpochMillis = clock.nowEpochMillis()
+                    )
+                )
+            )
+        )
+    }
+
+    private fun follow(reachedEnd: Boolean = false) = TrailFollowState(
+        hikeId = "hike-1",
+        title = "Ridge",
+        distanceUnit = DistanceUnit.METRIC,
+        reading = WatchFollowReading(
+            isOnTrail = true,
+            coveredFraction = 0.6,
+            metersLeft = 3_200.0,
+            nextJunction = null,
+            hasReachedEnd = reachedEnd
+        )
+    )
+
+    @Test
+    fun theWatchsOwnHikeOutranksAllAndItsClockRunsOn() = runTest {
+        val world = World(this)
+        world.push(WatchPhoneRecordingState.RECORDING)
+        runCurrent()
+        following.value = follow()
+        watch.value = WatchRecordingFixtures.active(distanceMeters = 5_430.0, activeMillis = 600_000L)
+        advanceTimeBy(60_000L)
+
+        assertThat(world.glances.current()).isEqualTo(
+            WatchGlance.Recording(
+                isOnPhone = false,
+                phase = WatchGlancePhase.RECORDING,
+                elapsedMillis = 660_000L,
+                distanceMeters = 5_430.0,
+                distanceUnit = DistanceUnit.METRIC,
+                validForMillis = WatchGlance.UNDER_WAY_VALID_MILLIS
+            )
+        )
+    }
+
+    @Test
+    fun thePhonesHikeIsShownOnlyAsLongAsItsReadingIsBelieved() = runTest {
+        val world = World(this)
+        world.push(WatchPhoneRecordingState.PAUSED)
+        runCurrent()
+        following.value = follow()
+        advanceTimeBy(60_000L)
+
+        assertThat(world.glances.current()).isEqualTo(
+            WatchGlance.Recording(
+                isOnPhone = true,
+                phase = WatchGlancePhase.PAUSED,
+                elapsedMillis = 600_000L,
+                distanceMeters = 1_500.0,
+                distanceUnit = DistanceUnit.IMPERIAL,
+                validForMillis = HeldPhoneRecording.EXPIRY_MILLIS - 60_000L
+            )
+        )
+
+        advanceTimeBy(HeldPhoneRecording.EXPIRY_MILLIS)
+        following.value = null
+        assertThat(world.glances.current()).isEqualTo(WatchGlance.Idle)
+    }
+
+    @Test
+    fun aFollowIsShownUntilTheTrailEnds() = runTest {
+        val world = World(this)
+        watch.value = WatchRecordingState.Interrupted(900.0, DistanceUnit.METRIC, WatchRecordingFixtures.START_MILLIS)
+        following.value = follow()
+        assertThat(world.glances.current()).isEqualTo(WatchGlance.Following(3_200.0, 0.6, DistanceUnit.METRIC))
+
+        following.value = follow(reachedEnd = true)
+        assertThat(world.glances.current()).isEqualTo(WatchGlance.Waiting(isUnsaved = false, distanceMeters = 900.0))
+    }
+
+    @Test
+    fun aHikeThatWaitsOnTheHikerIsShown() = runTest {
+        val world = World(this)
+        watch.value = WatchRecordingState.Unsaved(900.0, DistanceUnit.IMPERIAL)
+        assertThat(world.glances.current())
+            .isEqualTo(WatchGlance.Waiting(isUnsaved = true, distanceMeters = 900.0, DistanceUnit.IMPERIAL))
+
+        watch.value = WatchRecordingState.Unreadable()
+        assertThat(world.glances.current()).isEqualTo(WatchGlance.Waiting(isUnsaved = false))
+    }
+
+    @Test
+    fun nothingIsSaidBeforeTheJournalIsRead() = runTest {
+        val world = World(this)
+        watch.value = WatchRecordingState.Loading
+        assertThat(world.glances.current()).isNull()
+
+        val settled = async { world.glances.settled() }
+        runCurrent()
+        assertThat(settled.isCompleted).isFalse()
+
+        watch.value = WatchRecordingFixtures.active()
+        runCurrent()
+        assertThat(settled.await()).isInstanceOf(WatchGlance.Recording::class.java)
+        assertThat(currentTime).isEqualTo(0L)
+    }
+
+    /** A face asking a process that died and came back must not lose the phone's hike for a moment. */
+    @Test
+    fun aProcessJustStartedAsksThePhoneBeforeItSaysNothingIsUnderWay() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        val world = World(this)
+
+        val settled = async { world.glances.settled() }
+        runCurrent()
+        assertThat(link.sent.map { it.path }).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
+        assertThat(settled.isCompleted).isFalse()
+
+        world.push(WatchPhoneRecordingState.RECORDING)
+        runCurrent()
+        assertThat((settled.await() as WatchGlance.Recording).isOnPhone).isTrue()
+    }
+
+    @Test
+    fun aSilentPhoneIsNotWaitedForLong() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        val world = World(this)
+
+        assertThat(world.glances.settled()).isEqualTo(WatchGlance.Idle)
+        assertThat(currentTime).isAtMost(7_000L)
+        assertThat(currentTime).isAtLeast(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS)
+    }
+}
