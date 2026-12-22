@@ -196,12 +196,14 @@ class RecordingForegroundService : Service() {
 
     private fun handleStart(startId: Int) {
         val refusal = enterForeground(startNotification.build())
-        val isStopDue = if (refusal == null) promotionGate.promoted() else promotionGate.refused(refusal)
         when {
-            // By the refused start's ID, which never cancels one queued since: Android ends the app
-            // when a service is stopped with a start still to be answered.
-            !isRunningForeground -> stopSelf(startId)
-            isStopDue -> stopForegroundService()
+            refusal != null -> {
+                promotionGate.refused(refusal)
+                // By the refused start's ID, which never cancels one queued since: Android ends the
+                // app when a service is stopped with a start still to be answered.
+                stopSelf(startId)
+            }
+            promotionGate.promoted() -> stopForegroundService()
             else -> observeSessionCompletion()
         }
     }
@@ -210,7 +212,7 @@ class RecordingForegroundService : Service() {
      * Returns what Android refused the foreground with, or `null` once this service is in it: an
      * [IllegalStateException] for a start not allowed from the background or a type not allowed, a
      * [SecurityException] for a type whose permission is missing or not usable just now. An instance
-     * already in the foreground stays there when a later start is refused.
+     * already in the foreground stays there when Android refuses a later start, so that is none.
      */
     private fun enterForeground(notification: Notification): RuntimeException? = try {
         ServiceCompat.startForeground(
@@ -222,9 +224,9 @@ class RecordingForegroundService : Service() {
         isRunningForeground = true
         null
     } catch (refused: IllegalStateException) {
-        refused
+        refused.takeUnless { isRunningForeground }
     } catch (refused: SecurityException) {
-        refused
+        refused.takeUnless { isRunningForeground }
     }
 
     private fun observeSessionCompletion() {

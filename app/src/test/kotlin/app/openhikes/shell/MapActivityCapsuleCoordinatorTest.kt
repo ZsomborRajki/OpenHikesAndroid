@@ -412,7 +412,7 @@ class MapActivityCapsuleCoordinatorTest {
     }
 
     @Test
-    fun aRecordingAndroidWillNotResumeSaysSoAndStaysPaused() = runTest {
+    fun aRecordingThatCannotResumeSaysSoAndStaysPaused() = runTest {
         val recorder = FakeRecordingController()
         val coordinator =
             MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this, FakeAppReviewPrompt())

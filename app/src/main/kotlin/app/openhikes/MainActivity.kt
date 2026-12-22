@@ -30,7 +30,6 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.TrailWidgetDeepLink
@@ -47,6 +46,7 @@ import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
+import app.openhikes.shell.MapShellViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
@@ -94,6 +94,9 @@ class MainActivity : ComponentActivity() {
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+
+    /** The one [OpenHikesApp] draws. */
+    private val shellViewModel: MapShellViewModel by viewModels()
 
     private val hikeNotifications: HikeNotificationsViewModel by viewModels()
 
@@ -206,6 +209,7 @@ class MainActivity : ComponentActivity() {
     private fun observeTrustedQuickSettingsCommands() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { showResumedReminders() }
                 quickSettingsCommandRelay.pendingCommand.collect { entry ->
                     if (entry != null) {
                         val pending = quickSettingsCommandRelay.consume(entry.sequence)
@@ -232,7 +236,7 @@ class MainActivity : ComponentActivity() {
             QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequestCount += 1
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
             QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
-            QuickSettingsCommand.RESUME_REMINDED -> pending.target?.let(::resumeReminded)
+            QuickSettingsCommand.RESUME_REMINDED -> pending.target?.let(hikeReminderActionHandler::requestResume)
         }
     }
 
@@ -314,12 +318,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Resumes what a hike reminder was about, if it can go on, and shows it either way. */
-    private fun resumeReminded(target: LiveUpdateActionTarget) {
-        lifecycleScope.launch {
-            when (val landing = hikeReminderActionHandler.resume(target)) {
+    /** Shows what became of each *Resume* tapped on a hike reminder, whether or not the outing went on. */
+    private suspend fun showResumedReminders() {
+        hikeReminderActionHandler.landing.collect {
+            when (val landing = hikeReminderActionHandler.consumeLanding()) {
                 HikeReminderLanding.Recording -> openRecordingRequestCount += 1
-                is HikeReminderLanding.Hike -> requestOpenHike(landing.hikeId)
+                is HikeReminderLanding.Hike -> {
+                    requestOpenHike(landing.hikeId)
+                    if (landing.isResumeRefused) shellViewModel.onReminderResumeRefused()
+                }
                 null -> Unit
             }
         }

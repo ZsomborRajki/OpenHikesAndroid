@@ -226,6 +226,12 @@ class RecordingServiceRestartTest {
         assertThat(shadowOf(restarted.get()).isStoppedBySelf).isFalse()
         assertThat(shadowOf(restarted.get()).lastForegroundNotification).isNotNull()
         assertThat(shade()).isEmpty()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        // The recorder looks for a recording to bring back here, and again when the app is opened;
+        // finding none, it must not stop the very service the walk goes on in.
+        recordingController.recoverOpenSession()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
     }
 
     @Test

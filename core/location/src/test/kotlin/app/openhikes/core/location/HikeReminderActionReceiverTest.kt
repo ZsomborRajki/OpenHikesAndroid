@@ -45,6 +45,45 @@ class HikeReminderActionReceiverTest {
         app.end()
     }
 
+    /** Recovery alone writes nothing down: without the Pause the third process would go on recording. */
+    @Test
+    fun aPausedRecordingIsStillPausedInTheProcessAfterNext() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder()
+        val recordings = LocalFakeHikeRepository()
+        val closed = HikeReminderLaunch(dispatcher, journalDir, clock, recordings = recordings)
+        val reminded = closed.startRecording()
+        closed.end()
+        val tapped = HikeReminderLaunch(dispatcher, journalDir, clock, recordings = recordings)
+        tapped.tap(HikeReminderKind.PAUSE_RECORDING, HikeReminderAction.PAUSE, reminded)
+        tapped.end()
+
+        val reopened = HikeReminderLaunch(dispatcher, journalDir, clock, recordings = recordings)
+        reopened.openShell()
+
+        assertThat(reopened.recording.state.value.sessionId).isEqualTo(reminded.sessionId)
+        assertThat(reopened.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+        reopened.end()
+    }
+
+    @Test
+    fun pauseLeavesAnotherRecordingThatWasCutOffToTheAppsOwnStart() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder()
+        val recordings = LocalFakeHikeRepository()
+        val closed = HikeReminderLaunch(dispatcher, journalDir, clock, recordings = recordings)
+        val other = closed.startRecording()
+        closed.end()
+
+        val app = HikeReminderLaunch(dispatcher, journalDir, clock, recordings = recordings)
+        app.tap(HikeReminderKind.PAUSE_RECORDING, HikeReminderAction.PAUSE, LiveUpdateActionTarget.Recording("earlier"))
+        app.openShell()
+
+        assertThat(app.recording.state.value.sessionId).isEqualTo(other.sessionId)
+        assertThat(app.recording.state.value.isRunning).isTrue()
+        app.end()
+    }
+
     @Test
     fun pauseLeavesAnotherRecordingRunning() = runTest {
         val app = HikeReminderLaunch(UnconfinedTestDispatcher(testScheduler), tempFolder.newFolder(), clock)
@@ -84,6 +123,11 @@ class HikeReminderActionReceiverTest {
         val button = Intent(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
             .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND, kind.storageKey)
             .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION, action.wireValue)
-        receiver.dispatchIntentForTest(target?.let { NotificationActionDispatch.writeTarget(button, it) } ?: button)
+        receiver.deliver(
+            target?.let {
+                NotificationActionDispatch.writeTarget(button, it)
+            } ?: button,
+            pendingResult = null
+        )
     }
 }

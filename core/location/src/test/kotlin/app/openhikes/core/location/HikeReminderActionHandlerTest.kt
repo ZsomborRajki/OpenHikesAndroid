@@ -46,18 +46,6 @@ class HikeReminderActionHandlerTest {
         assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
     }
 
-    @Test
-    fun aResumeAndroidRefusedShowsTheRecordingThatIsStillPaused() = runTest {
-        val recording = LocalFakeRecordingController()
-        recording.start()
-        recording.pause()
-        recording.refusesResume = true
-        val reminded = LiveUpdateActionTarget.Recording(checkNotNull(recording.state.value.sessionId))
-
-        assertThat(handler(recording, backgroundScope).resume(reminded)).isEqualTo(HikeReminderLanding.Recording)
-        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-    }
-
     private fun handler(recording: RecordingController, scope: CoroutineScope): HikeReminderActionHandler {
         val store = SyncWidgetStore()
         val walk = NoTrailWalk()

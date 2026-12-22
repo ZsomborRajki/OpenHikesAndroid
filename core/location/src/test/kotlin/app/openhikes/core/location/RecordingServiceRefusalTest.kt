@@ -4,7 +4,10 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingRecoveryState
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -12,6 +15,8 @@ import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -48,7 +53,7 @@ class RecordingServiceRefusalTest {
 
         clock.advanceBy(Duration.ofMinutes(5))
         serviceBridge.nextEnsureStartedError = refusal
-        controller.resume()
+        assertThat(controller.resume()).isEqualTo(RecordingFailure.ResumeRefused)
 
         val refused = controller.state.value
         assertThat(refused.copy(failure = null, hapticCue = paused.hapticCue)).isEqualTo(paused)
@@ -67,7 +72,7 @@ class RecordingServiceRefusalTest {
         assertThat(controller.state.value.sessionId).isEqualTo(paused.sessionId)
 
         clock.advanceBy(Duration.ofMinutes(1))
-        controller.resume()
+        assertThat(controller.resume()).isNull()
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
         assertThat(controller.state.value.failure).isNull()
         val resumed = checkNotNull(journal.loadSession()).metadata.pausedIntervals.single()
@@ -106,7 +111,85 @@ class RecordingServiceRefusalTest {
     }
 
     @Test
-    fun aRefusalThatComesAfterTheScreenClosedStillPausesTheRecording() = recording {
+    fun aRefusedResumeHearsSoThoughTheNextOneIsAlreadyUnderWay() = recording {
+        walkAndPause()
+        val secondAnswer = CompletableDeferred<Unit>()
+        serviceBridge.onEnsureStarted = {
+            serviceBridge.onEnsureStarted = { withContext(NonCancellable) { secondAnswer.await() } }
+            throw refusal
+        }
+
+        val fromTheWatch = testScope.async { controller.resume() }
+        val fromThePhone = testScope.async { controller.resume() }
+        testScope.runCurrent()
+
+        val shownMeanwhile = controller.state.value.failure
+        val heardOnTheWatch = fromTheWatch.await()
+        // Answered before anything is asserted: a test that failed first would wait for it for good.
+        secondAnswer.complete(Unit)
+
+        // The second try had taken the first one's reason off the screen.
+        assertThat(shownMeanwhile).isNull()
+        assertThat(heardOnTheWatch).isEqualTo(RecordingFailure.ResumeRefused)
+        assertThat(fromThePhone.await()).isNull()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+    }
+
+    @Test
+    fun aRefusedStartLeavesNoRecordingAndTheNextOneStarts() = recording {
+        serviceBridge.nextEnsureStartedError = refusal
+        controller.start()
+
+        val refused = controller.state.value
+        assertThat(refused.phase).isEqualTo(RecordingPhase.FAILED)
+        assertThat(refused.failure).isEqualTo(RecordingFailure.StartRefused)
+        assertThat(refused.sessionId).isNull()
+        assertThat(refused.isActive).isFalse()
+        assertThat(journal.loadSession()).isNull()
+        assertThat(controller.hasUnsettledRecording()).isFalse()
+        assertThat(hikeRepository.hikes.first()).isEmpty()
+        assertThat(locationFeed.activeProfile.value).isNull()
+
+        controller.start()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
+        assertThat(controller.state.value.failure).isNull()
+    }
+
+    @Test
+    fun aRefusedStartThatTookOverAWalkKeepsItsGroundPaused() = recording {
+        val now = clock.now().toEpochMilli()
+        val walked = (0..3).map { index ->
+            RecordingPoint(
+                latitude = 47.7100 + index * 0.0010,
+                longitude = 12.83177,
+                timestampEpochMillis = now - 20 * 60_000L + index * 120_000L,
+                horizontalAccuracyMeters = RecordingSeed.CARRIED_ACCURACY_METERS,
+                flags = RecordingPointFlags.CARRIED
+            )
+        }
+        serviceBridge.nextEnsureStartedError = refusal
+        controller.start(
+            carrying = RecordingSeed(startedAtEpochMillis = walked.first().timestampEpochMillis, points = walked)
+        )
+
+        val refused = controller.state.value
+        assertThat(refused.phase).isEqualTo(RecordingPhase.PAUSED)
+        assertThat(refused.failure).isEqualTo(RecordingFailure.ResumeRefused)
+        assertThat(refused.isStoppable).isTrue()
+        assertThat(refused.hapticCue?.haptic).isEqualTo(ActivityHaptic.FAILED)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        val stored = checkNotNull(journal.loadSession())
+        assertThat(stored.points).isEqualTo(walked)
+        assertThat(stored.metadata.pausedIntervals.single().endedAtEpochMillis).isNull()
+
+        assertThat(controller.resume()).isNull()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        assertThat(controller.state.value.sessionId).isEqualTo(refused.sessionId)
+        assertThat(controller.trace.value.points).hasSize(walked.size)
+    }
+
+    @Test
+    fun aRefusedStartThatComesAfterTheScreenClosedStillLeavesNoRecording() = recording {
         val answer = CompletableDeferred<Unit>()
         serviceBridge.onEnsureStarted = {
             withContext(NonCancellable) { answer.await() }
@@ -122,8 +205,8 @@ class RecordingServiceRefusalTest {
 
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
         assertThat(controller.state.value.failure).isEqualTo(RecordingFailure.StartRefused)
-        val pause = checkNotNull(journal.loadSession()).metadata.pausedIntervals.single()
-        assertThat(pause.endedAtEpochMillis).isNull()
+        assertThat(controller.state.value.sessionId).isNull()
+        assertThat(journal.loadSession()).isNull()
     }
 
     @Test
@@ -172,17 +255,19 @@ class RecordingServiceRefusalTest {
         }
     }
 
-    private class Launch(val testScope: TestScope, private val engine: RecordingEngineLaunch) {
+    private class Launch(val testScope: TestScope, engine: RecordingEngineLaunch) {
         val controller = engine.controller
         val journal = engine.journal
+        val hikeRepository = engine.hikeRepository
         val serviceBridge = engine.serviceBridge
         val locationFeed = engine.locationFeed
         val notificationPoster = engine.notificationPoster
         private val clock = engine.clock
+        private val emit: suspend (Double) -> Unit = { latitude -> engine.emitFix(latitude) }
 
         suspend fun walkTo(latitude: Double) {
             clock.advanceBy(Duration.ofSeconds(10))
-            engine.emitFix(latitude)
+            emit(latitude)
             testScope.runCurrent()
         }
 

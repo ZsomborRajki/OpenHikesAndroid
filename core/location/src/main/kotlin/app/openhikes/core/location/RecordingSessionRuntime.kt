@@ -122,6 +122,9 @@ internal class RecordingSessionRuntime(
     private var rawTraceDirty: Boolean = true
     var onReset: (() -> Unit)? = null
     var onRecordingEnded: (() -> Unit)? = null
+
+    /** Broken off with a [RecordingFailure]: the session may still go on, but nothing watches it now. */
+    var onRecordingFailed: (() -> Unit)? = null
     var hasParkedPausedSensors: Boolean = false
 
     /** Published as [RecordingSessionState.libraryUnavailable] on every state, the idle one included. */
@@ -302,7 +305,7 @@ internal class RecordingSessionRuntime(
             canRetrySave = pendingPreparedSave != null
         )
         notificationController.endRecording()
-        onRecordingEnded?.invoke()
+        onRecordingFailed?.invoke()
         serviceBridge.stopService()
     }
 

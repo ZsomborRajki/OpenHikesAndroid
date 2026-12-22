@@ -73,8 +73,9 @@ internal class TrailWalkLocationSupport(
         walk.activeRecord?.phase == TrailWalkPhase.PAUSED &&
         hikeReminderController.isWatchingPausedWalk
 
+    /** For a walk that stays paused: its reminder, if it is up, is still the way back to it. */
     fun disarmPausedWalkWatch() {
-        hikeReminderController.walkDidResumeOrEnd()
+        hikeReminderController.walkCannotBeWatched()
     }
 
     /** As at any pause; the walk that waits for Location arms no reminder of its own. */

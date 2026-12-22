@@ -32,7 +32,7 @@ class CutOffHikeCheck @Inject constructor(
 ) {
     suspend fun find(): CutOffHike? {
         val now = clock.now().toEpochMilli()
-        val recording = journal.cutOffSession()
+        val recording = journal.openSession()
         val walk = if (recording == null) cutOffWalk(now) else null
         if (recording == null && walk == null) return null
         locationFeed.refreshPermissionStatus()

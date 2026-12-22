@@ -53,6 +53,12 @@ interface HikeReminderController {
 
     fun recordingDidEnd()
 
+    /**
+     * Nothing can watch the recording for movement or stillness now, though it is not over: it broke
+     * off, or Android refused the service. A reminder to resume it that is already up stays.
+     */
+    fun recordingCannotBeWatched()
+
     fun recordingDidAutoPause(stoppedAtEpochMillis: Long)
 
     fun recordingAutoPauseDidEnd()
@@ -68,6 +74,12 @@ interface HikeReminderController {
     fun walkObservedPausedProgress(distanceAlongRouteMeters: Double, atEpochMillis: Long)
 
     fun walkDidResumeOrEnd()
+
+    /**
+     * Nothing can watch the paused walk for movement now, though it is not over: Android refused the
+     * service, or location. A reminder to resume it that is already up stays.
+     */
+    fun walkCannotBeWatched()
 
     /** The walk waits for Location to be switched on: warnings not posted yet are no longer owed. */
     fun walkDidLoseLocation()
@@ -254,10 +266,16 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     override fun recordingDidEnd() {
         synchronized(stateLock) {
+            recordingCannotBeWatched()
+            enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
+        }
+    }
+
+    override fun recordingCannotBeWatched() {
+        synchronized(stateLock) {
             pausedRecording = null
             autoPausedRecordingId = null
             warnings.resetRecording()
-            enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
             enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
             enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
         }
@@ -356,6 +374,10 @@ internal class DefaultHikeReminderController @Inject constructor(
             pausedWalk = null
             enqueueWithdraw(HikeReminderKind.RESUME_WALK)
         }
+    }
+
+    override fun walkCannotBeWatched() {
+        synchronized(stateLock) { pausedWalk = null }
     }
 
     override fun walkDidLoseLocation() {

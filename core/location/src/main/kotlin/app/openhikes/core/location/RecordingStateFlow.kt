@@ -2,7 +2,6 @@ package app.openhikes.core.location
 
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ActivityHapticCue
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,8 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
  * a wrong one.
  *
  * A save that a recovery finishes (a Stop the process died during) is part of that recovery and is
- * silent, as the recovery is; a failure out of it is still felt. So is a Resume that Android
- * refused, though the recording stays in the pause it was in.
+ * silent, as the recovery is; a failure out of it is still felt. So is a Resume that was refused,
+ * though the recording stays in the pause it was in.
  */
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
 internal class RecordingStateFlow private constructor(private val backing: MutableStateFlow<RecordingSessionState>) :
@@ -46,8 +45,8 @@ internal class RecordingStateFlow private constructor(private val backing: Mutab
         if (next.phase != previous.phase) {
             savingForRecovery = next.phase == RecordingPhase.SAVING && from == RecordingPhase.RECOVERING
         }
-        val isResumeRefused = next.failure == RecordingFailure.ResumeRefused && previous.failure != next.failure
-        val haptic = if (isResumeRefused) ActivityHaptic.FAILED else ActivityHaptic.forRecording(from, next.phase)
+        val isRefusal = next.isResumeRefused && !previous.isResumeRefused
+        val haptic = if (isRefusal) ActivityHaptic.FAILED else ActivityHaptic.forRecording(from, next.phase)
         val cue = haptic?.let { ActivityHapticCue(serial = (previous.hapticCue?.serial ?: 0L) + 1L, haptic = it) }
         return next.copy(hapticCue = cue ?: previous.hapticCue)
     }

@@ -22,7 +22,6 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -33,7 +32,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -115,26 +113,50 @@ class RecordingServiceRefusedForegroundTest {
         shadowOf(service).setThrowInStartForeground(REFUSAL)
         service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID + 1)
 
-        assertThat(answer.await()).isEqualTo(REFUSAL)
+        // It runs in the foreground, which is all that was asked for.
+        assertThat(answer.await()).isNull()
         assertThat(shadowOf(service).isStoppedBySelf).isFalse()
         assertThat(shadowOf(service).lastForegroundNotification).isNotNull()
         serviceController.destroy()
         Unit
     }
 
+    /** Two starts at once, a trail's in the background and a recording's from the screen. */
+    @Test
+    fun aRefusedStartNeitherAnswersNorStopsTheOneQueuedBehindIt() = runBlocking {
+        recordingController.start()
+        val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val service = serviceController.get()
+        val background = promotionGate.startRequested()
+        val fromTheScreen = promotionGate.startRequested()
+
+        shadowOf(service).setThrowInStartForeground(REFUSAL)
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID)
+        assertThat(background.await()).isEqualTo(REFUSAL)
+        assertThat(fromTheScreen.isCompleted).isFalse()
+        assertThat(shadowOf(service).stopSelfId).isEqualTo(START_ID)
+
+        shadowOf(service).setThrowInStartForeground(null)
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID + 1)
+        assertThat(fromTheScreen.await()).isNull()
+        assertThat(shadowOf(service).lastForegroundNotification).isNotNull()
+        serviceController.destroy()
+        Unit
+    }
+
     /**
-     * The whole way of a Resume tapped on the notification of a recording with no service: the
-     * action starts one, the engine asks for it to go to the foreground, and Android refuses.
+     * The whole way of a Resume for a recording with no service: the engine asks for one to go to
+     * the foreground, Android refuses it there, and the notification keeps its Resume.
      */
     @Test
-    fun aResumeRefusedInTheServiceLeavesTheRecordingPausedAndTheNextTapGoesOn() = runBlocking {
+    fun aResumeRefusedInTheServiceLeavesTheRecordingPausedAndTheNextOneGoesOn() = runBlocking {
         recordingController.start()
         recordingController.pause()
         val sessionId = recordingController.state.value.sessionId
 
         val refusing = Robolectric.buildService(RecordingForegroundService::class.java).create()
         shadowOf(refusing.get()).setThrowInStartForeground(REFUSAL)
-        tapResume(refusing.get())
+        assertThat(resumeThrough(refusing.get())).isEqualTo(RecordingFailure.ResumeRefused)
 
         val refused = recordingController.state.value
         assertThat(refused.phase).isEqualTo(RecordingPhase.PAUSED)
@@ -142,10 +164,14 @@ class RecordingServiceRefusedForegroundTest {
         assertThat(refused.sessionId).isEqualTo(sessionId)
         assertThat(shadowOf(refusing.get()).isStoppedBySelf).isTrue()
         assertThat(notificationPoster.isShowing(RecordingNotificationBuilder.NOTIFICATION_ID)).isTrue()
+        val action = checkNotNull(
+            NotificationCompat.getAction(notificationPoster.postedNotifications.last().second, 0)
+        )
+        assertThat(action.title.toString()).isEqualTo("Resume")
         refusing.destroy()
 
         val allowed = Robolectric.buildService(RecordingForegroundService::class.java).create()
-        tapResume(allowed.get())
+        assertThat(resumeThrough(allowed.get())).isNull()
 
         assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
         assertThat(recordingController.state.value.failure).isNull()
@@ -156,31 +182,18 @@ class RecordingServiceRefusedForegroundTest {
         Unit
     }
 
-    /** Delivers the shown notification's Resume to [service], which also gets the start the engine then asks for. */
-    private suspend fun tapResume(service: RecordingForegroundService) {
+    /** Resumes with [service] getting the start the engine asks for; returns what kept it from going on. */
+    private suspend fun resumeThrough(service: RecordingForegroundService): RecordingFailure? {
         serviceBridge.onEnsureStarted = {
             val answer = promotionGate.startRequested()
-            service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID + 1)
+            service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, START_ID)
             answer.await()?.let { throw it }
         }
-        val action = checkNotNull(
-            NotificationCompat.getAction(notificationPoster.postedNotifications.last().second, 0)
-        )
-        assertThat(action.title.toString()).isEqualTo("Resume")
-        service.onStartCommand(shadowOf(checkNotNull(action.actionIntent)).savedIntent, 0, START_ID)
-
-        val deadlineNanos = System.nanoTime() + ACTION_WAIT_NANOS
-        while (service.hasActionsInFlight && System.nanoTime() < deadlineNanos) {
-            ShadowLooper.idleMainLooper()
-            delay(POLL_INTERVAL_MILLIS)
-        }
-        assertThat(service.hasActionsInFlight).isFalse()
+        return recordingController.resume(recordingController.state.value.sessionId)
     }
 
     private companion object {
         const val START_ID = 7
-        const val ACTION_WAIT_NANOS = 3_000_000_000L
-        const val POLL_INTERVAL_MILLIS = 15L
         val REFUSAL = SecurityException("Starting FGS with type location requires permissions")
     }
 }
