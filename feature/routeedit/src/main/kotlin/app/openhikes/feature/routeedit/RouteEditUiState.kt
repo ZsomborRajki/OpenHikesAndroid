@@ -23,7 +23,7 @@ data class RouteCheckDisplayItem(
  * Coarse UI state for Edit Route controls, cards, menus, and dialogs.
  *
  * Drag-rate handle positions live in [RouteTrimRangeState] so moving a handle only recomposes
- * the trimmer handles and figures strip rather than the entire screen.
+ * the figures strip rather than the entire screen.
  */
 @Immutable
 data class RouteEditUiState(
