@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraState
@@ -91,7 +92,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         val store = ViewModelStore().apply { put("add", viewModel) }
         advanceUntilIdle()
@@ -99,14 +101,14 @@ class AddHikePlaceViewModelTest {
         assertThat(viewModel.uiState.value.symbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
         assertThat(overlayState.claims.value.values.single().overlay.showCenterPlacementPin).isTrue()
 
-        // Changing kind while name still matches previous kind carries name along.
-        viewModel.onSymbolChange(TrailPlaceSymbol.WATER, previousKindLabel = "Viewpoint", nextKindLabel = "Water")
-        assertThat(viewModel.uiState.value.name).isEqualTo("Water")
+        // Until the hiker types a name, the form goes by its kind, whichever that is.
+        viewModel.onSymbolChange(TrailPlaceSymbol.WATER)
+        assertThat(viewModel.uiState.value.withKindName("Water").name).isEqualTo("Water")
         assertThat(viewModel.uiState.value.symbol).isEqualTo(TrailPlaceSymbol.WATER)
 
         // Once user types a custom name, changing kind preserves it.
-        viewModel.onNameChange("Cold Spring")
-        viewModel.onSymbolChange(TrailPlaceSymbol.SHELTER, previousKindLabel = "Water", nextKindLabel = "Shelter")
+        viewModel.onNameChange("Cold Spring", kindLabel = "Water")
+        viewModel.onSymbolChange(TrailPlaceSymbol.SHELTER)
         assertThat(viewModel.uiState.value.name).isEqualTo("Cold Spring")
 
         // Panning the map updates the draft coordinate live.
@@ -115,7 +117,7 @@ class AddHikePlaceViewModelTest {
         assertThat(viewModel.coordinate.value).isEqualTo(panned)
 
         viewModel.onNoteChange("Fresh water near bench")
-        viewModel.onConfirmAdd(currentKindLabel = "Shelter")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val addedId = viewModel.uiState.value.addedPlaceId
@@ -161,7 +163,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -171,8 +174,8 @@ class AddHikePlaceViewModelTest {
         advanceUntilIdle()
 
         assertThat(viewModel.coordinate.value).isEqualTo(reticlePoint)
-        viewModel.onNameChange("Reticle Spot")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onNameChange("Reticle Spot", kindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         assertThat(repo.observeHike(hikeId).first()!!.places.single().coordinate).isEqualTo(reticlePoint)
@@ -203,13 +206,14 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
         val jpegA = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x01)
         val jpegB = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x02)
-        viewModel.onNameChange("Summit Bench")
+        viewModel.onNameChange("Summit Bench", kindLabel = "Viewpoint")
         viewModel.onStageCameraPhoto(jpegA, capturedAtEpochMillis = 12_000L)
         advanceUntilIdle()
         viewModel.onStageLibraryPhotos(listOf(pick(jpegB)))
@@ -218,7 +222,7 @@ class AddHikePlaceViewModelTest {
 
         // First staged photo fails while the second succeeds; place is saved once and only the failed photo remains.
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val afterFirstAttempt = viewModel.uiState.value
@@ -231,7 +235,7 @@ class AddHikePlaceViewModelTest {
         assertThat(savedAfterFirst.photos).hasSize(1)
 
         // Retrying attaches only the remaining failed photo without creating a second place.
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val afterRetry = viewModel.uiState.value
@@ -270,26 +274,27 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
-        viewModel.onNameChange("Summit Bench")
+        viewModel.onNameChange("Summit Bench", kindLabel = "Viewpoint")
         viewModel.onStageCameraPhoto(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()), 12_000L)
         advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.photoAttachFailureCount).isEqualTo(1)
         val placeId = repo.observeHike(hikeId).first()!!.places.single().id
 
         // Dismissing the alert leaves the form up, and the hiker keeps editing it before adding again.
         viewModel.onDismissPhotoAttachError()
-        viewModel.onNameChange("North Summit Bench")
-        viewModel.onSymbolChange(TrailPlaceSymbol.WATER, previousKindLabel = "Viewpoint", nextKindLabel = "Water")
+        viewModel.onNameChange("North Summit Bench", kindLabel = "Viewpoint")
+        viewModel.onSymbolChange(TrailPlaceSymbol.WATER)
         viewModel.onNoteChange("Spring just below")
         requireNotNull(overlayState.claims.value.values.single().handler).onPlacementCoordinateChanged(moved)
-        viewModel.onConfirmAdd(currentKindLabel = "Water")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.addedPlaceId).isEqualTo(placeId)
@@ -329,22 +334,23 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
-        viewModel.onNameChange("Ridge Bench")
+        viewModel.onNameChange("Ridge Bench", kindLabel = "Viewpoint")
         viewModel.onStageLibraryPhotos(listOf(pick(TINY_JPEG)))
         advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         viewModel.onDismissPhotoAttachError()
 
         // The renamed place cannot be written, so no photo is filed under the stale details.
-        viewModel.onNameChange("Upper Ridge Bench")
+        viewModel.onNameChange("Upper Ridge Bench", kindLabel = "Viewpoint")
         repo.nextPlaceSaveFailure = IOException("Disk temporarily full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val refused = viewModel.uiState.value
@@ -357,7 +363,7 @@ class AddHikePlaceViewModelTest {
         assertThat(afterRefusal.photos).isEmpty()
 
         viewModel.onDismissSaveRefusal()
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val saved = repo.observeHike(hikeId).first()!!
@@ -391,23 +397,24 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
-        viewModel.onNameChange("Ridge Bench")
+        viewModel.onNameChange("Ridge Bench", kindLabel = "Viewpoint")
         viewModel.onStageLibraryPhotos(listOf(pick(TINY_JPEG)))
         advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         viewModel.onDismissPhotoAttachError()
 
         // The place is removed elsewhere, so the edit changes no row and must not count as saved.
         val placeId = repo.observeHike(hikeId).first()!!.places.single().id
         repo.removePlace(hikeId, placeId).getOrThrow()
-        viewModel.onNameChange("Upper Ridge Bench")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onNameChange("Upper Ridge Bench", kindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val refused = viewModel.uiState.value
@@ -443,15 +450,16 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
-        viewModel.onNameChange("Lake Pier")
+        viewModel.onNameChange("Lake Pier", kindLabel = "Viewpoint")
         viewModel.onStageCameraPhoto(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()), 15_000L)
         advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.photoAttachFailureCount).isEqualTo(1)
 
@@ -489,7 +497,8 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = photoController,
-            stagedPlacePhotoStore = stagedPhotoStore
+            stagedPlacePhotoStore = stagedPhotoStore,
+            savedState = SavedStateHandle()
         )
         advanceUntilIdle()
 
@@ -505,7 +514,7 @@ class AddHikePlaceViewModelTest {
         val stagedPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
         viewModel.onStageCameraPhoto(stagedPayload, captureTime)
         advanceUntilIdle()
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val savedPhoto = repo.observeHike(hikeId).first()!!.photos.single()
@@ -524,7 +533,7 @@ class AddHikePlaceViewModelTest {
         val viewModel = createViewModel(repo, hikeId, initial, photoController, overlayState)
         advanceUntilIdle()
 
-        viewModel.onNameChange("Summit Bench")
+        viewModel.onNameChange("Summit Bench", kindLabel = "Viewpoint")
         viewModel.onStageLibraryPhotos(
             listOf(pick(KNOWN_JPEG, KNOWN_ASSET), pick(NEW_JPEG, NEW_ASSET), "content://media/picker/0/test/media/gone")
         )
@@ -541,11 +550,11 @@ class AddHikePlaceViewModelTest {
 
         // Filing the known photo fails once; the retry carries its identity and refiles it.
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.photoAttachFailureCount).isEqualTo(1)
         assertThat(viewModel.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo(KNOWN_ASSET)
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val hike = repo.observeHike(hikeId).first()!!
@@ -619,7 +628,8 @@ class AddHikePlaceViewModelTest {
         mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
         trailPlacesOverlayState = overlayState,
         photoCaptureController = photoController,
-        stagedPlacePhotoStore = store
+        stagedPlacePhotoStore = store,
+        savedState = SavedStateHandle()
     )
 
     private companion object {

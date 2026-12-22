@@ -69,6 +69,24 @@ fun TrailDetailPreview() {
 @PreviewTest
 @WatchScreenPreviews
 @Composable
+fun TrailDetailLocationOffPreview() {
+    WatchScreenshotHost {
+        TrailDetailScreen(
+            trail = WatchScreenshotFixtures.loopTrail,
+            isFollowing = false,
+            needsPermission = false,
+            serviceRefused = false,
+            onFollow = {},
+            onOpenFollow = {},
+            onRemove = {},
+            locationOff = true
+        )
+    }
+}
+
+@PreviewTest
+@WatchScreenPreviews
+@Composable
 fun TrailFollowJunctionAheadPreview() {
     // The long name, so the heading's full wrap is pinned.
     val state = WatchScreenshotFixtures.following(WatchScreenshotFixtures.ridgeTrail)

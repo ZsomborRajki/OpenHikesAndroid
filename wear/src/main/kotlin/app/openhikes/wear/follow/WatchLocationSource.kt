@@ -1,7 +1,10 @@
 package app.openhikes.wear.follow
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -17,6 +20,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /**
  * The watch's own location, for following a trail or recording a hike with the phone left behind.
@@ -25,7 +30,19 @@ interface WatchLocationSource {
     /** Whether the hiker allowed precise location, which following and recording need. */
     fun hasPreciseLocation(): Boolean
 
-    /** Fixes while collected; nothing without permission. */
+    /**
+     * Whether Location is on in the watch's settings. Off, no fix can come, whatever the hiker
+     * allowed; on, one can still be long in coming, which is not this.
+     */
+    fun isLocationOn(): Boolean
+
+    /** [isLocationOn] now, and at each change while collected. */
+    fun locationOn(): Flow<Boolean>
+
+    /**
+     * Fixes while collected. Ends when none can come any more: without permission, with Location
+     * off, now or later, or with no provider left to ask. It does not start again by itself.
+     */
     fun fixes(): Flow<LocationFix>
 }
 
@@ -33,6 +50,15 @@ interface WatchLocationSource {
  * The platform's location provider, so no Play services location client is needed on the watch:
  * the fused provider where the watch has it (which also uses a connected phone's location), its
  * GPS otherwise.
+ *
+ * ## A provider that is off
+ *
+ * The platform takes a request for a provider that is off and never answers it, so only one that is
+ * on is asked, and its fixes end when it goes off. Each is asked once, the fused one first. That
+ * one can go while Location stays on, as when Play services, which runs it, is updated: the watch's
+ * GPS then carries on, and the walk is not paused for it. With Location off every provider is off,
+ * and the fixes end. A phone's own Location being off is not seen here: the watch's stays on, and
+ * uses its own GPS.
  *
  * ## How often
  *
@@ -58,15 +84,44 @@ class PlatformWatchLocationSource @Inject constructor(
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    override fun fixes(): Flow<LocationFix> = callbackFlow {
-        val manager = locationManager
-        val provider = manager?.let(::providerOf)
-        if (manager == null || provider == null || !hasPreciseLocation()) {
-            close()
-            return@callbackFlow
+    override fun isLocationOn(): Boolean = locationManager?.isLocationEnabled != false
+
+    override fun locationOn(): Flow<Boolean> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(isLocationOn())
+            }
         }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(LocationManager.MODE_CHANGED_ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        trySend(isLocationOn())
+        awaitClose { context.unregisterReceiver(receiver) }
+    }
+
+    override fun fixes(): Flow<LocationFix> = flow {
+        val manager = locationManager ?: return@flow
+        for (provider in PROVIDERS) {
+            if (hasPreciseLocation() && manager.isOn(provider)) emitAll(fixesFrom(manager, provider))
+        }
+    }
+
+    /** The fixes of [provider], until it goes off. */
+    private fun fixesFrom(manager: LocationManager, provider: String): Flow<LocationFix> = callbackFlow {
         val executor = Executors.newSingleThreadExecutor()
-        val listener = LocationListener { location -> trySend(location.toFix(clock)) }
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                trySend(location.toFix(clock))
+            }
+
+            // Called at once when the provider went off just before it was asked.
+            override fun onProviderDisabled(provider: String) {
+                close()
+            }
+        }
         val request = LocationRequest.Builder(INTERVAL_MILLIS)
             .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
             .setMinUpdateIntervalMillis(INTERVAL_MILLIS)
@@ -82,14 +137,18 @@ class PlatformWatchLocationSource @Inject constructor(
         }
     }
 
-    private fun providerOf(manager: LocationManager): String? = when {
-        manager.hasProvider(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-        manager.hasProvider(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        else -> null
-    }
+    /**
+     * Asks for the switch as well: as it goes off, the providers go one after another, and one may
+     * still say that it is on.
+     */
+    private fun LocationManager.isOn(provider: String): Boolean =
+        isLocationEnabled && hasProvider(provider) && isProviderEnabled(provider)
 
     companion object {
         const val INTERVAL_MILLIS = 5_000L
+
+        /** In the order they are asked. */
+        private val PROVIDERS = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
     }
 }
 

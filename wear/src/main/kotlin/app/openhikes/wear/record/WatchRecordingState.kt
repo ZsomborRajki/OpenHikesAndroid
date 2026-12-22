@@ -26,6 +26,9 @@ enum class WatchStartRefusal {
     /** Precise location is not allowed. */
     NEEDS_LOCATION,
 
+    /** Location is off in the watch's settings. */
+    LOCATION_OFF,
+
     /** The journal could not be started or carried on: the watch's storage is full. */
     STORAGE,
 
@@ -66,7 +69,10 @@ sealed interface WatchRecordingState {
         val hasFix: Boolean,
         /** Paused because the service that records with the screen off was lost: Resume retries. */
         val serviceRefused: Boolean = false,
-        /** Paused because the watch's location feed ended: Resume retries from the foreground. */
+        /**
+         * Paused because the watch's location feed ended, as when Location is switched off: Resume
+         * retries from the foreground.
+         */
         val locationUnavailable: Boolean = false,
         /**
          * The watch's storage is full. While recording, fixes since are not written, so not counted;

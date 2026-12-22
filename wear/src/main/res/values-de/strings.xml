@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Erlaube den genauen Standort, um einer Route mit deiner Uhr zu folgen.</string>
     <string name="follow_permission_allow">Erlauben</string>
     <string name="follow_refusal_service">Diese Uhr konnte das Folgen dieser Route nicht starten. Versuche es erneut.</string>
+    <string name="location_off_title">Standort ist aus</string>
+    <string name="location_off_note">Der Standort ist auf dieser Uhr aus. Schalte ihn in den Einstellungen ein und komm dann hierher zurück.</string>
+    <string name="location_open_settings">Einstellungen öffnen</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Halte dich an der Gabelung links</string>

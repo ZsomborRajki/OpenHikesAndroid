@@ -48,14 +48,14 @@ class PlacePinTargetTest {
         id = "viewpoint",
         coordinate = GeoCoordinate(47.7210, 12.8190),
         symbol = TrailPlaceSymbol.VIEWPOINT,
-        title = "Viewpoint",
+        name = "Viewpoint",
         isCandidate = true
     )
     private val savedPlace = MapPlacePin(
         id = "boathouse",
         coordinate = GeoCoordinate(47.7200, 12.8200),
         symbol = TrailPlaceSymbol.SHELTER,
-        title = "Boathouse"
+        name = "Boathouse"
     )
 
     @Test
