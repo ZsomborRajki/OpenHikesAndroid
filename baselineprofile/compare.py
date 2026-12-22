@@ -70,16 +70,17 @@ class Device:
         self.shell(f"rm -rf {RESULTS}")
         # Benchmark refuses an emulator, whose times are no phone's, unless told to go on.
         suppress = "-e androidx.benchmark.suppressErrors EMULATOR" if self.is_emulator else ""
-        said = self.shell(f"am instrument -w -e androidx.benchmark.enabledRules Macrobenchmark {suppress} "
+        said = self.shell(f"am instrument -w -e class {TESTS}.FirstMinutesBenchmark {suppress} "
                           f"{TESTS}/androidx.test.runner.AndroidJUnitRunner", check=False)
         if "OK (2 tests)" not in said:
-            print(said, file=sys.stderr)
+            print(said[-3000:], file=sys.stderr)
             return None
         report = json.loads(self.shell(f"cat {RESULTS}/{TESTS}-benchmarkData.json"))
         values = {}
         for test in report["benchmarks"]:
             for metric, result in test["metrics"].items():
-                values[f"{test['name']} {metric}"] = result["runs"]
+                if metric.endswith("Ms"):  # times only, not the frame count
+                    values[f"{test['name']} {metric}"] = result["runs"]
             for metric, result in test["sampledMetrics"].items():
                 values[f"{test['name']} {metric}"] = [frame for run in result["runs"] for frame in run]
         return values

@@ -345,7 +345,8 @@ minutes.
   `BaselineProfileTest` (`:app`) fails, which it does once more than a tenth of the app's
   classes the profile names are gone. A stale rule breaks nothing: Android compiles
   that much less, and what replaced it is interpreted at first.
-- **Measuring what it gains:**
+- **Measuring what it gains,** on a phone or a running emulator (`adb devices`
+  lists their serials), with nothing else running on the computer:
 
   ```sh
   python3 baselineprofile/compare.py --serial <device>
@@ -353,8 +354,9 @@ minutes.
 
   It builds `benchmarkRelease` with and without the checked-in profile (the
   libraries' rules are in both) and runs `FirstMinutesBenchmark`, a cold start and
-  the first drag of the home sheet, on the two by turns. The class's KDoc keeps the
-  numbers. Only a phone's times count for much: an emulator's say at best whether
+  the first drag of the home sheet, on the two by turns, ten rounds unless `--rounds`
+  says otherwise. **It has not been measured yet;** the numbers belong in that class's
+  KDoc. Only a phone's times count for much: an emulator's say at best whether
   there is a difference. It stops when OpenHikes is installed on the device, as measuring
   would delete its hikes.
 - **Managed devices only**, like `:releasetest` and for the same reasons, unless

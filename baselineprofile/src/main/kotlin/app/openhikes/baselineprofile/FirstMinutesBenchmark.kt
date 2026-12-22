@@ -20,6 +20,9 @@ import org.junit.runner.RunWith
  * ([BaselineProfileMode.Require]). `baselineprofile/compare.py` runs both tests by turns against two
  * builds of `benchmarkRelease`: one with every rule, and one with only those the libraries bring
  * (Compose and the rest), which is what a build without this module's profile would ship.
+ *
+ * Not measured yet, so what the profile gains is unknown. `compare.py` prints the medians and spread of
+ * both builds; keep them here, with the device and the computer's load they were taken on.
  */
 @RunWith(AndroidJUnit4::class)
 class FirstMinutesBenchmark {
