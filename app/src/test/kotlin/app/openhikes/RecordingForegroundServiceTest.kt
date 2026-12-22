@@ -165,12 +165,13 @@ class RecordingForegroundServiceTest {
 
     @Test
     fun stopHeldBeforePromotionStopsTheServiceOnceItPromotes() {
-        promotionGate.startRequested()
+        promotionGate.startRequested("asked")
         assertThat(promotionGate.stopNowOrWhenPromoted()).isFalse()
 
         val controller = Robolectric.buildService(
             RecordingForegroundService::class.java,
             Intent(RecordingForegroundService.ACTION_START)
+                .putExtra(RecordingForegroundService.EXTRA_START_REQUEST_ID, "asked")
         )
         val shadowService = shadowOf(controller.create().startCommand(0, 0).get())
 
