@@ -12,8 +12,8 @@ import app.openhikes.wear.ui.OpenHikesWatchTheme
 /*
  * The watch's screenshot matrix, in one place so every screen and the tile are recorded alike: a
  * small (192 dp) and a large (227 dp) round watch, the largest font size Wear OS offers, and French,
- * the translation whose strings on these screens are the longest of the watch's sixteen (about a
- * third longer than English), alone and at the largest size.
+ * whose strings on these screens run about a third longer than English, alone and at the largest
+ * size.
  *
  * A new screen needs one function marked `@PreviewTest` and `@WatchScreenPreviews` that draws its
  * stateless screen inside `WatchScreenshotHost`; a new tile layout needs one marked `@PreviewTest`

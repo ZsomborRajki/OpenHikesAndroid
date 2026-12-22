@@ -46,7 +46,9 @@ data class RouteSegmentSummary(
 data class RouteProjection(
     val distanceAlongRouteMeters: Double,
     val offRouteMeters: Double,
-    val projectedCoordinate: GeoCoordinate
+    val projectedCoordinate: GeoCoordinate,
+    /** Which way the trail runs there, in degrees from north; `null` on a trail of one point. */
+    val legBearingDegrees: Double? = null
 )
 
 internal data class ElevationSampleSeries(val plotted: List<ElevationSample>, val raw: List<ElevationSample>)
@@ -170,11 +172,22 @@ class RouteProfile private constructor(
         }
     }
 
+    /**
+     * Projects [coordinate] onto the walked legs of the route: the closest point, or, among the
+     * projections tied with it, the one on a leg that runs the way of [headingDegrees], and then
+     * the one nearest along the route to [nearDistanceMeters] (the start without it).
+     *
+     * With [nearDistanceMeters], the last match, the search keeps to a window around it while the
+     * trail is in reach there, unless it [searchesWholeRoute]. A course overrules the last match on
+     * the single fix it is given for, so a follow asks through [FollowAnchor], which moves to the
+     * course's answer only once it keeps disagreeing.
+     */
     fun nearestPoint(
         coordinate: GeoCoordinate,
         nearDistanceMeters: Double? = null,
         headingDegrees: Double? = null,
-        preferDistance: ((Double) -> Boolean)? = null
+        preferDistance: ((Double) -> Boolean)? = null,
+        searchesWholeRoute: Boolean = false
     ): RouteProjection? = when {
         coordinates.isEmpty() -> null
         coordinates.size == 1 -> {
@@ -185,35 +198,51 @@ class RouteProfile private constructor(
                 projectedCoordinate = only
             )
         }
-        else -> projectOntoWalkedSegments(coordinate, nearDistanceMeters, headingDegrees, preferDistance)
+        else -> projectOntoWalkedSegments(
+            coordinate = coordinate,
+            window = nearDistanceMeters?.takeUnless { searchesWholeRoute }?.let(::candidateSegmentRange),
+            anchorMeters = nearDistanceMeters ?: 0.0,
+            headingDegrees = headingDegrees,
+            preferDistance = preferDistance
+        )
     }
 
     private fun projectOntoWalkedSegments(
         coordinate: GeoCoordinate,
-        nearDistanceMeters: Double?,
+        window: IntRange?,
+        anchorMeters: Double,
         headingDegrees: Double?,
         preferDistance: ((Double) -> Boolean)?
     ): RouteProjection? {
         val fullLastIndex = coordinates.lastIndex - 1
-        val initialRange = nearDistanceMeters?.let { candidateSegmentRange(it) } ?: (0..fullLastIndex)
+        val initialRange = window ?: (0..fullLastIndex)
         val candidates = ArrayList<NearestCandidate>()
-        var best = collectCandidates(coordinate, initialRange, candidates, null)
-        if (nearDistanceMeters != null &&
-            (best == null || best.offRouteMeters > FOLLOW_MATCH_THRESHOLD_METERS)
+        val windowBest = collectCandidates(coordinate, initialRange, candidates, null)
+        var best = windowBest
+        if (window != null &&
+            (windowBest == null || windowBest.offRouteMeters > FOLLOW_MATCH_THRESHOLD_METERS)
         ) {
+            val windowCount = candidates.size
             if (initialRange.first > 0) {
                 best = collectCandidates(coordinate, 0 until initialRange.first, candidates, best)
             }
             if (initialRange.last < fullLastIndex) {
                 best = collectCandidates(coordinate, (initialRange.last + 1)..fullLastIndex, candidates, best)
             }
+            if (windowBest != null &&
+                best != null &&
+                keepsWindowReading(windowBest.offRouteMeters, best.offRouteMeters)
+            ) {
+                candidates.subList(windowCount, candidates.size).clear()
+                best = windowBest
+            }
         }
         val closest = best ?: return null
         val winner = breakTie(
             candidates = candidates,
             best = closest,
-            anchorMeters = nearDistanceMeters ?: 0.0,
-            headingDegrees = if (nearDistanceMeters == null) headingDegrees else null,
+            anchorMeters = anchorMeters,
+            headingDegrees = headingDegrees,
             preferDistance = preferDistance
         )
         val projected = RouteGeometry.interpolate(
@@ -224,7 +253,8 @@ class RouteProfile private constructor(
         return RouteProjection(
             distanceAlongRouteMeters = winner.distanceAlongRoute,
             offRouteMeters = winner.offRouteMeters,
-            projectedCoordinate = projected
+            projectedCoordinate = projected,
+            legBearingDegrees = winner.bearingDegrees
         )
     }
 
@@ -293,11 +323,8 @@ class RouteProfile private constructor(
         ) ?: best
     }
 
-    private fun runsWithHeading(candidate: NearestCandidate, headingDegrees: Double): Boolean {
-        val segHeading = (kotlin.math.atan2(candidate.dx, candidate.dy) * RAD_TO_DEG + FULL_TURN_DEGREES) %
-            FULL_TURN_DEGREES
-        return RouteGeometry.bearingDifference(segHeading, headingDegrees) < RIGHT_ANGLE_DEGREES
-    }
+    private fun runsWithHeading(candidate: NearestCandidate, headingDegrees: Double): Boolean =
+        RouteGeometry.bearingDifference(candidate.bearingDegrees, headingDegrees) < RIGHT_ANGLE_DEGREES
 
     private data class NearestCandidate(
         val segmentIndex: Int,
@@ -306,7 +333,10 @@ class RouteProfile private constructor(
         val offRouteMeters: Double,
         val dx: Double,
         val dy: Double
-    )
+    ) {
+        val bearingDegrees: Double
+            get() = (kotlin.math.atan2(dx, dy) * RAD_TO_DEG + FULL_TURN_DEGREES) % FULL_TURN_DEGREES
+    }
 
     private fun lowerBound(list: List<Double>, target: Double): Int {
         var low = 0
@@ -358,6 +388,21 @@ class RouteProfile private constructor(
         private const val FULL_TURN_DEGREES = 360.0
         private const val RIGHT_ANGLE_DEGREES = 90.0
         private const val RAD_TO_DEG = 180.0 / kotlin.math.PI
+
+        /**
+         * Whether a fix with no trail in reach in the window around the last match is still read
+         * there, [windowClosestMeters] off, though the route's closest point, [routeClosestMeters]
+         * off, lies outside it.
+         *
+         * Yes while that point is on the trail and the window's is tied with it. On an out-and-back
+         * whose legs are 5 m apart, a hiker at a viewpoint 76 m from the way out stands 71 m from
+         * the way back, kilometres along: taken, it would keep the follow on the way back for the
+         * rest of the walk. The window's reading stands, off the trail for the moment. Only a
+         * point nearer by more than the tolerance is the hiker somewhere else.
+         */
+        private fun keepsWindowReading(windowClosestMeters: Double, routeClosestMeters: Double): Boolean =
+            routeClosestMeters <= FOLLOW_MATCH_THRESHOLD_METERS &&
+                windowClosestMeters <= routeClosestMeters + TIE_BREAK_TOLERANCE_METERS
 
         fun from(route: List<RouteCoordinate>): RouteProfile {
             val runs = route.toTrailRuns()

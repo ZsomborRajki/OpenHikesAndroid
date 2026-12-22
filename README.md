@@ -56,12 +56,12 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
   your phone’s library once the phone is back in reach.
 - **Adaptive layout:** Map-first shell with a persistent bottom sheet on phones
   and a docked side panel on landscape windows, foldables, and tablets.
-- **Sixteen translations:** Besides English, the app speaks German, French,
+- **Eighteen translations:** Besides English, the app speaks German, French,
   Spanish, Italian, Russian, Polish, Ukrainian, Romanian, Dutch, Croatian,
-  Turkish, Greek, Hungarian, Czech, and Brazilian and European Portuguese,
-  with distances, times, and weather formatted for the language, and the
-  privacy policy, terms, and support page open in it. Choose one for OpenHikes
-  alone in Android’s app language settings.
+  Turkish, Greek, Hungarian, Czech, Swedish, Japanese, and Brazilian and
+  European Portuguese, with distances, times, and weather formatted for the
+  language, and the privacy policy, terms, and support page open in it. Choose
+  one for OpenHikes alone in Android’s app language settings.
 
 ## Prerequisites
 
