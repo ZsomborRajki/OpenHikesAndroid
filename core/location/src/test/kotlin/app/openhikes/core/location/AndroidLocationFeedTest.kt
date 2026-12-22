@@ -99,7 +99,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun presentButDisabledProvidersAreUnavailableWhileAnEnabledOneRegistersAndWaitsForAFix() = runTest {
+    fun presentButDisabledProvidersWaitForLocationWhileAnEnabledOneRegistersAndWaitsForAFix() = runTest {
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
         shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, false)
         val collected = mutableListOf<LocationFix>()
@@ -109,12 +109,13 @@ class AndroidLocationFeedTest {
 
         try {
             assertThat(feed.startUpdates(RecordingEnergyProfile.Precise))
-                .isInstanceOf(LocationRegistrationResult.ProviderUnavailable::class.java)
-            assertThat(feed.activeProfile.value).isNull()
+                .isEqualTo(LocationRegistrationResult.LocationOff)
+            assertThat(feed.isLocationOff.value).isTrue()
 
             shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
             assertThat(feed.startUpdates(RecordingEnergyProfile.Precise))
                 .isEqualTo(LocationRegistrationResult.Registered)
+            assertThat(feed.isLocationOff.value).isFalse()
             assertThat(feed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
             ShadowLooper.idleMainLooper()
             assertThat(collected).isEmpty()
@@ -122,6 +123,48 @@ class AndroidLocationFeedTest {
             feed.stopUpdates()
             collectJob.cancel()
         }
+    }
+
+    @Test
+    fun aProfileChangeWithLocationOffKeepsTheRequestAndFixesComeOnceItIsBackOn() = runTest {
+        val collected = mutableListOf<LocationFix>()
+        val collectJob = feed.fixes
+            .onEach { collected.add(it) }
+            .launchIn(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        try {
+            assertThat(feed.startUpdates(RecordingEnergyProfile.Precise))
+                .isEqualTo(LocationRegistrationResult.Registered)
+
+            switchLocation(on = false)
+            val autoPaused = RecordingEnergyPolicy.profile(RecordingEnergyPolicy.Conditions(isAutoPaused = true))
+            assertThat(feed.updateProfile(autoPaused)).isEqualTo(LocationRegistrationResult.LocationOff)
+            assertThat(feed.activeProfile.value).isEqualTo(autoPaused)
+
+            switchLocation(on = true)
+            assertThat(feed.isLocationOff.value).isFalse()
+            shadowLocationManager.simulateLocation(locationAt(47.71842, 12.83177, 9_000L))
+            ShadowLooper.idleMainLooper()
+            assertThat(collected).hasSize(1)
+        } finally {
+            feed.stopUpdates()
+            collectJob.cancel()
+        }
+    }
+
+    @Test
+    fun theSwitchIsSeenWhileUpdatesRunAndIsNobodysBusinessOnceTheyEnd() {
+        feed.startUpdates(RecordingEnergyProfile.Precise)
+        assertThat(feed.isLocationOff.value).isFalse()
+
+        switchLocation(on = false)
+        assertThat(feed.isLocationOff.value).isTrue()
+        switchLocation(on = true)
+        assertThat(feed.isLocationOff.value).isFalse()
+
+        switchLocation(on = false)
+        feed.stopUpdates()
+        assertThat(feed.isLocationOff.value).isFalse()
     }
 
     @Test
@@ -313,6 +356,14 @@ class AndroidLocationFeedTest {
         }
     }
 
+    /** The phone's Location switch, which takes every provider with it. */
+    private fun switchLocation(on: Boolean) {
+        shadowLocationManager.setLocationEnabled(on)
+        shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, on)
+        shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, on)
+        ShadowLooper.idleMainLooper()
+    }
+
     private fun locationAt(lat: Double, lon: Double, timeMillis: Long): Location =
         Location(LocationManager.GPS_PROVIDER).apply {
             latitude = lat
@@ -332,7 +383,8 @@ class AndroidLocationFeedTest {
         val removedListeners = mutableListOf<LocationListener>()
         val requests = mutableListOf<RecordedRequest>()
 
-        override fun resolveProvider(): String? = provider
+        override fun resolveProvider(): ResolvedLocationProvider? =
+            provider?.let { ResolvedLocationProvider(name = it, isEnabled = true) }
 
         override fun requestUpdates(provider: String, request: LocationRequest, listener: LocationListener) {
             requestFailure?.invoke()?.let { throw it }

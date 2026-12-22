@@ -31,6 +31,7 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     private val permissionFlow = MutableStateFlow(LocationPermissionStatus.GRANTED_FINE)
     private val fixesFlow = MutableSharedFlow<NumberedFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
     private val activeProfileFlow = MutableStateFlow<RecordingEnergyProfile?>(null)
+    private val locationOffFlow = MutableStateFlow(false)
     private val emittedFixCount = AtomicLong(0L)
     private val listeners = ConcurrentHashMap.newKeySet<FixListener>()
 
@@ -54,6 +55,14 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
         }
     }
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileFlow.asStateFlow()
+    override val isLocationOff: StateFlow<Boolean> = locationOffFlow.asStateFlow()
+
+    /** The phone's Location switch; off, a registration is taken all the same, as Android takes it. */
+    var isLocationOn: Boolean = true
+        set(value) {
+            field = value
+            locationOffFlow.value = !value && activeProfileFlow.value != null
+        }
 
     var startCount: Int = 0
         private set
@@ -114,21 +123,26 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
 
     override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
         startCount += 1
-        val result = nextRegistrationResult
-        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
-        return result
+        return register(profile)
     }
 
     override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult {
         updateProfileCount += 1
-        val result = nextRegistrationResult
-        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
+        return register(profile)
+    }
+
+    private fun register(profile: RecordingEnergyProfile): LocationRegistrationResult {
+        val answer = nextRegistrationResult
+        val result = if (answer.isTaken && !isLocationOn) LocationRegistrationResult.LocationOff else answer
+        activeProfileFlow.value = if (result.isTaken) profile else null
+        locationOffFlow.value = result == LocationRegistrationResult.LocationOff
         return result
     }
 
     override fun stopUpdates() {
         stopCount += 1
         activeProfileFlow.value = null
+        locationOffFlow.value = false
     }
 
     private class NumberedFix(val number: Long, val fix: LocationFix)

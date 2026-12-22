@@ -18,6 +18,8 @@ import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingRecoverySummary
 import app.openhikes.core.model.TrackJournalSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Restores interrupted recording sessions from disk [TrackJournal] across app restarts and process death.
@@ -51,6 +53,7 @@ internal class RecordingRecoverySupport(
     private val hikeReminderController: HikeReminderController,
     private val libraryStorage: LibraryStorage,
     private val onParkPausedSensors: () -> Unit,
+    private val locationOffPause: RecordingLocationOffPause,
     private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>,
     private val summarize: suspend (TrackJournalSession, String?) -> KeptRecordingSummary
 ) {
@@ -207,7 +210,8 @@ internal class RecordingRecoverySupport(
             locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
 
         if (canAutoResume) {
-            tryAutoResumeRecovery(session, normalized)
+            // To its end though the screen that asked is gone, or it would look recorded and not be.
+            withContext(NonCancellable) { tryAutoResumeRecovery(session, normalized) }
         } else {
             enterNeedsDecisionRecovery(session, normalized)
         }
@@ -242,8 +246,7 @@ internal class RecordingRecoverySupport(
                 runtime.publishEnergyProfile(profile)
                 val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
                 runtime.elevationFilter.restart(elevationMeters = carriedElevation)
-                motionFeed.start()
-                barometerFeed.start()
+                locationOffPause.startSensorsOrBegin(recoveredAtMillis)
                 runtime.publishSnapshots()
             } else {
                 failRecoveryRegistration(registrationFailure, recoveredAtMillis)
@@ -280,7 +283,7 @@ internal class RecordingRecoverySupport(
         }
     }
 
-    private fun enterNeedsDecisionRecovery(
+    private suspend fun enterNeedsDecisionRecovery(
         session: TrackJournalSession,
         normalized: List<RecordingPoint>,
         serviceAlreadyRefused: Boolean = false
@@ -310,7 +313,7 @@ internal class RecordingRecoverySupport(
         onParkPausedSensors()
     }
 
-    private fun tryEnsureServiceStarted(): Boolean = try {
+    private suspend fun tryEnsureServiceStarted(): Boolean = try {
         serviceBridge.ensureStarted()
         true
     } catch (_: IllegalStateException) {

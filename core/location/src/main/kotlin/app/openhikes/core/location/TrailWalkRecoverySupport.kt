@@ -9,7 +9,9 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Restores an in-progress trail walk at app launch, finalizing stale or route-changed walks and
@@ -20,6 +22,7 @@ internal class TrailWalkRecoverySupport(
     private val hikeRepository: HikeRepository,
     private val runtime: TrailWalkRuntimeState,
     private val syncJunctionGuide: () -> Unit,
+    private val waitForLocation: suspend (now: Long) -> Unit,
     private val publishFlows: (Long) -> Unit
 ) {
     suspend fun restoreAtLaunchLocked() {
@@ -85,19 +88,20 @@ internal class TrailWalkRecoverySupport(
                 runtime.publishLiveUpdate(now)
                 val serviceStarted = runtime.location.tryEnsureServiceStarted()
                 val registration = if (serviceStarted) runtime.syncLocationFeed() else null
-                if (serviceStarted && registration is LocationRegistrationResult.Registered) {
+                if (registration?.isTaken == true) {
                     runtime.isLocationConfirmed = true
                     syncJunctionGuide()
+                    if (runtime.location.isLocationOff) waitForLocation(now)
                 } else {
                     runtime.location.recordPermissionIssueFrom(registration)
                     if (serviceStarted) runtime.location.stopServiceIfUnused()
-                    pauseWalkWithoutServiceLocked(record, hike, profile, now)
+                    withContext(NonCancellable) { pauseWalkWithoutServiceLocked(record, hike, profile, now) }
                 }
             }
         }
     }
 
-    private fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+    private suspend fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         runtime.adoptWalk(record, hike, profile)
         runtime.syncWalkPauseReminder(record, hike)
         publishFlows(now)
@@ -108,7 +112,7 @@ internal class TrailWalkRecoverySupport(
             runtime.location.disarmPausedWalkWatch()
         }
         val registration = runtime.syncLocationFeed()
-        if (startedForWatch && registration !is LocationRegistrationResult.Registered) {
+        if (startedForWatch && registration?.isTaken != true) {
             runtime.location.disarmPausedWalkWatch()
             runtime.syncLocationFeed()
             runtime.location.stopServiceIfUnused()

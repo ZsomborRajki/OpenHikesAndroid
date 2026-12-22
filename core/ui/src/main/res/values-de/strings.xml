@@ -272,4 +272,8 @@
     <string name="offline_download_status_retrying">Wird automatisch erneut versucht</string>
     <string name="offline_download_status_downloading">%1$s von %2$s</string>
     <string name="offline_download_status_checking">Wird geprüft …</string>
+
+    <string name="location_off_title">Standort ist deaktiviert</string>
+    <string name="location_off_body">Deine Wanderung läuft von selbst weiter, sobald der Standort wieder eingeschaltet ist. Alles Bisherige bleibt erhalten.</string>
+    <string name="location_off_turn_on">Standort einschalten</string>
 </resources>

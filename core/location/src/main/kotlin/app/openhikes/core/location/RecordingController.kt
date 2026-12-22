@@ -26,6 +26,11 @@ data class RecordingSessionState(
     val sessionId: String? = null,
     val sessionStartedAtEpochMillis: Long? = null,
     val isAutoPaused: Boolean = false,
+    /**
+     * The recording waits because Location is switched off on the phone: a [RecordingPhase.PAUSED]
+     * the hiker did not ask for, which the engine ends by itself once Location is back on.
+     */
+    val isLocationOff: Boolean = false,
     val energyProfile: RecordingEnergyProfile = RecordingEnergyProfile.Precise,
     val recoveryState: RecordingRecoveryState = RecordingRecoveryState.Absent,
     val failure: RecordingFailure? = null,
@@ -76,6 +81,17 @@ data class RecordingSessionState(
 
     val isStoppable: Boolean
         get() = isActive && phase.isStoppable
+
+    /**
+     * The phase its controls act on. A recording waiting for Location goes on by itself, so what
+     * the hiker can ask of it is to pause or stop, as of one that is running.
+     */
+    val controlPhase: RecordingPhase
+        get() = if (isLocationOff) RecordingPhase.RECORDING else phase
+
+    /** This session in [next], with no pause of the engine's own under way and no failure to tell of. */
+    internal fun movedTo(next: RecordingPhase): RecordingSessionState =
+        copy(phase = next, isAutoPaused = false, isLocationOff = false, failure = null)
 }
 
 /**
@@ -183,6 +199,10 @@ interface RecordingController {
 
     suspend fun pause(expectedSessionId: String? = null)
 
+    /**
+     * Goes on from a pause. When Android will not let the location service run, the recording stays
+     * paused with [RecordingFailure.ResumeRefused] as its [RecordingSessionState.failure].
+     */
     suspend fun resume(expectedSessionId: String? = null)
 
     suspend fun settledStopStep(): RecordingStopStep? = settledStopDecision()?.step

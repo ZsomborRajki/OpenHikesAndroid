@@ -22,6 +22,7 @@ import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingEnergyProfile
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingMotionState
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
@@ -59,10 +60,19 @@ internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
     private val permissionFlow = MutableStateFlow(LocationPermissionStatus.GRANTED_FINE)
     private val fixesFlow = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
     private val activeProfileFlow = MutableStateFlow<RecordingEnergyProfile?>(null)
+    private val locationOffFlow = MutableStateFlow(false)
 
     override val permissionStatus: StateFlow<LocationPermissionStatus> = permissionFlow.asStateFlow()
     override val fixes: Flow<LocationFix> = fixesFlow.asSharedFlow()
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileFlow.asStateFlow()
+    override val isLocationOff: StateFlow<Boolean> = locationOffFlow.asStateFlow()
+
+    /** The phone's Location switch; off, a registration is taken all the same, as Android takes it. */
+    var isLocationOn: Boolean = true
+        set(value) {
+            field = value
+            locationOffFlow.value = !value && activeProfileFlow.value != null
+        }
 
     var stopCount: Int = 0
         private set
@@ -82,21 +92,26 @@ internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
 
     override fun refreshPermissionStatus() = Unit
 
-    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
-        val result = startRegistrationResult(profile)
-        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
-        return result
-    }
+    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult =
+        register(profile, startRegistrationResult(profile))
 
-    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult {
-        val result = updateRegistrationResult(profile)
-        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
+    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult =
+        register(profile, updateRegistrationResult(profile))
+
+    private fun register(
+        profile: RecordingEnergyProfile,
+        answer: LocationRegistrationResult
+    ): LocationRegistrationResult {
+        val result = if (answer.isTaken && !isLocationOn) LocationRegistrationResult.LocationOff else answer
+        activeProfileFlow.value = if (result.isTaken) profile else null
+        locationOffFlow.value = result == LocationRegistrationResult.LocationOff
         return result
     }
 
     override fun stopUpdates() {
         stopCount += 1
         activeProfileFlow.value = null
+        locationOffFlow.value = false
     }
 }
 
@@ -184,9 +199,9 @@ internal class LocalFakeServiceBridge @Inject constructor() : RecordingServiceBr
     var stopServiceCount: Int = 0
         private set
     var nextEnsureStartedError: Throwable? = null
-    var onEnsureStarted: (() -> Unit)? = null
+    var onEnsureStarted: (suspend () -> Unit)? = null
 
-    override fun ensureStarted() {
+    override suspend fun ensureStarted() {
         ensureStartedCount += 1
         onEnsureStarted?.invoke()
         nextEnsureStartedError?.let { error ->
@@ -704,6 +719,9 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     var letGoOfUnclaimedWalkCount: Int = 0
         private set
 
+    /** Android refuses each resume the location service, while set. */
+    var refusesResume: Boolean = false
+
     override fun letGoOfUnclaimedWalk() {
         letGoOfUnclaimedWalkCount += 1
     }
@@ -733,7 +751,11 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     override suspend fun resume(expectedSessionId: String?) {
         if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         resumeCount += 1
-        stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.RECORDING)
+        stateFlow.value = if (refusesResume) {
+            stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
+        } else {
+            stateFlow.value.copy(phase = RecordingPhase.RECORDING, failure = null)
+        }
     }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? = null

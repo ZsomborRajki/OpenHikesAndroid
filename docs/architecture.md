@@ -591,6 +591,18 @@ decision diverges them:
   disk during recording; write the final `Hike` route at Stop (or recover on
   next launch after process death). Only a draft with positive local ownership
   is eligible for orphan cleanup.
+- **Location switched off on the phone:** Android keeps the request for fixes and
+  delivers again once Location is on, so `LocationFeed` reports the switch
+  (`isLocationOff`) rather than a failed registration. `LocationOffWatch` tells
+  both engines once it has stayed off for 3 s (30 s when it had just come back,
+  so a switch that flaps is told once). The recording or walk then waits in a
+  pause it ends by itself when Location is back: a `RouteBoundary`, so the unseen
+  stretch is neither distance, trail, nor time, and *Check Route* has no gap to
+  offer. A Start, Resume, or recovery with Location off waits the same way. The
+  screens and the notification say *Location is off* and open Android’s Location
+  page on a tap; the widgets, the tile, and the watch’s mirror show the paused
+  outing it is. Going on asks for no service start, which Android refuses from
+  the background. After a process death it is an ordinary paused recording or walk.
 - **The hike clock (`HikeClock`, `:core:common`):** Every time a hike is made of
   (its fixes, pauses, Auto-Pause's wait, step counts, a followed walk's active
   time) is on one clock, on the phone and on the watch. A location fix is
@@ -630,8 +642,9 @@ decision diverges them:
     16.0. On Android 15, `NotificationCompat.ProgressStyle` falls back to a
     standard progress notification and `NotificationManagerCompat`
     reports that promotion is unavailable.
-  - Rate-limit notification updates and expose Pause/Resume actions only — never
-    a one-tap destructive Stop from the lock screen.
+  - Rate-limit notification updates and expose Pause/Resume actions only (while
+    Location is off, the way to Android’s Location page instead) — never a one-tap
+    destructive Stop from the lock screen.
 - **Auto-Pause motion evidence:** `SensorMotionFeed` reads the platform step
   counter (`ACTIVITY_RECOGNITION`, offered from a chip under the recording
   sheet's title or the Settings row, after an in-app explanation) and the
@@ -785,8 +798,10 @@ own crash-safe journal and hands it to the phone's library.
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
   `QuickSettingsRecordingCoordinator.stopActiveRecording`, so a short hike with
-  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. There is no
-  Start: a `location` foreground service cannot start from the background.
+  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. A Resume that
+  Android refuses, as it can with the app closed, is answered the same way and
+  leaves the recording paused. There is no Start: a `location` foreground service
+  cannot start from the background.
 - **When the phone sends (`WatchMirrorPublication`):** state changes at once;
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every

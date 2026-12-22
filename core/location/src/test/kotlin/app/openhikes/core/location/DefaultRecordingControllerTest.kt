@@ -396,7 +396,7 @@ class DefaultRecordingControllerTest {
 
             harness.controller.start()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
-            assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
+            assertThat(harness.controller.state.value.failure).isEqualTo(RecordingFailure.StartRefused)
             assertThat(harness.controller.state.value.sessionId).isNotNull()
             assertThat(harness.locationFeed.activeProfile.value).isNull()
             assertThat(harness.locationFeed.stopCount).isAtLeast(1)

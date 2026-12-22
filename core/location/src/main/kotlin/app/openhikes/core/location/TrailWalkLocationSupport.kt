@@ -16,6 +16,9 @@ internal class TrailWalkLocationSupport(
     private var ownsLocationUpdates = false
     var permissionIssue: TrailWalkPermissionIssue? = null
 
+    val isLocationOff: Boolean
+        get() = locationFeed.isLocationOff.value
+
     fun syncLocationFeed(walk: TrailWalkRuntimeState): LocationRegistrationResult? {
         val desiredProfile = if (isRecordingActive()) null else desiredLocationProfile(walk)
         return when {
@@ -29,10 +32,12 @@ internal class TrailWalkLocationSupport(
                     locationFeed.startUpdates(desiredProfile)
                 } else if (currentProfile != desiredProfile) {
                     locationFeed.updateProfile(desiredProfile)
+                } else if (locationFeed.isLocationOff.value) {
+                    LocationRegistrationResult.LocationOff
                 } else {
                     LocationRegistrationResult.Registered
                 }
-                ownsLocationUpdates = result is LocationRegistrationResult.Registered
+                ownsLocationUpdates = result.isTaken
                 result
             }
             else -> {
@@ -71,6 +76,8 @@ internal class TrailWalkLocationSupport(
     private fun desiredLocationProfile(walk: TrailWalkRuntimeState): RecordingEnergyProfile? {
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
         val wantsPrecise = walk.activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
+            // The request a walk waits with is how it hears that Location is back on.
+            walk.isLocationOff ||
             (walk.isAppInForeground && walk.foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
         val wantsPausedWatch = walk.activeRecord?.phase == TrailWalkPhase.PAUSED &&
             hikeReminderController.isWatchingPausedWalk
@@ -112,7 +119,8 @@ internal class TrailWalkLocationSupport(
         }
     }
 
-    fun tryEnsureServiceStarted(): Boolean = try {
+    /** Whether the service runs in the foreground now, `false` when Android refused it. */
+    suspend fun tryEnsureServiceStarted(): Boolean = try {
         serviceBridge.ensureStarted()
         true
     } catch (_: SecurityException) {

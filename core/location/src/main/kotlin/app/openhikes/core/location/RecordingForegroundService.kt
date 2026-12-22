@@ -34,6 +34,11 @@ import kotlinx.coroutines.launch
  * across background transitions while hosting the ongoing Android 16.0-safe Live Update notification.
  * It also runs, with an ordinary ongoing notification, while an arrival at the armed trail noticed
  * with the app closed waits for the hiker to set off, and goes when that gives up.
+ *
+ * Android can accept the start of this service and then refuse it the foreground, as it does the
+ * `location` type to a service started in the background while location is allowed only while
+ * using the app. The service then stops itself, and whoever asked for it hears so
+ * ([RecordingServicePromotionGate]).
  */
 @AndroidEntryPoint
 class RecordingForegroundService : Service() {
@@ -77,7 +82,7 @@ class RecordingForegroundService : Service() {
             NotificationActionDispatch.isTargetedAction(action) ->
                 handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(checkNotNull(intent)))
             action == ACTION_STOP_SERVICE -> stopForegroundService()
-            else -> handleStart()
+            else -> handleStart(startId)
         }
         return START_NOT_STICKY
     }
@@ -131,7 +136,7 @@ class RecordingForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun handleStart() {
+    private fun handleStart(startId: Int) {
         val state = recordingController.state.value
         val walkSession = trailWalkController.sessionState.value
         val arriving = walkSession.arrivingTrail
@@ -168,18 +173,36 @@ class RecordingForegroundService : Service() {
                 fallbackPayload = fallbackPayload
             )
         }
-        isRunningForeground = true
+        val refusal = enterForeground(notification)
+        val isStopDue = if (refusal == null) promotionGate.promoted() else promotionGate.refused(refusal)
+        when {
+            // By the refused start's ID, which never cancels one queued since: Android ends the app
+            // when a service is stopped with a start still to be answered.
+            !isRunningForeground -> stopSelf(startId)
+            isStopDue -> stopForegroundService()
+            else -> observeSessionCompletion()
+        }
+    }
+
+    /**
+     * Returns what Android refused the foreground with, or `null` once this service is in it: an
+     * [IllegalStateException] for a start not allowed from the background or a type not allowed, a
+     * [SecurityException] for a type whose permission is missing or not usable just now. An instance
+     * already in the foreground stays there when a later start is refused.
+     */
+    private fun enterForeground(notification: Notification): RuntimeException? = try {
         ServiceCompat.startForeground(
             this,
             RecordingNotificationBuilder.NOTIFICATION_ID,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         )
-        if (promotionGate.promoted()) {
-            stopForegroundService()
-            return
-        }
-        observeSessionCompletion()
+        isRunningForeground = true
+        null
+    } catch (refused: IllegalStateException) {
+        refused
+    } catch (refused: SecurityException) {
+        refused
     }
 
     private fun followingNotification(walkSession: TrailWalkSessionState): Notification {
@@ -192,10 +215,10 @@ class RecordingForegroundService : Service() {
                 kind = LiveUpdateKind.FOLLOWING,
                 sessionId = walkId ?: "walk-${hikeId.orEmpty()}",
                 title = walkSession.walkedHikeTitle,
-                runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
-                    LiveUpdateRunState.PAUSED
-                } else {
-                    LiveUpdateRunState.FOLLOWING
+                runState = when {
+                    walkSession.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+                    walkSession.phase == TrailWalkPhase.PAUSED -> LiveUpdateRunState.PAUSED
+                    else -> LiveUpdateRunState.FOLLOWING
                 },
                 distanceMeters = walkProgress.metersLeft,
                 isOnRoute = walkProgress.isOnRoute,
@@ -230,7 +253,11 @@ class RecordingForegroundService : Service() {
     private fun toFallbackRunState(state: RecordingSessionState): LiveUpdateRunState? = when (state.phase) {
         RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS
         RecordingPhase.RECORDING -> LiveUpdateRunState.RECORDING
-        RecordingPhase.PAUSED -> if (state.isAutoPaused) LiveUpdateRunState.AUTO_PAUSED else LiveUpdateRunState.PAUSED
+        RecordingPhase.PAUSED -> when {
+            state.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+            state.isAutoPaused -> LiveUpdateRunState.AUTO_PAUSED
+            else -> LiveUpdateRunState.PAUSED
+        }
         RecordingPhase.SAVING -> LiveUpdateRunState.SAVING
         RecordingPhase.IDLE,
         RecordingPhase.RECOVERING,
@@ -256,7 +283,7 @@ class RecordingForegroundService : Service() {
     private fun stopForegroundService() {
         isRunningForeground = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(latestStartId)
     }
 
     companion object {

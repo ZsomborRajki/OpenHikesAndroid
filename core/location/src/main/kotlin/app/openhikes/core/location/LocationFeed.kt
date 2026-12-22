@@ -18,18 +18,29 @@ enum class LocationPermissionStatus {
 /**
  * Outcome of registering or updating continuous location updates on [LocationFeed].
  *
- * Distinguishes an explicit registration failure (missing permission or no usable provider) from a
- * registered receiver that is temporarily waiting for a GPS signal.
+ * Distinguishes an explicit registration failure (missing permission or no provider) from a
+ * registered receiver that is temporarily waiting for a GPS signal, and from one waiting for the
+ * phone's Location switch.
  */
 sealed interface LocationRegistrationResult {
     /** A listener is actively registered with the platform for the requested profile. */
     data object Registered : LocationRegistrationResult
 
+    /**
+     * A listener is registered, but Location is switched off on the phone ([LocationFeed.isLocationOff]):
+     * Android keeps the request and delivers fixes for it by itself once Location is on again.
+     */
+    data object LocationOff : LocationRegistrationResult
+
     /** Fine location permission was missing or revoked when registering with the platform. */
     data class PermissionDenied(val status: LocationPermissionStatus) : LocationRegistrationResult
 
-    /** No usable location provider exists or the platform refused the registration request. */
+    /** No location provider exists or the platform refused the registration request. */
     data class ProviderUnavailable(val reason: String? = null) : LocationRegistrationResult
+
+    /** Whether Android took the request: fixes come by themselves, now or once Location is on. */
+    val isTaken: Boolean
+        get() = this == Registered || this == LocationOff
 }
 
 /**
@@ -40,6 +51,12 @@ interface LocationFeed {
     val permissionStatus: StateFlow<LocationPermissionStatus>
     val fixes: Flow<LocationFix>
     val activeProfile: StateFlow<RecordingEnergyProfile?>
+
+    /**
+     * Whether Location is switched off on the phone while updates are registered: not a missing
+     * permission, and not a signal still to be found. `false` without a registration.
+     */
+    val isLocationOff: StateFlow<Boolean>
 
     fun refreshPermissionStatus()
 

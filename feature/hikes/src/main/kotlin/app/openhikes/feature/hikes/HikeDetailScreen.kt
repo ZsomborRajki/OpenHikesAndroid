@@ -490,6 +490,7 @@ private fun ActiveWalk(uiState: HikeDetailUiState, callbacks: DetailListCallback
     val hike = uiState.hike ?: return
     HikeActiveWalkCard(
         phase = uiState.walkSession.phase ?: return,
+        isLocationOff = uiState.walkSession.isLocationOff,
         tintHex = hike.tintHex,
         distanceUnit = uiState.distanceUnit,
         walkProgressFlow = callbacks.walkProgressFlow,

@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -143,10 +144,22 @@ internal class DefaultRecordingController @Inject constructor(
         },
         onLiveRebuilt = { points -> liveTrailMatcher.rebuildFromNormalized(points) }
     )
+    private val locationOffPause = RecordingLocationOffPause(
+        runtime = runtime,
+        autoPauseSupport = autoPauseSupport,
+        liveTrailMatcher = liveTrailMatcher,
+        hikeReminderController = hikeReminderController,
+        locationFeed = locationFeed,
+        motionFeed = startedMotionFeed,
+        barometerFeed = barometerFeed,
+        journal = journal,
+        journalQueue = journalQueue
+    )
     private val lifecycleSupport: RecordingLifecycleSupport = RecordingLifecycleSupport(
         runtime = runtime,
         autoPauseSupport = autoPauseSupport,
         liveTrailMatcher = liveTrailMatcher,
+        locationOffPause = locationOffPause,
         startTownNamer = startTownNamer,
         titleWords = titleWords,
         clock = clock,
@@ -188,8 +201,16 @@ internal class DefaultRecordingController @Inject constructor(
         hikeReminderController = hikeReminderController,
         libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
+        locationOffPause = locationOffPause,
         finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) },
         summarize = { session, title -> keptSupport.summary(session, title) }
+    )
+
+    private val locationOffWatch = LocationOffWatch(
+        locationFeed = locationFeed,
+        clock = clock,
+        onWentOff = { since -> engineMutex.withLock { locationOffPause.begin(since) } },
+        onCameBack = { engineMutex.withLock { lifecycleSupport.locationCameBack() } }
     )
 
     override val state: StateFlow<RecordingSessionState> = runtime.stateFlow
@@ -221,6 +242,7 @@ internal class DefaultRecordingController @Inject constructor(
                 }
             }
         }
+        applicationScope.launch { locationOffWatch.run() }
         applicationScope.launch {
             startedMotionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
@@ -368,7 +390,11 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext) {
+    /**
+     * Carried through once asked for, though whoever asked is gone: a screen closed meanwhile, or
+     * the service a notification's Resume came to, which stops when Android refuses it the foreground.
+     */
+    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext + NonCancellable) {
         engineMutex.withLock {
             if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
             lifecycleSupport.resume()
@@ -457,7 +483,8 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
-        if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        val isDismissible = current.phase == RecordingPhase.FAILED || current.failure == RecordingFailure.ResumeRefused
+        if (!isDismissible || current.canRetrySave) return
         // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {

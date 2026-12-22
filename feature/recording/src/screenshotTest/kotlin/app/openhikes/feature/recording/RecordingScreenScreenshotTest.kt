@@ -85,6 +85,30 @@ fun RecordingPausedDarkPreview() {
     )
 }
 
+/** Location switched off on the phone: the recording waits, says so, and offers the switch. */
+@PreviewTest
+@Preview(name = "Recording Location Off Light", showBackground = true, widthDp = 411, heightDp = 700)
+@Composable
+fun RecordingLocationOffLightPreview() {
+    RecordingPreviewHost(
+        darkTheme = false,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.PAUSED,
+                sessionId = "shot-location-off",
+                isLocationOff = true
+            )
+        ),
+        stats = RecordingStatsSnapshot(
+            distanceMeters = 1_950.0,
+            recordedDurationSeconds = 1_500.0,
+            movingSeconds = 1_320.0,
+            elevationGainMeters = 115.0,
+            pointCount = 56
+        )
+    )
+}
+
 @PreviewTest
 @Preview(name = "Recording Retry Save Light", showBackground = true, widthDp = 411, heightDp = 700)
 @Composable

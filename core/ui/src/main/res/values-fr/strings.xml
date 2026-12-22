@@ -276,4 +276,8 @@
     <string name="offline_download_status_retrying">Nouvelle tentative automatique</string>
     <string name="offline_download_status_downloading">%1$s sur %2$s</string>
     <string name="offline_download_status_checking">Vérification…</string>
+
+    <string name="location_off_title">La localisation est désactivée</string>
+    <string name="location_off_body">Votre randonnée reprend d’elle-même dès que la localisation est réactivée. Tout ce qui précède est conservé.</string>
+    <string name="location_off_turn_on">Activer la localisation</string>
 </resources>
