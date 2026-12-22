@@ -170,8 +170,8 @@ private object SwatchGeometry {
 }
 
 /**
- * Stylized deterministic cartographic thumbnail representing a [MapStyleId] when offline,
- * for vector styles, or while a live raster preview is loading.
+ * Stylized deterministic cartographic thumbnail representing a [MapStyleId] while its card's map is
+ * drawn, when it cannot be, and when the app does not know where the hiker is.
  */
 @Composable
 internal fun MapStyleSwatch(styleId: String, modifier: Modifier = Modifier) {

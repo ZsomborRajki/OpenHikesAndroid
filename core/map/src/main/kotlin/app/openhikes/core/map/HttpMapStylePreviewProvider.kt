@@ -28,8 +28,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Production [MapStylePreviewProvider] fetching and compositing 2×2 raster tile blocks for
- * Map Modes style cards via [okHttpClient], respecting [tileNetworkPolicy].
+ * The raster maps' half of [LiveMapStylePreviewProvider], fetching and compositing 2×2 raster tile
+ * blocks for Map Modes style cards via [okHttpClient], respecting [tileNetworkPolicy].
  *
  * Requires all four tiles of a [TilePreviewFrame] so a card never renders a broken partial grid,
  * and caches finished composites in memory keyed by `(styleId, z, x, y)` so reopening Map Modes
