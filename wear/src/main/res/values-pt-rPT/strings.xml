@@ -107,6 +107,7 @@
     <string name="record_refusal_service">Este relógio não conseguiu iniciar a gravação. Volte a tentar.</string>
     <string name="record_paused_service">Em pausa porque este relógio não conseguiu continuar a gravar com o ecrã desligado. Retome a gravação para continuar.</string>
     <string name="record_paused_location">Em pausa porque este relógio não conseguiu obter a sua localização. Retome a gravação para voltar a tentar.</string>
+    <string name="record_paused_storage_title">Relógio sem espaço</string>
     <string name="record_storage_full">Este relógio está sem armazenamento, por isso as novas posições não estão a ser guardadas.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d caminhada à espera do telemóvel</item>

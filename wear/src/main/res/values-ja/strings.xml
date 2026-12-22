@@ -103,6 +103,7 @@
     <string name="record_refusal_service">このウォッチで記録を開始できませんでした。もう一度お試しください。</string>
     <string name="record_paused_service">このウォッチでは画面がオフの間に記録を続けられなかったため、一時停止しました。記録を続けるには再開してください。</string>
     <string name="record_paused_location">このウォッチで現在地を取得できなかったため、一時停止しました。再開して、もう一度お試しください。</string>
+    <string name="record_paused_storage_title">ウォッチの空き容量なし</string>
     <string name="record_storage_full">このウォッチの空き容量がないため、新しい位置情報を保存できません。</string>
     <plurals name="record_waiting">
         <item quantity="other">スマートフォンへの送信待ち：%1$d件</item>

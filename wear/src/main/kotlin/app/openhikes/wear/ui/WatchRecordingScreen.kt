@@ -1,5 +1,6 @@
 package app.openhikes.wear.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,11 +12,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -355,8 +358,9 @@ private fun ScalingLazyListScope.activeItems(
 ) {
     // As on the phone's hike: the device and state in a short line, the clock and the distance
     // together, then Pause or Resume and Stop, all in view without a scroll on a small round watch
-    // at the largest font. The fix search, the trail, and the pause note follow below the fold.
-    item { Header(if (state.isPaused) R.string.watch_paused_title else R.string.record_on_this_watch) }
+    // at the largest font. The fix search, the trail, and the pause note follow below the fold, so
+    // the line at the top is what says that a paused hike waits for storage.
+    item { ActiveHeader(isPaused = state.isPaused, storageFull = state.storageFull) }
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WalkClock(walkId = state.walkId, clock = state.clock, nowEpochMillis = nowEpochMillis)
@@ -365,7 +369,9 @@ private fun ScalingLazyListScope.activeItems(
     }
     item { WalkControls(state.isPaused, onPause = actions.onPause, onResume = actions.onResume, onStop = onStop) }
     if (state.storageFull) {
-        item { RecordNote(stringResource(R.string.record_storage_full), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
+        // Paused, no position is lost: what waits for space is Resume.
+        val note = if (state.isPaused) R.string.record_refusal_storage else R.string.record_storage_full
+        item { RecordNote(stringResource(note), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
     }
     if (state.serviceRefused) {
         item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
@@ -499,13 +505,30 @@ private fun ScalingLazyListScope.unsavedItems(
     item { ActionButton(R.string.record_discard, onDiscard, WatchTestTags.RECORD_DISCARD, ButtonStyle.OUTLINED) }
 }
 
+/**
+ * A paused hike whose storage is full says so in place of the paused title: the stopped clock and
+ * Resume say that it is paused. It takes that title's room, so Resume and Stop stay where they are
+ * under a finger as the storage fills or frees up.
+ */
 @Composable
-private fun Header(textRes: Int) {
+private fun ActiveHeader(isPaused: Boolean, storageFull: Boolean) {
+    when {
+        isPaused && storageFull -> Box(contentAlignment = Alignment.Center) {
+            Header(R.string.watch_paused_title, Modifier.alpha(0f).clearAndSetSemantics {})
+            Header(R.string.record_paused_storage_title)
+        }
+        isPaused -> Header(R.string.watch_paused_title)
+        else -> Header(R.string.record_on_this_watch)
+    }
+}
+
+@Composable
+private fun Header(textRes: Int, modifier: Modifier = Modifier) {
     Text(
         text = stringResource(textRes),
         style = MaterialTheme.typography.titleSmall,
         textAlign = TextAlign.Center,
-        modifier = Modifier
+        modifier = modifier
             .watchListTextPadding()
             .semantics { heading() }
     )
