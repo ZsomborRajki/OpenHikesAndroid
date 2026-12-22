@@ -414,7 +414,8 @@ contracts across every slice:
   resumes itself by the phone's rule (`AutoPauseWatch`) and the phone's
   Auto-Pause switch; any other pause ends only with the hiker's Resume. A hike
   the watch records alone stays on the watch until the phone answers that it
-  stored it, and reaches the library only through `WatchWalkReceiver`, keyed by the watch's walk id and
+  stored it, and reaches the library only through `WatchWalkReceiver`, keyed by
+  the watch's walk id and
   the digest of the version sent, so a resend is never a second hike and a
   different version is never lost, changing no recording on the phone. An
   automatic send, including the bounded background retry

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.takeWhile
@@ -107,7 +108,7 @@ class WatchRecorderTapTest {
                 scope
             ),
             units = { DistanceUnit.METRIC },
-            autoPauseSwitch = { true },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = UnconfinedTestDispatcher(test.testScheduler),
             scope = scope
@@ -350,6 +351,22 @@ class WatchRecorderTapTest {
         assertThat(process.active.isPaused).isFalse()
         assertThat(taps).containsExactly(STARTED, PAUSED, RESUMED).inOrder()
         assertThat(shownPaused()).containsExactly(false, true, false).inOrder()
+    }
+
+    @Test
+    fun aWalkOnTheFullStorageDoesNotTakeIsNotSaidToHaveResumedNorPausedAgain() = runTest {
+        val process = started()
+        walkAndRest()
+        journal.failWrites = true
+        walkOn()
+        assertThat(process.active.isAutoPaused).isTrue()
+
+        // Location goes: the hike takes in the ground walked, and is paused as it was all along.
+        location.hasEnded.value = true
+        runCurrent()
+
+        assertThat(process.active.locationUnavailable).isTrue()
+        assertThat(taps).containsExactly(STARTED, PAUSED).inOrder()
     }
 
     @Test

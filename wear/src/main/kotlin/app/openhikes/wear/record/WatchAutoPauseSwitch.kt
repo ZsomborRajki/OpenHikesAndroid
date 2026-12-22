@@ -15,7 +15,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,7 +29,8 @@ import kotlinx.coroutines.withContext
  * of its own: it follows the phone's Auto-Pause switch.
  */
 fun interface WatchAutoPauseSwitch {
-    suspend fun isOn(): Boolean
+    /** The switch now, and again each time it is turned. */
+    fun isOn(): Flow<Boolean>
 }
 
 /**
@@ -35,8 +39,8 @@ fun interface WatchAutoPauseSwitch {
  * switch is, so a phone app from before it told the watch leaves a watch that pauses by itself.
  *
  * What is kept is one empty file, there only while the switch is off, in `noBackupFilesDir`, which
- * no backup or device transfer reads. One that cannot be written holds for this run of the app, and
- * the phone says it again when OpenHikes is next opened on either device.
+ * no backup or device transfer reads. One that cannot be written holds for this run of the app, until
+ * the phone says it again.
  */
 @Singleton
 class PhoneAutoPauseSwitch internal constructor(
@@ -56,12 +60,13 @@ class PhoneAutoPauseSwitch internal constructor(
     private val known = MutableStateFlow<Boolean?>(null)
     private val writes = Mutex()
 
-    override suspend fun isOn(): Boolean {
-        known.value?.let { return it }
+    override fun isOn(): Flow<Boolean> = known.onStart { readKept() }.filterNotNull()
+
+    private suspend fun readKept() {
+        if (known.value != null) return
         val kept = withContext(ioDispatcher) { !offMarker.exists() }
         // The phone may have said meanwhile, which is newer than the file.
         known.compareAndSet(expect = null, update = kept)
-        return known.value ?: kept
     }
 
     override fun receive(message: WearableMessage) {

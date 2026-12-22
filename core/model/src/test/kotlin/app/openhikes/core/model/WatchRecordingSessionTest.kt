@@ -213,6 +213,32 @@ class WatchRecordingSessionTest {
     }
 
     @Test
+    fun walkingOnBringsTheResumeAndTheGroundSinceByTheRulesOfAnyOtherFix() {
+        val session = pausedByItself()
+        val stoppedAt = checkNotNull(session.pausedAtEpochMillis)
+        val resumedAt = stoppedAt + 400_000L
+        val second = (resumedAt - startMillis) / 1_000L
+        val fixes = listOf(fix(second, 100.0), fix(second + 5, 100.5), fix(second + 10, 115.0))
+        val departure = WatchAutoPause.Departure(
+            sinceEpochMillis = resumedAt,
+            walkedAway = fixes.map { WatchAutoPause.HeldFix(it, it.timestampEpochMillis) }
+        )
+        val distanceBefore = session.distanceMeters
+
+        val entries = session.walkOnEntries(departure)
+
+        assertThat(session.isAutoPaused).isTrue()
+        assertThat(entries.first()).isEqualTo(WatchJournalEntry.Resumed(resumedAt))
+        // The second fix is too near the first to be a step, as while recording.
+        assertThat(entries.drop(1).map { (it as WatchJournalEntry.Point).point.timestampEpochMillis })
+            .containsExactly(resumedAt, resumedAt + 10_000L).inOrder()
+        entries.forEach { assertThat(session.apply(it)).isTrue() }
+        assertThat(session.isPaused).isFalse()
+        assertThat(session.distanceMeters - distanceBefore).isWithin(0.1).of(15.0)
+        assertThat(session.walkOnEntries(departure)).isEmpty()
+    }
+
+    @Test
     fun aPauseByHandTakesOverTheWalksOwnAndStillCountsFromTheStop() {
         val session = pausedByItself()
 

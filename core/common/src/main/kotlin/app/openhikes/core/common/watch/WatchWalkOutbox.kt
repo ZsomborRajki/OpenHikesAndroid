@@ -64,10 +64,9 @@ interface WatchWalkOutbox {
 }
 
 /**
- * The id of a valid queued walk in this outbox that already covers [walk], or `null` when none
- * does. Checks [walk]'s own id and any derived id written for a divergent copy of [walk].
- * [allowingReplayGaps] when [walk] was replayed from a journal that lost records
- * ([WatchWalk.coversContentsOf]).
+ * The id of a valid queued walk in this outbox that already covers [walk], replayed from its journal
+ * ([WatchWalk.coversJournal]), or `null` when none does. Checks [walk]'s own id and any derived id
+ * written for a divergent copy of [walk]. [allowingReplayGaps] when that journal lost records.
  *
  * Propagates [IOException] from listing or reading the outbox: a temporary storage error is not
  * proof that no covering walk is queued.
@@ -80,7 +79,7 @@ fun WatchWalkOutbox.coveringWalkId(walk: WatchWalk, allowingReplayGaps: Boolean 
         val queued = read(candidateId)?.let(WatchWalkCodec::decode)
         queued != null &&
             queued.id == candidateId &&
-            queued.coversContentsOf(walk, allowingReplayGaps)
+            queued.coversJournal(walk, allowingReplayGaps)
     }
 
 /**

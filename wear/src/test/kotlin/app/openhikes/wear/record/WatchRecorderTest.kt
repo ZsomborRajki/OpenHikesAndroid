@@ -33,6 +33,7 @@ import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -82,7 +83,7 @@ class WatchRecorderTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            autoPauseSwitch = { true },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope

@@ -12,10 +12,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.foundation.AmbientMode
@@ -329,21 +332,21 @@ class RecordingClockTest {
         }
         ambientModeManager.enterAmbient()
         composeRule.waitForIdle()
-        assertFigures(distance = "1.0 km", climb = "50 m", speed = "3.6\u00A0km/h")
+        assertFigures(distance = "1.0\u00A0km", climb = "50\u00A0m", speed = "3.6\u00A0km/h")
 
         // A fix: nothing moves until the next ambient tick, and then all of it does.
         state = state.copy(distanceMeters = 1_500.0, climbMeters = 80.0, averageSpeedMps = 1.5)
         composeRule.waitForIdle()
-        assertFigures(distance = "1.0 km", climb = "50 m", speed = "3.6\u00A0km/h")
+        assertFigures(distance = "1.0\u00A0km", climb = "50\u00A0m", speed = "3.6\u00A0km/h")
         ambientModeManager.dispatchAmbientTick()
         composeRule.waitForIdle()
-        assertFigures(distance = "1.5 km", climb = "80 m", speed = "5.4\u00A0km/h")
+        assertFigures(distance = "1.5\u00A0km", climb = "80\u00A0m", speed = "5.4\u00A0km/h")
 
         // A pause it made itself takes the rest's scatter back, and is not kept from the screen.
         state = publishedAt(state, start, isRunning = false, distanceMeters = 1_400.0).copy(isAutoPaused = true)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Auto-paused").assertExists()
-        assertFigures(distance = "1.4 km", climb = "80 m", speed = "5.4\u00A0km/h")
+        assertFigures(distance = "1.4\u00A0km", climb = "80\u00A0m", speed = "5.4\u00A0km/h")
 
         // Walking on is shown at once, and so is what a fix brings once the wrist is up again.
         state = publishedAt(state, start, isRunning = true).copy(isAutoPaused = false)
@@ -351,10 +354,10 @@ class RecordingClockTest {
         composeRule.onNodeWithText("On this watch").assertExists()
         state = state.copy(distanceMeters = 1_700.0)
         composeRule.waitForIdle()
-        assertFigures(distance = "1.4 km", climb = "80 m", speed = "5.4\u00A0km/h")
+        assertFigures(distance = "1.4\u00A0km", climb = "80\u00A0m", speed = "5.4\u00A0km/h")
         ambientModeManager.enterInteractive()
         composeRule.waitForIdle()
-        assertFigures(distance = "1.7 km", climb = "80 m", speed = "5.4\u00A0km/h")
+        assertFigures(distance = "1.7\u00A0km", climb = "80\u00A0m", speed = "5.4\u00A0km/h")
     }
 
     @Test
@@ -497,9 +500,14 @@ class RecordingClockTest {
     )
 
     private fun assertFigures(distance: String, climb: String, speed: String) {
-        for (figure in listOf(distance, climb, speed)) {
-            composeRule.onNode(hasText(figure), useUnmergedTree = true).assertExists()
-        }
+        val list = composeRule.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasTestTag(WatchTestTags.RECORD_CLOCK))
+        composeRule.onNodeWithText(distance).assertExists()
+        list.performScrollToNode(hasTestTag(WatchTestTags.RECORD_CLIMB))
+        composeRule.onNode(hasText(climb), useUnmergedTree = true).assertExists()
+        list.performScrollToNode(hasTestTag(WatchTestTags.RECORD_AVERAGE_SPEED))
+        composeRule.onNode(hasText(speed), useUnmergedTree = true).assertExists()
+        list.performScrollToNode(hasTestTag(WatchTestTags.RECORD_CLOCK))
     }
 
     private fun assertClock(tag: String, text: String, spoken: String) {

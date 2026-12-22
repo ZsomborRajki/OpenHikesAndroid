@@ -24,9 +24,12 @@ import kotlinx.coroutines.sync.withLock
  * Tells a nearby watch whether Auto-Pause is on, for the hikes it records alone: the watch has no
  * switch of its own ([WatchLinkPaths.SETTINGS]).
  *
- * It goes out when this process starts, when the hiker turns the switch, and whenever the watch asks
- * for a reading, which it does as its app opens. So a change made with the watch out of reach arrives
- * once the two are near each other and either app is opened. A watch app from before this ignores it.
+ * It goes out when this process starts, when the hiker turns the switch, whenever the watch asks for a
+ * reading, which it does as its app opens, and whenever it offers a hike. So a change made with the
+ * watch out of reach arrives once the two are near each other and OpenHikes is opened on the phone, or
+ * on the watch while this process runs. The one message that starts this process is the offer of a
+ * hike, so with the phone app closed for good, the hike before that offer still followed the old
+ * switch: too little to wake the phone for. A watch app from before this ignores it.
  */
 @Singleton
 class WatchSettingsLink @Inject constructor(
@@ -48,8 +51,14 @@ class WatchSettingsLink @Inject constructor(
         }
         applicationScope.launch {
             link.messages
-                .filter { it.path == WatchLinkPaths.RECORDING_REQUEST && WatchLinkCodec.isRecordingRequest(it.payload) }
-                .collect { request -> tell { watch -> watch == request.sourceNodeId } }
+                .filter { message ->
+                    message.path == WatchLinkPaths.WALK_OFFER ||
+                        (
+                            message.path == WatchLinkPaths.RECORDING_REQUEST &&
+                                WatchLinkCodec.isRecordingRequest(message.payload)
+                            )
+                }
+                .collect { message -> tell { watch -> watch == message.sourceNodeId } }
         }
     }
 
