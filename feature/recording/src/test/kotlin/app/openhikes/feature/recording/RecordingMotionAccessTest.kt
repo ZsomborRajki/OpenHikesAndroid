@@ -1,5 +1,6 @@
 package app.openhikes.feature.recording
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -78,7 +79,7 @@ class RecordingMotionAccessTest {
             viewModel.onAction(RecordingAction.Start)
             advanceUntilIdle()
             val locationPrompt = expectMostRecentItem()
-            assertThat(locationPrompt.requestLocationPermission).isTrue()
+            assertThat(locationPrompt.locationRequest).isNotNull()
             assertThat(locationPrompt.offerMotionAccess).isFalse()
             assertThat(locationPrompt.requestMotionAccess).isFalse()
 
@@ -87,7 +88,7 @@ class RecordingMotionAccessTest {
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
             advanceUntilIdle()
             val started = expectMostRecentItem()
-            assertThat(started.requestLocationPermission).isFalse()
+            assertThat(started.locationRequest).isNull()
             assertThat(started.offerMotionAccess).isFalse()
             assertThat(started.requestMotionAccess).isFalse()
             cancelAndIgnoreRemainingEvents()
@@ -228,6 +229,7 @@ class RecordingMotionAccessTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = simulatedLocation)),
-        motionSensorAccess = access
+        motionSensorAccess = access,
+        savedState = SavedStateHandle()
     )
 }

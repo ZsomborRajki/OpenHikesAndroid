@@ -120,33 +120,58 @@ class HikeDetailWalkStartViewModelTest {
         }
     }
 
-    private fun createViewModel(hike: Hike, walkController: FakeTrailWalkController): HikeDetailViewModel =
-        HikeDetailViewModel(
-            savedState = SavedStateHandle(),
-            rawHikeId = hike.id.value,
-            photoPinWords = EnglishPhotoPinWords,
-            appReviewPrompt = FakeAppReviewPrompt(),
-            keptTileStore = FakeKeptTileStore(),
-            hikeRepository = FakeHikeRepository(listOf(hike)),
-            userSettingsRepository = FakeUserSettingsRepository(),
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            trailWalkController = walkController,
-            recordingController = FakeRecordingController(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState(),
-            trailPlacesOverlayState = TrailPlacesOverlayState(),
-            trailPhotosOverlayState = TrailPhotosOverlayState(),
-            photoCaptureController = PhotoCaptureController(),
-            addPlaceRequestRelay = AddPlaceRequestRelay(),
-            trailPointSource = FakeTrailPointSource(),
-            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
-            hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            applicationScope = TestScope(mainDispatcherRule.testDispatcher),
-            watchTrailSender = FakeWatchTrailSender()
-        )
+    @Test
+    fun aStartWaitingForLocationOutlivesTheProcessAndIsAnsweredOnce() = runTest {
+        val hike = sampleDetailHike()
+        val savedState = SavedStateHandle()
+        createViewModel(hike, FakeTrailWalkController(), savedState, LaunchConfig.Production)
+            .onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+
+        val walkController = FakeTrailWalkController()
+        val restored = createViewModel(hike, walkController, savedState.copied(), LaunchConfig.Production)
+        repeat(2) {
+            restored.onWalkAction(HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)) { _, _ -> }
+            advanceUntilIdle()
+        }
+
+        assertThat(walkController.startByHandCalls).isEqualTo(1)
+        assertThat(walkController.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+    }
+
+    /** What a process ended in the background leaves for the next one. */
+    private fun SavedStateHandle.copied(): SavedStateHandle = SavedStateHandle(keys().associateWith { get<Any>(it) })
+
+    private fun createViewModel(
+        hike: Hike,
+        walkController: FakeTrailWalkController,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        launchConfig: LaunchConfig = LaunchConfig(enableSimulatedLocation = true)
+    ): HikeDetailViewModel = HikeDetailViewModel(
+        savedState = savedState,
+        rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
+        appReviewPrompt = FakeAppReviewPrompt(),
+        keptTileStore = FakeKeptTileStore(),
+        hikeRepository = FakeHikeRepository(listOf(hike)),
+        userSettingsRepository = FakeUserSettingsRepository(),
+        offlineCountryRepository = FakeOfflineCountryRepository(),
+        trailWalkController = walkController,
+        recordingController = FakeRecordingController(),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        routeHighlightState = RouteHighlightState(),
+        trailPlacesOverlayState = TrailPlacesOverlayState(),
+        trailPhotosOverlayState = TrailPhotosOverlayState(),
+        photoCaptureController = PhotoCaptureController(),
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
+        trailPointSource = FakeTrailPointSource(),
+        trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+        routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+        hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
+        launchConfigHolder = LaunchConfigHolder(launchConfig),
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        applicationScope = TestScope(mainDispatcherRule.testDispatcher),
+        watchTrailSender = FakeWatchTrailSender()
+    )
 
     private fun sampleDetailHike(): Hike = Hike(
         id = HikeId("h1"),

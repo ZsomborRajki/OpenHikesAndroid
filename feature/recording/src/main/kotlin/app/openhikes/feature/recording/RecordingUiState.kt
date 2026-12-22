@@ -29,7 +29,8 @@ data class RecordingUiState(
     val savedHikeId: HikeId? = null,
     val discardCompleted: Boolean = false,
     val discardedHikeId: HikeId? = null,
-    val requestLocationPermission: Boolean = false,
+    /** The start that waits for Android's answer about location. */
+    val locationRequest: String? = null,
     /**
      * Offer Auto-Pause's motion sensors from the sheet's chip row: while a recording is under way
      * (its first fix in, so the location prompt is long answered) with Auto-Pause on, on a phone

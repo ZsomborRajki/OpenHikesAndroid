@@ -82,6 +82,7 @@ import app.openhikes.core.model.samplesOf
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.permission.PreciseLocationRequests
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -181,7 +182,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val showEndWalkDialogState = MutableStateFlow(false)
     private val showEndWalkRefusedDialogState = MutableStateFlow(false)
     private val showStartWalkRefusedDialogState = MutableStateFlow(false)
-    private val requestLocationPermissionState = MutableStateFlow(false)
+    private val locationRequests = PreciseLocationRequests(savedState, owner = hikeId.value)
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
@@ -191,7 +192,6 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */
     private val clockPreferenceState = MutableStateFlow(photoPinWords.is24HourClock())
-    private var pendingPermissionAction: PendingWalkPermissionAction? = null
     private var askedEndWalkKey: AskedWalkKey? = null
 
     @Volatile
@@ -316,9 +316,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             showEndWalkDialogState,
             showEndWalkRefusedDialogState,
             showStartWalkRefusedDialogState,
-            requestLocationPermissionState
-        ) { confirm, endRefused, startRefused, requestPermission ->
-            WalkDialogs(confirm, endRefused, startRefused, requestPermission)
+            locationRequests.request
+        ) { confirm, endRefused, startRefused, locationRequest ->
+            WalkDialogs(confirm, endRefused, startRefused, locationRequest)
         }
     ) { tab, walks, session, isRecording, dialogs ->
         WalkSectionState(
@@ -449,7 +449,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             showEndWalkDialog = bundle.walkState.dialogs.showEndWalkDialog,
             showEndWalkRefusedDialog = bundle.walkState.dialogs.showEndWalkRefusedDialog,
             showStartWalkRefusedDialog = bundle.walkState.dialogs.showStartWalkRefusedDialog,
-            requestLocationPermission = bundle.walkState.dialogs.requestLocationPermission,
+            locationRequest = bundle.walkState.dialogs.locationRequest,
             isLoaded = true,
             isRenaming = transient.isRenaming,
             titleDraft = transient.titleDraft,
@@ -1150,15 +1150,13 @@ class HikeDetailViewModel @AssistedInject constructor(
         if (launchConfigHolder.current.value.enableSimulatedLocation) {
             executeWalkPermissionAction(action)
         } else {
-            pendingPermissionAction = action
-            requestLocationPermissionState.value = true
+            locationRequests.ask(action.name)
         }
     }
 
     private fun handlePermissionResult(grantedFine: Boolean, grantedCoarse: Boolean) {
-        requestLocationPermissionState.value = false
-        val action = pendingPermissionAction ?: return
-        pendingPermissionAction = null
+        val answered = locationRequests.takeAnswered()
+        val action = PendingWalkPermissionAction.entries.firstOrNull { it.name == answered } ?: return
         if (grantedFine) {
             executeWalkPermissionAction(action)
         } else {
@@ -1469,7 +1467,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val showEndWalkDialog: Boolean,
         val showEndWalkRefusedDialog: Boolean,
         val showStartWalkRefusedDialog: Boolean,
-        val requestLocationPermission: Boolean
+        val locationRequest: String?
     )
 
     private data class PlacesSectionBundle(

@@ -1,5 +1,6 @@
 package app.openhikes.feature.recording
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
@@ -71,13 +72,14 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
         val store = ViewModelStore().apply { put("rec", viewModel) }
         val collector = launch { viewModel.uiState.collect {} }
 
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.requestLocationPermission).isTrue()
+        assertThat(viewModel.uiState.value.locationRequest).isNotNull()
         viewModel.onAction(RecordingAction.PermissionResult(grantedFine = false))
         advanceUntilIdle()
         assertThat(controller.unclaimedSeed).isEqualTo(seed)
@@ -123,7 +125,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
         val store = ViewModelStore().apply { put("rec", viewModel) }
         val collector = launch { viewModel.uiState.collect {} }
@@ -158,7 +161,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
         val store = ViewModelStore().apply { put("rec", viewModel) }
 
@@ -200,7 +204,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -208,15 +213,16 @@ class RecordingViewModelTest {
             viewModel.onAction(RecordingAction.Start)
             advanceUntilIdle()
             val prompted = expectMostRecentItem()
-            assertThat(prompted.requestLocationPermission).isTrue()
+            assertThat(prompted.locationRequest).isNotNull()
             assertThat(controller.startCount).isEqualTo(0)
 
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = false))
             advanceUntilIdle()
             val denied = expectMostRecentItem()
-            assertThat(denied.requestLocationPermission).isFalse()
+            assertThat(denied.locationRequest).isNull()
             assertThat(denied.session.failure).isEqualTo(RecordingFailure.LocationDenied)
 
+            viewModel.onAction(RecordingAction.TryAgain)
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
             advanceUntilIdle()
             assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
@@ -241,7 +247,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -311,7 +318,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -343,7 +351,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -407,7 +416,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
         val firstVm = newViewModel()
         val firstStore = ViewModelStore().apply { put("first", firstVm) }
@@ -462,7 +472,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -519,7 +530,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -578,7 +590,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -638,7 +651,8 @@ class RecordingViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {

@@ -1,5 +1,6 @@
 package app.openhikes.feature.recording
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.AppReviewPrompt
@@ -46,6 +47,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.permission.PreciseLocationRequests
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -86,7 +88,8 @@ class RecordingViewModel @Inject constructor(
     private val launchConfigHolder: LaunchConfigHolder,
     private val photoPinWords: PhotoPinWords,
     private val appReviewPrompt: AppReviewPrompt,
-    private val motionSensorAccess: MotionSensorAccess
+    private val motionSensorAccess: MotionSensorAccess,
+    savedState: SavedStateHandle
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
     private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
@@ -99,6 +102,8 @@ class RecordingViewModel @Inject constructor(
 
     /** The session whose save the hiker's Save in the name question began, until it asks once. */
     private var namedSaveSessionId: String? = null
+
+    private val locationRequests = PreciseLocationRequests(savedState, owner = "recording")
 
     /** The seed a start waiting on the location permission answer begins with. */
     private var pendingStartSeed: RecordingSeed? = null
@@ -156,7 +161,7 @@ class RecordingViewModel @Inject constructor(
             if (exception is IOException) emit(UserSettings()) else throw exception
         },
         launchConfigHolder.current,
-        combine(dialogState, keptActions.state, ::Pair),
+        combine(dialogState, keptActions.state, locationRequests.request, ::Triple),
         combine(
             activeDraftFlow,
             pendingOpenPlaceIdState,
@@ -172,7 +177,7 @@ class RecordingViewModel @Inject constructor(
                 motionAccessGranted = motionAccessGranted
             )
         }
-    ) { session, settings, launchConfig, (dialog, keptCard), extras ->
+    ) { session, settings, launchConfig, (dialog, keptCard, locationRequest), extras ->
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
@@ -185,13 +190,13 @@ class RecordingViewModel @Inject constructor(
             savedHikeId = dialog.savedHikeId,
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
-            requestLocationPermission = dialog.requestLocationPermission,
+            locationRequest = locationRequest,
             offerMotionAccess = session.phase == RecordingPhase.RECORDING &&
                 settings.autoPauseEnabled &&
                 !settings.motionAccessAsked &&
                 motionSensorAccess.isSupported &&
                 !extras.motionAccessGranted &&
-                !dialog.requestLocationPermission &&
+                locationRequest == null &&
                 !launchConfig.isUiTesting,
             showMotionAccessDisclosure = dialog.showMotionAccessDisclosure,
             requestMotionAccess = dialog.requestMotionAccess,
@@ -306,9 +311,10 @@ class RecordingViewModel @Inject constructor(
     @Suppress("CyclomaticComplexMethod")
     fun onAction(action: RecordingAction) {
         when (action) {
-            // The screen's Start is where a failed *Record Instead* was explained, so it is the retry.
+            // The screen's Start is where a failed *Record Instead* was explained, so it is the retry;
+            // tapped while one still waits for the answer about location, it starts with the same seed.
             RecordingAction.Start -> if (recordingController.state.value.canBeginRecording()) {
-                dispatchStart(recordingController.unclaimedSeed)
+                dispatchStart(recordingController.unclaimedSeed ?: pendingStartSeed)
             }
             is RecordingAction.PermissionResult -> handlePermissionResult(action.grantedFine)
             RecordingAction.Pause -> {
@@ -486,12 +492,12 @@ class RecordingViewModel @Inject constructor(
             viewModelScope.launch { recordingController.start(carrying) }
         } else {
             pendingStartSeed = carrying
-            dialogState.update { it.copy(requestLocationPermission = true) }
+            locationRequests.ask(START_ACTION)
         }
     }
 
     private fun handlePermissionResult(grantedFine: Boolean) {
-        dialogState.update { it.copy(requestLocationPermission = false) }
+        if (locationRequests.takeAnswered() == null) return
         val carrying = pendingStartSeed
         pendingStartSeed = null
         viewModelScope.launch { recordingController.onPermissionResult(grantedFine, carrying) }
@@ -706,7 +712,6 @@ class RecordingViewModel @Inject constructor(
         val savedHikeId: HikeId? = null,
         val discardCompleted: Boolean = false,
         val discardedHikeId: HikeId? = null,
-        val requestLocationPermission: Boolean = false,
         val showMotionAccessDisclosure: Boolean = false,
         val requestMotionAccess: Boolean = false
     )
@@ -716,5 +721,6 @@ class RecordingViewModel @Inject constructor(
         const val DEFAULT_CLAIM_DEPTH = 1
         const val FOLLOW_ZOOM = 15.5
         const val DEFAULT_PIN_TITLE = "Place"
+        const val START_ACTION = "START"
     }
 }

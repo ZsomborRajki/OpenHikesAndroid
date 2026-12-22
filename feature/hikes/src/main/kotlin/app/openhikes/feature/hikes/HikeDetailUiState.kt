@@ -84,7 +84,8 @@ data class HikeDetailUiState(
     val showEndWalkDialog: Boolean = false,
     val showEndWalkRefusedDialog: Boolean = false,
     val showStartWalkRefusedDialog: Boolean = false,
-    val requestLocationPermission: Boolean = false,
+    /** The Start Hike or Resume Hike tap that waits for Android's answer about location. */
+    val locationRequest: String? = null,
     val isLoaded: Boolean = false,
     val isRenaming: Boolean = false,
     val titleDraft: String = "",

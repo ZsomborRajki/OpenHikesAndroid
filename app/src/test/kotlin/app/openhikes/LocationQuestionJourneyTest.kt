@@ -1,0 +1,216 @@
+package app.openhikes
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.testing.JourneyApplication_Application
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import java.io.File
+import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivity.PermissionsRequest
+
+/** The first hike: Android's question about location, and what the tap was waiting to do. */
+@OptIn(ExperimentalTestApi::class)
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
+class LocationQuestionJourneyTest {
+    @get:Rule(order = 0)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val composeRule = createEmptyComposeRule()
+
+    @Inject
+    lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var recordingController: RecordingController
+
+    @Inject
+    @RecordingJournalDir
+    lateinit var journalDir: File
+
+    private val app: Application = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun setUp() {
+        hiltRule.inject()
+        shadowOf(app).denyPermissions(*LOCATION, Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    @After
+    fun tearDown() = runBlocking {
+        trailWalkController.endWalk()
+        recordingController.discard()
+        journalDir.deleteRecursively()
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+        Unit
+    }
+
+    @Test
+    fun startHikeAsksOnceWhenThePhoneTurnsAndAllowStartsTheWalk() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            val question = scenario.askByStartHike()
+
+            scenario.rotate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_TOGGLE), JOURNEY_WAIT_MILLIS)
+            assertThat(scenario.lastQuestion()).isNull()
+
+            shadowOf(app).grantPermissions(*LOCATION)
+            scenario.answer(question, PackageManager.PERMISSION_GRANTED)
+            composeRule.waitUntilMainLooperShows { isWalking() }
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
+
+            // Notifications are asked for by the shell, after location and on their own.
+            composeRule.waitUntilMainLooperShows { scenario.lastQuestion() != null }
+            val next = checkNotNull(scenario.lastQuestion())
+            assertThat(next.requestedPermissions).asList().containsExactly(Manifest.permission.POST_NOTIFICATIONS)
+            scenario.answer(next, PackageManager.PERMISSION_DENIED)
+            assertThat(isWalking()).isTrue()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun anEmptyAnswerToStartHikeStartsTheWalkWhenLocationIsAllowed() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            val question = scenario.askByStartHike()
+
+            shadowOf(app).grantPermissions(*LOCATION)
+            scenario.withdraw(question)
+
+            composeRule.waitUntilMainLooperShows { isWalking() }
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aRefusalShowsItsMessageAlsoTheSecondTime() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            scenario.answer(scenario.askByStartHike(), PackageManager.PERMISSION_DENIED)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), JOURNEY_WAIT_MILLIS)
+
+            val first = scenario.lastQuestion()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilMainLooperShows { scenario.lastQuestion() !== first }
+            scenario.answer(checkNotNull(scenario.lastQuestion()), PackageManager.PERMISSION_DENIED)
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), JOURNEY_WAIT_MILLIS)
+            assertThat(isWalking()).isFalse()
+        }
+    }
+
+    @Test
+    fun recordAsksOnceWhenThePhoneTurnsAndAllowStartsTheRecording() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+            val question = scenario.awaitLocationQuestion()
+
+            scenario.rotate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
+            assertThat(scenario.lastQuestion()).isNull()
+
+            shadowOf(app).grantPermissions(*LOCATION)
+            scenario.answer(question, PackageManager.PERMISSION_GRANTED)
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.isCapturingFixes }
+        }
+    }
+
+    private fun isWalking(): Boolean = trailWalkController.sessionState.value.phase == TrailWalkPhase.FOLLOWING
+
+    private fun ActivityScenario<MainActivity>.askByStartHike(): PermissionsRequest {
+        val hike = hasText("Thumsee Loop", substring = true)
+        composeRule.waitUntilAtLeastOneExists(hike, JOURNEY_WAIT_MILLIS)
+        composeRule.onNode(hike).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_TOGGLE), JOURNEY_WAIT_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+        return awaitLocationQuestion()
+    }
+
+    private fun ActivityScenario<MainActivity>.awaitLocationQuestion(): PermissionsRequest {
+        composeRule.waitUntilMainLooperShows { lastQuestion() != null }
+        val question = checkNotNull(lastQuestion())
+        assertThat(question.requestedPermissions).asList().containsExactlyElementsIn(LOCATION)
+        return question
+    }
+
+    /** Turns the phone, which recreates the activity with the sheet docked at the side. */
+    private fun ActivityScenario<MainActivity>.rotate() {
+        RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+        recreate()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), JOURNEY_WAIT_MILLIS)
+        composeRule.waitForIdle()
+    }
+
+    /** What the activity now on screen last asked for: one just recreated has asked for nothing yet. */
+    private fun ActivityScenario<MainActivity>.lastQuestion(): PermissionsRequest? {
+        var request: PermissionsRequest? = null
+        onActivity { activity -> request = shadowOf(activity).lastRequestedPermission }
+        return request
+    }
+
+    private fun ActivityScenario<MainActivity>.answer(question: PermissionsRequest, answer: Int) =
+        deliver(question, question.requestedPermissions, IntArray(question.requestedPermissions.size) { answer })
+
+    /** What Android answers a question it takes back, or never put up because another one is up. */
+    private fun ActivityScenario<MainActivity>.withdraw(question: PermissionsRequest) =
+        deliver(question, emptyArray(), IntArray(0))
+
+    @Suppress("DEPRECATION")
+    private fun ActivityScenario<MainActivity>.deliver(
+        question: PermissionsRequest,
+        permissions: Array<String>,
+        answers: IntArray
+    ) {
+        onActivity { activity -> activity.onRequestPermissionsResult(question.requestCode, permissions, answers) }
+        composeRule.waitForIdle()
+    }
+
+    /** Without simulated location, so permissions are read and asked for as on a phone. */
+    private fun launchIntent(): Intent = Intent(app, MainActivity::class.java).apply {
+        putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
+        putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
+        putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
+        putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
+        putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+        putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
+        putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
+    }
+
+    private companion object {
+        val LOCATION = arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+    }
+}

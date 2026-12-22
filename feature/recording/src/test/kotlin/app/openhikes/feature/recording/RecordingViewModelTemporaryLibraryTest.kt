@@ -1,5 +1,6 @@
 package app.openhikes.feature.recording
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -58,7 +59,7 @@ class RecordingViewModelTemporaryLibraryTest {
         advanceUntilIdle()
 
         assertThat(controller.startCount).isEqualTo(0)
-        assertThat(viewModel.uiState.value.requestLocationPermission).isFalse()
+        assertThat(viewModel.uiState.value.locationRequest).isNull()
         assertThat(controller.state.value.keptRecording?.sessionId).isEqualTo("kept")
         collector.cancel()
     }
@@ -110,6 +111,7 @@ class RecordingViewModelTemporaryLibraryTest {
         photoCaptureController = photoCapture,
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-        motionSensorAccess = FakeMotionSensorAccess()
+        motionSensorAccess = FakeMotionSensorAccess(),
+        savedState = SavedStateHandle()
     )
 }

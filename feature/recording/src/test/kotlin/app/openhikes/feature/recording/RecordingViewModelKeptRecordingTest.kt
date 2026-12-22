@@ -1,5 +1,6 @@
 package app.openhikes.feature.recording
 
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.KeptRecording
@@ -163,7 +164,8 @@ class RecordingViewModelKeptRecordingTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-        motionSensorAccess = FakeMotionSensorAccess()
+        motionSensorAccess = FakeMotionSensorAccess(),
+        savedState = SavedStateHandle()
     )
 
     private companion object {

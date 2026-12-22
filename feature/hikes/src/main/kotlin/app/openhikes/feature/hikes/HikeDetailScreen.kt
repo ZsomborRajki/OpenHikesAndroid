@@ -1,9 +1,5 @@
 package app.openhikes.feature.hikes
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.location.TrailWalkPermissionIssue
@@ -50,6 +45,7 @@ import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
+import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -199,10 +195,7 @@ private data class HikeDetailEffectCallbacks(
 private fun HikeDetailRouteEffects(hikeId: HikeId, uiState: HikeDetailUiState, callbacks: HikeDetailEffectCallbacks) {
     val context = LocalContext.current
     val shareSheetTitle = stringResource(R.string.hike_detail_share_sheet_title)
-    WalkLocationPermissionEffect(
-        requestLocationPermission = uiState.requestLocationPermission,
-        onPermissionResult = callbacks.onPermissionResult
-    )
+    PreciseLocationRequestEffect(request = uiState.locationRequest, onAnswered = callbacks.onPermissionResult)
     LaunchedEffect(uiState.share.ready) {
         val prepared = uiState.share.ready ?: return@LaunchedEffect
         callbacks.onShareSheetOpened(HikeShareSheet.open(context, prepared, shareSheetTitle))
@@ -644,40 +637,6 @@ private fun LazyListScope.addDetailSecondaryItems(uiState: HikeDetailUiState, ca
             showEditRoute = hike.route.size > 1,
             onOpenRouteEdit = callbacks.onOpenRouteEdit
         )
-    }
-}
-
-@Composable
-private fun WalkLocationPermissionEffect(
-    requestLocationPermission: Boolean,
-    onPermissionResult: (grantedFine: Boolean, grantedCoarse: Boolean) -> Unit
-) {
-    val context = LocalContext.current
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        val grantedFine = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        val grantedCoarse = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        onPermissionResult(grantedFine, grantedCoarse)
-    }
-
-    LaunchedEffect(requestLocationPermission) {
-        if (!requestLocationPermission) return@LaunchedEffect
-        val hasFine = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasFine) {
-            onPermissionResult(true, true)
-        } else {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-        }
     }
 }
 
