@@ -1,5 +1,6 @@
 package app.openhikes.core.testing.android
 
+import android.os.SystemClock
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.LocationRegistrationResult
@@ -32,6 +33,7 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     private val fixesFlow = MutableSharedFlow<NumberedFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
     private val activeProfileFlow = MutableStateFlow<RecordingEnergyProfile?>(null)
     private val locationOffFlow = MutableStateFlow(false)
+    private val locationOffAtFlow = MutableStateFlow<Long?>(null)
     private val emittedFixCount = AtomicLong(0L)
     private val listeners = ConcurrentHashMap.newKeySet<FixListener>()
 
@@ -56,13 +58,25 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     }
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileFlow.asStateFlow()
     override val isLocationOff: StateFlow<Boolean> = locationOffFlow.asStateFlow()
+    override val locationOffAtElapsedMillis: StateFlow<Long?> = locationOffAtFlow.asStateFlow()
 
-    /** The phone's Location switch; off, a registration is taken all the same, as Android takes it. */
+    /**
+     * The phone's Location switch; off, a registration is taken all the same, as Android takes it.
+     * The fixes after it say that it went off, at this process's elapsed realtime.
+     */
     var isLocationOn: Boolean = true
         set(value) {
             field = value
-            locationOffFlow.value = !value && activeProfileFlow.value != null
+            showSwitch(isOff = !value && activeProfileFlow.value != null)
         }
+
+    private fun showSwitch(isOff: Boolean) {
+        if (isOff && !locationOffFlow.value) locationOffAtFlow.value = SystemClock.elapsedRealtime()
+        locationOffFlow.value = isOff
+    }
+
+    private fun marked(fix: LocationFix): LocationFix =
+        locationOffAtFlow.value?.let { fix.copy(locationOffAtElapsedMillis = it) } ?: fix
 
     var startCount: Int = 0
         private set
@@ -102,13 +116,13 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     }
 
     suspend fun emitFix(fix: LocationFix) {
-        fixesFlow.emit(NumberedFix(emittedFixCount.incrementAndGet(), fix))
+        fixesFlow.emit(NumberedFix(emittedFixCount.incrementAndGet(), marked(fix)))
     }
 
     /** Emits [fix] unless the buffer is full; a fix it could not take is not waited for. */
     fun tryEmitFix(fix: LocationFix): Boolean = synchronized(emittedFixCount) {
         val number = emittedFixCount.get() + 1
-        fixesFlow.tryEmit(NumberedFix(number, fix)).also { emitted -> if (emitted) emittedFixCount.set(number) }
+        fixesFlow.tryEmit(NumberedFix(number, marked(fix))).also { emitted -> if (emitted) emittedFixCount.set(number) }
     }
 
     /** Whether everything collecting [fixes] has finished handling every fix emitted while it did. */
@@ -135,7 +149,7 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
         val answer = nextRegistrationResult
         val result = if (answer.isTaken && !isLocationOn) LocationRegistrationResult.LocationOff else answer
         activeProfileFlow.value = if (result.isTaken) profile else null
-        locationOffFlow.value = result == LocationRegistrationResult.LocationOff
+        showSwitch(isOff = result == LocationRegistrationResult.LocationOff)
         return result
     }
 

@@ -58,6 +58,13 @@ interface LocationFeed {
      */
     val isLocationOff: StateFlow<Boolean>
 
+    /**
+     * When Location last went off on the phone while updates were registered, by elapsed realtime,
+     * however soon it was back on; `null` before the first time. Off again before a fix came counts
+     * as the same time. [fixes] carry it ([LocationFix.locationOffAtElapsedMillis]).
+     */
+    val locationOffAtElapsedMillis: StateFlow<Long?>
+
     fun refreshPermissionStatus()
 
     fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult

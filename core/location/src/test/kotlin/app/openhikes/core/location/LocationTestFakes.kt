@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.app.Notification
 import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -38,6 +39,7 @@ import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.TestClock
 import java.io.IOException
 import java.util.Collections
 import javax.inject.Inject
@@ -55,22 +57,26 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 @Singleton
-internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
+internal class LocalFakeLocationFeed(clock: OpenHikesClock) : LocationFeed {
+    @Inject
+    constructor() : this(TestClock())
+
     private val permissionFlow = MutableStateFlow(LocationPermissionStatus.GRANTED_FINE)
     private val fixesFlow = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
     private val activeProfileFlow = MutableStateFlow<RecordingEnergyProfile?>(null)
-    private val locationOffFlow = MutableStateFlow(false)
+    private val switch = LocationSwitch(clock)
 
     override val permissionStatus: StateFlow<LocationPermissionStatus> = permissionFlow.asStateFlow()
     override val fixes: Flow<LocationFix> = fixesFlow.asSharedFlow()
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileFlow.asStateFlow()
-    override val isLocationOff: StateFlow<Boolean> = locationOffFlow.asStateFlow()
+    override val isLocationOff: StateFlow<Boolean> = switch.isOff
+    override val locationOffAtElapsedMillis: StateFlow<Long?> = switch.offAtElapsedMillis
 
     /** The phone's Location switch; off, a registration is taken all the same, as Android takes it. */
     var isLocationOn: Boolean = true
         set(value) {
             field = value
-            locationOffFlow.value = !value && activeProfileFlow.value != null
+            if (activeProfileFlow.value != null) switch.stands(isOff = !value)
         }
 
     var stopCount: Int = 0
@@ -81,7 +87,7 @@ internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
     }
 
     suspend fun emitFix(fix: LocationFix) {
-        fixesFlow.emit(fix)
+        fixesFlow.emit(switch.marked(fix))
     }
 
     var startRegistrationResult: (RecordingEnergyProfile) -> LocationRegistrationResult =
@@ -103,14 +109,14 @@ internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
     ): LocationRegistrationResult {
         val result = if (answer.isTaken && !isLocationOn) LocationRegistrationResult.LocationOff else answer
         activeProfileFlow.value = if (result.isTaken) profile else null
-        locationOffFlow.value = result == LocationRegistrationResult.LocationOff
+        if (result.isTaken) switch.stands(isOff = !isLocationOn) else switch.isNotWatched()
         return result
     }
 
     override fun stopUpdates() {
         stopCount += 1
         activeProfileFlow.value = null
-        locationOffFlow.value = false
+        switch.isNotWatched()
     }
 }
 

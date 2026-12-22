@@ -102,6 +102,9 @@ internal class RecordingSessionRuntime(
     var activeActivationId: String? = null
     var fixWindow: RecordingFixWindow? = null
     var lastAcceptedPoint: RecordingPoint? = null
+
+    /** [app.openhikes.core.model.LocationFix.locationOffAtElapsedMillis] of the fix [lastAcceptedPoint] was. */
+    var lastAcceptedLocationOffAtMillis: Long? = null
     var pendingResumeFlag: Boolean = false
     var latestMotionState: RecordingMotionState = RecordingMotionState.UNKNOWN
     var latestHorizontalAccuracyMeters: Double? = null
