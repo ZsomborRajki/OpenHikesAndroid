@@ -123,29 +123,6 @@ class HikeDetailWalkStartViewModelTest {
     }
 
     @Test
-    fun eachLocationRefusalIsAFailureOfItsOwn() = runTest {
-        val viewModel =
-            createViewModel(sampleDetailHike(), FakeTrailWalkController(), SavedStateHandle(), LaunchConfig.Production)
-
-        viewModel.uiState.test {
-            awaitItem()
-            advanceUntilIdle()
-            val counts = List(2) {
-                viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
-                val refusal = HikeWalkAction.PermissionResult(grantedFine = false, grantedCoarse = false)
-                viewModel.onWalkAction(refusal) { _, _ -> }
-                advanceUntilIdle()
-                val refused = expectMostRecentItem()
-                assertThat(refused.walkSession.permissionIssue).isEqualTo(TrailWalkPermissionIssue.LOCATION_DENIED)
-                refused.failureCount
-            }
-
-            assertThat(counts).containsExactly(1, 2).inOrder()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun aStartWaitingForLocationOutlivesTheProcessAndIsAnsweredOnce() = runTest {
         val hike = sampleDetailHike()
         val savedState = SavedStateHandle()

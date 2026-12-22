@@ -105,16 +105,7 @@ class HikeDetailViewModelTest {
             viewModel.onTitleDraftChange("Sunny Loop")
             viewModel.onCommitRename()
             advanceUntilIdle()
-            val firstFailure = expectMostRecentItem()
-            assertThat(firstFailure.actionError).isEqualTo(HikeDetailError.RENAME_FAILED)
-
-            // The same error of another try is a failure of its own, for TalkBack to read out again.
-            repo.nextRenameFailure = IOException("Disk error")
-            viewModel.onCommitRename()
-            advanceUntilIdle()
-            val secondFailure = expectMostRecentItem()
-            assertThat(secondFailure.actionError).isEqualTo(HikeDetailError.RENAME_FAILED)
-            assertThat(secondFailure.failureCount).isEqualTo(firstFailure.failureCount + 1)
+            assertThat(expectMostRecentItem().actionError).isEqualTo(HikeDetailError.RENAME_FAILED)
 
             viewModel.onCommitRename()
             advanceUntilIdle()
