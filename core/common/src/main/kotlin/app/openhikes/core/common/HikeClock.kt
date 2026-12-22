@@ -58,6 +58,7 @@ enum class HikeClockUse {
  * Wherever a time leaves the hike for something that runs on the wall clock (a notification's
  * stopwatch, the time a photo was taken, dusk), [toWallClock] and [fromWallClock] convert it.
  */
+@Suppress("TooManyFunctions") // The four of a clock, and one per way a time or a fix meets it.
 class HikeClock(private val device: OpenHikesClock) : OpenHikesClock {
     private val uses = EnumSet.noneOf(HikeClockUse::class.java)
 

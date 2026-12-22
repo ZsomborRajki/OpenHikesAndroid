@@ -48,9 +48,10 @@ data class ArrivalConfirmation(
     fun hasGivenUp(nowElapsedMillis: Long): Boolean = nowElapsedMillis >= givesUpAtElapsedMillis
 
     /**
-     * One fix, taken at [takenAtElapsedMillis], which was [atEpochMillis] on the hike clock: [distanceAlongMeters] along the route where it matched,
-     * or `null` off the trail, [offRouteMeters] from the line (`null` when unknown), with its
-     * [speedMps] and [accuracyMeters].
+     * One fix, taken at [takenAtElapsedMillis], which was [atEpochMillis] on the hike clock:
+     * [distanceAlongMeters] along the route where it matched, or `null` off the trail,
+     * [offRouteMeters] from the line (`null` when unknown), with its [speedMps] and
+     * [accuracyMeters].
      */
     @Suppress("LongParameterList")
     fun observed(

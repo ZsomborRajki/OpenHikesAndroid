@@ -560,7 +560,8 @@ decision diverges them:
   stopwatch, a photo's time, dusk) is converted where it meets the hike. A photo
   taken during a recording while the wall clock was changed is saved without a
   position, since its shutter time may be on either clock. Following on the
-  watch keeps no times and does not hold the clock: it only needs a fix's age.
+  watch keeps no times and does not hold the clock: it only needs a fix's age and
+  the time between two fixes (`LocationFix.takenAtMillis`), both elapsed realtime.
 - **Live Updates & Android 16.0 compatibility:**
   - Declare `android.permission.POST_PROMOTED_NOTIFICATIONS` in the manifest.
   - Build ongoing foreground-service notifications with

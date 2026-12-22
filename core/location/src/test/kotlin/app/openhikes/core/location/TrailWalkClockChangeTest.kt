@@ -3,12 +3,14 @@ package app.openhikes.core.location
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
@@ -102,6 +104,47 @@ class TrailWalkClockChangeTest {
         assertThat(walk.startedAtEpochMillis).isEqualTo(START.toEpochMilli())
         assertThat(walk.endedAtEpochMillis).isEqualTo(START.plusSeconds(7 * STEP_SECONDS).toEpochMilli())
         assertThat(walk.coverage.walkedMeters).isWithin(15.0).of(240.0)
+    }
+
+    @Test
+    fun aClockPutBackAsAnArrivalBeginsChangesNeitherItsEndNorItsWalk() = runTest {
+        for (setsOff in listOf(false, true)) {
+            val process = process()
+            // Between the arrival being noticed and its GPS running.
+            process.serviceBridge.onEnsureStarted = { clock.set(clock.now().minus(Duration.ofHours(1))) }
+            assertThat(process.controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+            process.serviceBridge.onEnsureStarted = null
+
+            if (setsOff) {
+                process.walkAlong(0.0, 40.0, 80.0, 120.0, 160.0, 200.0)
+                assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+                // The arrival's GPS had an end; the walk's has none.
+                assertThat(process.locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
+            } else {
+                process.assertArrivalEndsAfterFifteenMinutes()
+            }
+        }
+    }
+
+    @Test
+    fun anArrivalEndsInTimeThoughARecordingThatCouldNotStartMovedTheHikeClock() = runTest {
+        val process = process()
+        assertThat(process.controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        // A recording takes the phone's time afresh, and lets go of it when its start fails.
+        process.hikeClock.hold(HikeClockUse.RECORDING)
+        process.hikeClock.release(HikeClockUse.RECORDING)
+
+        process.assertArrivalEndsAfterFifteenMinutes()
+    }
+
+    private suspend fun Process.assertArrivalEndsAfterFifteenMinutes() {
+        clock.advanceBy(Duration.ofMinutes(15))
+        controller.giveUpArrivalIfDue()
+
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
     }
 
     @Test

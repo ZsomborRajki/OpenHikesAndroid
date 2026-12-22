@@ -297,6 +297,7 @@ private const val CLOCK_CHANGE_TOLERANCE_MILLIS = 5_000L
 
 private class CameraBusyTracker(val hadReported: MutableState<Boolean>, val lastSynced: MutableState<Boolean?>)
 
+@Suppress("LongParameterList") // One per seam the launcher takes.
 private class CameraCaptureRuntime(
     val session: CameraCaptureSessionOwner,
     val savedStateHolder: MutableState<SavedCameraCaptureState>,
