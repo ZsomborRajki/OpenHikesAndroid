@@ -83,6 +83,25 @@ class PhotoCaptureHostTest {
     }
 
     @Test
+    fun aClockChangedWhileTheCameraWasOpenIsToldOfThePhotoAlsoAfterRecreation() {
+        val harness = ShellCameraHarness(composeRule)
+        val restorationTester = StateRestorationTester(composeRule)
+        harness.mount(restorationTester)
+
+        for ((index, movedMillis) in listOf(0L, 2_000L, -3_600_000L, 600_000L).withIndex()) {
+            harness.requestAndWriteCameraFile(HikeId("hike-$index"), null, token = index + 1L, payload = JPEG_A)
+            val requestCode = requireNotNull(harness.registry.lastRequestCode)
+            harness.clockOffsetMillis += movedMillis
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            harness.dispatchCameraResult(requestCode, true)
+            composeRule.waitUntilMainLooperShows { harness.deliveries.size == index + 1 }
+        }
+
+        assertThat(harness.deliveries.map { it.clockChanged }).containsExactly(false, false, true, true).inOrder()
+    }
+
+    @Test
     fun cameraCaptureSurvivesRecreationAfterSuccessDuringReadAndPreventsDoubleDelivery() {
         val harness = ShellCameraHarness(composeRule)
         val restorationTester = StateRestorationTester(composeRule)
@@ -329,7 +348,8 @@ class PhotoCaptureHostTest {
         val hikeId: HikeId,
         val placeId: String?,
         val bytes: ByteArray,
-        val capturedAtMillis: Long
+        val capturedAtMillis: Long,
+        val clockChanged: Boolean
     )
 
     private class TestViewModelStoreOwner : ViewModelStoreOwner {
@@ -348,6 +368,7 @@ class PhotoCaptureHostTest {
         var viewModelStoreOwner by mutableStateOf<ViewModelStoreOwner>(TestViewModelStoreOwner())
         var pendingRequest by mutableStateOf<PhotoCaptureRequest?>(null)
         var clockMillis = 1_781_500_000_000L
+        var clockOffsetMillis = 1_781_400_000_000L
         var fileReader: suspend (File) -> ByteArray? = { it.readBytes() }
         val deliveries = mutableListOf<CapturedDelivery>()
         val alerts = mutableListOf<PhotoCaptureAlert>()
@@ -365,15 +386,16 @@ class PhotoCaptureHostTest {
                         alert = null,
                         callbacks = PhotoCaptureHostCallbacks(
                             onConsumeRequest = { pendingRequest = null },
-                            onCameraPhotoCaptured = { hikeId, placeId, bytes, capturedAt ->
-                                deliveries.add(CapturedDelivery(hikeId, placeId, bytes, capturedAt))
+                            onCameraPhotoCaptured = { hikeId, placeId, bytes, capturedAt, clockChanged ->
+                                deliveries.add(CapturedDelivery(hikeId, placeId, bytes, capturedAt, clockChanged))
                             },
                             onCameraCaptureFailed = { alerts.add(it) },
                             onLibraryPhotosPicked = { hikeId, placeId, uris ->
                                 pickedResult = Triple(hikeId, placeId, uris)
                             },
                             onDismissAlert = {},
-                            onCameraCaptureBusyChanged = { isBusy = it }
+                            onCameraCaptureBusyChanged = { isBusy = it },
+                            clockOffsetMillisProvider = { clockOffsetMillis }
                         ),
                         tempStore = tempStore,
                         fileReader = { file -> fileReader(file) },

@@ -319,7 +319,8 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
         waiting = waiting,
         needsPermission = needsPermission,
         actions = actions,
-        modifier = modifier
+        modifier = modifier,
+        nowEpochMillis = viewModel::nowEpochMillis
     )
 }
 

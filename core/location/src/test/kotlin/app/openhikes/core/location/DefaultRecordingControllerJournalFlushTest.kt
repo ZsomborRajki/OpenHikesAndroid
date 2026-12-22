@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
@@ -243,10 +244,11 @@ class DefaultRecordingControllerJournalFlushTest {
         handleFactory: TrackJournalHandleFactory
     ): Harness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val journal = TrackJournal(
             directory = journalDir,
-            clock = clock,
+            clock = hikeClock,
             ioDispatcher = dispatcher,
             handleFactory = handleFactory,
             flushScope = scope
@@ -257,7 +259,7 @@ class DefaultRecordingControllerJournalFlushTest {
         val reminderController = DefaultHikeReminderController(
             LocalFakeHikeReminderNotifier(),
             userSettingsRepository,
-            clock,
+            hikeClock,
             scope
         )
         val notificationController = LiveUpdateNotificationController(
@@ -266,7 +268,7 @@ class DefaultRecordingControllerJournalFlushTest {
             clock = clock
         )
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),

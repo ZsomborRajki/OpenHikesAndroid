@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderKind
@@ -144,7 +145,7 @@ class DefaultHikeReminderControllerTest {
         val controller = DefaultHikeReminderController(
             notifier = notifier,
             userSettingsRepository = LocalGatedUserSettingsRepository(gatedFlow),
-            clock = clock,
+            clock = HikeClock(clock),
             applicationScope = scope
         )
         try {
@@ -443,7 +444,7 @@ class DefaultHikeReminderControllerTest {
         val controller = DefaultHikeReminderController(
             notifier = notifier,
             userSettingsRepository = settings,
-            clock = clock,
+            clock = HikeClock(clock),
             applicationScope = scope
         )
         return Harness(clock, scope, notifier, settings, controller)

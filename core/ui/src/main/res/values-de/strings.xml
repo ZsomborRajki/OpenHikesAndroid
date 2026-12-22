@@ -269,6 +269,7 @@
 
     <string name="offline_download_status_waiting_wifi">Warten auf WLAN</string>
     <string name="offline_download_status_paused_conserving">Pausiert, bis der Energiesparmodus aus ist und das Gerät abgekühlt ist</string>
+    <string name="offline_download_status_retrying">Wird automatisch erneut versucht</string>
     <string name="offline_download_status_downloading">%1$s von %2$s</string>
     <string name="offline_download_status_checking">Wird geprüft …</string>
 </resources>

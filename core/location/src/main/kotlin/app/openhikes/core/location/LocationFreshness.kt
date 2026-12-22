@@ -16,7 +16,8 @@ internal object LocationFreshness {
 
     /**
      * Age is measured on the elapsed-realtime clock the fix was stamped with, which a wall-clock
-     * change or a time-zone switch on the trail cannot move.
+     * change or a time-zone switch on the trail cannot move. Fixes that reach the engines are aged
+     * the same way, on the hike clock ([app.openhikes.core.common.HikeClock]).
      */
     fun isFresh(location: Location): Boolean = location.elapsedRealtimeAgeMillis <= MAX_FIX_AGE_MILLIS
 }

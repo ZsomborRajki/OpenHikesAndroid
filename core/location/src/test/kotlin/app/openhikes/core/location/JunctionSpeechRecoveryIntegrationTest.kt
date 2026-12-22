@@ -3,6 +3,7 @@ package app.openhikes.core.location
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -235,6 +236,7 @@ class JunctionSpeechRecoveryIntegrationTest {
     }
 
     private fun TestScope.createController(): Pair<DefaultTrailWalkController, AndroidJunctionVoice> {
+        val hikeClock = HikeClock(clock)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val voice = AndroidJunctionVoice(
@@ -246,7 +248,7 @@ class JunctionSpeechRecoveryIntegrationTest {
         val reminderController = DefaultHikeReminderController(
             notifier = reminderNotifier,
             userSettingsRepository = settingsRepository,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         )
         val notificationController = LiveUpdateNotificationController(
@@ -255,7 +257,7 @@ class JunctionSpeechRecoveryIntegrationTest {
             clock = clock
         )
         val controller = DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = hikeRepository,
             userSettingsRepository = settingsRepository,
             weatherRepository = weatherRepository,

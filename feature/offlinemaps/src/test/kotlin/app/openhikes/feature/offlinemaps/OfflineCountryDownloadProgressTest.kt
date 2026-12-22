@@ -3,6 +3,7 @@ package app.openhikes.feature.offlinemaps
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -83,6 +84,11 @@ class OfflineCountryDownloadProgressTest {
             download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING, writtenBytes = 700L)
         }
         assertProgress("70% · 700 B of 1 KB", fraction = 0.70f)
+        // A connection error: TalkBack says once that it goes on by itself, and nothing on a tick.
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.RETRYING) }
+        assertProgress("70% · Trying again automatically", fraction = 0.70f, isAnnounced = true)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING) }
+        assertProgress("70% · 700 B of 1 KB", fraction = 0.70f)
         composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.CHECKING, writtenBytes = 1_000L) }
         assertProgress("Checking…", fraction = null)
 
@@ -90,13 +96,20 @@ class OfflineCountryDownloadProgressTest {
         assertThat(canceled).isEqualTo(1)
     }
 
-    private fun assertProgress(label: String, fraction: Float?) {
+    private fun assertProgress(label: String, fraction: Float?, isAnnounced: Boolean = false) {
         composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("FR")).assertTextEquals("France")
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction("FR"))
             .assertIsDisplayed()
             .assertContentDescriptionEquals("Cancel Download")
             .assertValueEquals(label)
+            .assert(
+                if (isAnnounced) {
+                    SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+                } else {
+                    SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+                }
+            )
         val progress = SemanticsProperties.ProgressBarRangeInfo
         composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(progress)).assertCountEquals(0)
         composeRule.onNode(SemanticsMatcher.keyIsDefined(progress), useUnmergedTree = true)

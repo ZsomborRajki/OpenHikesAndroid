@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.common.vectortile.OpenHikesIconTurn
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.OpenHikesVectorPaletteId
@@ -53,7 +54,7 @@ private const val BUILDINGS_MIN_ZOOM = 14f
 private const val BUILDINGS_OUTLINE_MIN_ZOOM = 15f
 private const val BUILDINGS_OUTLINE_WIDTH_DP = 0.5f
 private const val BRIDGE_AREAS_MIN_ZOOM = 12f
-private const val PRIMARY_POIS_MIN_ZOOM = 14f
+internal const val PRIMARY_POIS_MIN_ZOOM = 14f
 private const val PARKS_OPACITY = 0.28f
 private const val LANDCOVER_OPACITY = 0.85f
 private const val LANDUSE_OPACITY = 0.68f
@@ -188,8 +189,10 @@ private object OpenHikesGroundKinds {
  * where two would overlap: a place's name keeps its room over a point's icon or a route's sign.
  * Everything the app draws over the map (hikes, routes being edited, the hiker) is added after
  * these slots and stays on top of them.
+ *
+ * [icons] is the turn of the Carto points whose icons the slot draws, if any.
  */
-internal enum class OpenHikesVectorLayerSlot {
+internal enum class OpenHikesVectorLayerSlot(val icons: OpenHikesIconTurn? = null) {
     /**
      * What shows where no tile has drawn anything, under everything. Not the sea: that is a water
      * polygon at every zoom, and ground with no map must not look like a lake.
@@ -229,8 +232,15 @@ internal enum class OpenHikesVectorLayerSlot {
     PATHS,
 
     /**
-     * House numbers and building names ([OpenHikesAddressLabelLayers]): placed after every other
-     * symbol, so they only fill the room left.
+     * Trail signs, map boards and bins before Carto's own zoom for them
+     * ([OpenHikesIconTurn.EARLY]): placed after every other symbol, as iOS places them, so a
+     * guidepost never costs the map a name.
+     */
+    EARLY_ICONS(icons = OpenHikesIconTurn.EARLY),
+
+    /**
+     * House numbers and building names ([OpenHikesAddressLabelLayers]): placed after every symbol
+     * above them, so they only fill the room left.
      */
     ADDRESSES,
 
@@ -241,10 +251,10 @@ internal enum class OpenHikesVectorLayerSlot {
     AREA_NAMES,
 
     /** Names of everyday points, then benches and gates in whatever room is left. */
-    DETAILS,
+    DETAILS(icons = OpenHikesIconTurn.LOW),
 
     /** A business keeps its icon ahead of its name, leaving street names and route signs clear. */
-    DETAIL_ICONS,
+    DETAIL_ICONS(icons = OpenHikesIconTurn.MAIN),
 
     /**
      * Names and numbers along roads and paths, main roads' plates, and one-way arrows
@@ -268,6 +278,9 @@ internal enum class OpenHikesVectorLayerSlot {
  * generation 2 hiking extras, optional on-device Copernicus DEM shaded relief & contour lines,
  * offline-capable POI symbols and place names directly from local `.pmtiles` or
  * `tiles.openhikes.app`, in [OpenHikesVectorLayerSlot]'s order.
+ *
+ * [retries] ask again for the live map's tiles that failed. A picture of the map, which is drawn
+ * once and has to hear that a tile failed, has none.
  */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -283,6 +296,7 @@ internal fun OpenHikesVectorBaseLayers(
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
+    retries: LiveMapTileRetries?,
     hikingRoutes: HikingRoutesTileProvider? = null,
     hikingRoutesLines: HikingRoutesLinePlan = HikingRoutesRenderPlan.linesOver(mapIsDark = false)
 ) {
@@ -295,33 +309,36 @@ internal fun OpenHikesVectorBaseLayers(
                 minZoom = OPENHIKES_MIN_ZOOM
                 maxZoom = sourceSpec.basemapMaxZoom
             },
-            provider = basemapProvider
+            provider = remember(basemapProvider, retries) { basemapProvider.askedAgainBy(retries) }
         )
         val extrasSource = rememberCustomVectorTileSource(
             options = CustomVectorTileSourceOptions {
                 minZoom = OPENHIKES_EXTRAS_MIN_ZOOM
                 maxZoom = sourceSpec.extrasMaxZoom
             },
-            provider = extrasProvider
+            provider = remember(extrasProvider, retries) { extrasProvider.askedAgainBy(retries) }
         )
         val labelSource = rememberOpenHikesLabelSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
             labelSpec = labelSpec,
-            labelTileProviderFactory = labelTileProviderFactory
+            labelTileProviderFactory = labelTileProviderFactory,
+            retries = retries
         )
         val pathSource = rememberOpenHikesPathSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
-            pathTileProviderFactory = pathTileProviderFactory
+            pathTileProviderFactory = pathTileProviderFactory,
+            retries = retries
         )
-        val waterBinding = rememberOpenHikesWaterSource(
+        val waterSource = rememberOpenHikesWaterSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
-            waterTileProviderFactory = waterTileProviderFactory
+            waterTileProviderFactory = waterTileProviderFactory,
+            retries = retries
         )
         for (slot in OpenHikesVectorLayerSlot.entries) {
             when (slot) {
@@ -344,9 +361,7 @@ internal fun OpenHikesVectorBaseLayers(
                     )
                 }
                 OpenHikesVectorLayerSlot.WATER -> OpenHikesWaterLayers(
-                    waterSource = waterBinding.first,
-                    waterProvider = waterBinding.second,
-                    maxZoom = sourceSpec.basemapMaxZoom,
+                    waterSource = waterSource,
                     palette = palette
                 )
                 OpenHikesVectorLayerSlot.TERRAIN_LINES -> OpenHikesTerrainLineLayers(
@@ -364,6 +379,13 @@ internal fun OpenHikesVectorBaseLayers(
                     OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                 }
+                OpenHikesVectorLayerSlot.EARLY_ICONS,
+                OpenHikesVectorLayerSlot.DETAILS,
+                OpenHikesVectorLayerSlot.DETAIL_ICONS -> OpenHikesPointSlotLayers(
+                    slot = slot,
+                    source = labelSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.ADDRESSES -> OpenHikesAddressLabelLayers(
                     source = labelSource,
                     palette = palette
@@ -371,18 +393,6 @@ internal fun OpenHikesVectorBaseLayers(
                 OpenHikesVectorLayerSlot.AREA_NAMES -> OpenHikesProtectedAreaNameLayer(
                     source = labelSource,
                     palette = palette
-                )
-                OpenHikesVectorLayerSlot.DETAILS -> {
-                    OpenHikesCatalogIcons(
-                        source = labelSource,
-                        dark = palette.isDark,
-                        lowPriority = true
-                    )
-                    OpenHikesDetailLabelLayers(source = labelSource, palette = palette)
-                }
-                OpenHikesVectorLayerSlot.DETAIL_ICONS -> OpenHikesCatalogIcons(
-                    source = labelSource,
-                    dark = palette.isDark
                 )
                 OpenHikesVectorLayerSlot.LINE_LABELS -> OpenHikesLineLabelLayers(
                     labelSource = labelSource,
@@ -422,8 +432,9 @@ private fun rememberOpenHikesWaterSource(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
-    waterTileProviderFactory: OpenHikesWaterTileProviderFactory
-): Pair<CustomVectorTileSource, OpenHikesWaterTileProvider> {
+    waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
+    retries: LiveMapTileRetries?
+): CustomVectorTileSource {
     val waterExtrasMinZoom = maxOf(OPENHIKES_EXTRAS_MIN_ZOOM, OpenHikesWaterRenderPlan.RIVER_MIN_ZOOM)
     val waterProvider = remember(
         basemapProvider,
@@ -444,9 +455,10 @@ private fun rememberOpenHikesWaterSource(
             minZoom = OPENHIKES_MIN_ZOOM
             maxZoom = sourceSpec.basemapMaxZoom
         },
-        provider = waterProvider
+        provider = remember(waterProvider, retries) { waterProvider.askedAgainBy(retries) }
     )
-    return waterSource to waterProvider
+    ExtrasTileRetryEffect(waterSource, waterProvider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)
+    return waterSource
 }
 
 @Composable

@@ -42,12 +42,16 @@ interface TrailMapRenderer {
         cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
         placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
         sheetTopProvider: () -> Float = NoSheetTop,
-        walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) }
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) },
+        isMapCovered: () -> Boolean = MapNeverCovered
     )
 }
 
 /** No sheet covers the map from below: [TrailMapHost]'s `sheetTopProvider` when none is showing. */
 val NoSheetTop: () -> Float = { Float.POSITIVE_INFINITY }
+
+/** Nothing ever hides the whole map: [TrailMapHost]'s `isMapCovered` where no screen can. */
+val MapNeverCovered: () -> Boolean = { false }
 
 /** No extra room beyond the viewport padding: camera moves frame into the whole viewport. */
 val NoCameraFocusPadding: PaddingValues = PaddingValues(0.dp)

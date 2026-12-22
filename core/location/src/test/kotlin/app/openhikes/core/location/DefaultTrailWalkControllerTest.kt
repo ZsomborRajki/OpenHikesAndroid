@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.model.GeoCoordinate
@@ -726,17 +727,18 @@ class DefaultTrailWalkControllerTest {
     private fun TestScope.createController(
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
     ): DefaultTrailWalkController {
+        val hikeClock = HikeClock(clock)
         val scope = kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + dispatcher)
         val reminderController = DefaultHikeReminderController(
             notifier = reminderNotifier,
             userSettingsRepository = settingsRepository,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         ).apply {
             hasActiveRecording = { recordingController.state.value.isActive }
         }
         return DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = hikeRepository,
             userSettingsRepository = settingsRepository,
             weatherRepository = weatherRepository,
@@ -832,6 +834,9 @@ class DefaultTrailWalkControllerTest {
         var nextPersistFailure: Throwable? = null
         var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
+
+        /** Holds the next walk write until completed, as a busy database would. */
+        var nextPersistGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var nextAutoFollowFailure: Throwable? = null
 
         /** Each Follow write is stored at once, and the next of these holds its reply, as a busy database would. */
@@ -910,6 +915,7 @@ class DefaultTrailWalkControllerTest {
         }
 
         override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> {
+            nextPersistGate?.also { nextPersistGate = null }?.await()
             val failure = nextPersistFailure?.also { nextPersistFailure = null }
                 ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
             if (failure != null) return Result.failure(failure)
