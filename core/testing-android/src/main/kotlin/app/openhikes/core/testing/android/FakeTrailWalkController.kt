@@ -66,6 +66,9 @@ class FakeTrailWalkController(
     var nextHandOffSeed: RecordingSeed? = null
     var handOffCalls: Int = 0
         private set
+
+    /** The walk saved before the process ended, which [restoreAtLaunch] brings back. */
+    var sessionRestoredAtLaunch: TrailWalkSessionState? = null
     var restoreCalls: Int = 0
         private set
     var retryJunctionSpeechCalls: Int = 0
@@ -136,6 +139,8 @@ class FakeTrailWalkController(
 
     override suspend fun restoreAtLaunch() {
         restoreCalls += 1
+        sessionRestoredAtLaunch?.let { sessionFlow.value = it }
+        sessionRestoredAtLaunch = null
     }
 
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
