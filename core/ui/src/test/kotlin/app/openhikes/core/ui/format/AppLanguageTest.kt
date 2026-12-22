@@ -53,16 +53,9 @@ class AppLanguageTest {
 
     @Test
     @Config(qualifiers = "sv-rSE")
-    fun aSwedishPhoneOpensThePagesOfTheLanguageItsStringsAreShownIn() {
-        // The site publishes Swedish pages ahead of the app's Swedish strings (#308): until they
-        // ship a Swedish phone reads English strings and opens English pages, and from then on it
-        // reads Swedish ones and opens Swedish pages, with no change here.
-        val pages = when (val tag = context.getString(R.string.app_language_tag)) {
-            "en-US" -> PageLanguage.ENGLISH
-            "sv" -> PageLanguage.SWEDISH
-            else -> error("A Swedish phone read the strings of $tag")
-        }
-        assertThat(context.legalPages()).isEqualTo(pages)
+    fun aSwedishPhoneOpensTheSwedishPagesBesideTheSwedishStrings() {
+        assertThat(context.getString(R.string.app_language_tag)).isEqualTo("sv")
+        assertThat(context.legalPages()).isEqualTo(PageLanguage.SWEDISH)
     }
 
     @Test
