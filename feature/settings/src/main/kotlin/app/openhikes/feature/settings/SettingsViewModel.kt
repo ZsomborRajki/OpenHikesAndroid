@@ -119,7 +119,8 @@ class SettingsViewModel @Inject constructor(
         BackgroundTrackingSetting(
             status = arming.status,
             watchedTrailTitle = arming.armed?.title,
-            showsDisclosure = showsDisclosure
+            showsDisclosure = showsDisclosure,
+            notificationsAllowed = arming.allowances.run { notifications && safetyAlerts }
         )
     }
 

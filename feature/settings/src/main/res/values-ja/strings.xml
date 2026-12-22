@@ -19,6 +19,7 @@
     <string name="settings_motion_sensors_open_system_settings">システム設定を開きます</string>
     <string name="settings_hike_reminders_title">ハイキング中のリマインダー</string>
     <string name="settings_hike_reminders_summary">ハイキングの一時停止中に歩き出したとき、記録中に15分間または自動一時停止中に30分間止まったとき、たどっているトレイルから外れたとき、または日没後に到着しそうなときに通知します。</string>
+    <string name="settings_notifications_off">OpenHikesの一部またはすべての通知が許可されていないため、ハイキングの進み具合やリマインダーを見逃すことがあります。ハイキングの記録や追跡は通常どおり動作します。</string>
     <string name="settings_live_updates_title">ライブ アップデート</string>
     <string name="settings_live_updates_summary">記録中やトレイルの追跡中に、Android 16以降のステータスバーとロック画面にハイキングの通知を表示するようリクエストします。オフまたは利用できない場合も、通常の継続通知に距離、時間、進み具合が表示されます。</string>
     <string name="settings_background_tracking_title">バックグラウンドでのトレイル追跡</string>

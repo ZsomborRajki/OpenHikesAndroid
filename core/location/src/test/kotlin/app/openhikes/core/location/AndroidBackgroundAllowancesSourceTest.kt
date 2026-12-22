@@ -61,6 +61,20 @@ class AndroidBackgroundAllowancesSourceTest {
     }
 
     @Test
+    fun theSafetyAlertsBlockedAreToldApartFromWhatAWalkNeeds() {
+        notifications.createNotificationChannel(
+            NotificationChannel(
+                AndroidHikeReminderNotifier.CHANNEL_SAFETY_ID,
+                "Safety",
+                NotificationManager.IMPORTANCE_NONE
+            )
+        )
+
+        assertThat(source.current())
+            .isEqualTo(BackgroundAllowances(notifications = true, batteryUnrestricted = true, safetyAlerts = false))
+    }
+
+    @Test
     fun batteryUseRestrictedByTheHikerReadsAsRestricted() {
         shadowOf(app.getSystemService(ActivityManager::class.java)).setBackgroundRestricted(true)
 
