@@ -73,25 +73,30 @@ internal object OpenHikesPointCatalog {
     }
     private val byKind by lazy { table.entries.groupBy { it.kind } }
 
-    /** [earlyZoom] is the first zoom the icon is drawn at in spare room, where that is before [iconZoom]. */
+    /** The Carto [zoom] iOS brings a kind forward to, which it does only for a point that [isOpen] to everyone. */
+    class Trail(val zoom: Int, val isOpen: Boolean)
+
     class Look(
         val style: Style,
-        val earlyZoom: Int,
         val iconZoom: Int,
         val smallZoom: Int,
         val nameZoom: Int,
         val maxZoom: Int,
         val low: Boolean,
         val rank: Double,
-        private val trailZoom: Int?
+        private val trail: Trail?
     ) {
+        /** The first zoom the icon is drawn at in spare room, where that is before [iconZoom]. */
+        val earlyZoom: Int = trail?.takeIf { it.isOpen }?.zoom?.minus(CARTO_ZOOM_OFFSET)
+            ?: OpenHikesLabelCategory.NO_LAST_ZOOM
+
         /**
          * Which icon of one [turn] claims its room first, lowest first, as iOS's
          * `VectorTilePoints.Rank` has it: gates before benches and benches before bins, a guidepost or
          * a map before a board, and then by [rank].
          */
         fun order(turn: OpenHikesIconTurn): Double =
-            if (turn == OpenHikesIconTurn.MAIN) rank else (trailZoom ?: 0) * TRAIL_ZOOM_STRIDE + rank
+            if (turn == OpenHikesIconTurn.MAIN) rank else (trail?.zoom ?: 0) * TRAIL_ZOOM_STRIDE + rank
     }
 
     fun contains(kind: String?): Boolean = kind in byKind
@@ -109,7 +114,8 @@ internal object OpenHikesPointCatalog {
             ?: OpenHikesLabelCategory.NO_LAST_ZOOM.toDouble()
         val limit = area?.let { areaZoom(it, table.areaLimit, inclusive = true) }
             ?: OpenHikesLabelCategory.NO_LAST_ZOOM
-        val look = variants.resolve(area, entry, rank, limit, restricted)
+        val trail = entry.trailZoom?.let { Trail(zoom = it, isOpen = !restricted) }
+        val look = variants.resolve(area, entry, rank, limit, trail)
         return look.takeIf {
             minOf(it.earlyZoom, it.smallZoom, it.iconZoom) < limit || named && it.nameZoom < limit
         }
@@ -123,7 +129,7 @@ internal object OpenHikesPointCatalog {
     }
 
     /** Keep Android’s earlier amenities and trail-side parking. Street parking follows Carto. */
-    private fun Variants.resolve(area: Double?, entry: Entry, rank: Double, limit: Int, restricted: Boolean): Look {
+    private fun Variants.resolve(area: Double?, entry: Entry, rank: Double, limit: Int, trail: Trail?): Look {
         var icon = firstZoom(area) { it.iconZoom }
         var name = firstZoom(area) { it.nameZoom }
         var small = point.smallZoom?.minus(CARTO_ZOOM_OFFSET) ?: OpenHikesLabelCategory.NO_LAST_ZOOM
@@ -140,15 +146,13 @@ internal object OpenHikesPointCatalog {
         }
         return Look(
             style = point,
-            earlyZoom = entry.trailZoom?.takeUnless { restricted }?.minus(CARTO_ZOOM_OFFSET)
-                ?: OpenHikesLabelCategory.NO_LAST_ZOOM,
             iconZoom = icon,
             smallZoom = small,
             nameZoom = name,
             maxZoom = limit,
             low = entry.low,
             rank = rank,
-            trailZoom = entry.trailZoom
+            trail = trail
         )
     }
 
