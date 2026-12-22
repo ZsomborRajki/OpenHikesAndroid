@@ -15,10 +15,12 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RoutePath
 import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
@@ -26,6 +28,7 @@ import app.openhikes.core.model.RouteStretchRouter
 import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RouteTrimLine
+import app.openhikes.core.model.RoutedStretchWay
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -34,11 +37,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -69,6 +75,7 @@ class RouteEditViewModel @AssistedInject constructor(
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var hasAutoFitted: Boolean = false
     private var forkLookup: Job? = null
+    private var stepBeingMade: Job? = null
 
     private val uiStateFlow = MutableStateFlow(RouteEditUiState(hikeId = hikeId))
     private val rangeStateFlow = MutableStateFlow(RouteTrimRangeState())
@@ -264,10 +271,15 @@ class RouteEditViewModel @AssistedInject constructor(
         }
     }
 
-    private fun handleSaveOutcome(outcome: RouteEditOutcome, onDone: () -> Unit) {
+    /**
+     * A refusal because the hike's line is another one now starts the visit over on that line, so the
+     * hiker is told over the line the next try is made on. Nothing of the old one is left to undo to.
+     */
+    private suspend fun handleSaveOutcome(outcome: RouteEditOutcome, onDone: () -> Unit) {
         when (outcome) {
             is RouteEditOutcome.Refused -> {
-                session.refusal = outcome.refusal
+                val reloadRefusal = if (outcome.refusal == RouteEditRefusal.LINE_CHANGED) loadLine() else null
+                session.refusal = reloadRefusal ?: outcome.refusal
                 publishCoarseState()
             }
             is RouteEditOutcome.Saved -> {
@@ -280,38 +292,52 @@ class RouteEditViewModel @AssistedInject constructor(
 
     private fun loadInitial() {
         viewModelScope.launch {
-            val hike = hikeRepository.observeHike(hikeId).first()
-            val sources = hikeRepository.loadRouteEditSources(hikeId)
-            if (hike == null || sources == null || sources.current.size <= 1) {
-                session.refusal = RouteEditRefusal.LINE_CHANGED
-                publishCoarseState()
-                return@launch
+            val refusal = loadLine() ?: return@launch
+            session.refusal = refusal
+            publishCoarseState()
+        }
+    }
+
+    /**
+     * Starts the visit over on the hike's line as it is stored now, with the edit saved with it as the
+     * only one made. Answers why it could not, leaving what is shown as it was, or `null` once it has.
+     */
+    private suspend fun loadLine(): RouteEditRefusal? {
+        val hike = hikeRepository.observeHike(hikeId).first()
+        val sources = hikeRepository.loadRouteEditSources(hikeId)
+        return when {
+            hike == null || sources == null || sources.current.size <= 1 -> RouteEditRefusal.LINE_CHANGED
+            sources.isMissingOriginal || sources.isMissingTrace || sources.isUnreadable ->
+                RouteEditRefusal.NOT_HERE_YET
+            else -> {
+                showLoaded(hike, sources)
+                null
             }
-            if (sources.isMissingOriginal || sources.isMissingTrace || sources.isUnreadable) {
-                session.refusal = RouteEditRefusal.NOT_HERE_YET
-                publishCoarseState()
-                return@launch
-            }
-            val (measured, junctions, choiceMeters) = withContext(defaultDispatcher) {
-                val line = RouteTrimLine.measure(
-                    sources = sources,
-                    assembly = sources.edit?.assembly,
-                    steps = sources.edit?.steps.orEmpty()
-                )
-                Triple(
-                    line,
-                    RouteEditSession.detectJunctionDistances(line),
-                    RouteEditSession.computeChoiceMeters(sources)
-                )
-            }
-            session.applyLoaded(hike, sources, measured, junctions, choiceMeters)
-            lookUpForks()
-            publishAll()
-            if (!hasAutoFitted) {
-                measured.profile.boundingBox?.let { bounds ->
-                    hasAutoFitted = true
-                    requestFitBounds(bounds)
-                }
+        }
+    }
+
+    private suspend fun showLoaded(hike: Hike, sources: RouteEditSources) {
+        val (measured, junctions, choiceMeters) = withContext(defaultDispatcher) {
+            val line = RouteTrimLine.measure(
+                sources = sources,
+                assembly = sources.edit?.assembly,
+                steps = sources.edit?.steps.orEmpty()
+            )
+            Triple(
+                line,
+                RouteEditSession.detectJunctionDistances(line),
+                RouteEditSession.computeChoiceMeters(sources)
+            )
+        }
+        // A refused revert can come here with a step still being made on the line this one replaces.
+        stepBeingMade?.cancel()
+        session.applyLoaded(hike, sources, measured, junctions, choiceMeters)
+        lookUpForks()
+        publishAll()
+        if (!hasAutoFitted) {
+            measured.profile.boundingBox?.let { bounds ->
+                hasAutoFitted = true
+                requestFitBounds(bounds)
             }
         }
     }
@@ -420,11 +446,7 @@ class RouteEditViewModel @AssistedInject constructor(
         if (!canFollow || from == null || to == null) return
         holdingSteps {
             val asked = session.stepGround
-            session.isRouting = true
-            publishCoarseState()
-            val way = routeStretchRouter.routeWay(from, to)
-            session.isRouting = false
-            publishCoarseState()
+            val way = lookUpWay(from, to)
             if (way == null || session.stepGround != asked) return@holdingSteps
             if (!way.isMapped) {
                 session.refusal = RouteEditRefusal.NO_MAPPED_WAY
@@ -448,11 +470,7 @@ class RouteEditViewModel @AssistedInject constructor(
         if (!canClose || from == null || to == null) return
         holdingSteps {
             val asked = session.stepGround
-            session.isRouting = true
-            publishCoarseState()
-            val way = routeStretchRouter.routeWay(from, to)
-            session.isRouting = false
-            publishCoarseState()
+            val way = lookUpWay(from, to)
             val mappedWay = way?.takeIf { it.isMapped }
             val path = mappedWay?.let { RoutePath.fromCoordinates(it.coordinates) } ?: RoutePath.STRAIGHT
             applyNewStep(
@@ -492,11 +510,7 @@ class RouteEditViewModel @AssistedInject constructor(
         val startOnKept = pull.stretchStartMeters - begins
         val endOnKept = pull.stretchEndMeters - begins
         holdingSteps {
-            session.isRouting = true
-            publishCoarseState()
-            val way = routeStretchRouter.routeWay(from, to, through = via)
-            session.isRouting = false
-            publishCoarseState()
+            val way = lookUpWay(from, to, through = via)
             val routed = way?.takeIf { it.coordinates.isNotEmpty() }
             val coords = routed?.coordinates ?: listOf(via)
             val landed = applyNewStep(
@@ -510,16 +524,37 @@ class RouteEditViewModel @AssistedInject constructor(
         }
     }
 
+    /** Asks for the mapped way a step takes, showing that it is being looked for until the answer comes. */
+    private suspend fun lookUpWay(
+        from: GeoCoordinate,
+        to: GeoCoordinate,
+        through: GeoCoordinate? = null
+    ): RoutedStretchWay? {
+        session.isRouting = true
+        publishCoarseState()
+        val way = routeStretchRouter.routeWay(from, to, through)
+        currentCoroutineContext().ensureActive()
+        session.isRouting = false
+        publishCoarseState()
+        return way
+    }
+
+    /**
+     * Makes one step at a time. One that is cancelled lost the line it was made on, and [showLoaded]
+     * has cleared its flags for the new one: it leaves them alone, since a later step may hold them.
+     */
     private fun holdingSteps(block: suspend () -> Unit) {
         if (session.isMakingStep) return
-        viewModelScope.launch {
+        stepBeingMade = viewModelScope.launch {
             session.isMakingStep = true
             publishCoarseState()
             try {
                 block()
             } finally {
-                session.isMakingStep = false
-                publishCoarseState()
+                if (isActive) {
+                    session.isMakingStep = false
+                    publishCoarseState()
+                }
             }
         }
     }

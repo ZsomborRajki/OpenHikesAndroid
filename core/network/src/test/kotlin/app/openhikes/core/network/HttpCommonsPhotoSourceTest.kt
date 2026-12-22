@@ -103,7 +103,7 @@ class HttpCommonsPhotoSourceTest {
         assertThat(first.single().pageId).isEqualTo(9001)
         assertThat(first.single().credit.author).isEqualTo("Clara Berg")
         assertThat(File(first.single().localFilePath!!).isFile).isTrue()
-        assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Picked>().single().photoIds)
+        assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Picked>().single().photos.map { it.id })
             .containsExactly(CommonsTrailPhoto.idForPage(9001))
         assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Landed>()).hasSize(1)
 
@@ -193,7 +193,9 @@ class HttpCommonsPhotoSourceTest {
                     .photosAlongRoute(ROUTE.asReversed(), staging.absolutePath) { progress.send(it) }
             }
             try {
-                assertThat(progress.receive()).isEqualTo(CommonsRouteProgress.Picked(REVERSED_ROUTE_PHOTO_IDS))
+                val picked = progress.receive() as CommonsRouteProgress.Picked
+                assertThat(picked.photos.map { it.id }).isEqualTo(REVERSED_ROUTE_PHOTO_IDS)
+                assertThat(picked.photos.mapNotNull { it.localFilePath }).isEmpty()
                 held.requested.await()
                 val landed = progress.receive() as CommonsRouteProgress.Landed
                 assertThat(landed.photo.pageId).isEqualTo(firstPage)

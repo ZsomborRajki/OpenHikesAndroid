@@ -1,5 +1,9 @@
 package app.openhikes.shell
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.window.core.layout.WindowSizeClass
 
 /**
@@ -34,3 +38,10 @@ fun resolveShellLayout(windowSizeClass: WindowSizeClass): ShellLayout {
         ShellLayout.BOTTOM_SHEET
     }
 }
+
+/** Whether the compact sheet is fully expanded over the map. */
+@Composable
+internal fun rememberSheetCoversMap(controllers: ShellNavControllers, shellLayout: ShellLayout): State<Boolean> =
+    remember(controllers, shellLayout) {
+        derivedStateOf { shellLayout == ShellLayout.BOTTOM_SHEET && controllers.sheetDetent == SheetDetent.EXPANDED }
+    }

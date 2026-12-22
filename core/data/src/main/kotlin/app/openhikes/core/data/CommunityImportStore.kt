@@ -18,6 +18,7 @@ import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
@@ -56,6 +57,10 @@ import kotlinx.serialization.json.Json
  * the rest from Commons again. Each photo row takes an id derived from the hike and the Commons
  * id, and lands in the same transaction that clears its pending row, so neither a second retry
  * nor one racing the first can attach a photograph twice.
+ *
+ * A hike saved with photographs is also written down as answered by Commons (see
+ * [HikeCommonsPhotos]), in that same insert: its page must not ask on its own beside a retry, and
+ * bring back a photograph the hiker deleted meanwhile.
  */
 @Suppress("LongParameterList")
 internal class CommunityImportStore(
@@ -168,7 +173,8 @@ internal class CommunityImportStore(
             keywords = null,
             routePointCount = route.size,
             importedFromListingId = listing.id,
-            rawRoutePointCount = 0
+            rawRoutePointCount = 0,
+            commonsPhotosAsked = commonsPhotos.isNotEmpty()
         )
         return PreparedCommunityImport(
             entity = entity,

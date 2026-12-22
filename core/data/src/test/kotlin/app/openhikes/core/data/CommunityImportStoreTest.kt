@@ -7,6 +7,8 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.model.HikeCommonsPhotos
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -21,6 +23,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -245,6 +248,73 @@ class CommunityImportStoreTest {
         repo.removePhoto(hikeId, attached.id).getOrThrow()
         assertThat(repo.retryCommunityPhotoImport(hikeId).getOrThrow().importedCount).isEqualTo(0)
         assertThat(repo.observeHike(hikeId).first()!!.photos).isEmpty()
+    }
+
+    /**
+     * The hike's page asks Commons itself about a hike with no photos. Beside a retry, its answer
+     * would bring back a photo the retry landed and the hiker deleted.
+     */
+    @Test
+    fun theHikesOwnPhotoQuestionDoesNotBringBackAnOwedPhotoTheHikerDeleted() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val owed = CommunityTestFixtures.sampleCommonsPhotos(
+            localFilePath = File(stagingDir, "never-landed.jpg").absolutePath
+        )
+        val repo = createRepository(dispatcher)
+        val hikeId = repo.importCommunityTrail(trail.toListing(), trail.route, owed).getOrThrow().hikeId
+        val photoBytes = owed.associate { it.id to SeededPhotoGenerator.generateJpeg(seed = it.pageId) }
+        commonsSource.downloadableBytesById = photoBytes
+        commonsSource.trailPhotos = owed
+        commonsSource.stagedTrailPhotoBytes = photoBytes.values.first()
+        val answer = CompletableDeferred<Unit>()
+        commonsSource.beforeTrailPick = { answer.await() }
+
+        val question = launch(dispatcher) { openHikePage(repo, hikeId, dispatcher) }
+        repo.retryCommunityPhotoImport(hikeId).getOrThrow()
+        for (photo in repo.observeHike(hikeId).first()!!.photos) repo.removePhoto(hikeId, photo.id).getOrThrow()
+        answer.complete(Unit)
+        question.join()
+        assertThat(repo.observeHike(hikeId).first()!!.photos).isEmpty()
+
+        openHikePage(repo, hikeId, dispatcher)
+        assertThat(repo.observeHike(hikeId).first()!!.photos).isEmpty()
+    }
+
+    /** A trail Commons had named no photos for yet is still owed the question its page asks. */
+    @Test
+    fun aTrailSavedWithoutPhotosStillGetsItsPagesOwnPhotoQuestion() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val trail = CommunityTestFixtures.almbachklammTrail()
+
+        val hikeId = repo.importCommunityTrail(trail.toListing(), trail.route, emptyList()).getOrThrow().hikeId
+
+        assertThat(HikeCommonsPhotos.isOwed(repo.observeHike(hikeId).first()!!)).isTrue()
+    }
+
+    /** Asks Commons about the hike as its page does: only while the hike is owed the question. */
+    private suspend fun openHikePage(repo: HikeRepository, hikeId: HikeId, dispatcher: CoroutineDispatcher) {
+        val hike = repo.observeHike(hikeId).first()!!
+        if (!HikeCommonsPhotos.isOwed(hike)) return
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
+        photoDirs += dir
+        DefaultHikeCommonsPhotoSearch(
+            source = commonsSource,
+            store = HikeCommonsPhotoStore(
+                database = portableDb,
+                hikeDao = portableDb.hikeDao(),
+                hikePhotoDao = portableDb.hikePhotoDao(),
+                photoStore = photoStore,
+                clock = TestClock(),
+                ioDispatcher = dispatcher
+            ),
+            stagingManager = createTestStagingManager(dispatcher, context),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            consent = { true },
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher
+        ).search(hikeId, hike.route, keeps = { true })
     }
 
     @Test

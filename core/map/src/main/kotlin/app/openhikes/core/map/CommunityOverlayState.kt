@@ -112,10 +112,14 @@ interface CommunityMapInteractionHandler {
 /**
  * Isolated state holder publishing Community routes, trailhead pins, area Wikimedia Commons photo
  * pins, floating *Search This Area* pill state, and map-triggered navigation requests without
- * forcing root screen recompositions.
+ * forcing root screen recompositions. A navigation request is the hiker's newest choice from the tap
+ * on, before the shell has opened it; see [MapFocusGate.noteChoice].
  */
 @Singleton
-class CommunityOverlayState @Inject constructor() {
+class CommunityOverlayState @Inject constructor(private val mapFocusGate: MapFocusGate) {
+    /** For a map nothing else waits to take over, with a gate of its own. */
+    constructor() : this(MapFocusGate())
+
     private val overlayFlow = MutableStateFlow<MapCommunityOverlay?>(null)
     private val navigationEventFlow = MutableStateFlow<CommunityMapNavigationEvent?>(null)
     private var nextEventToken = 0L
@@ -133,6 +137,7 @@ class CommunityOverlayState @Inject constructor() {
     }
 
     fun emitNavigation(builder: (Long) -> CommunityMapNavigationEvent) {
+        mapFocusGate.noteChoice()
         nextEventToken += 1L
         navigationEventFlow.value = builder(nextEventToken)
     }

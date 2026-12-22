@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,7 +25,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.map.CommunityMapNavigationEvent
-import app.openhikes.core.map.MapFocus
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -275,7 +274,8 @@ internal fun rememberShellNavigationHost(
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     onRequestEndWalkForRecording: () -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
-    onMapFocusChanged: (MapFocus) -> Unit,
+    mapFocusGate: MapFocusGate,
+    currentSearchQuery: () -> String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
@@ -300,7 +300,7 @@ internal fun rememberShellNavigationHost(
         onClearSearch = onClearSearch
     )
     OpenTrailMakerOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
-    ReportMapFocusEffect(controllers, searchQueryState, onMapFocusChanged)
+    ReportMapFocusEffect(controllers, searchQueryState, currentSearchQuery, mapFocusGate)
     CoordinateShellNavigation(
         controllers = controllers,
         showAttributionDialog = showAttributionDialog,
@@ -320,17 +320,17 @@ internal fun rememberShellNavigationHost(
         onExitSearch = actions.exitSearch,
         onClearSearch = onClearSearch
     )
-    val isSheetCoveringMapState = remember(controllers, shellLayout) {
-        derivedStateOf { shellLayout == ShellLayout.BOTTOM_SHEET && controllers.sheetDetent == SheetDetent.EXPANDED }
-    }
     val homeScope = actions.toHomeScope(
         searchQueryState = searchQueryState,
         isSearchActiveState = controllers.isSearchActiveState,
-        isSheetCoveringMapState = isSheetCoveringMapState,
+        isSheetCoveringMapState = rememberSheetCoversMap(controllers, shellLayout),
         showsInlineSearch = shellLayout == ShellLayout.SIDE_PANEL,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch
-    ).copy(chips = rememberHomeChips(controllers, homeChipHooks, actions.exitSearch, actions.onOpenTrailMaker))
+    ).copy(
+        currentSearchQuery = currentSearchQuery,
+        chips = rememberHomeChips(controllers, homeChipHooks, actions.exitSearch, actions.onOpenTrailMaker)
+    )
     val navigationContent = rememberNavigationContent(
         backStack = controllers.backStack,
         navigator = controllers.navigator,
