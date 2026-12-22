@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Esperando tu ubicación</string>
     <string name="trail_search_location_denied">El acceso a la ubicación está desactivado</string>
     <string name="trail_search_failed">No se ha encontrado ese lugar. Prueba con otra búsqueda.</string>
+    <string name="trail_search_offline">No se han podido buscar lugares. Parece que no tienes conexión.</string>
+    <string name="trail_search_data_saver">El Ahorro de datos está activado. Desactiva el Ahorro de datos para buscar lugares.</string>
+    <string name="trail_search_busy">No se han podido buscar lugares. El servicio de búsqueda del mapa está saturado. Vuelve a intentarlo dentro de un momento.</string>
+    <string name="trail_search_unavailable">No se han podido buscar lugares. Vuelve a intentarlo dentro de un momento.</string>
     <string name="trail_search_remove_recent_description">Quitar lugar reciente</string>
     <string name="trail_place_dropped_pin">Chincheta colocada</string>
     <string name="trail_place_add_stop">Añadir parada</string>

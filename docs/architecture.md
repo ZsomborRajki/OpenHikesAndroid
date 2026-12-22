@@ -695,9 +695,10 @@ decision diverges them:
   `url-template`s, so they need no package name; the static shortcuts name
   theirs through the per-variant `shortcut_target_package` res value.
   `RecentHikeShortcutPublisher` keeps the two most recently opened hikes as
-  dynamic shortcuts over `openhikes://hike/<id>`, follows renames, and
-  disables pins of deleted hikes. It uses only `androidx.core`, so shortcuts
-  never leave the device.
+  dynamic shortcuts over `openhikes://hike/<id>`, follows renames, disables
+  pins of deleted hikes, and enables them again when the hike is back under
+  its id (a library restore keeps ids). It uses only `androidx.core`, so
+  shortcuts never leave the device.
 - **Shared hike links:** `MainActivity` also claims `https://openhikes.app/<id>`
   (22 letters and digits, one trailing slash at most; `android:autoVerify`,
   verified once the site serves a matching `assetlinks.json`).
@@ -806,7 +807,11 @@ own crash-safe journal and hands it to the phone's library.
   clock, and stops itself when the walk is no longer active. Start and Continue
   start it on the tap, before waiting for the phone, and Resume again; a start
   Android refuses begins nothing and says so, and a service lost under a walk
-  pauses it and says why, so a walk is never shown recording without it. Stop always asks,
+  pauses it and says why, so a walk is never shown recording without it. A pause,
+  whoever asks for it, stops the clock at once, before the disk has answered, and
+  no later fix counts; one the full storage would not take is tried again until
+  it is written, and Resume writes it first, so no fix follows an unwritten
+  pause. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
   and only then lets the journal go. The sender never offers a walk the
   recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none

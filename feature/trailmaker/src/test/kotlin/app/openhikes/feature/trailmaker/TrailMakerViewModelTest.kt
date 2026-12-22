@@ -30,6 +30,7 @@ import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.TrailWaypoint
@@ -394,7 +395,7 @@ class TrailMakerViewModelTest {
             coordinate = startCoord
         )
         val searchSource = FakeStopPlaceSearchSource(
-            searchResults = { Result.success(listOf(searchResult)) }
+            searchAnswer = { TrailStopSearchAnswer.Found(listOf(searchResult)) }
         )
         val locationFeed = FakeLocationFeed().apply {
             setPermission(LocationPermissionStatus.GRANTED_FINE)
