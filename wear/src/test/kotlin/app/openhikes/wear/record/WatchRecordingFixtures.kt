@@ -60,6 +60,9 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     var failRemove = false
     var failReads = false
 
+    /** Runs as [append] begins, before it fails or succeeds: what else the watch does meanwhile. */
+    var beforeAppend: () -> Unit = {}
+
     /** Runs as [remove] begins, before it fails or succeeds: what else the watch does meanwhile. */
     var beforeRemove: () -> Unit = {}
 
@@ -77,6 +80,7 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     }
 
     override fun append(entry: WatchJournalEntry) {
+        beforeAppend()
         if (failWrites) throw IOException("full")
         val before = bytes ?: ByteArray(0)
         val separator = if (before.isNotEmpty() &&

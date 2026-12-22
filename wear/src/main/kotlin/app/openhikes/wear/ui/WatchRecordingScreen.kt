@@ -365,7 +365,9 @@ private fun ScalingLazyListScope.activeItems(
     }
     item { WalkControls(state.isPaused, onPause = actions.onPause, onResume = actions.onResume, onStop = onStop) }
     if (state.storageFull) {
-        item { RecordNote(stringResource(R.string.record_storage_full), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
+        // Paused, no position is lost: what waits for space is Resume.
+        val note = if (state.isPaused) R.string.record_refusal_storage else R.string.record_storage_full
+        item { RecordNote(stringResource(note), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
     }
     if (state.serviceRefused) {
         item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }

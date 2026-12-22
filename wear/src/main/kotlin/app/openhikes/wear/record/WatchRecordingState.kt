@@ -67,11 +67,21 @@ sealed interface WatchRecordingState {
         val serviceRefused: Boolean = false,
         /** Paused because the watch's location feed ended: Resume retries from the foreground. */
         val locationUnavailable: Boolean = false,
-        /** The watch's storage is full: fixes since are not written, so not counted. */
+        /**
+         * The watch's storage is full. While recording, fixes since are not written, so not counted;
+         * while paused, the pause waits to be written, or a Resume could not be.
+         */
         val storageFull: Boolean = false
     ) : WatchRecordingState {
         val isPaused: Boolean
             get() = !clock.isRunning
+
+        /**
+         * Paused for a reason only the app can settle or explain: Resume must ask for location, or
+         * there is no storage to resume on. The tile opens the app rather than offer Resume.
+         */
+        val resumesInApp: Boolean
+            get() = isPaused && (locationUnavailable || storageFull)
     }
 
     /**
