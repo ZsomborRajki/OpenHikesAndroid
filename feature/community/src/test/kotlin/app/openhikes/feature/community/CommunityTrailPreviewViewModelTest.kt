@@ -381,6 +381,8 @@ class CommunityTrailPreviewViewModelTest {
         val saved = first.hikeRepo.hikes.first().single()
         assertThat(second.viewModel.uiState.value.isImporting).isFalse()
         assertThat(second.viewModel.uiState.value.existingHikeId).isEqualTo(saved.id)
+        // A save of its own would end here by opening the hike.
+        assertThat(second.viewModel.uiState.value.pendingOpenHikeId).isNull()
         assertThat(first.landings.landed.map { it.id }).containsExactly(saved.id)
         collector.cancel()
     }
