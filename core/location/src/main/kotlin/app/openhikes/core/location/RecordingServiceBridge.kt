@@ -89,6 +89,12 @@ internal class AndroidRecordingServiceBridge @Inject constructor(
     private val promotionGate: RecordingServicePromotionGate
 ) : RecordingServiceBridge {
     override suspend fun ensureStarted() {
+        val request = requestStart()
+        val refusal = withContext(NonCancellable) { request.await() }
+        if (refusal != null) throw refusal
+    }
+
+    private fun requestStart(): CompletableDeferred<RuntimeException?> {
         val intent = Intent(context, RecordingForegroundService::class.java).apply {
             action = RecordingForegroundService.ACTION_START
         }
@@ -104,8 +110,7 @@ internal class AndroidRecordingServiceBridge @Inject constructor(
             promotionGate.startRefused(request)
             throw error
         }
-        val refusal = withContext(NonCancellable) { request.await() }
-        if (refusal != null) throw refusal
+        return request
     }
 
     override fun stopService() {

@@ -483,11 +483,8 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
-        if (current.failure == RecordingFailure.ResumeRefused) {
-            runtime.stateFlow.value = current.copy(failure = null)
-            return
-        }
-        if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        val isDismissible = current.phase == RecordingPhase.FAILED || current.failure == RecordingFailure.ResumeRefused
+        if (!isDismissible || current.canRetrySave) return
         // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {

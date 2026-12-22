@@ -99,8 +99,7 @@ class AndroidRecordingServiceBridgeTest {
     @Test
     fun aRequestRefusedAtOnceLeavesAnEarlierOneWaitingForItsAnswer() = runTest {
         val refusing = object : ContextWrapper(app) {
-            override fun startForegroundService(service: Intent?): ComponentName =
-                throw IllegalStateException("Background start not allowed")
+            override fun startForegroundService(service: Intent?): ComponentName = error("Background start not allowed")
         }
         val earlier = askForService()
 

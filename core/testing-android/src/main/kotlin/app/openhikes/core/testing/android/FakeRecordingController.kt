@@ -209,23 +209,23 @@ class FakeRecordingController(
         if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         resumeCount += 1
         if (!stateFlow.value.isActive) return
-        if (refusesNextResume) {
-            refusesNextResume = false
-            stateFlow.value = stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
-            return
-        }
         val resumedPhase = if (statsFlow.value.pointCount > 0) {
             RecordingPhase.RECORDING
         } else {
             RecordingPhase.WAITING_FOR_FIX
         }
-        stateFlow.value = stateFlow.value.copy(
-            phase = resumedPhase,
-            isAutoPaused = false,
-            recoveryState = RecordingRecoveryState.Absent,
-            failure = null,
-            isLocationConfirmed = true
-        )
+        stateFlow.value = if (refusesNextResume) {
+            stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
+        } else {
+            stateFlow.value.copy(
+                phase = resumedPhase,
+                isAutoPaused = false,
+                recoveryState = RecordingRecoveryState.Absent,
+                failure = null,
+                isLocationConfirmed = true
+            )
+        }
+        refusesNextResume = false
     }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? {
@@ -432,11 +432,8 @@ class FakeRecordingController(
 
     override fun dismissFailure() {
         val current = stateFlow.value
-        if (current.failure == RecordingFailure.ResumeRefused) {
-            stateFlow.value = current.copy(failure = null)
-            return
-        }
-        if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        val isDismissible = current.phase == RecordingPhase.FAILED || current.failure == RecordingFailure.ResumeRefused
+        if (!isDismissible || current.canRetrySave) return
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
             resetState()
