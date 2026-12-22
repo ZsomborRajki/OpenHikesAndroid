@@ -21,6 +21,7 @@ import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderActionHandler
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderLanding
+import app.openhikes.core.location.HikeWeatherSync
 import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -82,6 +83,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var hikeWeatherSync: HikeWeatherSync
 
     @Inject
     lateinit var hikeReminderController: HikeReminderController
@@ -197,6 +201,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         trailWalkController.onAppForegrounded()
+        hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
