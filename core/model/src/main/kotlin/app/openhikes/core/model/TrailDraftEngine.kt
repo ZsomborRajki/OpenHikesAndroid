@@ -401,21 +401,6 @@ class TrailDraftEngine {
         return true
     }
 
-    fun arrangeRows(orderIds: List<String>): Boolean {
-        val byId = _waypoints.associateBy { it.id }
-        val uniqueOrder = LinkedHashSet(orderIds)
-        val reordered = uniqueOrder.mapNotNull { byId[it] }
-        val loneIsDestination = reordered.size == 1 && orderIds.firstOrNull() != reordered[0].id
-        val changed = reordered.size == _waypoints.size &&
-            (reordered != _waypoints || loneIsDestination != _startIsOpen)
-        if (changed) {
-            _waypoints = reordered
-            _startIsOpen = loneIsDestination
-            rebuildLegs()
-        }
-        return changed
-    }
-
     fun moveWaypoint(fromIndex: Int, toIndex: Int): Boolean {
         if (fromIndex !in _waypoints.indices || toIndex !in _waypoints.indices || fromIndex == toIndex) return false
         val updated = _waypoints.toMutableList()
@@ -643,8 +628,6 @@ class TrailDraftEngine {
         }
         return best
     }
-
-    fun nearestLegIndex(coordinate: GeoCoordinate): Int? = nearestLeg(coordinate)?.index
 
     /**
      * One leg per adjacent pair, and for a loop one more from the last point back to the first,

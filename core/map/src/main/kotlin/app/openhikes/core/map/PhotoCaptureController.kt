@@ -74,7 +74,6 @@ class PhotoCaptureController {
     private val alertFlow = MutableStateFlow<PhotoCaptureAlert?>(null)
     private val isBusyFlow = MutableStateFlow(false)
     private val busyTokens = HashSet<Long>()
-    private var legacyBusy = false
     private val importCancellationEpochFlow = MutableStateFlow(0L)
 
     val activeSubject: StateFlow<PhotoCaptureSubject?> = activeSubjectFlow.asStateFlow()
@@ -144,13 +143,6 @@ class PhotoCaptureController {
         }
     }
 
-    fun setBusy(busy: Boolean) {
-        synchronized(lock) {
-            legacyBusy = busy
-            updateBusyLocked()
-        }
-    }
-
     fun acquireBusyToken(): Long = synchronized(lock) {
         val token = tokenGenerator.incrementAndGet()
         busyTokens.add(token)
@@ -167,7 +159,7 @@ class PhotoCaptureController {
     }
 
     private fun updateBusyLocked() {
-        isBusyFlow.value = legacyBusy || busyTokens.isNotEmpty()
+        isBusyFlow.value = busyTokens.isNotEmpty()
     }
 
     fun showAlert(alert: PhotoCaptureAlert) {

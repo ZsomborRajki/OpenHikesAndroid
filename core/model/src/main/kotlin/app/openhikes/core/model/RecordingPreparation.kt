@@ -100,24 +100,6 @@ object RecordingPreparation {
         return RecordingPreparationResult.Success(base.copy(assembly = assembly, notOnFoot = notOnFoot))
     }
 
-    fun prepareResolved(
-        points: List<RecordingPoint>,
-        startedAtEpochMillis: Long,
-        matchResult: TrailMatchResult,
-        choices: Map<Int, TrailRouteChoice>
-    ): RecordingPreparationResult {
-        val normalized = normalizedPoints(points)
-        if (!hasDrawableLeg(normalized)) return RecordingPreparationResult.TooShort
-        return RecordingPreparationResult.Success(
-            buildPrepared(
-                normalized = normalized,
-                startedAtEpochMillis = startedAtEpochMillis,
-                match = matchResult,
-                routeChoices = choices
-            )
-        )
-    }
-
     private fun verifiedAssembly(
         match: TrailMatchResult,
         sections: List<RouteReviewSection>,

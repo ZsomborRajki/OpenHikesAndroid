@@ -372,10 +372,6 @@ class CommunitySessionStore @Inject constructor(
         publishOverlay()
     }
 
-    fun prepareTitleSearch(query: String) {
-        titleSearchController.prepare(query)
-    }
-
     fun scheduleTitleSearch(query: String) {
         titleSearchController.schedule(query)
     }

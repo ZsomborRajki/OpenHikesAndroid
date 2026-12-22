@@ -957,10 +957,6 @@ class MapShellViewModel internal constructor(
         firstRunTipsRepository.markUsed(FirstRunTip.COMMUNITY_TAB)
     }
 
-    fun onDismissFirstRunTip(tip: FirstRunTip) {
-        firstRunTipsRepository.dismiss(tip)
-    }
-
     private suspend fun observeFirstRunTipsLibrary() {
         hikeRepository.hikes
             .map { CreationTipsAudience.holdsAHike(it) }

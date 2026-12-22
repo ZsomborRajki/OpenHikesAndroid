@@ -50,22 +50,3 @@ interface WidgetUpdateDispatcher {
      */
     fun cancelWeatherExpiryRefresh()
 }
-
-/**
- * Inert [WidgetUpdateDispatcher] for isolated unit tests that do not assert widget redraws.
- */
-object NoOpWidgetUpdateDispatcher : WidgetUpdateDispatcher {
-    override fun requestTrailWidgetUpdate() = Unit
-
-    override suspend fun requestTrailWidgetUpdateUnlessRecording(): Boolean = false
-
-    override fun requestRecordingClockRedraw() = Unit
-
-    override suspend fun isTrailWidgetPlaced(): Boolean = false
-
-    override fun requestQuickSettingsTileUpdate() = Unit
-
-    override fun scheduleWeatherExpiryRefresh(expiresAtEpochMillis: Long) = Unit
-
-    override fun cancelWeatherExpiryRefresh() = Unit
-}

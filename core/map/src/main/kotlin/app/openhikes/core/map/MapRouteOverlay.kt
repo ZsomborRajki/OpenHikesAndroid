@@ -221,10 +221,3 @@ fun LibraryLine.toMapLibraryLineOverlay(): MapLibraryLineOverlay = MapLibraryLin
     runs = runs,
     bounds = bounds
 )
-
-fun MapLibraryLineOverlay.toLibraryLine(): LibraryLine = LibraryLine(
-    hikeId = hikeId,
-    tintHex = tintHex,
-    runs = runs,
-    bounds = bounds
-)
