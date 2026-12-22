@@ -56,6 +56,17 @@ class WeatherAlertWatch {
     }
 
     /**
+     * The hiker opened the notification of [warning], so it is announced at that grade even when this
+     * watch never saw it: the process that posted it is gone, or it was raised over another subject.
+     * An upgrade is still news.
+     */
+    fun opened(warning: OpenedWeatherWarning) {
+        val own = entries[warning.id]
+        if (own?.settled != null && own.settled.rank >= warning.severity.rank) return
+        entries[warning.id] = Entry(settled = warning.severity, firstSeen = own?.firstSeen ?: observations++)
+    }
+
+    /**
      * Retracts only the announcements recorded by [passId] when posting a notification fails.
      */
     fun retract(passId: String) {
@@ -119,6 +130,12 @@ class WeatherAlertWatch {
         entries.clear()
     }
 }
+
+/**
+ * A severe-weather warning the hiker opened from its notification: which one, by the authority's
+ * [id], and the [severity] it was announced with.
+ */
+data class OpenedWeatherWarning(val id: String, val severity: WeatherAlertSeverity)
 
 /**
  * Whether the hiker is actively out on a trail (recording or following) so severe-weather alerts

@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.WalkDaylight
@@ -67,6 +68,18 @@ interface WeatherRepository {
     fun updateAlertSession(session: WeatherAlertSession)
 
     fun refreshNow()
+
+    /**
+     * The hiker opened the notification of [warning]. Brings the badge, and with it the forecast
+     * sheet, to a forecast that still holds the warning or an update of it, and answers whether
+     * there is one: not once the warning has ended, or a later check no longer lists it. During a
+     * recording the badge stays on the hiker, and only their own forecast is asked.
+     *
+     * A warning checked too far from where the hiker is now still counts, though the sheet says it
+     * could not check there until a refresh does. Either way the warning is not announced again
+     * unless it is upgraded.
+     */
+    suspend fun openWarning(warning: OpenedWeatherWarning): Boolean
 
     /**
      * Looks up the town of the place the badge's reading was fetched, for an open forecast sheet.

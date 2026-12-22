@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
+import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderController
@@ -44,6 +45,7 @@ import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
+import app.openhikes.weather.WeatherWarningRelay
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -51,6 +53,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -85,6 +88,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
+    @Inject
+    lateinit var weatherWarningRelay: WeatherWarningRelay
+
+    @Inject
+    lateinit var weatherRepository: WeatherRepository
+
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
 
     private val hikeNotifications: HikeNotificationsViewModel by viewModels()
@@ -115,6 +124,7 @@ class MainActivity : ComponentActivity() {
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
     private var openSharedHikeRequest by mutableStateOf<Pair<Int, SharedHikeLinkId>?>(null)
+    private var openForecastRequestCount by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply debug launch Intent overrides before super.onCreate constructs Hilt ViewModels
@@ -135,6 +145,7 @@ class MainActivity : ComponentActivity() {
             handleLaunchNavigationIntent(intent)
         }
         observeTrustedQuickSettingsCommands()
+        observeOpenedWeatherWarnings()
         enableEdgeToEdge()
         setContent {
             val effectiveLaunchConfig by launchConfigHolder.current.collectAsStateWithLifecycle()
@@ -148,6 +159,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
+                    openForecastRequestCount = openForecastRequestCount,
                     onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
@@ -198,6 +210,22 @@ class MainActivity : ComponentActivity() {
                             handleTrustedQuickSettingsCommand(command)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Opens the forecast for a weather warning tapped in its notification while a forecast still
+     * holds it; otherwise the app stays on what it shows. The warning is taken only once that is
+     * known, so one asked about as the activity pauses is answered when it is back in front.
+     */
+    private fun observeOpenedWeatherWarnings() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                weatherWarningRelay.pending.filterNotNull().collect { warning ->
+                    val hasForecast = weatherRepository.openWarning(warning)
+                    if (weatherWarningRelay.consume(warning) && hasForecast) openForecastRequestCount += 1
                 }
             }
         }

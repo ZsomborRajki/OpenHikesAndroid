@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
@@ -100,6 +101,10 @@ class DefaultWeatherRepository internal constructor(
     private val cache = LinkedHashMap<String, StoredWeatherReading>()
     private val places = LinkedHashMap<String, KnownPlace>()
     private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
+
+    // Warnings opened from their notification, told to every subject's watch, also one made later:
+    // after a process restart no watch remembers what an earlier one announced.
+    private val openedWarnings = ArrayDeque<OpenedWeatherWarning>()
     private val inFlightSubjects = HashMap<String, WeatherSubject>()
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
 
@@ -204,6 +209,13 @@ class DefaultWeatherRepository internal constructor(
     override fun refreshNow() {
         start()
         commands.trySend(WeatherCommand.RefreshNow)
+    }
+
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
+        start()
+        val answer = CompletableDeferred<Boolean>()
+        commands.send(WeatherCommand.OpenWarning(warning, answer))
+        return answer.await()
     }
 
     override suspend fun resolvePlaceForCurrentSubject() {
@@ -315,6 +327,10 @@ class DefaultWeatherRepository internal constructor(
             WeatherCommand.ExpiryDue -> evaluateCurrentSubject(WeatherRequestReason.EXPIRY, loopScope)
             is WeatherCommand.Answered -> handleAnswered(command.subject, command.result, loopScope)
             is WeatherCommand.WarningsFollowed -> handleWarningsFollowed(command.subject, command.reading, loopScope)
+            is WeatherCommand.OpenWarning -> {
+                rememberOpened(command.warning)
+                command.answer.complete(focusOnForecastHolding(command.warning, loopScope))
+            }
             is WeatherCommand.ResolvePlace -> handleResolvePlace(command.completion, loopScope)
             is WeatherCommand.PlaceResolved -> handlePlaceResolved(command)
             is WeatherCommand.RetractAlertPass -> alertWatches[command.key]?.retract(command.passId)
@@ -351,6 +367,29 @@ class DefaultWeatherRepository internal constructor(
         }
         requestState.clearBackoff(subject.key)
         evaluateCurrentSubject(WeatherRequestReason.ASKED, loopScope)
+    }
+
+    private fun rememberOpened(warning: OpenedWeatherWarning) {
+        openedWarnings.addLast(warning)
+        if (openedWarnings.size > WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT) openedWarnings.removeFirst()
+        alertWatches.values.forEach { it.opened(warning) }
+    }
+
+    private fun focusOnForecastHolding(warning: OpenedWeatherWarning, loopScope: CoroutineScope): Boolean {
+        val now = clock.nowEpochMillis()
+        val shown = focusState.subject ?: badgeStateFlow.value.subject
+        val inFront = shown?.let { cache[it.key] }?.takeIf { it.snapshot.holdsWarning(warning, now) }
+        val holding = inFront
+            ?: cache.values.lastOrNull { !focusState.isPinnedToHiker && it.snapshot.holdsWarning(warning, now) }
+            ?: return false
+        // A forecast restored at launch is shown without being the focus, which the hiker's position
+        // takes as soon as it is known: right for their own forecast, but a trail's has to hold it.
+        val restoredTrail = focusState.subject == null && holding.subject !is WeatherSubject.Me
+        if (inFront == null || restoredTrail) {
+            focusState = WeatherFocus.focus(focusState, holding.subject)
+            evaluateCurrentSubject(WeatherRequestReason.FOCUS, loopScope)
+        }
+        return true
     }
 
     private fun evaluateCurrentSubject(reason: WeatherRequestReason, loopScope: CoroutineScope) {
@@ -602,7 +641,7 @@ class DefaultWeatherRepository internal constructor(
         if (!eligible) return
 
         val key = current.subject.key
-        val watch = alertWatches.getOrPut(key) { WeatherAlertWatch() }
+        val watch = alertWatches.getOrPut(key) { WeatherAlertWatch().also { openedWarnings.forEach(it::opened) } }
         alertWatches.touchWeatherRecency(
             key = key,
             keepingInFront = null,
@@ -722,6 +761,8 @@ private sealed interface WeatherCommand {
     data object ExpiryDue : WeatherCommand
     data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
     data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
+    data class OpenWarning(val warning: OpenedWeatherWarning, val answer: CompletableDeferred<Boolean>) :
+        WeatherCommand
     data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
     data class PlaceResolved(val key: String, val source: WeatherSubject, val description: WeatherPlaceDescription?) :
         WeatherCommand

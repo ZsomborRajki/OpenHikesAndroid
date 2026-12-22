@@ -5,6 +5,7 @@ import app.openhikes.core.data.WeatherReadingStore
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
@@ -108,6 +109,15 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
 
     override fun refreshNow() {
         refreshCalls += 1
+    }
+
+    /** Warnings opened from their notification, in order. */
+    val openedWarnings = mutableListOf<OpenedWeatherWarning>()
+    var holdsOpenedWarning = true
+
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
+        openedWarnings.add(warning)
+        return holdsOpenedWarning
     }
 
     override suspend fun resolvePlaceForCurrentSubject() {

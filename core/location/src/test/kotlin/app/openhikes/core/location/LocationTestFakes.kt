@@ -20,6 +20,7 @@ import app.openhikes.core.model.HikeReminder
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingMotionState
@@ -285,6 +286,7 @@ internal class LocalFakeWeatherRepository : WeatherRepository {
     override fun focusOnHiker(coordinate: GeoCoordinate) = Unit
     override fun updateAlertSession(session: WeatherAlertSession) = Unit
     override fun refreshNow() = Unit
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
     override suspend fun resolvePlaceForCurrentSubject() = Unit
     override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
         walkDaylightProvider(hikeId, coordinate)

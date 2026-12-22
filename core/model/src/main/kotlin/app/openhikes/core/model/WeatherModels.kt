@@ -434,6 +434,14 @@ data class WeatherSnapshot(
     }
 
     /**
+     * Whether [warning], or an update of it, still stands in this reading at [asOfEpochMillis].
+     */
+    fun holdsWarning(warning: OpenedWeatherWarning, asOfEpochMillis: Long): Boolean =
+        standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty().any { alert ->
+            alert.id == warning.id || warning.id in alert.replacesIds
+        }
+
+    /**
      * This reading with any warning data cleared to "not checked".
      */
     fun withoutAlerts(): WeatherSnapshot =
