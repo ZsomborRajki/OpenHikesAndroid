@@ -351,6 +351,7 @@ private fun ScalingLazyListScope.refusalItem(wait: WatchCommandWait, onDismiss: 
 private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
     ) {
         Text(

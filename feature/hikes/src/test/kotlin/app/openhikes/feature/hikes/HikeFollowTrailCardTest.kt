@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -46,7 +47,7 @@ class HikeFollowTrailCardTest {
             .assertHeightIsAtLeast(48.dp)
             .assertIsOn()
 
-        row.performTouchInput { down(centerLeft.copy(x = centerLeft.x + 24.dp.toPx())); up() }
+        row.performTouchInput { click(centerLeft.copy(x = centerLeft.x + 24.dp.toPx())) }
         row.assertIsOff()
     }
 }

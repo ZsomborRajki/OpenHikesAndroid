@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -51,12 +52,12 @@ class FollowPathsCardTest {
             .assertHeightIsAtLeast(48.dp)
             .assertIsOn()
 
-        card.performTouchInput { down(centerLeft.copy(x = centerLeft.x + 24.dp.toPx())); up() }
+        card.performTouchInput { click(centerLeft.copy(x = centerLeft.x + 24.dp.toPx())) }
         card.assertIsOff()
 
         enabled = false
         card.assertIsNotEnabled()
-        card.performTouchInput { down(center); up() }
+        card.performTouchInput { click() }
         card.assertIsOff()
     }
 }

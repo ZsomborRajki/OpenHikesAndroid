@@ -45,7 +45,7 @@ class HikeDetailStatusBannerTest {
         uiState = uiState.copy(showDeleteDialog = false, failureCount = 2)
         assertThat(readings.next()).containsExactly(SAVE_FAILED)
 
-        uiState = uiState.copy(actionError = null)
+        uiState = uiState.copy(actionError = null, failedControlSaves = emptySet())
         assertThat(readings.next()).isEmpty()
         composeRule.onNodeWithText(SAVE_FAILED).assertDoesNotExist()
     }
