@@ -75,6 +75,9 @@ class FakeRecordingController(
 
     /** What [recoverOpenSession] restores from the journal into an idle recorder, as a cold launch does. */
     var sessionRecoveredAtLaunch: RecordingSessionState? = null
+
+    /** Holds [recoverOpenSession] while it looks, in [RecordingPhase.RECOVERING] as the real engine is. */
+    var recoverGate: CompletableDeferred<Unit>? = null
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
     var nextDiscardFailure: Throwable? = null
@@ -456,6 +459,10 @@ class FakeRecordingController(
         recoverCount += 1
         val current = stateFlow.value
         if (current.phase == RecordingPhase.IDLE && current.sessionId == null) {
+            recoverGate?.let { gate ->
+                stateFlow.value = current.copy(phase = RecordingPhase.RECOVERING)
+                gate.await()
+            }
             val recovered = sessionRecoveredAtLaunch
             stateFlow.value = recovered?.copy(recoverySettled = true) ?: current.copy(recoverySettled = true)
         }

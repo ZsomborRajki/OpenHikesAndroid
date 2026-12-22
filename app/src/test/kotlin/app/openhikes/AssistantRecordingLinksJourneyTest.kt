@@ -151,7 +151,7 @@ class AssistantRecordingLinksJourneyTest {
         ActivityScenario.launch<MainActivity>(seededLaunch).use { scenario ->
             composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
             val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
-            runBlocking { trailWalkController.startByHand(seededId) }
+            trailWalkController.followOnceLaunched(seededId)
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 trailWalkController.sessionState.value.isWalkActive
             }

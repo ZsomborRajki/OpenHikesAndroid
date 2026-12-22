@@ -1,8 +1,11 @@
 package app.openhikes
 
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.testing.android.FakeLocationFeed
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.robolectric.shadows.ShadowLooper
 
@@ -36,4 +39,14 @@ internal fun ComposeTestRule.waitUntilMainLooperShows(
 internal fun ComposeTestRule.emitFixAndWaitUntilHandled(feed: FakeLocationFeed, fix: LocationFix) {
     runBlocking { feed.emitFix(fix) }
     waitUntilMainLooperShows { feed.hasHandledEveryFix() }
+}
+
+/**
+ * Follows [hikeId] as its page does, after the launch has looked for a walk left open: a trail can be
+ * on screen before that, and the look would then find this walk. A start that is refused fails here,
+ * not at a later wait for a walk that never comes.
+ */
+internal fun TrailWalkController.followOnceLaunched(hikeId: HikeId) = runBlocking {
+    restoreAtLaunch()
+    assertThat(startByHand(hikeId)).isTrue()
 }
