@@ -477,12 +477,12 @@ class MapShellViewModel internal constructor(
         activityCapsuleCoordinator.walkPermissionIssue
     val activityEndingEvent: StateFlow<ActivityEndingEvent?> = activityCapsuleCoordinator.endingEvent
     val isRecordingActive: StateFlow<Boolean> = recordingController.state
-        .map { it.isActive }
+        .map { it.holdsRecording }
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = recordingController.state.value.isActive
+            initialValue = recordingController.state.value.holdsRecording
         )
     val weatherBadgeState: StateFlow<WeatherBadgeState> = weatherRepository.badgeState
     private val basemapDecision: StateFlow<MapBasemapDecision?> =

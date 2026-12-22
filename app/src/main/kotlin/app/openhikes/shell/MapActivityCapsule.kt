@@ -150,7 +150,7 @@ internal fun MapActivityCapsuleSlot(
     val recordingSession by activityChrome.recordingSessionFlow.collectAsStateWithLifecycle()
     val walk = activityChrome.walkSession
     val controls = MapActivityCapsulePolicy.resolveControls(
-        recordingActive = recordingSession.isActive,
+        recordingActive = recordingSession.holdsRecording,
         recordingOnTop = activityChrome.recordingOnTop,
         recordingPhase = recordingSession.controlPhase,
         recordingStoppable = recordingSession.isStoppable,

@@ -67,7 +67,7 @@ internal class WalkSwitchRecordingCoordinator(
         val session = trailWalkController.sessionState.value
         val activeWalk = session.activeWalkKey
         when {
-            recordingController.state.value.isActive -> Unit
+            recordingController.state.value.holdsRecording -> Unit
             holdsKeptRecording() -> dispatchProceed(seed = null, onProceedToRecording = null)
             activeWalk != null -> endWalkPromptState.update { it.openAsk(activeWalk, session.walkedHikeTitle) }
         }

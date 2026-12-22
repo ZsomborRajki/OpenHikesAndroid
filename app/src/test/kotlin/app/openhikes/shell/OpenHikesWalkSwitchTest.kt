@@ -21,6 +21,7 @@ import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityOverlayState
@@ -34,6 +35,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
@@ -113,6 +115,23 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN))
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
         assertThat(harness.autoStartCount).isEqualTo(1)
+    }
+
+    /** As when the app is opened again while its process went on following the walk. */
+    @Test
+    fun whileALaunchLooksForARecordingTheWalkKeepsItsCapsuleAndRecordAsksToEndIt() {
+        val walkController = FakeTrailWalkController()
+        val recordingController = FakeRecordingController()
+        launchShell(walkController, recordingController)
+        walkController.emitStartNotice(trailA, "Ridge Loop")
+        walkController.dismissStartNotice()
+
+        recordingController.setSessionState(RecordingSessionState(phase = RecordingPhase.RECOVERING))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STOP).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_RECORDING_CONFIRM_DIALOG))
     }
 
     @Test

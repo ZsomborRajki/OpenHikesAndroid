@@ -72,6 +72,14 @@ data class RecordingSessionState(
             RecordingPhase.FAILED -> sessionId != null
         }
 
+    /**
+     * Whether there is a recording to show the hiker. Unlike [isActive] not yet while a launch only
+     * looks for one the last left unfinished, which every launch does: until it finds one, a screen
+     * that shows a recording under way would show it for a moment and take it back.
+     */
+    val holdsRecording: Boolean
+        get() = isActive && sessionId != null
+
     val isCapturingFixes: Boolean
         get() = isActive && phase.isCapturingFixes
 

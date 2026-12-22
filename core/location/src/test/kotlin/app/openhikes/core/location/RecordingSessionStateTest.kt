@@ -30,4 +30,13 @@ class RecordingSessionStateTest {
             }
         }
     }
+
+    @Test
+    fun aRecordingIsHeldOnlyWithASessionSoNotWhileALaunchLooksForOne() {
+        for (phase in RecordingPhase.entries) {
+            assertThat(RecordingSessionState(phase = phase, sessionId = null).holdsRecording).isFalse()
+            assertThat(RecordingSessionState(phase = phase, sessionId = "session-1").holdsRecording)
+                .isEqualTo(phase != RecordingPhase.IDLE)
+        }
+    }
 }
