@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +43,7 @@ import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
@@ -693,7 +690,7 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
 
 /**
  * What became of an action, with a way to dismiss it. TalkBack reads [message] out as it appears,
- * and again when the same action fails again: a new [failureCount] makes the text a new one.
+ * and again when the same action fails again, which a new [failureCount] tells.
  */
 @Composable
 private fun StatusBannerSurface(
@@ -718,16 +715,14 @@ private fun StatusBannerSurface(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            key(failureCount) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor,
+                modifier = Modifier
+                    .weight(1f)
+                    .announced(occurrence = failureCount)
+            )
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)

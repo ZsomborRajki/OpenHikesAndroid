@@ -1170,7 +1170,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         if (grantedFine) {
             executeWalkPermissionAction(action)
         } else {
-            actionErrorState.update { it.copy(failureCount = it.failureCount + 1) }
+            // The banner says the latest failure, so an older one makes room for this refusal.
+            actionErrorState.update { ActionErrorState(failureCount = it.failureCount + 1) }
             trailWalkController.onLocationPermissionDenied(hasCoarse = grantedCoarse)
         }
     }

@@ -23,11 +23,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -39,6 +37,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.format.creditsText
 import app.openhikes.core.ui.format.prefixText
 import app.openhikes.core.ui.format.rememberFormatterWords
@@ -127,8 +126,12 @@ internal fun MapModesOfflineMapsRow(
     }
 }
 
+/**
+ * TalkBack reads the message out as it appears, and again when another choice does not save either,
+ * which a new [failureCount] tells.
+ */
 @Composable
-internal fun MapModesSaveErrorBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MapModesSaveErrorBanner(failureCount: Int, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(CardCornerRadius),
@@ -155,7 +158,7 @@ internal fun MapModesSaveErrorBanner(onDismiss: () -> Unit, modifier: Modifier =
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .announced(occurrence = failureCount)
             )
             TextButton(
                 onClick = onDismiss,

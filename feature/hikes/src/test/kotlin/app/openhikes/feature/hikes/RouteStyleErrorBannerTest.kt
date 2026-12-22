@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.android.LiveRegionReadings
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test

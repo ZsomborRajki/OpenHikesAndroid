@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.android.LiveRegionReadings
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +35,7 @@ class HikeDetailStatusBannerTest {
         assertThat(readings.next()).isEmpty()
 
         uiState = uiState.copy(actionError = HikeDetailError.RENAME_FAILED, failureCount = 1)
-        composeRule.onNodeWithText(SAVE_FAILED).assert(isLiveRegion)
+        val message = composeRule.onNodeWithText(SAVE_FAILED).assert(isLiveRegion).fetchSemanticsNode().id
         assertThat(readings.next()).containsExactly(SAVE_FAILED)
 
         // Another banner under it and a dialog over it: nothing about the error has changed.
@@ -44,6 +45,8 @@ class HikeDetailStatusBannerTest {
 
         uiState = uiState.copy(showDeleteDialog = false, failureCount = 2)
         assertThat(readings.next()).containsExactly(SAVE_FAILED)
+        // Still the same node, so TalkBack's focus stays on it.
+        assertThat(composeRule.onNodeWithText(SAVE_FAILED).fetchSemanticsNode().id).isEqualTo(message)
 
         uiState = uiState.copy(actionError = null, failedControlSaves = emptySet())
         assertThat(readings.next()).isEmpty()

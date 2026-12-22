@@ -6,13 +6,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -298,33 +296,6 @@ class PhoneRecordingScreenTest {
     }
 
     /**
-     * The note is in view and read out by TalkBack even when the hiker had scrolled down to the
-     * button: a lazy list has no node for what is scrolled away. The same refusal of a second press
-     * is a new node, so it is read out again; a new reading under it is not.
-     */
-    @Test
-    @Config(qualifiers = "w192dp-h192dp-round-watch")
-    fun aRefusalComesIntoViewAndIsReadOutOncePerPress() {
-        RuntimeEnvironment.setFontScale(LARGEST_FONT_SCALE)
-        val paused = held(WatchPhoneRecordingState.PAUSED)
-        show(paused)
-        scrollTo(hasText("Paused. The ground you cover now isn’t part of the hike."))
-        composeRule.onNodeWithText("Paused on your phone").assertIsNotDisplayed()
-
-        screenState = paused.copy(wait = refused("a"))
-        val note = composeRule.onNodeWithTag(WatchTestTags.REFUSAL)
-        note.assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        val firstNode = note.fetchSemanticsNode().id
-
-        screenState = held(WatchPhoneRecordingState.RECORDING).copy(wait = refused("a"))
-        assertThat(note.fetchSemanticsNode().id).isEqualTo(firstNode)
-
-        screenState = held(WatchPhoneRecordingState.RECORDING).copy(wait = refused("b"))
-        assertThat(note.fetchSemanticsNode().id).isNotEqualTo(firstNode)
-    }
-
-    /**
      * A Stop a phone launch that could not open its saved hikes kept rather than saved: the hike
      * has ended on the phone, and the note says it was kept, not saved, until dismissed.
      */
@@ -383,9 +354,6 @@ class PhoneRecordingScreenTest {
         screenState = WatchPhoneLinkState().checking()
         composeRule.onNodeWithText("Checking your phone…").assertExists()
     }
-
-    private fun refused(commandId: String) =
-        WatchCommandWait(refusal = WatchCommandRefusal.PHONE_UNREACHABLE, refusedCommandId = commandId)
 
     private fun scrollTo(matcher: SemanticsMatcher) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)

@@ -1,4 +1,4 @@
-package app.openhikes.feature.hikes
+package app.openhikes.core.testing.android
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityEvent
@@ -17,7 +17,7 @@ import org.robolectric.Shadows.shadowOf
  *
  * Make it before the content is set, so that Compose finds the service on.
  */
-internal class LiveRegionReadings(private val composeRule: ComposeContentTestRule) {
+class LiveRegionReadings(private val composeRule: ComposeContentTestRule) {
     private val service = shadowOf(
         ApplicationProvider.getApplicationContext<android.app.Application>()
             .getSystemService(AccessibilityManager::class.java)

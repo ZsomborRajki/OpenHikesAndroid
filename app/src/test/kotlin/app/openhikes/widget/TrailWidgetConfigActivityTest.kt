@@ -7,11 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -66,7 +66,7 @@ class TrailWidgetConfigActivityTest {
     private var importedHikeId: HikeId? = null
     private val hikeId: HikeId get() = checkNotNull(importedHikeId)
     private val selectedHike
-        get() = hasTestTag(OpenHikesTestTags.widgetConfigHikeOption(hikeId.value)) and isSelected()
+        get() = hasTestTag(OpenHikesTestTags.widgetConfigHikeOption(hikeId.value)) and isOn()
 
     @Before
     fun setUp() {
@@ -86,7 +86,7 @@ class TrailWidgetConfigActivityTest {
                 WAIT_TIMEOUT_MILLIS
             )
             assertThat(isFinishing(scenario)).isFalse()
-            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsOn()
             assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isNull()
 
             pins.failSaves = false
@@ -155,7 +155,7 @@ class TrailWidgetConfigActivityTest {
             pickHike()
 
             composeRule.waitUntilExactlyOneExists(selectedHike, WAIT_TIMEOUT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsNotSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsOff()
 
             gate.complete(Unit)
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
@@ -172,7 +172,7 @@ class TrailWidgetConfigActivityTest {
             scenario.recreate()
 
             composeRule.waitUntilExactlyOneExists(selectedHike, WAIT_TIMEOUT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsNotSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsOff()
         }
     }
 

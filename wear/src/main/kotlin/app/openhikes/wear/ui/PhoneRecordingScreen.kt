@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -18,10 +17,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,7 +32,6 @@ import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import app.openhikes.core.model.HeldPhoneRecording
@@ -69,7 +65,7 @@ fun PhoneRecordingScreen(
     // reads out, nothing that is scrolled away, and the button pressed may be further down.
     val refusalNote: ScalingLazyListScope.() -> Unit = { refusalItem(state.wait, onAcknowledgeRefusal) }
     LaunchedEffect(state.wait.refusal, state.wait.refusedCommandId) {
-        if (state.wait.refusal != null) listState.animateScrollToItem(0)
+        if (state.wait.refusal != null) listState.bringToTop()
     }
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
@@ -330,43 +326,15 @@ private fun RecordingControls(
     }
 }
 
-/** One note per refused press: the same refusal of the next press is a new note, read out again. */
+/** What the phone said when it would not do something, read out again for each press it refuses. */
 private fun ScalingLazyListScope.refusalItem(wait: WatchCommandWait, onDismiss: () -> Unit) {
     val refusal = wait.refusal ?: return
     item {
-        key(wait.refusedCommandId) {
-            RefusalNote(
-                text = WatchFigureFormatter.refusal(LocalResources.current, refusal),
-                onDismiss = onDismiss
-            )
-        }
-    }
-}
-
-/**
- * What the phone said when it would not do something. Stays until read: a hiker glancing at a
- * wrist under a sleeve misses a banner that fades. TalkBack reads it out as it appears.
- */
-@Composable
-private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .watchListTextPadding()
-                .testTag(WatchTestTags.REFUSAL)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-        )
-        OutlinedButton(
-            onClick = onDismiss,
-            label = { Text(stringResource(R.string.refusal_dismiss)) },
-            modifier = Modifier.fillMaxWidth()
+        DismissibleNote(
+            text = WatchFigureFormatter.refusal(LocalResources.current, refusal),
+            tag = WatchTestTags.REFUSAL,
+            onDismiss = onDismiss,
+            occurrence = wait.refusedCommandId
         )
     }
 }

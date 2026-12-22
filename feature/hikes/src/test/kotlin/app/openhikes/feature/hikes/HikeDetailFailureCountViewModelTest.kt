@@ -92,6 +92,33 @@ class HikeDetailFailureCountViewModelTest {
         }
     }
 
+    /** Else the banner, and TalkBack, would say again that the rename failed. */
+    @Test
+    fun aLocationRefusalTakesThePlaceOfAnOlderError() = runTest {
+        val repository = FakeHikeRepository(listOf(sampleDetailHike()))
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onStartRename()
+            repository.nextRenameFailure = IOException("Disk error")
+            viewModel.onCommitRename()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().actionError).isEqualTo(HikeDetailError.RENAME_FAILED)
+
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            val refusal = HikeWalkAction.PermissionResult(grantedFine = false, grantedCoarse = false)
+            viewModel.onWalkAction(refusal) { _, _ -> }
+            advanceUntilIdle()
+            val refused = expectMostRecentItem()
+            assertThat(refused.actionError).isNull()
+            assertThat(refused.walkSession.permissionIssue).isEqualTo(TrailWalkPermissionIssue.LOCATION_DENIED)
+            assertThat(refused.failureCount).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createViewModel(
         repository: FakeHikeRepository = FakeHikeRepository(listOf(sampleDetailHike()))
     ): HikeDetailViewModel = HikeDetailViewModel(
