@@ -63,6 +63,13 @@ enum class OfflineDownloadPhase {
      * and partial bytes kept and the try already scheduled (see [OfflineConnectionRetry]).
      */
     RETRYING,
+
+    /**
+     * The hiker tapped Try Again, and the server's list is being read before the download starts
+     * again. Nothing runs for it yet, and only this process knows of the tap: `pending.json` goes on
+     * saying what failed, so a launch after the process ended here shows that failure again.
+     */
+    STARTING,
     DOWNLOADING,
     CHECKING,
     FAILED
@@ -116,11 +123,18 @@ data class OfflineCountryDownload(
         get() = (totalBytes - writtenBytes).coerceAtLeast(0L)
 
     /**
+     * Whether its last try failed and no other has started, also while the hiker's Try Again is
+     * still reading the server's list: no work may run for it, and `pending.json` keeps its [failure].
+     */
+    val isStopped: Boolean
+        get() = phase == OfflineDownloadPhase.FAILED || phase == OfflineDownloadPhase.STARTING
+
+    /**
      * Bytes this download still expects to write to disk, used when checking free storage before
      * starting or retrying a sibling country download.
      */
     val owedBytes: Long
-        get() = if (phase == OfflineDownloadPhase.FAILED) {
+        get() = if (isStopped) {
             files.filter { it.role in inFlightRoles }.sumOf { it.byteCount }
         } else {
             remainingBytes

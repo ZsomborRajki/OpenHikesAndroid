@@ -73,8 +73,21 @@ interface OfflineCountryRepository {
 
     suspend fun refreshCatalog()
 
+    /**
+     * Starts downloading [countryId], or its update. Like every other change the hiker taps here, it is
+     * carried out whatever becomes of the caller, whose scope may end with the screen the hiker leaves:
+     * canceling the caller only ends its wait. Changes are carried out in the order of the calls.
+     */
     suspend fun downloadCountry(countryId: String)
 
+    /**
+     * Starts [countryId]'s failed download again. The download shows
+     * [app.openhikes.core.model.OfflineDownloadPhase.STARTING] at once, while the server's list is
+     * read, and a second call meanwhile does nothing. A list that cannot be read fails it again,
+     * unless Data Saver, Battery Saver or heat holds downloads back: then it goes by the list read last,
+     * and waits or is refused as a first download is. Canceling the download, or deleting the country,
+     * ends it.
+     */
     suspend fun retryDownload(countryId: String)
 
     suspend fun repairCountry(countryId: String)

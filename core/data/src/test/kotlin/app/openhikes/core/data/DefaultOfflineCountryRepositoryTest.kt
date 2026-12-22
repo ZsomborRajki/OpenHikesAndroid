@@ -29,6 +29,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -701,6 +702,7 @@ class DefaultOfflineCountryRepositoryTest {
                 userSettingsRepository = settingsRepo,
                 executor = exec,
                 reconciler = reconciler,
+                applicationScope = CoroutineScope(dispatcher),
                 ioDispatcher = dispatcher
             )
         }
