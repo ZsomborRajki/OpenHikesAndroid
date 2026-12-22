@@ -54,6 +54,7 @@ import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
 import app.openhikes.core.network.WeatherAlertsEndpointUrl
 import app.openhikes.core.network.WeatherEndpointUrl
+import app.openhikes.core.network.keepRetryAfterFromOkHttp
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -233,6 +234,7 @@ object NetworkProvidesModule {
     @TileOkHttpClient
     fun provideTileOkHttpClient(buildInfo: AppBuildInfo): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(userAgentInterceptor(buildInfo))
+        .keepRetryAfterFromOkHttp()
         .connectTimeout(TILE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(TILE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
@@ -244,6 +246,7 @@ object NetworkProvidesModule {
         OkHttpClient.Builder()
             .cache(Cache(File(context.cacheDir, PREVIEW_TILE_HTTP_CACHE_DIR_NAME), PREVIEW_TILE_CACHE_BYTES))
             .addInterceptor(userAgentInterceptor(buildInfo))
+            .keepRetryAfterFromOkHttp()
             .connectTimeout(TILE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TILE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
@@ -255,6 +258,7 @@ object NetworkProvidesModule {
         OkHttpClient.Builder()
             .cache(Cache(File(context.cacheDir, HTTP_CACHE_DIR_NAME), MANIFEST_CACHE_BYTES))
             .addInterceptor(userAgentInterceptor(buildInfo))
+            .keepRetryAfterFromOkHttp()
             .connectTimeout(MANIFEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(MANIFEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
@@ -264,6 +268,7 @@ object NetworkProvidesModule {
     @DownloadOkHttpClient
     fun provideDownloadOkHttpClient(buildInfo: AppBuildInfo): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(userAgentInterceptor(buildInfo))
+        .keepRetryAfterFromOkHttp()
         .connectTimeout(MANIFEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(DOWNLOAD_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()

@@ -53,6 +53,9 @@ sealed interface ElevationSquaresBatchAnswer {
 interface ElevationSquareDataSource {
     suspend fun readSquares(squares: List<ElevationSquare>): ElevationSquaresBatchAnswer
 
+    /** How long the server is still left alone, as it asked; 0 when it may be asked for squares. */
+    fun pauseRemainingMillis(): Long = 0L
+
     /**
      * Reads only locally cached squares from disk without issuing any network requests.
      */
@@ -95,9 +98,17 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : ElevationSquareDataSource {
     private val inFlight = ConcurrentHashMap<SquareFetchKey, Deferred<SquareAnswer>>()
-    private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+
+    /** On the monotonic clock: a wall clock set back would leave the server alone for hours. */
+    private val pausedUntilMillis = AtomicLong(Long.MIN_VALUE)
     private val requestGate = Semaphore(CONCURRENT_REQUESTS)
     private val diskCache = ElevationSquareDiskCache(cacheDir = cacheDir, clock = clock)
+
+    override fun pauseRemainingMillis(): Long {
+        val until = pausedUntilMillis.get()
+        val now = clock.monotonicMillis()
+        return if (until > now) until - now else 0L
+    }
 
     override suspend fun readCachedSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
         val unique = squares.distinct()
@@ -285,8 +296,8 @@ internal class HttpElevationSquareDataSource @Inject constructor(
                 }
                 HTTP_NO_CONTENT -> SquareHttpAnswer.Sea
                 HTTP_GONE -> SquareHttpAnswer.Retired
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    applyRateLimitCooldown(response.header(RETRY_AFTER_HEADER))
+                RetryAfterParser.HTTP_TOO_MANY_REQUESTS, RetryAfterParser.HTTP_SERVICE_UNAVAILABLE -> {
+                    pauseAsAsked(response.code, response.header(RETRY_AFTER_HEADER))
                     SquareHttpAnswer.Error
                 }
                 else -> SquareHttpAnswer.Error
@@ -297,18 +308,15 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     }
 
     private fun canIssueNetworkRequest(): Boolean =
-        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed &&
-            clock.nowEpochMillis() >= rateLimitedUntilEpochMillis.get()
+        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed && pauseRemainingMillis() == 0L
 
-    private fun applyRateLimitCooldown(retryAfterHeader: String?) {
-        val now = clock.nowEpochMillis()
-        val parsed = RetryAfterParser.parseDelayMillis(
-            statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
-            headerValue = retryAfterHeader,
-            nowEpochMillis = now
-        )
-        val deadline = now + (parsed ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS)
-        rateLimitedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
+    /** For as long as `Retry-After` says. Without one, a 429 still asks for a pause and a 503 does not. */
+    private fun pauseAsAsked(statusCode: Int, retryAfterHeader: String?) {
+        val asked = RetryAfterParser.parseDelayMillis(statusCode, retryAfterHeader, clock.nowEpochMillis())
+        val pause = asked
+            ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS.takeIf { statusCode == RetryAfterParser.HTTP_TOO_MANY_REQUESTS }
+            ?: return
+        pausedUntilMillis.accumulateAndGet(clock.monotonicMillis() + pause, ::maxOf)
     }
 
     private data class SquareFetchKey(val archiveName: String, val square: ElevationSquare)

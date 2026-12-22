@@ -188,6 +188,49 @@ class OpenHikesPointRenderInstrumentedTest {
         }
     }
 
+    @Test
+    fun trailSignsAppearAtWalkingZoomsBeforeCartoShowsThem() {
+        // A guidepost and a map from Carto 17, a notice board and a bin from Carto 18.
+        for ((sign, first) in listOf(
+            Sample(17421, 11489, 1024, 1024, "information", detail = "guidepost") to 16,
+            Sample(17421, 11489, 1024, 1024, "information", detail = "map") to 16,
+            Sample(17421, 11489, 1024, 1024, "information", detail = "board") to 17,
+            Sample(17421, 11489, 1024, 1024, "waste_basket", minZoom = 17) to 17
+        )) {
+            for (zoom in 15..18) {
+                capture(sign, zoom = zoom + 0.5) { image, dark ->
+                    val ink = assertWithMessage("${sign.detail ?: sign.kind} z$zoom.5 dark=$dark")
+                        .that(image.grayInkInTheMiddle(dark))
+                    if (zoom < first) ink.isEqualTo(0) else ink.isGreaterThan(20)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anEarlyGuidepostLeavesTheStopItsName() {
+        val stop = Sample(17421, 11489, 2502, 1096, "bus_stop", minZoom = 18, name = "Polizeidirektion")
+        // At z16 and 2x each source unit is half a pixel: 36 pixels below the stop is its name.
+        val sign = Sample(17421, 11489, 2502, 1168, "information", detail = "guidepost", nearby = stop)
+        capture(sign, zoom = 16.0) { image, dark ->
+            val name = image.count { color, y -> y > image.height / 2 - 14 && color.blue - color.red > 0.2f }
+            assertWithMessage("stop name dark=$dark").that(name).isGreaterThan(20)
+            assertWithMessage("guidepost over the name dark=$dark").that(image.grayInkInTheMiddle(dark)).isLessThan(20)
+        }
+    }
+
+    /** The pixels of a gray sign, whose ink stands out from the ground, where the sample's icon goes. */
+    private fun PixelMap.grayInkInTheMiddle(dark: Boolean): Int {
+        val middle = width / 2 - 14..width / 2 + 14
+        return middle.sumOf { x ->
+            middle.count { y ->
+                val color = this[x, y]
+                val isInk = if (dark) color.red > 0.35f else color.red < 0.65f
+                isInk && abs(color.red - color.blue) < 0.08f
+            }
+        }
+    }
+
     private fun checkInk(sample: Sample, zoom: Double, visible: Boolean) = capture(sample, zoom) { image, dark ->
         val ink = image.count { color, _ ->
             abs(color.red - color.green) > 0.1f || abs(color.blue - color.green) > 0.1f
@@ -210,8 +253,9 @@ class OpenHikesPointRenderInstrumentedTest {
                             provider = { sample.tile() }
                         )
                         val palette = if (dark) OpenHikesDarkPalette else OpenHikesCartoLightPalette
-                        OpenHikesDetailLabelLayers(source, palette)
-                        OpenHikesCatalogIcons(source, dark)
+                        for (slot in OpenHikesVectorLayerSlot.entries) {
+                            OpenHikesPointSlotLayers(slot, source, palette)
+                        }
                         if (sign != null) {
                             // Stand in for a sign with a blue sprite so its ink is unambiguous. The
                             // real sign layers and their own source still compete with the bakery.

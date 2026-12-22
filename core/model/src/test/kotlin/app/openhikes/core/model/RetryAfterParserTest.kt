@@ -60,4 +60,15 @@ class RetryAfterParserTest {
             assertThat(RetryAfterParser.parseHeaderDelayMillis(value, now)).isNull()
         }
     }
+
+    @Test
+    fun aCallersOwnBoundReplacesFifteenMinutes() {
+        val now = Instant.parse("2026-11-23T08:00:00Z").toEpochMilli()
+
+        assertThat(RetryAfterParser.parseHeaderDelayMillis("7200", now, Long.MAX_VALUE)).isEqualTo(7_200_000L)
+        assertThat(RetryAfterParser.parseHeaderDelayMillis("Mon, 23 Nov 2026 12:00:00 GMT", now, Long.MAX_VALUE))
+            .isEqualTo(14_400_000L)
+        assertThat(RetryAfterParser.parseHeaderDelayMillis("99999999999999999999999999", now, Long.MAX_VALUE))
+            .isEqualTo(Long.MAX_VALUE)
+    }
 }

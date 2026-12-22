@@ -43,6 +43,12 @@ doctors station halt tram_stop bus_station subway_entrance ferry_terminal
 water bay strait glacier park garden recreation_ground forest wood meadow scrub
 heath wetland nature_reserve national_park protected_area beach cemetery golf_course
 """.split())
+# The Carto zoom from which iOS shows a sign, a bench or a bin in spare room, before Carto does,
+# keyed by kind or kind=detail. Toilets are held back there until their access is known, and
+# Android draws its own symbol for them.
+TRAIL_ZOOMS = {key: int(zoom) for key, zoom in re.findall(
+    r'"([a-z_=]+)": TrailIcon\(zoom: VectorTileStyle\.z(\d+)',
+    (SOURCE / "VectorTilePointStyle.swift").read_text())}
 
 symbols = {}
 
@@ -101,16 +107,22 @@ def variants(entry, restricted):
 def rules():
     table = json.loads((SOURCE / "VectorTilePoints.json").read_text())
     entries = []
+    trail_zooms = {key: zoom for key, zoom in TRAIL_ZOOMS.items() if key not in EXISTING}
+    assert trail_zooms, "VectorTilePointStyle.swift lists its trail icons differently now"
     for entry in table["entries"]:
         if entry["kind"] in EXISTING:
             continue
         row = {k: entry[k] for k in ("kind", "detail", "named") if k in entry}
         if entry["lowPriority"]:
             row["low"] = True
+        key = "=".join(entry[k] for k in ("kind", "detail") if k in entry)
+        if key in trail_zooms:
+            row["trailZoom"] = trail_zooms.pop(key)
         row["normal"] = variants(entry, False)
         if "restricted" in entry:
             row["restricted"] = variants(entry, True)
         entries.append(row)
+    assert not trail_zooms, trail_zooms
     RULES.parent.mkdir(parents=True, exist_ok=True)
     metadata = {k: v for k, v in table.items() if k != "entries"}
     RULES.write_text(json.dumps(metadata)[:-1] + ', "entries": [\n' +

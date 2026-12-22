@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.openhikes.core.common.vectortile.OpenHikesAddressLabelComposer
+import app.openhikes.core.common.vectortile.OpenHikesIconTurn
 import app.openhikes.core.common.vectortile.OpenHikesLabelCategory
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.DistanceUnit
@@ -160,7 +161,8 @@ internal fun rememberOpenHikesLabelSource(
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     labelSpec: OpenHikesLabelSpec,
-    labelTileProviderFactory: OpenHikesLabelTileProviderFactory
+    labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
+    retries: LiveMapTileRetries?
 ): CustomVectorTileSource {
     val provider = remember(basemapProvider, extrasProvider, sourceSpec, labelSpec, labelTileProviderFactory) {
         labelTileProviderFactory.create(
@@ -171,13 +173,15 @@ internal fun rememberOpenHikesLabelSource(
             spec = labelSpec
         )
     }
-    return rememberCustomVectorTileSource(
+    val source = rememberCustomVectorTileSource(
         options = CustomVectorTileSourceOptions {
             minZoom = 0
             maxZoom = sourceSpec.basemapMaxZoom
         },
-        provider = provider
+        provider = remember(provider, retries) { provider.askedAgainBy(retries) }
     )
+    ExtrasTileRetryEffect(source, provider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)
+    return source
 }
 
 /**
@@ -193,17 +197,36 @@ internal fun OpenHikesNameLabelLayers(source: CustomVectorTileSource, palette: O
     PointNameLayer(id = "openhikes-name-labels", source = source, palette = palette, details = false)
 }
 
+/**
+ * What [slot] draws of the everyday points: the icons of its [OpenHikesVectorLayerSlot.icons] turn, and in
+ * [OpenHikesVectorLayerSlot.DETAILS] the points' names over them.
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesPointSlotLayers(
+    slot: OpenHikesVectorLayerSlot,
+    source: CustomVectorTileSource,
+    palette: OpenHikesVectorPalette
+) {
+    slot.icons?.let { OpenHikesCatalogIcons(source = source, dark = palette.isDark, turn = it) }
+    if (slot == OpenHikesVectorLayerSlot.DETAILS) OpenHikesDetailLabelLayers(source = source, palette = palette)
+}
+
 /** Additional Carto points share the name tile's projection, zooms and duplicate suppression. */
 @Composable
 @MaplibreComposable
-internal fun OpenHikesCatalogIcons(source: VectorSource, dark: Boolean, lowPriority: Boolean = false) {
+private fun OpenHikesCatalogIcons(source: VectorSource, dark: Boolean, turn: OpenHikesIconTurn) {
     val property = if (dark) OpenHikesLabelTileComposer.PROP_DARK_ICON else OpenHikesLabelTileComposer.PROP_ICON
     SymbolLayer(
-        id = if (lowPriority) "openhikes-small-icons" else "openhikes-catalog-icons",
+        id = when (turn) {
+            OpenHikesIconTurn.MAIN -> "openhikes-catalog-icons"
+            OpenHikesIconTurn.LOW -> "openhikes-small-icons"
+            OpenHikesIconTurn.EARLY -> "openhikes-early-icons"
+        },
         source = source,
         sourceLayer = OpenHikesLabelTileComposer.ICON_LAYER,
         filter = all(
-            feature[OpenHikesLabelTileComposer.PROP_LOW_PRIORITY] eq const(lowPriority),
+            feature[OpenHikesLabelTileComposer.PROP_TURN].asString() eq const(turn.key),
             feature[OpenHikesLabelTileComposer.PROP_MIN_ZOOM].asNumber() lte zoom(),
             zoom() lt feature[OpenHikesLabelTileComposer.PROP_MAX_ZOOM].asNumber()
         ),
@@ -222,7 +245,7 @@ internal fun OpenHikesCatalogIcons(source: VectorSource, dark: Boolean, lowPrior
  */
 @Composable
 @MaplibreComposable
-internal fun OpenHikesDetailLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
+private fun OpenHikesDetailLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
     PointNameLayer(id = "openhikes-detail-name-labels", source = source, palette = palette, details = true)
 }
 
@@ -289,7 +312,7 @@ private fun detailAnchors(category: Expression<StringValue>) = switch(
 )
 
 /**
- * House numbers and building names from the label [source], the lowest of the map's symbols
+ * House numbers and building names from the label [source], the lowest of the map's names
  * ([OpenHikesVectorLayerSlot.ADDRESSES]): they fill the open space every other name and sign leaves.
  */
 @Composable

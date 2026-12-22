@@ -148,18 +148,7 @@ internal class OfflineCountryReconciler @Inject constructor(
     }
 
     suspend fun persistPending(downloads: Collection<OfflineCountryDownload>): Boolean {
-        val pending = downloads.map {
-            PendingCountryDownload(
-                country = it.country,
-                roles = it.roles,
-                pausedConserving = it.phase == OfflineDownloadPhase.PAUSED_CONSERVING,
-                failure = if (it.phase == OfflineDownloadPhase.FAILED) {
-                    it.failure ?: OfflineDownloadFailure.CONNECTION
-                } else {
-                    null
-                }
-            )
-        }
+        val pending = downloads.map { it.toPending() }
         return withContext(ioDispatcher) {
             if (store.readPending() is OfflineStoreList.Unreadable) return@withContext false
             runCatching { store.writePending(pending) }.isSuccess
@@ -317,9 +306,9 @@ internal class OfflineCountryReconciler @Inject constructor(
     /**
      * Fully staged files stay eligible for verification whatever WorkManager says, and a failure
      * already recorded stays failed. Otherwise the country's unique work decides: a chain still
-     * queued, blocked or running keeps waiting, downloading or paused for power, work confirmed
-     * failed, cancelled or missing is a connection failure the hiker retries, and a lookup that
-     * failed keeps the row waiting until it can be asked again.
+     * queued, blocked or running keeps waiting, downloading, paused for power or due to try again,
+     * work confirmed failed, cancelled or missing is a connection failure the hiker retries, and a
+     * lookup that failed keeps the row waiting until it can be asked again.
      */
     private suspend fun recoverPendingItem(
         item: PendingCountryDownload,
@@ -367,7 +356,8 @@ internal class OfflineCountryReconciler @Inject constructor(
             writtenBytes = written,
             totalBytes = files.sumOf { it.byteCount },
             stagedRoles = staged,
-            inFlightRoles = emptySet()
+            inFlightRoles = emptySet(),
+            connectionRetry = item.connectionRetry
         )
         return RecoveredItem(download = download, isReady = isStaged, workState = workState)
     }
@@ -378,6 +368,15 @@ internal class OfflineCountryReconciler @Inject constructor(
     }
 }
 
+/** What `pending.json` holds of this download. */
+internal fun OfflineCountryDownload.toPending(): PendingCountryDownload = PendingCountryDownload(
+    country = country,
+    roles = roles,
+    pausedConserving = phase == OfflineDownloadPhase.PAUSED_CONSERVING,
+    failure = if (phase == OfflineDownloadPhase.FAILED) failure ?: OfflineDownloadFailure.CONNECTION else null,
+    connectionRetry = connectionRetry
+)
+
 private fun resolvePendingPhase(
     item: PendingCountryDownload,
     workState: OfflineDownloadWorkState,
@@ -385,6 +384,9 @@ private fun resolvePendingPhase(
 ): OfflineDownloadPhase = when {
     workState.isConfirmedGone -> OfflineDownloadPhase.FAILED
     item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
+    item.connectionRetry?.tryAtEpochMillis != null &&
+        networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.RETRYING
+
     workState == OfflineDownloadWorkState.RUNNING -> OfflineDownloadPhase.DOWNLOADING
     networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.DOWNLOADING
     networkDecision is TileNetworkDecision.Denied &&

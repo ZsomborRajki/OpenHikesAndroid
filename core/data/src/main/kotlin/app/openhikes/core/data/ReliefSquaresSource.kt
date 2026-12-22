@@ -39,9 +39,10 @@ sealed interface ReliefHeightsAnswer {
     /**
      * At least one elevation square under the tile could not be loaded. [partial] carries relief
      * sampled from the squares that were available (`null` if none were available) so tiles along
-     * downloaded-country borders still render provisional relief offline.
+     * downloaded-country borders still render provisional relief offline. [pausedForMillis] is how
+     * long the server was still to be left alone, when that is why it was not asked for the rest.
      */
-    data class Unavailable(val partial: ReliefHeights?) : ReliefHeightsAnswer
+    data class Unavailable(val partial: ReliefHeights?, val pausedForMillis: Long? = null) : ReliefHeightsAnswer
 }
 
 /**
@@ -133,7 +134,9 @@ internal class DefaultReliefSquaresSource @Inject constructor(
         read.putAll(readHeldSquares(needed, revision))
         val missing = needed.filter { it !in read }
         val networkPermitted = allowNetwork && !launchConfigHolder.current.value.isUiTesting
+        var pausedForMillis: Long? = null
         if (missing.isNotEmpty() && networkPermitted) {
+            pausedForMillis = remoteDataSource.pauseRemainingMillis().takeIf { it > 0L }
             val fetched = coroutineScope {
                 missing.map { square -> async { square to fetchSquareCoalesced(square, revision) } }.awaitAll()
             }
@@ -143,7 +146,12 @@ internal class DefaultReliefSquaresSource @Inject constructor(
                 }
             }
         }
-        return sampleAndCache(tile, needed, read, revision)
+        val answer = sampleAndCache(tile, needed, read, revision)
+        return if (answer is ReliefHeightsAnswer.Unavailable) {
+            answer.copy(pausedForMillis = pausedForMillis)
+        } else {
+            answer
+        }
     }
 
     override suspend fun holdsSquares(tile: TileAddress): Boolean {

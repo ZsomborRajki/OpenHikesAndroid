@@ -273,6 +273,7 @@
 
     <string name="offline_download_status_waiting_wifi">Aguardando Wi-Fi</string>
     <string name="offline_download_status_paused_conserving">Pausado até a Economia de bateria ser desativada e o aparelho esfriar</string>
+    <string name="offline_download_status_retrying">Tentando novamente automaticamente</string>
     <string name="offline_download_status_downloading">%1$s de %2$s</string>
     <string name="offline_download_status_checking">Verificando…</string>
 
