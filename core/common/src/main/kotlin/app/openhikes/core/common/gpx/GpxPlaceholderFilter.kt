@@ -18,7 +18,10 @@ internal data class RawGpxPoint(
     val linkHref: String? = null,
     val firstHttpsLinkHref: String? = null,
     val firstRelativeLinkHref: String? = null
-)
+) {
+    /** Whether the file gave this point a time at all, a false one included: what tells a photo marker from a place. */
+    val isTimed: Boolean get() = timestampEpochMillis != null || hasImplausibleTime
+}
 
 internal data class ValidatedGpxPoint(
     val coordinate: GeoCoordinate,

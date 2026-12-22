@@ -491,7 +491,7 @@ class GpxParserTest {
             val time = "<time>$placeholder</time>"
             val waypoints = """
                 <wpt lat="47.6310" lon="12.8600">$time<name>Hut</name></wpt>
-                <wpt lat="47.6311" lon="12.8600">$time<name>Photo</name><sym>Scenic Area</sym></wpt>
+                <wpt lat="47.6311" lon="12.8600">$time<name>Photo</name><sym>Water</sym></wpt>
                 <wpt lat="47.6312" lon="12.8600">
                   $time<name>Photo</name><desc>Photo by Bavarian Hiker · CC BY-SA 4.0</desc>
                   <link href="Photos/photo-1.jpeg"/><sym>Photo</sym>

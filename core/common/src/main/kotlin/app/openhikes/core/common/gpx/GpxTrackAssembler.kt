@@ -129,8 +129,7 @@ internal object GpxTrackAssembler {
      * is, and in a hike archive which picture it is.
      */
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
-        val isTimed = raw.timestampEpochMillis != null || raw.hasImplausibleTime
-        if (!GpxWaypointKind.isPhotograph(raw) || !isTimed) return null
+        if (!GpxWaypointKind.isPhotograph(raw) || !raw.isTimed) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
             GpxPhotoWaypoint(
                 coordinate = point.coordinate,
