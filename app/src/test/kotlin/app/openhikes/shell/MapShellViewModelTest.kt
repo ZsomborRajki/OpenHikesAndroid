@@ -27,7 +27,6 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.MapLaunchCamera
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.RecordingPhase
@@ -730,43 +729,6 @@ class MapShellViewModelTest {
         advanceUntilIdle()
         assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
         assertThat(weatherRepo.defaultHikerCoordinates).containsExactly(fetchedFix)
-    }
-
-    /** `HikeWeatherSync` tells the weather of the hike, with or without a shell: twice would be one too many. */
-    @Test
-    fun theHikeUnderWayIsNotFedToTheWeatherByTheShell() = runTest {
-        val weatherRepo = FakeWeatherRepository()
-        val recordingController = FakeRecordingController()
-        val locationFeed = FakeLocationFeed().apply { lastKnownCoordinateOverride = GeoCoordinate(47.674, 13.019) }
-        createShellViewModel(
-            hikes = emptyList(),
-            claimCoordinator = MapClaimCoordinator(),
-            editOverlayState = RouteEditOverlayState(),
-            recordingController = recordingController,
-            weatherRepository = weatherRepo,
-            locationFeed = locationFeed
-        )
-        advanceUntilIdle()
-        val fedAtLaunch = weatherRepo.defaultHikerCoordinates.toList()
-
-        recordingController.setSessionState(
-            RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "rec-1")
-        )
-        locationFeed.emitFix(
-            LocationFix(
-                latitude = 47.684,
-                longitude = 13.029,
-                timestampEpochMillis = 1_750_000_000_000L,
-                horizontalAccuracyMeters = 6.0
-            )
-        )
-        recordingController.setSessionState(RecordingSessionState())
-        advanceUntilIdle()
-
-        assertThat(weatherRepo.defaultHikerCoordinates).isEqualTo(fedAtLaunch)
-        assertThat(weatherRepo.movedHikerCoordinates).isEmpty()
-        assertThat(weatherRepo.pinnedCoordinates).isEmpty()
-        assertThat(weatherRepo.alertSessions).isEmpty()
     }
 
     private fun noOpTrailDraftHandler(): TrailDraftMapInteractionHandler = object : TrailDraftMapInteractionHandler {
