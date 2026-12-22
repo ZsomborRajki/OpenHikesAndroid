@@ -284,4 +284,5 @@
     <string name="location_off_title">Геолокация отключена</string>
     <string name="location_off_body">Поход продолжится сам, как только геолокация снова будет включена. Все, что уже записано, сохраняется.</string>
     <string name="location_off_turn_on">Включить геолокацию</string>
+    <string name="community_photos_retry_failed">Некоторые фото не удалось добавить. Попробуйте добавить их еще раз.</string>
 </resources>

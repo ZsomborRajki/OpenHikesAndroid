@@ -284,4 +284,5 @@
     <string name="location_off_title">Lokalizacja jest wyłączona</string>
     <string name="location_off_body">Wędrówka wznowi się sama, gdy lokalizacja znów będzie włączona. Wszystko do tej pory zostaje zachowane.</string>
     <string name="location_off_turn_on">Włącz lokalizację</string>
+    <string name="community_photos_retry_failed">Niektórych zdjęć nie udało się dodać. Spróbuj dodać je ponownie.</string>
 </resources>

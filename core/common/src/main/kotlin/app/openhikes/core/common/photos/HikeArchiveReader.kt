@@ -125,8 +125,9 @@ object HikeArchiveReader {
     /**
      * Reads the archive in [input], staging its photos into [stagingDir], which the caller creates
      * and deletes whatever the outcome. Fails with [GpxImportFailure.UNREADABLE] for a malformed zip
-     * or one that is not a single-hike archive, and [GpxImportFailure.TOO_LARGE] once any of [limits]
-     * but the one on a single photo is exceeded.
+     * or one that is not a single-hike archive, [GpxImportFailure.TOO_LARGE] once any of [limits]
+     * but the one on a single photo is exceeded, and [GpxImportFailure.NOT_SAVED] when a photo
+     * cannot be staged (a full disk), which says nothing about the archive.
      */
     fun read(
         input: InputStream,
@@ -134,6 +135,8 @@ object HikeArchiveReader {
         limits: HikeArchiveLimits = HikeArchiveLimits()
     ): GpxParseResult<HikeArchiveContents> = try {
         ZipInputStream(input).use { zip -> ArchiveScan(stagingDir, limits).run(zip) }
+    } catch (_: StagingException) {
+        GpxParseResult.Failure(GpxImportFailure.NOT_SAVED)
     } catch (_: IOException) {
         GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
     } catch (_: IllegalArgumentException) {
@@ -150,6 +153,15 @@ object HikeArchiveReader {
         val segments = trimmed.split('/').filter { it.isNotEmpty() && it != "." }
         val isOutside = URI_SCHEME.containsMatchIn(trimmed) || trimmed.startsWith("/") || segments.contains("..")
         return if (isOutside || segments.isEmpty()) null else segments.joinToString("/")
+    }
+
+    /** The device would not take a staged photo, as opposed to the archive not giving it. */
+    private class StagingException(cause: IOException) : IOException(cause)
+
+    private inline fun <T> staging(write: () -> T): T = try {
+        write()
+    } catch (refused: IOException) {
+        throw StagingException(refused)
     }
 
     private class ArchiveScan(private val stagingDir: File, private val limits: HikeArchiveLimits) {
@@ -206,7 +218,7 @@ object HikeArchiveReader {
         /** Whether the photo fits its own limit and is staged; if not, it is named among the too large. */
         private fun stagePhoto(zip: ZipInputStream, path: String): Boolean {
             val target = File(stagingDir, "photo-${stagedPhotos.size}")
-            val isWhole = target.outputStream().use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
+            val isWhole = staging { target.outputStream() }.use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
             if (isWhole) {
                 stagedPhotos[path] = target
             } else {
@@ -247,7 +259,7 @@ object HikeArchiveReader {
                 copied += read
                 totalBytes += read
                 fits = copied <= maxBytes && totalBytes <= limits.maxTotalBytes
-                if (fits) out.write(buffer, 0, read)
+                if (fits) staging { out.write(buffer, 0, read) }
             }
             return false
         }

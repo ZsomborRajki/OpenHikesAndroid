@@ -38,6 +38,7 @@ import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
@@ -669,6 +670,8 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
         error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
         error == HikeDetailError.KEPT_TILES_DELETE_FAILED ->
             stringResource(R.string.hike_detail_delete_offline_tiles_failed)
+        error == HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED ->
+            stringResource(CoreUiR.string.community_photos_retry_failed)
         permissionIssue == TrailWalkPermissionIssue.LOCATION_DENIED ->
             stringResource(R.string.walk_error_location_denied)
         permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->

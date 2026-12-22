@@ -102,6 +102,30 @@ class HikeLibraryScreenTest {
     }
 
     @Test
+    fun anImportTheLibraryRefusedSaysTheHikeWasNotAddedRatherThanThatItsFileIsBad() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = HikeLibraryUiState(importError = GpxImportFailure.NOT_SAVED),
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSearchFocusChanged = {},
+                    onOpenSettings = {},
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "Couldn’t add this hike. Check that the device has storage available, then try again."
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun aSummaryOfAHundredFailedFilesAtDoubleFontKeepsDismissAndTheListInReach() {
         val failed = (1..100).map { position ->
             GpxImportFileNote(
