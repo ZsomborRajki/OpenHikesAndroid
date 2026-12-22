@@ -1,8 +1,10 @@
 package app.openhikes.feature.trailmaker
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
@@ -74,4 +76,14 @@ internal fun placeCardPlacementHintText(hint: TrailStopPlacementHint): String = 
 internal fun placeCardHeaderPlacementText(hint: TrailStopPlacementHint, offersClosingLoop: Boolean): String {
     val base = placeCardPlacementHintText(hint)
     return if (offersClosingLoop) stringResource(R.string.trail_place_add_stop_hint, base) else base
+}
+
+/** Why a stop search has no places to show, telling a name nobody knows from a search nobody answered. */
+@StringRes
+internal fun stopSearchFailureText(reason: MapSearchFailureReason): Int = when (reason) {
+    MapSearchFailureReason.NO_RESULTS -> R.string.trail_search_failed
+    MapSearchFailureReason.OFFLINE -> R.string.trail_search_offline
+    MapSearchFailureReason.DATA_SAVER -> R.string.trail_search_data_saver
+    MapSearchFailureReason.THROTTLED -> R.string.trail_search_busy
+    MapSearchFailureReason.UNAVAILABLE -> R.string.trail_search_unavailable
 }

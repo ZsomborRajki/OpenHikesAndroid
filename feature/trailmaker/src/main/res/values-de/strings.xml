@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Warten auf deinen Standort</string>
     <string name="trail_search_location_denied">Standortzugriff ist deaktiviert</string>
     <string name="trail_search_failed">Dieser Ort wurde nicht gefunden. Versuche eine andere Suche.</string>
+    <string name="trail_search_offline">Orte konnten nicht gesucht werden. Du scheinst offline zu sein.</string>
+    <string name="trail_search_data_saver">Der Datensparmodus ist aktiv. Deaktiviere den Datensparmodus, um nach Orten zu suchen.</string>
+    <string name="trail_search_busy">Orte konnten nicht gesucht werden. Die Kartensuche ist ausgelastet. Versuche es gleich noch einmal.</string>
+    <string name="trail_search_unavailable">Orte konnten nicht gesucht werden. Versuche es gleich noch einmal.</string>
     <string name="trail_search_remove_recent_description">Zuletzt verwendeten Ort entfernen</string>
     <string name="trail_place_dropped_pin">Markierte Stelle</string>
     <string name="trail_place_add_stop">Stopp hinzufügen</string>

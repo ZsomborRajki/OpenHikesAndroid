@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
@@ -284,6 +285,7 @@ private fun NameTrailOverlayContent(
     onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val nameState = rememberReportingTextState(initialText = nameDraft(), onTextChange = onValueChange)
     Column(
         modifier = Modifier.padding(OverlayPadding),
         verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)
@@ -299,9 +301,8 @@ private fun NameTrailOverlayContent(
             color = AlertDialogDefaults.textContentColor
         )
         OutlinedTextField(
-            value = nameDraft(),
-            onValueChange = onValueChange,
-            singleLine = true,
+            state = nameState,
+            lineLimits = TextFieldLineLimits.SingleLine,
             label = { Text(text = stringResource(R.string.trail_name_dialog_label)) },
             placeholder = { Text(text = placeholder) },
             modifier = Modifier
@@ -320,7 +321,10 @@ private fun NameTrailOverlayContent(
                 Text(text = stringResource(R.string.trail_name_dialog_cancel))
             }
             Button(
-                onClick = onSave,
+                onClick = {
+                    onValueChange(nameState.text.toString())
+                    onSave()
+                },
                 modifier = Modifier
                     .defaultMinSize(minHeight = DialogTouchTarget)
                     .testTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE)
