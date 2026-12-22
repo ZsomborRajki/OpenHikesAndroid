@@ -858,7 +858,11 @@ own crash-safe journal and hands it to the phone's library.
   clock, and stops itself when the walk is no longer active. Start and Continue
   start it on the tap, before waiting for the phone, and Resume again; a start
   Android refuses begins nothing and says so, and a service lost under a walk
-  pauses it and says why, so a walk is never shown recording without it. A pause,
+  pauses it and says why, so a walk is never shown recording without it. With
+  Location off in the watch's settings, Start, Continue, Resume and Follow begin
+  nothing, say so, and offer the setting; switched off under a walk, it ends the
+  fixes, which pauses the walk and ends a follow. Neither goes on by itself when
+  Location is back. A pause,
   whoever asks for it, stops the clock at once, before the disk has answered, and
   no later fix counts; one the full storage would not take is tried again until
   it is written, and Resume writes it first, so no fix follows an unwritten

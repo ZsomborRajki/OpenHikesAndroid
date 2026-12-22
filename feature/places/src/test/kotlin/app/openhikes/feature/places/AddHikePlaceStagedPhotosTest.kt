@@ -2,6 +2,7 @@ package app.openhikes.feature.places
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
@@ -96,7 +97,7 @@ class AddHikePlaceStagedPhotosTest {
         assertThat(previewBytes).isLessThan(seededBytes / PREVIEW_SHARE_DIVISOR)
         assertThat(retained).isLessThan(seededBytes / RETAINED_SHARE_DIVISOR)
 
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.addedPlaceId).isNotNull()
         assertThat(repo.observeHike(hikeId).first()!!.photos).hasSize(BATCH_COUNT)
@@ -126,7 +127,8 @@ class AddHikePlaceStagedPhotosTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = INITIAL, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = store
+            stagedPlacePhotoStore = store,
+            savedState = SavedStateHandle()
         )
 
     private fun previewLongEdge(preview: ByteArray): Int {

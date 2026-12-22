@@ -21,6 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -69,6 +70,7 @@ import app.openhikes.core.model.MyLocationPolicy
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailStroke
+import app.openhikes.core.ui.components.displayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import javax.inject.Inject
@@ -739,22 +741,25 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         overlay: MapTrailPlacesOverlay,
         handlerProvider: () -> TrailPlacesMapInteractionHandler?
     ) {
+        val context = LocalContext.current
         Row(modifier = Modifier.fillMaxSize()) {
             overlay.candidates.forEach { candidate ->
+                val label = candidate.symbol.displayName(candidate.name, context)
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .clickable { handlerProvider()?.onTapCandidatePin(candidate.id) }
-                        .semantics { contentDescription = candidate.title }
+                        .semantics { contentDescription = label }
                         .testTag(OpenHikesTestTags.HIKE_PLACE_CANDIDATE_PIN)
                 )
             }
             overlay.pins.forEach { pin ->
+                val label = pin.symbol.displayName(pin.name, context)
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .clickable { handlerProvider()?.onTapPlacePin(pin.id) }
-                        .semantics { contentDescription = pin.title }
+                        .semantics { contentDescription = label }
                         .testTag(OpenHikesTestTags.HIKE_PLACE_PIN)
                 )
             }

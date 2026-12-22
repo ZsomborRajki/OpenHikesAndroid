@@ -111,6 +111,31 @@ class WalkShareViewModelTest {
     }
 
     @Test
+    fun anUntitledHikeReachesTheCardAndTheSharedPictureWithNoTitle() = runTest {
+        val hikeId = HikeId("h-untitled")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-untitled", title = "")
+        val exporter = FakeWalkShareExporter()
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w-untitled",
+            repo,
+            FakeUserSettingsRepository(),
+            exporter
+        )
+
+        viewModel.uiState.test {
+            viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().figures?.title).isEmpty()
+
+            viewModel.onAction(WalkShareAction.ShareCard)
+            advanceUntilIdle()
+            assertThat(exporter.lastRequest?.figures?.title).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aTrailWithoutHeightsOffersNoProfile() = runTest {
         val hikeId = HikeId("h-flat")
         val route = sampleRoute().map { it.copy(elevationMeters = null) }

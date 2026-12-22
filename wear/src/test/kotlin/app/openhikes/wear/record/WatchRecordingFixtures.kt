@@ -11,6 +11,7 @@ import app.openhikes.wear.follow.WatchLocationSource
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 
@@ -103,6 +104,9 @@ class InMemoryWatchJournalStore : WatchJournalStore {
 /** The watch's location, fed by the test, counting who listens and how often it was asked for. */
 class FakeWatchLocationSource : WatchLocationSource {
     var precise = true
+
+    /** Location's switch in the watch's settings. */
+    val isOn = MutableStateFlow(true)
     var listeners = 0
         private set
     var timesAsked = 0
@@ -110,6 +114,10 @@ class FakeWatchLocationSource : WatchLocationSource {
     val fixes = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
 
     override fun hasPreciseLocation(): Boolean = precise
+
+    override fun isLocationOn(): Boolean = isOn.value
+
+    override fun locationOn(): Flow<Boolean> = isOn
 
     override fun fixes(): Flow<LocationFix> = fixes
         .onStart {

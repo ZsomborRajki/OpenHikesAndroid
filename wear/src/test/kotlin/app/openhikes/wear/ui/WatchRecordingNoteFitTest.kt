@@ -42,28 +42,32 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * What the Record screen says when the storage is full, on a small (192 dp) round watch at the
- * largest font size, in every language the app ships: scrolled to the middle, all of it is inside
- * the round screen at once, with no word split across lines and nothing cut off. The title that says
- * it of a paused hike is seen without a scroll, and moves no button.
+ * What the Record screen says when the storage is full, or Location is off, on a small (192 dp)
+ * round watch at the largest font size, in every language the app ships: scrolled to the middle, all
+ * of it is inside the round screen at once, with no word split across lines and nothing cut off. The
+ * title that says it of a paused hike is seen without a scroll, and moves no button.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "w192dp-h192dp-round-watch-xhdpi")
-class WatchStorageNoteFitTest {
+class WatchRecordingNoteFitTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private var shown by mutableStateOf(Shown(Locale.US, isPaused = false))
+    private var shown by mutableStateOf(Shown(Locale.US, Reason.STORAGE_FULL, isPaused = false))
 
     @Test
     fun theNoteFitsTheRoundScreenInEveryLanguageAtTheLargestFont() {
         showScreen()
 
         val misfits = declaredAppLocaleTags().flatMap { tag ->
-            listOf(false, true).mapNotNull { isPaused ->
-                shown = Shown(Locale.forLanguageTag(tag), isPaused)
+            listOf(
+                Shown(Locale.forLanguageTag(tag), Reason.STORAGE_FULL, isPaused = false),
+                Shown(Locale.forLanguageTag(tag), Reason.STORAGE_FULL),
+                Shown(Locale.forLanguageTag(tag), Reason.LOCATION_OFF)
+            ).mapNotNull { case ->
+                shown = case
                 composeRule.waitForIdle()
                 val layout = noteLayout()
                 val problem = when {
@@ -80,26 +84,45 @@ class WatchStorageNoteFitTest {
     }
 
     @Test
+    fun theButtonThatOpensTheSettingsKeepsItsWordsWholeInEveryLanguageAtTheLargestFont() {
+        showScreen()
+
+        val misfits = declaredAppLocaleTags().mapNotNull { tag ->
+            shown = Shown(Locale.forLanguageTag(tag), Reason.LOCATION_OFF)
+            composeRule.waitForIdle()
+            composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
+            val label = configured(shown).getString(R.string.location_open_settings)
+            val layout = layoutOf(composeRule.onNodeWithText(label, useUnmergedTree = true))
+            "“$label” in $tag".takeIf { layout.hasVisualOverflow || splitsAWord(layout, shown.locale) }
+        }
+
+        assertThat(misfits).isEmpty()
+    }
+
+    @Test
     fun theTitleOfAPausedHikeSaysItInViewAndLeavesTheButtonsWhereTheyWere() {
         showScreen()
 
         val misfits = declaredAppLocaleTags().flatMap { tag ->
-            FONT_SCALES.mapNotNull { fontScale ->
-                val paused = Shown(Locale.forLanguageTag(tag), isPaused = true, fontScale, storageFull = false)
+            FONT_SCALES.flatMap { fontScale ->
+                val paused = Shown(Locale.forLanguageTag(tag), Reason.NONE, fontScale = fontScale)
                 shown = paused
                 composeRule.waitForIdle()
                 val buttons = stopButton()
-                shown = paused.copy(storageFull = true)
-                composeRule.waitForIdle()
-                val title = configured(shown).getString(R.string.record_paused_storage_title)
-                val layout = layoutOf(composeRule.onNodeWithText(title).assertIsDisplayed())
-                val problem = when {
-                    layout.hasVisualOverflow -> "is cut off"
-                    splitsAWord(layout, shown.locale) -> "splits a word"
-                    stopButton() != buttons -> "moves the buttons"
-                    else -> null
+                listOf(Reason.STORAGE_FULL, Reason.LOCATION_OFF).mapNotNull { reason ->
+                    shown = paused.copy(reason = reason)
+                    composeRule.waitForIdle()
+                    val title = configured(shown).getString(checkNotNull(reason.title))
+                    val layout = layoutOf(composeRule.onNodeWithText(title).assertIsDisplayed())
+                    val problem = when {
+                        layout.hasVisualOverflow -> "is cut off"
+                        splitsAWord(layout, shown.locale) -> "splits a word"
+                        stopButton() != buttons -> "moves the buttons"
+                        else -> null
+                    }
+                    problem?.let { "“$title” $it in $tag at $fontScale" }
                 }
-                problem?.let { "“$title” $it in $tag at $fontScale" }
             }
         }
 
@@ -121,11 +144,14 @@ class WatchStorageNoteFitTest {
                     OpenHikesWatchTheme(useDynamicColor = false) {
                         AppScaffold {
                             WatchRecordingScreen(
-                                state = WatchRecordingFixtures.active(isPaused = current.isPaused)
-                                    .copy(storageFull = current.storageFull),
+                                state = WatchRecordingFixtures.active(isPaused = current.isPaused).copy(
+                                    storageFull = current.reason == Reason.STORAGE_FULL,
+                                    locationUnavailable = current.reason == Reason.LOCATION_OFF
+                                ),
                                 waiting = WaitingWalks(isLoaded = true),
                                 needsPermission = false,
                                 actions = WatchRecordingActions(),
+                                isLocationOff = current.reason == Reason.LOCATION_OFF,
                                 nowEpochMillis = { WatchRecordingFixtures.START_MILLIS }
                             )
                         }
@@ -136,9 +162,9 @@ class WatchStorageNoteFitTest {
     }
 
     private fun noteLayout(): TextLayoutResult {
-        composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag(WatchTestTags.RECORD_STORAGE_NOTE))
-        return layoutOf(composeRule.onNodeWithTag(WatchTestTags.RECORD_STORAGE_NOTE))
+        val tag = checkNotNull(shown.reason.noteTag)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+        return layoutOf(composeRule.onNodeWithTag(tag))
     }
 
     private fun stopButton(): Rect =
@@ -176,11 +202,17 @@ class WatchStorageNoteFitTest {
         return context.createConfigurationContext(configuration)
     }
 
+    private enum class Reason(val title: Int?, val noteTag: String?) {
+        NONE(title = null, noteTag = null),
+        STORAGE_FULL(R.string.record_paused_storage_title, WatchTestTags.RECORD_STORAGE_NOTE),
+        LOCATION_OFF(R.string.location_off_title, WatchTestTags.LOCATION_OFF_NOTE)
+    }
+
     private data class Shown(
         val locale: Locale,
-        val isPaused: Boolean,
-        val fontScale: Float = LARGEST_FONT_SCALE,
-        val storageFull: Boolean = true
+        val reason: Reason,
+        val isPaused: Boolean = true,
+        val fontScale: Float = LARGEST_FONT_SCALE
     )
 
     private companion object {
