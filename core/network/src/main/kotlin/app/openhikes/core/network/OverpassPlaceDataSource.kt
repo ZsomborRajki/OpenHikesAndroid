@@ -55,11 +55,14 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         val query = TrailPointQuery.overpassQuery(boxes, symbols)
             ?: return@withContext TrailPointSearchResult.Places(emptyList())
         when (
-            val outcome = overpassClient.execute(query) { bytes ->
+            val outcome = overpassClient.execute(query, TrailPointQuery.TIMEOUT_SECONDS) { bytes ->
                 TrailPointDecoding.decodeOverpassPlaces(bytes, symbols)
             }
         ) {
-            is OverpassOutcome.Failed -> TrailPointSearchResult.Failed(outcome.failure.toPlaceSearchOutage())
+            is OverpassOutcome.Failed -> TrailPointSearchResult.Failed(
+                outage = outcome.failure.toPlaceSearchOutage(),
+                hasTimedOut = outcome.failure == OverpassFailure.TIMED_OUT
+            )
             is OverpassOutcome.Success -> {
                 saveToCache(outcome.value)
                 TrailPointSearchResult.Places(outcome.value.map(OverpassPlace::place))
