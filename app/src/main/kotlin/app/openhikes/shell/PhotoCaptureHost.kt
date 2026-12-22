@@ -1,5 +1,6 @@
 package app.openhikes.shell
 
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,13 +35,15 @@ private val PhotoAlertTouchTarget = 48.dp
 @Immutable
 internal data class PhotoCaptureHostCallbacks(
     val onConsumeRequest: (Long) -> Unit,
-    val onCameraPhotoCaptured: (HikeId, String?, ByteArray, Long) -> Unit,
+    /** The photo's hike, place, bytes, time it was accepted, and whether the clock was changed meanwhile. */
+    val onCameraPhotoCaptured: (HikeId, String?, ByteArray, Long, Boolean) -> Unit,
     val onCameraCaptureFailed: (PhotoCaptureAlert) -> Unit,
     val onLibraryPhotosPicked: (HikeId, String?, List<String>) -> Unit,
     val onDismissAlert: () -> Unit,
     val onCameraCaptureBusyChanged: (Boolean) -> Unit = {},
     val tempStore: CameraCaptureTempStore? = null,
-    val clockMillisProvider: () -> Long = { System.currentTimeMillis() }
+    val clockMillisProvider: () -> Long = { System.currentTimeMillis() },
+    val clockOffsetMillisProvider: () -> Long = { System.currentTimeMillis() - SystemClock.elapsedRealtime() }
 )
 
 /**
@@ -98,13 +101,15 @@ private fun rememberShellCameraLauncher(
                 HikeId(accepted.hikeId),
                 accepted.placeId,
                 bytes,
-                accepted.capturedAtEpochMillis
+                accepted.capturedAtEpochMillis,
+                accepted.clockChanged
             )
         },
         onFailed = { callbacks.onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED) },
         tempStore = tempStore,
         fileReader = fileReader,
-        clockMillisProvider = clockMillisProvider
+        clockMillisProvider = clockMillisProvider,
+        clockOffsetMillisProvider = callbacks.clockOffsetMillisProvider
     )
     return { request ->
         launchCapture(

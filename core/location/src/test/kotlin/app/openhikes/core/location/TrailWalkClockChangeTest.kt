@@ -19,12 +19,15 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -74,6 +77,15 @@ class TrailWalkClockChangeTest {
     }
 
     @Test
+    fun aFixStampedBeforeTheClockWasPutBackStillCounts() = runTest {
+        val process = process()
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0, 80.0, 120.0, 160.0, 200.0, stampedAheadMillis = 3_600_000L)
+
+        assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
+    @Test
     fun aClockPutForwardAndThenBackMidWalkKeepsItsTimesInOrder() = runTest {
         val process = process()
         process.controller.attachForegroundHike(hike, profile)
@@ -90,6 +102,22 @@ class TrailWalkClockChangeTest {
         assertThat(walk.startedAtEpochMillis).isEqualTo(START.toEpochMilli())
         assertThat(walk.endedAtEpochMillis).isEqualTo(START.plusSeconds(7 * STEP_SECONDS).toEpochMilli())
         assertThat(walk.coverage.walkedMeters).isWithin(15.0).of(240.0)
+    }
+
+    @Test
+    fun aStartByHandGivenUpBeforeItIsStoredLetsTheClockAndAnArrivalGo() = runTest {
+        val process = process()
+        assertThat(process.controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        hikeRepository.nextPersistGate = CompletableDeferred()
+        // The hike's sheet, whose scope the start runs in, is closed while the walk is being stored.
+        val start = process.scope.launch { process.controller.startByHand(hike.id) }
+        start.cancelAndJoin()
+        clock.set(clock.now().plus(Duration.ofMinutes(10)))
+
+        assertThat(process.hikeClock.now()).isEqualTo(clock.now())
+        assertThat(process.controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(process.locationFeed.activeProfile.value).isNull()
+        assertThat(process.serviceBridge.stopServiceCount).isEqualTo(1)
     }
 
     @Test
@@ -158,11 +186,12 @@ class TrailWalkClockChangeTest {
         val scope: CoroutineScope,
         val hikeClock: HikeClock,
         val controller: DefaultTrailWalkController,
-        val locationFeed: LocalFakeLocationFeed
+        val locationFeed: LocalFakeLocationFeed,
+        val serviceBridge: LocalFakeServiceBridge
     )
 
     /** Fixes [alongMeters] along the trail, [STEP_SECONDS] apart, on foot. */
-    private suspend fun Process.walkAlong(vararg alongMeters: Double) {
+    private suspend fun Process.walkAlong(vararg alongMeters: Double, stampedAheadMillis: Long = 0L) {
         for (meters in alongMeters) {
             clock.advanceBy(Duration.ofSeconds(STEP_SECONDS))
             val point = requireNotNull(profile.coordinateAt(meters))
@@ -170,9 +199,10 @@ class TrailWalkClockChangeTest {
                 LocationFix(
                     latitude = point.latitude,
                     longitude = point.longitude,
-                    timestampEpochMillis = hikeClock.epochMillisAt(clock.monotonicMillis()),
+                    timestampEpochMillis = hikeClock.epochMillisAt(clock.monotonicMillis()) + stampedAheadMillis,
                     horizontalAccuracyMeters = 6.0,
-                    speedMps = 1.4
+                    speedMps = 1.4,
+                    elapsedRealtimeMillis = clock.monotonicMillis()
                 )
             )
         }
@@ -188,6 +218,7 @@ class TrailWalkClockChangeTest {
         val settings = LocalFakeUserSettingsRepository()
         val locationFeed = LocalFakeLocationFeed()
         val recordingController = LocalFakeRecordingController()
+        val serviceBridge = LocalFakeServiceBridge()
         val controller = DefaultTrailWalkController(
             clock = hikeClock,
             hikeRepository = hikeRepository,
@@ -200,7 +231,7 @@ class TrailWalkClockChangeTest {
                 poster = LocalFakeNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            serviceBridge = serviceBridge,
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settings,
@@ -212,7 +243,7 @@ class TrailWalkClockChangeTest {
             appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
-        return Process(scope, hikeClock, controller, locationFeed)
+        return Process(scope, hikeClock, controller, locationFeed, serviceBridge)
     }
 
     private object NoJunctions : TrailJunctionProvider {

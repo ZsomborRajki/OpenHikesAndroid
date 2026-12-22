@@ -4,6 +4,7 @@ import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
@@ -60,6 +61,34 @@ class WatchRecorderClockChangeTest {
     }
 
     @Test
+    fun aFixStampedBeforeTheWatchsClockWasPutBackIsPutOnTheWalksClock() = runTest {
+        val watch = process()
+        watch.recorder.start()
+        runCurrent()
+        watch.walk(fixes = 3, stampedAheadMillis = 3_600_000L)
+        watch.recorder.stop()
+        runCurrent()
+
+        assertThat(secondsOf(keptWalk())).containsExactly(5L, 10L, 15L).inOrder()
+        watch.end()
+    }
+
+    @Test
+    fun onlyTheFirstPointAfterAClockChangeMarksTheClockInTheJournal() = runTest {
+        val watch = process()
+        watch.recorder.start()
+        runCurrent()
+        watch.walk(fixes = 3)
+        clock.set(clock.now().plus(Duration.ofHours(1)))
+        watch.walk(fixes = 3)
+
+        assertThat(journal.entries.filterIsInstance<WatchJournalEntry.Point>().map { it.clockMark != null })
+            .containsExactly(false, false, false, true, false, false)
+            .inOrder()
+        watch.end()
+    }
+
+    @Test
     fun aClockChangedDuringAPauseLeavesTheTimeHikingAsItWas() = runTest {
         val watch = process()
         watch.recorder.start()
@@ -100,6 +129,28 @@ class WatchRecorderClockChangeTest {
         continueAndStop()
 
         assertThat(secondsOf(keptWalk())).containsExactly(5L, 10L, 75L, 80L).inOrder()
+    }
+
+    @Test
+    fun aClockPutRightBeforeARestartOfTheWatchIsNoPartOfTheTimeAway() = runTest {
+        for (correction in listOf(Duration.ofHours(1), Duration.ofHours(-1))) {
+            val watch = process()
+            watch.recorder.start()
+            runCurrent()
+            val startedAt = watch.hikeClock.nowEpochMillis()
+            watch.walk(fixes = 2)
+            clock.set(clock.now().plus(correction))
+            watch.walk(fixes = 2)
+            watch.end()
+            clock.reboot(offFor = Duration.ofSeconds(110), upFor = Duration.ofSeconds(10))
+
+            continueAndStop()
+
+            val walk = checkNotNull(outbox.walk(outbox.walkIds.last()))
+            assertThat(walk.points.map { (it.timestampEpochMillis - startedAt) / 1_000L })
+                .containsExactly(5L, 10L, 15L, 20L, 145L, 150L)
+                .inOrder()
+        }
     }
 
     @Test
@@ -146,10 +197,14 @@ class WatchRecorderClockChangeTest {
         val recorder: WatchRecorder
     ) {
         /** Fixes ten meters and five seconds apart, stamped as the watch's location source does. */
-        fun walk(fixes: Int) = repeat(fixes) {
+        fun walk(fixes: Int, stampedAheadMillis: Long = 0L) = repeat(fixes) {
             clock.advanceBy(Duration.ofSeconds(5))
             metersNorth += 10.0
-            location.fixes.tryEmit(fixAt(hikeClock.epochMillisAt(clock.monotonicMillis()), metersNorth))
+            val takenAt = clock.monotonicMillis()
+            location.fixes.tryEmit(
+                fixAt(hikeClock.epochMillisAt(takenAt) + stampedAheadMillis, metersNorth)
+                    .copy(elapsedRealtimeMillis = takenAt)
+            )
             test.runCurrent()
         }
 

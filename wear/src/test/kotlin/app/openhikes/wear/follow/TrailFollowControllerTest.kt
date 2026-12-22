@@ -101,6 +101,30 @@ class TrailFollowControllerTest {
     }
 
     @Test
+    fun aFixWaitingWhileTheWatchsClockIsPutBackIsStillMatched() = runTest {
+        val controller = controller(keptTrails())
+        controller.start("hike-1")
+        runCurrent()
+        val takenAt = clock.monotonicMillis()
+
+        // Stamped as it was delivered, then the paired phone puts the watch's clock back.
+        val delivered = clock.now().toEpochMilli()
+        clock.set(clock.now().minusSeconds(3_600L))
+        location.fixes.tryEmit(
+            LocationFix(
+                latitude = 46.0,
+                longitude = 8.0,
+                timestampEpochMillis = delivered,
+                horizontalAccuracyMeters = 5.0,
+                elapsedRealtimeMillis = takenAt
+            )
+        )
+        runCurrent()
+
+        assertThat(controller.state.value?.reading?.isOnTrail).isTrue()
+    }
+
+    @Test
     fun aTrailTheWatchDoesNotKeepCannotBeFollowed() = runTest {
         val controller = controller(keptTrails())
 

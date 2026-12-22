@@ -247,6 +247,11 @@ internal class AndroidLocationFeed internal constructor(
             .setMinUpdateIntervalMillis(profile.updateIntervalMillis)
             .setMinUpdateDistanceMeters(minDistanceMeters)
             .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+            .apply {
+                profile.endsAtElapsedMillis?.let { endsAt ->
+                    setDurationMillis((endsAt - clock.monotonicMillis()).coerceAtLeast(1L))
+                }
+            }
             .build()
     }
 
@@ -294,7 +299,8 @@ internal fun Location.toLocationFix(clock: HikeClock): LocationFix = LocationFix
     verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
     courseDegrees = if (hasBearing()) bearing.toDouble() else null,
     courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
-    speedMps = if (hasSpeed()) speed.toDouble() else null
+    speedMps = if (hasSpeed()) speed.toDouble() else null,
+    elapsedRealtimeMillis = elapsedRealtimeMillis
 )
 
 private fun lastKnownProvidersFor(status: LocationPermissionStatus): List<String> = when (status) {

@@ -8,6 +8,10 @@ import kotlinx.serialization.Serializable
  * @property timestampEpochMillis when the fix was taken, on the hike clock (`HikeClock` in
  * `:core:common`): its elapsed realtime, never the time the satellites gave it, which the device's
  * wall clock may disagree with by minutes.
+ * @property elapsedRealtimeMillis the device's elapsed realtime when the fix was taken, which is
+ * what [timestampEpochMillis] is worked out from. A fix waits in queues between the device and an
+ * engine, and the clock may be changed meanwhile, so an engine works it out again as it uses the
+ * fix (`HikeClock.placed`). `null` for a fix no device stamped.
  */
 data class LocationFix(
     val latitude: Double,
@@ -18,7 +22,8 @@ data class LocationFix(
     val verticalAccuracyMeters: Double? = null,
     val courseDegrees: Double? = null,
     val courseAccuracyDegrees: Double? = null,
-    val speedMps: Double? = null
+    val speedMps: Double? = null,
+    val elapsedRealtimeMillis: Long? = null
 ) {
     val coordinate: GeoCoordinate
         get() = GeoCoordinate(latitude = latitude, longitude = longitude)

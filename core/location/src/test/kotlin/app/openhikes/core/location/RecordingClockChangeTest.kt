@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingRecoveryState
@@ -77,6 +78,33 @@ class RecordingClockChangeTest {
             val route = checkNotNull(launch.hikeRepository.lastFinalizedPrepared).route
             assertThat(route.map { it.timestampEpochMillis })
                 .containsExactlyElementsIn((1..9).map { START.plusSeconds(it * STEP_SECONDS).toEpochMilli() })
+                .inOrder()
+        } finally {
+            launch.end()
+        }
+    }
+
+    @Test
+    fun aFixIsPutOnTheHikesClockWhenItIsUsedHoweverItWasStampedOnTheWay() = runTest {
+        val launch = launch()
+        try {
+            launch.controller.start()
+            repeat(3) { step ->
+                advance(Duration.ofSeconds(STEP_SECONDS))
+                launch.locationFeed.emitFix(
+                    LocationFix(
+                        latitude = 47.0 + step * 0.0002,
+                        longitude = 12.0,
+                        // As if the phone's clock had been an hour ahead until just now.
+                        timestampEpochMillis = clock.now().plusSeconds(3_600L).toEpochMilli(),
+                        horizontalAccuracyMeters = 5.0,
+                        elapsedRealtimeMillis = clock.monotonicMillis()
+                    )
+                )
+            }
+
+            assertThat(checkNotNull(launch.journal.loadSession()).points.map { it.timestampEpochMillis })
+                .containsExactlyElementsIn((1..3).map { START.plusSeconds(it * STEP_SECONDS).toEpochMilli() })
                 .inOrder()
         } finally {
             launch.end()

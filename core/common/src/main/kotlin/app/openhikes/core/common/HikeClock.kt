@@ -1,6 +1,7 @@
 package app.openhikes.core.common
 
 import app.openhikes.core.model.HikeClockMark
+import app.openhikes.core.model.LocationFix
 import java.time.Instant
 import java.util.EnumSet
 
@@ -31,6 +32,10 @@ enum class HikeClockUse {
  * good fixes: a phone six seconds behind GPS time would keep no point of a hike. So a fix is
  * stamped by its elapsed realtime alone ([epochMillisAt]), and so is everything it is compared
  * with: its age, the point before it, pauses, Auto-Pause's wait, a walk's active time, step counts.
+ *
+ * A fix is put on this clock ([placed]) by the engine that uses it, at the moment it does. Until a
+ * hike holds the clock it still moves with the wall clock, so a time worked out when a fix was
+ * delivered can be hours off by the time the fix leaves a queue.
  *
  * ## While a hike is under way
  *
@@ -73,6 +78,10 @@ class HikeClock(private val device: OpenHikesClock) : OpenHikesClock {
 
     /** This clock's time when the device's elapsed realtime was [elapsedRealtimeMillis]. */
     fun epochMillisAt(elapsedRealtimeMillis: Long): Long = epochAtBootMillis() + elapsedRealtimeMillis
+
+    /** [fix] with its time as this clock tells it now; one no device stamped keeps the time it has. */
+    fun placed(fix: LocationFix): LocationFix =
+        fix.elapsedRealtimeMillis?.let { fix.copy(timestampEpochMillis = epochMillisAt(it)) } ?: fix
 
     /** The elapsed realtime at which this clock reads [epochMillis]. */
     fun elapsedRealtimeAt(epochMillis: Long): Long = epochMillis - epochAtBootMillis()

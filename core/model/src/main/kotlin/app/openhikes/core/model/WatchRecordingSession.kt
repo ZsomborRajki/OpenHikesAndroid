@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlin.math.abs
+
 /**
  * One line of the watch's recording journal: the walk began, a fix was kept, or the hiker paused
  * or resumed. The journal is these entries in the order they happened, written as each happens, so
@@ -17,8 +19,12 @@ sealed interface WatchJournalEntry {
         val clockMark: HikeClockMark? = null
     ) : WatchJournalEntry
 
-    /** A fix the recording rules kept, as it was kept: it is never gated again on replay. */
-    data class Point(val point: RecordingPoint) : WatchJournalEntry
+    /**
+     * A fix the recording rules kept, as it was kept: it is never gated again on replay.
+     * [clockMark] only on the first after the watch's own clock was changed
+     * ([WatchRecordingSession.newsOfClock]).
+     */
+    data class Point(val point: RecordingPoint, val clockMark: HikeClockMark? = null) : WatchJournalEntry
 
     data class Paused(val atEpochMillis: Long) : WatchJournalEntry
 
@@ -127,6 +133,17 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         }
     }
 
+    /**
+     * [now] when the journal has to be told of it: the watch's wall clock was changed since the last
+     * mark it holds. After a restart of the watch the time away is measured on the wall clock from
+     * that mark, and would otherwise count the change in. `null` while the mark still holds, so a
+     * walk's thousands of points do not each carry one.
+     */
+    fun newsOfClock(now: HikeClockMark): HikeClockMark? = now.takeIf {
+        val known = clockMark
+        known == null || abs(it.wallAheadMillis - known.wallAheadMillis) >= CLOCK_CHANGE_MILLIS
+    }
+
     /** The entry that pauses the walk at [atEpochMillis], or `null` when it is already paused. */
     fun pauseEntry(atEpochMillis: Long): WatchJournalEntry.Paused? =
         if (isPaused) null else WatchJournalEntry.Paused(maxOf(atEpochMillis, lastRecordedAtEpochMillis))
@@ -162,7 +179,9 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
      */
     fun apply(entry: WatchJournalEntry): Boolean = when (entry) {
         is WatchJournalEntry.Began -> false
-        is WatchJournalEntry.Point -> applyPoint(entry.point)
+        is WatchJournalEntry.Point -> applyPoint(entry.point).also { applied ->
+            if (applied) clockMark = entry.clockMark ?: clockMark
+        }
         is WatchJournalEntry.Paused -> if (isPaused || entry.atEpochMillis < lastRecordedAtEpochMillis) {
             false
         } else {
@@ -242,6 +261,9 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
     )
 
     companion object {
+        /** Less than this between two marks is the moment between reading two clocks, not a change. */
+        private const val CLOCK_CHANGE_MILLIS = 1_000L
+
         /** A walk that has just begun with [began]: the journal's first entry. */
         fun begin(began: WatchJournalEntry.Began): WatchRecordingSession = WatchRecordingSession(began)
 

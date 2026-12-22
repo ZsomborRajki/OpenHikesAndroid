@@ -211,7 +211,7 @@ class BackgroundTrailTracker @Inject constructor(
                 isSwitchOn = arming.isSwitchOn,
                 access = arming.access,
                 armed = arming.armed,
-                fix = fix,
+                fix = clock.placed(fix),
                 nowEpochMillis = clock.now().toEpochMilli(),
                 allowances = arming.allowances,
                 isRecording = recordingController.state.value.isActive,

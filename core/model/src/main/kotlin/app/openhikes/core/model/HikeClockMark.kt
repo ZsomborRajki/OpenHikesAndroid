@@ -19,4 +19,8 @@ data class HikeClockMark(
     val elapsedRealtimeMillis: Long,
     val wallEpochMillis: Long,
     val bootCount: Int
-)
+) {
+    /** How far the wall clock was ahead of the hike's own: it changes only when the wall clock is changed. */
+    val wallAheadMillis: Long
+        get() = wallEpochMillis - epochMillis
+}

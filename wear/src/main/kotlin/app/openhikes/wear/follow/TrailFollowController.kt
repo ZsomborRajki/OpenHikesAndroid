@@ -199,7 +199,7 @@ class TrailFollowController @Inject constructor(
         val cue = synchronized(lock) {
             if (session !== following) return
             val follower = following.follower
-            val cue = follower.onFix(fix, clock.now().toEpochMilli(), junctionWarningsEnabled = true)
+            val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), junctionWarningsEnabled = true)
             val shown = cue?.let { ShownJunctionCue(++cueCount, it) }
             mutableState.update { current ->
                 current?.copy(reading = follower.reading, cue = shown ?: current.cue)

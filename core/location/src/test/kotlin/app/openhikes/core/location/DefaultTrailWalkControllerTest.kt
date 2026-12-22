@@ -834,6 +834,9 @@ class DefaultTrailWalkControllerTest {
         var nextPersistFailure: Throwable? = null
         var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
+
+        /** Holds the next walk write until completed, as a busy database would. */
+        var nextPersistGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var nextAutoFollowFailure: Throwable? = null
 
         /** Each Follow write is stored at once, and the next of these holds its reply, as a busy database would. */
@@ -912,6 +915,7 @@ class DefaultTrailWalkControllerTest {
         }
 
         override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> {
+            nextPersistGate?.also { nextPersistGate = null }?.await()
             val failure = nextPersistFailure?.also { nextPersistFailure = null }
                 ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
             if (failure != null) return Result.failure(failure)

@@ -217,7 +217,7 @@ internal class DefaultRecordingController @Inject constructor(
         applicationScope.launch {
             locationFeed.fixes.collect { fix ->
                 engineMutex.withLock {
-                    lifecycleSupport.acceptFix(fix, clock.now().toEpochMilli())
+                    lifecycleSupport.acceptFix(clock.placed(fix), clock.now().toEpochMilli())
                 }
             }
         }

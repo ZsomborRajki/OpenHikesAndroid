@@ -52,12 +52,13 @@ class WatchJournalCodecTest {
     fun theHikeClocksMarkIsKeptAndALineWrittenBeforeThereWasOneStillReads() {
         val mark =
             HikeClockMark(epochMillis = 1_000L, elapsedRealtimeMillis = 40L, wallEpochMillis = 900L, bootCount = 7)
-        val marked = listOf(began.copy(clockMark = mark), WatchJournalEntry.Resumed(9_000L, mark))
+        val marked =
+            listOf(began.copy(clockMark = mark), point.copy(clockMark = mark), WatchJournalEntry.Resumed(9_000L, mark))
         assertThat(entriesOf(journal(*marked.toTypedArray())).entries).containsExactlyElementsIn(marked).inOrder()
 
-        val before = journal(began, WatchJournalEntry.Resumed(9_000L))
-        assertThat(before.decodeToString()).doesNotContain("\"c\"")
-        assertThat(entriesOf(before).entries).containsExactly(began, WatchJournalEntry.Resumed(9_000L)).inOrder()
+        val before = journal(began, point, WatchJournalEntry.Resumed(9_000L))
+        assertThat(before.decodeToString()).doesNotContain("\"c\":{")
+        assertThat(entriesOf(before).entries).containsExactly(began, point, WatchJournalEntry.Resumed(9_000L)).inOrder()
     }
 
     @Test

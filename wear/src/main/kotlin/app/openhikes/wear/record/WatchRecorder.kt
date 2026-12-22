@@ -97,8 +97,9 @@ interface RecordingServiceStarter {
  *
  * Everything a walk is timed by, its fixes, pauses and end, is on the hike clock ([HikeClock]), held
  * from Start to Stop, so a watch whose own clock is wrong, or is put right by the phone mid-walk,
- * loses no fix and keeps the walk's times in order. The journal marks that clock as the walk begins
- * and at each resume, and a walk carried on by a later process carries it on too.
+ * loses no fix and keeps the walk's times in order. The journal marks that clock as the walk begins,
+ * at each resume, and at the first point after the watch's own clock was changed, and a walk carried
+ * on by a later process carries it on too.
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions") // Each seam a test replaces; one call per action.
@@ -493,8 +494,8 @@ class WatchRecorder @Inject constructor(
     private suspend fun onFix(walk: WatchRecordingSession, generation: Long, fix: LocationFix) {
         mutex.withLock {
             if (session !== walk || fixesGeneration != generation) return
-            val point = walk.admit(fix, clock.nowEpochMillis()) ?: return
-            val entry = WatchJournalEntry.Point(point)
+            val point = walk.admit(clock.placed(fix), clock.nowEpochMillis()) ?: return
+            val entry = WatchJournalEntry.Point(point, clockMark = walk.newsOfClock(clock.mark()))
             // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
             // one on disk, and the screen says so until a fix is written again. The next fix is
             // gated against the last one that was; the journal's tail is left as it was.

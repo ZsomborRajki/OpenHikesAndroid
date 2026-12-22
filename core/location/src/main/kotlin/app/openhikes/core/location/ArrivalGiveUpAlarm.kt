@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.HikeClock
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -21,20 +20,22 @@ import kotlinx.coroutines.launch
  * The walk engine also gives up on a timer and on any fix after the time, but a coroutine's delay
  * counts only the time the phone is awake. A hiker who arrived home beside the trail puts the phone
  * down indoors, where GPS finds no fix to wake it, and the phone sleeps: without a wake-up the
- * confirmation, and its GPS and notification, would outlast the quarter hour by as long as the
- * phone slept. An inexact alarm that may run while idle is enough: a few minutes late is fine, and
- * no exact-alarm permission is asked for.
+ * confirmation and its notification would outlast the quarter hour by as long as the phone slept. An
+ * inexact alarm that may run while idle is enough, and no exact-alarm permission is asked for: when
+ * it rings some minutes late only the notification is late. GPS itself ends on time, because the
+ * location request carries the same end
+ * ([app.openhikes.core.model.RecordingEnergyProfile.endsAtElapsedMillis]).
  */
 interface ArrivalGiveUpAlarm {
-    /** Wakes the phone when the hike clock reads about [atEpochMillis], replacing any earlier wake-up. */
-    fun schedule(atEpochMillis: Long)
+    /** Wakes the phone when its elapsed realtime is about [atElapsedMillis], replacing any earlier wake-up. */
+    fun schedule(atElapsedMillis: Long)
 
     /** Forgets the wake-up; safe when none was set. */
     fun cancel()
 
     /** No wake-up: for components and tests that never confirm an arrival. */
     object None : ArrivalGiveUpAlarm {
-        override fun schedule(atEpochMillis: Long) = Unit
+        override fun schedule(atElapsedMillis: Long) = Unit
 
         override fun cancel() = Unit
     }
@@ -42,18 +43,12 @@ interface ArrivalGiveUpAlarm {
 
 /** [ArrivalGiveUpAlarm] on the platform [AlarmManager], delivered to [ArrivalGiveUpReceiver]. */
 @Singleton
-internal class AndroidArrivalGiveUpAlarm @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val clock: HikeClock
-) : ArrivalGiveUpAlarm {
+internal class AndroidArrivalGiveUpAlarm @Inject constructor(@ApplicationContext private val context: Context) :
+    ArrivalGiveUpAlarm {
     private val alarmManager: AlarmManager? = context.getSystemService(AlarmManager::class.java)
 
-    override fun schedule(atEpochMillis: Long) {
-        alarmManager?.setAndAllowWhileIdle(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            clock.elapsedRealtimeAt(atEpochMillis),
-            wakeUpIntent()
-        )
+    override fun schedule(atElapsedMillis: Long) {
+        alarmManager?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, atElapsedMillis, wakeUpIntent())
     }
 
     override fun cancel() {

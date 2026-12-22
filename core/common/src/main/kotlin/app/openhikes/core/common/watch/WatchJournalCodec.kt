@@ -106,7 +106,11 @@ object WatchJournalCodec {
             trailName = trailName,
             clockMark = clockMark
         )
-        is WatchJournalEntry.Point -> EntryWire(kind = POINT, point = WalkPointWire.from(point))
+        is WatchJournalEntry.Point -> EntryWire(
+            kind = POINT,
+            point = WalkPointWire.from(point),
+            clockMark = clockMark
+        )
         is WatchJournalEntry.Paused -> EntryWire(kind = PAUSED, at = atEpochMillis)
         is WatchJournalEntry.Resumed -> EntryWire(kind = RESUMED, at = atEpochMillis, clockMark = clockMark)
         WatchJournalEntry.Unreadable -> error("An unreadable record is only ever read")
@@ -116,7 +120,7 @@ object WatchJournalCodec {
         val at = at?.takeIf { it >= 0L }
         return when (kind) {
             BEGAN -> toBegan(at)
-            POINT -> point?.toModel()?.let(WatchJournalEntry::Point)
+            POINT -> point?.toModel()?.let { WatchJournalEntry.Point(it, clockMark) }
             PAUSED -> at?.let(WatchJournalEntry::Paused)
             RESUMED -> at?.let { WatchJournalEntry.Resumed(it, clockMark) }
             else -> null

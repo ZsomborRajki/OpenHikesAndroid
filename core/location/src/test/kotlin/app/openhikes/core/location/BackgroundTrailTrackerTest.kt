@@ -1,8 +1,11 @@
 package app.openhikes.core.location
 
 import android.content.Context
+import android.location.Location
+import android.location.LocationManager
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.storage.LibraryStorage
@@ -153,7 +156,8 @@ class BackgroundTrailTrackerTest {
         assertThat(session.arrivingTrail?.title).isEqualTo(hike.displayTitle)
         assertThat(session.arrivingTrail?.arrivalId).isNotEmpty()
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
-        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
+        assertThat(locationFeed.activeProfile.value?.copy(endsAtElapsedMillis = null))
+            .isEqualTo(RecordingEnergyProfile.Precise)
         assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
         // The arming stays, watching, but this arrival is spent until the hiker is seen away again.
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
@@ -295,7 +299,9 @@ class BackgroundTrailTrackerTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         assertThat(giveUpAlarm.scheduledAt)
-            .isEqualTo(clock.now().toEpochMilli() + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
+            .isEqualTo(clock.monotonicMillis() + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
+        // The platform ends the GPS itself then, however late the inexact alarm rings.
+        assertThat(locationFeed.activeProfile.value?.endsAtElapsedMillis).isEqualTo(giveUpAlarm.scheduledAt)
 
         // Indoors with the screen off: no fix, and the timer counts no time while the phone sleeps.
         clock.advanceBy(Duration.ofMinutes(5))
@@ -305,6 +311,68 @@ class BackgroundTrailTrackerTest {
         clock.advanceBy(Duration.ofMinutes(11))
         controller.giveUpArrivalIfDue()
 
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(giveUpAlarm.scheduledAt).isNull()
+    }
+
+    @Test
+    fun aClockPutBackAsAnArrivalBeginsChangesNeitherItsEndNorItsWalk() = runTest {
+        for (setsOff in listOf(false, true)) {
+            setUp()
+            val (controller, tracker) = createArmedTracker()
+            // Between the arrival being noticed and its GPS running.
+            serviceBridge.onEnsureStarted = { clock.set(clock.now().minus(Duration.ofHours(1))) }
+            tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+            serviceBridge.onEnsureStarted = null
+
+            if (setsOff) {
+                walkAlong(300.0, 400.0, 500.0, 600.0)
+                assertThat(controller.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+                // The arrival's GPS had an end; the walk's has none.
+                assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
+            } else {
+                clock.advanceBy(Duration.ofMinutes(15))
+                controller.giveUpArrivalIfDue()
+                assertArrivalIsOver(controller)
+            }
+        }
+    }
+
+    @Test
+    fun anArrivalEndsInTimeThoughARecordingThatCouldNotStartMovedTheHikeClock() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        // A recording takes the phone's time afresh, and lets go of it when its start fails.
+        hikeClock.hold(HikeClockUse.RECORDING)
+        hikeClock.release(HikeClockUse.RECORDING)
+
+        clock.advanceBy(Duration.ofMinutes(15))
+        controller.giveUpArrivalIfDue()
+
+        assertArrivalIsOver(controller)
+    }
+
+    @Test
+    fun aDeliveryWaitingWhileTheClockIsPutBackIsStillAnArrival() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        val at = TestFixtures.TRAIL_POINTS[3]
+        val delivered = Location(LocationManager.FUSED_PROVIDER).apply {
+            latitude = at.latitude
+            longitude = at.longitude
+            accuracy = 15f
+            elapsedRealtimeNanos = (clock.monotonicMillis() - FIX_AGE_MILLIS) * 1_000_000L
+        }.toLocationFix(hikeClock)
+
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        tracker.onBackgroundFix(delivered)
+
+        assertThat(controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
+    }
+
+    private fun assertArrivalIsOver(controller: DefaultTrailWalkController) {
         assertThat(controller.sessionState.value.arrivingTrail).isNull()
         assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
         assertThat(locationFeed.activeProfile.value).isNull()
@@ -806,8 +874,8 @@ class BackgroundTrailTrackerTest {
     private class RecordingGiveUpAlarm : ArrivalGiveUpAlarm {
         var scheduledAt: Long? = null
 
-        override fun schedule(atEpochMillis: Long) {
-            scheduledAt = atEpochMillis
+        override fun schedule(atElapsedMillis: Long) {
+            scheduledAt = atElapsedMillis
         }
 
         override fun cancel() {

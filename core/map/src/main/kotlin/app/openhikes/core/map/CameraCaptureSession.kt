@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import app.openhikes.core.data.CameraCaptureTempStore
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,15 +42,30 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class PendingCameraLaunch(val captureId: String, val hikeId: String, val placeId: String?, val filePath: String)
+data class PendingCameraLaunch(
+    val captureId: String,
+    val hikeId: String,
+    val placeId: String?,
+    val filePath: String,
+    /** How far the wall clock was ahead of elapsed realtime as the camera opened. */
+    val clockOffsetMillis: Long? = null
+)
 
+/**
+ * A photo the camera app handed back.
+ *
+ * @property clockChanged the device's wall clock was changed while the camera was open. The shutter
+ * time the photo carries may then be on either clock, so it says nothing sure about where on a trail
+ * the photo was taken.
+ */
 @Serializable
 data class AcceptedCameraCapture(
     val captureId: String,
     val hikeId: String,
     val placeId: String?,
     val filePath: String,
-    val capturedAtEpochMillis: Long
+    val capturedAtEpochMillis: Long,
+    val clockChanged: Boolean = false
 )
 
 @Serializable
@@ -275,6 +292,9 @@ suspend fun defaultReadCameraCaptureBytes(file: File, maxBytes: Int = PhotoByteB
 
 private const val CAMERA_SESSION_VIEWMODEL_PREFIX = "camera-capture-session"
 
+/** A smaller correction of the clock moves a hiker by less than GPS is unsure of anyway. */
+private const val CLOCK_CHANGE_TOLERANCE_MILLIS = 5_000L
+
 private class CameraBusyTracker(val hadReported: MutableState<Boolean>, val lastSynced: MutableState<Boolean?>)
 
 private class CameraCaptureRuntime(
@@ -285,7 +305,8 @@ private class CameraCaptureRuntime(
     val onCaptured: State<(AcceptedCameraCapture, ByteArray) -> Unit>,
     val onFailed: State<() -> Unit>,
     val fileReader: State<suspend (File) -> ByteArray?>,
-    val clockMillis: State<() -> Long>
+    val clockMillis: State<() -> Long>,
+    val clockOffsetMillis: State<() -> Long>
 )
 
 @Suppress("LongParameterList")
@@ -300,6 +321,7 @@ fun rememberCameraCaptureLauncher(
     tempStore: CameraCaptureTempStore? = null,
     fileReader: (suspend (File) -> ByteArray?)? = null,
     clockMillisProvider: () -> Long = { System.currentTimeMillis() },
+    clockOffsetMillisProvider: () -> Long = { System.currentTimeMillis() - SystemClock.elapsedRealtime() },
     uriProvider: (Context, File) -> Uri = { ctx, file ->
         FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
     },
@@ -315,6 +337,7 @@ fun rememberCameraCaptureLauncher(
         onFailed = onFailed,
         fileReader = fileReader,
         clockMillisProvider = clockMillisProvider,
+        clockOffsetMillisProvider = clockOffsetMillisProvider,
         session = sessionViewModel.session
     )
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -361,6 +384,7 @@ private fun rememberCameraCaptureRuntime(
     onFailed: () -> Unit,
     fileReader: (suspend (File) -> ByteArray?)?,
     clockMillisProvider: () -> Long,
+    clockOffsetMillisProvider: () -> Long,
     session: CameraCaptureSessionOwner
 ): CameraCaptureRuntime {
     session.configure(busyWhileCameraOpen = busyWhileCameraOpen, store = tempStore)
@@ -378,6 +402,7 @@ private fun rememberCameraCaptureRuntime(
     val onFailedState = rememberUpdatedState(onFailed)
     val readerState = rememberUpdatedState(resolvedReader)
     val clockState = rememberUpdatedState(clockMillisProvider)
+    val clockOffsetState = rememberUpdatedState(clockOffsetMillisProvider)
     return remember(session, savedStateHolder, hadReportedBusyState, lastSyncedBusyState) {
         CameraCaptureRuntime(
             session = session,
@@ -387,7 +412,8 @@ private fun rememberCameraCaptureRuntime(
             onCaptured = onCapturedState,
             onFailed = onFailedState,
             fileReader = readerState,
-            clockMillis = clockState
+            clockMillis = clockState,
+            clockOffsetMillis = clockOffsetState
         )
     }
 }
@@ -418,7 +444,8 @@ private fun launchCameraCapture(
             captureId = captureId,
             hikeId = target.hikeId,
             placeId = target.placeId,
-            filePath = file.absolutePath
+            filePath = file.absolutePath,
+            clockOffsetMillis = runtime.clockOffsetMillis.value()
         )
     )
     runCatching {
@@ -445,7 +472,10 @@ private fun handleTakePictureResult(success: Boolean, runtime: CameraCaptureRunt
         hikeId = launch.hikeId,
         placeId = launch.placeId,
         filePath = launch.filePath,
-        capturedAtEpochMillis = runtime.clockMillis.value()
+        capturedAtEpochMillis = runtime.clockMillis.value(),
+        clockChanged = launch.clockOffsetMillis?.let { opened ->
+            abs(runtime.clockOffsetMillis.value() - opened) > CLOCK_CHANGE_TOLERANCE_MILLIS
+        } == true
     )
     runtime.savedStateHolder.value = runtime.savedStateHolder.value.copy(
         pendingLaunch = null,

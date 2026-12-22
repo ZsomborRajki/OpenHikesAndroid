@@ -125,6 +125,28 @@ class AndroidLocationFeedTest {
     }
 
     @Test
+    fun updatesWithAnEndAreEndedByThePlatformInTheTimeThatIsLeft() {
+        val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
+        val seamFeed = AndroidLocationFeed(
+            context = context,
+            clock = clock,
+            registrar = registrar,
+            permissionReader = { LocationPermissionStatus.GRANTED_FINE }
+        )
+        val ending = RecordingEnergyProfile.Precise.copy(endsAtElapsedMillis = SystemClock.elapsedRealtime() + 900_000L)
+
+        seamFeed.startUpdates(ending)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        // Asked for again, as when the app comes to the front, they end no later than before.
+        seamFeed.startUpdates(ending)
+        seamFeed.startUpdates(RecordingEnergyProfile.Precise)
+
+        assertThat(registrar.requests.map { it.request.durationMillis })
+            .containsExactly(900_000L, 600_000L, Long.MAX_VALUE)
+            .inOrder()
+    }
+
+    @Test
     fun missingProviderReturnsUnavailableWithoutPublishingProfileOrGhostListener() {
         val registrar = FakeLocationUpdateRegistrar(provider = null)
         val seamFeed = AndroidLocationFeed(

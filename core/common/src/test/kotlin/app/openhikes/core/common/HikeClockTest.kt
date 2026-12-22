@@ -1,5 +1,6 @@
 package app.openhikes.core.common
 
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
@@ -40,6 +41,23 @@ class HikeClockTest {
 
         assertThat(clock.epochMillisAt(elapsed)).isEqualTo(START.toEpochMilli())
         assertThat(clock.elapsedRealtimeAt(START.toEpochMilli())).isEqualTo(elapsed)
+    }
+
+    @Test
+    fun aFixIsPutOnTheClockAsItRunsWhenTheFixIsUsed() {
+        val delivered = LocationFix(
+            latitude = 47.0,
+            longitude = 12.0,
+            timestampEpochMillis = clock.nowEpochMillis(),
+            horizontalAccuracyMeters = 5.0,
+            elapsedRealtimeMillis = device.monotonicMillis()
+        )
+        device.advanceBy(Duration.ofSeconds(2))
+        device.set(device.now().minusSeconds(3_600L))
+
+        assertThat(clock.nowEpochMillis() - clock.placed(delivered).timestampEpochMillis).isEqualTo(2_000L)
+        val unstamped = delivered.copy(elapsedRealtimeMillis = null)
+        assertThat(clock.placed(unstamped)).isEqualTo(unstamped)
     }
 
     @Test

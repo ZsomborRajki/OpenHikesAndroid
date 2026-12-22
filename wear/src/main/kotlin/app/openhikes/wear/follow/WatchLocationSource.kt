@@ -106,5 +106,6 @@ internal fun Location.toFix(clock: HikeClock): LocationFix = LocationFix(
     verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
     courseDegrees = if (hasBearing()) bearing.toDouble() else null,
     courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
-    speedMps = if (hasSpeed()) speed.toDouble() else null
+    speedMps = if (hasSpeed()) speed.toDouble() else null,
+    elapsedRealtimeMillis = elapsedRealtimeMillis
 )
