@@ -19,10 +19,13 @@ import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -41,12 +44,28 @@ class TrailFollowControllerTest {
 
     private class FakeLocation : WatchLocationSource {
         var precise = true
+        var isOn = true
         var hasProvider = true
         val fixes = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
 
+        /** Ends the fixes, as the watch's Location going off does. */
+        val ended = CompletableDeferred<Unit>()
+
         override fun hasPreciseLocation(): Boolean = precise
 
-        override fun fixes(): Flow<LocationFix> = if (hasProvider) fixes else emptyFlow()
+        override fun isLocationOn(): Boolean = isOn
+
+        override fun locationOn(): Flow<Boolean> = flowOf(isOn)
+
+        override fun fixes(): Flow<LocationFix> = if (hasProvider) {
+            channelFlow {
+                val feed = launch { fixes.collect(::send) }
+                ended.await()
+                feed.cancel()
+            }
+        } else {
+            emptyFlow()
+        }
     }
 
     private class FakeService : FollowServiceStarter {
@@ -348,6 +367,68 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value).isNull()
         assertThat(service.running).isFalse()
         assertThat(trails.followingHikeId).isNull()
+    }
+
+    @Test
+    fun withLocationOffNothingStartsAndTheTrailSaysWhyUntilAnotherTapFollowsItOnceItIsOn() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        location.isOn = false
+
+        assertThat(controller.start("hike-1")).isFalse()
+        runCurrent()
+
+        assertThat(controller.state.value).isNull()
+        assertThat(controller.locationLostHikeId.value).isEqualTo("hike-1")
+        assertThat(controller.serviceRefusedHikeId.value).isNull()
+        assertThat(trails.followingHikeId).isNull()
+        assertThat(service.lastSessionId).isNull()
+
+        location.isOn = true
+        runCurrent()
+        assertThat(controller.state.value).isNull()
+
+        assertThat(controller.start("hike-1")).isTrue()
+        assertThat(controller.locationLostHikeId.value).isNull()
+        assertThat(controller.state.value?.hikeId).isEqualTo("hike-1")
+    }
+
+    @Test
+    fun locationSwitchedOffEndsTheFollowAndItsTrailSaysWhyWithoutFollowingAgainByItself() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        controller.start("hike-1")
+        runCurrent()
+        walkTo(0.0)
+        runCurrent()
+
+        location.isOn = false
+        location.ended.complete(Unit)
+        runCurrent()
+
+        assertThat(controller.state.value).isNull()
+        assertThat(controller.locationLostHikeId.value).isEqualTo("hike-1")
+        assertThat(service.running).isFalse()
+        assertThat(trails.followingHikeId).isNull()
+
+        location.isOn = true
+        runCurrent()
+        assertThat(controller.state.value).isNull()
+        assertThat(service.running).isFalse()
+    }
+
+    @Test
+    fun whyATrailIsNotFollowedIsForgottenWithTheTrail() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        location.isOn = false
+        controller.start("hike-1")
+        runCurrent()
+
+        trails.remove("hike-1")
+        runCurrent()
+
+        assertThat(controller.locationLostHikeId.value).isNull()
     }
 
     @Test

@@ -2,6 +2,7 @@ package app.openhikes.wear.ui
 
 import android.Manifest
 import android.app.Application
+import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.AnnotatedString
 import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.model.DistanceUnit
@@ -42,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -297,6 +300,51 @@ class TrailScreensTest {
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
         assertThat(navigatedToFollow).isEqualTo(1)
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_REFUSAL).assertDoesNotExist()
+    }
+
+    @Test
+    fun aFollowLocationOffStoppedOpensTheWatchsSettingAndFollowIsThereAgainOnceItIsOn() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        var locationOff by mutableStateOf(false)
+        var isOn = false
+        var navigatedToFollow = 0
+        content {
+            TrailRoute(
+                trail = trail,
+                isShelfLoaded = true,
+                isFollowing = false,
+                removeFailed = false,
+                serviceRefused = false,
+                hasPreciseLocation = { true },
+                onFollow = {
+                    locationOff = !isOn
+                    isOn
+                },
+                onRemove = {},
+                onFollowing = { navigatedToFollow++ },
+                onGone = {},
+                locationOff = locationOff
+            )
+        }
+
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        scrollTo(WatchTestTags.LOCATION_OFF_NOTE)
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE)
+            .assert(hasTextEqualTo("Location is off on this watch. Turn it on in Settings, then come back here."))
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assertDoesNotExist()
+        scrollTo(WatchTestTags.LOCATION_SETTINGS)
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_SETTINGS).performClick()
+        assertThat(shadowOf(application).nextStartedActivity.action)
+            .isEqualTo(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+
+        isOn = true
+        locationOff = false
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assert(hasTextEqualTo("Follow"))
+        assertThat(navigatedToFollow).isEqualTo(0)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        assertThat(navigatedToFollow).isEqualTo(1)
     }
 
     @Test

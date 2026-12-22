@@ -68,6 +68,7 @@ class TrailFollowController @Inject constructor(
     private val lock = Any()
     private val mutableState = MutableStateFlow<TrailFollowState?>(null)
     private val mutableServiceRefusedHikeId = MutableStateFlow<String?>(null)
+    private val mutableLocationLostHikeId = MutableStateFlow<String?>(null)
     private val watchingShelf = AtomicBoolean(false)
 
     /** The follow under way; read and replaced only under [lock]. */
@@ -93,9 +94,16 @@ class TrailFollowController @Inject constructor(
     val serviceRefusedHikeId: StateFlow<String?> = mutableServiceRefusedHikeId.asStateFlow()
 
     /**
+     * The trail whose last follow did not start because Location was off, or ended because its
+     * fixes did (Location switched off, no provider), until the next follow or stop. A follow does
+     * not go on by itself when Location is back.
+     */
+    val locationLostHikeId: StateFlow<String?> = mutableLocationLostHikeId.asStateFlow()
+
+    /**
      * Follows [hikeId], ending any other follow. `false` when the watch does not keep that trail,
-     * precise location is not allowed, or Android refuses to start the foreground service, in
-     * which case nothing starts and nothing is pinned on the shelf.
+     * precise location is not allowed, Location is off, or Android refuses to start the foreground
+     * service, in which case nothing starts and nothing is pinned on the shelf.
      *
      * Everything that starts or ends a follow (this, [stop], [onServiceRefused], the trail's
      * removal, the end of the trail, the fixes ending for good) happens under one lock, so a
@@ -110,9 +118,13 @@ class TrailFollowController @Inject constructor(
         return synchronized(lock) {
             endLocked()
             pendingPromotionId = null
+            if (!location.isLocationOn()) {
+                noteNotFollowed(locationLost = hikeId)
+                return@synchronized false
+            }
             val sessionId = ++sessionCount
             if (!service.start(sessionId)) {
-                mutableServiceRefusedHikeId.value = hikeId
+                noteNotFollowed(serviceRefused = hikeId)
                 return@synchronized false
             }
             // The platform call may have let the trail's removal through: a trail no longer kept,
@@ -123,7 +135,7 @@ class TrailFollowController @Inject constructor(
                 service.stop()
                 return@synchronized false
             }
-            mutableServiceRefusedHikeId.value = null
+            noteNotFollowed()
             pendingPromotionId = sessionId
             refusableHikeId = hikeId
             val follower = WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli())
@@ -133,9 +145,15 @@ class TrailFollowController @Inject constructor(
                 TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
             started.fixes = scope.launch {
                 location.fixes().collect { fix -> onFix(started, fix) }
-                // The fixes ended by themselves (no location provider, or permission gone): a
-                // follow that can no longer move is over rather than left on screen.
-                synchronized(lock) { if (session === started) endLocked() }
+                // The fixes ended by themselves (Location switched off, no location provider, or
+                // permission gone): a follow that can no longer move is over rather than left on
+                // screen, and its trail says why.
+                synchronized(lock) {
+                    if (session === started) {
+                        noteNotFollowed(locationLost = hikeId)
+                        endLocked()
+                    }
+                }
             }
             true
         }
@@ -163,14 +181,14 @@ class TrailFollowController @Inject constructor(
             } ?: return
             pendingPromotionId = null
             endLocked()
-            mutableServiceRefusedHikeId.value = hikeId
+            noteNotFollowed(serviceRefused = hikeId)
         }
     }
 
     fun stop() {
         synchronized(lock) {
             pendingPromotionId = null
-            mutableServiceRefusedHikeId.value = null
+            noteNotFollowed()
             endLocked()
         }
     }
@@ -185,6 +203,12 @@ class TrailFollowController @Inject constructor(
 
     fun dismissCue(id: Int) {
         mutableState.update { current -> if (current?.cue?.id == id) current.copy(cue = null) else current }
+    }
+
+    /** Why a trail is not followed, in place of what was noted before; nothing to forget it. */
+    private fun noteNotFollowed(serviceRefused: String? = null, locationLost: String? = null) {
+        mutableServiceRefusedHikeId.value = serviceRefused
+        mutableLocationLostHikeId.value = locationLost
     }
 
     private fun endLocked() {
@@ -230,11 +254,9 @@ class TrailFollowController @Inject constructor(
                 if (shelf == null) return@collect
                 val followed = mutableState.value?.hikeId
                 if (followed != null && shelf.trail(followed) == null) stopIfFollowing(followed)
-                val refused = mutableServiceRefusedHikeId.value
-                if (refused != null && shelf.trail(refused) == null) {
-                    synchronized(lock) {
-                        if (mutableServiceRefusedHikeId.value == refused) mutableServiceRefusedHikeId.value = null
-                    }
+                synchronized(lock) {
+                    val noted = mutableServiceRefusedHikeId.value ?: mutableLocationLostHikeId.value
+                    if (noted != null && shelf.trail(noted) == null) noteNotFollowed()
                 }
             }
         }

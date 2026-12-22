@@ -64,8 +64,10 @@ class WatchRecordingScreenTest {
         onDiscard = { calls += "discard" },
         onAcknowledge = { calls += "acknowledge" },
         onRetryRejected = { calls += "retryRejected" },
-        onDiscardRejected = { calls += "discardRejected:$it" }
+        onDiscardRejected = { calls += "discardRejected:$it" },
+        onOpenLocationSettings = { calls += "locationSettings" }
     )
+    private var isLocationOff by mutableStateOf(false)
 
     private fun show(initial: WatchRecordingState) {
         screenState = initial
@@ -73,6 +75,7 @@ class WatchRecordingScreenTest {
             OpenHikesWatchTheme(useDynamicColor = false) {
                 AppScaffold {
                     WatchRecordingScreen(
+                        isLocationOff = isLocationOff,
                         state = screenState,
                         waiting = waiting,
                         needsPermission = needsPermission,
@@ -193,6 +196,94 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertExists()
 
         assertThat(calls).containsExactly("resume")
+    }
+
+    @Test
+    fun aStartLocationOffStoppedOffersTheSettingUntilItIsOnThenStartAgain() {
+        isLocationOff = true
+        show(WatchRecordingState.Idle())
+        // Said only of a Start that was tapped.
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assertDoesNotExist()
+
+        screenState = WatchRecordingState.Idle(WatchStartRefusal.LOCATION_OFF)
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE)
+            .assert(hasTextEqualTo(LOCATION_OFF_NOTE))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_START).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
+        composeRule.onNodeWithText("Open Settings").performClick()
+        assertThat(calls).containsExactly("locationSettings")
+
+        isLocationOff = false
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assertDoesNotExist()
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_SETTINGS).assertDoesNotExist()
+        assertThat(calls).containsExactly("locationSettings")
+        composeRule.onNodeWithText("Start hike").performClick()
+        assertThat(calls).containsExactly("locationSettings", "start").inOrder()
+    }
+
+    @Test
+    fun aContinueLocationOffStoppedOffersTheSettingAndStillSavesOrDiscards() {
+        isLocationOff = true
+        show(
+            WatchRecordingState.Interrupted(
+                distanceMeters = 2_414.0,
+                distanceUnit = DistanceUnit.METRIC,
+                stoppedAtEpochMillis = WatchRecordingFixtures.START_MILLIS + 3_600_000L,
+                refusal = WatchStartRefusal.LOCATION_OFF
+            )
+        )
+
+        scrollTo(hasTestTag(WatchTestTags.LOCATION_OFF_NOTE))
+        scrollTo(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_SETTINGS).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_CONTINUE).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_SAVE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_SAVE).performClick()
+        assertThat(calls).containsExactly("locationSettings", "save").inOrder()
+
+        isLocationOff = false
+        scrollTo(hasTestTag(WatchTestTags.RECORD_CONTINUE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_CONTINUE).assert(hasTextEqualTo("Continue"))
+    }
+
+    @Test
+    fun aWalkPausedAsLocationWentOffSaysSoInViewAndOffersTheSettingBesideResumeAndStop() {
+        isLocationOff = true
+        show(WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true))
+
+        composeRule.onNodeWithText("Location is off").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_PRIMARY).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertIsDisplayed()
+        scrollTo(hasTestTag(WatchTestTags.LOCATION_OFF_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assert(hasTextEqualTo(LOCATION_OFF_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_SETTINGS).performClick()
+        assertThat(calls).containsExactly("locationSettings")
+
+        // Back on, it is still paused, for a location it could not get.
+        isLocationOff = false
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_SETTINGS).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_LOCATION_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assert(
+            hasTextEqualTo("Paused because this watch couldn’t get your location. Resume to try again.")
+        )
+        assertThat(calls).containsExactly("locationSettings")
+    }
+
+    @Test
+    fun aWalkPausedByHandWithLocationOffSaysOnlyThatItIsPausedAndOneLookingForAFixNeverSaysOff() {
+        isLocationOff = true
+        show(WatchRecordingFixtures.active(isPaused = true))
+        composeRule.onNodeWithText("Paused on this watch").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assertDoesNotExist()
+
+        isLocationOff = false
+        screenState = WatchRecordingFixtures.active(hasFix = false)
+        scrollTo(hasText("Finding your location…"))
+        composeRule.onNodeWithText("Location is off").assertDoesNotExist()
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assertDoesNotExist()
     }
 
     @Test
@@ -637,5 +728,6 @@ class WatchRecordingScreenTest {
         /** The largest of Wear OS's font sizes. */
         const val LARGEST_FONT_SCALE = 1.24f
         const val MIN_TOUCH_TARGET_DP = 48f
+        const val LOCATION_OFF_NOTE = "Location is off on this watch. Turn it on in Settings, then come back here."
     }
 }

@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Permiteți locația exactă pentru a urma un traseu cu ceasul.</string>
     <string name="follow_permission_allow">Permiteți</string>
     <string name="follow_refusal_service">Acest ceas nu a putut porni urmărirea acestui traseu. Încearcă din nou.</string>
+    <string name="location_off_title">Locație dezactivată</string>
+    <string name="location_off_note">Locația este dezactivată pe acest ceas. Activați-o în Setări, apoi reveniți aici.</string>
+    <string name="location_open_settings">Deschideți setările</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">La bifurcație, țineți stânga</string>
