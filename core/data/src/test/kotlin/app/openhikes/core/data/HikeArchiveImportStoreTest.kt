@@ -324,37 +324,6 @@ class HikeArchiveImportStoreTest {
         assertThat(restoredDevice.repo.hasPhotoFile(marker)).isFalse()
     }
 
-    /** A camera whose clock was never set, in an archive with no credits files: only the waypoint credits it. */
-    @Test
-    fun aPhotoWithAPlaceholderTimeKeepsItsPictureItsPlaceAndItsCredit() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
-        val commons = source.insertCommonsPhoto(
-            hikeId = hikeId,
-            id = "commons-unset-clock",
-            seed = 51,
-            coordinate = GeoCoordinate(47.719474, 12.830948),
-            author = "Bavarian Hiker",
-            license = THUMSEE_LICENSE
-        )
-        val archive = source.exportArchive(hikeId)
-        val withoutCredits = rewriteZip(archive.bytes) { name -> !name.contains("/Credits.") }
-        val unsetClock = rewriteGpx(withoutCredits) { gpx ->
-            gpx.replace(Regex("(<wpt[^>]*>\\s*)<time>[^<]*</time>"), "$1<time>1980-01-01T00:00:00Z</time>")
-        }
-
-        val restoredDevice = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = unsetClock)))
-        val restored = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri(ARCHIVE_URI))
-
-        val photo = restored.photos.single()
-        assertThat(photo.isPlaceOnly).isFalse()
-        assertThat(photo.coordinate).isEqualTo(commons.coordinate)
-        assertThat(photo.importedAuthorName).isEqualTo("Bavarian Hiker")
-        assertThat(photo.license?.name).isEqualTo("CC BY-SA 4.0")
-        assertThat(photo.capturedAtEpochMillis).isEqualTo(restored.dateEpochMillis)
-    }
-
     @Test
     fun zipWithoutAGpxIsRefusedAndLeavesNothingBehind() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

@@ -58,22 +58,27 @@ class HikeArchivePhotoRestoreTest {
         photosDir.deleteRecursively()
     }
 
-    /** Another GPX editor dropped the marker's symbol, and the archive has no credits files. */
+    /**
+     * The archive has no credits files, so only the waypoint places and credits the photo: as this app
+     * writes it, from a camera whose clock was never set, and after another GPX editor dropped its symbol.
+     */
     @Test
-    fun aPhotoKnownByItsNameAloneKeepsItsPlaceAndCreditBesideAPlaceholderTime() = runTest {
-        val waypoint = """
-            <wpt lat="47.605" lon="12.805"><time>1970-01-01T00:00:00Z</time><name>Photo</name>
-              <desc>Photo by Bavarian Hiker · CC BY-SA 4.0</desc><link href="Photos/photo-1.jpeg"/>
-              <link href="https://commons.wikimedia.org/wiki/File:Thumsee.jpg"/></wpt>
-        """.trimIndent()
+    fun aPhotoWithAPlaceholderTimeKeepsItsPictureItsPlaceAndItsCredit() = runTest {
+        for ((time, symbol) in listOf("1980-01-01T00:00:00Z" to "<sym>Photo</sym>", "1970-01-01T00:00:00Z" to "")) {
+            val waypoint = """
+                <wpt lat="47.605" lon="12.805"><time>$time</time><name>Photo</name>
+                  <desc>Photo by Bavarian Hiker · CC BY-SA 4.0</desc><link href="$PHOTO_PATH"/>
+                  <link href="https://commons.wikimedia.org/wiki/File:Thumsee.jpg"/>$symbol</wpt>
+            """.trimIndent()
 
-        val photo = restoredPhoto(archive(waypoint, SeededPhotoGenerator.generateJpeg(1)))
+            val photo = restoredPhoto(archive(waypoint, SeededPhotoGenerator.generateJpeg(1)))
 
-        assertThat(photo.isPlaceOnly).isFalse()
-        assertThat(photo.coordinate).isEqualTo(GeoCoordinate(47.605, 12.805))
-        assertThat(photo.importedAuthorName).isEqualTo("Bavarian Hiker")
-        assertThat(photo.license?.name).isEqualTo("CC BY-SA 4.0")
-        assertThat(photo.capturedAtEpochMillis).isEqualTo(WALKED_AT)
+            assertWithMessage(waypoint).that(photo.isPlaceOnly).isFalse()
+            assertWithMessage(waypoint).that(photo.coordinate).isEqualTo(GeoCoordinate(47.605, 12.805))
+            assertWithMessage(waypoint).that(photo.importedAuthorName).isEqualTo("Bavarian Hiker")
+            assertWithMessage(waypoint).that(photo.license?.name).isEqualTo("CC BY-SA 4.0")
+            assertWithMessage(waypoint).that(photo.capturedAtEpochMillis).isEqualTo(WALKED_AT)
+        }
     }
 
     @Test
