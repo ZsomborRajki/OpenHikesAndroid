@@ -93,6 +93,52 @@ class TrailMakerCloseViewModelTest {
     }
 
     @Test
+    fun backWritesADrawingStorageRefusedBeforeItLeaves() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        draftRepo.writeFailure = IOException("Disk full")
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.isDrawingUnstored).isTrue()
+
+        // Still refused: the drawing on screen is the only one there is, so it stays.
+        var closedCount = 0
+        vm.onBackRequested { closedCount += 1 }
+        advanceUntilIdle()
+        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.KEEP_FOR_LATER)
+
+        vm.onAction(TrailMakerAction.DismissCloseFailure)
+        draftRepo.writeFailure = null
+        vm.onBackRequested { closedCount += 1 }
+        advanceUntilIdle()
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
+    }
+
+    @Test
+    fun aLaterChangeThatIsStoredLetsBackLeaveAtOnceAgain() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        draftRepo.writeFailure = IOException("Disk full")
+        addDroppedStop(vm, overlayState, startCoord)
+        advanceUntilIdle()
+        draftRepo.writeFailure = null
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.isDrawingUnstored).isFalse()
+        var closedCount = 0
+        vm.onBackRequested { closedCount += 1 }
+        assertThat(closedCount).isEqualTo(1)
+    }
+
+    @Test
     fun discardStaysOpenWithTheDrawingWhenTheStoredDraftCannotBeCleared() = runTest(testDispatcher) {
         val draftRepo = FakeTrailDraftRepository()
         val overlayState = TrailDraftOverlayState()

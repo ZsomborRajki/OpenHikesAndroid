@@ -348,6 +348,9 @@ private fun ShellFloatingControlsOverlay(
     attributionActions: ShellAttributionActions,
     isChromeHidden: Boolean
 ) {
+    // Read out of the host state, which is new on each pass, so that the Record callback is not.
+    val openRecording = navHostState.onOpenRecording
+    val tipChrome = chromeBundle.tipChrome
     MapFloatingControls(
         shellLayout = shellLayout,
         sheetDetent = navHostState.sheetDetent,
@@ -367,11 +370,11 @@ private fun ShellFloatingControlsOverlay(
         weatherChrome = chromeBundle.weatherChrome,
         basemapChrome = chromeBundle.basemapChrome,
         activityChrome = chromeBundle.activityChrome,
-        tipChrome = chromeBundle.tipChrome,
+        tipChrome = tipChrome,
         myLocationChrome = chromeBundle.myLocationChrome,
         onOpenRecording = {
-            chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
-            navHostState.onOpenRecording()
+            tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+            openRecording()
         },
         onOpenMapModes = navHostState.onOpenMapModes,
         isChromeHidden = isChromeHidden,

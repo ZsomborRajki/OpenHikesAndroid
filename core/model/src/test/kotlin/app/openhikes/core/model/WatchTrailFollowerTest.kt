@@ -67,6 +67,25 @@ class WatchTrailFollowerTest {
         assertThat(cues.map { it.maneuver }).containsExactly(JunctionManeuver.TURN_LEFT, JunctionManeuver.TURN_LEFT)
     }
 
+    /** Far off the line nothing is warned of until the app is opened, which leaves the progress alone. */
+    @Test
+    fun aParkedJunctionFeedListensAgainOnlyOnceAsked() {
+        fun strayed(isAsked: Boolean): Pair<List<JunctionCue>, WatchFollowReading> {
+            val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)
+            follower.walk(0.0, 500.0)
+            follower.onFix(fixAt(500.0, metersEast = 1_200.0), now, junctionWarningsEnabled = true)
+            if (isAsked) follower.listenForJunctionsAgain()
+            return follower.walk(500.0, 1_100.0) to follower.reading
+        }
+
+        val (silent, unasked) = strayed(isAsked = false)
+        val (cues, asked) = strayed(isAsked = true)
+
+        assertThat(silent).isEmpty()
+        assertThat(cues.map { it.isImminent }).containsExactly(false, true).inOrder()
+        assertThat(asked).isEqualTo(unasked)
+    }
+
     @Test
     fun withWarningsOffNothingTaps() {
         val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)

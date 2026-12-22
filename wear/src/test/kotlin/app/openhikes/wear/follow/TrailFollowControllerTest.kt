@@ -4,8 +4,13 @@ import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.WatchFollowReading
+import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
@@ -63,10 +68,13 @@ class TrailFollowControllerTest {
         }
     }
 
-    private fun TestScope.keptTrails(vararg hikeIds: String = arrayOf("hike-1")): WatchTrailRepository {
+    private fun TestScope.keptTrails(vararg hikeIds: String = arrayOf("hike-1")): WatchTrailRepository =
+        kept(hikeIds.map { watchTrail(hikeId = it) })
+
+    private fun TestScope.kept(trails: List<WatchTrail>): WatchTrailRepository {
         val repository = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
-        hikeIds.forEach { hikeId ->
-            val payload = checkNotNull(WatchLinkCodec.encodeTrail(watchTrail(hikeId = hikeId)))
+        trails.forEach { trail ->
+            val payload = checkNotNull(WatchLinkCodec.encodeTrail(trail))
             repository.receive(WearableMessage("phone", WatchLinkPaths.TRAIL, payload))
         }
         runCurrent()
@@ -76,18 +84,121 @@ class TrailFollowControllerTest {
     private fun TestScope.controller(trails: WatchTrailRepository) =
         TrailFollowController(trails, location, { taps += it }, service, HikeClock(clock), backgroundScope)
 
-    private fun walkTo(metersNorth: Double) {
-        clock.set(clock.now().plusMillis(STEP_MILLIS))
+    private fun walkTo(metersNorth: Double, course: Double = NORTH, afterMillis: Long = STEP_MILLIS) {
+        clock.set(clock.now().plusMillis(afterMillis))
         location.fixes.tryEmit(
             LocationFix(
                 latitude = 46.0 + metersNorth / METERS_PER_DEGREE,
                 longitude = 8.0,
                 timestampEpochMillis = clock.now().toEpochMilli(),
                 horizontalAccuracyMeters = 5.0,
-                courseDegrees = 0.0,
+                courseDegrees = course,
                 speedMps = 1.4
             )
         )
+    }
+
+    /** One fix of a walk: how far north of the trailhead, the hiker's course, and the time since the last. */
+    private data class Step(val north: Double, val course: Double = NORTH, val afterMillis: Long = STEP_MILLIS)
+
+    /** What a follow showed after each fix, and every junction it tapped for. */
+    private data class Followed(val readings: List<WatchFollowReading>, val taps: List<JunctionCue>)
+
+    private fun northward(from: Int, to: Int): List<Step> = (from..to step 10).map { Step(it.toDouble()) }
+
+    /** Follows the kept trail afresh along [steps], opening the app after each fix numbered in [openings]. */
+    private fun TestScope.follow(
+        controller: TrailFollowController,
+        steps: List<Step>,
+        openings: Iterable<Int> = emptyList()
+    ): Followed {
+        taps.clear()
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        val readings = steps.mapIndexed { index, step ->
+            walkTo(step.north, step.course, step.afterMillis)
+            runCurrent()
+            if (index in openings) controller.onAppForegrounded()
+            checkNotNull(controller.state.value).reading
+        }
+        return Followed(readings, taps.toList())
+    }
+
+    @Test
+    fun openingTheAppTenTimesDuringAWalkLeavesTheSameProgress() = runTest {
+        val controller = controller(keptTrails())
+        val steps = northward(from = 0, to = 2_000)
+
+        val unopened = follow(controller, steps)
+        val opened = follow(controller, steps, openings = (1..10).map { it * 18 })
+
+        assertThat(opened.readings.last().coveredFraction).isEqualTo(unopened.readings.last().coveredFraction)
+        assertThat(opened).isEqualTo(unopened)
+        assertThat(opened.readings.last().hasReachedEnd).isTrue()
+    }
+
+    /**
+     * The turn is told by a run of fixes against the leg, and credited from the ground walked up to
+     * it. The fixes fall on either side of the tip, so only that run can tell the way back.
+     */
+    @Test
+    fun openingTheAppTenTimesAroundTheTurnOfAnOutAndBackLeavesTheSameProgress() = runTest {
+        val turn = 1_500
+        val controller = controller(
+            kept(
+                listOf(
+                    watchTrail().copy(
+                        points = listOf(0, turn, 0).map { GeoCoordinate(46.0 + it / METERS_PER_DEGREE, 8.0) },
+                        junctions = listOf(turn - 60.0, turn + 60.0).map {
+                            TrailJunction(it, JunctionManeuver.TURN_LEFT, JunctionManeuver.TURN_RIGHT)
+                        },
+                        lengthMeters = 2.0 * turn
+                    )
+                )
+            )
+        )
+        val steps = (5..2 * turn step 10).map { walked ->
+            if (walked < turn) Step(walked.toDouble()) else Step(2.0 * turn - walked, SOUTH)
+        }
+        val firstBack = steps.indexOfFirst { it.course == SOUTH }
+
+        val unopened = follow(controller, steps)
+        val opened = follow(controller, steps, openings = firstBack - 3..firstBack + 6)
+
+        assertThat(opened.readings.last().coveredFraction).isEqualTo(unopened.readings.last().coveredFraction)
+        assertThat(opened).isEqualTo(unopened)
+        assertThat(opened.taps).hasSize(4)
+        assertThat(opened.readings.last().hasReachedEnd).isTrue()
+    }
+
+    @Test
+    fun openingTheAppOnTheWayToAJunctionNeitherRepeatsNorSkipsAWarning() = runTest {
+        val controller = controller(keptTrails())
+        val steps = northward(from = 860, to = 1_050)
+
+        val opened = follow(controller, steps, openings = steps.indices)
+
+        assertThat(opened.taps.map { it.isImminent }).containsExactly(false, true).inOrder()
+        assertThat(opened).isEqualTo(follow(controller, steps))
+    }
+
+    /** The phone's rule for a lost signal: ground is bridged up to 500 m along the line and no farther. */
+    @Test
+    fun onlyLocationThatReallyStoppedLeavesAGapWhetherOrNotTheAppWasOpened() = runTest {
+        val controller = controller(keptTrails())
+        val before = northward(from = 0, to = 500)
+        fun lostFor(meters: Int): List<Step> {
+            val back = northward(from = 500 + meters, to = 1_500)
+            return before + back.first().copy(afterMillis = meters * 1_000L) + back.drop(1)
+        }
+
+        for (openings in listOf(emptyList(), listOf(before.lastIndex))) {
+            val gap = follow(controller, lostFor(meters = 600), openings).readings.last()
+            assertThat(gap.coveredFraction).isWithin(0.001).of(900.0 / 2_000.0)
+
+            val bridged = follow(controller, lostFor(meters = 400), openings).readings.last()
+            assertThat(bridged.coveredFraction).isWithin(0.001).of(1_500.0 / 2_000.0)
+        }
     }
 
     @Test
@@ -357,5 +468,7 @@ class TrailFollowControllerTest {
     private companion object {
         const val START = 1_700_000_000_000L
         const val STEP_MILLIS = 7_000L
+        const val NORTH = 0.0
+        const val SOUTH = 180.0
     }
 }

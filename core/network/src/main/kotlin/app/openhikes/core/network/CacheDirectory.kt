@@ -8,11 +8,12 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 /**
  * One flat directory of files a network source keeps and can fetch again, each named
  * `<name><extension>`: the elevation, trail cell, routing graph, place and hiking-route squares, the
- * Overpass trails, and the Commons photo descriptions.
+ * Overpass trails, the Commons photo descriptions, and the map tiles browsed.
  *
  * A file is written to a temporary file of its own, `<name><extension>.<random>.tmp`, and renamed
  * into place, so a reader never opens half a file, and two writers of one file (two fetches under
@@ -69,29 +70,32 @@ internal class CacheDirectory(
 
     /**
      * Keeps no more than [maxFiles] files and [maxBytes] bytes, letting the ones written longest ago
-     * go first (by name between files written at the same time), and removes leftover temporary
+     * go first (by name between files written at the same time), none written more than
+     * [maxAgeMillis] ago (or, by a clock set back since, ahead), and removes leftover temporary
      * files.
      *
      * It lists the directory once and looks at each kept file and each temporary file at most once.
-     * With no byte limit, a directory holding no more names than [maxFiles] cannot be over it, so
-     * no kept file is looked at. Trims may overlap: two fetches' writes, or two instances over one
+     * With no byte or age limit, a directory holding no more names than [maxFiles] cannot be over
+     * it, so no kept file is looked at. Trims may overlap: two fetches' writes, or two instances over one
      * directory. A file listed here that another trim has removed since counts as removed, so
      * overlapping trims together take the directory down to its limits and never under them.
      */
-    fun trim(maxFiles: Int, maxBytes: Long = Long.MAX_VALUE) {
+    fun trim(maxFiles: Int, maxBytes: Long = Long.MAX_VALUE, maxAgeMillis: Long = Long.MAX_VALUE) {
         val entries = disk.list(directory) ?: return
         removeLeftovers(entries)
         val named = entries.filter { it.name.endsWith(extension) }
         val limitsBytes = maxBytes != Long.MAX_VALUE
-        if (!limitsBytes && named.size <= maxFiles) return
+        if (!limitsBytes && maxAgeMillis == Long.MAX_VALUE && named.size <= maxFiles) return
         val kept = named.mapNotNull { file ->
             disk.attributes(file)?.takeIf { it.isRegularFile }
                 ?.let { KeptFile(file, lastModified = it.lastModifiedTime().toMillis(), length = it.size()) }
         }.sortedWith(compareBy<KeptFile> { it.lastModified }.thenBy { it.file.name })
         var count = kept.size
         var bytes = if (limitsBytes) kept.sumOf { it.length } else 0L
+        val now = clock.nowEpochMillis()
         for (oldest in kept) {
-            if (count <= maxFiles && bytes <= maxBytes) break
+            val isWithinLimits = count <= maxFiles && bytes <= maxBytes
+            if (isWithinLimits && abs(now - oldest.lastModified) <= maxAgeMillis) continue
             if (disk.remove(oldest.file)) {
                 count -= 1
                 bytes -= oldest.length

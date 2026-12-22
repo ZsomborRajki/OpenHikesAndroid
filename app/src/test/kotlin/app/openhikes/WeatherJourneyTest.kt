@@ -2,7 +2,9 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -90,6 +92,20 @@ class WeatherJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+en-rUS")
+    fun theBadgeFollowsTheTemperatureUnitWhileTheHomeScreenIsUp() {
+        ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.SEEDED)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(badgeSpeaking("Fahrenheit"), timeoutMillis = JOURNEY_WAIT_MILLIS)
+
+            // The unit is the phone's own regional setting.
+            RuntimeEnvironment.setQualifiers("+en-rGB")
+            ApplicationProvider.getApplicationContext<Context>().sendBroadcast(Intent(Intent.ACTION_LOCALE_CHANGED))
+
+            composeRule.waitUntilExactlyOneExists(badgeSpeaking("Celsius"), timeoutMillis = JOURNEY_WAIT_MILLIS)
         }
     }
 
@@ -216,6 +232,11 @@ class WeatherJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CREDIT_LINK).performScrollTo().assertIsDisplayed()
         }
     }
+
+    private fun badgeSpeaking(unit: String): SemanticsMatcher = hasTestTag(OpenHikesTestTags.WEATHER_BADGE) and
+        SemanticsMatcher("speaks degrees $unit") { node ->
+            unit in node.config.getOrElse(SemanticsProperties.StateDescription) { "" }
+        }
 
     private fun weatherIntent(scenario: String): Intent {
         val context = ApplicationProvider.getApplicationContext<Context>()

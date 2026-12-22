@@ -10,7 +10,7 @@ import java.util.Locale
  * Uses Unicode NFKD compatibility decomposition so full-width characters collapse to ASCII and
  * combining diacritics strip cleanly (`"Zürichberg"` matches `"zurich"`, `"Sisakvirág"` matches
  * `"sisakvirag"`). Names starting with the folded query rank ahead of names merely containing it,
- * breaking ties alphabetically by folded key.
+ * breaking ties alphabetically by folded key, with numbers by value ([NameNumbers]).
  */
 object HikeNameMatch {
     const val RANK_PREFIX = 0
@@ -45,7 +45,7 @@ object HikeNameMatch {
 
     /**
      * Returns the indices of [names] matching [query], ordered prefix-first and then alphabetically
-     * by folded key.
+     * by folded key, numbers by value.
      */
     fun rankedIndices(names: List<String>, query: String, locale: Locale = Locale.getDefault()): List<Int> {
         val queryKey = key(query.trim(), locale)
@@ -55,12 +55,13 @@ object HikeNameMatch {
             val nameKey = key(name, locale)
             val score = rank(nameKey = nameKey, queryKey = queryKey)
             if (score != null) {
-                matches.add(RankedIndex(index = index, rank = score, nameKey = nameKey))
+                val orderKey = NameNumbers.key(name) { key(it, locale) }
+                matches.add(RankedIndex(index = index, rank = score, orderKey = orderKey))
             }
         }
-        matches.sortWith(compareBy<RankedIndex> { it.rank }.thenBy { it.nameKey }.thenBy { it.index })
+        matches.sortWith(compareBy<RankedIndex> { it.rank }.thenBy { it.orderKey }.thenBy { it.index })
         return matches.map { it.index }
     }
 
-    private data class RankedIndex(val index: Int, val rank: Int, val nameKey: String)
+    private data class RankedIndex(val index: Int, val rank: Int, val orderKey: String)
 }

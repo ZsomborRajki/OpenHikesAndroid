@@ -61,7 +61,7 @@ class ReleaseJourneyContractTest {
     @Test
     fun theJourneysMapBackgroundIsTheDefaultStylesBackground() {
         val paletteId = checkNotNull(MapStyleCatalog.default.vectorPalette) { "The default style has no palette" }
-        val background = openHikesVectorPaletteFor(paletteId).water.toArgb() and RGB
+        val background = openHikesVectorPaletteFor(paletteId).empty.toArgb() and RGB
 
         assertThat(AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB).isEqualTo(background)
     }
@@ -89,7 +89,7 @@ class ReleaseJourneyContractTest {
         val palette = openHikesVectorPaletteFor(paletteId)
         val foregrounds = listOf(MapLineOutline.OverLightMap.color, HikerDotColor)
 
-        for (background in listOf(palette.water, palette.earth)) {
+        for (background in listOf(palette.empty, palette.water, palette.earth)) {
             for (foreground in foregrounds) {
                 for (coverage in 0..MAX_CHANNEL) {
                     val antialiased = foreground.copy(alpha = coverage.toFloat() / MAX_CHANNEL)

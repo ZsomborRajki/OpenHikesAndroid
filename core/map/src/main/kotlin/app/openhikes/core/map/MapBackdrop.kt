@@ -11,9 +11,10 @@ import app.openhikes.core.ui.theme.isDrawnDark
 
 /**
  * What everything the app draws over the map is drawn over: whether the map is light or dark, and
- * the ground colors it paints. The Offline Maps country outlines pick their colors against it
- * (`CountryOutlineLook.kt`), and every line whose outline the app picks takes that outline from it
- * (`MapLineOutline.kt`), so both follow the map drawn rather than the phone's theme.
+ * the ground colors it paints, with what it shows where it has no map. The Offline Maps country
+ * outlines pick their colors against it (`CountryOutlineLook.kt`), and every line whose outline the
+ * app picks takes that outline from it (`MapLineOutline.kt`), so both follow the map drawn rather
+ * than the phone's theme.
  */
 @Immutable
 internal data class MapBackdrop(val chrome: MapChrome, val ground: List<Color>) {
@@ -47,6 +48,7 @@ internal fun mapBackdropFor(style: MapStyle): MapBackdrop {
             palette.landuse,
             palette.residential,
             palette.parks,
+            palette.empty,
             palette.water
         )
     )

@@ -146,6 +146,8 @@ beta/experimental Jetpack APIs directly.
       Material 3, no Gradle Managed Devices)
     - `openhikes.android.test` (self-instrumenting `com.android.test` module
       that drives an installed app on the Gradle Managed Devices)
+    - `openhikes.android.screenshot` (AGP’s Compose screenshot test suite,
+      `src/screenshotTest`)
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
     - `openhikes.android.room` (Room on KSP with exported schemas checked in
@@ -156,6 +158,8 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.release` (root project: `releaseVersions`, the version name
       and both version codes from the release tag and run number, which the
       application plugins stamp on `:app` and `:wear`)
+    - `openhikes.release.journey` (root project, `:app` and `:releasetest`: the
+      minified release journey’s throwaway test certificates)
 - **Language & compiler:**
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
     Mode enabled, and `allWarningsAsErrors = true` on all project modules.
@@ -165,8 +169,8 @@ beta/experimental Jetpack APIs directly.
 - **Core stack:** Jetpack Compose BOM, Material 3 `1.5+` (M3 Expressive),
   `material3-adaptive`, `activity-compose`, Jetpack Navigation 3
   (`navigation3-runtime`, `navigation3-ui`, `lifecycle-viewmodel-navigation3`,
-  `adaptive-navigation3`), Hilt (KSP), Coroutines & Flow, `kotlinx-datetime` /
-  `java.time`, Room (KSP), Proto DataStore, OkHttp + `kotlinx.serialization`,
+  `adaptive-navigation3`), Hilt (KSP), Coroutines & Flow, `java.time`,
+  Room (KSP), Proto DataStore, OkHttp + `kotlinx.serialization`,
   MapLibre Compose (`org.maplibre.compose`) behind `:core:map`,
   `ForegroundService` (`location`), `WorkManager`, and Android 16+ Live Updates.
 
@@ -193,9 +197,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    `:core:model`, `:core:common`, exposing main-safe repository interfaces
    returning `Flow` and `suspend` functions.
 4. `:feature:*` modules depend only on `:core:designsystem`, `:core:ui`,
-   `:core:model`, `:core:data` (interfaces), `:core:location` (interfaces),
-   `:core:map` (interfaces), and Nav3 runtime/UI — never on another `:feature:*`,
-   Room DAOs, OkHttp, MapLibre SDK types, or `:app`.
+   `:core:model`, `:core:common`, `:core:data` (interfaces), `:core:location`
+   (interfaces), `:core:map` (interfaces), and Nav3 runtime/UI, plus
+   `:core:testing` and `:core:testing-android` in tests — never on another
+   `:feature:*`, Room DAOs, OkHttp, MapLibre SDK types, or `:app`.
 5. `:app` is the phone's sole composition root wiring Hilt bindings, the
    adaptive shell, and Nav3 `EntryProvider` multibindings.
 6. `:wear` is the Wear OS companion: a second application module
@@ -261,6 +266,14 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
 - **App-owned back stack:** Hold a `NavBackStack` (`SnapshotStateList<OpenHikesRoute>`)
   of `@Serializable` route keys via `rememberNavBackStack`, with per-entry
   `ViewModelStoreOwner` via `lifecycle-viewmodel-navigation3`.
+- **One entry for a screen asked for from outside:** A notification, widget,
+  launcher shortcut, Quick Settings tile, or `openhikes://` link shows its
+  screen through the shell’s `returnToOrOpen`, as the activity capsule does. A
+  screen already on the back stack is returned to, never stacked again; what
+  covers it closes as Back would close it. A screen that may hold Back
+  (`HoldsBackRoute`: it asks first, or a save under way would end with it) is
+  handed Back instead, and the request waits for its answer. A shared hike’s
+  `openhikes.app` link opens over whatever is open instead.
 - **Window-size-driven chrome:** Choose bottom sheet vs. docked side panel from
   the **current app window’s `WindowSizeClass`** (including split-screen and
   resizes), not a static `sw >= 600dp` cutoff:

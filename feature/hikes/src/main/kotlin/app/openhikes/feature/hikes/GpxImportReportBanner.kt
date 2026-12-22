@@ -141,9 +141,17 @@ internal fun batchSummaryLines(summary: GpxImportBatchSummary): List<String> = b
 }
 
 @Composable
-private fun fileLine(note: GpxImportFileNote, text: String): String {
+private fun fileLine(note: GpxImportFileNote, text: String): String = namedFileLine(note.fileName, text)
+    ?: stringResource(
+        R.string.hikes_import_batch_file_line,
+        stringResource(R.string.hikes_import_batch_unnamed_file, note.position),
+        text
+    )
+
+/** [text] said of the file called [fileName], or `null` when it has no name to say. */
+@Composable
+internal fun namedFileLine(fileName: String?, text: String): String? {
     // Isolated, so a right-to-left name never turns the reason after it around.
-    val name = note.fileName?.takeIf { it.isNotBlank() }?.let { BidiFormatter.getInstance().unicodeWrap(it) }
-        ?: stringResource(R.string.hikes_import_batch_unnamed_file, note.position)
-    return stringResource(R.string.hikes_import_batch_file_line, name, text)
+    val name = fileName?.takeIf { it.isNotBlank() }?.let { BidiFormatter.getInstance().unicodeWrap(it) }
+    return name?.let { stringResource(R.string.hikes_import_batch_file_line, it, text) }
 }
