@@ -110,7 +110,7 @@ class HttpCommonsPhotoSource @Inject constructor(
         val landed = if (plan.photos.isEmpty()) {
             emptyList()
         } else {
-            onProgress?.invoke(CommonsRouteProgress.Picked(plan.photos.map { it.id }))
+            onProgress?.invoke(CommonsRouteProgress.Picked(plan.photos))
             downloadOrdered(plan.photos, File(stagingDirectoryPath), onProgress)
         }
         // None is an answer only when everything asked about was answered and nothing picked

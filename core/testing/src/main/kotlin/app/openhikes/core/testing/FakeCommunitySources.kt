@@ -105,8 +105,14 @@ class FakeCommonsPhotoSource(
     /** Whether a route's photos are reported one by one as they land, as the live source does. */
     var reportsLandings: Boolean = false
 
+    /** Set, a route's photos are staged with these bytes in the directory asked for, as the live source does. */
+    var stagedTrailPhotoBytes: ByteArray? = null
+
     /** Photos picked along with the route's when [reportsLandings], whose downloads then fail. */
     var undeliveredPhotos: List<CommonsTrailPhoto> = emptyList()
+
+    /** Runs before any photo along a route is picked; a test can suspend here to hold the search. */
+    var beforeTrailPick: suspend () -> Unit = {}
 
     /** Runs after each landing is reported, so a test can act while the rest are still landing. */
     var afterLanding: suspend (CommonsTrailPhoto) -> Unit = {}
@@ -116,8 +122,17 @@ class FakeCommonsPhotoSource(
         stagingDirectoryPath: String
     ): List<CommonsTrailPhoto> {
         trailRequests.add(route)
+        beforeTrailPick()
         if (!answersRoutes) throw CommonsRouteUnansweredException()
-        return trailPhotos
+        val bytes = stagedTrailPhotoBytes ?: return trailPhotos
+        return trailPhotos.map { stage(it, bytes, stagingDirectoryPath) }
+    }
+
+    private fun stage(photo: CommonsTrailPhoto, bytes: ByteArray, directoryPath: String): CommonsTrailPhoto {
+        val file = File(directoryPath, "commons-${photo.pageId}.jpg")
+        file.parentFile?.mkdirs()
+        file.writeBytes(bytes)
+        return photo.copy(localFilePath = file.absolutePath)
     }
 
     override suspend fun photosAlongRoute(
@@ -128,7 +143,7 @@ class FakeCommonsPhotoSource(
         val photos = photosAlongRoute(route, stagingDirectoryPath)
         if (reportsLandings && photos.isNotEmpty()) {
             val walkingOrder = (photos + undeliveredPhotos).sortedBy { it.distanceAlongRouteMeters }
-            onProgress(CommonsRouteProgress.Picked(walkingOrder.map { it.id }))
+            onProgress(CommonsRouteProgress.Picked(walkingOrder.map { it.copy(localFilePath = null) }))
             for (photo in photos) {
                 onProgress(CommonsRouteProgress.Landed(photo))
                 afterLanding(photo)
