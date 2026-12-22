@@ -68,8 +68,7 @@ fun CommunityTrailPreviewRoute(
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
         val hikeId = uiState.pendingOpenHikeId ?: return@LaunchedEffect
-        viewModel.onConsumePendingOpenHike()
-        onOpenSavedHike(hikeId)
+        if (viewModel.onOpeningSavedHike()) onOpenSavedHike(hikeId)
     }
     LaunchedEffect(uiState.pendingOpenPhotoId) {
         val photoId = uiState.pendingOpenPhotoId ?: return@LaunchedEffect
@@ -87,7 +86,8 @@ fun CommunityTrailPreviewRoute(
         onRetryFailedPhotos = viewModel::onRetryFailedPhotos,
         onOpenPhoto = { photo -> onOpenPhoto(listingId, photo.id) },
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
-        modifier = modifier
+        modifier = modifier,
+        onSaveResultSeen = viewModel::onSaveResultSeen
     )
 }
 
@@ -105,7 +105,8 @@ fun CommunityTrailPreviewScreen(
     onRetryFailedPhotos: () -> Unit,
     onOpenPhoto: (CommonsTrailPhoto) -> Unit,
     onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveResultSeen: () -> Unit = {}
 ) {
     val listing = uiState.listing
     Column(
@@ -155,7 +156,8 @@ fun CommunityTrailPreviewScreen(
                         onImport = onImport,
                         onRetryFailedPhotos = onRetryFailedPhotos,
                         onOpenPhoto = onOpenPhoto,
-                        onOpenUrl = onOpenUrl
+                        onOpenUrl = onOpenUrl,
+                        onSaveResultSeen = onSaveResultSeen
                     )
                 }
             }
@@ -201,7 +203,8 @@ private fun CommunityPreviewLoadedSections(
     onImport: () -> Unit,
     onRetryFailedPhotos: () -> Unit,
     onOpenPhoto: (CommonsTrailPhoto) -> Unit,
-    onOpenUrl: (String) -> Unit
+    onOpenUrl: (String) -> Unit,
+    onSaveResultSeen: () -> Unit
 ) {
     val listing = uiState.listing ?: return
     CommunityPreviewStatsCard(
@@ -237,7 +240,8 @@ private fun CommunityPreviewLoadedSections(
         failedPhotoCount = uiState.missingPhotoCount,
         isRetryingPhotos = uiState.isRetryingPhotos,
         onImport = onImport,
-        onRetryFailedPhotos = onRetryFailedPhotos
+        onRetryFailedPhotos = onRetryFailedPhotos,
+        onSaveResultSeen = onSaveResultSeen
     )
     CommunityOsmAttributionFooter(
         osmRelationUrl = listing.osmRelationUrl,

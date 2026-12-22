@@ -104,6 +104,8 @@ internal class HikeCommonsPhotoStore @Inject constructor(
                     false
                 } else {
                     if (hikePhotoDao.getById(photoId) == null) hikePhotoDao.insert(entity)
+                    // A community trail's save may still owe the hike this very photo.
+                    hikePhotoDao.deletePendingCommonsPhoto(hikeId.value, photo.id)
                     hikeDao.markCommonsPhotosAsked(hikeId.value) > 0
                 }
             }
