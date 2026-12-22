@@ -90,7 +90,8 @@ internal class HikingRoutesTileProvider @Inject constructor(
      * Waits for one of the [TILES_DRAWN_AT_ONCE] turns and keeps it until the calling coroutine ends,
      * drawn, failed or cancelled. MapLibre Compose starts a coroutine for each tile it asks for, and
      * writes the tile as GeoJSON text in it after [loadTile] returns (`MlnFfiTileRequestCoordinator`
-     * 0.20.0), which takes as much memory as drawing it.
+     * 0.20.0), which takes as much memory as drawing it. `HikingRoutesTileTurnsInstrumentedTest` draws
+     * a map through the library itself, and fails on a version whose requests keep their turns.
      */
     private suspend fun takeTurn() {
         turns.acquire()
