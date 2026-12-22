@@ -2,6 +2,7 @@ package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.time.ZoneOffset
 import java.util.Locale
@@ -93,15 +94,41 @@ class LocaleUnitsTest {
     }
 
     @Test
+    fun aHeightThatRoundsToZeroHasNoMinusSignInAnyLanguageTheAppShips() {
+        for (locale in declaredLocales()) {
+            for (unit in DistanceUnit.entries) {
+                val formats = listOf<(Double) -> String>(
+                    { HikeMetricsFormatter.formatElevation(it, unit, locale) },
+                    { HikeMetricsFormatter.formatSpokenElevation(it, unit, locale) }
+                )
+                for (format in formats) {
+                    assertWithMessage("$locale $unit").that(format(-0.1)).isEqualTo(format(0.0))
+                    assertWithMessage("$locale $unit").that(format(0.0)).doesNotContainMatch(MINUS_SIGNS)
+                    // The sign is the language's own, and stays on a height that is below zero.
+                    assertWithMessage("$locale $unit").that(format(-12.0)).containsMatch(MINUS_SIGNS)
+                }
+            }
+        }
+    }
+
+    @Test
     fun theShippedLanguagesAreTheOnesTheAppDeclares() {
+        assertThat(LocaleUnits.SHIPPED_LANGUAGES)
+            .containsExactlyElementsIn(declaredLocales().map { it.language }.toSet())
+    }
+
+    private fun declaredLocales(): List<Locale> {
         val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
             .first { File(it, "settings.gradle.kts").isFile && File(it, "app").isDirectory }
         val config = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(File(root, "app/src/main/res/xml/locales_config.xml"))
         val nodes = config.getElementsByTagName("locale")
-        val declared = (0 until nodes.length)
-            .map { Locale.forLanguageTag((nodes.item(it) as Element).getAttribute("android:name")).language }
-            .toSet()
-        assertThat(LocaleUnits.SHIPPED_LANGUAGES).containsExactlyElementsIn(declared)
+        return (0 until nodes.length)
+            .map { Locale.forLanguageTag((nodes.item(it) as Element).getAttribute("android:name")) }
+    }
+
+    private companion object {
+        /** The hyphen, and the minus sign proper that Swedish and Croatian write. */
+        const val MINUS_SIGNS = "[-\u2212]"
     }
 }
