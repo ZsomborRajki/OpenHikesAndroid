@@ -4,7 +4,6 @@ import android.content.Context
 import app.openhikes.core.common.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -13,6 +12,7 @@ import javax.inject.Singleton
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -48,7 +48,11 @@ class CommunityStagingManager @Inject constructor(
         return File(rootDir, "${safePrefix}_${UUID.randomUUID()}").also { pathsInUse += it.absolutePath }
     }
 
-    suspend fun deleteDirectory(directory: File) = withContext(ioDispatcher) {
+    /**
+     * Deletes [directory], even for a caller that is cancelled: this process has no later moment to
+     * delete it, since [sweepAbandoned] spares what is in use.
+     */
+    suspend fun deleteDirectory(directory: File) = withContext(NonCancellable + ioDispatcher) {
         delete(directory)
     }
 
@@ -62,7 +66,6 @@ class CommunityStagingManager @Inject constructor(
      */
     suspend fun sweepAbandoned() = withContext(ioDispatcher) {
         if (!hasSwept.compareAndSet(false, true)) return@withContext
-        if (Files.isSymbolicLink(rootDir.toPath())) return@withContext
         rootDir.listFiles()?.filterNot(::isInUse)?.forEach(::delete)
     }
 

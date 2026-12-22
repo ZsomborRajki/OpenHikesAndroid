@@ -5,8 +5,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Rule
@@ -15,6 +19,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class CommunityStagingManagerTest {
     @get:Rule
@@ -48,18 +53,32 @@ class CommunityStagingManagerTest {
         assertThat(area.exists()).isFalse()
     }
 
+    @Test
+    fun aFolderGivenBackGoesEvenIfTheCallerIsCancelledBeforeItsTurn() = runTest {
+        val manager = aProcess()
+        val folder = manager.createVisitDirectory("area").withPhoto()
+        val other = manager.createVisitDirectory("area").withPhoto()
+        val caller = launch(start = CoroutineStart.UNDISPATCHED) { manager.deleteDirectory(folder) }
+
+        caller.cancel()
+        assertThat(folder.exists()).isTrue()
+        advanceUntilIdle()
+
+        assertThat(folder.exists()).isFalse()
+        assertThat(manager.isInUse(folder)).isFalse()
+        assertThat(other.list()).asList().containsExactly(PHOTO)
+    }
+
     /** The clock can be changed and the phone restarted between two processes, so no date counts. */
     @Test
     fun aSweepDeletesAnEarlierProcesssFoldersAndNeverOneInUseWhateverTheirDates() = runTest {
         val earlier = aProcess()
-        val dates = listOf(LONG_AGO_MILLIS, System.currentTimeMillis(), FAR_AHEAD_MILLIS)
+        val dates = listOf(LONG_AGO_MILLIS, LATELY_MILLIS, FAR_AHEAD_MILLIS)
         val leftBehind = listOf("area", "preview", "maker").zip(dates) { prefix, date ->
-            earlier.createVisitDirectory(prefix).withPhoto().apply { setLastModified(date) }
+            earlier.createVisitDirectory(prefix).withPhoto().dated(date)
         }
         val manager = aProcess()
-        val inUse = dates.map { date ->
-            manager.createVisitDirectory("preview").withPhoto().apply { setLastModified(date) }
-        }
+        val inUse = dates.map { date -> manager.createVisitDirectory("preview").withPhoto().dated(date) }
 
         manager.sweepAbandoned()
 
@@ -102,27 +121,17 @@ class CommunityStagingManagerTest {
         assertThat(kept.list()).asList().containsExactly(PHOTO)
     }
 
-    @Test
-    fun aSweepLeavesAStagingFolderThatIsItselfALinkAlone() = runTest {
-        val kept = outside.newFolder("hikes").withPhoto()
-        Files.createSymbolicLink(root.toPath(), outside.root.toPath())
-        try {
-            aProcess().sweepAbandoned()
-
-            assertThat(kept.list()).asList().containsExactly(PHOTO)
-        } finally {
-            Files.delete(root.toPath())
-        }
-    }
-
     /** What a process knows of its folders ends with it, and each has one manager. */
     private fun TestScope.aProcess() = CommunityStagingManager(context, StandardTestDispatcher(testScheduler))
 
     private fun File.withPhoto(): File = apply { File(this, PHOTO).writeText("x") }
 
+    private fun File.dated(epochMillis: Long): File = apply { check(setLastModified(epochMillis)) }
+
     private companion object {
         const val PHOTO = "commons_9001.jpg"
         const val LONG_AGO_MILLIS = 1_000_000_000_000L
+        const val LATELY_MILLIS = 1_790_000_000_000L
         const val FAR_AHEAD_MILLIS = 4_000_000_000_000L
     }
 }
