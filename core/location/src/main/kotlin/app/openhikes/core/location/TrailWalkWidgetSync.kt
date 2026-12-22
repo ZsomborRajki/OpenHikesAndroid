@@ -136,16 +136,24 @@ class TrailWalkWidgetSync @Inject constructor(
         } ?: true
         val wallClockChanged = clock.wallClockShiftSince(lastPublishedWallClockAtBoot) != 0L
 
-        if (!lifecycleChanged && !intervalElapsed && !wallClockChanged) return false
+        return (lifecycleChanged || intervalElapsed || wallClockChanged) &&
+            publish(walkedId, input, nowEpochMillis = now, nowElapsedMillis = nowElapsed)
+    }
 
+    private suspend fun publish(
+        walkedId: HikeId,
+        input: WalkSyncInput,
+        nowEpochMillis: Long,
+        nowElapsedMillis: Long
+    ): Boolean {
         val hike = hikeRepository.observeHike(walkedId).first() ?: return false
         val snapshot = withContext(defaultDispatcher) {
             buildWalkSnapshot(
                 hike = hike,
-                session = session,
+                session = input.session,
                 progress = input.progress,
                 activeSeconds = trailWalkController.activeSeconds(),
-                nowEpochMillis = now
+                nowEpochMillis = nowEpochMillis
             )
         }
         val wroteSelected = snapshotStore.updateSelectedTrail { selected ->
@@ -156,9 +164,9 @@ class TrailWalkWidgetSync @Inject constructor(
         val wrotePinned = snapshotStore.updatePinnedTrail(walkedId) { pinned -> snapshot.takeIf { pinned != null } }
         val wroteAny = wroteSelected || wrotePinned
         lastWalkedHikeId = walkedId
-        lastWalkPhase = phase
-        lastPublishedAtElapsedMillis = nowElapsed
-        lastPublishedWallClockAtBoot = now - nowElapsed
+        lastWalkPhase = input.session.phase
+        lastPublishedAtElapsedMillis = nowElapsedMillis
+        lastPublishedWallClockAtBoot = nowEpochMillis - nowElapsedMillis
         return wroteAny && updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
     }
 
