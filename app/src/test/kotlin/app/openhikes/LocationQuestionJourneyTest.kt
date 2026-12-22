@@ -1,25 +1,31 @@
 package app.openhikes
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -36,6 +42,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowActivity.PermissionsRequest
+import org.robolectric.shadows.ShadowLooper
 
 /** The first hike: Android's question about location, and what the tap was waiting to do. */
 @OptIn(ExperimentalTestApi::class)
@@ -114,10 +121,45 @@ class LocationQuestionJourneyTest {
     }
 
     @Test
+    fun aScreenOpenedUnderTheQuestionEndsTheTapAndALateAllowStartsNothing() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            val question = scenario.askByStartHike()
+            scenario.openRecordingByLink()
+
+            shadowOf(app).grantPermissions(*LOCATION)
+            scenario.answer(question, PackageManager.PERMISSION_GRANTED)
+            scenario.goBackToTheHike()
+
+            assertThat(isWalking()).isFalse()
+            assertThat(scenario.lastQuestion()).isSameInstanceAs(question)
+        }
+    }
+
+    @Test
+    fun aQuestionAndroidTookBackForALinkDoesNotComeBackOverWhatTheLinkOpened() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            val question = scenario.askByStartHike()
+            scenario.moveToState(Lifecycle.State.STARTED)
+            scenario.withdraw(question)
+            scenario.openRecordingByLink()
+            assertThat(scenario.lastQuestion()).isSameInstanceAs(question)
+
+            scenario.goBackToTheHike()
+            assertThat(scenario.lastQuestion()).isSameInstanceAs(question)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun aRefusalShowsItsMessageAlsoTheSecondTime() {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             scenario.answer(scenario.askByStartHike(), PackageManager.PERMISSION_DENIED)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), JOURNEY_WAIT_MILLIS)
+
+            composeRule.onNode(
+                hasClickAction() and hasAnyAncestor(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR))
+            ).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), JOURNEY_WAIT_MILLIS)
 
             val first = scenario.lastQuestion()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
@@ -164,6 +206,24 @@ class LocationQuestionJourneyTest {
         return question
     }
 
+    /** Opens the recording screen as a widget does: the link lands before the app is in front again. */
+    private fun ActivityScenario<MainActivity>.openRecordingByLink() {
+        val link = Intent(app, MainActivity::class.java)
+            .putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.recordingUri())
+        deliverNewIntentKeepingLaunchIntent(link)
+        moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_TOGGLE), JOURNEY_WAIT_MILLIS)
+    }
+
+    private fun ActivityScenario<MainActivity>.goBackToTheHike() {
+        onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_TOGGLE), JOURNEY_WAIT_MILLIS)
+        ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+    }
+
     /** Turns the phone, which recreates the activity with the sheet docked at the side. */
     private fun ActivityScenario<MainActivity>.rotate() {
         RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
@@ -179,20 +239,32 @@ class LocationQuestionJourneyTest {
         return request
     }
 
-    private fun ActivityScenario<MainActivity>.answer(question: PermissionsRequest, answer: Int) =
-        deliver(question, question.requestedPermissions, IntArray(question.requestedPermissions.size) { answer })
+    private fun ActivityScenario<MainActivity>.answer(question: PermissionsRequest, answer: Int) = deliver(
+        question,
+        Intent()
+            .putExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES", question.requestedPermissions)
+            .putExtra(
+                "android.content.pm.extra.REQUEST_PERMISSIONS_RESULTS",
+                IntArray(question.requestedPermissions.size) { answer }
+            )
+    )
 
     /** What Android answers a question it takes back, or never put up because another one is up. */
-    private fun ActivityScenario<MainActivity>.withdraw(question: PermissionsRequest) =
-        deliver(question, emptyArray(), IntArray(0))
+    private fun ActivityScenario<MainActivity>.withdraw(question: PermissionsRequest) = deliver(question, null)
 
-    @Suppress("DEPRECATION")
-    private fun ActivityScenario<MainActivity>.deliver(
-        question: PermissionsRequest,
-        permissions: Array<String>,
-        answers: IntArray
-    ) {
-        onActivity { activity -> activity.onRequestPermissionsResult(question.requestCode, permissions, answers) }
+    /**
+     * Brings the answer the way Android's dialog does. Calling `onRequestPermissionsResult` instead
+     * leaves the activity thinking the dialog is still up, and the next question gets an empty answer.
+     */
+    private fun ActivityScenario<MainActivity>.deliver(question: PermissionsRequest, answers: Intent?) {
+        onActivity { activity ->
+            shadowOf(activity).internalCallDispatchActivityResult(
+                "@android:requestPermissions:",
+                question.requestCode,
+                if (answers == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
+                answers
+            )
+        }
         composeRule.waitForIdle()
     }
 

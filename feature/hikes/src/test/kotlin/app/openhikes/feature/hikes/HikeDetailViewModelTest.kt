@@ -195,7 +195,7 @@ class HikeDetailViewModelTest {
             // Start Hike requests permission first instead of starting immediately.
             viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().locationRequest).isNotNull()
+            assertThat(viewModel.locationRequests.request.value).isNotNull()
             assertThat(walkController.startByHandCalls).isEqualTo(0)
 
             // Coarse-only grant reports precise-location error and never starts the walk.
@@ -204,7 +204,7 @@ class HikeDetailViewModelTest {
             ) { _, _ -> }
             advanceUntilIdle()
             val coarseState = expectMostRecentItem()
-            assertThat(coarseState.locationRequest).isNull()
+            assertThat(viewModel.locationRequests.request.value).isNull()
             assertThat(walkController.startByHandCalls).isEqualTo(0)
             assertThat(coarseState.walkSession.permissionIssue)
                 .isEqualTo(TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED)
@@ -225,7 +225,7 @@ class HikeDetailViewModelTest {
 
             viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().locationRequest).isNotNull()
+            assertThat(viewModel.locationRequests.request.value).isNotNull()
             assertThat(walkController.resumeCalls).isEqualTo(0)
 
             viewModel.onWalkAction(

@@ -29,6 +29,7 @@ import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapRouteHighlight
@@ -148,7 +149,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val photoPinWords: PhotoPinWords,
     private val appReviewPrompt: AppReviewPrompt,
     private val keptTileStore: KeptTileStore,
-    savedState: SavedStateHandle
+    savedState: SavedStateHandle,
+    mapFocusGate: MapFocusGate = MapFocusGate()
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -182,7 +184,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val showEndWalkDialogState = MutableStateFlow(false)
     private val showEndWalkRefusedDialogState = MutableStateFlow(false)
     private val showStartWalkRefusedDialogState = MutableStateFlow(false)
-    private val locationRequests = PreciseLocationRequests(savedState, owner = hikeId.value)
+
+    /** The Start Hike or Resume Hike tap that waits for Android's answer about location. */
+    internal val locationRequests = PreciseLocationRequests(savedState) {
+        mapFocusGate.claim(underWay = null).let { token -> { mapFocusGate.holds(token, underWay = null) } }
+    }
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
@@ -316,10 +322,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             showEndWalkDialogState,
             showEndWalkRefusedDialogState,
             showStartWalkRefusedDialogState,
-            locationRequests.request
-        ) { confirm, endRefused, startRefused, locationRequest ->
-            WalkDialogs(confirm, endRefused, startRefused, locationRequest)
-        }
+            ::WalkDialogs
+        )
     ) { tab, walks, session, isRecording, dialogs ->
         WalkSectionState(
             selectedTab = tab,
@@ -449,7 +453,6 @@ class HikeDetailViewModel @AssistedInject constructor(
             showEndWalkDialog = bundle.walkState.dialogs.showEndWalkDialog,
             showEndWalkRefusedDialog = bundle.walkState.dialogs.showEndWalkRefusedDialog,
             showStartWalkRefusedDialog = bundle.walkState.dialogs.showStartWalkRefusedDialog,
-            locationRequest = bundle.walkState.dialogs.locationRequest,
             isLoaded = true,
             isRenaming = transient.isRenaming,
             titleDraft = transient.titleDraft,
@@ -1166,6 +1169,8 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private fun executeWalkPermissionAction(action: PendingWalkPermissionAction) {
         viewModelScope.launch {
+            // An answer that outlived the process can be here before the walk it is about.
+            trailWalkController.restoreAtLaunch()
             when (action) {
                 PendingWalkPermissionAction.START -> {
                     // A permission refusal is already shown from the session's permission issue, and a
@@ -1177,7 +1182,10 @@ class HikeDetailViewModel @AssistedInject constructor(
                         showStartWalkRefusedDialogState.value = true
                     }
                 }
-                PendingWalkPermissionAction.RESUME -> trailWalkController.resume()
+                PendingWalkPermissionAction.RESUME ->
+                    trailWalkController.sessionState.value.activeWalkKey
+                        ?.takeIf { it.hikeId == hikeId }
+                        ?.let { trailWalkController.resume(it) }
             }
         }
     }
@@ -1466,8 +1474,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private data class WalkDialogs(
         val showEndWalkDialog: Boolean,
         val showEndWalkRefusedDialog: Boolean,
-        val showStartWalkRefusedDialog: Boolean,
-        val locationRequest: String?
+        val showStartWalkRefusedDialog: Boolean
     )
 
     private data class PlacesSectionBundle(

@@ -49,6 +49,7 @@ import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
+import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.share.HikeFileShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +73,7 @@ fun RecordingRoute(
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     RecordingRouteEffects(
         uiState = uiState,
+        locationRequests = viewModel.locationRequests,
         onPermissionResult = { grantedFine ->
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = grantedFine))
         },
@@ -113,6 +115,7 @@ fun RecordingRoute(
 @Composable
 private fun RecordingRouteEffects(
     uiState: RecordingUiState,
+    locationRequests: PreciseLocationRequests,
     onPermissionResult: (Boolean) -> Unit,
     onConsumeNavigation: () -> Unit,
     onSaved: (HikeId) -> Unit,
@@ -124,7 +127,7 @@ private fun RecordingRouteEffects(
 ) {
     val view = LocalView.current
     PreciseLocationRequestEffect(
-        request = uiState.locationRequest,
+        requests = locationRequests,
         onAnswered = { grantedFine, _ -> onPermissionResult(grantedFine) }
     )
     LaunchedEffect(uiState.savedHikeId, uiState.discardCompleted) {

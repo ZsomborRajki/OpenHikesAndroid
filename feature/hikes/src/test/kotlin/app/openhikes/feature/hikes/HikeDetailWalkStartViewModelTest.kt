@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.TrailWalkPermissionIssue
+import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -31,6 +32,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWatchTrailSender
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -136,6 +138,31 @@ class HikeDetailWalkStartViewModelTest {
 
         assertThat(walkController.startByHandCalls).isEqualTo(1)
         assertThat(walkController.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+    }
+
+    @Test
+    fun anAllowThatComesBeforeThePausedWalkIsRestoredResumesIt() = runTest {
+        val hike = sampleDetailHike()
+        val paused = TrailWalkSessionState(
+            walkedHikeId = hike.id,
+            phase = TrailWalkPhase.PAUSED,
+            walkStartedAtEpochMillis = 1_000L
+        )
+        val savedState = SavedStateHandle()
+        val beforeTheEnd = createViewModel(hike, FakeTrailWalkController(paused), savedState, LaunchConfig.Production)
+        val collector = launch { beforeTheEnd.uiState.collect {} }
+        advanceUntilIdle()
+        beforeTheEnd.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+        collector.cancel()
+
+        val walkController = FakeTrailWalkController().apply { sessionRestoredAtLaunch = paused }
+        val restored = createViewModel(hike, walkController, savedState.copied(), LaunchConfig.Production)
+        restored.onWalkAction(HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)) { _, _ -> }
+        advanceUntilIdle()
+
+        assertThat(walkController.resumeCalls).isEqualTo(1)
+        assertThat(walkController.startByHandCalls).isEqualTo(0)
+        assertThat(walkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
     }
 
     /** What a process ended in the background leaves for the next one. */

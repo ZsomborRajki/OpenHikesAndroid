@@ -6,6 +6,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
@@ -68,9 +69,33 @@ class RecordingLocationRequestViewModelTest {
         assertThat(controller.startSeeds).containsExactly(seed)
     }
 
+    @Test
+    fun aStartTheHikerLeftForSomethingElseIsOverAndTheNextOneKeepsItsSeed() = runTest {
+        val seed = RecordingSeed(
+            startedAtEpochMillis = 1_000L,
+            points = listOf(RecordingPoint(47.0, 12.0, 1_000L, 10.0, flags = RecordingPointFlags.CARRIED))
+        )
+        val gate = MapFocusGate()
+        val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
+        val viewModel = viewModel(SavedStateHandle(), entryCoordinator, gate)
+        advanceUntilIdle()
+        assertThat(viewModel.locationRequests.takeQuestion()).isTrue()
+
+        gate.noteChoice()
+        viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
+        advanceUntilIdle()
+        assertThat(controller.startCount).isEqualTo(0)
+
+        viewModel.onAction(RecordingAction.Start)
+        viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
+        advanceUntilIdle()
+        assertThat(controller.startSeeds).containsExactly(seed)
+    }
+
     private fun viewModel(
         savedState: SavedStateHandle,
-        entryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator()
+        entryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator(),
+        mapFocusGate: MapFocusGate = MapFocusGate()
     ) = RecordingViewModel(
         recordingController = controller,
         photoPinWords = EnglishPhotoPinWords,
@@ -86,6 +111,7 @@ class RecordingLocationRequestViewModelTest {
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         motionSensorAccess = FakeMotionSensorAccess(),
-        savedState = savedState
+        savedState = savedState,
+        mapFocusGate = mapFocusGate
     )
 }

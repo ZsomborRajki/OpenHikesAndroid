@@ -59,7 +59,7 @@ class RecordingViewModelTemporaryLibraryTest {
         advanceUntilIdle()
 
         assertThat(controller.startCount).isEqualTo(0)
-        assertThat(viewModel.uiState.value.locationRequest).isNull()
+        assertThat(viewModel.locationRequests.request.value).isNull()
         assertThat(controller.state.value.keptRecording?.sessionId).isEqualTo("kept")
         collector.cancel()
     }

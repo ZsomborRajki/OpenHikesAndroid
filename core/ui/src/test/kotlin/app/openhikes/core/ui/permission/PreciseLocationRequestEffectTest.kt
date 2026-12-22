@@ -7,10 +7,8 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -23,7 +21,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.flow.map
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -44,8 +41,11 @@ class PreciseLocationRequestEffectTest {
     private val answers = mutableListOf<Answer>()
 
     private var savedState = SavedStateHandle()
-    private var requests by mutableStateOf(PreciseLocationRequests(savedState, OWNER))
+    private var requests by mutableStateOf(requestsFrom(savedState))
     private var isScreenOpen by mutableStateOf(true)
+
+    /** How often the hiker has chosen something else. */
+    private var choices = 0
 
     @Before
     fun setUp() {
@@ -59,9 +59,7 @@ class PreciseLocationRequestEffectTest {
                 val backStack = rememberSaveableStateHolder()
                 if (isScreenOpen) {
                     backStack.SaveableStateProvider(OWNER) {
-                        // As in a screen: nothing at first, until its view model has read what waits.
-                        val request by remember(current) { current.request.map { it } }.collectAsState(null)
-                        PreciseLocationRequestEffect(request) { fine, coarse ->
+                        PreciseLocationRequestEffect(current) { fine, coarse ->
                             answers += Answer(current.takeAnswered(), fine, coarse)
                         }
                     }
@@ -103,15 +101,48 @@ class PreciseLocationRequestEffectTest {
     }
 
     @Test
-    fun aQuestionWithdrawnWhileTheProcessWasGoneComesBackWithTheApp() {
+    fun aQuestionWithdrawnWhileTheProcessWasGoneEndsTheTapUntilTheNextOne() {
         tap()
         moveTo(Lifecycle.State.CREATED)
 
         endProcessAndRestore(whileGone = questions::withdraw)
+        moveTo(Lifecycle.State.RESUMED)
+        leaveAndReturn()
+
+        assertThat(questions.asked).hasSize(1)
         assertThat(answers).isEmpty()
+        assertThat(requests.takeAnswered()).isNull()
+
+        tap()
+        assertThat(questions.asked).hasSize(2)
+    }
+
+    @Test
+    fun aProcessEndedWithNoAnswerNeverAsksByItself() {
+        tap()
+        moveTo(Lifecycle.State.CREATED)
+
+        endProcessAndRestore()
         moveTo(Lifecycle.State.RESUMED)
 
+        assertThat(questions.asked).hasSize(1)
+        assertThat(answers).isEmpty()
+    }
+
+    @Test
+    fun aWithdrawnQuestionComesBackToAScreenRecreatedBeforeItIsInFront() {
+        tap()
+        moveTo(Lifecycle.State.STARTED)
+        questions.withdraw()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        moveTo(Lifecycle.State.RESUMED)
         assertThat(questions.asked).hasSize(2)
+
+        allow(*LOCATION)
+        questions.answer(fine = true, coarse = true)
+        composeRule.waitForIdle()
+        assertThat(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
     }
 
     @Test
@@ -169,20 +200,35 @@ class PreciseLocationRequestEffectTest {
     }
 
     @Test
-    fun aWithdrawnQuestionDoesNotComeBackOnALaterReturnToTheScreen() {
+    fun aWithdrawnQuestionDoesNotComeBackOnceTheHikerChoseSomethingElse() {
         tap()
         moveTo(Lifecycle.State.STARTED)
         questions.withdraw()
-        isScreenOpen = false
-        composeRule.waitForIdle()
+        choices += 1
         moveTo(Lifecycle.State.RESUMED)
+        leaveAndReturn()
 
-        isScreenOpen = true
-        composeRule.waitForIdle()
         assertThat(questions.asked).hasSize(1)
+        assertThat(answers).isEmpty()
 
         tap()
         assertThat(questions.asked).hasSize(2)
+    }
+
+    @Test
+    fun anAnswerThatComesAfterTheHikerChoseSomethingElseFindsNothingWaiting() {
+        tap()
+        choices += 1
+        isScreenOpen = false
+        composeRule.waitForIdle()
+
+        allow(*LOCATION)
+        questions.answer(fine = true, coarse = true)
+        isScreenOpen = true
+        composeRule.waitForIdle()
+
+        assertThat(answers).containsExactly(Answer(null, fine = true, coarse = true))
+        assertThat(questions.asked).hasSize(1)
     }
 
     @Test
@@ -219,6 +265,12 @@ class PreciseLocationRequestEffectTest {
         assertThat(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
     }
 
+    private fun requestsFrom(savedState: SavedStateHandle) = PreciseLocationRequests(savedState) {
+        val chosenBefore = choices
+        val isStillWanted = { choices == chosenBefore }
+        isStillWanted
+    }
+
     private fun tap() {
         composeRule.runOnUiThread { requests.ask(TAP) }
         composeRule.waitForIdle()
@@ -233,7 +285,7 @@ class PreciseLocationRequestEffectTest {
         whileGone()
         composeRule.runOnUiThread {
             savedState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any>(it) })
-            requests = PreciseLocationRequests(savedState, OWNER)
+            requests = requestsFrom(savedState)
         }
         isScreenOpen = true
         composeRule.waitForIdle()

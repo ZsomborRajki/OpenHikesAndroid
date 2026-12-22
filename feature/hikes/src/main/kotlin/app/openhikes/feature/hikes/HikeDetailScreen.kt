@@ -46,6 +46,7 @@ import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
+import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +98,7 @@ fun HikeDetailRoute(
     HikeDetailRouteEffects(
         hikeId = hikeId,
         uiState = uiState,
+        locationRequests = viewModel.locationRequests,
         callbacks = buildDetailEffectCallbacks(
             viewModel = viewModel,
             onOpenWalkSummary = onOpenWalkSummary,
@@ -192,10 +194,15 @@ private data class HikeDetailEffectCallbacks(
 )
 
 @Composable
-private fun HikeDetailRouteEffects(hikeId: HikeId, uiState: HikeDetailUiState, callbacks: HikeDetailEffectCallbacks) {
+private fun HikeDetailRouteEffects(
+    hikeId: HikeId,
+    uiState: HikeDetailUiState,
+    locationRequests: PreciseLocationRequests,
+    callbacks: HikeDetailEffectCallbacks
+) {
     val context = LocalContext.current
     val shareSheetTitle = stringResource(R.string.hike_detail_share_sheet_title)
-    PreciseLocationRequestEffect(request = uiState.locationRequest, onAnswered = callbacks.onPermissionResult)
+    PreciseLocationRequestEffect(requests = locationRequests, onAnswered = callbacks.onPermissionResult)
     LaunchedEffect(uiState.share.ready) {
         val prepared = uiState.share.ready ?: return@LaunchedEffect
         callbacks.onShareSheetOpened(HikeShareSheet.open(context, prepared, shareSheetTitle))

@@ -16,6 +16,7 @@ import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapTrailPhotosOverlay
@@ -89,7 +90,8 @@ class RecordingViewModel @Inject constructor(
     private val photoPinWords: PhotoPinWords,
     private val appReviewPrompt: AppReviewPrompt,
     private val motionSensorAccess: MotionSensorAccess,
-    savedState: SavedStateHandle
+    savedState: SavedStateHandle,
+    mapFocusGate: MapFocusGate = MapFocusGate()
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
     private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
@@ -103,7 +105,10 @@ class RecordingViewModel @Inject constructor(
     /** The session whose save the hiker's Save in the name question began, until it asks once. */
     private var namedSaveSessionId: String? = null
 
-    private val locationRequests = PreciseLocationRequests(savedState, owner = "recording")
+    /** The start that waits for Android's answer about location. */
+    internal val locationRequests = PreciseLocationRequests(savedState) {
+        mapFocusGate.claim(underWay = null).let { token -> { mapFocusGate.holds(token, underWay = null) } }
+    }
 
     /** The seed a start waiting on the location permission answer begins with. */
     private var pendingStartSeed: RecordingSeed? = null
@@ -190,7 +195,6 @@ class RecordingViewModel @Inject constructor(
             savedHikeId = dialog.savedHikeId,
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
-            locationRequest = locationRequest,
             offerMotionAccess = session.phase == RecordingPhase.RECORDING &&
                 settings.autoPauseEnabled &&
                 !settings.motionAccessAsked &&

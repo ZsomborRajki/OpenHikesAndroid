@@ -79,7 +79,7 @@ class RecordingViewModelTest {
         val collector = launch { viewModel.uiState.collect {} }
 
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.locationRequest).isNotNull()
+        assertThat(viewModel.locationRequests.request.value).isNotNull()
         viewModel.onAction(RecordingAction.PermissionResult(grantedFine = false))
         advanceUntilIdle()
         assertThat(controller.unclaimedSeed).isEqualTo(seed)
@@ -212,14 +212,13 @@ class RecordingViewModelTest {
             awaitItem()
             viewModel.onAction(RecordingAction.Start)
             advanceUntilIdle()
-            val prompted = expectMostRecentItem()
-            assertThat(prompted.locationRequest).isNotNull()
+            assertThat(viewModel.locationRequests.request.value).isNotNull()
             assertThat(controller.startCount).isEqualTo(0)
 
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = false))
             advanceUntilIdle()
             val denied = expectMostRecentItem()
-            assertThat(denied.locationRequest).isNull()
+            assertThat(viewModel.locationRequests.request.value).isNull()
             assertThat(denied.session.failure).isEqualTo(RecordingFailure.LocationDenied)
 
             viewModel.onAction(RecordingAction.TryAgain)

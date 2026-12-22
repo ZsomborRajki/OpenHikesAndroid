@@ -78,8 +78,8 @@ class RecordingMotionAccessTest {
             awaitItem()
             viewModel.onAction(RecordingAction.Start)
             advanceUntilIdle()
-            val locationPrompt = expectMostRecentItem()
-            assertThat(locationPrompt.locationRequest).isNotNull()
+            val locationPrompt = viewModel.uiState.value
+            assertThat(viewModel.locationRequests.request.value).isNotNull()
             assertThat(locationPrompt.offerMotionAccess).isFalse()
             assertThat(locationPrompt.requestMotionAccess).isFalse()
 
@@ -88,7 +88,7 @@ class RecordingMotionAccessTest {
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
             advanceUntilIdle()
             val started = expectMostRecentItem()
-            assertThat(started.locationRequest).isNull()
+            assertThat(viewModel.locationRequests.request.value).isNull()
             assertThat(started.offerMotionAccess).isFalse()
             assertThat(started.requestMotionAccess).isFalse()
             cancelAndIgnoreRemainingEvents()
