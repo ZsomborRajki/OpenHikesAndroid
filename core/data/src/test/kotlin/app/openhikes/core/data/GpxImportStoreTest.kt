@@ -9,12 +9,15 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChoiceQuestion
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeElevationFill
+import app.openhikes.core.model.LibraryHikeFacts
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -199,7 +202,69 @@ class GpxImportStoreTest {
         assertThat(portableDb.trailPointDao().getByHikeId(kept).last().name).isEqualTo("Place 200")
     }
 
-    private fun TestScope.createStore(): GpxImportStore {
+    @Test
+    fun aHikeIsDatedByItsWalkAsTotalsCountItAndAPlaceholderTimeCostsNoPoint() = runTest {
+        val walkedAt = Instant.parse("2025-12-31T10:00:00Z").toEpochMilli()
+        val gpx = """
+            <gpx version="1.1" creator="Logger">
+              <metadata><time>2026-06-10T09:00:00Z</time></metadata>
+              <wpt lat="47.605" lon="12.805"><time>1970-01-01T00:00:00Z</time><sym>Photo</sym></wpt>
+              <trk><name>Year end</name><trkseg>
+                <trkpt lat="47.60" lon="12.80"><time>1970-01-01T00:00:00Z</time></trkpt>
+                <trkpt lat="47.61" lon="12.81"><time>2025-12-31T10:00:00Z</time></trkpt>
+                <trkpt lat="47.62" lon="12.82"><time>2025-12-31T11:00:00Z</time></trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+
+        val result = createStore().importFile(gpx, "year-end.gpx", GpxTrackChooser.EveryTrack)
+
+        val summary = (result as GpxImportResult.Success).importedHikes.single()
+        assertThat(summary.dateEpochMillis).isEqualTo(walkedAt)
+        assertThat(summary.durationSeconds).isEqualTo(3_600.0)
+        val dao = portableDb.hikeDao()
+        val hike = dao.observeAllHikes().first().single().let { it.toDomain(dao.getRouteChunks(it.id), emptyList()) }
+        assertThat(hike.route).hasSize(3)
+        val counted = LibraryHikeFacts.of(
+            hikeId = hike.id,
+            title = hike.title,
+            dateEpochMillis = hike.dateEpochMillis,
+            distanceMeters = hike.distanceMeters,
+            isFromCommunity = false,
+            route = hike.route
+        )
+        assertThat(counted.clockStartEpochMillis).isEqualTo(hike.dateEpochMillis)
+        // Where the photo was taken is still known; when is not, so it takes the hike's date.
+        assertThat(portableDb.hikePhotoDao().getByHikeId(hike.id.value).single().capturedAtEpochMillis)
+            .isEqualTo(walkedAt)
+    }
+
+    @Test
+    fun aTimeStillToComeByTheInjectedClockIsReadAsMissing() = runTest {
+        val clock = TestClock()
+        val tooFarAhead = clock.now().plus(Duration.ofDays(2))
+        val gpx = """
+            <gpx version="1.1" creator="Logger">
+              <metadata><time>$tooFarAhead</time></metadata>
+              <trk><name>Ahead</name><trkseg>
+                <trkpt lat="47.60" lon="12.80"><time>$tooFarAhead</time></trkpt>
+                <trkpt lat="47.61" lon="12.81"><time>${tooFarAhead.plusSeconds(3_600)}</time></trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+
+        val today = createStore(clock).importFile(gpx, "ahead.gpx", GpxTrackChooser.EveryTrack)
+        val importedAt = clock.nowEpochMillis()
+        clock.advanceBy(Duration.ofDays(3))
+        val laterOn = createStore(clock).importFile(gpx, "ahead.gpx", GpxTrackChooser.EveryTrack)
+
+        val undated = (today as GpxImportResult.Success).importedHikes.single()
+        assertThat(undated.dateEpochMillis to undated.durationSeconds).isEqualTo(importedAt to null)
+        val dated = (laterOn as GpxImportResult.Success).importedHikes.single()
+        assertThat(dated.dateEpochMillis to dated.durationSeconds).isEqualTo(tooFarAhead.toEpochMilli() to 3_600.0)
+    }
+
+    private fun TestScope.createStore(clock: TestClock = TestClock()): GpxImportStore {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         return GpxImportStore(
             titleWords = EnglishHikeTitleWords,
@@ -213,7 +278,7 @@ class GpxImportStoreTest {
                 ioDispatcher = dispatcher,
                 defaultDispatcher = dispatcher
             ),
-            clock = TestClock(),
+            clock = clock,
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher
         )

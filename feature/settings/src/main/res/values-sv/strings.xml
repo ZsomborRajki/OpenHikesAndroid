@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">Öppnar systeminställningarna</string>
     <string name="settings_hike_reminders_title">Vandringspåminnelser</string>
     <string name="settings_hike_reminders_summary">Meddelar dig när du går iväg medan en vandring är pausad, står still i 15 minuter under inspelning eller 30 minuter med Autopaus, lämnar leden du följer eller kanske blir framme efter mörkrets inbrott.</string>
+    <string name="settings_notifications_off">Android låter inte OpenHikes visa alla sina aviseringar, så du kan missa påminnelser eller hur vandringen fortskrider. Vandringarna fungerar ändå som vanligt.</string>
     <string name="settings_live_updates_title">Realtidsuppdateringar</string>
     <string name="settings_live_updates_summary">Ber Android 16 eller senare att visa vandringsaviseringen i statusfältet och på låsskärmen medan du spelar in eller följer en led. När funktionen är avstängd eller otillgänglig visar en vanlig pågående avisering fortfarande distans, tid och framsteg.</string>
     <string name="settings_background_tracking_title">Ledspårning i bakgrunden</string>

@@ -81,6 +81,24 @@ class GpxWaypointClassificationTest {
         assertThat(track.places).isEmpty()
     }
 
+    /** The false time is dropped, but the file still gave one, which is what tells a photo from a place. */
+    @Test
+    fun aPhotoNameBesideAPlaceholderTimeIsStillAPhoto() {
+        val placeholder = "<time>1970-01-01T00:00:00Z</time>"
+        val track = parse(
+            waypoints(
+                wpt(47.7186, "$placeholder<name>Photo</name><link href=\"Photos/photo-1.jpeg\"/>"),
+                wpt(47.7187, "$placeholder<name>Photo</name><sym>Scenic Area</sym>"),
+                wpt(47.7188, "$placeholder<name>Photo</name><sym>Water</sym>"),
+                wpt(47.7189, "$placeholder<name>Hut</name>")
+            )
+        )
+
+        assertThat(track.photos.map { it.archiveHref to it.capturedAtEpochMillis })
+            .containsExactly("Photos/photo-1.jpeg" to null, null to null).inOrder()
+        assertThat(track.places.map { it.name }).containsExactly("Photo", "Hut").inOrder()
+    }
+
     @Test
     fun aPhotoNameWithoutATimeIsAPlace() {
         val track = parse(

@@ -6,6 +6,7 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.PlausibleElevation
+import app.openhikes.core.model.PlausibleTimestamp
 import app.openhikes.core.model.RouteCoordinate
 import java.io.ByteArrayInputStream
 import java.io.StringReader
@@ -27,40 +28,50 @@ sealed interface GpxParseResult<out T> {
  * Pure-JVM SAX-based GPX 1.1 parser matching OpenHikes's iOS import guarantees:
  * bounded file/point/track/place limits, `<trkseg>` pause boundaries, placeholder filtering,
  * and grapheme-safe metadata bounding.
+ *
+ * A time no person can have walked at is read as missing ([PlausibleTimestamp]). `nowEpochMillis` is
+ * the caller's clock, which this object never reads: every import passes it, and a caller that does
+ * not leaves times still to come as the file has them.
  */
 object GpxParser {
     private const val MINIMUM_LINE_POINTS = 2
 
-    fun parseSingle(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<GpxTrack> =
-        when (val result = parseAll(bytes, limits)) {
-            is GpxParseResult.Failure -> result
-            is GpxParseResult.Success -> {
-                if (result.value.size == 1) {
-                    GpxParseResult.Success(result.value.first())
-                } else {
-                    GpxParseResult.Failure(GpxImportFailure.MULTIPLE_TRACKS)
-                }
+    fun parseSingle(
+        bytes: ByteArray,
+        limits: GpxImportLimits = GpxImportLimits(),
+        nowEpochMillis: Long = Long.MAX_VALUE
+    ): GpxParseResult<GpxTrack> = when (val result = parseAll(bytes, limits, nowEpochMillis)) {
+        is GpxParseResult.Failure -> result
+        is GpxParseResult.Success -> {
+            if (result.value.size == 1) {
+                GpxParseResult.Success(result.value.first())
+            } else {
+                GpxParseResult.Failure(GpxImportFailure.MULTIPLE_TRACKS)
             }
         }
+    }
 
     /**
      * Every track of the file, each with the places and photo markers one import of all of them
      * keeps. See [parseContents] for the file before any cap is spent.
      */
-    fun parseAll(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<List<GpxTrack>> =
-        when (val result = parseContents(bytes, limits)) {
-            is GpxParseResult.Failure -> result
-            is GpxParseResult.Success -> GpxParseResult.Success(
-                result.value.keeping(result.value.tracks.indices.toList(), limits)
-            )
-        }
+    fun parseAll(
+        bytes: ByteArray,
+        limits: GpxImportLimits = GpxImportLimits(),
+        nowEpochMillis: Long = Long.MAX_VALUE
+    ): GpxParseResult<List<GpxTrack>> = when (val result = parseContents(bytes, limits, nowEpochMillis)) {
+        is GpxParseResult.Failure -> result
+        is GpxParseResult.Success -> GpxParseResult.Success(
+            result.value.keeping(result.value.tracks.indices.toList(), limits)
+        )
+    }
 
     /**
      * A standalone GPX import treats all-zero track heights as missing. Archives use the
      * regular parser to round-trip the exported heights, including sea-level elevations.
      */
-    fun parseContentsForImport(bytes: ByteArray): GpxParseResult<GpxFileContents> =
-        when (val parsed = parseContents(bytes)) {
+    fun parseContentsForImport(bytes: ByteArray, nowEpochMillis: Long): GpxParseResult<GpxFileContents> =
+        when (val parsed = parseContents(bytes, nowEpochMillis = nowEpochMillis)) {
             is GpxParseResult.Failure -> parsed
             is GpxParseResult.Success -> GpxParseResult.Success(
                 parsed.value.copy(
@@ -84,7 +95,11 @@ object GpxParser {
      * The file as an import reads it, before the hiker chooses any of its tracks: each track with
      * every place and photo marker along it, uncapped, and how many waypoints lie on none of them.
      */
-    fun parseContents(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<GpxFileContents> {
+    fun parseContents(
+        bytes: ByteArray,
+        limits: GpxImportLimits = GpxImportLimits(),
+        nowEpochMillis: Long = Long.MAX_VALUE
+    ): GpxParseResult<GpxFileContents> {
         val failureReason = when {
             bytes.isEmpty() -> GpxImportFailure.UNREADABLE
             bytes.size > limits.maxFileSizeBytes -> GpxImportFailure.TOO_LARGE
@@ -94,7 +109,7 @@ object GpxParser {
             return GpxParseResult.Failure(failureReason)
         }
 
-        val handler = GpxSaxHandler(maximumPointCount = limits.maxPointCount)
+        val handler = GpxSaxHandler(maximumPointCount = limits.maxPointCount, nowEpochMillis = nowEpochMillis)
         val parseOutcome = runCatching {
             val saxParser = createSafeSaxFactory().newSAXParser()
             val reader = saxParser.xmlReader

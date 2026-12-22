@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">S’ouvre dans les paramètres du système</string>
     <string name="settings_hike_reminders_title">Rappels de randonnée</string>
     <string name="settings_hike_reminders_summary">Vous avertit si vous repartez alors qu’une randonnée est en pause, si vous vous arrêtez 15 minutes pendant un enregistrement ou 30 minutes en pause auto, si vous quittez le sentier suivi ou si vous risquez d’arriver après la tombée de la nuit.</string>
+    <string name="settings_notifications_off">Android n’autorise pas OpenHikes à afficher toutes ses notifications : vous risquez de manquer la progression ou les rappels d’une randonnée. Les randonnées fonctionnent toujours normalement.</string>
     <string name="settings_background_tracking_title">Suivi du sentier en arrière-plan</string>
     <string name="settings_background_tracking_summary">OpenHikes peut vérifier votre position de temps en temps quand il est fermé, pour commencer à suivre le dernier sentier que vous avez ouvert dès que vous vous y mettez en route.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes n’est pas autorisé à utiliser votre position en permanence, cette fonction ne peut donc pas s’exécuter.</string>

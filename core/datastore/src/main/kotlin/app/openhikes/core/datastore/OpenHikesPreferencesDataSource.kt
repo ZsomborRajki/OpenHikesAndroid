@@ -108,6 +108,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setNotificationsDeclined(declined: Boolean) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { notificationsDeclined = declined }
+        }
+    }
+
     suspend fun setMapStyleId(styleId: String) {
         userPreferences.updateData { prefs ->
             prefs.copy { mapStyleId = styleId }
@@ -226,5 +232,6 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
         ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED,
     trailPhotosShown = !trailPhotosHidden,
     motionAccessAsked = motionAccessAsked,
-    motionDisclosureAcceptedVersion = motionDisclosureAcceptedVersion
+    motionDisclosureAcceptedVersion = motionDisclosureAcceptedVersion,
+    notificationsDeclined = notificationsDeclined
 )
