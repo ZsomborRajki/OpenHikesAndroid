@@ -136,6 +136,31 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
     fun isDrawable(raw: List<RouteCoordinate>): Boolean =
         checks.all { canDraw(choice = it.choice, check = it, raw = raw) }
 
+    /**
+     * Whether a saved line of [savedSize] points and a raw trace of [rawSize] still hold every
+     * stretch this plan names. Library backup asks it of a hike before writing one and after
+     * reading one, so both sides agree on what is whole.
+     *
+     * A recording keeps its trace only when matching moved the line ([RecordingPreparation]), so a
+     * plan can be whole without one: a signal gap away from any trail is a check saved on GPS, and
+     * the saved line is that answer. [keptRawSize] is how many points the trace was kept with, `0`
+     * for none. It is `null` for a hike or a backup from before the count was stored; there the
+     * checks tell. A line that was moved always has a stretch saved on the trail, so a plan saved
+     * on GPS throughout never had a trace, and any other plan without one is taken to have lost it.
+     * That includes a gap bridged by a trail the fixes were already on, whose line did not move:
+     * nothing stored without the count tells it from a lost trace.
+     */
+    fun isWholeWith(savedSize: Int, rawSize: Int, keptRawSize: Int?): Boolean {
+        val savedHolds = pieces.all { it !is Piece.Kept || it.range.isValidFor(savedSize) } &&
+            checks.all { it.savedRange.isValidFor(savedSize) }
+        val rawHolds = when {
+            keptRawSize != null && keptRawSize != rawSize -> false
+            rawSize > 0 -> checks.all { it.rawRange.isValidFor(rawSize) }
+            else -> keptRawSize == 0 || checks.all { it.savedChoice == RouteCheck.Choice.Gps }
+        }
+        return savedHolds && rawHolds
+    }
+
     fun line(saved: List<RouteCoordinate>, raw: List<RouteCoordinate>): Line {
         val route = ArrayList<RouteCoordinate>(saved.size)
         val checkRanges = LinkedHashMap<Int, RouteIndexRange>(checks.size)

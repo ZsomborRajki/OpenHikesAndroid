@@ -130,6 +130,19 @@ data class PhotoDiscoveryRoute(override val hikeId: HikeId) : HikeScopedRoute
 @Serializable
 data object SettingsRoute : OpenHikesRoute
 
+/** A page within Settings. Offline Maps already has its own destination. */
+@Serializable
+data class SettingsCategoryRoute(val category: SettingsCategory) : OpenHikesRoute
+
+enum class SettingsCategory {
+    HIKING,
+    NOTIFICATIONS,
+    HEALTH_PHOTOS,
+    STORAGE,
+    BACKUP,
+    ABOUT
+}
+
 /**
  * Live GPS trail recording destination pushed onto the shared adaptive back stack.
  */
@@ -216,3 +229,6 @@ data object WeatherDetailRoute : OpenHikesRoute
  * Multibound installer registering a feature module's destinations on the shared [EntryProviderScope].
  */
 typealias EntryProviderInstaller = EntryProviderScope<NavKey>.(OpenHikesNavigator) -> Unit
+
+/** Entry metadata naming the parent entry's content key when a page shares its ViewModels. */
+const val PARENT_VIEW_MODEL_STORE = "openhikes.parentViewModelStore"

@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailStatsProfile
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailStatsPresentation
@@ -134,9 +135,9 @@ class TrailStatsBitmapRendererTest {
             )
         ).presentation
         val temperatures = listOf(
-            -12.0 to DistanceUnit.METRIC,
-            -24.4 to DistanceUnit.IMPERIAL,
-            40.0 to DistanceUnit.IMPERIAL
+            -12.0 to TemperatureUnit.CELSIUS,
+            -24.4 to TemperatureUnit.FAHRENHEIT,
+            40.0 to TemperatureUnit.FAHRENHEIT
         ).map { (celsius, unit) ->
             val reading = checkNotNull(SharedWeatherReading.create(celsius, 0L, SharedWeatherReading.Subject.Hiker))
             TrailWidgetFormatter.temperatureNarrow(reading, unit, Locale.US)
@@ -200,9 +201,9 @@ class TrailStatsBitmapRendererTest {
     @Test
     fun aReadingBelowZeroDrawsAndMeasuresAsItsFigureAlone() {
         val readings = listOf(
-            Triple(-12.0, DistanceUnit.METRIC, Locale.US),
-            Triple(-30.0, DistanceUnit.IMPERIAL, Locale.US),
-            Triple(-12.0, DistanceUnit.METRIC, Locale.forLanguageTag("hr"))
+            Triple(-12.0, TemperatureUnit.CELSIUS, Locale.US),
+            Triple(-30.0, TemperatureUnit.FAHRENHEIT, Locale.US),
+            Triple(-12.0, TemperatureUnit.CELSIUS, Locale.forLanguageTag("hr"))
         )
         for ((celsius, unit, locale) in readings) {
             val reading = checkNotNull(SharedWeatherReading.create(celsius, 0L, SharedWeatherReading.Subject.Hiker))

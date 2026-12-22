@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Definições</string>
-    <string name="settings_section_units">Unidades</string>
-    <string name="settings_unit_metric">Métrico</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Gravação e trilho</string>
+    <string name="settings_hiking">Caminhadas</string>
+    <string name="settings_hiking_summary">Pausa automática, ecrã</string>
+    <string name="settings_notifications">Notificações e seguimento</string>
+    <string name="settings_notifications_summary">Lembretes, atualizações em direto, localização em segundo plano</string>
+    <string name="settings_health_photos">Saúde e Fotografias</string>
+    <string name="settings_health_photos_summary">Health Connect, fototeca, Wikimedia</string>
+    <string name="settings_storage_summary">Gravação automática de blocos, cache do mapa, fotografias</string>
+    <string name="settings_backup_menu_summary">Criar uma cópia de segurança ou restaurar a biblioteca</string>
+    <string name="settings_about_summary">Privacidade, termos, suporte, versão</string>
     <string name="settings_auto_pause_title">Pausa automática</string>
     <string name="settings_auto_pause_summary">Põe uma gravação em pausa quando para durante cinco minutos e retoma-a quando volta a andar.</string>
     <string name="settings_motion_sensors_title">Sensores de movimento</string>
@@ -135,7 +140,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Os detalhes das caminhadas e os locais das fotos foram guardados sem esses ficheiros de imagem. Antes de substituir o telemóvel antigo, guarde dele cópias das fotos em falta ou ilegíveis — restaurar novamente ignora caminhadas que já estejam neste telemóvel, a menos que as apague primeiro.</string>
     <string name="settings_backup_error_write">Não foi possível guardar a cópia de segurança. Verifique se o local escolhido tem espaço e tente novamente.</string>
     <string name="settings_backup_error_too_large">A sua biblioteca é demasiado grande para caber numa única cópia de segurança. Guarde caminhadas individuais nas respetivas páginas ou remova as que não precisa e tente novamente.</string>
-    <string name="settings_backup_error_unreadable_route">Não foi possível fazer a cópia de segurança da sua biblioteca porque uma das caminhadas guardadas tem um percurso danificado. As suas caminhadas guardadas não foram alteradas. Guarde as caminhadas intactas nas respetivas páginas ou remova a caminhada danificada e tente novamente.</string>
+    <string name="settings_backup_error_unreadable_route">Não foi possível fazer a cópia de segurança da sua biblioteca porque uma das caminhadas guardadas, “%1$s”, tem um percurso danificado. As suas caminhadas guardadas não foram alteradas. Guarde as caminhadas intactas nas respetivas páginas ou remova a caminhada danificada e tente novamente.</string>
     <string name="settings_restore_error_not_backup">Este ficheiro não é uma cópia de segurança da biblioteca do OpenHikes.</string>
     <string name="settings_restore_error_newer">Esta cópia vem de uma versão mais recente do OpenHikes. Atualize a app e tente novamente.</string>
     <string name="settings_restore_error_too_large">Esta cópia é demasiado grande para restaurar. Liberte espaço e tente novamente.</string>

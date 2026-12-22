@@ -23,6 +23,8 @@ class FakeLibraryBackupRepository(private val fileName: String = "OpenHikes Libr
     override val recoveryState = MutableStateFlow<LibraryRecoveryState>(LibraryRecoveryState.Idle)
     override val retainedLibrary = MutableStateFlow(RetainedLibraryState())
     val recoveryUris = mutableListOf<String>()
+    var retainedLibraryRefreshes = 0
+        private set
 
     override fun startRecovery(uriString: String): Boolean {
         recoveryUris.add(uriString)
@@ -30,7 +32,9 @@ class FakeLibraryBackupRepository(private val fileName: String = "OpenHikes Libr
         return true
     }
 
-    override suspend fun refreshRetainedLibrary() = Unit
+    override suspend fun refreshRetainedLibrary() {
+        retainedLibraryRefreshes++
+    }
 
     override fun deleteRetainedLibrary() {
         retainedLibrary.value = RetainedLibraryState()

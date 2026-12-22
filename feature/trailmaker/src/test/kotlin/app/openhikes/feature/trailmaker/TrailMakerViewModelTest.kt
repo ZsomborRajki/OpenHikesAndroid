@@ -188,7 +188,7 @@ class TrailMakerViewModelTest {
         advanceUntilIdle()
 
         assertThat(closed).isFalse()
-        assertThat(vm.uiState.value.stopSearch).isNull()
+        assertThat(vm.stopSearch.value).isNull()
         assertThat(vm.uiState.value.placeCard).isNull()
         assertThat(backing.currentStoredDraft).isEqualTo(existingDraft)
 
@@ -308,7 +308,7 @@ class TrailMakerViewModelTest {
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.NewStop))
         vm.onAction(TrailMakerAction.DeleteStop(requireNotNull(vm.uiState.value.rows.first().waypointId)))
         assertThat(vm.uiState.value.rows.count { !it.isOpen }).isEqualTo(2)
-        assertThat(vm.uiState.value.stopSearch).isNull()
+        assertThat(vm.stopSearch.value).isNull()
         assertThat(vm.uiState.value.placeCard).isNull()
 
         saveGate.complete(Unit)
@@ -411,15 +411,15 @@ class TrailMakerViewModelTest {
         vm.onAction(TrailMakerAction.UpdateSearchQuery("Thumsee"))
         advanceTimeBy(300L)
         advanceUntilIdle()
-        assertThat(vm.uiState.value.stopSearch?.results).containsExactly(searchResult)
+        assertThat(vm.stopSearch.value?.results).containsExactly(searchResult)
 
         vm.onAction(TrailMakerAction.PickSearchResult(searchResult))
         advanceUntilIdle()
-        assertThat(vm.uiState.value.stopSearch).isNull()
+        assertThat(vm.stopSearch.value).isNull()
         assertThat(draftRepo.recentStops.first().map { it.name }).containsExactly("Thumsee Trailhead")
 
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.End)))
-        assertThat(vm.uiState.value.stopSearch?.myLocationAvailable).isTrue()
+        assertThat(vm.stopSearch.value?.myLocationAvailable).isTrue()
         vm.onAction(TrailMakerAction.PickMyLocation)
         advanceUntilIdle()
 
@@ -441,13 +441,13 @@ class TrailMakerViewModelTest {
 
         // First search: cache is empty, one-shot fix resolves while search is open.
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.Start)))
-        assertThat(vm.uiState.value.stopSearch?.myLocationAvailable).isFalse()
-        assertThat(vm.uiState.value.stopSearch?.myLocationDenied).isFalse()
+        assertThat(vm.stopSearch.value?.myLocationAvailable).isFalse()
+        assertThat(vm.stopSearch.value?.myLocationDenied).isFalse()
 
         oneShotDeferred.complete(startCoord)
         advanceUntilIdle()
         assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
-        assertThat(vm.uiState.value.stopSearch?.myLocationAvailable).isTrue()
+        assertThat(vm.stopSearch.value?.myLocationAvailable).isTrue()
 
         vm.onAction(TrailMakerAction.PickMyLocation)
         advanceUntilIdle()
@@ -457,7 +457,7 @@ class TrailMakerViewModelTest {
         locationFeed.currentCoordinateProvider = { null }
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.End)))
         advanceUntilIdle()
-        assertThat(vm.uiState.value.stopSearch?.myLocationAvailable).isFalse()
+        assertThat(vm.stopSearch.value?.myLocationAvailable).isFalse()
 
         locationFeed.emitFix(
             LocationFix(
@@ -468,7 +468,7 @@ class TrailMakerViewModelTest {
             )
         )
         advanceUntilIdle()
-        assertThat(vm.uiState.value.stopSearch?.myLocationAvailable).isTrue()
+        assertThat(vm.stopSearch.value?.myLocationAvailable).isTrue()
 
         vm.onAction(TrailMakerAction.PickMyLocation)
         advanceUntilIdle()

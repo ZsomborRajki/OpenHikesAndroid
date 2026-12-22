@@ -103,7 +103,6 @@ private fun saveErrorMessage(saveError: SettingsSaveError): String {
 
 @StringRes
 private fun SettingsPreference.titleResId(): Int = when (this) {
-    SettingsPreference.DISTANCE_UNIT -> R.string.settings_section_units
     SettingsPreference.AUTO_PAUSE -> R.string.settings_auto_pause_title
     SettingsPreference.HIKE_REMINDERS -> R.string.settings_hike_reminders_title
     SettingsPreference.LIVE_UPDATES -> R.string.settings_live_updates_title
