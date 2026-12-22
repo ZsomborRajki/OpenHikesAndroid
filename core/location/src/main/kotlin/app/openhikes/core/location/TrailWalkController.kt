@@ -94,8 +94,8 @@ enum class TrailWalkPhaseChange {
 
 /**
  * Location condition preventing a trail walk from starting or resuming: a missing permission, or
- * [LOCATION_UNAVAILABLE] when no enabled provider would take the registration, which the hiker can
- * fix by turning Location on and trying again.
+ * [LOCATION_UNAVAILABLE] when the phone has no provider that would take the registration. Location
+ * switched off prevents neither: the walk waits for it ([TrailWalkSessionState.isLocationOff]).
  */
 enum class TrailWalkPermissionIssue {
     LOCATION_DENIED,
@@ -103,7 +103,7 @@ enum class TrailWalkPermissionIssue {
     LOCATION_UNAVAILABLE
 }
 
-/** The explanation a refused registration leaves for the hiker, or null when it registered. */
+/** The explanation a refused registration leaves for the hiker, or null when Android took it. */
 internal fun LocationRegistrationResult.trailWalkIssue(): TrailWalkPermissionIssue? = when (this) {
     is LocationRegistrationResult.PermissionDenied ->
         if (status == LocationPermissionStatus.GRANTED_COARSE) {
@@ -112,7 +112,8 @@ internal fun LocationRegistrationResult.trailWalkIssue(): TrailWalkPermissionIss
             TrailWalkPermissionIssue.LOCATION_DENIED
         }
     is LocationRegistrationResult.ProviderUnavailable -> TrailWalkPermissionIssue.LOCATION_UNAVAILABLE
-    LocationRegistrationResult.Registered -> null
+    LocationRegistrationResult.Registered,
+    LocationRegistrationResult.LocationOff -> null
 }
 
 /**
@@ -153,7 +154,12 @@ data class TrailWalkSessionState(
      * Whether Android took the request for fixes since the walk last started or went on. A
      * following [phase] is published a moment earlier, while the start can still be refused.
      */
-    val isLocationConfirmed: Boolean = false
+    val isLocationConfirmed: Boolean = false,
+    /**
+     * The walk waits because Location is switched off on the phone: a [TrailWalkPhase.PAUSED] the
+     * hiker did not ask for, which the engine ends by itself once Location is back on.
+     */
+    val isLocationOff: Boolean = false
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null
@@ -171,6 +177,13 @@ data class TrailWalkSessionState(
 
     val isPaused: Boolean
         get() = walkedHikeId != null && phase == TrailWalkPhase.PAUSED
+
+    /**
+     * The phase its pause control acts on. A walk waiting for Location goes on by itself, so what
+     * the hiker can ask of it is to pause, as of one that is following.
+     */
+    val controlPhase: TrailWalkPhase?
+        get() = if (isLocationOff) TrailWalkPhase.FOLLOWING else phase
 
     val activeWalkKey: AskedWalkKey?
         get() {

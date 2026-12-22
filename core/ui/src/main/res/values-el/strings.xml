@@ -272,4 +272,8 @@
     <string name="offline_download_status_retrying">Αυτόματη νέα δοκιμή</string>
     <string name="offline_download_status_downloading">%1$s από %2$s</string>
     <string name="offline_download_status_checking">Έλεγχος…</string>
+
+    <string name="location_off_title">Η Τοποθεσία είναι ανενεργή</string>
+    <string name="location_off_body">Η πεζοπορία σας συνεχίζεται αυτόματα μόλις ενεργοποιηθεί ξανά η Τοποθεσία. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
+    <string name="location_off_turn_on">Ενεργοποίηση Τοποθεσίας</string>
 </resources>

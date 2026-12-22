@@ -37,6 +37,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.format.creditsText
 import app.openhikes.core.ui.format.prefixText
 import app.openhikes.core.ui.format.rememberFormatterWords
@@ -125,8 +126,12 @@ internal fun MapModesOfflineMapsRow(
     }
 }
 
+/**
+ * TalkBack reads the message out as it appears, and again when another choice does not save either,
+ * which a new [failureCount] tells.
+ */
 @Composable
-internal fun MapModesSaveErrorBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MapModesSaveErrorBanner(failureCount: Int, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(CardCornerRadius),
@@ -151,7 +156,9 @@ internal fun MapModesSaveErrorBanner(onDismiss: () -> Unit, modifier: Modifier =
                 text = stringResource(R.string.map_modes_save_error_message),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .announced(occurrence = failureCount)
             )
             TextButton(
                 onClick = onDismiss,

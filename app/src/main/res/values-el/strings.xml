@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Επιλεγμένο μονοπάτι</string>
     <string name="trail_widget_config_selected_summary">Ακολουθεί την πεζοπορία που είναι ανοιχτή στο OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Καρφίτσωμα συγκεκριμένης πεζοπορίας</string>
-    <string name="trail_widget_config_selected_badge">Επιλεγμένο</string>
     <string name="qs_tile_start_hike">Έναρξη πεζοπορίας</string>
     <string name="qs_tile_stop_hike">Διακοπή πεζοπορίας</string>
     <string name="qs_tile_finishing">Ολοκλήρωση…</string>

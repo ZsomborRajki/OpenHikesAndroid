@@ -22,7 +22,7 @@ dependencies {
     api(libs.androidx.compose.ui.test.junit4.accessibility)
     api(libs.hilt.android.testing)
     implementation(libs.androidx.core.ktx)
-    // Only RecompositionTracePlugin names a Robolectric type, and only Robolectric loads it.
+    // Only RecompositionTracePlugin and LiveRegionReadings name Robolectric types, and only Robolectric loads them.
     compileOnly(libs.robolectric)
     testImplementation(libs.robolectric)
 }

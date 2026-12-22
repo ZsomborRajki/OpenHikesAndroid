@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Trilho selecionado</string>
     <string name="trail_widget_config_selected_summary">Segue a caminhada que estiver aberta no OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Fixar uma caminhada específica</string>
-    <string name="trail_widget_config_selected_badge">Selecionado</string>
     <string name="qs_tile_start_hike">Iniciar caminhada</string>
     <string name="qs_tile_stop_hike">Parar caminhada</string>
     <string name="qs_tile_finishing">A terminar…</string>

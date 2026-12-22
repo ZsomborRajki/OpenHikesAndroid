@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +63,8 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.LocationOffNotice
 import app.openhikes.core.ui.components.TrailCoverageRing
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
@@ -232,6 +236,7 @@ internal fun ShowRouteOverviewWhenWalkStarts(uiState: HikeDetailUiState, listSta
 @Composable
 internal fun HikeActiveWalkCard(
     phase: TrailWalkPhase,
+    isLocationOff: Boolean,
     tintHex: String,
     distanceUnit: DistanceUnit,
     walkProgressFlow: StateFlow<TrailWalkProgressState>,
@@ -253,8 +258,10 @@ internal fun HikeActiveWalkCard(
         ) {
             WalkPhaseLeafRow(
                 phase = phase,
+                isLocationOff = isLocationOff,
                 activeSecondsProvider = activeSecondsProvider
             )
+            if (isLocationOff) LocationOffNotice()
             TrailProgressLeaf(
                 walkProgressFlow = walkProgressFlow,
                 accentColor = accent,
@@ -280,7 +287,7 @@ internal fun HikeActiveWalkCard(
 }
 
 @Composable
-private fun WalkPhaseLeafRow(phase: TrailWalkPhase, activeSecondsProvider: () -> Double) {
+private fun WalkPhaseLeafRow(phase: TrailWalkPhase, isLocationOff: Boolean, activeSecondsProvider: () -> Double) {
     val isLive = phase == TrailWalkPhase.FOLLOWING
     var activeSeconds by remember(phase) { mutableDoubleStateOf(activeSecondsProvider()) }
 
@@ -293,10 +300,10 @@ private fun WalkPhaseLeafRow(phase: TrailWalkPhase, activeSecondsProvider: () ->
     }
 
     val dotColor = if (isLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val phaseText = if (isLive) {
-        stringResource(R.string.walk_phase_active)
-    } else {
-        stringResource(R.string.walk_phase_paused)
+    val phaseText = when {
+        isLocationOff -> stringResource(CoreUiR.string.location_off_title)
+        isLive -> stringResource(R.string.walk_phase_active)
+        else -> stringResource(R.string.walk_phase_paused)
     }
     Row(
         modifier = Modifier
@@ -411,7 +418,9 @@ internal fun HikeFollowTrailCard(enabled: Boolean, onToggle: (Boolean) -> Unit, 
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = WalkRowMinHeight)
-                .padding(horizontal = WalkCardPadding, vertical = 12.dp),
+                .toggleable(value = enabled, role = Role.Switch, onValueChange = onToggle)
+                .padding(horizontal = WalkCardPadding, vertical = 12.dp)
+                .testTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -432,10 +441,11 @@ internal fun HikeFollowTrailCard(enabled: Boolean, onToggle: (Boolean) -> Unit, 
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            // The row is the switch; this one keeps the room a switch of its own would take.
             Switch(
                 checked = enabled,
-                onCheckedChange = onToggle,
-                modifier = Modifier.testTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH)
+                onCheckedChange = null,
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
         }
     }

@@ -161,7 +161,16 @@ class MapModesViewModelTest {
             settingsRepo.nextWriteFailure = IOException("Disk full")
             viewModel.onSetShowsHikingRoutes(false)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().saveError).isTrue()
+            val firstFailure = expectMostRecentItem()
+            assertThat(firstFailure.saveError).isTrue()
+
+            // The same error of another try is a failure of its own, for TalkBack to read out again.
+            settingsRepo.nextWriteFailure = IOException("Disk full")
+            viewModel.onSetShowsHikingRoutes(false)
+            advanceUntilIdle()
+            val secondFailure = expectMostRecentItem()
+            assertThat(secondFailure.saveError).isTrue()
+            assertThat(secondFailure.saveFailureCount).isEqualTo(firstFailure.saveFailureCount + 1)
 
             viewModel.onDismissSaveError()
             advanceUntilIdle()

@@ -12,6 +12,10 @@ import kotlinx.serialization.Serializable
  * what [timestampEpochMillis] is worked out from. A fix waits in queues between the device and an
  * engine, and the clock may be changed meanwhile, so an engine works it out again as it uses the
  * fix (`HikeClock.placed`). `null` for a fix no device stamped.
+ * @property locationOffAtElapsedMillis when Location last went off on the phone before this fix, by
+ * elapsed realtime, or `null` when it has not. Two fixes that differ in it have a stretch between
+ * them that nobody saw. It is on every fix since, not only the first, so none that is dropped or
+ * held back on the way takes the word of it along.
  */
 data class LocationFix(
     val latitude: Double,
@@ -23,7 +27,8 @@ data class LocationFix(
     val courseDegrees: Double? = null,
     val courseAccuracyDegrees: Double? = null,
     val speedMps: Double? = null,
-    val elapsedRealtimeMillis: Long? = null
+    val elapsedRealtimeMillis: Long? = null,
+    val locationOffAtElapsedMillis: Long? = null
 ) {
     val coordinate: GeoCoordinate
         get() = GeoCoordinate(latitude = latitude, longitude = longitude)

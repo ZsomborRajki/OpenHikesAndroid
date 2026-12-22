@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Traseul selectat</string>
     <string name="trail_widget_config_selected_summary">Urmărește drumeția deschisă în OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Fixați o anumită drumeție</string>
-    <string name="trail_widget_config_selected_badge">Selectat</string>
     <string name="qs_tile_start_hike">Începeți drumeția</string>
     <string name="qs_tile_stop_hike">Opriți drumeția</string>
     <string name="qs_tile_finishing">Se finalizează…</string>
