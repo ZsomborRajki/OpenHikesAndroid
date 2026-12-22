@@ -17,11 +17,14 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.time.Instant
+import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,9 +38,14 @@ class RouteEditInstrumentedTest {
     @get:Rule(order = 1)
     val composeRule = createEmptyComposeRule()
 
+    @Inject
+    lateinit var clock: TestClock
+
     @Before
     fun setUp() {
         hiltRule.inject()
+        // The day after the fixture was walked, so an import does not read its times as still to come.
+        clock.set(Instant.parse("2026-07-02T08:00:00Z"))
         composeRule.enableAccessibilityChecks()
     }
 

@@ -37,6 +37,7 @@ import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -527,7 +528,8 @@ class RouteEditStoreTest {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
             },
             launchConfigHolder = LaunchConfigHolder(config),
-            clock = TestClock(),
+            // The day after the fixture's walk, so its times are not read as still to come.
+            clock = TestClock(Instant.parse("2026-07-02T08:00:00Z")),
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher
         )

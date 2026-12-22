@@ -306,6 +306,13 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     map.
   - Location permission is requested when the hiker first taps My Location or
     starts an activity, never at launch.
+  - Notifications are asked for while a hike runs without them and the app is on
+    screen, whatever started it (`HikeNotificationsViewModel`), never before
+    Android took the hike’s location request (`isRunning`): a start that fails
+    asks nothing. A refusal is remembered and not asked about again; Settings →
+    Notifications & Tracking says why no notification shows and opens Android’s
+    page for them.
+    The *Background Trail Tracking* switch, which needs them, asks on its own.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay
   ownership to the top active back-stack entry, never “last composable entered”.
 - **Predictive back & atomic delete:** Every pushed route, dialog, search bar,
@@ -439,7 +446,7 @@ contracts across every slice:
   over bespoke widgets. Verify typography up to `200%` font scale; use crisp
   American English copy in `values/strings.xml`, typographic apostrophes (`’`),
   `<plurals>`, and locale-aware unit/number formatting.
-- **Every string ships in all seventeen translations in the same change:** the
+- **Every string ships in all eighteen translations in the same change:** the
   locales in `app/src/main/res/xml/locales_config.xml`, the set the iOS app
   ships. Reuse the iOS String Catalogs’ wording where the English matches, and
   take each language’s form of address, quotes, and words for the app’s things

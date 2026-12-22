@@ -105,6 +105,9 @@ class FakeCommonsPhotoSource(
     /** Whether a route's photos are reported one by one as they land, as the live source does. */
     var reportsLandings: Boolean = false
 
+    /** Photos picked along with the route's when [reportsLandings], whose downloads then fail. */
+    var undeliveredPhotos: List<CommonsTrailPhoto> = emptyList()
+
     /** Runs after each landing is reported, so a test can act while the rest are still landing. */
     var afterLanding: suspend (CommonsTrailPhoto) -> Unit = {}
 
@@ -124,7 +127,8 @@ class FakeCommonsPhotoSource(
     ): List<CommonsTrailPhoto> {
         val photos = photosAlongRoute(route, stagingDirectoryPath)
         if (reportsLandings && photos.isNotEmpty()) {
-            onProgress(CommonsRouteProgress.Picked(photos.size))
+            val walkingOrder = (photos + undeliveredPhotos).sortedBy { it.distanceAlongRouteMeters }
+            onProgress(CommonsRouteProgress.Picked(walkingOrder.map { it.id }))
             for (photo in photos) {
                 onProgress(CommonsRouteProgress.Landed(photo))
                 afterLanding(photo)

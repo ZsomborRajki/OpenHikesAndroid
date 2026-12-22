@@ -68,7 +68,10 @@ internal class GpxImportStore(
      * one transaction. A file of one track is never asked about; choosing none keeps nothing.
      */
     suspend fun importFile(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser): GpxImportResult {
-        val picked = when (val parsed = withContext(defaultDispatcher) { GpxParser.parseContentsForImport(bytes) }) {
+        val parsed = withContext(defaultDispatcher) {
+            GpxParser.parseContentsForImport(bytes, clock.nowEpochMillis())
+        }
+        val picked = when (parsed) {
             is GpxParseResult.Failure -> parsed
             is GpxParseResult.Success -> GpxTrackPicker.pick(parsed.value, fileName, chooser, titleWords)
         }
@@ -86,7 +89,7 @@ internal class GpxImportStore(
         bytes: ByteArray,
         limits: GpxImportLimits = GpxImportLimits()
     ): GpxParseResult<List<GpxTrack>> {
-        val parsed = withContext(defaultDispatcher) { GpxParser.parseAll(bytes, limits) }
+        val parsed = withContext(defaultDispatcher) { GpxParser.parseAll(bytes, limits, clock.nowEpochMillis()) }
         val tracks = (parsed as? GpxParseResult.Success)?.value?.filter { it.route.size >= MINIMUM_ROUTE_POINTS }
         return when {
             parsed is GpxParseResult.Failure -> parsed
@@ -370,7 +373,7 @@ internal class GpxImportStore(
             HikeRouteChunkEntity(hikeId = hikeId, chunkIndex = index, chunkBlob = blob)
         }
         val placeEntities = buildPlaceEntities(hikeId, dateMillis, track)
-        val photoEntities = buildPhotoEntities(hikeId, track)
+        val photoEntities = buildPhotoEntities(hikeId, dateMillis, track)
         val localEntity = HikeLocalStateEntity(
             hikeId = hikeId,
             listOrder = null,
@@ -403,17 +406,18 @@ internal class GpxImportStore(
             )
         }
 
-    private fun buildPhotoEntities(hikeId: String, track: GpxTrack): List<HikePhotoEntity> = track.photos.map { wpt ->
-        HikePhotoEntity(
-            id = UUID.randomUUID().toString(),
-            hikeId = hikeId,
-            capturedAtEpochMillis = wpt.capturedAtEpochMillis,
-            latitude = wpt.coordinate.latitude,
-            longitude = wpt.coordinate.longitude,
-            importedAuthorName = wpt.authorName,
-            isPlaceOnly = true
-        )
-    }
+    private fun buildPhotoEntities(hikeId: String, dateMillis: Long, track: GpxTrack): List<HikePhotoEntity> =
+        track.photos.map { wpt ->
+            HikePhotoEntity(
+                id = UUID.randomUUID().toString(),
+                hikeId = hikeId,
+                capturedAtEpochMillis = wpt.capturedAtEpochMillis ?: dateMillis,
+                latitude = wpt.coordinate.latitude,
+                longitude = wpt.coordinate.longitude,
+                importedAuthorName = wpt.authorName,
+                isPlaceOnly = true
+            )
+        }
 
     private fun RestoredPhoto.toEntity(hikeId: String, hikeDateMillis: Long) = HikePhotoEntity(
         id = id,

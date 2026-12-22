@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import kotlinx.coroutines.Dispatchers
@@ -76,20 +78,18 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
     val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
     TrackSheetTop(targets = targets, sheetTopProvider = sheetTopProvider)
 
-    current.pins.forEachIndexed { index, item ->
-        PhotoPinTarget(
-            item = item,
-            isSelected = item.id == current.selectedPinId,
-            targets = targets,
-            stackIndex = index,
-            usablePadding = usablePadding,
-            onClick = { currentHandlerProvider()?.onTapPhotoPin(item.id) },
-            modifier = Modifier.placedAt(
-                position = Position(longitude = item.coordinate.longitude, latitude = item.coordinate.latitude),
+    TrailPhotoPins(
+        overlay = current,
+        targets = targets,
+        usablePadding = usablePadding,
+        onTapPin = { pinId -> currentHandlerProvider()?.onTapPhotoPin(pinId) },
+        placement = { coordinate ->
+            Modifier.placedAt(
+                position = Position(longitude = coordinate.longitude, latitude = coordinate.latitude),
                 alignment = Alignment.Center
             )
-        )
-    }
+        }
+    )
 
     current.selectedPin?.let { selected ->
         MapPhotoPinCallout(
@@ -100,6 +100,33 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
             handlerProvider = { currentHandlerProvider() },
             onOpenPhoto = { currentHandlerProvider()?.onTapPhotoCallout(selected.pin.photo.id) }
         )
+    }
+}
+
+/**
+ * The pins of [overlay], each where [placement] puts its coordinate. A pin is known by its spot, so
+ * photos landing before it on the trail or beside it there leave a screen reader's focus on it.
+ */
+@Composable
+internal fun TrailPhotoPins(
+    overlay: MapTrailPhotosOverlay,
+    targets: MapMarkerTargets,
+    usablePadding: PaddingValues,
+    onTapPin: (pinId: String) -> Unit,
+    placement: (GeoCoordinate) -> Modifier
+) {
+    overlay.pins.forEachIndexed { index, item ->
+        key(item.coordinate) {
+            PhotoPinTarget(
+                item = item,
+                isSelected = item.id == overlay.selectedPinId,
+                targets = targets,
+                stackIndex = index,
+                usablePadding = usablePadding,
+                onClick = { onTapPin(item.id) },
+                modifier = placement(item.coordinate)
+            )
+        }
     }
 }
 
@@ -201,13 +228,18 @@ private fun MapOverlayScope.MapPhotoPinCallout(
     }
 }
 
+/**
+ * The picture of the photo [item] leads with, or `null` until it is read. Never the photo before
+ * it: the callout stays open when an earlier photo joins its pin, and a tap opens the photo that
+ * leads it now.
+ */
 @Suppress("InjectDispatcher")
 @Composable
-private fun rememberDecodedCalloutThumbnail(
+internal fun rememberDecodedCalloutThumbnail(
     item: MapPhotoPinItem,
     handlerProvider: () -> TrailPhotosMapInteractionHandler?
-): ImageBitmap? {
-    val state by produceState<ImageBitmap?>(initialValue = null, key1 = item.pin.photo.id) {
+): ImageBitmap? = key(item.pin.photo.id) {
+    val state by produceState<ImageBitmap?>(initialValue = null) {
         val bytes = handlerProvider()?.loadThumbnailBytes(item.pin.photo)
         value = if (bytes != null) {
             withContext(Dispatchers.Default) {
@@ -217,7 +249,7 @@ private fun rememberDecodedCalloutThumbnail(
             null
         }
     }
-    return state
+    state
 }
 
 @Composable

@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">Откроется в настройках системы</string>
     <string name="settings_hike_reminders_title">Напоминания в походе</string>
     <string name="settings_hike_reminders_summary">Уведомляет, когда вы трогаетесь в путь, пока поход на паузе, стоите на месте 15 минут во время записи или 30 минут на автопаузе, сходите с тропы, по которой идете, или можете не успеть закончить до темноты.</string>
+    <string name="settings_notifications_off">Android не разрешает приложению OpenHikes показывать все уведомления, поэтому вы можете пропустить ход похода или напоминания. Сами походы работают как обычно.</string>
     <string name="settings_background_tracking_title">Фоновое отслеживание тропы</string>
     <string name="settings_background_tracking_summary">OpenHikes может время от времени проверять вашу геопозицию, пока приложение закрыто, чтобы начать вести по последней открытой тропе, как только вы отправитесь по ней.</string>
     <string name="settings_background_tracking_needs_all_the_time">Приложению OpenHikes не разрешено всегда использовать вашу геопозицию, поэтому эта функция не может работать.</string>

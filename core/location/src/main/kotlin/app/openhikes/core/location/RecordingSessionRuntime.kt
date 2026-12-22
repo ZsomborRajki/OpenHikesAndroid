@@ -192,10 +192,11 @@ internal class RecordingSessionRuntime(
         )
     )
 
+    /** Publishes the [profile] Android has just taken a location request for. */
     fun publishEnergyProfile(profile: RecordingEnergyProfile) {
-        if (stateFlow.value.energyProfile != profile) {
-            stateFlow.value = stateFlow.value.copy(energyProfile = profile)
-        }
+        val current = stateFlow.value
+        val next = current.copy(energyProfile = profile, isLocationConfirmed = current.isCapturingFixes)
+        if (next != current) stateFlow.value = next
     }
 
     fun appendTracePoint(coordinate: RouteCoordinate) {

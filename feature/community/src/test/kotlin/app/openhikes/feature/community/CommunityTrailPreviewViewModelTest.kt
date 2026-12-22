@@ -29,6 +29,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -78,6 +79,94 @@ class CommunityTrailPreviewViewModelTest {
         assertThat(harness.hikeRepo.hikes.first().single().importedFromListingId).isEqualTo(harness.trail.listingId)
         assertThat(harness.viewModel.uiState.value.isSaved).isTrue()
         collector.cancel()
+    }
+
+    @Test
+    fun showsACompletedThumbnailAndPinWhileTheEarlierOneIsStillDownloading() = runTest {
+        val releaseEarlierPhoto = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            trailPhotos = trailPhotos.reversed()
+            reportsLandings = true
+            afterLanding = { photo -> if (photo.pageId == 9002) releaseEarlierPhoto.await() }
+        })
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        val route = CommunityTrailPreviewRoute(harness.trail.listingId)
+
+        advanceUntilIdle()
+
+        val partial = harness.viewModel.uiState.value
+        assertThat(partial.isSearchingPhotos).isTrue()
+        assertThat(partial.pickedPhotoIds).containsExactly("commons:9001", "commons:9002").inOrder()
+        assertThat(partial.photos.map { it.pageId }).containsExactly(9002)
+        assertThat(harness.sessionStore.photosForOwner(harness.trail.listingId).map { it.pageId }).containsExactly(9002)
+        val pins = harness.photosOverlayState.claimFor(route)?.overlay?.pins.orEmpty()
+        assertThat(pins.map { it.pin.photo.id }).containsExactly(partial.photos.single().id)
+
+        releaseEarlierPhoto.complete(Unit)
+        advanceUntilIdle()
+
+        val finished = harness.viewModel.uiState.value
+        assertThat(finished.photos.map { it.pageId }).containsExactly(9001, 9002).inOrder()
+        assertThat(finished.pickedPhotoIds).isEmpty()
+        assertThat(finished.isSearchingPhotos).isFalse()
+        assertThat(harness.photosOverlayState.claimFor(route)?.overlay?.pins).hasSize(2)
+        collector.cancel()
+    }
+
+    @Test
+    fun aPhotoWhoseDownloadFailedKeepsNoPlaceOnceTheSearchIsOver() = runTest {
+        val releaseSearch = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            undeliveredPhotos = listOf(trailPhotos.first())
+            trailPhotos = listOf(trailPhotos.last())
+            reportsLandings = true
+            afterLanding = { releaseSearch.await() }
+        })
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.pickedPhotoIds).hasSize(2)
+
+        releaseSearch.complete(Unit)
+        advanceUntilIdle()
+
+        val finished = harness.viewModel.uiState.value
+        assertThat(finished.photos.map { it.pageId }).containsExactly(9002)
+        assertThat(finished.pickedPhotoIds).isEmpty()
+        assertThat(finished.isSearchingPhotos).isFalse()
+        collector.cancel()
+    }
+
+    @Test
+    fun keepsTheCalloutOpenWhenAnotherPhotoJoinsItsPin() = runTest {
+        val releaseEarlierPhoto = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            val first = trailPhotos.first()
+            val second = trailPhotos.last().copy(
+                coordinate = first.coordinate,
+                distanceAlongRouteMeters = first.distanceAlongRouteMeters
+            )
+            trailPhotos = listOf(second, first)
+            reportsLandings = true
+            afterLanding = { photo -> if (photo.id == second.id) releaseEarlierPhoto.await() }
+        })
+        val route = CommunityTrailPreviewRoute(harness.trail.listingId)
+
+        advanceUntilIdle()
+
+        val claim = requireNotNull(harness.photosOverlayState.claimFor(route))
+        val landed = claim.overlay.pins.single().id
+        claim.handler?.onTapPhotoPin(landed)
+        val selected = requireNotNull(harness.photosOverlayState.claimFor(route)).overlay
+        assertThat(selected.selectedPin?.id).isEqualTo(landed)
+
+        releaseEarlierPhoto.complete(Unit)
+        advanceUntilIdle()
+
+        val finished = requireNotNull(harness.photosOverlayState.claimFor(route)).overlay
+        val group = finished.pins.single()
+        assertThat(group.pin.photoIds).containsExactly(group.id, landed).inOrder()
+        assertThat(finished.selectedPin).isEqualTo(group)
+        assertThat(finished.selectionToken).isEqualTo(selected.selectionToken)
     }
 
     @Test
@@ -267,7 +356,8 @@ class CommunityTrailPreviewViewModelTest {
         hikeRepo: FakeHikeRepository = FakeHikeRepository(),
         curatedTrailSource: FakeCuratedTrailSource? = null,
         communityOverlayState: CommunityOverlayState = CommunityOverlayState(),
-        startBrowsingBeforePreview: Boolean = false
+        startBrowsingBeforePreview: Boolean = false,
+        configureCommons: FakeCommonsPhotoSource.() -> Unit = {}
     ): PreviewTestHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trail = CommunityTestFixtures.almbachklammTrail()
@@ -281,7 +371,7 @@ class CommunityTrailPreviewViewModelTest {
         }
         val commonsSource = FakeCommonsPhotoSource(
             trailPhotos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
-        )
+        ).apply(configureCommons)
         val highlightState = RouteHighlightState()
         val photosOverlayState = TrailPhotosOverlayState()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
