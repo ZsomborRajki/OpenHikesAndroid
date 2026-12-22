@@ -76,4 +76,43 @@ class RouteProfileHighestTest {
         assertThat(highest(route) { listOf(0.0, Math.nextUp(it.distances[2])) }).isEqualTo(1_200.0)
         assertThat(highest(route) { listOf(Math.nextUp(it.distances[3]), it.distances[4]) }).isEqualTo(1_900.0)
     }
+
+    @Test
+    fun aStretchThatEndsHalfAMillimeterShortOfAPointDidNotReachIt() {
+        val route = piece(1_000.0, 1_100.0, 1_200.0)
+
+        assertThat(highest(route) { listOf(0.0, it.distances[2] - 0.0005) }).isEqualTo(1_100.0)
+        assertThat(highest(route) { listOf(it.distances[1] - 0.0005, 0.0) }).isEqualTo(1_000.0)
+    }
+
+    @Test
+    fun aPieceAllOnOneSpotIsReachedOnlyByAWalkOnPastIt() {
+        val spot = piece(1_500.0, longitude = 11.05, resumes = true)
+        val route = piece(1_100.0, 1_200.0, 1_300.0) +
+            spot + spot.map { it.copy(elevationMeters = 1_510.0, boundary = null) } +
+            piece(1_250.0, 1_150.0, 1_050.0, longitude = 11.1, resumes = true)
+
+        assertThat(highest(route) { listOf(it.distances[1], it.distances[6]) }).isEqualTo(1_510.0)
+        assertThat(highest(route) { listOf(0.0, it.totalDistanceMeters) }).isEqualTo(1_510.0)
+        assertThat(highest(route) { listOf(0.0, it.distances[3]) }).isEqualTo(1_300.0)
+        assertThat(highest(route) { listOf(it.distances[4], it.distances[6]) }).isEqualTo(1_250.0)
+    }
+
+    @Test
+    fun manyShortRunsAndManyStretchesAreGoneThroughOnceTogether() {
+        // 400 runs of one 100 m leg each, the highest point on the 301st; a stretch over every other one.
+        val route = (0 until 400).flatMap { run ->
+            piece(1_000.0, if (run == 300) 2_000.0 else 1_100.0, longitude = 11.0 + run * 0.001, resumes = run > 0)
+        }
+        val profile = RouteProfile.from(route)
+        val stretches = (0 until 400 step 2).map { profile.distances[2 * it]..profile.distances[2 * it + 1] }
+        var reads = 0
+        val counted = object : AbstractList<ClosedFloatingPointRange<Double>>() {
+            override val size = stretches.size
+            override fun get(index: Int) = stretches[index].also { reads++ }
+        }
+
+        assertThat(profile.highestMeters(route, counted)).isEqualTo(2_000.0)
+        assertThat(reads).isAtMost(400 + stretches.size)
+    }
 }
