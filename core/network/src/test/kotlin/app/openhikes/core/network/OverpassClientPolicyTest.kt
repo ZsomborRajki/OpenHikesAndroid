@@ -25,6 +25,7 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
@@ -413,6 +414,29 @@ class OverpassClientPolicyTest {
         assertThat(harness.requestCount.get()).isEqualTo(1)
         assertThat(outcome.outage).isEqualTo(PlaceSearchOutage.RATE_LIMITED)
         assertThat(outcome.places.map { it.name }).containsExactly("Cached Corridor Peak")
+    }
+
+    @Test
+    fun aSilentServerCostsACorridorSearchOneWaitAndTheNextSearchNothing() = runTest {
+        val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
+        val route = List(31) { step -> RouteCoordinate(latitude = 47.50 + step * 0.01, longitude = 12.50) }
+        val source = object : TrailPointSource {
+            override val isAvailable: Boolean = true
+
+            override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>) =
+                harness.places.queryPlaces(TrailPointQuery.searchBoxes(area), symbols)
+        }
+        harness.responder = { _, _ -> throw SocketTimeoutException("timeout") }
+
+        val silent = TrailPlaceCorridorSearch.search(route, emptyList(), source, setOf(TrailPlaceSymbol.SUMMIT))
+        assertThat(silent.outage).isEqualTo(PlaceSearchOutage.UNAVAILABLE)
+        assertThat(harness.requestCount.get()).isEqualTo(1)
+
+        harness.requestCount.set(0)
+        harness.responder = { _, _ -> jsonResponse(200, EMPTY_ELEMENTS_JSON) }
+        val answered = TrailPlaceCorridorSearch.search(route, emptyList(), source, setOf(TrailPlaceSymbol.SUMMIT))
+        assertThat(answered.outage).isNull()
+        assertThat(harness.requestCount.get()).isEqualTo(TrailPlaceCorridorSearch.areas(route).size)
     }
 
     @Test

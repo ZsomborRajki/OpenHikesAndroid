@@ -380,12 +380,21 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             settingsFlow.map { it.shownSearchPlaceSymbols }.distinctUntilChanged().collect { shown ->
                 filterSaves.onStored(shown)
                 latestShownSymbols = shown
+                if (shown.isEmpty()) cancelSearch()
                 val area = lastAreaAsked
                 if (area != null && shown.isNotEmpty() && !shown.all(lastSymbolsAsked::contains)) {
                     askArea(area, shown)
                 }
             }
         }
+    }
+
+    /** Withdraws a search still out, which the next kind switched on asks for again. */
+    private fun cancelSearch() {
+        if (searchJob?.isActive != true) return
+        searchJob?.cancel()
+        lastSymbolsAsked = emptySet()
+        searchState.update { it.copy(isSearching = false) }
     }
 
     private fun askArea(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>) {

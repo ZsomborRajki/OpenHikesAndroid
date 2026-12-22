@@ -969,8 +969,9 @@ class MapShellViewModel internal constructor(
         communityOverlayState.consumeNavigation(token)
     }
 
+    /** Asked of the session itself: the map's handler is there only once the overlay has been built. */
     fun onStopCommunityBrowsing() {
-        communityOverlayState.interactionHandler?.onStopBrowsing()
+        communitySessionStore?.stopBrowsing()
     }
 
     internal fun createCommunityChrome(pill: MapCommunitySearchPillState?): MapCommunityChromeState =

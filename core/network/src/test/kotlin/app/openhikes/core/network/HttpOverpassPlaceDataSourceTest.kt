@@ -16,14 +16,24 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.net.URLDecoder
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
@@ -174,9 +184,48 @@ class HttpOverpassPlaceDataSourceTest {
         assertThat(server.requestCount).isEqualTo(1)
     }
 
+    @Test
+    fun aSearchReplacedByAnotherChoiceOfKindsLeavesOnlyTheNewRequestAndItsPlaces() = runBlocking<Unit> {
+        val httpClient = OkHttpClient()
+        val boxes = TrailPointQuery.searchBoxes(VALLEY)
+        // Answered by what each request asks for, so it does not matter which reaches the server first.
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val query = URLDecoder.decode(request.body?.utf8().orEmpty(), Charsets.UTF_8)
+                return if ("parking" in query) {
+                    MockResponse.Builder().onResponseStart(SocketEffect.Stall).build()
+                } else {
+                    MockResponse.Builder().code(200).body(denseValleyJson()).build()
+                }
+            }
+        }
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            val source = dataSource(TileNetworkConditions(isOnline = true), ioDispatcher, httpClient)
+            val replaced = async { source.queryPlaces(boxes, setOf(TrailPlaceSymbol.PARKING)) }
+            yield()
+            assertThat(server.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+
+            replaced.cancel()
+            val current = source.queryPlaces(boxes, setOf(TrailPlaceSymbol.SUMMIT))
+
+            val end = withTimeout(5_000L) { runCatching { replaced.await() } }
+            assertThat(end.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+            assertThat((current as TrailPointSearchResult.Places).places.map { it.name }).containsExactly("Watzmann")
+            assertThat(httpClient.dispatcher.runningCallsCount()).isEqualTo(0)
+            assertThat(server.requestCount).isEqualTo(2)
+            assertThat(cacheDir.list().orEmpty().toList()).containsExactly("node_1.json")
+        }
+    }
+
     private fun dataSource(
         network: TileNetworkConditions,
         scheduler: TestCoroutineScheduler
+    ): HttpOverpassPlaceDataSource = dataSource(network, UnconfinedTestDispatcher(scheduler))
+
+    private fun dataSource(
+        network: TileNetworkConditions,
+        ioDispatcher: CoroutineDispatcher,
+        httpClient: OkHttpClient = OkHttpClient()
     ): HttpOverpassPlaceDataSource {
         val interactive = TileNetworkPolicyEvaluator.evaluate(TileNetworkPurpose.INTERACTIVE, network)
         val policy = object : TileNetworkPolicy {
@@ -186,7 +235,7 @@ class HttpOverpassPlaceDataSourceTest {
                 TileNetworkPolicyEvaluator.evaluate(purpose, network)
         }
         val client = OverpassClient(
-            httpClient = OkHttpClient(),
+            httpClient = httpClient,
             tileNetworkPolicy = policy,
             retryDeadline = OverpassRetryDeadline(clock),
             endpointUrl = server.url("/api/interpreter").toString()
@@ -195,7 +244,7 @@ class HttpOverpassPlaceDataSourceTest {
             overpassClient = client,
             clock = clock,
             cacheDir = cacheDir,
-            ioDispatcher = UnconfinedTestDispatcher(scheduler)
+            ioDispatcher = ioDispatcher
         )
     }
 
