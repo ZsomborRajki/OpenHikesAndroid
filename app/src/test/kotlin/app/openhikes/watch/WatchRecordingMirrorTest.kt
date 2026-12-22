@@ -1,5 +1,6 @@
 package app.openhikes.watch
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
@@ -17,6 +18,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchMirrorPublication
+import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
@@ -47,9 +49,15 @@ class WatchRecordingMirrorTest {
         UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL))
     )
 
+    /** How far the phone's wall clock was changed since the test began. */
+    private var wallClockChangeMillis = 0L
+
     private fun TestScope.startMirror(messageLink: WearableMessageLink = link) {
         val clock = object : OpenHikesClock {
-            override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
+            override fun now(): Instant =
+                Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime + wallClockChangeMillis)
+
+            override fun monotonicMillis(): Long = testScheduler.currentTime
         }
         val widgetStore = FakeWidgetSnapshotStore()
         WatchRecordingMirror(
@@ -63,7 +71,7 @@ class WatchRecordingMirrorTest {
                 updateDispatcher = FakeWidgetUpdateDispatcher(widgetStore)
             ),
             userSettingsRepository = settings,
-            clock = clock,
+            clock = HikeClock(clock),
             applicationScope = backgroundScope
         ).start()
         runCurrent()
@@ -157,6 +165,40 @@ class WatchRecordingMirrorTest {
         runCurrent()
         assertThat(pushes()).isEmpty()
     }
+
+    @Test
+    fun aWatchStillGetsAndKeepsFiguresAndTheStopAfterThePhonesClockIsChanged() = runTest {
+        startMirror()
+        for (change in listOf(-3_600_000L, 3_600_000L)) {
+            recording.start()
+            walk(100.0)
+            runCurrent()
+            watchLooks()
+            runCurrent()
+            wallClockChangeMillis += change
+            val sentBefore = pushes().size
+
+            walk(240.0)
+            advanceTimeBy(WatchMirrorPublication.UPDATE_FLOOR_MILLIS + 1)
+            runCurrent()
+            assertThat(pushes().size).isEqualTo(sentBefore + 1)
+            assertThat(watchHolds()?.distanceMeters).isEqualTo(240.0)
+
+            press(WatchRecordingAction.PAUSE, id = "p$change")
+            runCurrent()
+            assertThat(outcomes().last().recording.updatedAtEpochMillis)
+                .isGreaterThan(pushes().dropLast(1).last().updatedAtEpochMillis)
+            assertThat(watchHolds()?.state).isEqualTo(WatchPhoneRecordingState.PAUSED)
+
+            recording.discardSession(checkNotNull(recording.state.value.sessionId))
+            runCurrent()
+            assertThat(watchHolds()?.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        }
+    }
+
+    /** What a watch that received every push holds. */
+    private fun watchHolds(): WatchPhoneRecording? =
+        pushes().fold(WatchPhoneLinkState()) { link, reading -> link.received(reading, 0L) }.held?.recording
 
     @Test
     fun aWatchThatAsksWhileThePhoneIsIdleIsToldNothingIsRecording() = runTest {

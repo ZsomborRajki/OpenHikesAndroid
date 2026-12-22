@@ -50,7 +50,7 @@ class TrailWalkWidgetSync @Inject constructor(
     private val syncMutex = Mutex()
     private var lastWalkedHikeId: HikeId? = null
     private var lastWalkPhase: TrailWalkPhase? = null
-    private var lastPublishedAtMillis: Long? = null
+    private var lastPublishedAtElapsedMillis: Long? = null
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -99,12 +99,14 @@ class TrailWalkWidgetSync @Inject constructor(
         val walkedId = session.walkedHikeId
         val phase = session.phase
         val now = clock.nowEpochMillis()
+        // Elapsed realtime: a wall clock put back an hour would keep the widget still for the hour.
+        val nowElapsed = clock.monotonicMillis()
 
         if (!session.isWalkActive || walkedId == null || phase == null) {
             val endedHikeId = lastWalkedHikeId
             lastWalkedHikeId = null
             lastWalkPhase = null
-            lastPublishedAtMillis = null
+            lastPublishedAtElapsedMillis = null
             if (endedHikeId != null) {
                 clearWalkProgressFromStoredSnapshots(endedHikeId, now)
             }
@@ -112,8 +114,8 @@ class TrailWalkWidgetSync @Inject constructor(
         }
 
         val lifecycleChanged = walkedId != lastWalkedHikeId || phase != lastWalkPhase
-        val intervalElapsed = lastPublishedAtMillis?.let { previous ->
-            now - previous >= TrailWidgetPolicy.WALK_SNAPSHOT_THROTTLE_MILLIS
+        val intervalElapsed = lastPublishedAtElapsedMillis?.let { previous ->
+            nowElapsed - previous >= TrailWidgetPolicy.WALK_SNAPSHOT_THROTTLE_MILLIS
         } ?: true
 
         if (!lifecycleChanged && !intervalElapsed) return@withLock
@@ -135,7 +137,7 @@ class TrailWalkWidgetSync @Inject constructor(
         val wroteAny = wroteSelected || wrotePinned
         lastWalkedHikeId = walkedId
         lastWalkPhase = phase
-        lastPublishedAtMillis = now
+        lastPublishedAtElapsedMillis = nowElapsed
         if (wroteAny) {
             updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
         }

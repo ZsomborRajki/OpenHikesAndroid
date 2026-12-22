@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import android.app.Notification
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
@@ -8,6 +9,7 @@ import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.BackgroundLocationAccess
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -26,7 +28,9 @@ import app.openhikes.core.testing.FakeBackgroundLocationAccessSource
 import app.openhikes.core.testing.FakeTrailArrivalWatch
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.ui.format.HikeMetricsFormatter
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -112,6 +116,33 @@ class TrailWalkClockChangeTest {
         assertThat(walk.startedAtEpochMillis).isEqualTo(START.toEpochMilli())
         assertThat(walk.endedAtEpochMillis).isEqualTo(START.plusSeconds(7 * STEP_SECONDS).toEpochMilli())
         assertThat(walk.coverage.walkedMeters).isWithin(15.0).of(240.0)
+    }
+
+    @Test
+    fun theNotificationKeepsUpWithTheWalkAfterAClockChange() = runTest {
+        for (change in listOf(-3_600L, 3_600L)) {
+            val process = process()
+            process.controller.attachForegroundHike(hike, profile)
+            val startedAt = clock.now()
+            assertThat(process.controller.startByHand(hike.id)).isTrue()
+            process.walkAlong(0.0, 40.0, 80.0)
+            clock.set(clock.now().plusSeconds(change))
+
+            // Standing still has no new figures: the stopwatch alone is put right, at once.
+            process.walkAlong(80.0)
+            assertWithMessage("$change s").that(process.notificationPoster.posted.last().`when`)
+                .isEqualTo(startedAt.plusSeconds(change).toEpochMilli())
+
+            process.walkAlong(120.0, 160.0, 200.0)
+            val progress = process.controller.progressState.value
+            val text = process.notificationPoster.posted.last().extras.getCharSequence(Notification.EXTRA_TEXT)
+            assertWithMessage("$change s").that(text.toString())
+                .contains(HikeMetricsFormatter.formatDistance(progress.metersLeft, DistanceUnit.METRIC))
+            assertWithMessage("$change s").that(text.toString())
+                .contains(HikeMetricsFormatter.formatDuration(checkNotNull(progress.secondsLeft)))
+            process.controller.endWalk()
+            process.scope.cancel()
+        }
     }
 
     @Test
@@ -276,7 +307,8 @@ class TrailWalkClockChangeTest {
         val hikeClock: HikeClock,
         val controller: DefaultTrailWalkController,
         val locationFeed: LocalFakeLocationFeed,
-        val serviceBridge: LocalFakeServiceBridge
+        val serviceBridge: LocalFakeServiceBridge,
+        val notificationPoster: LocalFakeNotificationPoster
     )
 
     /** Fixes [alongMeters] along the trail, [STEP_SECONDS] apart, on foot. */
@@ -308,6 +340,7 @@ class TrailWalkClockChangeTest {
         val locationFeed = LocalFakeLocationFeed()
         val recordingController = LocalFakeRecordingController()
         val serviceBridge = LocalFakeServiceBridge()
+        val notificationPoster = LocalFakeNotificationPoster()
         val controller = DefaultTrailWalkController(
             clock = hikeClock,
             hikeRepository = hikeRepository,
@@ -317,7 +350,7 @@ class TrailWalkClockChangeTest {
             recordingController = recordingController,
             notificationController = LiveUpdateNotificationController(
                 builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext<Context>()),
-                poster = LocalFakeNotificationPoster(),
+                poster = notificationPoster,
                 clock = clock
             ),
             serviceBridge = serviceBridge,
@@ -332,7 +365,7 @@ class TrailWalkClockChangeTest {
             appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
-        return Process(scope, hikeClock, controller, locationFeed, serviceBridge)
+        return Process(scope, hikeClock, controller, locationFeed, serviceBridge, notificationPoster)
     }
 
     private object NoJunctions : TrailJunctionProvider {

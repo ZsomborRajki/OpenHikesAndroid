@@ -34,6 +34,29 @@ class LiveUpdatePolicyTest {
     }
 
     @Test
+    fun aStopwatchThatStartsFromAnotherMomentIsPostedOnceAndRoundingNever() {
+        for (kind in LiveUpdateKind.entries) {
+            val arbiter = LiveUpdateArbiter()
+            val runState = when (kind) {
+                LiveUpdateKind.RECORDING -> LiveUpdateRunState.RECORDING
+                LiveUpdateKind.FOLLOWING -> LiveUpdateRunState.FOLLOWING
+            }
+            val shown = LiveUpdatePayload(kind, "s", "Trail", runState, 100.0, timerStartEpochMillis = baseMillis)
+            fun startingAt(offsetMillis: Long, nowElapsedMillis: Long): LiveUpdateDecision =
+                arbiter.submit(shown.copy(timerStartEpochMillis = baseMillis + offsetMillis), nowElapsedMillis)
+            assertThat(arbiter.submit(shown, 0L)).isEqualTo(LiveUpdateDecision.POST_IMMEDIATE)
+
+            for (jitter in listOf(3L, -3L, 1_999L, -1_999L)) {
+                assertThat(startingAt(jitter, nowElapsedMillis = 600_000L)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            }
+            for (change in listOf(-3_600_000L, 0L, 3_600_000L)) {
+                assertThat(startingAt(change, nowElapsedMillis = 600_001L)).isEqualTo(LiveUpdateDecision.POST_IMMEDIATE)
+                assertThat(startingAt(change + 3L, nowElapsedMillis = 600_002L)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            }
+        }
+    }
+
+    @Test
     fun enforcesPrecedenceThrottlingFlipFloorsAndPauseBypass() {
         val arbiter = LiveUpdateArbiter()
         val follow = LiveUpdatePayload(

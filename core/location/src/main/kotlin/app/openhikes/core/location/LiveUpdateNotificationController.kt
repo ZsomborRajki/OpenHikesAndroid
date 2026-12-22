@@ -96,7 +96,7 @@ class LiveUpdateNotificationController @Inject constructor(
             } else if (normalized.sessionId != lastEndedSessionId) {
                 latestFollowingPayload = normalized
                 lastDisplayedPayload = normalized
-                arbiter.submit(normalized, clock.now().toEpochMilli())
+                arbiter.submit(normalized, clock.monotonicMillis())
             }
             render(existing ?: normalized)
         }
@@ -122,7 +122,7 @@ class LiveUpdateNotificationController @Inject constructor(
         } else if (initial != null && initial.sessionId != lastEndedSessionId) {
             latestRecordingPayload = initial
             lastDisplayedPayload = initial
-            arbiter.submit(initial, clock.now().toEpochMilli())
+            arbiter.submit(initial, clock.monotonicMillis())
         }
         render(
             existing ?: initial ?: LiveUpdatePayload(
@@ -177,7 +177,7 @@ class LiveUpdateNotificationController @Inject constructor(
         } else {
             latestFollowingPayload = payload
         }
-        if (arbiter.submit(payload, clock.now().toEpochMilli()) == LiveUpdateDecision.POST_IMMEDIATE) {
+        if (arbiter.submit(payload, clock.monotonicMillis()) == LiveUpdateDecision.POST_IMMEDIATE) {
             lastDisplayedPayload = payload
             postDisplayed()
         }
@@ -191,7 +191,7 @@ class LiveUpdateNotificationController @Inject constructor(
             latestFollowingPayload?.let { lastEndedSessionId = it.sessionId }
             latestFollowingPayload = null
         }
-        val restored = arbiter.end(kind, clock.now().toEpochMilli())
+        val restored = arbiter.end(kind, clock.monotonicMillis())
         // The other kind's notification, when that is the one on show, stays the one on show.
         if (lastDisplayedPayload?.kind == kind) lastDisplayedPayload = restored
         if (restored != null) {

@@ -92,6 +92,13 @@ enum class LiveUpdateDecision {
  * - Updates are throttled to at most once every 20 s or 25 m distance delta unless a state change occurs.
  * - Run state, control targets and clock availability change immediately, even without another fix.
  *   Repeated on/off-route changes have a 10 s floor.
+ * - So does a stopwatch start that moved by [MINIMUM_TIMER_SHIFT_MILLIS] or more. While an outing
+ *   runs it moves only when the device's wall clock is changed, and until it is posted Android
+ *   draws the stopwatch wrong by the whole change, so it does not wait for the 20 s. One change
+ *   costs one post; the few milliseconds between two readings of the clocks cost none.
+ *
+ * Every `nowElapsedMillis` is the device's elapsed realtime (`OpenHikesClock.monotonicMillis`),
+ * never its wall clock: put back an hour, that would hold every update back for the hour.
  */
 class LiveUpdateArbiter {
     private var activeRecording: LiveUpdatePayload? = null
@@ -107,7 +114,7 @@ class LiveUpdateArbiter {
             else -> null
         }
 
-    fun submit(payload: LiveUpdatePayload, nowEpochMillis: Long): LiveUpdateDecision {
+    fun submit(payload: LiveUpdatePayload, nowElapsedMillis: Long): LiveUpdateDecision {
         when (payload.kind) {
             LiveUpdateKind.RECORDING -> activeRecording = payload
             LiveUpdateKind.FOLLOWING -> {
@@ -115,13 +122,13 @@ class LiveUpdateArbiter {
                 if (activeRecording != null) return LiveUpdateDecision.SUPPRESS
             }
         }
-        return evaluateForDisplay(payload, nowEpochMillis)
+        return evaluateForDisplay(payload, nowElapsedMillis)
     }
 
     /**
      * Ends [kind] and returns a suppressed lower-priority payload if one should now resume display.
      */
-    fun end(kind: LiveUpdateKind, nowEpochMillis: Long): LiveUpdatePayload? {
+    fun end(kind: LiveUpdateKind, nowElapsedMillis: Long): LiveUpdatePayload? {
         when (kind) {
             LiveUpdateKind.RECORDING -> activeRecording = null
             LiveUpdateKind.FOLLOWING -> activeFollowing = null
@@ -131,55 +138,55 @@ class LiveUpdateArbiter {
             displayed = null
             lastPostedAtMillis = null
             lastRouteFlipAtMillis = null
-            activeFollowing?.also { evaluateForDisplay(it, nowEpochMillis) }
+            activeFollowing?.also { evaluateForDisplay(it, nowElapsedMillis) }
         } else {
             null
         }
         return restored
     }
 
-    private fun evaluateForDisplay(payload: LiveUpdatePayload, nowEpochMillis: Long): LiveUpdateDecision {
+    private fun evaluateForDisplay(payload: LiveUpdatePayload, nowElapsedMillis: Long): LiveUpdateDecision {
         val previous = displayed
         val isNewSlot = previous == null || previous.kind != payload.kind || previous.sessionId != payload.sessionId
         return when {
             isNewSlot -> {
-                recordPost(payload, nowEpochMillis, routeFlipped = false)
+                recordPost(payload, nowElapsedMillis, routeFlipped = false)
                 LiveUpdateDecision.POST_IMMEDIATE
             }
             isIdenticalDisplayState(previous, payload) -> LiveUpdateDecision.SUPPRESS
-            else -> evaluateThrottle(previous, payload, nowEpochMillis)
+            else -> evaluateThrottle(previous, payload, nowElapsedMillis)
         }
     }
 
     private fun evaluateThrottle(
         previous: LiveUpdatePayload,
         payload: LiveUpdatePayload,
-        nowEpochMillis: Long
+        nowElapsedMillis: Long
     ): LiveUpdateDecision {
         val routeFlipped = previous.isOnRoute != payload.isOnRoute
         val bypassesThrottle = previous.runState != payload.runState ||
             previous.actionTarget != payload.actionTarget ||
-            timerAvailabilityChanged(previous, payload) ||
-            canPostFlip(routeFlipped, lastRouteFlipAtMillis, nowEpochMillis)
-        val enoughTimeOrDistance = isDueByIntervalOrDistance(previous, payload, nowEpochMillis)
+            timerChanged(previous, payload) ||
+            canPostFlip(routeFlipped, lastRouteFlipAtMillis, nowElapsedMillis)
+        val enoughTimeOrDistance = isDueByIntervalOrDistance(previous, payload, nowElapsedMillis)
         return if (!bypassesThrottle && !enoughTimeOrDistance) {
             LiveUpdateDecision.SUPPRESS
         } else {
-            recordPost(payload, nowEpochMillis, routeFlipped = routeFlipped)
+            recordPost(payload, nowElapsedMillis, routeFlipped = routeFlipped)
             LiveUpdateDecision.POST_IMMEDIATE
         }
     }
 
-    private fun canPostFlip(flipped: Boolean, lastFlipAtMillis: Long?, nowEpochMillis: Long): Boolean =
-        flipped && (lastFlipAtMillis == null || (nowEpochMillis - lastFlipAtMillis) >= MINIMUM_FLIP_INTERVAL_MILLIS)
+    private fun canPostFlip(flipped: Boolean, lastFlipAtMillis: Long?, nowElapsedMillis: Long): Boolean =
+        flipped && (lastFlipAtMillis == null || (nowElapsedMillis - lastFlipAtMillis) >= MINIMUM_FLIP_INTERVAL_MILLIS)
 
     private fun isDueByIntervalOrDistance(
         previous: LiveUpdatePayload,
         next: LiveUpdatePayload,
-        nowEpochMillis: Long
+        nowElapsedMillis: Long
     ): Boolean {
         val lastPost = lastPostedAtMillis ?: return true
-        val elapsedReady = (nowEpochMillis - lastPost) >= MINIMUM_UPDATE_INTERVAL_MILLIS
+        val elapsedReady = (nowElapsedMillis - lastPost) >= MINIMUM_UPDATE_INTERVAL_MILLIS
         val distanceDelta = abs(next.distanceMeters - previous.distanceMeters)
         val hasSignificantChange = distanceDelta >= MINIMUM_DISTANCE_DELTA_METERS ||
             next.progressPercent != previous.progressPercent ||
@@ -189,21 +196,28 @@ class LiveUpdateArbiter {
     }
 
     private fun isIdenticalDisplayState(previous: LiveUpdatePayload, next: LiveUpdatePayload): Boolean =
-        !timerAvailabilityChanged(previous, next) &&
+        !timerChanged(previous, next) &&
             previous.copy(timerStartEpochMillis = next.timerStartEpochMillis) == next
 
-    private fun timerAvailabilityChanged(previous: LiveUpdatePayload, next: LiveUpdatePayload): Boolean =
-        (previous.timerStartEpochMillis == null) != (next.timerStartEpochMillis == null)
+    /** Whether the stopwatch appeared, went, or starts from another moment than the one on show. */
+    private fun timerChanged(previous: LiveUpdatePayload, next: LiveUpdatePayload): Boolean {
+        val shown = previous.timerStartEpochMillis
+        val start = next.timerStartEpochMillis
+        return if (shown == null || start == null) shown != start else abs(start - shown) >= MINIMUM_TIMER_SHIFT_MILLIS
+    }
 
-    private fun recordPost(payload: LiveUpdatePayload, nowEpochMillis: Long, routeFlipped: Boolean) {
+    private fun recordPost(payload: LiveUpdatePayload, nowElapsedMillis: Long, routeFlipped: Boolean) {
         displayed = payload
-        lastPostedAtMillis = nowEpochMillis
-        if (routeFlipped) lastRouteFlipAtMillis = nowEpochMillis
+        lastPostedAtMillis = nowElapsedMillis
+        if (routeFlipped) lastRouteFlipAtMillis = nowElapsedMillis
     }
 
     companion object {
         const val MINIMUM_UPDATE_INTERVAL_MILLIS = 20_000L
         const val MINIMUM_FLIP_INTERVAL_MILLIS = 10_000L
         const val MINIMUM_DISTANCE_DELTA_METERS = 25.0
+
+        /** Far above rounding, and no more than a stopwatch can be off without misleading a hiker. */
+        const val MINIMUM_TIMER_SHIFT_MILLIS = 2_000L
     }
 }

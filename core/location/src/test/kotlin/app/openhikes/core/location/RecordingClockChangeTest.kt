@@ -1,12 +1,15 @@
 package app.openhikes.core.location
 
+import android.app.Notification
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.ui.format.HikeMetricsFormatter
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -265,6 +268,38 @@ class RecordingClockChangeTest {
     }
 
     @Test
+    fun theNotificationKeepsUpWithTheHikeAfterAClockChange() = runTest {
+        for (change in listOf(-3_600L, 3_600L)) {
+            val launch = launch(tempFolder.newFolder())
+            try {
+                val startedAt = clock.now()
+                launch.controller.start()
+                launch.walk(fixes = 3)
+                clock.set(clock.now().plusSeconds(change))
+                val postedBefore = launch.notificationPoster.posted.size
+
+                // Too short a way for new figures: the stopwatch alone is put right, at the first fix, once.
+                launch.walk(fixes = 1)
+                assertWithMessage("$change s").that(launch.notificationPoster.posted).hasSize(postedBefore + 1)
+                assertWithMessage("$change s").that(launch.notificationPoster.posted.last().`when`)
+                    .isEqualTo(startedAt.plusSeconds(change).toEpochMilli())
+
+                // Then the figures every 20 s and 25 m, as before the change.
+                launch.walk(fixes = 6)
+                assertWithMessage("$change s").that(launch.notificationPoster.posted).hasSize(postedBefore + 4)
+                assertWithMessage("$change s").that(launch.notificationPoster.posted.last().text()).contains(
+                    HikeMetricsFormatter.formatDistance(
+                        launch.controller.stats.value.distanceMeters,
+                        DistanceUnit.METRIC
+                    )
+                )
+            } finally {
+                launch.end()
+            }
+        }
+    }
+
+    @Test
     fun theNextHikeStartsFromThePhonesClockAsItIsThen() = runTest {
         val launch = launch()
         try {
@@ -281,6 +316,8 @@ class RecordingClockChangeTest {
             launch.end()
         }
     }
+
+    private fun Notification.text(): String = extras.getCharSequence(Notification.EXTRA_TEXT).toString()
 
     private fun TestScope.launch(journalDir: File = tempFolder.newFolder()): RecordingEngineLaunch =
         launchRecordingEngine(UnconfinedTestDispatcher(testScheduler), journalDir, LibraryStorage.Durable, clock)

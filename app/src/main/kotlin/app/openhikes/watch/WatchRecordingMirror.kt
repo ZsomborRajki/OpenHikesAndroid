@@ -1,7 +1,7 @@
 package app.openhikes.watch
 
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
@@ -23,6 +23,7 @@ import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +49,8 @@ import kotlinx.coroutines.sync.withLock
  * while a recording does, and the Data Layer delivers only from OpenHikes on the hiker's own paired
  * watch, signed with the same key.
  *
- * When to send is [WatchMirrorPublication]'s decision. The resulting state is read back after a
+ * When to send is [WatchMirrorPublication]'s decision, timed in elapsed realtime, so a phone whose
+ * wall clock is changed keeps sending. The resulting state is read back after a
  * command rather than assumed from it, because the recorder can refuse by moving to a phase rather
  * than by failing.
  */
@@ -58,12 +60,13 @@ class WatchRecordingMirror @Inject constructor(
     private val recordingController: RecordingController,
     private val stopCoordinator: QuickSettingsRecordingCoordinator,
     private val userSettingsRepository: UserSettingsRepository,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) {
     private val started = AtomicBoolean(false)
     private val publicationMutex = Mutex()
     private var publication = WatchMirrorPublication()
+    private val lastReadingAt = AtomicLong()
 
     @Volatile
     private var distanceUnit = DistanceUnit.METRIC
@@ -137,7 +140,7 @@ class WatchRecordingMirror @Inject constructor(
         publicationMutex.withLock { publication = publication.afterCommand() }
         return WatchCommandOutcome(
             commandId = command.id,
-            recording = currentReading(clock.nowEpochMillis()).first,
+            recording = currentReading().first,
             refusal = refusal
         )
     }
@@ -160,11 +163,11 @@ class WatchRecordingMirror @Inject constructor(
 
     private suspend fun consider(trigger: WatchMirrorTrigger) {
         publicationMutex.withLock {
-            val now = clock.nowEpochMillis()
+            val now = clock.monotonicMillis()
             if (trigger == WatchMirrorTrigger.WATCH_REQUEST) {
                 publication = publication.watchRequested(now)
             }
-            val (reading, sessionId) = currentReading(now)
+            val (reading, sessionId) = currentReading()
             publication = publication.observed(reading)
             if (!publication.shouldPublish(reading, sessionId, now, trigger)) return
             val peers = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
@@ -181,10 +184,18 @@ class WatchRecordingMirror @Inject constructor(
         }
     }
 
-    private fun currentReading(nowEpochMillis: Long): Pair<WatchPhoneRecording, String?> {
+    /**
+     * The next reading's time, always after the one before: the watch keeps the later of two
+     * readings, so one taken after the phone's clock was put back must not look older. The hike
+     * clock keeps this true for a recording carried on by a new process.
+     */
+    private fun nextReadingAt(): Long = lastReadingAt.updateAndGet { last -> maxOf(clock.nowEpochMillis(), last + 1L) }
+
+    private fun currentReading(): Pair<WatchPhoneRecording, String?> {
+        val readAt = nextReadingAt()
         val state = recordingController.state.value
         val watchState = WatchPhoneRecordingState.fromPhase(state.phase, hasSession = state.sessionId != null)
-        if (!watchState.isActive) return WatchPhoneRecording.idle(nowEpochMillis) to null
+        if (!watchState.isActive) return WatchPhoneRecording.idle(readAt) to null
         val stats = recordingController.stats.value
         val reading = WatchPhoneRecording(
             state = watchState,
@@ -194,7 +205,7 @@ class WatchRecordingMirror @Inject constructor(
             trailName = stats.currentTrail?.name,
             isTrailNameStale = stats.isCurrentTrailStale,
             isAutoPaused = state.isAutoPaused,
-            updatedAtEpochMillis = nowEpochMillis,
+            updatedAtEpochMillis = readAt,
             recordingToken = state.sessionId
         )
         return reading to state.sessionId
