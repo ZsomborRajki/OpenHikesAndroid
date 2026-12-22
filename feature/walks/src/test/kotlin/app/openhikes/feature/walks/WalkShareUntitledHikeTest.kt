@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,8 +42,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The share card of a hike with no title of its own, on a phone in German: the editor and the
- * shared picture both print the German word for a hike. The name is drawn, not said, so each card
- * is compared with the card of a hike really called that.
+ * shared picture both print the German word for a hike, and TalkBack says it. What is printed is
+ * compared with the card of a hike really called that.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -73,6 +74,10 @@ class WalkShareUntitledHikeTest {
 
         assertThat(untitled.sameAs(figuresBox("Wanderung"))).isTrue()
         assertThat(untitled.sameAs(figuresBox("Hike"))).isFalse()
+        title = ""
+        composeRule.onNodeWithTag(FIGURES_BOX).assertContentDescriptionContains("Wanderung,", substring = true)
+        title = "Ridge Loop"
+        composeRule.onNodeWithTag(FIGURES_BOX).assertContentDescriptionContains("Ridge Loop,", substring = true)
     }
 
     @Test
@@ -87,7 +92,7 @@ class WalkShareUntitledHikeTest {
     private fun figuresBox(hikeTitle: String): Bitmap {
         title = hikeTitle
         composeRule.waitForIdle()
-        return composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue))
+        return composeRule.onNodeWithTag(FIGURES_BOX)
             .captureToImage().asAndroidBitmap()
     }
 
@@ -151,6 +156,7 @@ class WalkShareUntitledHikeTest {
     }
 
     private companion object {
+        val FIGURES_BOX = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
         const val TINT_ARGB = 0xFF2E7D32.toInt()
     }
 }

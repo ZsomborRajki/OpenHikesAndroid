@@ -68,7 +68,6 @@ fun AddHikePlaceRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coordinate = viewModel.coordinate.collectAsStateWithLifecycle()
-    val resources = LocalResources.current
     val photoLaunchers = rememberPlacePhotoStagingLaunchers(
         ownerKey = "${hikeId.value}:$initialLatitude:$initialLongitude",
         tempStore = viewModel.cameraCaptureTempStore,
@@ -98,23 +97,13 @@ fun AddHikePlaceRoute(
     AddHikePlaceScreen(
         uiState = remember(uiState, kindLabel) { uiState.withKindName(kindLabel) },
         coordinateProvider = { coordinate.value },
-        onNameChange = viewModel::onNameChange,
-        onSymbolChange = { next ->
-            val prevLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
-            val nextLabel = next?.let { resources.getString(it.labelRes()) }.orEmpty()
-            viewModel.onSymbolChange(next, prevLabel, nextLabel)
-        },
+        onNameChange = { viewModel.onNameChange(it, kindLabel) },
+        onSymbolChange = viewModel::onSymbolChange,
         onNoteChange = viewModel::onNoteChange,
-        onAdd = {
-            val currentLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
-            viewModel.onConfirmAdd(currentLabel)
-        },
+        onAdd = viewModel::onConfirmAdd,
         onCancel = onCancel,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
-        onRetryFailedPhotos = {
-            val currentLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
-            viewModel.onConfirmAdd(currentLabel)
-        },
+        onRetryFailedPhotos = viewModel::onConfirmAdd,
         onContinueWithoutFailedPhotos = viewModel::onContinueWithoutFailedPhotos,
         onDismissPhotoAttachError = viewModel::onDismissPhotoAttachError,
         onTakePhoto = photoLaunchers.onTakePhoto,

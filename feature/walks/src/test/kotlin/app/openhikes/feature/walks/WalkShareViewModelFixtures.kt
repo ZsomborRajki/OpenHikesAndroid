@@ -29,12 +29,13 @@ internal fun seedWalkShareRepository(
     walkStart: Long = 1_800_000_000_000L,
     routeRevisionOverride: String? = null,
     endReason: TrailWalkEndReason = TrailWalkEndReason.REACHED_END,
-    route: List<RouteCoordinate> = sampleRoute()
+    route: List<RouteCoordinate> = sampleRoute(),
+    title: String = "Ridge Loop"
 ): FakeHikeRepository {
     val distance = RouteGeometry.routeLengthMeters(route)
     val hike = Hike(
         id = hikeId,
-        title = "Ridge Loop",
+        title = title,
         distanceMeters = distance,
         dateEpochMillis = walkStart,
         route = route,

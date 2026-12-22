@@ -96,7 +96,7 @@ class AddHikePlaceStagedPhotosTest {
         assertThat(previewBytes).isLessThan(seededBytes / PREVIEW_SHARE_DIVISOR)
         assertThat(retained).isLessThan(seededBytes / RETAINED_SHARE_DIVISOR)
 
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.addedPlaceId).isNotNull()
         assertThat(repo.observeHike(hikeId).first()!!.photos).hasSize(BATCH_COUNT)

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraTracker
@@ -60,6 +61,8 @@ class AddHikePlaceKindNameTest {
 
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val added = mutableListOf<String>()
+    private var savedState = SavedStateHandle()
+    private var processes = 1
     private val repo = FakeHikeRepository(
         listOf(
             Hike(
@@ -96,13 +99,78 @@ class AddHikePlaceKindNameTest {
 
     @Test
     fun aTypedNameStaysThroughAChangeOfKindAndLanguageAndIsStored() {
-        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME).performTextReplacement("Windy Col")
+        type("Windy Col")
 
         changeLanguageTo("fr")
         chooseKind("Sommet")
 
         assertFormSays("Windy Col")
         assertThat(add().name).isEqualTo("Windy Col")
+    }
+
+    @Test
+    fun aTypedNameThatIsTheKindsWordInTheNextLanguageIsStored() {
+        chooseKind("Wasser")
+        type("Eau")
+
+        changeLanguageTo("fr")
+
+        assertFormSays("Eau")
+        assertThat(add().name).isEqualTo("Eau")
+    }
+
+    @Test
+    fun aTypedNameThatIsTheKindsWordInTheNextLanguageStaysWithAnotherKind() {
+        chooseKind("Wasser")
+        type("Eau")
+
+        changeLanguageTo("fr")
+        chooseKind("Sommet")
+
+        assertFormSays("Eau")
+        assertThat(add().name).isEqualTo("Eau")
+    }
+
+    @Test
+    fun theKindsOwnWordTypedByHandIsNoNameAndKeepsItsLastSpaceWhileTyping() {
+        type("Aussicht")
+        type("Aussichtspunkt ")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME).assertTextContains("Aussichtspunkt ")
+
+        changeLanguageTo("fr")
+
+        assertFormSays("Point de vue")
+        assertThat(add().name).isEmpty()
+    }
+
+    @Test
+    fun aTypedNameAndItsKindOutliveTheProcess() {
+        chooseKind("Wasser")
+        type("Eau")
+
+        endProcess()
+        changeLanguageTo("fr")
+
+        assertFormSays("Eau")
+        val place = add()
+        assertThat(place.name).isEqualTo("Eau")
+        assertThat(place.symbolKind).isEqualTo(TrailPlaceSymbol.WATER)
+    }
+
+    @Test
+    fun anUntouchedNameStillFollowsTheKindAfterTheProcessEnded() {
+        chooseKind("Wasser")
+
+        endProcess()
+        assertFormSays("Wasser")
+        chooseKind("Gipfel")
+
+        assertFormSays("Gipfel")
+        assertThat(add().name).isEmpty()
+    }
+
+    private fun type(name: String) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME).performTextReplacement(name)
     }
 
     private fun assertFormSays(name: String) {
@@ -131,6 +199,15 @@ class AddHikePlaceKindNameTest {
         showRoute()
     }
 
+    /** Opens the form again with a new ViewModel, given only what Android saves for the old one. */
+    private fun endProcess() {
+        composeRule.waitForIdle()
+        val old = savedState
+        savedState = SavedStateHandle(old.keys().associateWith { key -> old.get<Any?>(key) })
+        processes++
+        showRoute()
+    }
+
     private fun showRoute() {
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.setContent {
@@ -140,7 +217,7 @@ class AddHikePlaceKindNameTest {
                     initialLongitude = INITIAL.longitude,
                     onAdded = { added += it },
                     onCancel = {},
-                    viewModel = viewModel { createViewModel() }
+                    viewModel = viewModel(key = "process-$processes") { createViewModel() }
                 )
             }
         }
@@ -158,12 +235,13 @@ class AddHikePlaceKindNameTest {
         trailPlacesOverlayState = TrailPlacesOverlayState(),
         photoCaptureController = PhotoCaptureController(),
         stagedPlacePhotoStore = DiskStagedPlacePhotoStore(
-            rootDir = tempFolder.newFolder("staged_place_photos"),
+            rootDir = tempFolder.newFolder(),
             photoFileIo = FakePhotoFileIo(),
             cleanupScope = cleanupScope,
             ioDispatcher = Dispatchers.Main,
             defaultDispatcher = Dispatchers.Main
-        )
+        ),
+        savedState = savedState
     )
 
     private companion object {

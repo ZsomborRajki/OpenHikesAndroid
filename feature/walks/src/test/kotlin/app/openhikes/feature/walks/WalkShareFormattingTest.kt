@@ -87,6 +87,7 @@ class WalkShareFormattingTest {
     fun spokenSummaryReadsPrintedFiguresByFullNameAndOmitsMissingOnes() {
         val figures = sampleFigures(ascentMeters = null)
         val spoken = WalkShareFormatting.spokenSummary(
+            title = "Ridge Loop",
             figures = figures,
             shown = listOf(WalkShareStat.DISTANCE, WalkShareStat.ASCENT, WalkShareStat.SPEED),
             showsDate = false,
@@ -96,8 +97,9 @@ class WalkShareFormattingTest {
             zoneId = ZoneId.of("UTC")
         )
 
-        assertThat(spoken).isEqualTo("Distance 5.0 km, Average Speed 5.0 km/h")
+        assertThat(spoken).isEqualTo("Ridge Loop, Distance 5.0 km, Average Speed 5.0 km/h")
         val withDate = WalkShareFormatting.spokenSummary(
+            title = "Ridge Loop",
             figures = figures,
             shown = listOf(WalkShareStat.DISTANCE),
             showsDate = true,
@@ -108,7 +110,7 @@ class WalkShareFormattingTest {
         )
         assertThat(
             withDate
-        ).isEqualTo("${WalkShareFormatting.dateText(figures, Locale.US, ZoneId.of("UTC"))}, Distance 5.0 km")
+        ).isEqualTo("Ridge Loop, ${WalkShareFormatting.dateText(figures, Locale.US, ZoneId.of("UTC"))}, Distance 5.0 km")
     }
 
     @Test
