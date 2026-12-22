@@ -96,17 +96,20 @@ internal fun ShellNavControllers.openOfflineMaps(exitSearch: () -> Unit, clearFo
     navigateWithMapShowing(OfflineMapsRoute(overMap = true))
 }
 
-/** Opens Trail Maker over the live map, where route points are placed by tapping it. */
+/**
+ * Opens Trail Maker, or returns to it, with the sheet at its half detent: route points are placed by
+ * tapping the map.
+ */
 internal fun ShellNavControllers.openTrailMaker(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (isSearchActive) exitSearch()
     clearFocus()
-    navigateWithMapShowing(TrailMakerRoute)
+    returnToOrOpen(TrailMakerRoute, exitSearch)
+    sheetDetent = SheetDetent.HALF
 }
 
 /**
  * Opens [route] with the sheet at its half detent, lowering a fully expanded sheet as well as
- * raising a peeking one, for screens used by tapping the map (placing route points, picking
- * countries) that would otherwise open with the map all but covered.
+ * raising a peeking one, for a screen used by tapping the map (picking countries) that would
+ * otherwise open with the map all but covered.
  */
 private fun ShellNavControllers.navigateWithMapShowing(route: OpenHikesRoute) {
     sheetDetent = SheetDetent.HALF

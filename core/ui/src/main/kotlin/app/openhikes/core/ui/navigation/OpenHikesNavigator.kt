@@ -1,6 +1,10 @@
 package app.openhikes.core.ui.navigation
 
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.HikeId
@@ -15,28 +19,72 @@ class OpenHikesNavigator(
     private val onCollapseSheet: () -> Unit = {},
     private val onRevealMap: () -> Unit = {},
     /** Where the current detail entry can place chips above the map, or null in a side panel. */
-    val hikeDetailMapActions: () -> HikeDetailMapActions? = { null }
+    val hikeDetailMapActions: () -> HikeDetailMapActions? = { null },
+    /**
+     * How many entries a [returnTo] still under way leaves on [backStack], or 0. The shell saves it
+     * beside the stack, so a request a screen is holding survives the activity being recreated.
+     */
+    returnDepthState: MutableIntState = mutableIntStateOf(0)
 ) {
+    private var returnDepth by returnDepthState
+
     val currentRoute: NavKey?
         get() = backStack.lastOrNull()
 
     val canPop: Boolean
         get() = backStack.size > 1
 
+    /** The screen on top that [returnTo] hands Back, until it closes or takes it ([onBackRequestTaken]). */
+    val backRequestedOn: NavKey?
+        get() = currentRoute.takeIf { returnDepth in 1..<backStack.size }
+
     /**
      * Pushes [route] unless it is already the top entry on [backStack].
      */
     fun navigate(route: OpenHikesRoute) {
         if (backStack.lastOrNull() == route) return
+        returnDepth = 0
         backStack.add(route)
     }
 
     /**
+     * Shows [route] as the one entry for what it is about: the entry already on [backStack] comes
+     * back to the front, with the screens over it closed as Back would close them one after another,
+     * and only a route that is not there is pushed. Older entries for the same [route] go.
+     *
+     * A screen that may hold Back ([HoldsBackRoute]) is handed it instead, in [backRequestedOn],
+     * with [route] left underneath. Closing it leads to [route] then, and a hiker who answers its
+     * question by staying is one Back away from it, so the request is neither forced on them nor
+     * lost.
+     */
+    fun returnTo(route: OpenHikesRoute) {
+        val newest = backStack.indexOfLast { it == route }
+        if (newest < 1) {
+            navigate(route)
+            return
+        }
+        for (index in backStack.lastIndex downTo 1) {
+            val key = backStack[index]
+            val closes = if (index > newest) key !is HoldsBackRoute else index < newest && key == route
+            if (closes) backStack.removeAt(index)
+        }
+        returnDepth = if (currentRoute == route) 0 else backStack.indexOf(route) + 1
+    }
+
+    /** The screen on top stays open, or asks first: the [returnTo] that handed it Back is over. */
+    fun onBackRequestTaken() {
+        returnDepth = 0
+    }
+
+    /**
      * Replaces the current top destination above the root entry with [route], or pushes [route]
-     * if currently at the root entry.
+     * if currently at the root entry. A top screen that held up a [returnTo] and is done now gives
+     * way to that instead.
      */
     fun replaceTop(route: OpenHikesRoute) {
-        if (backStack.size > 1) {
+        if (backRequestedOn != null) {
+            pop()
+        } else if (backStack.size > 1) {
             backStack[backStack.lastIndex] = route
         } else if (backStack.lastOrNull() != route) {
             backStack.add(route)

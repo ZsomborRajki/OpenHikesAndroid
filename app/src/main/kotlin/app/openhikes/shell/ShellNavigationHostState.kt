@@ -10,6 +10,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -181,7 +182,7 @@ internal class ShellNavControllers(
 }
 
 @Composable
-private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layout: ShellLayout): ShellNavControllers {
+internal fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layout: ShellLayout): ShellNavControllers {
     val sheetDetentState = rememberSaveable {
         mutableStateOf(if (startsWithExpandedSheet) SheetDetent.HALF else SheetDetent.PEEK)
     }
@@ -191,6 +192,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layout
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
+    val returnDepthState = rememberSaveable { mutableIntStateOf(0) }
     val topHikeId = (backStack.lastOrNull() as? HikeDetailRoute)?.hikeId
     val mapActions by rememberUpdatedState(
         remember(layout, topHikeId) {
@@ -204,7 +206,8 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layout
             onCollapseSheet = { sheetDetentState.value = SheetDetent.PEEK },
             onRevealMap = {
                 if (sheetDetentState.value == SheetDetent.EXPANDED) sheetDetentState.value = SheetDetent.HALF
-            }
+            },
+            returnDepthState = returnDepthState
         )
     }
     val detentMemory = remember(
@@ -513,17 +516,8 @@ internal fun ShellNavControllers.openActiveActivityRoute(
     exitSearch: () -> Unit,
     clearFocus: () -> Unit
 ) {
-    if (isSearchActive) exitSearch()
     clearFocus()
-    if (sheetDetent == SheetDetent.PEEK) sheetDetent = SheetDetent.HALF
-    val existingIndex = backStack.indexOfLast { it == route }
-    if (existingIndex >= 1) {
-        while (backStack.lastIndex > existingIndex) {
-            backStack.removeAt(backStack.lastIndex)
-        }
-    } else if (backStack.lastOrNull() != route) {
-        navigator.navigate(route)
-    }
+    returnToOrOpen(route, exitSearch)
 }
 
 @Composable
