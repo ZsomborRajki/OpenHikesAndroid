@@ -60,13 +60,16 @@ private val ColoringCardPadding = 16.dp
 private val ColoringCardSpacing = 8.dp
 
 /**
- * Stateful Navigation 3 entry composable for Trail Maker.
+ * Stateful Navigation 3 entry composable for Trail Maker. [isBackRequested] is a request from
+ * outside the app to go back past it, answered as the hiker's own Back is.
  */
 @Composable
 fun TrailMakerRoute(
     onBack: () -> Unit,
     onSaved: (HikeId) -> Unit,
     modifier: Modifier = Modifier,
+    isBackRequested: Boolean = false,
+    onBackRequestTaken: () -> Unit = {},
     viewModel: TrailMakerViewModel = hiltViewModel(),
     openPlaceShareSheet: (Context, String, String, String) -> Boolean = { context, title, body, chooserTitle ->
         PhotoShareSheet.openText(
@@ -87,6 +90,13 @@ fun TrailMakerRoute(
     // recreates this screen around the same view model, has them worded again with the rows.
     val languageTags = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(viewModel, languageTags) { viewModel.onLanguageShown(languageTags) }
+
+    LaunchedEffect(isBackRequested) {
+        if (isBackRequested) {
+            onBackRequestTaken()
+            viewModel.onBackRequested(onBack)
+        }
+    }
 
     LaunchedEffect(uiState.pendingPlaceShare) {
         val pending = uiState.pendingPlaceShare ?: return@LaunchedEffect

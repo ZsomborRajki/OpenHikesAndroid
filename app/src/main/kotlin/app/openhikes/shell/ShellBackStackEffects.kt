@@ -20,6 +20,8 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
+import app.openhikes.core.ui.navigation.OpenHikesNavigator
+import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
@@ -43,17 +45,11 @@ internal fun HandleExternalNavigationRequests(
     onExitSearch: () -> Unit
 ) {
     LaunchedEffect(openRecordingRequestCount) {
-        if (openRecordingRequestCount > 0) {
-            if (controllers.isSearchActive) onExitSearch()
-            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-            if (controllers.backStack.lastOrNull() != RecordingRoute) {
-                controllers.navigator.navigate(RecordingRoute)
-            }
-        }
+        if (openRecordingRequestCount > 0) controllers.returnToOrOpen(RecordingRoute, onExitSearch)
     }
     LaunchedEffect(openWalkHikeRequest) {
         val targetHikeId = openWalkHikeRequest?.second ?: return@LaunchedEffect
-        openHikeFromExternalRequest(controllers, targetHikeId, onExitSearch)
+        controllers.returnToOrOpen(HikeDetailRoute(targetHikeId), onExitSearch)
     }
     LaunchedEffect(openSharedHikeRequest) {
         val linkId = openSharedHikeRequest?.second ?: return@LaunchedEffect
@@ -61,7 +57,7 @@ internal fun HandleExternalNavigationRequests(
     }
     LaunchedEffect(openLibraryLineHikeRequest) {
         val (requestToken, targetHikeId) = openLibraryLineHikeRequest ?: return@LaunchedEffect
-        openHikeFromExternalRequest(controllers, targetHikeId, onExitSearch)
+        controllers.returnToOrOpen(HikeDetailRoute(targetHikeId), onExitSearch)
         onConsumeLibraryLineHikeRequest(requestToken)
     }
     LaunchedEffect(communityMapNavigationEvent) {
@@ -165,17 +161,22 @@ private fun handleCommunityNavigationEvent(
     }
 }
 
-private fun openHikeFromExternalRequest(
-    controllers: ShellNavControllers,
-    targetHikeId: HikeId,
-    onExitSearch: () -> Unit
-) {
-    if (controllers.isSearchActive) onExitSearch()
-    if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-    val targetRoute = HikeDetailRoute(targetHikeId)
-    if (controllers.backStack.lastOrNull() != targetRoute) {
-        controllers.navigator.navigate(targetRoute)
-    }
+/**
+ * The one rule for a screen asked for by something that is not on the open one: a notification, a
+ * widget, a launcher shortcut, the Quick Settings tile, an `openhikes://` link, and the map's own
+ * activity capsule. A screen already open is returned to, never opened again over what covers it,
+ * and what covers it closes as Back would close it; see [OpenHikesNavigator.returnTo].
+ *
+ * A peeking sheet is raised last, once closing Map Modes or the forecast has given it back the
+ * height it had before them: at its peek the screen asked for would not be seen.
+ */
+internal fun ShellNavControllers.returnToOrOpen(route: OpenHikesRoute, exitSearch: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    navigator.returnTo(route)
+    val currentStack = backStack.toList()
+    reconcileMapModesDetent(this, currentStack, currentStack.lastOrNull())
+    reconcileWeatherDetent(this, currentStack)
+    if (sheetDetent == SheetDetent.PEEK) sheetDetent = SheetDetent.HALF
 }
 
 @Composable
@@ -257,10 +258,9 @@ internal fun ShellNavControllers.proceedToRecordingRoute(
     carrying: RecordingSeed?,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit
 ) {
-    if (isSearchActive) exitSearch()
     clearFocus()
     if (!isRecordingActive) onRequestAutoStartRecording(carrying)
-    navigateHalfSheetIfPeek(RecordingRoute)
+    returnToOrOpen(RecordingRoute, exitSearch)
 }
 
 internal fun ShellNavControllers.openAddPlace(

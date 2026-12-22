@@ -2,6 +2,7 @@ package app.openhikes.core.ui.navigation
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import app.openhikes.core.model.HikeId
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.Serializable
 import org.junit.Test
@@ -72,5 +73,57 @@ class OpenHikesNavigatorTest {
         navigator.closeOntoMap(viewer)
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, CommunityTrailPreviewRoute("listing-1")).inOrder()
         assertThat(reveals).isEqualTo(2)
+    }
+
+    @Test
+    fun returnToGoesBackToTheOpenEntryAndPushesOnlyWhatIsNotOpen() {
+        val trail = HikeDetailRoute(HikeId("h-1"))
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, trail, RecordingRoute, WeatherDetailRoute, MapModesRoute)
+        val navigator = OpenHikesNavigator(backStack)
+
+        navigator.returnTo(RecordingRoute)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, RecordingRoute).inOrder()
+
+        // Already in front: nothing moves.
+        navigator.returnTo(RecordingRoute)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, RecordingRoute).inOrder()
+
+        // Another hike is another screen; the first is still the one returned to.
+        val otherTrail = HikeDetailRoute(HikeId("h-2"))
+        navigator.returnTo(otherTrail)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, RecordingRoute, otherTrail).inOrder()
+        navigator.returnTo(trail)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail).inOrder()
+        assertThat(navigator.backRequestedOn).isNull()
+    }
+
+    @Test
+    fun returnToHandsBackToAScreenThatMayAskInsteadOfClosingIt() {
+        val backStack = NavBackStack<NavKey>(
+            MapHomeRoute,
+            RecordingRoute,
+            SettingsRoute,
+            TrailMakerRoute,
+            MapModesRoute
+        )
+        val navigator = OpenHikesNavigator(backStack)
+
+        navigator.returnTo(RecordingRoute)
+
+        // The rest is closed, so leaving Trail Maker now or later leads to the recording.
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute, TrailMakerRoute).inOrder()
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+        navigator.onBackRequestTaken()
+        assertThat(navigator.backRequestedOn).isNull()
+
+        // A screen opened over it withdraws a request it has not taken.
+        navigator.returnTo(RecordingRoute)
+        navigator.navigate(WeatherDetailRoute)
+        assertThat(navigator.backRequestedOn).isNull()
+
+        // Returned to itself, it is not asked to close.
+        navigator.returnTo(TrailMakerRoute)
+        assertThat(navigator.currentRoute).isEqualTo(TrailMakerRoute)
+        assertThat(navigator.backRequestedOn).isNull()
     }
 }

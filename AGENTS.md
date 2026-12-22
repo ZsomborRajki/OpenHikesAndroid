@@ -261,6 +261,13 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
 - **App-owned back stack:** Hold a `NavBackStack` (`SnapshotStateList<OpenHikesRoute>`)
   of `@Serializable` route keys via `rememberNavBackStack`, with per-entry
   `ViewModelStoreOwner` via `lifecycle-viewmodel-navigation3`.
+- **One entry for a screen asked for from outside:** A notification, widget,
+  launcher shortcut, Quick Settings tile, or `openhikes://` link shows its
+  screen through the shell’s `returnToOrOpen`, as the activity capsule does. A
+  screen already on the back stack is returned to, never stacked again; what
+  covers it closes as Back would close it, and a screen that asks before Back
+  closes it (`AsksBeforeClosingRoute`) asks. A shared hike’s `openhikes.app`
+  link opens over whatever is open instead.
 - **Window-size-driven chrome:** Choose bottom sheet vs. docked side panel from
   the **current app window’s `WindowSizeClass`** (including split-screen and
   resizes), not a static `sw >= 600dp` cutoff:

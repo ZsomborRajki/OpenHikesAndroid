@@ -26,6 +26,13 @@ interface HikeScopedRoute : OpenHikesRoute {
 }
 
 /**
+ * Marker interface for routes whose screen may put up a question of its own when Back would lose
+ * something. Only the screen knows whether it has one to ask, so a request that goes back past it
+ * hands it Back rather than closing it; see [OpenHikesNavigator.returnTo].
+ */
+interface AsksBeforeClosingRoute : OpenHikesRoute
+
+/**
  * Root home screen hosted inside the adaptive bottom sheet / docked side panel.
  */
 @Serializable
@@ -153,7 +160,7 @@ data object RecordingRoute : OpenHikesRoute
  * Trail Maker destination pushed from the home map toolbar to draw a new trail on the live map.
  */
 @Serializable
-data object TrailMakerRoute : OpenHikesRoute
+data object TrailMakerRoute : AsksBeforeClosingRoute
 
 /**
  * Map Modes destination pushed from the floating map controls to pick base map style, toggle

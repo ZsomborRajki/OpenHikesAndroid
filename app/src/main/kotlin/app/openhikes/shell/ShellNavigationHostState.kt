@@ -513,17 +513,8 @@ internal fun ShellNavControllers.openActiveActivityRoute(
     exitSearch: () -> Unit,
     clearFocus: () -> Unit
 ) {
-    if (isSearchActive) exitSearch()
     clearFocus()
-    if (sheetDetent == SheetDetent.PEEK) sheetDetent = SheetDetent.HALF
-    val existingIndex = backStack.indexOfLast { it == route }
-    if (existingIndex >= 1) {
-        while (backStack.lastIndex > existingIndex) {
-            backStack.removeAt(backStack.lastIndex)
-        }
-    } else if (backStack.lastOrNull() != route) {
-        navigator.navigate(route)
-    }
+    returnToOrOpen(route, exitSearch)
 }
 
 @Composable

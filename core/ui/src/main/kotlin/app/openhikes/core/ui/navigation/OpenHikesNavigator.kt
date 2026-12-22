@@ -1,6 +1,9 @@
 package app.openhikes.core.ui.navigation
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.HikeId
@@ -23,12 +26,44 @@ class OpenHikesNavigator(
     val canPop: Boolean
         get() = backStack.size > 1
 
+    /** The screen on top that [returnTo] handed Back, until it takes it ([onBackRequestTaken]). */
+    var backRequestedOn: NavKey? by mutableStateOf(null)
+        private set
+
     /**
      * Pushes [route] unless it is already the top entry on [backStack].
      */
     fun navigate(route: OpenHikesRoute) {
         if (backStack.lastOrNull() == route) return
+        backRequestedOn = null
         backStack.add(route)
+    }
+
+    /**
+     * Shows [route] as the one entry for what it is about: the entry already on [backStack] comes
+     * back to the front, with the screens over it closed as Back would close them one after another,
+     * and only a route that is not there is pushed.
+     *
+     * A screen that may ask before it closes ([AsksBeforeClosingRoute]) is handed Back instead, in
+     * [backRequestedOn], with [route] left straight underneath. Closing it leads to [route] then,
+     * and a hiker who answers its question by staying is one Back away from it, so the request is
+     * neither forced on them nor lost.
+     */
+    fun returnTo(route: OpenHikesRoute) {
+        val openAt = backStack.indexOfLast { it == route }
+        if (openAt < 1) {
+            navigate(route)
+            return
+        }
+        for (index in backStack.lastIndex downTo openAt + 1) {
+            if (backStack[index] !is AsksBeforeClosingRoute) backStack.removeAt(index)
+        }
+        backRequestedOn = currentRoute.takeIf { it != route }
+    }
+
+    /** The screen on top has taken the Back that [returnTo] handed it. */
+    fun onBackRequestTaken() {
+        backRequestedOn = null
     }
 
     /**
