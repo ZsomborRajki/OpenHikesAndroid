@@ -54,6 +54,51 @@ class TrailWalkModelsTest {
         assertThat(coverage.direction).isEqualTo(TrailWalkDirection.TOWARDS_END)
     }
 
+    /** An out-and-back of 3 km, left at 1450 m on the way home and matched at 1550 m on the way back. */
+    @Test
+    fun anotherLegCoversTheTurnOnlyWhenTheWalkCameNearIt() {
+        fun home(reached: Double) = TrailWalkCoverage()
+            .withRecordedMatch(0.0)
+            .withRecordedMatch(450.0)
+            .withRecordedMatch(900.0)
+            .withRecordedMatch(1_300.0)
+            .withRecordedMatch(reached)
+
+        val fromTheTip = home(reached = 1_490.0).withFollowed(1_550.0, leftLegAtMeters = 1_450.0, 5.0)
+        assertThat(fromTheTip.ranges).containsExactly(0.0..1_550.0)
+
+        val turnedEarly = home(reached = 1_400.0).withFollowed(1_620.0, leftLegAtMeters = 1_380.0, 5.0)
+        assertThat(turnedEarly.ranges).containsExactly(0.0..1_400.0, 1_600.0..1_620.0).inOrder()
+        assertThat(turnedEarly.lastMatchedDistance).isEqualTo(1_620.0)
+        assertThat(turnedEarly.withRecordedMatch(1_700.0).ranges)
+            .containsExactly(0.0..1_400.0, 1_600.0..1_700.0).inOrder()
+    }
+
+    /** Back at the same place by a shortcut, the way back to it was never walked. */
+    @Test
+    fun anotherLegCoversNothingTheWalkDidNotGoBackOver() {
+        val coverage = TrailWalkCoverage()
+            .withRecordedMatch(1_200.0)
+            .withRecordedMatch(1_490.0)
+            .withBrokenContinuity()
+            .withRecordedMatch(1_310.0)
+            .withRecordedMatch(1_300.0)
+            .withFollowed(1_710.0, leftLegAtMeters = 1_290.0, 5.0)
+
+        assertThat(coverage.ranges).containsExactly(1_200.0..1_490.0, 1_690.0..1_710.0).inOrder()
+    }
+
+    @Test
+    fun anotherLegCoversNothingOverABreak() {
+        val coverage = TrailWalkCoverage()
+            .withRecordedMatch(1_200.0)
+            .withRecordedMatch(1_490.0)
+            .withBrokenContinuity()
+            .withFollowed(1_550.0, leftLegAtMeters = 1_450.0, 5.0)
+
+        assertThat(coverage.ranges).containsExactly(1_200.0..1_490.0)
+    }
+
     @Test
     fun breakContinuityPreventsBridgingAfterPauseOrOffRoute() {
         val coverage = TrailWalkCoverage()
