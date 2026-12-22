@@ -241,6 +241,10 @@
         <item quantity="one">%1$d φωτογραφία (%2$s) δεν εισήχθη, επειδή το Android δεν μπορεί να την ανοίξει.</item>
         <item quantity="other">%1$d φωτογραφίες (%2$s) δεν εισήχθησαν, επειδή το Android δεν μπορεί να τις ανοίξει.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d φωτογραφία (%2$s) δεν εισήχθη, επειδή είναι πολύ μεγάλη.</item>
+        <item quantity="other">%1$d φωτογραφίες (%2$s) δεν εισήχθησαν, επειδή είναι πολύ μεγάλες.</item>
+    </plurals>
     <string name="hikes_import_landed">Εισήχθη το «%1$s».</string>
     <string name="hikes_import_landed_open">Άνοιγμα</string>
     <string name="hikes_importing_file_of">Εισαγωγή αρχείου %1$d από %2$d…</string>

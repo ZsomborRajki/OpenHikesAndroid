@@ -16,7 +16,7 @@ import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.UnopenedPhotos
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -93,7 +93,7 @@ class IncomingGpxImportHostTest {
         // Taller than any window, however narrow Robolectric makes the letters.
         val names = listOf("photo\n".repeat(100))
         val counts = longArrayOf(1, 1, 1, 0, 0, 0, 2, 1, 1, 0, 0, 0)
-        val photos = listOf(1L, 2L).associateWith { UnopenedPhotos(count = 3, fileNames = names) }
+        val photos = listOf(1L, 2L).associateWith { LeftOutPhotos(count = 3, fileNames = names) }
         val saved = mapOf(
             "incoming_gpx_pending_reports" to counts,
             "incoming_gpx_pending_unopened_photos" to Json.encodeToString(photos)

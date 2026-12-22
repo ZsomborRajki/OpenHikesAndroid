@@ -241,6 +241,10 @@
         <item quantity="one">%1$d fotoğraf (%2$s), Android açamadığı için içe aktarılmadı.</item>
         <item quantity="other">%1$d fotoğraf (%2$s), Android açamadığı için içe aktarılmadı.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d fotoğraf (%2$s), çok büyük olduğu için içe aktarılmadı.</item>
+        <item quantity="other">%1$d fotoğraf (%2$s), çok büyük olduğu için içe aktarılmadı.</item>
+    </plurals>
     <string name="hikes_import_landed">“%1$s” içe aktarıldı.</string>
     <string name="hikes_import_landed_open">Aç</string>
     <string name="hikes_importing_file_of">Dosya içe aktarılıyor: %1$d / %2$d…</string>

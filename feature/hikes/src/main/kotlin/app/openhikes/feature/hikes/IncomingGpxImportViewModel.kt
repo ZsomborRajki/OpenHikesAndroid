@@ -14,7 +14,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.UnopenedPhotos
+import app.openhikes.core.model.LeftOutPhotos
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -156,7 +156,8 @@ class IncomingGpxImportViewModel @Inject constructor(
             pendingFailures = decodeFailures(savedState.get<String>(PENDING_FAILURES_KEY)),
             pendingReports = decodeReports(
                 saved = savedState.get<LongArray>(PENDING_REPORTS_KEY),
-                unopenedPhotos = savedState.get<String>(PENDING_UNOPENED_PHOTOS_KEY)
+                unopenedPhotos = savedState.get<String>(PENDING_UNOPENED_PHOTOS_KEY),
+                tooLargePhotos = savedState.get<String>(PENDING_TOO_LARGE_PHOTOS_KEY)
             ),
             pendingSummaries = decodeSummaries(savedState.get<String>(PENDING_SUMMARIES_KEY)),
             landedNotice = decodeNotice(savedState.get<Array<String>>(LANDED_NOTICE_KEY))
@@ -427,7 +428,8 @@ class IncomingGpxImportViewModel @Inject constructor(
     private fun updateReports(transform: (List<IncomingImportReport>) -> List<IncomingImportReport>) {
         val updated = state.updateAndGet { it.copy(pendingReports = transform(it.pendingReports)) }
         savedState[PENDING_REPORTS_KEY] = encodeReports(updated.pendingReports)
-        savedState[PENDING_UNOPENED_PHOTOS_KEY] = encodeUnopenedPhotos(updated.pendingReports)
+        savedState[PENDING_UNOPENED_PHOTOS_KEY] = encodePhotos(updated.pendingReports) { it.unopenedPhotos }
+        savedState[PENDING_TOO_LARGE_PHOTOS_KEY] = encodePhotos(updated.pendingReports) { it.tooLargePhotos }
     }
 
     private data class IncomingFiles(
@@ -447,6 +449,7 @@ internal const val SLOW_FILE_MILLIS = 500L
 private const val PENDING_FAILURES_KEY = "incoming_gpx_pending_failures"
 private const val PENDING_REPORTS_KEY = "incoming_gpx_pending_reports"
 private const val PENDING_UNOPENED_PHOTOS_KEY = "incoming_gpx_pending_unopened_photos"
+private const val PENDING_TOO_LARGE_PHOTOS_KEY = "incoming_gpx_pending_too_large_photos"
 private const val LANDED_NOTICE_KEY = "incoming_gpx_landed_notice"
 private const val PENDING_SUMMARIES_KEY = "incoming_gpx_pending_summaries"
 private const val BATCH_IN_FLIGHT_KEY = "incoming_gpx_batch_in_flight"
@@ -459,7 +462,8 @@ private fun decodeFailures(saved: String?): List<IncomingImportFailure> = saved
 
 /**
  * The reports as one flat array a saved-state bundle holds: a token, then the report's counts. The
- * pictures Android could not open have names, so they go beside it ([encodeUnopenedPhotos]).
+ * pictures Android could not open and those too large have names, so they go beside it
+ * ([encodePhotos]), each under a key of its own.
  */
 private fun encodeReports(reports: List<IncomingImportReport>): LongArray = reports.flatMap { (token, report) ->
     listOf(
@@ -472,15 +476,22 @@ private fun encodeReports(reports: List<IncomingImportReport>): LongArray = repo
     )
 }.toLongArray()
 
-/** Each report's unopened pictures as one JSON string, by the report's token. */
-private fun encodeUnopenedPhotos(reports: List<IncomingImportReport>): String =
-    Json.encodeToString(reports.associate { it.token to it.report.unopenedPhotos })
+/** The [photos] of each report left out for one reason as one JSON string, by the report's token. */
+private fun encodePhotos(reports: List<IncomingImportReport>, photos: (GpxImportReport) -> LeftOutPhotos): String =
+    Json.encodeToString(reports.associate { it.token to photos(it.report) })
 
-private fun decodeReports(saved: LongArray?, unopenedPhotos: String?): List<IncomingImportReport> {
+private fun decodePhotos(saved: String?): Map<Long, LeftOutPhotos> = saved
+    ?.let { runCatching { Json.decodeFromString<Map<Long, LeftOutPhotos>>(it) }.getOrNull() }
+    .orEmpty()
+
+private fun decodeReports(
+    saved: LongArray?,
+    unopenedPhotos: String?,
+    tooLargePhotos: String?
+): List<IncomingImportReport> {
     if (saved == null || saved.size % FIELDS_PER_REPORT != 0) return emptyList()
-    val unopened = unopenedPhotos
-        ?.let { runCatching { Json.decodeFromString<Map<Long, UnopenedPhotos>>(it) }.getOrNull() }
-        .orEmpty()
+    val unopened = decodePhotos(unopenedPhotos)
+    val tooLarge = decodePhotos(tooLargePhotos)
     return saved.toList().chunked(FIELDS_PER_REPORT).map { fields ->
         IncomingImportReport(
             token = fields[0],
@@ -490,7 +501,8 @@ private fun decodeReports(saved: LongArray?, unopenedPhotos: String?): List<Inco
                 placesPastLimit = fields[3].toInt(),
                 photoMarkersPastLimit = fields[4].toInt(),
                 photosLeftOut = fields[5].toInt(),
-                unopenedPhotos = unopened[fields[0]] ?: UnopenedPhotos()
+                unopenedPhotos = unopened[fields[0]] ?: LeftOutPhotos(),
+                tooLargePhotos = tooLarge[fields[0]] ?: LeftOutPhotos()
             )
         )
     }

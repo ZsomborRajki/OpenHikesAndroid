@@ -341,7 +341,10 @@ decision diverges them:
     through a bounded, staged reader (`HikeArchiveReader`) that never writes an
     entry under its own name. A photo is kept under the format its bytes are
     in, if Android decodes it (`ImageDataFormat`); any other is left out,
-    counted, and named in the import’s report.
+    counted, and named in the import’s report, and so is one over 64 MiB, for
+    which iOS has no limit. The reader’s other bounds (`HikeArchiveLimits`:
+    entries, photos, the GPX, and 2 GiB unpacked in all, skipped entries
+    included) refuse the whole archive.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated

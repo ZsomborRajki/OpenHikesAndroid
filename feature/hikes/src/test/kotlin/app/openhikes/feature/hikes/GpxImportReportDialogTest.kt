@@ -16,7 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.UnopenedPhotos
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -95,9 +95,27 @@ class GpxImportReportDialogTest {
     }
 
     @Test
+    fun givesATooLargePhotoAReasonOfItsOwnBesideOneAndroidCannotOpen() {
+        var report by mutableStateOf(tooLarge(1, "photo-7.dng"))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) { GpxImportReportDialog(report = report, onDismiss = {}) }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
+            .assertTextEquals("1 photo (photo-7.dng) wasn’t imported, because it’s too large.")
+
+        report = tooLarge(4, "photo-7.dng", "photo-8.dng", "photo-9.dng")
+            .copy(unopenedPhotos = LeftOutPhotos(1, listOf("photo-2.tiff")))
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE).assertTextEquals(
+            "1 photo (photo-2.tiff) wasn’t imported, because Android can’t open it. " +
+                "4 photos (photo-7.dng, photo-8.dng, photo-9.dng…) weren’t imported, because they’re too large."
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w320dp-h480dp")
     fun longFileNamesAtDoubleFontScrollAndKeepDismissInReach() {
-        val names = Array(UnopenedPhotos.MAX_NAMES) { "W".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…" }
+        val names = Array(LeftOutPhotos.MAX_NAMES) { "W".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…" }
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
                 OpenHikesTheme(dynamicColor = false) {
@@ -113,6 +131,12 @@ class GpxImportReportDialogTest {
     private fun unopened(count: Int, vararg names: String) = GpxImportReport(
         importedCount = 1,
         offeredTrackCount = 1,
-        unopenedPhotos = UnopenedPhotos(count, names.toList())
+        unopenedPhotos = LeftOutPhotos(count, names.toList())
+    )
+
+    private fun tooLarge(count: Int, vararg names: String) = GpxImportReport(
+        importedCount = 1,
+        offeredTrackCount = 1,
+        tooLargePhotos = LeftOutPhotos(count, names.toList())
     )
 }
