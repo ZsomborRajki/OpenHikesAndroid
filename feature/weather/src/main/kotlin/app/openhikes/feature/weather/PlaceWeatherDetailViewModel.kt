@@ -55,7 +55,7 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
     private val weatherRepository: WeatherRepository,
     userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock,
-    private val savedState: SavedStateHandle = SavedStateHandle()
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
     private data class ForecastHistory(
         val badgeState: WeatherBadgeState,

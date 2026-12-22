@@ -8,20 +8,23 @@ import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FileWeatherReadingStoreTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun store() = FileWeatherReadingStore(
+    private fun TestScope.store() = FileWeatherReadingStore(
         file = File(folder.root, FileWeatherReadingStore.FILE_NAME),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        ioDispatcher = Dispatchers.Unconfined
+        ioDispatcher = UnconfinedTestDispatcher(testScheduler)
     )
 
     private fun posted(id: String, isRead: Boolean) = PostedWeatherWarning(

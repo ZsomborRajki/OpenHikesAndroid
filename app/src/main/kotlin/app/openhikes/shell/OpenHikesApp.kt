@@ -48,7 +48,6 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
-import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
@@ -183,8 +182,7 @@ fun OpenHikesApp(
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
-    openedWarning: OpenedWeatherWarning? = null,
-    onOpenedWarningShown: (OpenedWeatherWarning) -> Unit = {},
+    openWarningRequest: OpenWarningRequest? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -239,8 +237,7 @@ fun OpenHikesApp(
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
             openSharedHikeRequest,
-            openedWarning,
-            onOpenedWarningShown
+            openWarningRequest
         ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,

@@ -43,6 +43,7 @@ import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.OpenHikesApp
+import app.openhikes.shell.OpenWarningRequest
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.weather.WeatherWarningRelay
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
@@ -154,8 +155,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    openedWarning = openedWarning,
-                    onOpenedWarningShown = weatherWarningRelay::consume,
+                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) },
                     onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)

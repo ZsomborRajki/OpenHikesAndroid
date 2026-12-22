@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
@@ -418,6 +419,7 @@ class WeatherDetailScreenTest {
         var online = false
         val weatherRepo = toggleableStalePlaceRepository(now) { online }
         val viewModel = PlaceWeatherDetailViewModel(
+            savedState = SavedStateHandle(),
             place = place,
             weatherRepository = weatherRepo,
             userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
@@ -566,6 +568,7 @@ class WeatherDetailScreenTest {
             placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = null)
         }
         val viewModel = PlaceWeatherDetailViewModel(
+            savedState = SavedStateHandle(),
             place = tokyo,
             weatherRepository = weatherRepo,
             userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
