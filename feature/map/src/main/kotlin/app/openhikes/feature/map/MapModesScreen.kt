@@ -27,7 +27,9 @@ private val OfflineTipHorizontalPadding = 16.dp
 private val OfflineTipSpacing = 8.dp
 
 /**
- * Stateful Navigation 3 route composable for Map Modes.
+ * Stateful Navigation 3 route composable for Map Modes. Shows nothing until the stored choice is
+ * read, which takes a moment on every opening: shown before, it would tell a hiker who chose
+ * another map that the one the app starts with is selected, and open its row there.
  */
 @Composable
 fun MapModesRoute(
@@ -40,6 +42,7 @@ fun MapModesRoute(
     val previews by viewModel.previews.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
+    if (!uiState.isLoaded) return
     MapModesScreen(
         uiState = uiState,
         previews = previews,
