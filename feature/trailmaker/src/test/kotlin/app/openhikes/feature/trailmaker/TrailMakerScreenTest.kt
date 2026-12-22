@@ -1,5 +1,7 @@
 package app.openhikes.feature.trailmaker
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -450,6 +452,35 @@ class TrailMakerScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).assertIsNotEnabled()
+    }
+
+    @Test
+    fun systemBackAsksTheScreenOnlyWhileTheDrawingWouldBeLost() {
+        var uiState by mutableStateOf(sampleFilledUiState())
+        var backCount = 0
+        lateinit var dispatcher: OnBackPressedDispatcher
+        composeRule.setContent {
+            dispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = uiState,
+                    onBack = { backCount += 1 },
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = {}
+                )
+            }
+        }
+        composeRule.runOnIdle { assertThat(dispatcher.hasEnabledCallbacks()).isFalse() }
+
+        uiState = uiState.copy(isDrawingUnstored = true)
+        composeRule.runOnIdle { dispatcher.onBackPressed() }
+
+        composeRule.runOnIdle { assertThat(backCount).isEqualTo(1) }
     }
 
     @Test
