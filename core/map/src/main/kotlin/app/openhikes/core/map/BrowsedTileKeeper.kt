@@ -10,7 +10,6 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileCorridor
 import app.openhikes.core.model.KeptTileKey
-import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.UserSettings
 import java.io.IOException
@@ -141,15 +140,6 @@ class BrowsedTileKeeper internal constructor(
             }
         }
         .stateIn(scope, SharingStarted.Eagerly, initialValue = null)
-
-    /**
-     * Whether tiles of the OpenHikes map are kept on this device, so with no connection it asks
-     * for them down to the deepest zoom they are kept at.
-     */
-    val keepsOpenHikesTiles: StateFlow<Boolean> = store.usage
-        .map { usage -> usage.holds(KeptTileSource.OPENHIKES_BASEMAP) || usage.holds(KeptTileSource.OPENHIKES_EXTRAS) }
-        .distinctUntilChanged()
-        .stateIn(scope, SharingStarted.Eagerly, initialValue = false)
 
     init {
         scope.launch {

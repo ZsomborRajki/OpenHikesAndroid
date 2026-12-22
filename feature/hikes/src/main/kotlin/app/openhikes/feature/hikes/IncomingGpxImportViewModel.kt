@@ -17,11 +17,15 @@ import app.openhikes.core.model.HikeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -44,11 +48,27 @@ data class ImportedHikeToOpen(val token: Long, val hikeId: HikeId)
 data class IncomingImportReport(val token: Long, val report: GpxImportReport)
 
 /**
+ * Why one file handed over on its own became no hike; [token] tells one file's failure from the
+ * next, so dismissing it never takes down a later one unread. [fileName] is the name its provider
+ * gives it, `null` when it gives none.
+ */
+@Serializable
+@Immutable
+data class IncomingImportFailure(val token: Long, val reason: GpxImportFailure, val fileName: String?)
+
+/**
  * What several files shared together became, said once for all of them; [token] tells one share's
  * summary from the next.
  */
 @Immutable
 data class IncomingImportSummary(val token: Long, val summary: GpxImportBatchSummary)
+
+/**
+ * Which file of how many is being read; [token] tells one file's or share's notice from the next,
+ * so a Stop meant for one never stops the next, whose notice may take its place on screen.
+ */
+@Immutable
+data class IncomingImportProgress(val token: Long, val progress: GpxImportProgress)
 
 /**
  * An imported hike that didn't take the map, because the hiker chose something else while its file
@@ -61,22 +81,27 @@ data class ImportedHikeNotice(val token: Long, val hikeId: HikeId, val title: St
 
 /**
  * Outcome of the latest GPX file another app handed OpenHikes, or the library imported. [hikeToOpen]
- * is a hike allowed to take the map; [landedNotice] one that wasn't. [pendingReports] holds one
- * report per file that left something out, in arrival order, until each is dismissed;
- * [importReport] is the one on screen. [pendingSummaries] holds one summary per share of several
- * files that failed or left something out, shown after any failure and report.
+ * is a hike allowed to take the map; [landedNotice] one that wasn't. [pendingFailures] holds one
+ * failure per file that became no hike, and [pendingReports] one report per file that left
+ * something out, in arrival order, until each is dismissed; [failure] and [importReport] are the
+ * ones on screen, a failure first. [pendingSummaries] holds one summary per share of several files
+ * that failed or left something out, shown after any failure and report. [importProgress] is there
+ * while several files are read, and once a single one has kept the hiker waiting.
  */
 @Immutable
 data class IncomingGpxImportUiState(
     val hikeToOpen: ImportedHikeToOpen? = null,
     val landedNotice: ImportedHikeNotice? = null,
-    val failure: GpxImportFailure? = null,
+    val pendingFailures: List<IncomingImportFailure> = emptyList(),
     val trackChoice: GpxTrackChoiceState? = null,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingReports: List<IncomingImportReport> = emptyList(),
     val pendingSummaries: List<IncomingImportSummary> = emptyList(),
-    val importProgress: GpxImportProgress? = null
+    val importProgress: IncomingImportProgress? = null
 ) {
+    val failure: IncomingImportFailure?
+        get() = pendingFailures.firstOrNull()
+
     val importReport: IncomingImportReport?
         get() = pendingReports.firstOrNull()
 
@@ -95,7 +120,8 @@ data class IncomingGpxImportUiState(
  * time in the order they arrive, so a second file handed over mid-import is never dropped. Several
  * files shared at once are one [GpxImportBatch]: one choice of the hiker's, one landing, and one
  * [GpxImportBatchSummary] for every file that failed or left something out, rather than a dialog
- * per file.
+ * per file. Either way the hiker sees that a slow file is being read and can stop it
+ * ([onStopImport]), which starts the next one at once even if the provider never answers.
  *
  * It also decides where every finished import lands, its own and those the library hands over
  * through [GpxImportLandings]. The first hike a file became takes the map only if [MapFocusGate]
@@ -107,10 +133,11 @@ data class IncomingGpxImportUiState(
  * [savedState], and so is a hike still waiting to open, as a notice, because a gate taken before
  * the system ended the app can't vouch for the screen after it.
  *
- * A file kept without everything it marked says what was left out ([GpxImportReport]) until the
- * hiker dismisses it, wherever its hike landed: held as state rather than sent as an event, so a
- * rotation or a screen change neither loses it nor shows it twice, and kept in [savedState], so
- * one the system ended the app under comes back when the hiker returns rather than being lost.
+ * A file that became no hike says why ([IncomingImportFailure]), and one kept without everything it
+ * marked says what was left out ([GpxImportReport]), each file in turn until the hiker dismisses
+ * it, wherever its hike landed. Both are held as state rather than sent as events, so a rotation or
+ * a screen change neither loses one nor shows it twice, and kept in [savedState], so one the system
+ * ended the app under comes back when the hiker returns rather than being lost.
  */
 @HiltViewModel
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -125,6 +152,7 @@ class IncomingGpxImportViewModel @Inject constructor(
 ) : ViewModel() {
     private val state = MutableStateFlow(
         IncomingGpxImportUiState(
+            pendingFailures = decodeFailures(savedState.get<String>(PENDING_FAILURES_KEY)),
             pendingReports = decodeReports(savedState.get<LongArray>(PENDING_REPORTS_KEY)),
             pendingSummaries = decodeSummaries(savedState.get<String>(PENDING_SUMMARIES_KEY)),
             landedNotice = decodeNotice(savedState.get<Array<String>>(LANDED_NOTICE_KEY))
@@ -134,6 +162,7 @@ class IncomingGpxImportViewModel @Inject constructor(
     private val pendingFiles = Channel<IncomingFiles>(Channel.UNLIMITED)
     private var runningBatch: GpxImportBatch? = null
     private var nextToken = maxOf(
+        state.value.pendingFailures.maxOfOrNull { it.token } ?: 0L,
         state.value.pendingReports.maxOfOrNull { it.token } ?: 0L,
         state.value.pendingSummaries.maxOfOrNull { it.token } ?: 0L,
         state.value.landedNotice?.token ?: 0L
@@ -179,7 +208,8 @@ class IncomingGpxImportViewModel @Inject constructor(
      * is the hiker's newest choice, so it outranks any import still running.
      */
     fun onIncomingGpx(uriString: String, requireGpxFileName: Boolean = false) {
-        pendingFiles.trySend(IncomingFiles(listOf(uriString), requireGpxFileName, mapFocusGate.claim(underWay())))
+        val needingGpxFileName = if (requireGpxFileName) setOf(uriString) else emptySet()
+        pendingFiles.trySend(IncomingFiles(listOf(uriString), mapFocusGate.claim(underWay()), needingGpxFileName))
     }
 
     /**
@@ -194,34 +224,33 @@ class IncomingGpxImportViewModel @Inject constructor(
         when {
             distinct.size == 1 -> onIncomingGpx(distinct.single(), distinct.single() in needingGpxFileName)
             distinct.size > 1 -> pendingFiles.trySend(
-                IncomingFiles(distinct, false, mapFocusGate.claim(underWay()), needingGpxFileName)
+                IncomingFiles(distinct, mapFocusGate.claim(underWay()), needingGpxFileName)
             )
         }
     }
 
-    /** Stops the share of several files being imported, keeping the files already imported. */
-    fun onStopImport() {
-        runningBatch?.stop()
+    /**
+     * Stops the file or the share whose notice carries [token], keeping the files already imported,
+     * and lets the next one waiting start at once. A second tap as the notice goes stops nothing:
+     * the file or share after it has a token of its own.
+     */
+    fun onStopImport(token: Long) {
+        if (state.value.importProgress?.token == token) runningBatch?.stop()
     }
 
     private suspend fun importFiles(files: IncomingFiles) {
         val batch = GpxImportBatch(files.uriStrings)
-        runningBatch = batch
+        nextToken += 1
+        val token = nextToken
         savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(batch.summaryBeforeStart())
-        val outcome = try {
-            batch.run(
-                scope = viewModelScope,
-                nameOf = hikeRepository::documentDisplayName,
-                import = { uri ->
-                    hikeRepository.importIncomingGpxUri(uri, uri in files.needingGpxFileName, trackChoice)
-                },
-                onFileStarted = { progress -> state.update { it.copy(importProgress = progress) } },
-                onFileDone = { soFar -> savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar) }
-            )
-        } finally {
-            runningBatch = null
-            state.update { it.copy(importProgress = null) }
-        }
+        val outcome = runBatch(
+            batch = batch,
+            files = files,
+            onFileStarted = { progress ->
+                state.update { it.copy(importProgress = IncomingImportProgress(token, progress)) }
+            },
+            onFileDone = { soFar -> savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar) }
+        )
         savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
         val hikes = outcome.landingHikes
         if (hikes.isNotEmpty()) land(GpxImportLanding(files.focus, hikes))
@@ -232,18 +261,69 @@ class IncomingGpxImportViewModel @Inject constructor(
     }
 
     private suspend fun importFile(files: IncomingFiles) {
-        val uriString = files.uriStrings.single()
-        when (
-            val result = hikeRepository.importIncomingGpxUri(uriString, files.requireGpxFileName, trackChoice)
-        ) {
+        nextToken += 1
+        val token = nextToken
+        val outcome = coroutineScope {
+            val notice = launch { showProgressOnceSlow(token) }
+            runBatch(GpxImportBatch(files.uriStrings), files).also { notice.cancel() }
+        }
+        // No result once stopped before the file was kept: the hiker knows, so nothing is said.
+        outcome.results.singleOrNull()?.let { landOrExplain(it, files.focus) }
+    }
+
+    private fun landOrExplain(file: GpxImportFileResult, focus: MapFocusToken) {
+        when (val result = file.result) {
             is GpxImportResult.Success -> {
                 if (result.importedHikes.isEmpty()) return
-                land(GpxImportLanding(files.focus, result.importedHikes))
+                land(GpxImportLanding(focus, result.importedHikes))
                 val report = GpxImportReport.of(result)?.takeIf { it.leavesSomethingOut } ?: return
                 nextToken += 1
                 updateReports { it + IncomingImportReport(nextToken, report) }
             }
-            is GpxImportResult.Failure -> state.update { it.copy(failure = result.reason) }
+            is GpxImportResult.Failure -> {
+                nextToken += 1
+                updateFailures { it + IncomingImportFailure(nextToken, result.reason, file.fileName) }
+            }
+        }
+    }
+
+    /**
+     * Shows the notice of a single file once reading it has taken [SLOW_FILE_MILLIS], so a file
+     * that is quickly read never flashes it. While its track choice is up the hiker is not waiting
+     * for the file but the file for them, so the notice is down and the time starts over after it.
+     */
+    private suspend fun showProgressOnceSlow(token: Long) {
+        trackChoice.state.map { it != null }.distinctUntilChanged().collectLatest { isAsking ->
+            state.update { it.copy(importProgress = null) }
+            if (!isAsking) {
+                delay(SLOW_FILE_MILLIS)
+                val progress = IncomingImportProgress(token, GpxImportProgress(position = 1, total = 1))
+                state.update { it.copy(importProgress = progress) }
+            }
+        }
+    }
+
+    /** Runs [batch], which [onStopImport] can stop meanwhile, and takes its progress down after. */
+    private suspend fun runBatch(
+        batch: GpxImportBatch,
+        files: IncomingFiles,
+        onFileStarted: (GpxImportProgress) -> Unit = {},
+        onFileDone: (GpxImportBatchSummary) -> Unit = {}
+    ): GpxImportBatchOutcome {
+        runningBatch = batch
+        return try {
+            batch.run(
+                scope = viewModelScope,
+                nameOf = hikeRepository::documentDisplayName,
+                import = { uri ->
+                    hikeRepository.importIncomingGpxUri(uri, uri in files.needingGpxFileName, trackChoice)
+                },
+                onFileStarted = onFileStarted,
+                onFileDone = onFileDone
+            )
+        } finally {
+            runningBatch = null
+            state.update { it.copy(importProgress = null) }
         }
     }
 
@@ -318,8 +398,8 @@ class IncomingGpxImportViewModel @Inject constructor(
         trackChoice.cancel()
     }
 
-    fun onDismissFailure() {
-        state.update { it.copy(failure = null) }
+    fun onDismissFailure(token: Long) {
+        updateFailures { failures -> failures.filterNot { it.token == token } }
     }
 
     fun onDismissImportReport(token: Long) {
@@ -328,6 +408,11 @@ class IncomingGpxImportViewModel @Inject constructor(
 
     fun onDismissImportSummary(token: Long) {
         updateSummaries { summaries -> summaries.filterNot { it.token == token } }
+    }
+
+    private fun updateFailures(transform: (List<IncomingImportFailure>) -> List<IncomingImportFailure>) {
+        val updated = state.updateAndGet { it.copy(pendingFailures = transform(it.pendingFailures)) }
+        savedState[PENDING_FAILURES_KEY] = Json.encodeToString(updated.pendingFailures)
     }
 
     private fun updateSummaries(transform: (List<IncomingImportSummary>) -> List<IncomingImportSummary>) {
@@ -342,19 +427,29 @@ class IncomingGpxImportViewModel @Inject constructor(
 
     private data class IncomingFiles(
         val uriStrings: List<String>,
-        val requireGpxFileName: Boolean,
         val focus: MapFocusToken,
-        val needingGpxFileName: Set<String> = emptySet()
+        val needingGpxFileName: Set<String>
     )
 }
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
+
+/**
+ * How long a single file may take to read before the hiker is shown that it is being read: as long
+ * as Android's own `ContentLoadingProgressBar` waits so that quick work never flashes one.
+ */
+internal const val SLOW_FILE_MILLIS = 500L
+private const val PENDING_FAILURES_KEY = "incoming_gpx_pending_failures"
 private const val PENDING_REPORTS_KEY = "incoming_gpx_pending_reports"
 private const val LANDED_NOTICE_KEY = "incoming_gpx_landed_notice"
 private const val PENDING_SUMMARIES_KEY = "incoming_gpx_pending_summaries"
 private const val BATCH_IN_FLIGHT_KEY = "incoming_gpx_batch_in_flight"
 private const val FIELDS_PER_REPORT = 6
 private const val FIELDS_PER_NOTICE = 4
+
+private fun decodeFailures(saved: String?): List<IncomingImportFailure> = saved
+    ?.let { runCatching { Json.decodeFromString<List<IncomingImportFailure>>(it) }.getOrNull() }
+    .orEmpty()
 
 /** The reports as one flat array a saved-state bundle holds: a token, then the report's counts. */
 private fun encodeReports(reports: List<IncomingImportReport>): LongArray = reports.flatMap { (token, report) ->

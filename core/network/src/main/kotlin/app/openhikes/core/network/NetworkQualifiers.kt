@@ -68,6 +68,10 @@ annotation class HikingRouteSquaresDir
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
+annotation class BrowsedVectorTilesDir
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
 annotation class SharedHikeLinkBaseUrl
 
 @Qualifier

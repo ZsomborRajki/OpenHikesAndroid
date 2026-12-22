@@ -23,7 +23,6 @@ import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import java.io.ByteArrayInputStream
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -134,11 +133,7 @@ class GpxTrackChoiceJourneyTest {
         }
     }
 
-    private fun registerFile(uriString: String, bytes: ByteArray): Uri {
-        val uri = Uri.parse(uriString)
-        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
-        return uri
-    }
+    private fun registerFile(uriString: String, bytes: ByteArray): Uri = serveDocument(uriString) { bytes }
 
     private fun libraryIntent(): Intent = Intent(context, MainActivity::class.java).apply {
         putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")

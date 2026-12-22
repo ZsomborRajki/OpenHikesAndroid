@@ -22,6 +22,7 @@ import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCommunityOverlay
+import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
@@ -191,7 +192,7 @@ fun OpenHikesApp(
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
-    val resolvedHomeContent = homeContent ?: defaultHomeContent(tipChrome, checkNotNull(searchViewModel))
+    val resolvedHomeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
 
     ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
     PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
@@ -216,7 +217,7 @@ fun OpenHikesApp(
         isRecordingActive = state.isRecordingActive,
         mapOverlays = shellViewModel.mapOverlays,
         placesRuntime = shellViewModel.createPlacesRuntime(state.searchAreaPill, state.activeRecordingHikeId),
-        communityChrome = shellViewModel.createCommunityChrome(state.communitySearchPill),
+        communityChrome = rememberCommunityChrome(shellViewModel, state.communitySearchPill),
         weatherChrome = shellViewModel.createWeatherChrome(state.chromeUiState.temperatureUnit),
         basemapChrome = shellViewModel.createBasemapChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
@@ -244,10 +245,27 @@ fun OpenHikesApp(
         onClearSearch = shellViewModel::onClearSearch,
         cameraChrome = shellViewModel.createCameraChrome(),
         cameraActions = shellViewModel.createCameraActions(),
-        attributionActions = shellViewModel.createAttributionActions(LocalUriHandler.current::openUri),
+        attributionActions = rememberAttributionActions(shellViewModel),
         modifier = modifier,
         homeContent = resolvedHomeContent
     )
+}
+
+/**
+ * Kept until the pill changes, as [rememberAttributionActions] is kept for good: these two hold
+ * lambdas of their own, which made on each pass would run the chrome that gets them again. The
+ * other chrome holds only references to the ViewModel's functions, which are equal on each pass.
+ */
+@Composable
+private fun rememberCommunityChrome(
+    shellViewModel: MapShellViewModel,
+    pill: MapCommunitySearchPillState?
+): MapCommunityChromeState = remember(shellViewModel, pill) { shellViewModel.createCommunityChrome(pill) }
+
+@Composable
+private fun rememberAttributionActions(shellViewModel: MapShellViewModel): ShellAttributionActions {
+    val uriHandler = LocalUriHandler.current
+    return remember(shellViewModel, uriHandler) { shellViewModel.createAttributionActions(uriHandler::openUri) }
 }
 
 /**
@@ -273,7 +291,7 @@ private data class CollectedShellAppState(
     val walkSession: TrailWalkSessionState,
     val activeRecordingHikeId: HikeId?,
     val searchAreaPill: MapSearchAreaPillState?,
-    val communitySearchPill: app.openhikes.core.map.MapCommunitySearchPillState?,
+    val communitySearchPill: MapCommunitySearchPillState?,
     val communityMapNavigationEvent: CommunityMapNavigationEvent?,
     val activityEndingEvent: ActivityEndingEvent?,
     val activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
@@ -392,6 +410,7 @@ internal fun OpenHikesShellContent(
             walkSession = walkSession,
             onDismissWalkStartNotice = onDismissWalkStartNotice,
             navHostState = navHostState,
+            onOpenMapModes = rememberOpenMapModes(navHostState),
             searchAreaPill = placesRuntime.searchAreaPill,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
@@ -450,11 +469,23 @@ private fun HandleAddPlaceRequest(
     }
 }
 
+/**
+ * What the basemap notice opens Map Modes with. The floating button toggles it; the notice only opens
+ * it, and leaves it open. Kept, since [navHostState] is new on each pass and would run the notice.
+ */
+@Composable
+private fun rememberOpenMapModes(navHostState: ShellNavigationHostState): () -> Unit {
+    val isOpen = navHostState.isMapModesOpen
+    val onToggle = navHostState.onOpenMapModes
+    return remember(isOpen, onToggle) { { if (!isOpen) onToggle() } }
+}
+
 @Suppress("LongParameterList")
 private fun buildFloatingChromeBundle(
     walkSession: TrailWalkSessionState,
     onDismissWalkStartNotice: () -> Unit,
     navHostState: ShellNavigationHostState,
+    onOpenMapModes: () -> Unit,
     searchAreaPill: MapSearchAreaPillState?,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
@@ -474,8 +505,7 @@ private fun buildFloatingChromeBundle(
     weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
     basemapChrome = basemapChrome.copy(
         onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
-        // The floating Map Modes button toggles it; the notice only opens it, and leaves it open.
-        onOpenMapModes = { if (!navHostState.isMapModesOpen) navHostState.onOpenMapModes() }
+        onOpenMapModes = onOpenMapModes
     ),
     activityChrome = activityChrome.copy(
         recordingOnTop = navHostState.isRecordingOnTop,
@@ -503,6 +533,14 @@ private fun ShellExternalNavRequests.withShellRequests(
     onConsumeCommunityMapNavigationEvent = shellViewModel::onConsumeCommunityMapNavigationEvent,
     onConsumeActivityEndingEvent = shellViewModel::onConsumeActivityEndingEvent
 )
+
+@Composable
+private fun rememberDefaultHomeContent(
+    tipChrome: MapTipChromeState,
+    searchViewModel: HomeSearchViewModel
+): @Composable (ShellHomeScope) -> Unit = remember(tipChrome, searchViewModel) {
+    defaultHomeContent(tipChrome, searchViewModel)
+}
 
 private fun defaultHomeContent(
     tipChrome: MapTipChromeState,

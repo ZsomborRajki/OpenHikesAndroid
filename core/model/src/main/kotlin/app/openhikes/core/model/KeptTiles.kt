@@ -28,7 +28,7 @@ object KeptTileRules {
 /**
  * The deepest zoom `tiles.openhikes.app` serves the OpenHikes map at (its manifest's `maximumZoom`).
  * Online the map asks for these tiles from camera zoom 15 on and overzooms them deeper, so they are
- * what a hiker reads a trail on; with tiles kept, the map asks for them offline too.
+ * what a hiker reads a trail on; the map asks for them offline too.
  */
 const val OPENHIKES_KEPT_MAX_ZOOM = 15
 
@@ -78,8 +78,6 @@ data class KeptTileUsage(
     fun tileCount(hikeId: HikeId): Int = tilesByHike[hikeId] ?: 0
 
     fun bytes(hikeId: HikeId): Long = bytesByHike[hikeId] ?: 0L
-
-    fun holds(source: KeptTileSource): Boolean = (bytesBySource[source] ?: 0L) > 0L
 
     fun isAtCap(hikeId: HikeId): Boolean = tileCount(hikeId) >= KeptTileRules.TILE_CAP_PER_HIKE
 }

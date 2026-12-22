@@ -45,13 +45,15 @@ internal fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val libraryBackup = viewModel.libraryBackup.collectAsStateWithLifecycle()
     SettingsScreen(
         uiState = uiState,
         onClose = onClose,
         onOpenCategory = onOpenCategory,
         onOpenOfflineMaps = onOpenOfflineMaps,
         onRetrySave = viewModel::onRetrySave,
-        onDismissSaveError = viewModel::onDismissSaveError
+        onDismissSaveError = viewModel::onDismissSaveError,
+        libraryBackup = { libraryBackup.value }
     )
 }
 
@@ -76,10 +78,17 @@ fun SettingsScreen(
     onOpenOfflineMaps: () -> Unit,
     modifier: Modifier = Modifier,
     onRetrySave: () -> Unit = {},
-    onDismissSaveError: () -> Unit = {}
+    onDismissSaveError: () -> Unit = {},
+    libraryBackup: () -> LibraryBackupState = { LibraryBackupState.Idle }
 ) {
-    fun page(category: SettingsCategory, summary: String, @DrawableRes icon: Int, tag: String): MenuItem =
-        MenuItem(category.title, summary, icon, tag) { onOpenCategory(category) }
+    // Composable so that each page's lambda is kept between passes, and its row can be left alone.
+    @Composable
+    fun page(
+        category: SettingsCategory,
+        summary: @Composable () -> Unit,
+        @DrawableRes icon: Int,
+        tag: String
+    ): MenuItem = MenuItem(category.title, summary, icon, tag) { onOpenCategory(category) }
 
     SettingsPage(
         category = null,
@@ -92,19 +101,19 @@ fun SettingsScreen(
         MenuGroup(
             page(
                 SettingsCategory.HIKING,
-                stringResource(R.string.settings_hiking_summary),
+                { MenuSummary(stringResource(R.string.settings_hiking_summary)) },
                 OpenHikesIcons.Hiking,
                 OpenHikesTestTags.SETTINGS_HIKING
             ),
             page(
                 SettingsCategory.NOTIFICATIONS,
-                stringResource(R.string.settings_notifications_summary),
+                { MenuSummary(stringResource(R.string.settings_notifications_summary)) },
                 OpenHikesIcons.Notifications,
                 OpenHikesTestTags.SETTINGS_NOTIFICATIONS
             ),
             page(
                 SettingsCategory.HEALTH_PHOTOS,
-                stringResource(R.string.settings_health_photos_summary),
+                { MenuSummary(stringResource(R.string.settings_health_photos_summary)) },
                 OpenHikesIcons.PhotoLibrary,
                 OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS
             )
@@ -113,13 +122,13 @@ fun SettingsScreen(
             offlineMapsItem(uiState.offlineInstalledBytes, onOpenOfflineMaps),
             page(
                 SettingsCategory.STORAGE,
-                stringResource(R.string.settings_storage_summary),
+                { MenuSummary(stringResource(R.string.settings_storage_summary)) },
                 OpenHikesIcons.Storage,
                 OpenHikesTestTags.SETTINGS_STORAGE
             ),
             page(
                 SettingsCategory.BACKUP,
-                backupSummary(uiState.libraryBackup),
+                { MenuSummary(backupSummary(libraryBackup())) },
                 OpenHikesIcons.FolderZip,
                 OpenHikesTestTags.SETTINGS_BACKUP
             )
@@ -127,7 +136,7 @@ fun SettingsScreen(
         MenuGroup(
             page(
                 SettingsCategory.ABOUT,
-                stringResource(R.string.settings_about_summary),
+                { MenuSummary(stringResource(R.string.settings_about_summary)) },
                 OpenHikesIcons.Info,
                 OpenHikesTestTags.SETTINGS_ABOUT
             )
@@ -135,9 +144,11 @@ fun SettingsScreen(
     }
 }
 
-private class MenuItem(
+/** Built anew on each pass of the menu, so it compares by value: only a row that changed runs again. */
+private data class MenuItem(
     @StringRes val title: Int,
-    val summary: String,
+    /** A slot, so that a backup getting further runs this text alone. */
+    val summary: @Composable () -> Unit,
     @DrawableRes val icon: Int,
     val tag: String,
     val onClick: () -> Unit
@@ -146,7 +157,7 @@ private class MenuItem(
 @Composable
 private fun offlineMapsItem(bytes: Long, onClick: () -> Unit) = MenuItem(
     R.string.settings_offline_maps_title,
-    offlineMapsSummary(bytes),
+    { MenuSummary(offlineMapsSummary(bytes)) },
     OpenHikesIcons.Map,
     OpenHikesTestTags.SETTINGS_OFFLINE_MAPS,
     onClick
@@ -194,13 +205,16 @@ private fun MenuRow(item: MenuItem, index: Int, count: Int, showIcon: Boolean, s
         } else {
             null
         },
-        supportingContent = {
-            Text(text = item.summary, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
-        },
+        supportingContent = item.summary,
         trailingContent = if (showChevron) ({ MenuChevron() }) else null
     ) {
         Text(text = stringResource(item.title), style = MaterialTheme.typography.titleMedium)
     }
+}
+
+@Composable
+private fun MenuSummary(text: String) {
+    Text(text = text, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
 }
 
 @Composable

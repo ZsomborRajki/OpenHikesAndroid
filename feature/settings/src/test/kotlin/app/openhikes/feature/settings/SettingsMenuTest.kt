@@ -105,6 +105,7 @@ class SettingsMenuTest {
         var opened: SettingsCategory? = null
         var openedMaps = false
         var state by mutableStateOf(SettingsUiState())
+        var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
                 OpenHikesTheme(dynamicColor = false) {
@@ -112,19 +113,14 @@ class SettingsMenuTest {
                         uiState = state,
                         onClose = {},
                         onOpenCategory = { opened = it },
-                        onOpenOfflineMaps = { openedMaps = true }
+                        onOpenOfflineMaps = { openedMaps = true },
+                        libraryBackup = { libraryBackup }
                     )
                 }
             }
         }
-        state = state.copy(
-            offlineInstalledBytes = 500_000_000L,
-            libraryBackup = LibraryBackupState.Running(
-                LibraryBackupOperation.BACK_UP,
-                completedHikes = 2,
-                totalHikes = 5
-            )
-        )
+        state = state.copy(offlineInstalledBytes = 500_000_000L)
+        libraryBackup = LibraryBackupState.Running(LibraryBackupOperation.BACK_UP, completedHikes = 2, totalHikes = 5)
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS)
             .performScrollTo().assertIsDisplayed().assert(hasText("500 MB")).performClick()
         assertThat(openedMaps).isTrue()
