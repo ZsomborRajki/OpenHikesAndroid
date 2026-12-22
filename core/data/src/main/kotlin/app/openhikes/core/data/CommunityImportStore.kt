@@ -132,31 +132,26 @@ internal class CommunityImportStore(
         stagedPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityPhotoCopyResult> = withContext(ioDispatcher) {
         try {
-            retryOwedPhotos(hikeId, stagedPhotos)
+            val existingHike = hikeDao.getHikeById(hikeId.value)
+                ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            if (existingHike.isRecording) {
+                return@withContext Result.failure(
+                    IllegalStateException("Cannot attach community photos to a recording")
+                )
+            }
+            val listingId = existingHike.importedFromListingId
+                ?: return@withContext Result.success(CommunityPhotoCopyResult(importedCount = 0))
+            Result.success(
+                copyPendingPhotos(
+                    hikeId = hikeId,
+                    listingId = listingId,
+                    stagedPhotos = stagedPhotos,
+                    downloadsMissing = true
+                )
+            )
         } catch (refused: SQLException) {
             Result.failure(refused)
         }
-    }
-
-    private suspend fun retryOwedPhotos(
-        hikeId: HikeId,
-        stagedPhotos: List<CommonsTrailPhoto>
-    ): Result<CommunityPhotoCopyResult> {
-        val existingHike = hikeDao.getHikeById(hikeId.value)
-            ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        if (existingHike.isRecording) {
-            return Result.failure(IllegalStateException("Cannot attach community photos to a recording"))
-        }
-        val listingId = existingHike.importedFromListingId
-            ?: return Result.success(CommunityPhotoCopyResult(importedCount = 0))
-        return Result.success(
-            copyPendingPhotos(
-                hikeId = hikeId,
-                listingId = listingId,
-                stagedPhotos = stagedPhotos,
-                downloadsMissing = true
-            )
-        )
     }
 
     private fun prepareImport(

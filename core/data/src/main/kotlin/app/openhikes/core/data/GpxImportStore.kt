@@ -134,13 +134,6 @@ internal class GpxImportStore(
         GpxImportResult.Success(hikes)
     }
 
-    /** What [save] answers, or [GpxImportFailure.NOT_SAVED] when the database refuses its one transaction. */
-    private suspend fun savedOrRefused(save: suspend () -> GpxImportResult): GpxImportResult = try {
-        save()
-    } catch (_: SQLException) {
-        GpxImportResult.Failure(GpxImportFailure.NOT_SAVED)
-    }
-
     /**
      * Commits the prepared rows and calls [onCommitted] once they are durable. The commit runs
      * non-cancellable, so a caller cancelled mid-write still learns whether its rows landed.
@@ -450,4 +443,11 @@ internal class GpxImportStore(
     private companion object {
         const val MINIMUM_ROUTE_POINTS = 2
     }
+}
+
+/** What [save] answers, or [GpxImportFailure.NOT_SAVED] when the database refuses its one transaction. */
+private suspend fun savedOrRefused(save: suspend () -> GpxImportResult): GpxImportResult = try {
+    save()
+} catch (_: SQLException) {
+    GpxImportResult.Failure(GpxImportFailure.NOT_SAVED)
 }

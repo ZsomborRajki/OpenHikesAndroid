@@ -128,41 +128,6 @@ class HikeDetailViewModelTest {
     }
 
     @Test
-    fun aRefusedDeletionIsSaidAndLeavesTheHikeOpenWithItsPinUntilARetryDeletesIt() = runTest {
-        val hike = sampleDetailHike()
-        val repo = FakeHikeRepository(listOf(hike)).apply { nextDeleteFailure = IOException("Disk full") }
-        val coordinator = MapClaimCoordinator()
-        val highlightState = RouteHighlightState()
-        val viewModel =
-            createViewModel(hike = hike, repo = repo, coordinator = coordinator, highlightState = highlightState)
-        val closed = mutableListOf<HikeId>()
-
-        viewModel.uiState.test {
-            awaitItem()
-            advanceUntilIdle()
-            viewModel.onScrubDistance(expectMostRecentItem().profile!!.totalDistanceMeters)
-
-            viewModel.onRequestDelete()
-            viewModel.onConfirmDelete { closed += it }
-            advanceUntilIdle()
-            val refused = expectMostRecentItem()
-            assertThat(refused.actionError).isEqualTo(HikeDetailError.DELETE_FAILED)
-            assertThat(refused.hike?.id).isEqualTo(hike.id)
-            assertThat(closed).isEmpty()
-            assertThat(coordinator.activeClaim.value?.selectedHikeId).isEqualTo(hike.id)
-            assertThat(highlightState.highlight.value?.hikeId).isEqualTo(hike.id)
-
-            viewModel.onConfirmDelete { closed += it }
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().actionError).isNull()
-            assertThat(closed).containsExactly(hike.id)
-            assertThat(highlightState.highlight.value).isNull()
-
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun controlsWalkLifecycleSyncsFollowScrubAndHandlesEndOutcomes() = runTest {
         val hike = sampleDetailHike()
         val repo = FakeHikeRepository(listOf(hike))

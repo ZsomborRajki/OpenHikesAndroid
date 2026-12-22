@@ -202,7 +202,7 @@ class HikePlaceStoreTest {
             shouldFailFirstSave = { false },
             ioDispatcher = dispatcher,
             recordingJournal = { _, places ->
-                journaled = places?.map { it.name.orEmpty() }
+                journaled = places?.map { it.name }
                 Result.success(true)
             },
             libraryStorage = LibraryStorage.Durable
