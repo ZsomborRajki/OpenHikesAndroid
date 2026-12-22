@@ -37,9 +37,12 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import java.time.Duration
 import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -261,6 +264,91 @@ class RecordingServiceRestartTest {
 
         assertThat(shade()).containsExactly("Following stopped" to APP_CLOSED)
         assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+    }
+
+    /** The app opened as the service brings the hike back, and the service started as the app does. */
+    @Test
+    fun theServiceAndTheLaunchOfTheAppBringARecordingBackOnceBetweenThem() = runBlocking {
+        for (isServiceFirst in listOf(true, false)) {
+            leaveARecordingUnderWay()
+            val registrations = locationFeed.startCount
+
+            bringBackFromBothSides(isServiceFirst)
+
+            val state = recordingController.state.value
+            assertWithMessage("service first: $isServiceFirst").that(state.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(state.sessionId).isEqualTo(SESSION)
+            assertThat(state.holdsRecording).isTrue()
+            assertThat(recordingController.stats.value.pointCount).isEqualTo(2)
+            assertThat(locationFeed.startCount).isEqualTo(registrations + 1)
+            assertThat(shadowOf(restarted.get()).isStoppedBySelf).isFalse()
+            assertThat(shade()).isEmpty()
+
+            recordingController.discard()
+            waitUntil { shadowOf(restarted.get()).isStoppedBySelf }
+            restarted.destroy()
+            createService()
+        }
+    }
+
+    @Test
+    fun aFollowedTrailTheAppIsBringingBackIsLeftToIt() = runBlocking {
+        val trail = leaveATrailBeingFollowed()
+
+        bringBackFromBothSides(isServiceFirst = false)
+
+        assertThat(trailWalkController.sessionState.value.walkedHikeId).isEqualTo(trail)
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(shadowOf(restarted.get()).isStoppedBySelf).isFalse()
+        assertThat(shade()).isEmpty()
+    }
+
+    @Test
+    fun aFollowedTrailTheServiceIsBringingBackIsNotBroughtBackByTheAppAgain() = runBlocking {
+        val trail = leaveATrailBeingFollowed()
+
+        bringBackFromBothSides(isServiceFirst = true)
+
+        assertThat(trailWalkController.sessionState.value.walkedHikeId).isEqualTo(trail)
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(shadowOf(restarted.get()).isStoppedBySelf).isFalse()
+        assertThat(shade()).isEmpty()
+    }
+
+    /** The second side begins while the first waits for Android in the middle of bringing the hike back. */
+    private suspend fun bringBackFromBothSides(isServiceFirst: Boolean) = coroutineScope {
+        val android = CompletableDeferred<Unit>()
+        val alreadyStarted = serviceBridge.ensureStartedCount
+        serviceBridge.onEnsureStarted = { android.await() }
+        // The two calls of the shell's look at launch, in its order.
+        val look = suspend {
+            recordingController.recoverOpenSession()
+            trailWalkController.restoreAtLaunch()
+        }
+        val startService = {
+            startId += 1
+            restarted.get().onStartCommand(null, 0, startId)
+        }
+        val launch = if (isServiceFirst) {
+            startService()
+            null
+        } else {
+            launch(ioDispatcher) { look() }
+        }
+        waitUntil { serviceBridge.ensureStartedCount > alreadyStarted }
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(alreadyStarted + 1)
+
+        val second = if (isServiceFirst) launch(ioDispatcher) { look() } else null
+        if (!isServiceFirst) {
+            startService()
+            waitUntil { shadowOf(restarted.get()).lastForegroundNotification != null }
+        }
+        android.complete(Unit)
+        waitUntil { listOfNotNull(launch, second).all { it.isCompleted } }
+        awaitActions(restarted.get())
+        serviceBridge.onEnsureStarted = null
     }
 
     private var startId = 0

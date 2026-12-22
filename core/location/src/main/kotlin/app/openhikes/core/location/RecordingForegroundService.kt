@@ -113,7 +113,7 @@ class RecordingForegroundService : Service() {
             NotificationActionDispatch.isTargetedAction(action) ->
                 handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(intent))
             action == ACTION_STOP_SERVICE -> stopForegroundService()
-            else -> handleStart(startId, intent?.getStringExtra(EXTRA_START_REQUEST_ID))
+            else -> handleStart(startId, intent.getStringExtra(EXTRA_START_REQUEST_ID))
         }
         // The latest answer counts for the whole service, so a notification action must not take back
         // what the start before it asked for, nor a restart that is still looking at what it left.
