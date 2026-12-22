@@ -1,8 +1,9 @@
 package app.openhikes.wear.record
 
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.IoDispatcher
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchJournalRead
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkSender
@@ -101,6 +102,14 @@ interface RecordingServiceStarter {
  * or permission gone at registration), the walk is paused and says why
  * ([WatchRecordingState.Active.locationUnavailable]) rather than leaving a running clock with no
  * fixes coming. A walk begun while following a trail is named after it.
+ *
+ * ## Time
+ *
+ * Everything a walk is timed by, its fixes, pauses and end, is on the hike clock ([HikeClock]), held
+ * from Start to Stop, so a watch whose own clock is wrong, or is put right by the phone mid-walk,
+ * loses no fix and keeps the walk's times in order. The journal marks that clock as the walk begins,
+ * at each resume, and at the first point after the watch's own clock was changed, and a walk carried
+ * on by a later process carries it on too.
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions") // Each seam a test replaces; one call per action.
@@ -113,7 +122,7 @@ class WatchRecorder @Inject constructor(
     private val follow: TrailFollowController,
     private val sender: WatchWalkSender,
     private val units: WatchDistanceUnitSource,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val scope: CoroutineScope
 ) {
@@ -174,10 +183,13 @@ class WatchRecorder @Inject constructor(
             mutableState.value = WatchRecordingState.Idle(refusal)
             return@act
         }
+        clock.hold(HikeClockUse.RECORDING)
+        val mark = clock.mark()
         val began = WatchJournalEntry.Began(
             walkId = UUID.randomUUID().toString(),
-            startedAtEpochMillis = clock.nowEpochMillis(),
-            trailName = follow.state.value?.title
+            startedAtEpochMillis = mark.epochMillis,
+            trailName = follow.state.value?.title,
+            clockMark = mark
         )
         if (!write { journal.begin(began) }) {
             mutableState.value = WatchRecordingState.Idle(WatchStartRefusal.STORAGE)
@@ -206,7 +218,8 @@ class WatchRecorder @Inject constructor(
 
     fun resume(): Job = act {
         val walk = session ?: return@act
-        val entry = walk.resumeEntry(clock.nowEpochMillis()) ?: return@act
+        val mark = clock.mark()
+        val entry = walk.resumeEntry(mark.epochMillis, mark) ?: return@act
         if (locationRefusal() != null) {
             pausedForLocation = true
             pausedForService = false
@@ -267,7 +280,13 @@ class WatchRecorder @Inject constructor(
             mutableState.value = current.copy(refusal = refusal)
             return@act
         }
-        val entries = walk.continueEntries(clock.nowEpochMillis())
+        clock.hold(
+            HikeClockUse.RECORDING,
+            from = walk.clockMark,
+            notBeforeEpochMillis = walk.lastRecordedAtEpochMillis
+        )
+        val mark = clock.mark()
+        val entries = walk.continueEntries(mark.epochMillis, mark)
         if (!write { entries.forEach(journal::append) }) {
             mutableState.value = current.copy(refusal = WatchStartRefusal.STORAGE)
             return@act
@@ -336,6 +355,7 @@ class WatchRecorder @Inject constructor(
                 block()
             } finally {
                 sender.hold(queueHold())
+                if (session == null) clock.release(HikeClockUse.RECORDING)
             }
         }
     }
@@ -559,8 +579,8 @@ class WatchRecorder @Inject constructor(
     private suspend fun onFix(walk: WatchRecordingSession, generation: Long, fix: LocationFix) {
         mutex.withLock {
             if (session !== walk || fixesGeneration != generation) return
-            val point = walk.admit(fix, clock.nowEpochMillis()) ?: return
-            val entry = WatchJournalEntry.Point(point)
+            val point = walk.admit(clock.placed(fix), clock.nowEpochMillis()) ?: return
+            val entry = WatchJournalEntry.Point(point, clockMark = walk.newsOfClock(clock.mark()))
             // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
             // one on disk, and the screen says so until a fix is written again. The next fix is
             // gated against the last one that was; the journal's tail is left as it was.

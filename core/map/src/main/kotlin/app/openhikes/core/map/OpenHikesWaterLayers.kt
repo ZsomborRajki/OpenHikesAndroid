@@ -1,7 +1,6 @@
 package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -29,7 +28,6 @@ import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
-import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.sources.CustomVectorTileSource
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.compose.util.MaplibreComposable
@@ -73,18 +71,7 @@ internal data class IntermittentWaterPatternPainter(private val waterColor: Colo
  */
 @Composable
 @MaplibreComposable
-internal fun OpenHikesWaterLayers(
-    waterSource: CustomVectorTileSource,
-    waterProvider: OpenHikesWaterTileProvider,
-    maxZoom: Int,
-    palette: OpenHikesVectorPalette
-) {
-    WaterTileInvalidationEffect(
-        waterSource = waterSource,
-        waterProvider = waterProvider,
-        maxZoom = maxZoom
-    )
-
+internal fun OpenHikesWaterLayers(waterSource: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
     OpenHikesWaterwayGlowLayers(waterSource = waterSource, palette = palette)
     OpenHikesWaterwaySolidLayers(waterSource = waterSource, palette = palette)
     OpenHikesWaterwayIntermittentLayers(waterSource = waterSource, palette = palette)
@@ -258,33 +245,6 @@ private fun OpenHikesWaterwayCulvertLayers(waterSource: CustomVectorTileSource, 
                 join = const(LineJoin.Round)
             )
         }
-    }
-}
-
-@Composable
-private fun WaterTileInvalidationEffect(
-    waterSource: CustomVectorTileSource,
-    waterProvider: OpenHikesWaterTileProvider,
-    maxZoom: Int
-) {
-    val mapState = LocalMapState.current
-    LaunchedEffect(mapState, waterSource, waterProvider, maxZoom) {
-        val activeMap = mapState ?: return@LaunchedEffect
-        waterProvider.collectInvalidations(
-            isTileVisible = { tile ->
-                val viewport = activeMap.viewport
-                viewport == null ||
-                    isComposedTileVisible(
-                        tile = tile,
-                        cameraZoom = viewport.cameraPosition.zoom,
-                        visibleBounds = viewport.visibleBounds,
-                        maxZoom = maxZoom
-                    )
-            },
-            onInvalidate = { tile ->
-                activeMap.style.sources[waterSource]?.invalidateTile(tile)
-            }
-        )
     }
 }
 

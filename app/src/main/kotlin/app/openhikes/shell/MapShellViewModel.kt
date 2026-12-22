@@ -10,6 +10,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
+import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
@@ -195,6 +196,7 @@ class MapShellViewModel internal constructor(
     private val basemapCoordinator: MapBasemapCoordinator? = null,
     private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
     private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
+    private val communityStagingManager: CommunityStagingManager? = null,
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate()
 ) : ViewModel() {
@@ -231,6 +233,7 @@ class MapShellViewModel internal constructor(
         libraryBackupRepository: LibraryBackupRepository,
         appReviewPrompt: AppReviewPrompt,
         stagedPlacePhotoStore: StagedPlacePhotoStore,
+        communityStagingManager: CommunityStagingManager,
         mapFocusGate: MapFocusGate,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -266,6 +269,7 @@ class MapShellViewModel internal constructor(
         libraryStorage = libraryStorage,
         libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
+        communityStagingManager = communityStagingManager as CommunityStagingManager?,
         mapFocusGate = mapFocusGate
     )
     private val showAttributionDialog = MutableStateFlow(false)
@@ -518,9 +522,10 @@ class MapShellViewModel internal constructor(
         )
 
     init {
-        // Add Place drafts a dead process left behind hold nothing of the library, so they go
-        // whether or not this launch opens it; the drafts of this process are marked active.
+        // The Add Place drafts and Commons photos a dead process left behind hold nothing of the
+        // library, so they go whether or not this launch opens it; this process's are in use.
         stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
+        communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
             if (!hasCameraMoved) {
@@ -1199,7 +1204,13 @@ class MapShellViewModel internal constructor(
         }
     }
 
-    fun onCameraPhotoCaptured(hikeId: HikeId, placeId: String?, bytes: ByteArray, fallbackCapturedAtMillis: Long) {
+    fun onCameraPhotoCaptured(
+        hikeId: HikeId,
+        placeId: String?,
+        bytes: ByteArray,
+        fallbackCapturedAtMillis: Long,
+        clockChanged: Boolean = false
+    ) {
         val busyToken = photoCaptureController.acquireBusyToken()
         viewModelScope.launch {
             try {
@@ -1212,7 +1223,13 @@ class MapShellViewModel internal constructor(
                     PhotoMetadataCodec.readMetadata(bytes).capturedAtEpochMillis
                 }
                 val resolvedShutterMillis = exifCapturedAt ?: fallbackCapturedAtMillis
-                val coordinate = resolveCapturedPhotoCoordinate(hikeId, placeId, resolvedShutterMillis)
+                // A recording places a photo by its shutter time. With the clock changed while the
+                // camera was open, that time may be on either clock: no position beats a wrong one.
+                val coordinate = if (clockChanged && placeId == null && isRecordingInto(hikeId)) {
+                    null
+                } else {
+                    resolveCapturedPhotoCoordinate(hikeId, placeId, resolvedShutterMillis)
+                }
                 val result = hikeRepository.addCameraPhoto(
                     hikeId = hikeId,
                     rawBytes = bytes,
@@ -1267,17 +1284,18 @@ class MapShellViewModel internal constructor(
         if (registered != null) {
             return registered.anchorProvider(shutterEpochMillis)
         }
-        val recording = recordingController.state.value
         return when {
             placeId != null -> hikeRepository.observeHike(hikeId).first()
                 ?.places
                 ?.firstOrNull { it.id == placeId }
                 ?.coordinate
-            recording.isActive && recording.sessionId == hikeId.value ->
-                recordingController.photoCoordinateAt(shutterEpochMillis)
+            isRecordingInto(hikeId) -> recordingController.photoCoordinateAt(shutterEpochMillis)
             else -> null
         }
     }
+
+    private fun isRecordingInto(hikeId: HikeId): Boolean =
+        recordingController.state.value.let { it.isActive && it.sessionId == hikeId.value }
 
     fun onRecoverySourcePicked(uriString: String?) {
         if (recoverableLibrary.value && uriString != null) libraryBackupRepository?.startRecovery(uriString)
@@ -1471,7 +1489,8 @@ class MapShellViewModel internal constructor(
         onDismissAlert = ::onDismissPhotoAlert,
         onCameraCaptureBusyChanged = ::onCameraCaptureBusyChanged,
         tempStore = cameraCaptureTempStore,
-        clockMillisProvider = ::currentEpochMillis
+        clockMillisProvider = ::currentEpochMillis,
+        clockOffsetMillisProvider = { clock.nowEpochMillis() - clock.monotonicMillis() }
     )
 
     fun onAppBackgrounded() {

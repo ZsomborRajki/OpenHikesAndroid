@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.model.AppReviewMoment
@@ -122,20 +123,21 @@ class TrailWalkReviewPromptTest {
     }
 
     private fun TestScope.createController(): DefaultTrailWalkController {
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val settingsRepository = LocalFakeUserSettingsRepository()
         val recordingController = LocalFakeRecordingController()
         val reminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = settingsRepository,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         ).apply {
             hasActiveRecording = { recordingController.state.value.isActive }
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
         return DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = hikeRepository,
             userSettingsRepository = settingsRepository,
             weatherRepository = LocalFakeWeatherRepository(),

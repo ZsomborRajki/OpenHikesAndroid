@@ -504,7 +504,7 @@ internal fun createTestPhotoStore(
 internal fun createTestStagingManager(
     dispatcher: CoroutineDispatcher,
     context: Context = ApplicationProvider.getApplicationContext()
-): CommunityStagingManager = CommunityStagingManager(context = context, clock = TestClock(), ioDispatcher = dispatcher)
+): CommunityStagingManager = CommunityStagingManager(context = context, ioDispatcher = dispatcher)
 
 /**
  * Third-party image provider serving files by URI path, standing in for a gallery or cloud app

@@ -141,6 +141,7 @@ internal class AndroidHikerPositionFeed @Inject constructor(
         val coordinate = takeIf { latitude.isFinite() && longitude.isFinite() }
             ?.let { runCatching { GeoCoordinate(latitude, longitude) }.getOrNull() }
             ?: return null
+        // Asked only for its course: the time it carries is not read.
         val course = LocationFixPolicy.course(
             LocationFix(
                 latitude = latitude,

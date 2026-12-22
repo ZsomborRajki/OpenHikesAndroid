@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.RecordingPhase
@@ -97,12 +98,13 @@ class DefaultRecordingControllerStartTest {
 
     private fun createHarness(dispatcher: CoroutineDispatcher): StartHarness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val journal = TrackJournal(tempFolder.newFolder(), clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(tempFolder.newFolder(), hikeClock, dispatcher, flushScope = scope)
         val hikeRepository = LocalFakeHikeRepository()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = LocalFakeLocationFeed(),
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),
@@ -121,7 +123,7 @@ class DefaultRecordingControllerStartTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = userSettingsRepository,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),

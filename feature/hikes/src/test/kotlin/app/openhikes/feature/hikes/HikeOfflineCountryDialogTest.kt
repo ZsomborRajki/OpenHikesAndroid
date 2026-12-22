@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -162,6 +163,42 @@ class HikeOfflineCountryDialogTest {
     }
 
     @Test
+    fun openDialogAnnouncesTheWaitForAnotherTryAndKeepsQuietAboutTheBytes() {
+        val france = country("FR")
+        var download by mutableStateOf(
+            OfflineCountryDownload(
+                country = france,
+                roles = listOf(OfflineFileRole.BASEMAP),
+                phase = OfflineDownloadPhase.DOWNLOADING,
+                writtenBytes = 450L,
+                totalBytes = 1_000L
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeOfflineCountryDialog(
+                    coverage = HikeOfflineCoverageState(crossed = listOf(france), activeDownload = download),
+                    onDownloadCountry = {},
+                    onRetryCountry = {},
+                    onCancelCountry = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        val quiet = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+        composeRule.onNodeWithText("45%", substring = true).assert(quiet)
+
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.RETRYING) }
+        composeRule.onNodeWithText("45% · Trying again automatically")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        composeRule.runOnIdle {
+            download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING, writtenBytes = 700L)
+        }
+        composeRule.onNodeWithText("70%", substring = true).assert(quiet)
+    }
+
+    @Test
     @Config(qualifiers = "tr-w411dp-h891dp-port", fontScale = 2.0f)
     fun showsAndSpeaksLocalizedProgressWithACancelActionThroughVerification() {
         val france = country("FR")
@@ -207,6 +244,8 @@ class HikeOfflineCountryDialogTest {
             download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING, writtenBytes = 700L)
         }
         assertDownloadProgress("%70 · 700 B / 1 KB", fraction = 0.70f)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.RETRYING) }
+        assertDownloadProgress("%70 · Otomatik olarak yeniden deneniyor", fraction = 0.70f, isAnnounced = true)
         composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.CHECKING, writtenBytes = 1_000L) }
         assertDownloadProgress("Denetleniyor…", fraction = null)
 
@@ -216,7 +255,7 @@ class HikeOfflineCountryDialogTest {
         assertThat(canceled).containsExactly("FR")
     }
 
-    private fun assertDownloadProgress(label: String, fraction: Float?) {
+    private fun assertDownloadProgress(label: String, fraction: Float?, isAnnounced: Boolean = false) {
         composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON)
             .assertIsDisplayed()
@@ -224,6 +263,13 @@ class HikeOfflineCountryDialogTest {
             .assertContentDescriptionEquals("Haritaları çevrimdışı kullanım için kaydet")
             .assert(stateDescription(label))
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+            .assert(
+                if (isAnnounced) {
+                    SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+                } else {
+                    SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+                }
+            )
         val progress = SemanticsProperties.ProgressBarRangeInfo
         composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(progress)).assertCountEquals(0)
         composeRule.onNode(SemanticsMatcher.keyIsDefined(progress), useUnmergedTree = true)

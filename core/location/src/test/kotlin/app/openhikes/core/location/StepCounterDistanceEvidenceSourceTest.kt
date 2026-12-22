@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.UserSettings
@@ -27,7 +28,7 @@ class StepCounterDistanceEvidenceSourceTest {
     private fun TestScope.source(): StepCounterDistanceEvidenceSource {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val scope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
-        return StepCounterDistanceEvidenceSource(sensor, access, settings, clock, dispatcher, scope)
+        return StepCounterDistanceEvidenceSource(sensor, access, settings, HikeClock(clock), dispatcher, scope)
     }
 
     @Test

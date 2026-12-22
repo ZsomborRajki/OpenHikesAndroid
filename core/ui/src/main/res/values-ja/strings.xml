@@ -261,6 +261,7 @@
     <string name="community_listing_route_not_loaded">ルートは読み込まれていません</string>
     <string name="offline_download_status_waiting_wifi">Wi-Fiを待機中</string>
     <string name="offline_download_status_paused_conserving">バッテリーセーバーがオフになり、デバイスの温度が下がるまで一時停止中</string>
+    <string name="offline_download_status_retrying">自動的に再試行中</string>
     <string name="offline_download_status_downloading">%1$s/%2$s</string>
     <string name="offline_download_status_checking">確認中…</string>
 </resources>

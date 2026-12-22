@@ -1,5 +1,6 @@
 package app.openhikes.wear.record
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
@@ -54,6 +55,7 @@ class WatchRecorderTest {
     private lateinit var sender: WatchWalkSender
 
     private fun TestScope.recorder(load: Boolean = true, walkLink: WearableMessageLink = link): WatchRecorder {
+        val hikeClock = HikeClock(clock)
         val io = UnconfinedTestDispatcher(testScheduler)
         phone = PhoneRecordingRepository(link, clock, backgroundScope)
         sender = WatchWalkSender(walkLink, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, io, backgroundScope)
@@ -67,7 +69,7 @@ class WatchRecorderTest {
 
                 override fun stop() = Unit
             },
-            clock = clock,
+            clock = hikeClock,
             scope = backgroundScope
         )
         return WatchRecorder(
@@ -79,7 +81,7 @@ class WatchRecorderTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            clock = clock,
+            clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope
         ).also {

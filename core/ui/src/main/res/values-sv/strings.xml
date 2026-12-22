@@ -266,6 +266,7 @@
     <string name="community_listing_route_not_loaded">Rutten har inte lästs in</string>
     <string name="offline_download_status_waiting_wifi">Väntar på Wi-Fi</string>
     <string name="offline_download_status_paused_conserving">Pausad tills Batterisparläge är av och enheten har svalnat</string>
+    <string name="offline_download_status_retrying">Försöker igen automatiskt</string>
     <string name="offline_download_status_downloading">%1$s av %2$s</string>
     <string name="offline_download_status_checking">Kontrollerar…</string>
 </resources>

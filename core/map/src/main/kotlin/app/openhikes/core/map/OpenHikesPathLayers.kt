@@ -1,7 +1,6 @@
 package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -35,7 +34,6 @@ import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.NumberValue
 import org.maplibre.compose.expressions.value.StringValue
 import org.maplibre.compose.layers.LineLayer
-import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.sources.CustomVectorTileSource
 import org.maplibre.compose.sources.CustomVectorTileSourceOptions
 import org.maplibre.compose.sources.VectorTileProvider
@@ -52,7 +50,8 @@ internal fun rememberOpenHikesPathSource(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
-    pathTileProviderFactory: OpenHikesPathTileProviderFactory
+    pathTileProviderFactory: OpenHikesPathTileProviderFactory,
+    retries: LiveMapTileRetries?
 ): CustomVectorTileSource {
     val provider = remember(basemapProvider, extrasProvider, sourceSpec, pathTileProviderFactory) {
         pathTileProviderFactory.create(
@@ -66,9 +65,9 @@ internal fun rememberOpenHikesPathSource(
             minZoom = OpenHikesPathStyle.PATHS_MIN_ZOOM
             maxZoom = sourceSpec.basemapMaxZoom
         },
-        provider = provider
+        provider = remember(provider, retries) { provider.askedAgainBy(retries) }
     )
-    PathTileInvalidationEffect(source = source, provider = provider, maxZoom = sourceSpec.basemapMaxZoom)
+    ExtrasTileRetryEffect(source, provider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)
     return source
 }
 
@@ -241,29 +240,4 @@ private fun pathWidth(extraDp: Float): Expression<NumberValue<Dp>> {
     )
     val stops = OpenHikesPathStyle.WIDTH_ZOOMS.indices.map(::stop)
     return interpolate(linear(), zoom(), stops[0], stops[1], stops[2], stops.last())
-}
-
-@Composable
-private fun PathTileInvalidationEffect(
-    source: CustomVectorTileSource,
-    provider: OpenHikesPathTileProvider,
-    maxZoom: Int
-) {
-    val mapState = LocalMapState.current
-    LaunchedEffect(mapState, source, provider, maxZoom) {
-        val activeMap = mapState ?: return@LaunchedEffect
-        provider.collectInvalidations(
-            isTileVisible = { tile ->
-                val viewport = activeMap.viewport
-                viewport == null ||
-                    isComposedTileVisible(
-                        tile = tile,
-                        cameraZoom = viewport.cameraPosition.zoom,
-                        visibleBounds = viewport.visibleBounds,
-                        maxZoom = maxZoom
-                    )
-            },
-            onInvalidate = { tile -> activeMap.style.sources[source]?.invalidateTile(tile) }
-        )
-    }
 }

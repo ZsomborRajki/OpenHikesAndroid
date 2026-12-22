@@ -42,6 +42,7 @@ import app.openhikes.quicksettings.QuickSettingsCommandActivity
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.testing.JourneyApplication_Application
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
+import app.openhikes.widget.TrailStatsWidgetReceiver
 import app.openhikes.widget.TrailWidgetConfigActivity
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import com.google.common.truth.Truth.assertThat
@@ -247,6 +248,28 @@ class TrailWidgetJourneyTest {
 
             composeRule.waitUntilAtLeastOneExists(hasText("End active hike to record?"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNode(hasText("End active hike to record?")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun androidsTimeChangeBroadcastPutsAFollowedWalksWidgetOnTheNewClock() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use {
+            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
+            val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
+            runBlocking { trailWalkController.startByHand(seededId) }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                runBlocking { widgetSnapshotStore.loadSelectedTrail()?.walk != null }
+            }
+
+            clock.set(clock.now().plus(Duration.ofHours(1)))
+            TrailStatsWidgetReceiver().onReceive(
+                ApplicationProvider.getApplicationContext(),
+                Intent(Intent.ACTION_TIME_CHANGED)
+            )
+
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                runBlocking { widgetSnapshotStore.loadSelectedTrail()?.updatedAtEpochMillis == clock.nowEpochMillis() }
+            }
         }
     }
 
