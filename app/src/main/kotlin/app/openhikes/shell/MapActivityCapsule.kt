@@ -91,10 +91,13 @@ private val EmptyRecordingSessionFlow: StateFlow<RecordingSessionState> =
     MutableStateFlow(RecordingSessionState())
 private val EmptyRecordingStatsFlow: StateFlow<RecordingStatsSnapshot> =
     MutableStateFlow(RecordingStatsSnapshot())
+private val RecordNeverWaitsFlow: StateFlow<Boolean> = MutableStateFlow(false)
 
 /**
  * Coarse activity state and callbacks supplied to [MapFloatingControls] for rendering the floating
- * Map Activity Capsule while a recording or trail walk is active away from its own screen.
+ * Map Activity Capsule while a recording or trail walk is active away from its own screen, and the
+ * Record button while none is ([isRecordWaitingFlow]: tapped, and waiting for the launch to say
+ * what the last one left open).
  */
 @Immutable
 data class MapActivityChromeState(
@@ -105,6 +108,7 @@ data class MapActivityChromeState(
     val walkActiveSecondsProvider: () -> Double = { 0.0 },
     val recordingOnTop: Boolean = false,
     val hikeOnTop: HikeId? = null,
+    val isRecordWaitingFlow: StateFlow<Boolean> = RecordNeverWaitsFlow,
     val onStop: (MapActivityCapsuleControls) -> Unit = {},
     val onTogglePause: (MapActivityCapsuleControls) -> Unit = {},
     val onOpenActivity: (MapActivity) -> Unit = {}

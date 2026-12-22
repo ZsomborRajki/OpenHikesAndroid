@@ -200,7 +200,8 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
         drawingHintItem(uiState.drawing)
         item(key = "travel_mode") {
             TrailTravelModeBar(
-                selectedMode = uiState.travelMode,
+                // Until the kept drawing is read, no mode is known to be its own.
+                selectedMode = uiState.travelMode.takeUnless { uiState.isRestoring },
                 enabled = uiState.isEditingEnabled,
                 onSelectMode = { onAction(TrailMakerAction.SelectTravelMode(it)) }
             )

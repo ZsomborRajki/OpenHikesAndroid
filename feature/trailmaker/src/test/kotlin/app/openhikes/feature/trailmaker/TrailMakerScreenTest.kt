@@ -13,8 +13,10 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -43,6 +45,35 @@ import org.robolectric.RobolectricTestRunner
 class TrailMakerScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun noTravelModeIsShownAsChosenUntilTheKeptDrawingIsRead() {
+        var uiState by mutableStateOf(TrailMakerUiState(isRestoring = true))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = {}
+                )
+            }
+        }
+        val hiking = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode(TrailTravelMode.HIKING.id))
+        val walking = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode(TrailTravelMode.WALKING.id))
+        hiking.assertIsNotSelected()
+        walking.assertIsNotSelected()
+
+        uiState = TrailMakerUiState(travelMode = TrailTravelMode.WALKING)
+
+        hiking.assertIsNotSelected()
+        walking.assertIsSelected()
+    }
 
     @Test
     fun drawingToggleAnnouncesItsStateAndExplainsHowToMoveTheMap() {

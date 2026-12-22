@@ -1,11 +1,16 @@
 package app.openhikes.feature.map
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.unit.height
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapCameraTracker
@@ -18,6 +23,7 @@ import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,7 +72,9 @@ class MapModesRouteTest {
         )
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                MapModesRoute(onClose = {}, onOpenOfflineMaps = {}, viewModel = viewModel)
+                Box(modifier = Modifier.testTag(SHEET)) {
+                    MapModesRoute(onClose = {}, onOpenOfflineMaps = {}, viewModel = viewModel)
+                }
             }
         }
     }
@@ -96,9 +104,24 @@ class MapModesRouteTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OSM_RASTER)).assertIsDisplayed()
     }
 
+    @Test
+    fun theScreenKeepsItsSizeWhenTheStoredChoiceArrives() {
+        composeRule.waitForIdle()
+        val before = composeRule.onNodeWithTag(SHEET).getUnclippedBoundsInRoot()
+
+        readStoredSettings()
+
+        assertThat(before.height.value).isGreaterThan(0f)
+        assertThat(composeRule.onNodeWithTag(SHEET).getUnclippedBoundsInRoot()).isEqualTo(before)
+    }
+
     private fun readStoredSettings() {
         composeRule.waitForIdle()
         storedSettings.complete(UserSettings(mapStyleId = MapStyleId.OSM_RASTER, showsHikingRoutes = false))
         composeRule.waitForIdle()
+    }
+
+    private companion object {
+        const val SHEET = "sheet"
     }
 }

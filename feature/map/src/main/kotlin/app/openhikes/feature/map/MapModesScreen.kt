@@ -1,6 +1,7 @@
 package app.openhikes.feature.map
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +43,11 @@ fun MapModesRoute(
     val previews by viewModel.previews.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
-    if (!uiState.isLoaded) return
+    if (!uiState.isLoaded) {
+        // Takes the room the screen will, so the sheet around it keeps its size when it comes.
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
     MapModesScreen(
         uiState = uiState,
         previews = previews,
