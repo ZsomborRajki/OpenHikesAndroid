@@ -704,6 +704,7 @@ class TrailMakerViewModel @Inject constructor(
                     routeColoring = settings.routeColoring
                     shownPlaceSymbols = settings.shownSearchPlaceSymbols
                     filterSaves.onStored(settings.shownSearchPlaceSymbols)
+                    if (shownPlaceSymbols.isEmpty() && placeFinder.isSearching) placeFinder.cancel()
                     if (photosShown && !settings.trailPhotosShown) hidePhotos()
                     photosShown = settings.trailPhotosShown
                     if (redrawsMap) {

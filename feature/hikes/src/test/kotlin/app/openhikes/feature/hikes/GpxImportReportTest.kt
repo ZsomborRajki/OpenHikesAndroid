@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.UnopenedPhotos
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -33,6 +34,20 @@ class GpxImportReportTest {
         val report = GpxImportReport.of(GpxImportResult.Success(importedHikes = listOf(hike("a")), photosLeftOut = 2))
 
         assertThat(report).isEqualTo(GpxImportReport(importedCount = 1, offeredTrackCount = 1, photosLeftOut = 2))
+        assertThat(report?.leavesSomethingOut).isTrue()
+    }
+
+    @Test
+    fun aRestoredArchiveNamesThePicturesAndroidCannotOpenAsNamesFitToShow() {
+        val report = GpxImportReport.of(
+            GpxImportResult.Success(
+                importedHikes = listOf(hike("a")),
+                unopenedPhotos = UnopenedPhotos(4, listOf("photo-2.tiff\n", "\u202E", "a".repeat(5_000) + ".tiff"))
+            )
+        )
+
+        val shown = "a".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…"
+        assertThat(report?.unopenedPhotos).isEqualTo(UnopenedPhotos(4, listOf("photo-2.tiff", shown)))
         assertThat(report?.leavesSomethingOut).isTrue()
     }
 

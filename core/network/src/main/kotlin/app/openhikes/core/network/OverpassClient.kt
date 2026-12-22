@@ -8,6 +8,8 @@ import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkPurpose
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.FormBody
@@ -22,18 +24,21 @@ import okio.BufferedSink
 internal enum class OverpassFailure {
     OFFLINE,
     RATE_LIMITED,
+
+    /** Time ran out before the whole answer was here; told to the hiker as [UNAVAILABLE] is. */
+    TIMED_OUT,
     UNAVAILABLE;
 
     fun toCuratedTrailOutage(): CuratedTrailOutage = when (this) {
         OFFLINE -> CuratedTrailOutage.OFFLINE
         RATE_LIMITED -> CuratedTrailOutage.RATE_LIMITED
-        UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
+        TIMED_OUT, UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
     }
 
     fun toPlaceSearchOutage(): PlaceSearchOutage = when (this) {
         OFFLINE -> PlaceSearchOutage.OFFLINE
         RATE_LIMITED -> PlaceSearchOutage.RATE_LIMITED
-        UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
+        TIMED_OUT, UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
     }
 }
 
@@ -56,6 +61,13 @@ internal sealed interface OverpassOutcome<out T> {
  * one-shot, retries and redirects are off, and the network interceptor moves `Retry-After` to
  * [OVERPASS_RETRY_AFTER_HEADER] before OkHttp's follow-up logic sees it; [RetryAfterParser] alone
  * reads and bounds it.
+ *
+ * Overpass sends nothing at all until a query is done, so the silence a request sits through is the
+ * wait for a slot plus the whole query. Each request is therefore given a read timeout made from its
+ * own query's limit, by iOS's sum (`OverpassRequest.idleTimeout`), and one limit over all of it, see
+ * [readTimeoutSeconds] and [overallTimeoutSeconds]. Running out of that time is no answer, so it
+ * holds no other request back; it is told apart as [OverpassFailure.TIMED_OUT] for a caller that
+ * would otherwise sit out the same wait again.
  */
 @Singleton
 internal class OverpassClient @Inject constructor(
@@ -71,25 +83,36 @@ internal class OverpassClient @Inject constructor(
         .addNetworkInterceptor(::interceptNetworkSend)
         .build()
 
-    fun <T> execute(query: String, decode: (ByteArray) -> T): OverpassOutcome<T> {
+    /**
+     * Sends [query], which asks the server for [serverTimeoutSeconds] in its `[timeout:]`, and reads
+     * the answer with [decode]. Cancelling the caller cancels the request, also halfway through its
+     * answer, and ends in that cancellation rather than in an [OverpassOutcome].
+     */
+    suspend fun <T> execute(query: String, serverTimeoutSeconds: Int, decode: (ByteArray) -> T): OverpassOutcome<T> {
         currentBlockFailure()?.let { return OverpassOutcome.Failed(it) }
+        val body = OneShotRequestBody(FormBody.Builder().add("data", query).build())
+        val request = Request.Builder().url(endpointUrl).post(body).build()
         return try {
-            val body = OneShotRequestBody(FormBody.Builder().add("data", query).build())
-            val request = Request.Builder().url(endpointUrl).post(body).build()
-            overpassHttpClient.newCall(request).execute().use { response ->
+            clientWaitingFor(serverTimeoutSeconds).executeCancellably(request) { response ->
                 handleResponse(response, decode)
             }
         } catch (refused: OverpassSendRefusedException) {
             OverpassOutcome.Failed(refused.failure)
+        } catch (_: InterruptedIOException) {
+            OverpassOutcome.Failed(failureWithoutAnswer(OverpassFailure.TIMED_OUT))
         } catch (_: IOException) {
-            val failure = if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
-                OverpassFailure.UNAVAILABLE
-            } else {
-                OverpassFailure.OFFLINE
-            }
-            OverpassOutcome.Failed(failure)
+            OverpassOutcome.Failed(failureWithoutAnswer(OverpassFailure.UNAVAILABLE))
         }
     }
+
+    private fun failureWithoutAnswer(whileOnline: OverpassFailure): OverpassFailure =
+        if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) whileOnline else OverpassFailure.OFFLINE
+
+    /** [overpassHttpClient] with a query's own timeouts, on the same connections and dispatcher. */
+    private fun clientWaitingFor(serverTimeoutSeconds: Int): OkHttpClient = overpassHttpClient.newBuilder()
+        .readTimeout(readTimeoutSeconds(serverTimeoutSeconds), TimeUnit.SECONDS)
+        .callTimeout(overallTimeoutSeconds(serverTimeoutSeconds), TimeUnit.SECONDS)
+        .build()
 
     private fun interceptNetworkSend(chain: Interceptor.Chain): Response {
         currentBlockFailure()?.let { throw OverpassSendRefusedException(it) }
@@ -164,5 +187,22 @@ internal class OverpassClient @Inject constructor(
         private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val HTTP_OK = 200
         private const val HTTP_GATEWAY_TIMEOUT = 504
+
+        /** The longest Overpass keeps a request in its queue before a slot frees, by its own figure. */
+        private const val QUEUE_ALLOWANCE_SECONDS = 15L
+
+        /** For the answer's way here, and for a server that overruns its own limit. */
+        private const val TRANSFER_ALLOWANCE_SECONDS = 20L
+
+        /** How long a query given [serverTimeoutSeconds] may leave the connection silent. */
+        private fun readTimeoutSeconds(serverTimeoutSeconds: Int): Long =
+            QUEUE_ALLOWANCE_SECONDS + serverTimeoutSeconds + TRANSFER_ALLOWANCE_SECONDS
+
+        /**
+         * How long the whole request may take, from looking up the host to the answer's last byte:
+         * an answer that only begins as the silence runs out still has its time to arrive.
+         */
+        private fun overallTimeoutSeconds(serverTimeoutSeconds: Int): Long =
+            readTimeoutSeconds(serverTimeoutSeconds) + TRANSFER_ALLOWANCE_SECONDS
     }
 }

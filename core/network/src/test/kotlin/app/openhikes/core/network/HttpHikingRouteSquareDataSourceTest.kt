@@ -81,7 +81,7 @@ class HttpHikingRouteSquareDataSourceTest {
     @Test
     fun groundWithNoTileIsGroundWithNoRoutesAndIsKeptAsSuch() = runTest {
         server.enqueue(MockResponse.Builder().code(204).build())
-        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(MockResponse.Builder().code(200).build())
         val harness = newHarness()
         val sea = RouteSquareGrid.square(RouteSquareLevel.REGION, latitude = 40.0, longitude = -30.0)
 
@@ -93,6 +93,62 @@ class HttpHikingRouteSquareDataSourceTest {
             emptyList<Any>()
         )
         assertThat(again).isInstanceOf(HikingRouteSquaresAnswer.Squares::class.java)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aSquareTheServerSaysIsMissingIsNotTakenForGroundWithNoRoutes() = runTest {
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val harness = newHarness()
+
+        assertThat(harness.source.squares(listOf(detail), allowNetwork = true))
+            .isEqualTo(HikingRouteSquaresAnswer.Unavailable)
+        assertThat(newHarness(clock = harness.clock).source.squares(listOf(detail), allowNetwork = false))
+            .isEqualTo(HikingRouteSquaresAnswer.Unavailable)
+
+        harness.clock.advanceBy(Duration.ofSeconds(61))
+        server.enqueue(square(thumsee))
+        val back = harness.source.squares(listOf(detail), allowNetwork = true)
+
+        assertThat((back as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aKeptSquarePastItsMonthIsStillDrawnWhenTheServerSaysItIsMissing() = runTest {
+        server.enqueue(square(thumsee))
+        val harness = newHarness()
+        harness.source.squares(listOf(detail), allowNetwork = true)
+        harness.clock.advanceBy(Duration.ofDays(31))
+
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val online = newHarness(clock = harness.clock).source.squares(listOf(detail), allowNetwork = true)
+        val offline = newHarness(clock = harness.clock).source.squares(listOf(detail), allowNetwork = false)
+
+        assertThat((online as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
+        assertThat((offline as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    /** Older versions wrote the same file for ground with no routes and for a square missing by mistake. */
+    @Test
+    fun anEmptySquareAnOlderVersionKeptIsDrawnOfflineAndAskedForAgainOnceOnline() = runTest {
+        val clock = newHarness().clock
+        fun keepAsOlderVersionsDid() = CacheDirectory(File(tempDir, "squares"), ".ohrs", clock)
+            .write(RouteSquareGrid.recordName(detail), RouteSquareFile.EMPTY.encode())
+        keepAsOlderVersionsDid()
+
+        val offline = newHarness(clock = clock).source.squares(listOf(detail), allowNetwork = false)
+        assertThat((offline as HikingRouteSquaresAnswer.Squares).squares.single().lines).isEmpty()
+        assertThat(server.requestCount).isEqualTo(0)
+
+        server.enqueue(square(thumsee))
+        val online = newHarness(clock = clock).source.squares(listOf(detail), allowNetwork = true)
+        assertThat((online as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
+
+        keepAsOlderVersionsDid()
+        server.enqueue(MockResponse.Builder().code(204).build())
+        repeat(2) { newHarness(clock = clock).source.squares(listOf(detail), allowNetwork = true) }
         assertThat(server.requestCount).isEqualTo(2)
     }
 
@@ -270,6 +326,7 @@ class HttpHikingRouteSquareDataSourceTest {
         val source = HttpHikingRouteSquareDataSource(
             httpClient = OkHttpClient(),
             archivesManager = manager,
+            tileNetworkPolicy = policy,
             clock = clock,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             cacheDir = File(tempDir, "squares"),

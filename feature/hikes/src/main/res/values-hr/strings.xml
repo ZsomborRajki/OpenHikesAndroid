@@ -251,6 +251,11 @@
         <item quantity="few">%1$d fotografije drugih osoba nisu uvezene jer se autori i licencije nisu mogli pročitati.</item>
         <item quantity="other">%1$d fotografija drugih osoba nije uvezeno jer se autori i licencije nisu mogli pročitati.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_unopened">
+        <item quantity="one">%1$d fotografija (%2$s) nije uvezena jer je Android ne može otvoriti.</item>
+        <item quantity="few">%1$d fotografije (%2$s) nisu uvezene jer ih Android ne može otvoriti.</item>
+        <item quantity="other">%1$d fotografija (%2$s) nije uvezeno jer ih Android ne može otvoriti.</item>
+    </plurals>
     <string name="hikes_import_landed">Uvezena je tura “%1$s”.</string>
     <string name="hikes_import_landed_open">Otvori</string>
     <string name="hikes_importing_file_of">Uvoz datoteke %1$d od %2$d…</string>

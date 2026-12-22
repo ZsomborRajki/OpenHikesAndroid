@@ -32,6 +32,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -299,6 +300,43 @@ class HikeLibraryScreenTest {
         ).assertIsDisplayed()
             // It arrives wherever focus is, so TalkBack reads it out as it appears.
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun aReportNamingLongFilesAtDoubleFontKeepsDismissAndTheListInReach() {
+        val names = List(UnopenedPhotos.MAX_NAMES) { "W".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…" }
+        val report = GpxImportReport(
+            importedCount = 1,
+            offeredTrackCount = 1,
+            unopenedPhotos = UnopenedPhotos(count = 5, fileNames = names)
+        )
+        var dismissed = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                OpenHikesTheme(dynamicColor = false) {
+                    HikeLibraryScreen(
+                        uiState = HikeLibraryUiState(importReport = report),
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        onClearSearch = {},
+                        onSearchFocusChanged = {},
+                        onOpenSettings = {},
+                        onOpenHike = {},
+                        onRequestDelete = {},
+                        onConfirmDelete = {},
+                        onCancelDelete = {},
+                        onDismissImportReport = { dismissed = true }
+                    )
+                }
+            }
+        }
+
+        // However long the names, the banner takes no more than its share of the screen.
+        val banner = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_IMPORT_REPORT).fetchSemanticsNode()
+        assertThat(banner.size.height).isAtMost(180)
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE).assertIsDisplayed()
+        composeRule.onNodeWithText("Dismiss").assertIsDisplayed().performClick()
+        assertThat(dismissed).isTrue()
     }
 
     @Test

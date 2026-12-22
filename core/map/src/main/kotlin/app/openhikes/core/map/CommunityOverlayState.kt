@@ -105,8 +105,6 @@ interface CommunityMapInteractionHandler {
     fun onTapSearchThisArea() = Unit
 
     fun onDismissNotice() = Unit
-
-    fun onStopBrowsing() = Unit
 }
 
 /**
