@@ -227,7 +227,7 @@ class OpenHikesDevice(
         awaitObject(By.text(title))
     }
 
-    /** Drags the home sheet by its handle to the top of the screen, as a finger does, and waits until it rests there. */
+    /** Drags the home sheet by its handle to the top of the screen, and waits until it rests there. */
     fun dragSheetUp() {
         val handle = awaitTag(AppTestTags.SHEET_DRAG_HANDLE)
         handle.drag(Point(handle.visibleCenter.x, 0), SHEET_DRAG_PIXELS_PER_SECOND)
