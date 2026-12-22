@@ -17,7 +17,7 @@ class WatchGlanceAskTest {
         phase = WatchGlancePhase.PAUSED,
         validForMillis = WatchGlance.PAUSED_VALID_MILLIS
     )
-    private val following = WatchGlance.Following(3_000.0, 0.4, DistanceUnit.METRIC)
+    private val following = WatchGlance.Following("ridge", 3_000.0, 0.4, DistanceUnit.METRIC)
     private val waiting = WatchGlance.Waiting(isUnsaved = false, distanceMeters = 5_000.0)
 
     private fun WatchGlance.next(next: WatchGlance, after: Long, wallMovedBy: Long = 0L): Long? =
@@ -36,6 +36,7 @@ class WatchGlanceAskTest {
             recording.copy(distanceUnit = DistanceUnit.IMPERIAL),
             paused,
             following,
+            following.copy(hikeId = "lake"),
             waiting,
             waiting.copy(isUnsaved = true)
         )
@@ -70,10 +71,35 @@ class WatchGlanceAskTest {
     fun aPhonesReadingIsRenewedByANewerReadingOnly() {
         val phone = recording.copy(isOnPhone = true, validForMillis = HeldPhoneRecording.EXPIRY_MILLIS)
         val after = WatchMirrorPublication.KEEPALIVE_MILLIS
+        assertThat(phone.next(phone, after = 0L)).isNull()
         val sameReading = phone.later(after).copy(validForMillis = HeldPhoneRecording.EXPIRY_MILLIS - after)
 
         assertThat(phone.next(sameReading, after)).isNull()
         assertThat(phone.next(phone.later(after), after)).isEqualTo(0L)
+    }
+
+    /** With the watch app or the tile open, the phone reports every 20 seconds. */
+    @Test
+    fun readingsThatComeOftenRenewThePhonesHikeNoSoonerThanEveryFiveMinutes() {
+        val phone = recording.copy(isOnPhone = true, validForMillis = HeldPhoneRecording.EXPIRY_MILLIS)
+
+        for (after in 20_000L until 5 * MINUTE step 20_000L) {
+            assertThat(phone.next(phone.later(after), after)).isEqualTo(5 * MINUTE - after)
+        }
+    }
+
+    @Test
+    fun aRequestCloseOnAnotherGoesOnceMoreWhenBothAreAnswered() {
+        val pause = WatchGlanceAsk(recording, atMonotonicMillis = 0L, wallAheadMillis = 0L)
+            .followedBy(paused, nowMonotonicMillis = 60_000L, nowWallAheadMillis = 0L)
+        assertThat(pause.isCloseOnAnother).isFalse()
+
+        val stop = pause.followedBy(WatchGlance.Idle, nowMonotonicMillis = 62_000L, nowWallAheadMillis = 0L)
+        assertThat(stop.millisUntilNext(WatchGlance.Idle, 65_000L, 0L)).isEqualTo(7_000L)
+        assertThat(stop.millisUntilNext(WatchGlance.Idle, 72_000L, 0L)).isEqualTo(0L)
+
+        val last = stop.followedBy(WatchGlance.Idle, nowMonotonicMillis = 72_000L, nowWallAheadMillis = 0L)
+        assertThat(last.millisUntilNext(WatchGlance.Idle, 72_000L, 0L)).isNull()
     }
 
     @Test

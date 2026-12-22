@@ -80,8 +80,10 @@ class HikeComplicationServiceTest {
             assertThat(answer.defaultComplicationData.type).isEqualTo(type)
             assertThat(answer.timelineEntries).isEmpty()
         }
-        assertThat(service.onComplicationRequest(ComplicationRequest(1, ComplicationType.SMALL_IMAGE, false)))
-            .isNotNull()
+        val image = service(WatchRecordingFixtures.active())
+            .onComplicationRequest(ComplicationRequest(1, ComplicationType.SMALL_IMAGE, false))
+        assertThat(image.defaultComplicationData.type).isEqualTo(ComplicationType.NO_DATA)
+        assertThat(image.timelineEntries).isEmpty()
     }
 
     @Test

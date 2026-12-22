@@ -57,14 +57,20 @@ class WatchGlances(
      * and a phone not heard from yet in this process is asked and waited for a moment, so the face
      * goes neither to a way into the app and back while the phone records, nor on showing a hike
      * that ended while the app was gone. The watch's own recording waits for no phone.
+     *
+     * Always answers within [ANSWER_MILLIS]. A disk slower than that gets a way into the app, since a
+     * face must not go on showing what may have ended, and [WatchComplicationSync] asks for the hike
+     * as soon as the journal is read.
      */
     suspend fun settled(): WatchGlance {
-        val watch = watchRecording.first { it != WatchRecordingState.Loading }
-        val isPhoneUnknown = repository.state.value.display == WatchPhoneRecordingDisplay.Checking
-        if (isPhoneUnknown && watch !is WatchRecordingState.Active) {
-            repository.requestReadingIfQuiet()
-            withTimeoutOrNull(PHONE_WAIT_MILLIS) {
-                repository.state.first { it.display != WatchPhoneRecordingDisplay.Checking }
+        withTimeoutOrNull(ANSWER_MILLIS) {
+            val watch = watchRecording.first { it != WatchRecordingState.Loading }
+            val isPhoneUnknown = repository.state.value.display == WatchPhoneRecordingDisplay.Checking
+            if (isPhoneUnknown && watch !is WatchRecordingState.Active) {
+                repository.requestReadingIfQuiet()
+                withTimeoutOrNull(PHONE_WAIT_MILLIS) {
+                    repository.state.first { it.display != WatchPhoneRecordingDisplay.Checking }
+                }
             }
         }
         return current() ?: WatchGlance.Idle
@@ -97,6 +103,7 @@ class WatchGlances(
     }
 
     private fun glance(follow: TrailFollowState): WatchGlance = WatchGlance.Following(
+        hikeId = follow.hikeId,
         metersLeft = follow.reading.metersLeft,
         coveredFraction = follow.reading.coveredFraction,
         distanceUnit = follow.distanceUnit
@@ -111,7 +118,10 @@ class WatchGlances(
     }
 
     private companion object {
-        /** Longer than a phone in reach is given to answer, and well inside the system's 20 seconds. */
+        /** Well inside the 20 seconds or so the system waits, the start of the process included. */
+        const val ANSWER_MILLIS = 10_000L
+
+        /** Longer than a phone in reach is given to answer. */
         const val PHONE_WAIT_MILLIS = PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 2_000L
         const val MILLIS_PER_SECOND = 1000.0
     }

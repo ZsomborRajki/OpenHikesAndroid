@@ -126,7 +126,8 @@ class WatchGlancesTest {
         val world = World(this)
         watch.value = WatchRecordingState.Interrupted(900.0, DistanceUnit.METRIC, WatchRecordingFixtures.START_MILLIS)
         following.value = follow()
-        assertThat(world.glances.current()).isEqualTo(WatchGlance.Following(3_200.0, 0.6, DistanceUnit.METRIC))
+        assertThat(world.glances.current())
+            .isEqualTo(WatchGlance.Following("hike-1", 3_200.0, 0.6, DistanceUnit.METRIC))
 
         following.value = follow(reachedEnd = true)
         assertThat(world.glances.current()).isEqualTo(WatchGlance.Waiting(isUnsaved = false, distanceMeters = 900.0))
@@ -157,6 +158,30 @@ class WatchGlancesTest {
         runCurrent()
         assertThat(settled.await()).isInstanceOf(WatchGlance.Recording::class.java)
         assertThat(currentTime).isEqualTo(0L)
+    }
+
+    /** The system lets go of a provider that takes 20 seconds, and the face keeps what it had. */
+    @Test
+    fun aJournalThatDoesNotReadLeavesTheFaceNoOldHike() = runTest {
+        val world = World(this)
+        watch.value = WatchRecordingState.Loading
+
+        assertThat(world.glances.settled()).isEqualTo(WatchGlance.Idle)
+        assertThat(currentTime).isEqualTo(10_000L)
+    }
+
+    @Test
+    fun aSlowJournalAndASilentPhoneShareTheTimeForTheAnswer() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        val world = World(this)
+        watch.value = WatchRecordingState.Loading
+
+        val settled = async { world.glances.settled() }
+        advanceTimeBy(8_000L)
+        watch.value = WatchRecordingState.Unsaved(900.0, DistanceUnit.METRIC)
+
+        assertThat(settled.await()).isEqualTo(WatchGlance.Waiting(isUnsaved = true, distanceMeters = 900.0))
+        assertThat(currentTime).isEqualTo(10_000L)
     }
 
     /** A face asking a process that died and came back must not lose the phone's hike for a moment. */

@@ -90,7 +90,7 @@ class HikeComplicationContentTest {
     @Test
     fun aFollowedTrailShowsWhatIsLeftAndHowMuchIsWalked() {
         assertThat(
-            HikeComplicationContent.from(resources, WatchGlance.Following(3_200.0, 0.45, DistanceUnit.METRIC))
+            HikeComplicationContent.from(resources, WatchGlance.Following("hike-1", 3_200.0, 0.45, DistanceUnit.METRIC))
         ).isEqualTo(
             HikeComplicationContent(
                 icon = R.drawable.ic_complication_following_24,
@@ -135,7 +135,7 @@ class HikeComplicationContentTest {
                     DistanceUnit.entries.flatMap { unit ->
                         listOf(
                             recording(false, WatchGlancePhase.RECORDING, meters).copy(distanceUnit = unit),
-                            WatchGlance.Following(meters, 0.5, unit)
+                            WatchGlance.Following("hike-1", meters, 0.5, unit)
                         )
                     }
                 }

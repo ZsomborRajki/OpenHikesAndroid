@@ -35,7 +35,8 @@ import java.util.concurrent.TimeUnit
  * stay true. The clock of a running hike is a count up from a moment ([TimeDifferenceComplicationText]),
  * which the face draws by itself, to the minute as the tile does. A glance that has an end
  * ([WatchGlance.validForMillis]) is one entry of a timeline whose default is the way into the app, so
- * the face changes to that when the time comes. The system may keep the last of it over a restart of
+ * the face changes to that when the time comes. A face that knows no timelines shows the default alone:
+ * the way into the app, rather than a hike that may have ended. The system may keep the last of it over a restart of
  * the watch: it still ends then, and the app, which that restart starts, replaces it
  * ([WatchComplicationSync]).
  *
@@ -61,7 +62,7 @@ internal class HikeComplicationData(private val context: Context) {
      */
     fun preview(type: ComplicationType, unit: DistanceUnit): ComplicationData? {
         val glance = if (type == ComplicationType.RANGED_VALUE) {
-            WatchGlance.Following(metersLeft = 3_200.0, coveredFraction = 0.6, distanceUnit = unit)
+            WatchGlance.Following(hikeId = "", metersLeft = 3_200.0, coveredFraction = 0.6, distanceUnit = unit)
         } else {
             WatchGlance.Recording(
                 isOnPhone = false,

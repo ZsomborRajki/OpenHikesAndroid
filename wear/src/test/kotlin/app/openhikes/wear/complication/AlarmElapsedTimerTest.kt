@@ -23,14 +23,15 @@ class AlarmElapsedTimerTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val alarms = shadowOf(context.getSystemService(AlarmManager::class.java))
 
+    /** One that does not wake it is held back while the screen is off, for up to an hour. */
     @Test
-    fun itWaitsForAnAlarmThatDoesNotWakeTheWatch() = runTest {
+    fun itWaitsForAnAlarmThatWakesTheWatch() = runTest {
         val due = SystemClock.elapsedRealtime() + 60_000L
         val waiting = launch { AlarmElapsedTimer(context).wait(60_000L) }
         runCurrent()
 
         val alarm = alarms.scheduledAlarms.single()
-        assertThat(alarm.getType()).isEqualTo(AlarmManager.ELAPSED_REALTIME)
+        assertThat(alarm.getType()).isEqualTo(AlarmManager.ELAPSED_REALTIME_WAKEUP)
         assertThat(alarm.triggerAtMs).isEqualTo(due)
         assertThat(waiting.isCompleted).isFalse()
 

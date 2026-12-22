@@ -3,12 +3,17 @@ package app.openhikes.core.model
 /**
  * Which of the things that can go on at once a glance at the watch is about. The one order for the
  * surfaces outside the watch's app (its tile, its watch face complication), so they never disagree.
+ *
+ * That a phone recording outranks the watch's own is about starting: the watch does not start one
+ * while the phone records. The phone knows nothing of the watch's and may start its own meanwhile.
+ * With both under way the watch shows its own first, in its app too and as on iOS: it can be paused
+ * and stopped nowhere else, and the phone's can on the phone.
  */
 object WatchGlanceOrder {
     /**
      * The first that is there, or `null` with nothing under way:
      *
-     * 1. the hike this watch records, since the watch is the only place to stop it;
+     * 1. the hike this watch records;
      * 2. the hike the phone records;
      * 3. the trail followed on this watch, since a recording outranks following a trail;
      * 4. a hike of this watch's that waits on the hiker (interrupted, unreadable, or not saved),
@@ -28,8 +33,8 @@ enum class WatchGlancePhase {
 }
 
 /**
- * The hike under way as the watch face shows it: figures and a state, and nothing that says where
- * the hiker is or which trail it is, because the watch face can be another developer's.
+ * The hike under way as the watch face shows it: figures and a state. Nothing that says where the
+ * hiker is or which trail it is reaches the face, because it can be another developer's.
  */
 sealed interface WatchGlance {
     /**
@@ -54,9 +59,16 @@ sealed interface WatchGlance {
         override val validForMillis: Long
     ) : WatchGlance
 
-    /** The trail followed on this watch. */
-    data class Following(val metersLeft: Double, val coveredFraction: Double, val distanceUnit: DistanceUnit) :
-        WatchGlance {
+    /**
+     * The trail followed on this watch. [hikeId] only tells one trail from the next when the hiker
+     * changes over ([WatchGlanceAsk]); it is never handed to the watch face.
+     */
+    data class Following(
+        val hikeId: String,
+        val metersLeft: Double,
+        val coveredFraction: Double,
+        val distanceUnit: DistanceUnit
+    ) : WatchGlance {
         override val validForMillis: Long = UNDER_WAY_VALID_MILLIS
     }
 

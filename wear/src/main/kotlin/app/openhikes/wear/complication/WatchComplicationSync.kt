@@ -20,8 +20,8 @@ fun interface ComplicationRefresher {
 }
 
 /**
- * Waits by the time that passes on the watch, the time it sleeps included, without waking it. Late if
- * it has to be, never early.
+ * Waits by the time that passes on the watch, the time it sleeps included. Late if it has to be, never
+ * early.
  */
 fun interface ElapsedTimer {
     suspend fun wait(millis: Long)
@@ -67,7 +67,7 @@ class WatchComplicationSync @Inject constructor(
             ringIn(due, now)
             return
         }
-        val ask = WatchGlanceAsk(glance, now, wallAhead)
+        val ask = last?.followedBy(glance, now, wallAhead) ?: WatchGlanceAsk(glance, now, wallAhead)
         lastAsk = ask
         refresher.requestUpdate()
         ringIn(ask.millisUntilNext(glance, now, wallAhead), now)

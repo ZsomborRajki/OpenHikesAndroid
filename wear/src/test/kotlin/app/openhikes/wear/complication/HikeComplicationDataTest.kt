@@ -39,7 +39,7 @@ class HikeComplicationDataTest {
         validForMillis = 30 * MINUTE
     )
     private val paused = recording.copy(phase = WatchGlancePhase.PAUSED)
-    private val following = WatchGlance.Following(3_200.0, 0.45, DistanceUnit.METRIC)
+    private val following = WatchGlance.Following("hike-1", 3_200.0, 0.45, DistanceUnit.METRIC)
     private val waiting = WatchGlance.Waiting(isUnsaved = false, distanceMeters = 5_430.0)
 
     private fun shown(type: ComplicationType, glance: WatchGlance, at: Instant = NOW): ComplicationData {
