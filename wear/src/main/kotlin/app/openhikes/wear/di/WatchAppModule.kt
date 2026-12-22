@@ -34,6 +34,8 @@ import app.openhikes.wear.record.WatchJournalStore
 import app.openhikes.wear.record.WatchWalkBackgroundRetrier
 import app.openhikes.wear.record.WatchWalkRetryAttempt
 import app.openhikes.wear.record.WorkManagerWatchWalkRetryScheduler
+import app.openhikes.wear.surfaces.InterruptedHikeSurface
+import app.openhikes.wear.surfaces.NotificationInterruptedHikeSurface
 import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher
@@ -115,6 +117,9 @@ interface WatchSurfacesModule {
     @Binds
     @Singleton
     fun bindOngoingRecordingSurface(impl: NotificationOngoingRecordingSurface): OngoingRecordingSurface
+
+    @Binds
+    fun bindInterruptedHikeSurface(impl: NotificationInterruptedHikeSurface): InterruptedHikeSurface
 
     @Binds
     fun bindTileRefresher(impl: SystemTileRefresher): TileRefresher

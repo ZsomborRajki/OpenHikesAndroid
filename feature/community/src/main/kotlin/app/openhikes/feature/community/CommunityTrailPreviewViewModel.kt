@@ -14,9 +14,7 @@ import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapRouteHighlight
-import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.RouteHighlightState
-import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsPhotoSource
@@ -98,7 +96,8 @@ data class CommunityTrailPreviewUiState(
     val surfaceBreakdown: TrailSurfaceBreakdown? = null,
     val difficultyBreakdown: TrailDifficultyBreakdown? = null,
     val photos: List<CommonsTrailPhoto> = emptyList(),
-    val photoPlaceholderCount: Int = 0,
+    /** The photos being downloaded and landed, in walking order; empty once the search is over. */
+    val pickedPhotoIds: List<String> = emptyList(),
     val isSearchingPhotos: Boolean = false,
     val existingHikeId: HikeId? = null,
     val isImporting: Boolean = false,
@@ -130,7 +129,7 @@ private data class PreviewLoadedContent(
 
 private data class PreviewPhotosState(
     val photos: List<CommonsTrailPhoto> = emptyList(),
-    val placeholderCount: Int = 0,
+    val pickedPhotoIds: List<String> = emptyList(),
     val isSearching: Boolean = false
 )
 
@@ -237,7 +236,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             surfaceBreakdown = content.surfaceBreakdown,
             difficultyBreakdown = content.difficultyBreakdown,
             photos = photos.photos,
-            photoPlaceholderCount = photos.placeholderCount,
+            pickedPhotoIds = photos.pickedPhotoIds,
             isSearchingPhotos = photos.isSearching,
             existingHikeId = savedHike.hikeId,
             isImporting = importStatus.isImporting,
@@ -383,7 +382,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         loadJob?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
-        commonsJob?.cancel()
+        stopCommonsPhotoDiscovery()
+        if (photosState.value.photos.isNotEmpty()) publishPreviewPhotos(emptyList())
+        photosState.value = PreviewPhotosState()
         val initialListing = sessionStore.listingById(listingId)
         contentState.update {
             it.copy(
@@ -510,15 +511,16 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     private fun startCommonsPhotoDiscovery(route: List<RouteCoordinate>) {
         photosState.value = PreviewPhotosState(isSearching = true)
+        val dir = stagingManager.newVisitDirectoryPath("preview")
+        visitStagingDir = dir
         commonsJob = viewModelScope.launch {
-            val dir = stagingManager.createVisitDirectory("preview")
-            visitStagingDir = dir
             val landedById = LinkedHashMap<String, CommonsTrailPhoto>()
             val finalPhotos = runCatching {
                 commonsPhotoSource.photosAlongRoute(route, dir.absolutePath) { progress ->
+                    ensureActive()
                     when (progress) {
                         is CommonsRouteProgress.Picked -> {
-                            photosState.update { it.copy(placeholderCount = progress.count) }
+                            photosState.update { it.copy(pickedPhotoIds = progress.photoIds) }
                         }
                         is CommonsRouteProgress.Landed -> {
                             landedById[progress.photo.id] = progress.photo
@@ -528,14 +530,18 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                         }
                     }
                 }
-            }.getOrDefault(emptyList())
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                photosState.value.photos
+            }
+            ensureActive()
             val orderedFinal = orderTrailPhotos(finalPhotos)
+            val alreadyPublished = photosState.value.photos == orderedFinal
             photosState.value = PreviewPhotosState(
                 photos = orderedFinal,
-                placeholderCount = 0,
                 isSearching = false
             )
-            publishPreviewPhotos(orderedFinal)
+            if (!alreadyPublished) publishPreviewPhotos(orderedFinal)
         }
     }
 
@@ -574,18 +580,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                 previewAccessibilityLabel = spoken
             )
         }
-        val existingSelection = trailPhotosOverlayState.claimFor(routeKey)?.overlay?.selectedPinId
-        val retainedSelection = existingSelection?.takeIf { id -> pins.any { it.id == id } }
-        trailPhotosOverlayState.setClaim(
-            TrailPhotosClaim(
-                routeKey = routeKey,
-                overlay = MapTrailPhotosOverlay(
-                    pins = pins,
-                    selectedPinId = retainedSelection
-                ),
-                handler = photosInteractionHandler
-            )
-        )
+        trailPhotosOverlayState.setPins(routeKey, pins, photosInteractionHandler)
     }
 
     private fun commonsPinSpokenLabel(pin: PhotoMapPin): String {
@@ -603,23 +598,29 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             .thenBy { it.pageId }
     )
 
-    override fun onCleared() {
+    private fun stopCommonsPhotoDiscovery() {
         val runningCommons = commonsJob
         val dirToClean = visitStagingDir
+        commonsJob = null
+        visitStagingDir = null
+        runningCommons?.cancel()
+        if (dirToClean != null) {
+            applicationScope.launch {
+                runningCommons?.join()
+                stagingManager.deleteDirectory(dirToClean)
+            }
+        }
+    }
+
+    override fun onCleared() {
         loadJob?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
-        runningCommons?.cancel()
+        stopCommonsPhotoDiscovery()
         routeHighlightState.clearIfHike(highlightHikeId)
         trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
         sessionStore.clearPreviewIfActive(listingId)
-        if (dirToClean != null) {
-            applicationScope.launch {
-                runCatching { runningCommons?.join() }
-                stagingManager.deleteDirectory(dirToClean)
-            }
-        }
     }
 
     companion object {

@@ -23,11 +23,12 @@ class CommunityStagingManager @Inject constructor(
 ) {
     private val rootDir: File = File(context.cacheDir, STAGING_DIR_NAME)
 
-    fun createVisitDirectory(prefix: String = "visit"): File {
+    fun createVisitDirectory(prefix: String = "visit"): File = newVisitDirectoryPath(prefix).apply { mkdirs() }
+
+    /** Chooses a fresh staging path that the first download can create when it writes. */
+    fun newVisitDirectoryPath(prefix: String): File {
         val safePrefix = prefix.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "visit" }
-        val dir = File(rootDir, "${safePrefix}_${UUID.randomUUID()}")
-        dir.mkdirs()
-        return dir
+        return File(rootDir, "${safePrefix}_${UUID.randomUUID()}")
     }
 
     suspend fun deleteDirectory(directory: File) = withContext(ioDispatcher) {

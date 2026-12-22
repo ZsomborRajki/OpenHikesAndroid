@@ -75,7 +75,10 @@ class MainActivity : ComponentActivity() {
         /** Set by the tile and the recording's ongoing activity, to open the phone's hike. */
         const val EXTRA_OPEN_PHONE = "app.openhikes.wear.OPEN_PHONE"
 
-        /** Set by the tile and the watch's own recording's ongoing activity, to open that hike. */
+        /**
+         * Set by the tile, the watch's own recording's ongoing activity, and the notification of an
+         * interrupted hike, to open that hike.
+         */
         const val EXTRA_OPEN_RECORD = "app.openhikes.wear.OPEN_RECORD"
     }
 }
@@ -114,7 +117,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
     val removeFailedHikeId by viewModel.removeFailedHikeId.collectAsStateWithLifecycle()
     OnEachShowing(viewModel::onShown)
-    NotificationPermissionRequest()
+    NotificationPermissionRequest(onAnswered = viewModel::onNotificationsAnswered)
     LaunchedEffect(openRequest) {
         if (openRequest != null) {
             stack = listOf(HOME, openRequest)
@@ -344,11 +347,14 @@ fun PhoneRecordingRoute(modifier: Modifier = Modifier, viewModel: PhoneRecording
     )
 }
 
-/** Asks once for the notification permission the ongoing activities need, the first time the app opens. */
+/**
+ * Asks once for the notification permission the ongoing activities need, the first time the app
+ * opens. [onAnswered] posts what had to wait for it: the notification of an interrupted hike.
+ */
 @Composable
-private fun NotificationPermissionRequest() {
+internal fun NotificationPermissionRequest(onAnswered: () -> Unit) {
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onAnswered() }
     LaunchedEffect(Unit) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED

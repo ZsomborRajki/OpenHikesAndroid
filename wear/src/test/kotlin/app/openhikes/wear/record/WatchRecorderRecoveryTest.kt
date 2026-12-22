@@ -10,6 +10,7 @@ import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchJournalEntry
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
@@ -22,6 +23,9 @@ import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
 import app.openhikes.wear.record.WatchRecordingFixtures.fixAt
+import app.openhikes.wear.surfaces.FakeInterruptedHikeSurface
+import app.openhikes.wear.surfaces.OngoingRecordingSurface
+import app.openhikes.wear.surfaces.WatchSurfacesSync
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.WatchTrailRepository
 import com.google.common.truth.Truth.assertThat
@@ -287,7 +291,7 @@ class WatchRecorderRecoveryTest {
         recorder.load()
         runCurrent()
 
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable())
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
         assertThat(journal.bytes).isNotNull()
         assertThat(phone.offered).isEmpty()
 
@@ -296,7 +300,7 @@ class WatchRecorderRecoveryTest {
         recorder.retryRead()
         runCurrent()
 
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable())
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
         assertThat(journal.bytes).isNotNull()
         assertThat(phone.offered).isEmpty()
 
@@ -407,6 +411,107 @@ class WatchRecorderRecoveryTest {
 
         assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
         assertThat(journal.bytes).isNotNull()
+    }
+
+    @Test
+    fun theNotificationOfAnInterruptedWalkGoesOnceItIsSavedAndStaysAwayAfterThePhoneStoredIt() = runTest {
+        interruptedJournal()
+        val notification = FakeInterruptedHikeSurface()
+        val phone = StoringPhone()
+        val recorder = startedProcess(notification, phone)
+        assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+
+        // Kept, but its journal will not go yet: the walk is settled all the same.
+        journal.failRemove = true
+        recorder.saveInterrupted()
+        runCurrent()
+        assertThat(notification.current).isNull()
+
+        journal.failRemove = false
+        startedProcess(notification, phone)
+        sender.send()
+        runCurrent()
+        assertThat(phone.stored).containsExactly("walk-1")
+        assertThat(outbox.walkIds).isEmpty()
+
+        startedProcess(notification, phone)
+        assertThat(notification.current).isNull()
+        assertThat(notification.shown).hasSize(1)
+    }
+
+    @Test
+    fun theNotificationOfAnInterruptedWalkGoesOnceItIsDiscardedAndStaysAway() = runTest {
+        interruptedJournal()
+        val notification = FakeInterruptedHikeSurface()
+        val recorder = startedProcess(notification)
+
+        recorder.discard()
+        runCurrent()
+        assertThat(notification.current).isNull()
+
+        startedProcess(notification)
+        assertThat(notification.shown).hasSize(1)
+    }
+
+    @Test
+    fun theNotificationOfAnInterruptedWalkGoesOnceItIsCarriedOnAndAWalkInterruptedAgainIsToldAgain() = runTest {
+        interruptedJournal()
+        val notification = FakeInterruptedHikeSurface()
+        val recorder = startedProcess(notification)
+
+        recorder.continueInterrupted()
+        runCurrent()
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Active::class.java)
+        assertThat(notification.current).isNull()
+
+        // The process dies again mid-walk.
+        startedProcess(notification)
+        assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+        assertThat(notification.shown).hasSize(2)
+    }
+
+    @Test
+    fun noNotificationClaimsAHikeWhileTheDiskLeavesOpenWhetherOneWaits() = runTest {
+        interruptedJournal()
+        val notification = FakeInterruptedHikeSurface()
+        journal.failReads = true
+        val recorder = startedProcess(notification)
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
+
+        // The journal reads, but not whether its walk is kept already.
+        journal.failReads = false
+        outbox.failListing = true
+        recorder.retryRead()
+        runCurrent()
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
+        journal.failRemove = true
+        recorder.discard()
+        runCurrent()
+        assertThat(notification.shown).isEmpty()
+        assertThat(notification.hideCount).isEqualTo(0)
+
+        outbox.failListing = false
+        recorder.retryRead()
+        runCurrent()
+        assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+    }
+
+    /** A start of the app's process, as the app makes it: the surfaces first, then the journal. */
+    private fun TestScope.startedProcess(
+        notification: FakeInterruptedHikeSurface,
+        walkLink: WearableMessageLink = link
+    ): WatchRecorder {
+        val recorder = recorder(load = false, walkLink = walkLink)
+        val ongoing = object : OngoingRecordingSurface {
+            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+
+            override fun hide() = Unit
+        }
+        val phone = PhoneRecordingRepository(link, clock, backgroundScope)
+        WatchSurfacesSync(phone, recorder.state, ongoing, notification, {}, backgroundScope).start()
+        recorder.load()
+        runCurrent()
+        return recorder
     }
 
     private inner class StoringPhone : WearableMessageLink {

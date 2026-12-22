@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.MotionSensorsDisclosure
+import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -39,10 +40,10 @@ class SettingsMotionSensorsRowTest {
         var clicks = 0
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.HIKING,
                     uiState = uiState,
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},

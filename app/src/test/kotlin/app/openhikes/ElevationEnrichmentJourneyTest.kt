@@ -186,7 +186,7 @@ class ElevationEnrichmentJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_ABOUT).performScrollTo().performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CREDIT_LINK).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(ElevationCredit.NOTICE).assertIsDisplayed()
         }

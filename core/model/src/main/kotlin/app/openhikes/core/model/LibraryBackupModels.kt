@@ -24,7 +24,7 @@ enum class LibraryBackupFailure {
     /** The picked file could not be opened or read to the end. */
     UNREADABLE,
 
-    /** One or more saved hikes have a damaged route that could not be decoded for backup. */
+    /** A saved hike, named by the outcome, has a damaged route that could not be decoded for backup. */
     UNREADABLE_ROUTE,
 
     /** The backup file could not be written; any partial file was removed. */
@@ -85,8 +85,12 @@ sealed interface LibraryBackupOutcome {
             get() = missingPhotoCount + invalidPhotoCount
     }
 
-    data class Failed(override val operation: LibraryBackupOperation, val reason: LibraryBackupFailure) :
-        LibraryBackupOutcome
+    /** [hikeTitle] is the hike that stopped the operation, when [reason] is about one hike. */
+    data class Failed(
+        override val operation: LibraryBackupOperation,
+        val reason: LibraryBackupFailure,
+        val hikeTitle: String? = null
+    ) : LibraryBackupOutcome
 }
 
 /**

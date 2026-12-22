@@ -35,6 +35,7 @@ import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
 import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineDirectorySectionKind
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -60,6 +61,7 @@ fun OfflineMapsRoute(
 
     OfflineMapsScreen(
         uiState = uiState,
+        navigation = if (overMap) SheetHeaderNavigation.CLOSE else SheetHeaderNavigation.BACK,
         onBack = onBack,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClearSearch = { viewModel.onSearchQueryChange("") },
@@ -112,6 +114,7 @@ fun OfflineMapsScreen(
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    navigation: SheetHeaderNavigation = SheetHeaderNavigation.CLOSE,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onRetryFailedOptions: () -> Unit = {},
     onDismissFailedOptions: () -> Unit = {},
@@ -124,7 +127,7 @@ fun OfflineMapsScreen(
     val failedOptions = heldWhileTouched(uiState.failedOptions, fingersDown)
     val failedRemovals = heldWhileTouched(uiState.failedRemovals, fingersDown)
     Column(modifier = modifier.fillMaxSize().watchFingers(fingersDown)) {
-        OfflineMapsTopBar(onBack = onBack)
+        OfflineMapsTopBar(onBack = onBack, navigation = navigation)
 
         if (uiState.showsSearchAndSortBar) {
             OfflineMapsSearchAndSortBar(

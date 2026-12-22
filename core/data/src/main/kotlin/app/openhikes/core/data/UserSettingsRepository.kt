@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -13,9 +12,8 @@ import kotlinx.coroutines.flow.Flow
  */
 @Suppress("TooManyFunctions")
 interface UserSettingsRepository {
+    /** Stored preferences with display units resolved from Android’s current region. */
     val userSettings: Flow<UserSettings>
-
-    suspend fun setDistanceUnit(unit: DistanceUnit)
 
     suspend fun setShowsHikingRoutes(enabled: Boolean)
 

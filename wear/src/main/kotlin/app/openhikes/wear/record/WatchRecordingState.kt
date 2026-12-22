@@ -89,8 +89,14 @@ sealed interface WatchRecordingState {
         val isStarting: Boolean = false
     ) : WatchRecordingState
 
-    /** A journal is on disk but cannot be read: Start waits until it is read or discarded. */
-    data class Unreadable(val discardFailed: Boolean = false) : WatchRecordingState
+    /**
+     * A journal is on disk but cannot be read: Start waits until it is read or discarded.
+     * [mayBeSettled] when the disk failed while the journal, or the walks kept for the phone, were
+     * read: then the journal may hold no walk, or one already kept, so no notification says that a
+     * hike waits.
+     */
+    data class Unreadable(val discardFailed: Boolean = false, val mayBeSettled: Boolean = false) :
+        WatchRecordingState
 
     /** Stopped: kept, or too short. */
     data class Stopped(val outcome: WatchStopOutcome) : WatchRecordingState

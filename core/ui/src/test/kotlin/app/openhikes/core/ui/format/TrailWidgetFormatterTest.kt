@@ -3,9 +3,11 @@ package app.openhikes.core.ui.format
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetPolicy
 import com.google.common.truth.Truth.assertThat
@@ -51,7 +53,7 @@ class TrailWidgetFormatterTest {
             snapshot = snapshot,
             metrics = metrics,
             weather = weather,
-            unit = DistanceUnit.METRIC,
+            units = RegionalUnits(),
             words = words,
             locale = Locale.US
         )
@@ -93,7 +95,7 @@ class TrailWidgetFormatterTest {
             snapshot,
             emptyList(),
             null,
-            DistanceUnit.METRIC,
+            RegionalUnits(),
             words,
             Locale.US
         )
@@ -134,7 +136,7 @@ class TrailWidgetFormatterTest {
             snapshot = snapshot,
             metrics = metrics,
             weather = weather,
-            unit = DistanceUnit.IMPERIAL,
+            units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
             words = words,
             locale = Locale.US
         )
@@ -261,7 +263,7 @@ class TrailWidgetFormatterTest {
         val weather = checkNotNull(
             SharedWeatherReading.create(14.0, now, SharedWeatherReading.Subject.Trail(walkingTrail.hikeId))
         )
-        val weatherSpoken = TrailWidgetFormatter.temperatureSpoken(weather, DistanceUnit.METRIC, Locale.US)
+        val weatherSpoken = TrailWidgetFormatter.temperatureSpoken(weather, TemperatureUnit.CELSIUS, Locale.US)
 
         assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken).plainSpaces())
             .isEqualTo(
@@ -270,6 +272,16 @@ class TrailWidgetFormatterTest {
             )
         assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.GRID, weatherSpoken = null))
             .contains("Highest point 1,040 meters, Elapsed 1 hour 5 minutes, Hiked 5.2 kilometers")
+    }
+
+    @Test
+    @Config(qualifiers = "ja-rJP")
+    fun japaneseWidgetLabelsTheDistanceHikedAndSpeaksItsUnitInJapanese() {
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, now, DistanceUnit.METRIC, words, Locale.JAPAN, utc)
+
+        assertThat(stats.grid.map { "${it.spokenLabel} ${it.value}" }).contains("歩行距離 5.2 km")
+        assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.GRID, weatherSpoken = null))
+            .contains("歩行距離 5.2 キロメートル")
     }
 
     @Test

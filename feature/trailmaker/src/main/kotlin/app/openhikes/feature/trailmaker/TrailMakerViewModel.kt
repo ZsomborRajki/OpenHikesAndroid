@@ -108,6 +108,17 @@ class TrailMakerViewModel @Inject constructor(
     private val uiStateFlow = MutableStateFlow(TrailMakerUiState(isRestoring = true))
     val uiState: StateFlow<TrailMakerUiState> = uiStateFlow.asStateFlow()
 
+    /**
+     * The trail's name as it is typed. It and [stopSearch] change with every letter, so they are kept
+     * out of [uiState]: the stops, places and settings behind those two windows draw neither.
+     */
+    private val nameDraftFlow = MutableStateFlow("")
+    val nameDraft: StateFlow<String> = nameDraftFlow.asStateFlow()
+
+    /** The stop search while it is open, with what is typed in it and what that found. */
+    private val stopSearchFlow = MutableStateFlow<TrailStopSearchUiState?>(null)
+    val stopSearch: StateFlow<TrailStopSearchUiState?> = stopSearchFlow.asStateFlow()
+
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var routeColoring: RouteColoring = RouteColoring.Default
     private var savedRouteColoring: RouteColoring = RouteColoring.Default
@@ -131,7 +142,6 @@ class TrailMakerViewModel @Inject constructor(
     private var showCloseDialog: Boolean = false
     private var showNameDialog: Boolean = false
     private var namingStartedAtEpochMillis: Long? = null
-    private var nameDraft: String = ""
     private var isRestoring: Boolean = true
     private var restoreFailure: TrailDraftRestoreFailure? = null
     private var startFreshFailed: Boolean = false
@@ -154,7 +164,6 @@ class TrailMakerViewModel @Inject constructor(
      */
     private var savedAwaitingClear: Pair<HikeId, StoredTrailDraft>? = null
     private var refusal: TrailDraftRefusal? = null
-    private var stopSearchState: TrailStopSearchUiState? = null
     private var searchJob: Job? = null
     private var myLocationCoordinate: GeoCoordinate? = null
     private var myLocationJob: Job? = null
@@ -441,10 +450,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerAction.OpenSaveDialog -> openSaveDialog()
             is TrailMakerAction.DismissTip -> firstRunTipsRepository.dismiss(action.tip)
             is TrailMakerAction.UpdateNameDraft -> {
-                if (canMutateDraft) {
-                    nameDraft = action.value
-                    publishUiState()
-                }
+                if (canMutateDraft) nameDraftFlow.value = action.value
             }
             else -> onDismissAction(action)
         }
@@ -612,7 +618,7 @@ class TrailMakerViewModel @Inject constructor(
         engine.legs.filter { it.snap.isDegraded }.mapTo(HashSet()) { it.ends }
 
     private fun saveDrawing(madeOn: Long, onSaved: (HikeId) -> Unit) {
-        val titleInput = nameDraft
+        val titleInput = nameDraftFlow.value
         val distanceMeters = engine.distanceMeters
         val keptPlaces = engine.placesOnTheLine(shownPlaceSymbols)
         val foundPhotos = if (photosShown) photoFinder.photos else emptyList()
@@ -637,7 +643,7 @@ class TrailMakerViewModel @Inject constructor(
             )
             result.fold(
                 onSuccess = { hike ->
-                    nameDraft = ""
+                    nameDraftFlow.value = ""
                     namingStartedAtEpochMillis = null
                     isSaving = false
                     leave(TrailMakerExit.FinishSave(hike.id), onClose = {}, onSaved = onSaved)
@@ -665,7 +671,7 @@ class TrailMakerViewModel @Inject constructor(
         placeCardAddressJob?.cancel()
         placeCardAddressJob = null
         engine.cancelDrag()
-        stopSearchState = null
+        stopSearchFlow.value = null
         selection = null
         showCloseDialog = false
         publishAll()
@@ -708,8 +714,7 @@ class TrailMakerViewModel @Inject constructor(
         viewModelScope.launch {
             trailDraftRepository.recentStops.collect { list ->
                 recentStops = list
-                stopSearchState = stopSearchState?.copy(recents = list)
-                publishUiState()
+                stopSearchFlow.value = stopSearchFlow.value?.copy(recents = list)
             }
         }
         viewModelScope.launch {
@@ -898,7 +903,7 @@ class TrailMakerViewModel @Inject constructor(
         val denied = permission == LocationPermissionStatus.DENIED
         val cached = if (denied) null else locationFeed.lastKnownCoordinate()
         myLocationCoordinate = cached
-        stopSearchState = TrailStopSearchUiState(
+        stopSearchFlow.value = TrailStopSearchUiState(
             target = target,
             query = prefill,
             prefill = prefill,
@@ -906,7 +911,6 @@ class TrailMakerViewModel @Inject constructor(
             myLocationAvailable = cached != null,
             myLocationDenied = denied
         )
-        publishUiState()
         if (!denied) {
             startMyLocationLookup(needsOneShot = cached == null)
         }
@@ -925,9 +929,8 @@ class TrailMakerViewModel @Inject constructor(
                 if (fresh != null) {
                     publishResolvedMyLocation(fresh)
                 } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
-                    val active = stopSearchState ?: return@launch
-                    stopSearchState = active.copy(myLocationAvailable = false, myLocationDenied = true)
-                    publishUiState()
+                    val active = stopSearchFlow.value ?: return@launch
+                    stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
                 }
             }
         }
@@ -935,10 +938,9 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun publishResolvedMyLocation(coordinate: GeoCoordinate) {
         myLocationCoordinate = coordinate
-        val active = stopSearchState ?: return
+        val active = stopSearchFlow.value ?: return
         if (!active.myLocationAvailable || active.myLocationDenied) {
-            stopSearchState = active.copy(myLocationAvailable = true, myLocationDenied = false)
-            publishUiState()
+            stopSearchFlow.value = active.copy(myLocationAvailable = true, myLocationDenied = false)
         }
     }
 
@@ -951,31 +953,32 @@ class TrailMakerViewModel @Inject constructor(
         searchJob?.cancel()
         searchJob = null
         cancelMyLocationLookup()
-        stopSearchState = null
-        publishUiState()
+        stopSearchFlow.value = null
     }
 
     private fun updateSearchQuery(query: String) {
-        val current = stopSearchState.takeIf { canMutateDraft } ?: return
+        val current = stopSearchFlow.value.takeIf { canMutateDraft } ?: return
         searchJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.isEmpty() || query == current.prefill) {
-            stopSearchState = current.copy(query = query, results = emptyList(), isSearching = false, didFail = false)
-            publishUiState()
+            stopSearchFlow.value = current.copy(
+                query = query,
+                results = emptyList(),
+                isSearching = false,
+                didFail = false
+            )
             return
         }
-        stopSearchState = current.copy(query = query, isSearching = true, didFail = false)
-        publishUiState()
+        stopSearchFlow.value = current.copy(query = query, isSearching = true, didFail = false)
         searchJob = viewModelScope.launch {
             delay(SEARCH_DEBOUNCE_MILLIS)
             val answer = stopPlaceSearchSource.search(trimmed)
-            val active = stopSearchState
+            val active = stopSearchFlow.value
             if (active != null && active.query == query) {
-                stopSearchState = answer.fold(
+                stopSearchFlow.value = answer.fold(
                     onSuccess = { list -> active.copy(results = list, isSearching = false, didFail = list.isEmpty()) },
                     onFailure = { active.copy(results = emptyList(), isSearching = false, didFail = true) }
                 )
-                publishUiState()
             }
         }
     }
@@ -993,7 +996,7 @@ class TrailMakerViewModel @Inject constructor(
         recordRecent: Boolean = true
     ) {
         if (!canMutateDraft) return
-        val target = stopSearchState?.target ?: return
+        val target = stopSearchFlow.value?.target ?: return
         val boundedName = HikeTitle.bounded(name).orEmpty()
         when (target) {
             is TrailStopSearchTarget.Open -> engine.fill(target.role, coordinate, boundedName)
@@ -1016,7 +1019,7 @@ class TrailMakerViewModel @Inject constructor(
                 )
             }
         }
-        stopSearchState = null
+        stopSearchFlow.value = null
         searchJob?.cancel()
         cancelMyLocationLookup()
         commitLineAndRoute()
@@ -1295,7 +1298,7 @@ class TrailMakerViewModel @Inject constructor(
         }
         val now = clock.nowEpochMillis()
         namingStartedAtEpochMillis = now
-        nameDraft = ""
+        nameDraftFlow.value = ""
         showNameDialog = true
         publishUiState()
     }
@@ -1356,7 +1359,7 @@ class TrailMakerViewModel @Inject constructor(
         droppedPin = null
         selection = null
         placeCardAddress = null
-        stopSearchState = null
+        stopSearchFlow.value = null
         followsPathsFromOfflineMaps = false
         placeFinder.cancel()
         photoFinder.clear()
@@ -1559,9 +1562,7 @@ class TrailMakerViewModel @Inject constructor(
                 showCloseDialog = showCloseDialog,
                 showNameDialog = showNameDialog,
                 namingStartedAtEpochMillis = namingStartedAtEpochMillis,
-                nameDraft = nameDraft,
                 refusal = refusal,
-                stopSearch = stopSearchState,
                 droppedPin = droppedPin,
                 selection = selection,
                 placeCardAddress = placeCardAddress,

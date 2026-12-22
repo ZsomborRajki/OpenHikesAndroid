@@ -16,6 +16,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".OpenHikesWatchApplication"
@@ -83,6 +84,17 @@
             android:name=".record.WatchRecordingService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Looks for a hike interrupted by a flat battery or by an app update, and says so in a
+             notification. Only the system sends either broadcast. -->
+        <receiver
+            android:name=".surfaces.InterruptedHikeCheckReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- WorkManager runs the background retry of a walk the phone has not stored; the app
              starts it on demand (OpenHikesWatchApplication), not at every start of its process. -->

@@ -315,16 +315,6 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
-    fun aDeliveryWaitingWhileTheClockIsPutBackIsStillAnArrival() = runTest {
-        val (controller, tracker) = createArmedTracker()
-        val delivered = fixAt(TestFixtures.TRAIL_POINTS[3]).copy(elapsedRealtimeMillis = clock.monotonicMillis())
-        clock.set(clock.now().minus(Duration.ofHours(1)))
-        tracker.onBackgroundFix(delivered)
-
-        assertThat(controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
-    }
-
-    @Test
     fun aHikerParkedBesideTheTrailSetsOffOneConfirmationUntilTheyLeave() = runTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
@@ -816,6 +806,18 @@ class BackgroundTrailTrackerTest {
         override fun containsTile(address: TileAddress): Boolean = false
     }
 
+    private class RecordingGiveUpAlarm : ArrivalGiveUpAlarm {
+        var scheduledAt: Long? = null
+
+        override fun schedule(atElapsedMillis: Long) {
+            scheduledAt = atElapsedMillis
+        }
+
+        override fun cancel() {
+            scheduledAt = null
+        }
+    }
+
     private class RecordingArrivalNotifier : TrailArrivalNotifier {
         val notified = mutableListOf<ArmedTrail>()
 
@@ -841,17 +843,5 @@ class BackgroundTrailTrackerTest {
 
         /** Several kilometers from the Thumsee loop. */
         val FAR_FROM_TRAIL = GeoCoordinate(latitude = 47.69, longitude = 12.78)
-    }
-}
-
-private class RecordingGiveUpAlarm : ArrivalGiveUpAlarm {
-    var scheduledAt: Long? = null
-
-    override fun schedule(atElapsedMillis: Long) {
-        scheduledAt = atElapsedMillis
-    }
-
-    override fun cancel() {
-        scheduledAt = null
     }
 }

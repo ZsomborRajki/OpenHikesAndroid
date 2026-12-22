@@ -3,6 +3,7 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -191,19 +192,25 @@ class OfflineMapsJourneyTest {
             val atBounds = composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).getUnclippedBoundsInRoot()
             assertThat(deBounds.top).isLessThan(atBounds.top)
 
-            // Back to home -> Settings -> Offline Maps row shows the same countries.
-            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
+            // Close to home. Settings → Storage → Offline Maps shows the same countries.
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).assertContentDescriptionEquals("Close")
+                .performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("storage")
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS).performScrollTo().performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE).performScrollTo().performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE_OFFLINE_MAPS).performScrollTo().performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).assertContentDescriptionEquals("Back")
+                .performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_STORAGE_TOTAL))
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
         }
     }
 

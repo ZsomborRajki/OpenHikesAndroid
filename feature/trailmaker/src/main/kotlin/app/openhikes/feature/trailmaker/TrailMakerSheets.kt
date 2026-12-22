@@ -69,7 +69,8 @@ private val ActionIconGap = 6.dp
 private val SearchOverlayMargin = 12.dp
 
 @Composable
-internal fun TrailStopSearchOverlay(state: TrailStopSearchUiState, onAction: (TrailMakerAction) -> Unit) {
+internal fun TrailStopSearchOverlay(stopSearch: () -> TrailStopSearchUiState?, onAction: (TrailMakerAction) -> Unit) {
+    val state = stopSearch() ?: return
     val sheetTitle = when (val target = state.target) {
         is TrailStopSearchTarget.Open -> stopRoleLabel(target.role)
         is TrailStopSearchTarget.Existing -> stopRoleLabel(target.role)

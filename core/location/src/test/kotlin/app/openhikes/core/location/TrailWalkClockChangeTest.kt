@@ -6,6 +6,9 @@ import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.model.BackgroundLocationAccess
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionSpeechStatus
@@ -15,6 +18,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -137,6 +141,44 @@ class TrailWalkClockChangeTest {
 
         process.assertArrivalEndsAfterFifteenMinutes()
     }
+
+    @Test
+    fun aDeliveryWaitingWhileTheClockIsPutBackIsStillAnArrival() = runTest {
+        val process = process()
+        val tracker = process.backgroundTracker()
+        process.controller.attachForegroundHike(hike, profile)
+        process.controller.detachForegroundHike(hike.id)
+        tracker.onBackgroundFix(process.deliveryAt(GeoCoordinate(latitude = 47.69, longitude = 12.78)))
+        val atTheTrail = process.deliveryAt(checkNotNull(profile.coordinateAt(200.0)))
+
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        tracker.onBackgroundFix(atTheTrail)
+
+        assertThat(process.controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
+    }
+
+    private fun Process.deliveryAt(place: GeoCoordinate) = LocationFix(
+        latitude = place.latitude,
+        longitude = place.longitude,
+        timestampEpochMillis = hikeClock.epochMillisAt(clock.monotonicMillis()),
+        horizontalAccuracyMeters = 15.0,
+        elapsedRealtimeMillis = clock.monotonicMillis()
+    )
+
+    private fun Process.backgroundTracker() = BackgroundTrailTracker(
+        userSettingsRepository = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = true)),
+        hikeRepository = hikeRepository,
+        trailWalkController = controller,
+        recordingController = LocalFakeRecordingController(),
+        store = FakeArmedTrailStore(),
+        watch = FakeTrailArrivalWatch(),
+        accessSource = FakeBackgroundLocationAccessSource(BackgroundLocationAccess.ALL_THE_TIME),
+        allowancesSource = FakeBackgroundAllowancesSource(),
+        notifier = { },
+        clock = hikeClock,
+        libraryStorage = LibraryStorage.Durable,
+        applicationScope = scope
+    ).also { it.start() }
 
     private suspend fun Process.assertArrivalEndsAfterFifteenMinutes() {
         clock.advanceBy(Duration.ofMinutes(15))
