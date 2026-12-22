@@ -69,7 +69,7 @@ class WalkShareJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_PICTURES).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_MAP).assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).performClick()
+            clickFirstSeededPhoto()
 
             val statsTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
             val routeTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue)
@@ -134,7 +134,7 @@ class WalkShareJourneyTest {
     fun walkShareCardSurvivesPortraitLandscapeRotationWithoutLosingItsPicture() {
         ActivityScenario.launch<MainActivity>(buildWalkShareIntent()).use { scenario ->
             openWalkShareCard()
-            composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).performClick()
+            clickFirstSeededPhoto()
             waitUntilSendEnabled()
 
             // Rotate to landscape phone (891dp x 411dp): the card stays open, its strip down the side.
@@ -243,6 +243,13 @@ class WalkShareJourneyTest {
             hasTestTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)),
             WAIT_TIMEOUT_MILLIS
         )
+    }
+
+    /** The pictures strip is there before the photos are: the launch adds them one by one, after the hike. */
+    private fun clickFirstSeededPhoto() {
+        val photo = OpenHikesTestTags.walkSharePhoto(0)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(photo), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNodeWithTag(photo).performClick()
     }
 
     private fun hasTestTagPrefix(prefix: String) = SemanticsMatcher("testTag starts with $prefix") {

@@ -80,11 +80,14 @@ data class MapPlaceSuggestion(
 }
 
 /**
- * User-meaningful reason why an explicit map place search failed to produce a destination.
+ * User-meaningful reason why a home place search or a Trail Maker stop search came back with no place.
  */
 enum class MapSearchFailureReason {
     NO_RESULTS,
     OFFLINE,
+
+    /** Nothing was asked, because Data Saver is on and the network is metered. */
+    DATA_SAVER,
     THROTTLED,
     UNAVAILABLE
 }

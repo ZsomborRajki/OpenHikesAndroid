@@ -23,7 +23,7 @@ fun MapSearchFailureDialog(failure: MapSearchFailure, onDismiss: () -> Unit) {
     val (titleRes, bodyRes) = when (failure.reason) {
         MapSearchFailureReason.NO_RESULTS ->
             R.string.map_search_error_no_results_title to R.string.map_search_error_no_results_body
-        MapSearchFailureReason.OFFLINE ->
+        MapSearchFailureReason.OFFLINE, MapSearchFailureReason.DATA_SAVER ->
             R.string.map_search_error_failed_title to R.string.map_search_error_offline_body
         MapSearchFailureReason.THROTTLED ->
             R.string.map_search_error_failed_title to R.string.map_search_error_throttled_body

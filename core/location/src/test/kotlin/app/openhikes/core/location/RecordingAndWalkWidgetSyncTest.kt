@@ -604,6 +604,8 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(store.loadSelectedTrail()?.walk).isNull()
         assertThat(store.loadSelectedTrail()?.liveFix).isNull()
         assertThat(dispatcher.trailUpdates).isEqualTo(2)
+        // No widget is pinned to the walked trail, and a walk along it pins none.
+        assertThat(store.listPinnedHikeIds()).isEmpty()
     }
 
     @Test

@@ -199,6 +199,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         pickedPhotoUriPayloads[uriString] = assetId to bytes
     }
 
+    /** Puts [hike] back under its own id, as restoring a library backup does. */
+    fun restoreHikeForTest(hike: Hike) {
+        hikesState.update { list -> list.filterNot { it.id == hike.id } + hike }
+    }
+
     override val hikes: Flow<List<HikeSummary>> = combine(
         hikesState,
         localStateMap,

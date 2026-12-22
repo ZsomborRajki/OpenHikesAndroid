@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Várakozás a helyzetére</string>
     <string name="trail_search_location_denied">A helyhozzáférés ki van kapcsolva</string>
     <string name="trail_search_failed">Ez a hely nem található. Próbálkozzon másik kereséssel.</string>
+    <string name="trail_search_offline">Nem sikerült helyeket keresni. Úgy tűnik, offline van.</string>
+    <string name="trail_search_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. Kapcsolja ki az Adatforgalom-csökkentőt a helyek kereséséhez.</string>
+    <string name="trail_search_busy">Nem sikerült helyeket keresni. A térképes keresőszolgáltatás foglalt. Próbálja újra egy pillanat múlva.</string>
+    <string name="trail_search_unavailable">Nem sikerült helyeket keresni. Próbálja újra egy pillanat múlva.</string>
     <string name="trail_search_remove_recent_description">Legutóbbi hely eltávolítása</string>
     <string name="trail_place_dropped_pin">Leszúrt gombostű</string>
     <string name="trail_place_add_stop">Megálló hozzáadása</string>
