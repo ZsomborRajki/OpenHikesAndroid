@@ -49,7 +49,12 @@ data class RecordingSessionState(
      * Whether this process has settled cold-start journal recovery (or started a session), so
      * [RecordingPhase.IDLE] is authoritative rather than an unverified initial state.
      */
-    val recoverySettled: Boolean = false
+    val recoverySettled: Boolean = false,
+    /**
+     * Whether Android took the request for fixes since the recording last started or went on. A
+     * capturing [phase] is published a moment earlier, while the start can still be refused.
+     */
+    val isLocationConfirmed: Boolean = false
 ) {
     val isActive: Boolean
         get() = when (phase) {
@@ -64,6 +69,10 @@ data class RecordingSessionState(
 
     val isCapturingFixes: Boolean
         get() = isActive && phase.isCapturingFixes
+
+    /** Capturing, with the service and location behind it: no longer a start that may yet fail. */
+    val isRunning: Boolean
+        get() = isCapturingFixes && isLocationConfirmed
 
     val isStoppable: Boolean
         get() = isActive && phase.isStoppable
