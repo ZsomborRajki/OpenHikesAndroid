@@ -256,7 +256,9 @@ fun GpxImportReportDialog(report: GpxImportReport, onDismiss: () -> Unit) {
         text = {
             Text(
                 text = leftOutSentences(report).joinToString(separator = " "),
-                modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
             )
         },
         confirmButton = {

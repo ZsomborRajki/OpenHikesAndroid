@@ -9,6 +9,8 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.UnopenedPhotos
+import kotlinx.serialization.Serializable
 
 /**
  * Coarse UI state for the hike library screen.
@@ -43,20 +45,23 @@ data class HikeLibraryUiState(
  * A file of several tracks said what the caps would cut, and which waypoints lie on no track, in
  * its choice's note before the hiker confirmed it ([GpxTrackChoiceSheet]), so its outcome repeats
  * none of that. A file of one track imports without asking, so its outcome is the only place left
- * to say what [placesPastLimit] and [photoMarkersPastLimit] cut; [photosLeftOut] is a hike
- * archive's, which never asks either. Each count is one file's, so several files each keep theirs.
+ * to say what [placesPastLimit] and [photoMarkersPastLimit] cut; [photosLeftOut] and [unopenedPhotos],
+ * whose names are made fit to show, are a hike archive's, which never asks either. Each count is one
+ * file's, so several files each keep theirs.
  */
+@Serializable
 @Immutable
 data class GpxImportReport(
     val importedCount: Int,
     val offeredTrackCount: Int,
     val placesPastLimit: Int = 0,
     val photoMarkersPastLimit: Int = 0,
-    val photosLeftOut: Int = 0
+    val photosLeftOut: Int = 0,
+    val unopenedPhotos: UnopenedPhotos = UnopenedPhotos()
 ) {
     /** Whether the import left out something the hiker has not been told about yet. */
     val leavesSomethingOut: Boolean
-        get() = placesPastLimit > 0 || photoMarkersPastLimit > 0 || photosLeftOut > 0
+        get() = placesPastLimit > 0 || photoMarkersPastLimit > 0 || photosLeftOut > 0 || unopenedPhotos.count > 0
 
     companion object {
         fun of(result: GpxImportResult.Success): GpxImportReport? {
@@ -67,7 +72,10 @@ data class GpxImportReport(
                 offeredTrackCount = result.offeredTrackCount,
                 placesPastLimit = if (askedWhichTracks) 0 else result.placesPastLimit,
                 photoMarkersPastLimit = if (askedWhichTracks) 0 else result.photoMarkersPastLimit,
-                photosLeftOut = result.photosLeftOut
+                photosLeftOut = result.photosLeftOut,
+                unopenedPhotos = result.unopenedPhotos.copy(
+                    fileNames = result.unopenedPhotos.fileNames.mapNotNull(::displayableFileName)
+                )
             )
             val hasNews = askedWhichTracks || report.leavesSomethingOut
             return report.takeIf { result.importedHikes.isNotEmpty() && hasNews }

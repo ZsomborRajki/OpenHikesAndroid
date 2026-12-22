@@ -61,6 +61,13 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
     val document = ParsedGpxDocument()
 
     private val path = ArrayList<String>()
+
+    /**
+     * The namespace the file's own elements are in: its root's, empty for a file that names none and
+     * `null` until the root is read. Taken from the root rather than listed, as on iOS, so `https`, a
+     * trailing slash, or an exporter's own spelling reads as itself.
+     */
+    private var documentNamespace: String? = null
     private val textBuffer = StringBuilder()
     private var currentTrackIndex = -1
     private var currentRouteIndex = -1
@@ -76,7 +83,11 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
             return
         }
         val element = resolveElementName(localName, qName)
-        val inGpxNamespace = uri.isNullOrEmpty() || uri == GPX_1_1_NAMESPACE || uri == GPX_1_0_NAMESPACE
+        val rootNamespace = documentNamespace ?: uri.orEmpty().also { documentNamespace = it }
+        val inGpxNamespace = uri.isNullOrEmpty() ||
+            uri == rootNamespace ||
+            uri == GPX_1_1_NAMESPACE ||
+            uri == GPX_1_0_NAMESPACE
         if (!inGpxNamespace || element == ELEM_EXTENSIONS) {
             ignoredSubtreeDepth = 1
             return

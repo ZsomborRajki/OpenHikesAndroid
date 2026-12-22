@@ -102,12 +102,14 @@ class HikeArchiveContents(
  * there must be exactly one. Photos are recognized only in the `Photos/` folder beside it, because
  * that is what the waypoints' relative links resolve against. Entry names are never used as paths on
  * disk: each photo is staged under a generated name in `stagingDir`, which rules out zip-slip.
- * `__MACOSX/` resource forks and hidden files are skipped, as is everything else in the archive.
+ * `__MACOSX/` resource forks, hidden files, and the files Windows leaves in folders of pictures are
+ * skipped, as is everything else in the archive.
  */
 object HikeArchiveReader {
     const val PHOTO_DIRECTORY_NAME = "Photos"
     private const val GPX_EXTENSION = ".gpx"
     private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
+    private val WINDOWS_FOLDER_FILES = setOf("thumbs.db", "desktop.ini")
 
     /** Credits files an archive may hold anywhere; one this app or iOS wrote holds at most two. */
     private const val MAX_CREDITS_FILES = 8
@@ -265,7 +267,9 @@ object HikeArchiveReader {
         private fun entryPath(name: String): String? {
             val path = relativePath(name) ?: return null
             val segments = path.split('/')
-            val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY || segments.last().startsWith(".")
+            val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY ||
+                segments.last().startsWith(".") ||
+                segments.last().lowercase() in WINDOWS_FOLDER_FILES
             return if (isSkipped) null else path
         }
 

@@ -1,13 +1,17 @@
 package app.openhikes.feature.hikes
 
 import androidx.lifecycle.SavedStateHandle
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapFocus
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.GpxImportFailure
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -276,6 +280,34 @@ class IncomingGpxImportViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { again.uiState.collect {} }
         advanceUntilIdle()
         assertThat(again.uiState.value.importReport).isNull()
+    }
+
+    @Test
+    fun theNamesOfPicturesLeftOutComeBackWithTheirReport() = runTest {
+        val fake = FakeHikeRepository()
+        fake.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.zip")
+        val leftOut = UnopenedPhotos(count = 4, fileNames = listOf("photo-1.tiff", "photo-2.tiff", "photo-5.jp2"))
+        val repo = object : HikeRepository by fake {
+            override suspend fun importIncomingGpxUri(
+                uriString: String,
+                requireGpxFileName: Boolean,
+                chooser: GpxTrackChooser
+            ): GpxImportResult =
+                (fake.importGpxUri(uriString, chooser) as GpxImportResult.Success).copy(unopenedPhotos = leftOut)
+        }
+        val savedState = SavedStateHandle()
+        val before = incomingViewModel(repo, savedState = savedState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { before.uiState.collect {} }
+        before.onIncomingGpx(LOOP_URI)
+        advanceUntilIdle()
+        val unread = checkNotNull(before.uiState.value.importReport)
+        assertThat(unread.report.unopenedPhotos).isEqualTo(leftOut)
+
+        val after = incomingViewModel(repo, savedState = savedState.copied())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { after.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertThat(after.uiState.value.importReport).isEqualTo(unread)
     }
 
     @Test
@@ -693,7 +725,7 @@ class IncomingGpxImportViewModelTest {
     }
 
     private fun incomingViewModel(
-        repo: FakeHikeRepository,
+        repo: HikeRepository,
         gate: MapFocusGate = MapFocusGate(),
         landings: GpxImportLandings = GpxImportLandings(),
         savedState: SavedStateHandle = SavedStateHandle(),

@@ -267,6 +267,34 @@ class GpxParserTest {
     }
 
     @Test
+    fun aFileIsReadWhateverSpellingOfTheGpxNamespaceItsHeaderHas() {
+        val spellings = listOf("http", "https").flatMap { scheme ->
+            listOf("1/0", "1/0/", "1/1", "1/1/").map { "$scheme://www.topografix.com/GPX/$it" }
+        }
+        // The last is an exporter's own, which iOS reads too: the root says what the file's elements are in.
+        for (namespace in spellings + "urn:exporter:gpx") {
+            for ((attribute, prefix) in listOf("xmlns" to "", "xmlns:g" to "g:")) {
+                val file = "$attribute=$namespace"
+                val track = parseTracks(gpxAmongVendorElements("$attribute=\"$namespace\"", prefix)).single()
+
+                assertWithMessage(file).that(track.name).isEqualTo("Ridge")
+                assertWithMessage(file).that(track.route.map { it.latitude to it.elevationMeters })
+                    .containsExactly(47.6300 to 500.0, 47.6310 to 510.0).inOrder()
+                assertWithMessage(file).that(track.places.map { it.name }).containsExactly("Hut")
+            }
+        }
+    }
+
+    @Test
+    fun aFileWithoutANamespaceReadsItsOwnElementsAndNotAVendors() {
+        val track = parseTracks(gpxAmongVendorElements(namespace = "", prefix = "")).single()
+
+        assertThat(track.name).isEqualTo("Ridge")
+        assertThat(track.route.map { it.latitude }).containsExactly(47.6300, 47.6310).inOrder()
+        assertThat(track.places.map { it.name }).containsExactly("Hut")
+    }
+
+    @Test
     fun parsesOsmLinkHrefOnWaypointsAndLeavesNonOsmLinksHikersOwn() {
         val gpx = """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -515,6 +543,33 @@ class GpxParserTest {
     private fun gpx(fileTime: String?, body: String): String {
         val metadata = fileTime?.let { "<metadata><time>$it</time></metadata>" }.orEmpty()
         return """<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">$metadata$body</gpx>"""
+    }
+
+    /**
+     * A file whose own elements are named with [prefix], among elements of other namespaces that carry
+     * GPX's names: a Garmin one, one of Topografix's extensions, and one whose spelling only starts like GPX's.
+     */
+    private fun gpxAmongVendorElements(namespace: String, prefix: String): String {
+        val vendors = listOf(
+            "garmin" to "http://www.garmin.com/xmlschemas/GpxExtensions/v3",
+            "style" to "http://www.topografix.com/GPX/gpx_style/0/2",
+            "later" to "https://www.topografix.com/GPX/1/1/extra"
+        )
+        fun fromVendors(element: (String) -> String) = vendors.joinToString("") { (vendor, _) -> element(vendor) }
+        val declared = vendors.joinToString(" ") { (vendor, uri) -> "xmlns:$vendor=\"$uri\"" }
+        val place = fromVendors { """<$it:wpt lat="47.6305" lon="12.8600"><$it:name>Ad</$it:name></$it:wpt>""" }
+        val words = fromVendors { "<$it:name>Not the name</$it:name>" }
+        val points = fromVendors { """<$it:trkpt lat="47.6305" lon="12.8600"/>""" }
+        val heights = fromVendors { "<$it:ele>9999</$it:ele>" }
+        val line = """<PREtrkseg>
+            <PREtrkpt lat="47.6300" lon="12.8600"><PREele>500</PREele>$heights</PREtrkpt>$points
+            <PREtrkpt lat="47.6310" lon="12.8600"><PREele>510</PREele></PREtrkpt>
+        </PREtrkseg>"""
+        val tracks = fromVendors { "<$it:trk><$it:name>Ad</$it:name>$line</$it:trk>" }
+        return """<PREgpx version="1.1" $namespace $declared>
+            <PREwpt lat="47.6305" lon="12.8600"><PREname>Hut</PREname>$words</PREwpt>$place
+            $tracks<PREtrk><PREname>Ridge</PREname>$words$line</PREtrk>
+        </PREgpx>""".replace("PRE", prefix)
     }
 
     private fun track(vararg points: String): String = "<trk>${segment(*points)}</trk>"

@@ -265,6 +265,12 @@
         <item quantity="many">%1$d fotky jiných autorů nebylo importováno, protože se nepodařilo přečíst autory a licence.</item>
         <item quantity="other">%1$d fotek jiných autorů nebylo importováno, protože se nepodařilo přečíst autory a licence.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_unopened">
+        <item quantity="one">%1$d fotka (%2$s) nebyla importována, protože ji Android neumí otevřít.</item>
+        <item quantity="few">%1$d fotky (%2$s) nebyly importovány, protože je Android neumí otevřít.</item>
+        <item quantity="many">%1$d fotky (%2$s) nebylo importováno, protože je Android neumí otevřít.</item>
+        <item quantity="other">%1$d fotek (%2$s) nebylo importováno, protože je Android neumí otevřít.</item>
+    </plurals>
     <string name="hikes_import_landed">Importováno: „%1$s“.</string>
     <string name="hikes_import_landed_open">Otevřít</string>
     <string name="hikes_importing_file_of">Importování souboru %1$d z %2$d…</string>

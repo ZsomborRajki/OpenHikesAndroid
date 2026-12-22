@@ -251,6 +251,11 @@
         <item quantity="many">%1$d de fotografias de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
         <item quantity="other">%1$d fotografias de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_unopened">
+        <item quantity="one">%1$d fotografia (%2$s) não foi importada, porque o Android não consegue abri-la.</item>
+        <item quantity="many">%1$d de fotografias (%2$s) não foram importadas, porque o Android não consegue abri-las.</item>
+        <item quantity="other">%1$d fotografias (%2$s) não foram importadas, porque o Android não consegue abri-las.</item>
+    </plurals>
     <string name="hikes_import_landed">Caminhada “%1$s” importada.</string>
     <string name="hikes_import_landed_open">Abrir</string>
     <string name="hikes_importing_file_of">A importar ficheiro %1$d de %2$d…</string>

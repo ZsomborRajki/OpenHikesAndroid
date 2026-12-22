@@ -15,6 +15,7 @@ import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PlausibleTimestamp
+import app.openhikes.core.model.UnopenedPhotos
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -35,6 +36,8 @@ import kotlinx.coroutines.withContext
  *   `Photos/` is an unanchored photo (the `.gpx` cannot mention one). A photo the `.gpx` gives no usable
  *   time is dated by its EXIF capture time, held to the same rule ([PlausibleTimestamp]), else by the
  *   hike's date.
+ * - A file Android cannot open as a picture, whatever it is called ([ImageDataFormat]), is left out,
+ *   counted and named in [GpxImportResult.Success.unopenedPhotos]; its waypoint stays a place-only marker.
  * - A Wikimedia Commons copy keeps the credit the archive gives its file ([HikeArchiveCredits]),
  *   else the one its waypoint gives. A file the archive credits to somebody else but whose credit
  *   cannot be kept is left out rather than restored as the hiker's own picture, and counted in
@@ -99,6 +102,7 @@ internal class HikeArchiveImportStore(
             val markers = ArrayList<GpxPhotoWaypoint>()
             val claimed = HashSet<String>()
             var leftOut = 0
+            val unopened = ArrayList<String>()
             for (waypoint in track.photos) {
                 val path = waypoint.archiveHref?.let(contents::photoPathFor)?.takeIf(claimed::add)
                 val credit = path?.let { credits[it] ?: waypoint.credit() }
@@ -106,6 +110,7 @@ internal class HikeArchiveImportStore(
                 val restored = path?.takeUnless { credit == ArchivedPhotoCredit.Unusable }?.let {
                     val credited = credit as? ArchivedPhotoCredit.Credited
                     restorePhoto(contents.photoFiles.getValue(it), waypoint, credited, originals::add)
+                        .also { photo -> if (photo == null) unopened.add(it) }
                 }
                 if (restored != null) written.add(restored) else markers.add(waypoint)
             }
@@ -116,6 +121,7 @@ internal class HikeArchiveImportStore(
                     credit == ArchivedPhotoCredit.Unusable -> leftOut += 1
                     else -> restorePhoto(file, null, credit as? ArchivedPhotoCredit.Credited, originals::add)
                         ?.let(written::add)
+                        ?: unopened.add(path)
                 }
             }
             // The rows own the files from the moment they commit, even if this call is cancelled after.
@@ -125,13 +131,22 @@ internal class HikeArchiveImportStore(
                 photos = written,
                 onCommitted = { committed = true }
             )
-            return if (result is GpxImportResult.Success) result.copy(photosLeftOut = leftOut) else result
+            return result.leavingOut(leftOut, unopened)
         } finally {
             if (!committed) {
                 withContext(NonCancellable) { photoStore.deleteFiles(originals) }
             }
         }
     }
+
+    /** This result with the photos a kept hike lacks: how many for their credit, and the [unopened] files. */
+    private fun GpxImportResult.leavingOut(photosLeftOut: Int, unopened: List<String>): GpxImportResult =
+        if (this is GpxImportResult.Success) {
+            val names = unopened.take(UnopenedPhotos.MAX_NAMES).map { it.substringAfterLast('/') }
+            copy(photosLeftOut = photosLeftOut, unopenedPhotos = UnopenedPhotos(unopened.size, names))
+        } else {
+            this
+        }
 
     /**
      * Copies one staged image into the photo store, as a Wikimedia Commons copy under [credited] or
