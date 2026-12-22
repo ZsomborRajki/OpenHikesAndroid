@@ -128,7 +128,13 @@ internal fun HomeSheetHost(
 
     // The effect runs a moment after the query it was started for, which may have moved on by then.
     LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(scope.currentSearchQuery()) }
-    TakePlaceSearchAnswer(searchViewModel, scope)
+    TakePlaceSearchAnswer(
+        answerFlow = searchViewModel.placeSearchAnswer,
+        onAnswered = {
+            searchViewModel.onQueryChanged(scope.currentSearchQuery())
+            searchViewModel.onPlaceSearchAnswered(scope.onOpenPlace)
+        }
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
         if (scope.showsInlineSearch) {
@@ -195,18 +201,15 @@ private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusReques
 /**
  * Takes a submitted search's answer once it is there. The home screen does it for both layouts, as
  * it shows the failure dialog for both, so the place opens in the shell on screen when the answer
- * came rather than the one that was there when the hiker pressed Search. The query is brought up to
- * date first, so a letter typed in the same frame still counts as typing on.
+ * came rather than the one that was there when the hiker pressed Search. [onAnswered] brings the
+ * query up to date first, so a letter typed in the same frame still counts as typing on.
  */
 @Composable
-private fun TakePlaceSearchAnswer(searchViewModel: HomeSearchViewModel, scope: ShellHomeScope) {
-    val currentScope by rememberUpdatedState(scope)
-    val answer by searchViewModel.placeSearchAnswer.collectAsStateWithLifecycle()
+private fun TakePlaceSearchAnswer(answerFlow: StateFlow<PlaceSearchAnswer?>, onAnswered: () -> Unit) {
+    val currentOnAnswered by rememberUpdatedState(onAnswered)
+    val answer by answerFlow.collectAsStateWithLifecycle()
     LaunchedEffect(answer) {
-        if (answer != null) {
-            searchViewModel.onQueryChanged(currentScope.currentSearchQuery())
-            searchViewModel.onPlaceSearchAnswered { place -> currentScope.onOpenPlace(place) }
-        }
+        if (answer != null) currentOnAnswered()
     }
 }
 
