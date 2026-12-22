@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Affiche la randonnée enregistrée par cette montre lorsque vous êtes hors de l’app.</string>
     <string name="record_home_label">Enregistrer une randonnée</string>
     <string name="record_on_this_watch">Sur cette montre</string>
+    <string name="record_climb">Dénivelé positif</string>
+    <string name="record_average_speed">Vitesse moy.</string>
+    <string name="record_average_speed_spoken">Vitesse moyenne</string>
+    <string name="record_figure_missing_spoken">Non disponible</string>
     <string name="record_start">Démarrer une randonnée</string>
     <string name="record_starting">Démarrage…</string>
     <string name="record_note">Enregistre sur cette montre, avec ou sans votre téléphone. La randonnée est envoyée à votre téléphone dès qu’il est de nouveau à portée.</string>

@@ -106,6 +106,15 @@ interface RecordingServiceStarter {
  * Auto-Pause switch is turned off ([WatchAutoPauseSwitch]). Resume ends it at once, and so does
  * Continue after the process died during one: both are the hiker saying they walk on.
  *
+ * ## Taps on the wrist
+ *
+ * A walk that starts, pauses, resumes, or stops is confirmed by one tap on the wrist
+ * ([RecordingWristTapper]): after the journal took the change and the walk is shown changed, never
+ * for the press alone, so a refusal, or an entry the full storage would not take, taps nothing. What
+ * the walk does by itself taps the same as a button: with the wrist down, nothing else says that it
+ * stopped counting, or goes on. Finding an interrupted walk at the app's start changes nothing and
+ * taps nothing; its Continue is a start and its Save an end.
+ *
  * ## Location
  *
  * Fixes come from the same source and cadence as following a trail ([WatchLocationSource]), are
@@ -132,6 +141,7 @@ class WatchRecorder @Inject constructor(
     private val outbox: WatchWalkOutbox,
     private val location: WatchLocationSource,
     private val service: RecordingServiceStarter,
+    private val tapper: RecordingWristTapper,
     private val phone: PhoneRecordingRepository,
     private val follow: TrailFollowController,
     private val sender: WatchWalkSender,
@@ -228,7 +238,7 @@ class WatchRecorder @Inject constructor(
         pausedForLocation = false
         unwrittenPauses.clear()
         storageFull = false
-        carryOn(walk)
+        carryOn(walk, RecordingTap.STARTED)
     }
 
     fun pause(): Job {
@@ -271,7 +281,7 @@ class WatchRecorder @Inject constructor(
             return@act
         }
         walk.apply(entry)
-        carryOn(walk)
+        carryOn(walk, RecordingTap.RESUMED)
     }
 
     /**
@@ -330,7 +340,7 @@ class WatchRecorder @Inject constructor(
         pausedForService = false
         pausedForLocation = false
         unwrittenPauses.clear()
-        carryOn(walk)
+        carryOn(walk, RecordingTap.STARTED)
     }
 
     /** Saves an interrupted walk as it stood when it was last recording. */
@@ -500,6 +510,7 @@ class WatchRecorder @Inject constructor(
             write { journal.remove() }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
+            tapper.tap(RecordingTap.STOPPED)
             return
         }
         val keptId = writeValue { outbox.put(walk) }
@@ -509,6 +520,7 @@ class WatchRecorder @Inject constructor(
             lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance, units.current()))
+            tapper.tap(RecordingTap.STOPPED)
             sender.reload()
             sender.send()
         } else {
@@ -518,16 +530,19 @@ class WatchRecorder @Inject constructor(
     }
 
     /**
-     * Shows [walk] as its journal now has it, and asks for its fixes while it records. When its
-     * service was refused while the disk was writing, it is paused again where it began or resumed,
-     * without being shown recording.
+     * Shows [walk] as its journal now has it, and asks for its fixes and gives [tap] while it records.
+     * When its service was refused while the disk was writing, it is paused again where it began or
+     * resumed, without being shown recording, and without a tap.
      */
-    private suspend fun carryOn(walk: WatchRecordingSession) {
+    private suspend fun carryOn(walk: WatchRecordingSession, tap: RecordingTap) {
         if (serviceRefusedSinceStart) {
-            pauseNow(walk, walk.lastRecordedAtEpochMillis, forService = true)
+            pauseNow(walk, walk.lastRecordedAtEpochMillis, forService = true, isFelt = false)
         } else {
             publish()
-            if (!walk.isPaused) startFixes()
+            if (!walk.isPaused) {
+                tapper.tap(tap)
+                startFixes()
+            }
         }
     }
 
@@ -547,19 +562,21 @@ class WatchRecorder @Inject constructor(
     /**
      * The one way a walk is paused until the hiker resumes it, whoever asks: the hiker, the service
      * it lost ([forService]), or the location feed that ended ([forLocation]). A walk paused by
-     * itself is taken over; one paused already any other way only learns why it cannot resume.
+     * itself is taken over; one paused already any other way only learns why it cannot resume. Not
+     * [isFelt] when the walk was never shown recording.
      */
     private suspend fun pauseNow(
         walk: WatchRecordingSession,
         atEpochMillis: Long,
         forService: Boolean = false,
-        forLocation: Boolean = false
+        forLocation: Boolean = false,
+        isFelt: Boolean = true
     ) {
         stopFixes()
         pausedForService = forService
         pausedForLocation = forLocation
         val entry = walk.pauseEntry(atEpochMillis)
-        if (entry != null) record(walk, entry) else publish()
+        if (entry != null) record(walk, entry, isFelt) else publish()
     }
 
     /**
@@ -569,19 +586,24 @@ class WatchRecorder @Inject constructor(
     private suspend fun pauseByItself(walk: WatchRecordingSession, stoppedAtEpochMillis: Long) {
         stopCheck?.cancel()
         stopCheck = null
-        walk.autoPauseEntry(stoppedAtEpochMillis)?.let { record(walk, it) }
+        walk.autoPauseEntry(stoppedAtEpochMillis)?.let { record(walk, it, isFelt = true) }
     }
 
     /**
      * Pauses [walk] with [entry]. The clock stops before the disk is asked, however long it takes,
-     * and also when it will not take the pause, which is then written as soon as it does.
+     * and also when it will not take the pause, which is then written as soon as it does. The wrist is
+     * told ([isFelt]) once it is on disk, and only of a walk that was recording: one that takes over
+     * an automatic pause stood still already.
      */
-    private suspend fun record(walk: WatchRecordingSession, entry: WatchJournalEntry) {
+    private suspend fun record(walk: WatchRecordingSession, entry: WatchJournalEntry, isFelt: Boolean) {
+        val wasRecording = !walk.isPaused
         walk.apply(entry)
         unwrittenPauses += entry
         publish()
-        if (!writeUnwrittenPauses()) retryUnwrittenPauses()
+        val isWritten = writeUnwrittenPauses()
+        if (!isWritten) retryUnwrittenPauses()
         publish()
+        if (isFelt && wasRecording && isWritten) tapper.tap(RecordingTap.PAUSED)
     }
 
     /**
@@ -695,12 +717,13 @@ class WatchRecorder @Inject constructor(
         }
         val departure = autoPause.hold(fix, receivedAt) ?: return
         val entry = walk.resumeEntry(departure.sinceEpochMillis, clock.mark())
-        if (entry != null && writeUnwrittenPauses() && append(entry)) {
-            walk.apply(entry)
+        val isResumed = entry != null && writeUnwrittenPauses() && append(entry) && walk.apply(entry)
+        if (isResumed) {
             autoPause.reset()
             departure.walkedAway.forEach { take(walk, it.fix, it.receivedAtEpochMillis) }
         }
         publish()
+        if (isResumed) tapper.tap(RecordingTap.RESUMED)
     }
 
     /**
@@ -747,6 +770,8 @@ class WatchRecorder @Inject constructor(
             ),
             distanceMeters = walk.distanceMeters,
             distanceUnit = units.current(),
+            climbMeters = walk.climbMeters,
+            averageSpeedMps = walk.averageSpeedMps,
             trailName = walk.trailName,
             hasFix = walk.hasFixSinceResume,
             isAutoPaused = walk.isAutoPaused,

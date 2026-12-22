@@ -98,6 +98,10 @@
     <string name="watch_channel_description">アプリを閉じている間に、このウォッチで記録中のハイキングを表示します。</string>
     <string name="record_home_label">ハイキングを記録</string>
     <string name="record_on_this_watch">このウォッチで記録</string>
+    <string name="record_climb">登り</string>
+    <string name="record_average_speed">平均速度</string>
+    <string name="record_average_speed_spoken">平均速度</string>
+    <string name="record_figure_missing_spoken">利用できません</string>
     <string name="record_start">ハイキングを開始</string>
     <string name="record_starting">開始中…</string>
     <string name="record_note">スマートフォンが手元になくても、このウォッチで記録できます。スマートフォンに再接続すると、ハイキングを送信します。</string>

@@ -60,7 +60,9 @@ object WatchScreenshotFixtures {
         distanceMeters = 5_230.0,
         distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
-        hasFix = true
+        hasFix = true,
+        climbMeters = 342.0,
+        averageSpeedMps = 5_230.0 / 3_754.0
     )
 
     val phoneOutOfReach: WatchPhoneLinkState = WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH)

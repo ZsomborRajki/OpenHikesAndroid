@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Zobrazuje túru, kterou hodinky zaznamenávají, i když nejste v aplikaci.</string>
     <string name="record_home_label">Zaznamenat túru</string>
     <string name="record_on_this_watch">V těchto hodinkách</string>
+    <string name="record_climb">Stoupání</string>
+    <string name="record_average_speed">Prům. rychlost</string>
+    <string name="record_average_speed_spoken">Průměrná rychlost</string>
+    <string name="record_figure_missing_spoken">Není k dispozici</string>
     <string name="record_start">Zahájit túru</string>
     <string name="record_starting">Spouštění…</string>
     <string name="record_note">Zaznamenává na těchto hodinkách, s telefonem i bez něj. Túra se do telefonu přenese, až bude zase v dosahu.</string>

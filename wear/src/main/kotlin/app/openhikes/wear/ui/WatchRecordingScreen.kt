@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.FilledTonalButton
@@ -69,10 +70,10 @@ fun WatchRecordingScreen(
     isLocationOff: Boolean = false,
     nowEpochMillis: () -> Long = System::currentTimeMillis,
     zone: ZoneId = ZoneId.systemDefault(),
-    is24Hour: Boolean? = rememberWatchIs24HourClock()
+    is24Hour: Boolean? = rememberWatchIs24HourClock(),
+    listState: ScalingLazyListState = rememberWatchListState()
 ) {
     val confirm = rememberRecordConfirmState()
-    val listState = rememberWatchListState()
     val locale = LocalResources.current.figureLocale
     val formatTime: (Long) -> String = { epochMillis ->
         WatchFigureFormatter.timeOfDay(epochMillis, nowEpochMillis(), zone, locale, is24Hour)
@@ -354,9 +355,9 @@ private fun ScalingLazyListScope.activeItems(
 ) {
     // As on the phone's hike: the device and state in a short line, the clock and the distance
     // together, then Pause or Resume and Stop, all in view without a scroll on a small round watch
-    // at the largest font. The fix search, the trail, and the pause note follow below the fold, so
-    // the line at the top is what says that a paused hike waits for Location, for storage, or only
-    // for the hiker to walk on.
+    // at the largest font. The fix search, the climb and the average speed, the trail, and the pause
+    // note follow below the fold, so the line at the top is what says that a paused hike waits for
+    // Location, for storage, or only for the hiker to walk on.
     val waitsForLocation = state.isPaused && state.locationUnavailable && isLocationOff && !needsPermission
     item {
         ActiveHeader(
@@ -378,6 +379,8 @@ private fun ScalingLazyListScope.activeItems(
     item { WalkControls(state.isPaused, onPause = actions.onPause, onResume = actions.onResume, onStop = onStop) }
     val saysWhyPaused = activeProblemNotes(state, needsPermission, waitsForLocation, actions.onOpenLocationSettings)
     if (!state.isPaused && !state.hasFix) item { RecordNote(stringResource(R.string.follow_finding)) }
+    item { ClimbFigure(state.climbMeters, state.distanceUnit) }
+    item { AverageSpeedFigure(state.averageSpeedMps, state.distanceUnit) }
     state.trailName?.let { trail ->
         item {
             Text(

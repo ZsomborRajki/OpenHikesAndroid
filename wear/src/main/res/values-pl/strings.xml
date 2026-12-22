@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Pokazuje wędrówkę nagrywaną przez ten zegarek, gdy nie korzystasz z aplikacji.</string>
     <string name="record_home_label">Nagraj wędrówkę</string>
     <string name="record_on_this_watch">Na tym zegarku</string>
+    <string name="record_climb">Podejście</string>
+    <string name="record_average_speed">Śr. prędkość</string>
+    <string name="record_average_speed_spoken">Średnia prędkość</string>
+    <string name="record_figure_missing_spoken">Niedostępne</string>
     <string name="record_start">Rozpocznij wędrówkę</string>
     <string name="record_starting">Uruchamianie…</string>
     <string name="record_note">Nagrywa na tym zegarku, z telefonem lub bez niego. Wędrówka trafi na telefon, gdy znów będzie w zasięgu.</string>

@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Prikazuje turu koju ovaj sat snima dok niste u aplikaciji.</string>
     <string name="record_home_label">Snimi turu</string>
     <string name="record_on_this_watch">Na ovom satu</string>
+    <string name="record_climb">Uspon</string>
+    <string name="record_average_speed">Prosj. brzina</string>
+    <string name="record_average_speed_spoken">Prosječna brzina</string>
+    <string name="record_figure_missing_spoken">Nije dostupno</string>
     <string name="record_start">Započni turu</string>
     <string name="record_starting">Pokretanje…</string>
     <string name="record_note">Snima na ovom satu, s telefonom ili bez njega. Tura se šalje na telefon kad ponovno bude u dometu.</string>

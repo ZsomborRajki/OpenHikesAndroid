@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Mostra a trilha que este relógio está gravando enquanto você está fora do app.</string>
     <string name="record_home_label">Gravar uma trilha</string>
     <string name="record_on_this_watch">Neste relógio</string>
+    <string name="record_climb">Subida</string>
+    <string name="record_average_speed">Vel. Média</string>
+    <string name="record_average_speed_spoken">Velocidade média</string>
+    <string name="record_figure_missing_spoken">Não disponível</string>
     <string name="record_start">Iniciar trilha</string>
     <string name="record_starting">Iniciando…</string>
     <string name="record_note">Grava neste relógio, com ou sem o celular. A trilha vai para o celular quando ele estiver de volta ao alcance.</string>

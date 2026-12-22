@@ -65,6 +65,7 @@ class WatchRecorderUnwrittenPauseTest {
             outbox = outbox,
             location = location,
             service = FakeRecordingServiceStarter(),
+            tapper = {},
             phone = PhoneRecordingRepository(link, clock, backgroundScope),
             follow = follow,
             sender = WatchWalkSender(

@@ -225,6 +225,7 @@ class WatchRecorderClockChangeTest {
             outbox = outbox,
             location = location,
             service = FakeRecordingServiceStarter(),
+            tapper = {},
             phone = PhoneRecordingRepository(link, clock, scope),
             follow = TrailFollowController(
                 trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, scope),

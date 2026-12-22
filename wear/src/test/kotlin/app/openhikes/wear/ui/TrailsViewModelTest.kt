@@ -124,6 +124,7 @@ class TrailsViewModelTest {
             outbox = outbox,
             location = location,
             service = FakeRecordingServiceStarter(),
+            tapper = {},
             phone = mirror,
             follow = follow,
             sender = sender,

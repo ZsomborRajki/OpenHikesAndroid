@@ -109,6 +109,7 @@ class WatchRecordingRouteTest {
             outbox = InMemoryWatchWalkOutbox(),
             location = location,
             service = FakeRecordingServiceStarter(),
+            tapper = {},
             phone = phone,
             follow = follow,
             sender = sender,

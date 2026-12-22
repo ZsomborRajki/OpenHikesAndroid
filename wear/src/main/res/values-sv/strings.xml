@@ -98,6 +98,10 @@
     <string name="watch_channel_description">Visar vandringen som klockan spelar in när du använder något annat än appen.</string>
     <string name="record_home_label">Spela in en vandring</string>
     <string name="record_on_this_watch">På klockan</string>
+    <string name="record_climb">Stigning</string>
+    <string name="record_average_speed">Snittfart</string>
+    <string name="record_average_speed_spoken">Snitthastighet</string>
+    <string name="record_figure_missing_spoken">Inte tillgängligt</string>
     <string name="record_start">Starta vandring</string>
     <string name="record_starting">Startar…</string>
     <string name="record_note">Inspelningen görs på klockan och fungerar även utan telefonen. Vandringen skickas till telefonen när den är inom räckhåll igen.</string>

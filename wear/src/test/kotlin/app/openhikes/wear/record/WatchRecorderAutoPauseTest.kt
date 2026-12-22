@@ -77,6 +77,7 @@ class WatchRecorderAutoPauseTest {
             outbox = outbox,
             location = location,
             service = service,
+            tapper = {},
             phone = PhoneRecordingRepository(link, clock, scope),
             follow = TrailFollowController(
                 trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, scope),
@@ -119,9 +120,10 @@ class WatchRecorderAutoPauseTest {
     }
 
     /** Moves the clock [seconds] on and reports a fix [metersNorth] of the start. */
-    private fun TestScope.fix(seconds: Long, metersNorth: Double) {
+    private fun TestScope.fix(seconds: Long, metersNorth: Double, elevationMeters: Double = 500.0) {
         clock.advanceBy(Duration.ofSeconds(seconds))
-        location.fake.fixes.tryEmit(fixAt(clock.nowEpochMillis(), metersNorth))
+        val fix = fixAt(clock.nowEpochMillis(), metersNorth).copy(elevationMeters = elevationMeters)
+        location.fake.fixes.tryEmit(fix)
         runCurrent()
     }
 
@@ -167,6 +169,8 @@ class WatchRecorderAutoPauseTest {
             if (pauses.lastOrNull() != process.active.isAutoPaused) pauses += process.active.isAutoPaused
             assertThat(location.fake.listeners).isEqualTo(1)
         }
+        assertThat(process.active.climbMeters).isEqualTo(AutoPauseWalkFixture.CLIMB_METERS)
+        assertThat(process.active.averageSpeedMps).isWithin(0.005).of(AutoPauseWalkFixture.AVERAGE_SPEED_MPS)
         process.recorder.stop()
         runCurrent()
 
@@ -175,6 +179,26 @@ class WatchRecorderAutoPauseTest {
         val resumed = checkNotNull(outbox.walk(outbox.walkIds.single())).points
             .single { it.hasFlag(RecordingPointFlags.RESUMED) }
         assertThat(seconds(resumed.timestampEpochMillis)).isEqualTo(AutoPauseWalkFixture.RESUMED_AT_SECOND)
+    }
+
+    @Test
+    fun theFiguresGoOnWhereTheyWereInAHikeContinuedAfterItsProcessDied() = runTest {
+        started().also { walkAndRest() }.die()
+        val next = Process(this)
+        runCurrent()
+        clock.advanceBy(Duration.ofMinutes(20))
+        next.recorder.continueInterrupted()
+        advanceTimeBy(Duration.ofSeconds(10).toMillis())
+        // Half a minute on foot before the process died: not yet a minute to average.
+        assertThat(next.active.climbMeters).isEqualTo(0.0)
+        assertThat(next.active.averageSpeedMps).isNull()
+
+        // A height 40 meters above the last one, on the other side of the gap, is not climbed.
+        repeat(9) { count -> fix(5, 800.0 + count * 10.0, elevationMeters = 540.0 + count) }
+
+        assertThat(next.active.climbMeters).isEqualTo(8.0)
+        // 60 meters in the 30 seconds before, and 80 in the 40 since.
+        assertThat(next.active.averageSpeedMps).isWithin(0.01).of(2.0)
     }
 
     @Test

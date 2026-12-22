@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -26,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingFixtures
@@ -44,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
  * round watch at the largest font size, in every language the app ships: scrolled to the middle, all
  * of it is inside the round screen at once, with no word split across lines and nothing cut off. The
  * title that says it of a paused hike, or that the hike paused itself, is seen without a scroll, and
- * moves no button.
+ * moves no button. The climb and the average speed, each with its name, fit the same way.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -128,6 +130,30 @@ class WatchRecordingNoteFitTest {
         assertThat(misfits).isEmpty()
     }
 
+    @Test
+    fun theClimbAndTheAverageSpeedFitTheRoundScreenInEveryLanguageAtTheLargestFont() {
+        showScreen()
+
+        val misfits = declaredAppLocaleTags().flatMap { tag ->
+            DistanceUnit.entries.flatMap { unit ->
+                shown = Shown(Locale.forLanguageTag(tag), Reason.NONE, isPaused = false, unit = unit)
+                composeRule.waitForIdle()
+                listOf(WatchTestTags.RECORD_CLIMB, WatchTestTags.RECORD_AVERAGE_SPEED).mapNotNull { figure ->
+                    val (name, value) = figureLayouts(figure)
+                    val problem = when {
+                        name.hasVisualOverflow || value.hasVisualOverflow -> "is cut off"
+                        splitsAWord(name, shown.locale) || value.lineCount > 1 -> "splits a word"
+                        !fitsTheRoundScreen(name, value) -> "runs under the bezel"
+                        else -> null
+                    }
+                    problem?.let { "“${name.layoutInput.text} ${value.layoutInput.text}” $it in $tag" }
+                }
+            }
+        }
+
+        assertThat(misfits).isEmpty()
+    }
+
     private fun showScreen() {
         composeRule.setContent {
             val current = shown
@@ -163,18 +189,33 @@ class WatchRecordingNoteFitTest {
         return layoutOf(composeRule.onNodeWithTag(tag))
     }
 
+    /** The name and the value of the figure tagged [tag], as they are drawn one above the other. */
+    private fun figureLayouts(tag: String): List<TextLayoutResult> {
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+        val texts = composeRule.onAllNodes(hasParent(hasTestTag(tag)), useUnmergedTree = true)
+        return List(texts.fetchSemanticsNodes().size) { layoutOf(texts[it]) }
+    }
+
     private fun stopButton(): Rect =
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
 
-    /** Whether every line is inside the round screen while the note stands in its middle. */
-    private fun fitsTheRoundScreen(layout: TextLayoutResult): Boolean {
+    /** Whether every line is inside the round screen while [stacked] stand in its middle, one under the other. */
+    private fun fitsTheRoundScreen(vararg stacked: TextLayoutResult): Boolean {
         val radius = context.resources.displayMetrics.run { minOf(widthPixels, heightPixels) } / 2f
-        val middleX = layout.size.width / 2f
-        val middleY = layout.size.height / 2f
-        return (0 until layout.lineCount).all { line ->
-            val reachX = maxOf(middleX - layout.getLineLeft(line), layout.getLineRight(line) - middleX)
-            val reachY = maxOf(middleY - layout.getLineTop(line), layout.getLineBottom(line) - middleY)
-            hypot(reachX, reachY) <= radius
+        val middleY = stacked.sumOf { it.size.height } / 2f
+        var top = 0f
+        return stacked.all { layout ->
+            val middleX = layout.size.width / 2f
+            val lineTop = top
+            top += layout.size.height
+            (0 until layout.lineCount).all { line ->
+                val reachX = maxOf(middleX - layout.getLineLeft(line), layout.getLineRight(line) - middleX)
+                val reachY = maxOf(
+                    middleY - lineTop - layout.getLineTop(line),
+                    lineTop + layout.getLineBottom(line) - middleY
+                )
+                hypot(reachX, reachY) <= radius
+            }
         }
     }
 
@@ -197,10 +238,16 @@ class WatchRecordingNoteFitTest {
         val locale: Locale,
         val reason: Reason,
         val isPaused: Boolean = true,
-        val fontScale: Float = LARGEST_FONT_SCALE
+        val fontScale: Float = LARGEST_FONT_SCALE,
+        val unit: DistanceUnit = DistanceUnit.METRIC
     ) {
         val state: WatchRecordingState
-            get() = WatchRecordingFixtures.active(isPaused = isPaused).copy(
+            get() = WatchRecordingFixtures.active(
+                isPaused = isPaused,
+                climbMeters = LONG_CLIMB_METERS,
+                averageSpeedMps = FAST_MPS
+            ).copy(
+                distanceUnit = unit,
                 storageFull = reason == Reason.STORAGE_FULL,
                 locationUnavailable = reason == Reason.LOCATION_OFF,
                 isAutoPaused = reason == Reason.AUTO_PAUSED
@@ -210,6 +257,10 @@ class WatchRecordingNoteFitTest {
     private companion object {
         /** The largest of Wear OS's font sizes. */
         const val LARGEST_FONT_SCALE = 1.24f
+
+        /** Figures with as many digits as a hike's ever have: 4,000 m or 13,000 ft, and 12 km/h. */
+        const val LONG_CLIMB_METERS = 4_000.0
+        const val FAST_MPS = 3.4
 
         /** All of Wear OS's font sizes. */
         val FONT_SCALES = listOf(0.94f, 1f, 1.06f, 1.12f, 1.18f, LARGEST_FONT_SCALE)

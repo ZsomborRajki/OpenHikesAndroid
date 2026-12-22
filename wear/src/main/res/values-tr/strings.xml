@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Uygulamadan uzaktayken bu saatin kaydettiği yürüyüşü gösterir.</string>
     <string name="record_home_label">Yürüyüş kaydet</string>
     <string name="record_on_this_watch">Bu saatte</string>
+    <string name="record_climb">Tırmanış</string>
+    <string name="record_average_speed">Ort. Hız</string>
+    <string name="record_average_speed_spoken">Ortalama hız</string>
+    <string name="record_figure_missing_spoken">Kullanılamıyor</string>
     <string name="record_start">Yürüyüşü başlat</string>
     <string name="record_starting">Başlatılıyor…</string>
     <string name="record_note">Telefonunuzla ya da onsuz, bu saatte kayıt yapar. Yürüyüş, telefonunuz yeniden kapsama alanına girdiğinde ona gider.</string>

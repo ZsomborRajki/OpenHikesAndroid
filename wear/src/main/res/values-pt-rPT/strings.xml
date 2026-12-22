@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Mostra a caminhada que este relógio está a gravar enquanto está fora da app.</string>
     <string name="record_home_label">Gravar uma caminhada</string>
     <string name="record_on_this_watch">Neste relógio</string>
+    <string name="record_climb">Subida</string>
+    <string name="record_average_speed">Vel. média</string>
+    <string name="record_average_speed_spoken">Velocidade média</string>
+    <string name="record_figure_missing_spoken">Não disponível</string>
     <string name="record_start">Iniciar caminhada</string>
     <string name="record_starting">A iniciar…</string>
     <string name="record_note">Grava neste relógio, com ou sem o telemóvel. A caminhada vai para o telemóvel quando este voltar a estar ao alcance.</string>

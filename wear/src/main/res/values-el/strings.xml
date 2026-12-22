@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Δείχνει την πεζοπορία που καταγράφει αυτό το ρολόι ενώ είστε εκτός εφαρμογής.</string>
     <string name="record_home_label">Καταγραφή πεζοπορίας</string>
     <string name="record_on_this_watch">Σε αυτό το ρολόι</string>
+    <string name="record_climb">Ανάβαση</string>
+    <string name="record_average_speed">Μέση ταχ.</string>
+    <string name="record_average_speed_spoken">Μέση ταχύτητα</string>
+    <string name="record_figure_missing_spoken">Μη διαθέσιμο</string>
     <string name="record_start">Έναρξη πεζοπορίας</string>
     <string name="record_starting">Έναρξη…</string>
     <string name="record_note">Καταγράφει σε αυτό το ρολόι, με ή χωρίς το τηλέφωνό σας. Η πεζοπορία πηγαίνει στο τηλέφωνό σας όταν βρεθεί ξανά εντός εμβέλειας.</string>

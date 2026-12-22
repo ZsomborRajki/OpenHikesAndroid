@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Zeigt die Wanderung, die diese Uhr aufzeichnet, während du nicht in der App bist.</string>
     <string name="record_home_label">Wanderung aufzeichnen</string>
     <string name="record_on_this_watch">Auf dieser Uhr</string>
+    <string name="record_climb">Aufstieg</string>
+    <string name="record_average_speed">Ø Geschw.</string>
+    <string name="record_average_speed_spoken">Durchschnittsgeschwindigkeit</string>
+    <string name="record_figure_missing_spoken">Nicht verfügbar</string>
     <string name="record_start">Wanderung starten</string>
     <string name="record_starting">Wird gestartet …</string>
     <string name="record_note">Zeichnet auf dieser Uhr auf, mit oder ohne dein Telefon. Die Wanderung geht an dein Telefon, sobald es wieder in Reichweite ist.</string>

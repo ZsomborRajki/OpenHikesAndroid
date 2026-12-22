@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Показує похід, який записує цей годинник, поки ви поза застосунком.</string>
     <string name="record_home_label">Записати похід</string>
     <string name="record_on_this_watch">На цьому годиннику</string>
+    <string name="record_climb">Підйом</string>
+    <string name="record_average_speed">Сер. швидкість</string>
+    <string name="record_average_speed_spoken">Середня швидкість</string>
+    <string name="record_figure_missing_spoken">Недоступно</string>
     <string name="record_start">Почати похід</string>
     <string name="record_starting">Запуск…</string>
     <string name="record_note">Запис ведеться на цьому годиннику, з телефоном або без нього. Похід буде передано на телефон, щойно той знову буде в полі дії.</string>

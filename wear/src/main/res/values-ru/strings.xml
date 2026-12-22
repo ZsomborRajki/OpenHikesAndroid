@@ -102,6 +102,10 @@
     <string name="watch_channel_description">Показывает поход, который записывают эти часы, пока вы не в приложении.</string>
     <string name="record_home_label">Записать поход</string>
     <string name="record_on_this_watch">На этих часах</string>
+    <string name="record_climb">Подъем</string>
+    <string name="record_average_speed">Ср. скорость</string>
+    <string name="record_average_speed_spoken">Средняя скорость</string>
+    <string name="record_figure_missing_spoken">Недоступно</string>
     <string name="record_start">Начать поход</string>
     <string name="record_starting">Запуск…</string>
     <string name="record_note">Запись ведется на этих часах, с телефоном или без него. Поход перейдет на телефон, когда тот снова окажется рядом.</string>

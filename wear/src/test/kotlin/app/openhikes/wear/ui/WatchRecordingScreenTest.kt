@@ -106,6 +106,48 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun theClimbAndTheAverageSpeedStandUnderTheButtonsAndAreEachReadOnceWithNameAndUnit() {
+        show(WatchRecordingFixtures.active(climbMeters = 342.0, averageSpeedMps = 1.4))
+
+        assertFigure(WatchTestTags.RECORD_CLIMB, listOf("Climb", "342\u00A0m"), "Climb 342 meters")
+        assertFigure(
+            WatchTestTags.RECORD_AVERAGE_SPEED,
+            listOf("Avg speed", "5.0\u00A0km/h"),
+            "Average speed 5.0 kilometers per hour"
+        )
+
+        screenState = WatchRecordingFixtures.active(climbMeters = 342.0, averageSpeedMps = 1.4)
+            .copy(distanceUnit = DistanceUnit.IMPERIAL)
+        assertFigure(WatchTestTags.RECORD_CLIMB, listOf("Climb", "1,122\u00A0ft"), "Climb 1,122 feet")
+        assertFigure(
+            WatchTestTags.RECORD_AVERAGE_SPEED,
+            listOf("Avg speed", "3.1\u00A0mph"),
+            "Average speed 3.1 miles per hour"
+        )
+    }
+
+    @Test
+    fun aFigureTheWatchCannotSayIsADashAndNeverZero() {
+        show(WatchRecordingFixtures.active(climbMeters = null, averageSpeedMps = null))
+
+        assertFigure(WatchTestTags.RECORD_CLIMB, listOf("Climb", "—"), "Climb Not available")
+        assertFigure(WatchTestTags.RECORD_AVERAGE_SPEED, listOf("Avg speed", "—"), "Average speed Not available")
+
+        // A level hike whose heights are known did climb nothing.
+        screenState = WatchRecordingFixtures.active(climbMeters = 0.0)
+        assertFigure(WatchTestTags.RECORD_CLIMB, listOf("Climb", "0\u00A0m"), "Climb 0 meters")
+    }
+
+    /** The figure as drawn, name over value, and as the one thing TalkBack reads. */
+    private fun assertFigure(tag: String, drawn: List<String>, spoken: String) {
+        scrollTo(hasTestTag(tag))
+        composeRule.onNodeWithTag(tag)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, drawn.map(::AnnotatedString)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(spoken)))
+    }
+
+    @Test
     fun pauseAndResumeActAtOnce() {
         show(WatchRecordingFixtures.active())
         composeRule.onNodeWithContentDescription("Pause recording on this watch").performClick()

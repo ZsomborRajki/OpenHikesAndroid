@@ -876,7 +876,12 @@ own crash-safe journal and hands it to the phone's library.
   only Resume ends, when they press Pause, when the service or Location goes, and
   when the switch is turned off. The switch is the phone's
   (`PhoneAutoPauseSwitch`), on until the phone has said otherwise, as with a phone
-  app from before it did. Stop always asks,
+  app from before it did. The climb and the average speed under the distance are
+  the phone's `RecordingDistanceAccumulator` over the watch's own fixes, brought up
+  to date by each fix, so they are the saved hike's; the watch has no barometer
+  reading, and a figure it cannot say yet is a dash, never 0. A start, a pause, a
+  resume, and a stop, also those the walk makes by itself, are each confirmed by one
+  tap (`RecordingWristTapper`) once the journal has them. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
   and only then lets the journal go. The sender never offers a walk the
   recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none

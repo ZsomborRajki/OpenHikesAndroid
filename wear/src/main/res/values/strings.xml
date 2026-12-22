@@ -113,6 +113,11 @@
     <string name="watch_channel_description">Shows the hike this watch is recording while you’re away from the app.</string>
     <string name="record_home_label">Record a hike</string>
     <string name="record_on_this_watch">On this watch</string>
+    <string name="record_climb">Climb</string>
+    <string name="record_average_speed">Avg speed</string>
+    <string name="record_average_speed_spoken">Average speed</string>
+    <string name="record_figure_missing" translatable="false">—</string>
+    <string name="record_figure_missing_spoken">Not available</string>
     <string name="record_start">Start hike</string>
     <string name="record_starting">Starting…</string>
     <string name="record_note">Records on this watch, with or without your phone. The hike goes to your phone when it’s back in reach.</string>

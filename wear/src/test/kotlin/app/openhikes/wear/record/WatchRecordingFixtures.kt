@@ -23,6 +23,8 @@ object WatchRecordingFixtures {
     fun active(
         walkId: String = "walk-1",
         distanceMeters: Double = 0.0,
+        climbMeters: Double? = null,
+        averageSpeedMps: Double? = null,
         isPaused: Boolean = false,
         trailName: String? = null,
         activeMillis: Long = 754_000L,
@@ -39,6 +41,8 @@ object WatchRecordingFixtures {
         distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
         hasFix = hasFix,
+        climbMeters = climbMeters,
+        averageSpeedMps = averageSpeedMps,
         isAutoPaused = isAutoPaused
     )
 
@@ -63,6 +67,9 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     var failRemove = false
     var failReads = false
 
+    /** Runs as [begin] begins, before it fails or succeeds: what else the watch does meanwhile. */
+    var beforeBegin: () -> Unit = {}
+
     /** Runs as [append] begins, before it fails or succeeds: what else the watch does meanwhile. */
     var beforeAppend: () -> Unit = {}
 
@@ -78,6 +85,7 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     }
 
     override fun begin(began: WatchJournalEntry.Began) {
+        beforeBegin()
         if (failWrites) throw IOException("full")
         bytes = WatchJournalCodec.encodeLine(began)
     }
