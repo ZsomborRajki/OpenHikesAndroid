@@ -122,6 +122,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -283,9 +284,22 @@ class MapShellViewModel internal constructor(
         scope = viewModelScope,
         appReviewPrompt = appReviewPrompt
     )
+
+    /**
+     * Brings back what the last launch left open: a recording or a kept hike first, since a walk
+     * restored while the recorder looks would find it taken, then the walk. Done once for this
+     * launch, after its housekeeping or as soon as a tap on Record needs the answer.
+     */
+    private val launchLook = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        if (!launchConfigHolder.current.value.disableAutomaticRecovery) {
+            recordingController.recoverOpenSession()
+        }
+        trailWalkController.restoreAtLaunch()
+    }
     private val walkSwitchCoordinator = WalkSwitchRecordingCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
+        launchLook = launchLook,
         scope = viewModelScope
     )
     private val myLocationCoordinator = MyLocationCoordinator(
@@ -477,12 +491,12 @@ class MapShellViewModel internal constructor(
         activityCapsuleCoordinator.walkPermissionIssue
     val activityEndingEvent: StateFlow<ActivityEndingEvent?> = activityCapsuleCoordinator.endingEvent
     val isRecordingActive: StateFlow<Boolean> = recordingController.state
-        .map { it.isActive }
+        .map { it.holdsRecording }
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = recordingController.state.value.isActive
+            initialValue = recordingController.state.value.holdsRecording
         )
     val weatherBadgeState: StateFlow<WeatherBadgeState> = weatherRepository.badgeState
     private val basemapDecision: StateFlow<MapBasemapDecision?> =
@@ -546,10 +560,7 @@ class MapShellViewModel internal constructor(
                 launch { observeFirstRunTipsLibrary() }
                 hikeRepository.reclaimOrphanedPhotos()
             }
-            if (!launchConfigHolder.current.value.disableAutomaticRecovery) {
-                recordingController.recoverOpenSession()
-            }
-            trailWalkController.restoreAtLaunch()
+            launchLook.join()
         }
         viewModelScope.launch {
             offlineCountryRepository.start()
@@ -977,6 +988,7 @@ class MapShellViewModel internal constructor(
             recordingElapsedSecondsProvider = recordingController::elapsedSeconds,
             walkSession = walkSession,
             walkActiveSecondsProvider = trailWalkController::activeSeconds,
+            isRecordWaitingFlow = walkSwitchCoordinator.isRecordWaiting,
             onStop = ::onCapsuleStop,
             onTogglePause = activityCapsuleCoordinator::onTogglePause
         )
@@ -1111,6 +1123,7 @@ class MapShellViewModel internal constructor(
     ): ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(
         endWalkForRecordingPrompt = endWalkForRecordingPrompt,
         offTrailQuestion = offTrailQuestion,
+        onRecordTapped = ::onRecordTapped,
         onRequestEndWalkForRecording = ::onRequestEndWalkForRecording,
         onConfirmEndWalkForRecording = { walkKey -> onConfirmEndWalkForRecording(expectedWalk = walkKey) },
         onCancelEndWalkForRecording = ::onCancelEndWalkForRecording,
@@ -1257,8 +1270,19 @@ class MapShellViewModel internal constructor(
         trailWalkController.dismissStartNotice()
     }
 
+    /** A walk's *Resume* on a reminder was refused; said over the trail's page that it opened. */
+    fun onReminderResumeRefused() {
+        activityCapsuleCoordinator.onResumeRefused()
+    }
+
     fun onKeepFollowingOffTrail(expectedWalk: AskedWalkKey? = null) {
         walkSwitchCoordinator.onKeepFollowingOffTrail(expectedWalk)
+    }
+
+    /** The map's Record button and the home sheet's way to the recording, at any moment of a launch. */
+    fun onRecordTapped() {
+        mapFocusGate.noteChoice()
+        walkSwitchCoordinator.onRecordTapped()
     }
 
     fun onRequestEndWalkForRecording() {

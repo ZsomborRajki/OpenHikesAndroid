@@ -1,6 +1,7 @@
 package app.openhikes.feature.map
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,9 @@ private val OfflineTipHorizontalPadding = 16.dp
 private val OfflineTipSpacing = 8.dp
 
 /**
- * Stateful Navigation 3 route composable for Map Modes.
+ * Stateful Navigation 3 route composable for Map Modes. Shows nothing until the stored choice is
+ * read, which takes a moment on every opening: shown before, it would tell a hiker who chose
+ * another map that the one the app starts with is selected, and open its row there.
  */
 @Composable
 fun MapModesRoute(
@@ -40,6 +43,11 @@ fun MapModesRoute(
     val previews by viewModel.previews.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
+    if (!uiState.isLoaded) {
+        // Takes the room the screen will, so the sheet around it keeps its size when it comes.
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
     MapModesScreen(
         uiState = uiState,
         previews = previews,

@@ -152,7 +152,7 @@ class ReturnToOpenScreenJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("on_map")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_ROW).performScrollTo().performClick()
             waitForScreen(OpenHikesTestTags.ROUTE_STYLE_SCREEN)
-            runBlocking { trailWalkController.startByHand(trailId) }
+            trailWalkController.followOnceLaunched(trailId)
             composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.isWalkActive }
 
             scenario.deliverNewIntentKeepingLaunchIntent(followNotificationIntent(trailId))

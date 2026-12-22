@@ -307,7 +307,7 @@ internal class DefaultRecordingController @Inject constructor(
                         current.phase != RecordingPhase.FAILED &&
                         journal.isUnresolved(failure)
                     ) {
-                        runtime.fail(RecordingFailure.Storage(failure.error.message ?: "Journal flush failed"))
+                        runtime.fail(failure.error.toStorageFailure("Journal flush failed"))
                     }
                 }
             }
@@ -394,12 +394,20 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext) {
-        engineMutex.withLock {
-            if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
-            lifecycleSupport.resume()
+    /**
+     * Carried through once asked for, though whoever asked is gone: a screen closed meanwhile, or
+     * the service a notification's Resume came to, which stops when Android refuses it the foreground.
+     */
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? =
+        withContext(engineContext + NonCancellable) {
+            engineMutex.withLock {
+                val sessionId = runtime.stateFlow.value.sessionId
+                if (expectedSessionId != null && sessionId != expectedSessionId) return@withLock null
+                lifecycleSupport.resume()
+                // Read before the next Resume can clear it.
+                runtime.stateFlow.value.failure
+            }
         }
-    }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? =
         withContext(engineContext) {
@@ -528,7 +536,7 @@ internal class DefaultRecordingController @Inject constructor(
             val awaitsRecovery = !runtime.recoverySettled &&
                 current.phase == RecordingPhase.IDLE &&
                 current.sessionId == null
-            if (awaitsRecovery) journal.openSessionId() else null
+            if (awaitsRecovery) journal.openSession()?.sessionId else null
         }
     }
 
@@ -596,7 +604,7 @@ internal class DefaultRecordingController @Inject constructor(
                     throw cancelled
                 } catch (error: TrackJournalException) {
                     if (!journal.hasPendingRetry()) {
-                        runtime.fail(RecordingFailure.Storage(error.message ?: "Journal flush failed"))
+                        runtime.fail(error.toStorageFailure("Journal flush failed"))
                     }
                 }
                 runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)

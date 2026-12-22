@@ -103,10 +103,13 @@ class HikeReminderActionHandler @Inject constructor(
 
     /** A recording outranks the trail, so a walk beside one stays paused, and its page is shown. */
     private suspend fun resumeWalk(target: LiveUpdateActionTarget.Walk, isRecording: Boolean): HikeReminderLanding? {
-        if (!isRecording) trailWalkController.resume(target.walkKey, target.walkId)
-        val isOver = !trailWalkController.sessionState.value.isWalkActive
+        val change = if (isRecording) null else trailWalkController.resume(target.walkKey, target.walkId)
+        val session = trailWalkController.sessionState.value
+        val isOver = !session.isWalkActive
         if (isOver && libraryStorage.isDurable()) hikeReminderController.walkDidResumeOrEnd()
-        return if (isOver) pageOf(target.hikeId) else HikeReminderLanding.Hike(target.hikeId)
+        // What the walk lacks of location access, the page says by itself.
+        val isRefused = change == TrailWalkPhaseChange.REFUSED && session.permissionIssue == null
+        return if (isOver) pageOf(target.hikeId) else HikeReminderLanding.Hike(target.hikeId, isRefused)
     }
 
     /**

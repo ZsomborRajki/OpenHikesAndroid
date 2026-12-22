@@ -36,6 +36,16 @@
     <string name="reminder_pause_recording_body">%1$s動いていません。止まっている時間を移動時間に含めないように、記録を一時停止してください。</string>
     <string name="trail_arrival_title">%1$sに到着しました</string>
     <string name="trail_arrival_body">OpenHikesを開いてトレイルをたどり始めましょう。</string>
+    <string name="interrupted_hike_channel_name">中断されたハイキング</string>
+    <string name="interrupted_hike_channel_description">記録やトレイルの追跡がひとりでに停止したときにお知らせします。</string>
+    <string name="interrupted_recording_title">記録が停止しました</string>
+    <string name="interrupted_walk_title">トレイルの追跡が停止しました</string>
+    <string name="interrupted_hike_storage_full">このスマートフォンのストレージがいっぱいです。すでに保存されていた内容は残っています。</string>
+    <string name="interrupted_hike_not_written">記録を安全に書き込めませんでした。すでに保存されていた内容は残っています。</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikesは正確な位置情報を使用できなくなりました。すでに保存されていた内容は残っています。</string>
+    <string name="interrupted_hike_no_location">現在、AndroidからOpenHikesに位置情報が提供されていません。すでに保存されていた内容は残っています。</string>
+    <string name="interrupted_hike_not_saved">このハイキングはまだ保存できていません。ここまでの内容は残っています。</string>
+    <string name="interrupted_hike_app_closed">OpenHikesが終了しました。すでに保存されていた内容は残っています。</string>
     <string name="junction_warnings_enabled_announcement">分岐点の案内オン</string>
     <string name="junction_cue_keep_left_at_fork">分かれ道で左に進んでください</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s先の分かれ道で左に進んでください</string>

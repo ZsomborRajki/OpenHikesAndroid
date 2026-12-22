@@ -83,7 +83,7 @@ private val ModeLabelSpacing = 8.dp
  */
 @Composable
 internal fun TrailTravelModeBar(
-    selectedMode: TrailTravelMode,
+    selectedMode: TrailTravelMode?,
     enabled: Boolean,
     onSelectMode: (TrailTravelMode) -> Unit,
     modifier: Modifier = Modifier

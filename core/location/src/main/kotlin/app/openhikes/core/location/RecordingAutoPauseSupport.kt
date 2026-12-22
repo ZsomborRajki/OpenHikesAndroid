@@ -7,7 +7,6 @@ import app.openhikes.core.model.AutoPausePolicy
 import app.openhikes.core.model.AutoPauseWatch
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingFixWindow
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
@@ -240,7 +239,7 @@ internal class RecordingAutoPauseSupport(
                 throw cancelled
             } catch (error: TrackJournalException) {
                 needsLiveRebuild = false
-                runtime.fail(RecordingFailure.Storage(error.message ?: "Auto-pause journal write failed"))
+                runtime.fail(error.toStorageFailure("Auto-pause journal write failed"))
             }
         }
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
@@ -289,6 +288,7 @@ internal class RecordingAutoPauseSupport(
         runtime.stateFlow.value = runtime.stateFlow.value.copy(
             phase = nextPhase,
             isAutoPaused = false,
+            failure = null,
             isLocationConfirmed = false
         )
         if (!onApplyEnergyProfile(false, false)) return
@@ -299,7 +299,7 @@ internal class RecordingAutoPauseSupport(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: TrackJournalException) {
-                runtime.fail(RecordingFailure.Storage(error.message ?: "Auto-resume journal write failed"))
+                runtime.fail(error.toStorageFailure("Auto-resume journal write failed"))
             }
         }
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)

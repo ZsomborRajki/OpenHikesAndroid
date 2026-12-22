@@ -1,6 +1,7 @@
 package app.openhikes.feature.map
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.Density
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -28,6 +30,41 @@ import org.robolectric.RobolectricTestRunner
 class MapModesScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /**
+     * Each card asks for its picture when it is first laid out, so a row that opened at the first
+     * map and then scrolled would have asked for that one too.
+     */
+    @Test
+    fun theRowIsLaidOutAtTheChosenMapFromItsFirstFrame() {
+        val laidOut = mutableListOf<String>()
+        val previews = object : AbstractMap<String, ImageBitmap>() {
+            override val entries: Set<Map.Entry<String, ImageBitmap>> = emptySet()
+
+            override fun get(key: String): ImageBitmap? {
+                laidOut += key
+                return null
+            }
+        }
+        val lastMap = MapStyleCatalog.all.last()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapModesScreen(
+                    uiState = MapModesUiState(styles = defaultStyleCards(lastMap), selectedStyle = lastMap),
+                    onClose = {},
+                    onSelectStyle = {},
+                    onSetShowsHikingRoutes = {},
+                    onOpenOfflineMaps = {},
+                    onOpenUrl = {},
+                    previews = previews
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(lastMap.id)).assertIsDisplayed()
+        assertThat(laidOut).contains(lastMap.id)
+        assertThat(laidOut).doesNotContain(MapStyleCatalog.all.first().id)
+    }
 
     @Test
     fun displaysCardsSummaryHikingRoutesOfflineRowAndAttributionActions() {

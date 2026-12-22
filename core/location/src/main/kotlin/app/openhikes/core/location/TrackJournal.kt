@@ -4,11 +4,11 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.RecordingDraftPlacesJournal
 import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.RecordingPauseInterval
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
+import app.openhikes.core.model.withPauseOpenAt
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -50,6 +50,7 @@ class TrackJournal(
 ) : RecordingDraftPlacesJournal {
     val journalFile: File = File(directory, JOURNAL_FILE_NAME)
     val metadataFile: File = File(directory, METADATA_FILE_NAME)
+    internal val seenMark = SeenRecordingMark(directory, ioDispatcher)
 
     private val placesFile = RecordingJournalPlaces(directory)
     private val mutex = Mutex()
@@ -177,9 +178,10 @@ class TrackJournal(
         }
     }
 
-    suspend fun pause(atEpochMillis: Long) = mutex.withLock {
+    /** Pauses, or with a pause already open leaves it as it is, [byHiker] from now on if so asked. */
+    suspend fun pause(atEpochMillis: Long, byHiker: Boolean = false) = mutex.withLock {
         withContext(ioDispatcher) {
-            runIo { pauseInternal(atEpochMillis) }
+            runIo { pauseInternal(atEpochMillis, byHiker) }
         }
     }
 
@@ -292,9 +294,9 @@ class TrackJournal(
     }
 
     /** The session on disk that is neither stopped nor settled, or `null` without one that can be read. */
-    suspend fun openSessionId(): String? = mutex.withLock {
+    internal suspend fun openSession(): TrackJournalMetadata? = mutex.withLock {
         withContext(ioDispatcher) {
-            readMetadataOrNull()?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }?.sessionId
+            readMetadataOrNull()?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }
         }
     }
 
@@ -464,13 +466,10 @@ class TrackJournal(
         }
     }
 
-    private fun pauseInternal(atEpochMillis: Long) {
+    private fun pauseInternal(atEpochMillis: Long, byHiker: Boolean = false) {
         flushInternal()
         val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
-        val intervals = current.pausedIntervals.toMutableList()
-        if (intervals.isEmpty() || intervals.last().endedAtEpochMillis != null) {
-            intervals.add(RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, endedAtEpochMillis = null))
-        }
+        val intervals = current.pausedIntervals.withPauseOpenAt(atEpochMillis, byHiker)
         val updated = current.copy(pausedIntervals = intervals).updatedNow()
         metadata = updated
         writeMetadata(updated)
@@ -655,6 +654,7 @@ class TrackJournal(
             throw TrackJournalException.Io("Failed to delete track journal file")
         }
         placesFile.clear()
+        seenMark.clear()
         if (!deleteIfPresent(metadataFile)) {
             throw TrackJournalException.Io("Failed to delete journal metadata file")
         }

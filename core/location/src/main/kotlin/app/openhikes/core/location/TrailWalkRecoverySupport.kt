@@ -9,7 +9,9 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Restores an in-progress trail walk at app launch, finalizing stale or route-changed walks and
@@ -52,13 +54,13 @@ internal class TrailWalkRecoverySupport(
                     now = now
                 )
                 !newest.isAlong(hike.route) -> finishRestoredWalkLocked(
-                    record = newest,
+                    record = newest.carriedOnAt(now),
                     hike = hike,
                     profile = profile,
                     reason = TrailWalkEndReason.ROUTE_CHANGED,
                     now = now
                 )
-                else -> restoreLiveWalkLocked(newest, hike, profile, now)
+                else -> restoreLiveWalkLocked(newest.carriedOnAt(now), hike, profile, now)
             }
             publishFlows(now)
         }
@@ -76,6 +78,9 @@ internal class TrailWalkRecoverySupport(
     }
 
     private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+        // Without a screen in this process yet, nothing says that the hiker ever opened the app for
+        // this walk: it goes on from what the phone holds until they do.
+        runtime.junctionsOnPhoneOnly = !runtime.hasBeenOnScreen
         when {
             record.phase != TrailWalkPhase.FOLLOWING -> restorePausedWalkLocked(record, hike, profile, now)
             !runtime.location.verifyFinePermission() -> pauseWalkWithoutServiceLocked(record, hike, profile, now)
@@ -93,13 +98,13 @@ internal class TrailWalkRecoverySupport(
                 } else {
                     runtime.location.recordPermissionIssueFrom(registration)
                     if (serviceStarted) runtime.location.stopServiceIfUnused()
-                    pauseWalkWithoutServiceLocked(record, hike, profile, now)
+                    withContext(NonCancellable) { pauseWalkWithoutServiceLocked(record, hike, profile, now) }
                 }
             }
         }
     }
 
-    private fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+    private suspend fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         runtime.adoptWalk(record, hike, profile)
         runtime.syncWalkPauseReminder(record, hike)
         publishFlows(now)

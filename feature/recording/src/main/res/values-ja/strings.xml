@@ -68,4 +68,5 @@
     <string name="recording_followed_trail">たどったトレイル: %1$s</string>
     <string name="recording_current_trail_spoken_named">%1$s上</string>
     <string name="recording_failure_storage">記録を安全に書き込めませんでした。</string>
+    <string name="recording_failure_storage_full">このスマートフォンのストレージがいっぱいです。空き容量を増やしてから、もう一度お試しください。</string>
 </resources>

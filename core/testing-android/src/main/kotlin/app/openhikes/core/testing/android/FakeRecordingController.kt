@@ -75,11 +75,14 @@ class FakeRecordingController(
 
     /** What [recoverOpenSession] restores from the journal into an idle recorder, as a cold launch does. */
     var sessionRecoveredAtLaunch: RecordingSessionState? = null
+
+    /** Holds [recoverOpenSession] while it looks, in [RecordingPhase.RECOVERING] as the real engine is. */
+    var recoverGate: CompletableDeferred<Unit>? = null
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
     var nextDiscardFailure: Throwable? = null
 
-    /** The next [resume] finds location access taken away, once, and the recording stays paused. */
+    /** The next [resume] is refused, once, and the recording stays paused. */
     var refusesNextResume: Boolean = false
     var stopGate: CompletableDeferred<Unit>? = null
     var settledStopGate: CompletableDeferred<Unit>? = null
@@ -205,17 +208,21 @@ class FakeRecordingController(
         )
     }
 
-    override suspend fun resume(expectedSessionId: String?) {
-        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return null
         resumeCount += 1
-        if (!stateFlow.value.isActive) return
+        if (stateFlow.value.isActive) goOnUnlessRefused()
+        return stateFlow.value.failure
+    }
+
+    private fun goOnUnlessRefused() {
         val resumedPhase = if (statsFlow.value.pointCount > 0) {
             RecordingPhase.RECORDING
         } else {
             RecordingPhase.WAITING_FOR_FIX
         }
         stateFlow.value = if (refusesNextResume) {
-            stateFlow.value.copy(failure = RecordingFailure.LocationDenied)
+            stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
         } else {
             stateFlow.value.copy(
                 phase = resumedPhase,
@@ -452,6 +459,10 @@ class FakeRecordingController(
         recoverCount += 1
         val current = stateFlow.value
         if (current.phase == RecordingPhase.IDLE && current.sessionId == null) {
+            recoverGate?.let { gate ->
+                stateFlow.value = current.copy(phase = RecordingPhase.RECOVERING)
+                gate.await()
+            }
             val recovered = sessionRecoveredAtLaunch
             stateFlow.value = recovered?.copy(recoverySettled = true) ?: current.copy(recoverySettled = true)
         }

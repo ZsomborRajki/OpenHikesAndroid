@@ -1,6 +1,5 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import kotlinx.coroutines.CancellationException
@@ -62,15 +61,15 @@ internal class RecordingLocationOffPause(
      * Opens the journal's pause at [atMillis]; one that is open already goes on. A recording just
      * recovered [reopens] its journal first, which recovery only reads.
      */
-    fun pauseJournal(atMillis: Long, reopens: Boolean = false) {
+    fun pauseJournal(atMillis: Long, reopens: Boolean = false, byHiker: Boolean = false) {
         journalQueue.enqueue {
             try {
                 if (reopens) journal.reopenForAppending()
-                journal.pause(atMillis)
+                journal.pause(atMillis, byHiker)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: TrackJournalException) {
-                runtime.fail(RecordingFailure.Storage(error.message ?: "Pause failed"))
+                runtime.fail(error.toStorageFailure("Pause failed"))
             }
         }
     }

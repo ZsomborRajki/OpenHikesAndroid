@@ -71,4 +71,5 @@
     <string name="recording_current_trail_spoken_named">Στο μονοπάτι «%1$s»</string>
     <string name="recording_failure_discard">Δεν ολοκληρώθηκε η απόρριψη της καταγραφής. Δοκιμάστε ξανά για να την αφαιρέσετε από τη συσκευή.</string>
     <string name="recording_failure_storage">Δεν ήταν δυνατή η ασφαλής εγγραφή της καταγραφής.</string>
+    <string name="recording_failure_storage_full">Ο χώρος αποθήκευσης αυτού του τηλεφώνου εξαντλήθηκε. Απελευθερώστε χώρο και δοκιμάστε ξανά.</string>
 </resources>

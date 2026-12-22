@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
@@ -14,6 +15,7 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
@@ -22,17 +24,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.MapControlButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import kotlinx.coroutines.flow.StateFlow
 
 internal val MapActionSize = 48.dp
 private val ToolbarElevation = 1.dp
+private val RecordProgressSize = 24.dp
+private val RecordProgressStroke = 3.dp
 
 /**
  * Short vertical toolbar of secondary map controls at the top trailing edge.
@@ -89,21 +99,39 @@ internal fun MapSecondaryToolbar(
 
 /**
  * Primary action over the map: starts (or returns to) recording a hike. Hidden while a recording
- * is under way, when the activity capsule takes over.
+ * is under way, when the activity capsule takes over. Tapped before the launch knows what the last
+ * one left open, it shows that it is working, and says so, until the tap can be acted on.
  */
 @Composable
-internal fun RecordFloatingButton(onOpenRecording: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RecordFloatingButton(
+    isWaitingFlow: StateFlow<Boolean>,
+    onOpenRecording: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isWaiting by isWaitingFlow.collectAsStateWithLifecycle()
+    val label = stringResource(R.string.action_record_hike)
+    val waitingState = stringResource(CoreUiR.string.offline_download_status_checking)
     FloatingActionButton(
         onClick = onOpenRecording,
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
-        modifier = modifier.size(MapActionSize).testTag(OpenHikesTestTags.RECORD_BUTTON)
+        modifier = modifier
+            .size(MapActionSize)
+            .semantics { if (isWaiting) stateDescription = waitingState }
+            .testTag(OpenHikesTestTags.RECORD_BUTTON)
     ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.Record),
-            contentDescription = stringResource(R.string.action_record_hike)
-        )
+        if (isWaiting) {
+            CircularProgressIndicator(
+                color = LocalContentColor.current,
+                strokeWidth = RecordProgressStroke,
+                modifier = Modifier
+                    .size(RecordProgressSize)
+                    .clearAndSetSemantics { contentDescription = label }
+            )
+        } else {
+            Icon(painter = painterResource(OpenHikesIcons.Record), contentDescription = label)
+        }
     }
 }
 

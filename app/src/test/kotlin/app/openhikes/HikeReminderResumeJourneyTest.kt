@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.IoDispatcher
@@ -34,6 +35,7 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeReminderNotifier
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeRecordingServiceBridge
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommandActivity
@@ -189,6 +191,46 @@ class HikeReminderResumeJourneyTest {
                 HikeReminderKind.RESUME_WALK in hikeReminderNotifier.withdrawn
             }
             assertThat(serviceBridge.isServiceRunning).isTrue()
+        }
+    }
+
+    @Test
+    fun aRecordingAndroidRefusesTheServiceSaysSoOnItsScreenAndKeepsItsReminder() {
+        val sessionId = writeJournal(isPaused = true)
+        serviceBridge.onEnsureStarted = { throw REFUSAL }
+        val mainIntent = tapResume(LiveUpdateActionTarget.Recording(sessionId))
+
+        ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use {
+            composeRule.waitUntilExactlyOneExists(
+                hasText(context.getString(CoreUiR.string.activity_walk_resume_refused_body)),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertExists()
+            assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
+            assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(hikeReminderNotifier.withdrawn).doesNotContain(HikeReminderKind.RESUME_RECORDING)
+        }
+    }
+
+    @Test
+    fun aWalkAndroidRefusesTheServiceSaysSoOnItsTrailsPageAndKeepsItsReminder() {
+        val walk = saveWalkInProgress()
+        serviceBridge.onEnsureStarted = { throw REFUSAL }
+        val mainIntent = tapResume(
+            LiveUpdateActionTarget.Walk(HikeId(walk.hikeId), walk.startedAtEpochMillis, walk.durableWalkId)
+        )
+
+        ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use {
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_PHASE_REFUSED_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+            assertThat(hikeReminderNotifier.withdrawn).doesNotContain(HikeReminderKind.RESUME_WALK)
         }
     }
 
@@ -378,5 +420,6 @@ class HikeReminderResumeJourneyTest {
 
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
+        val REFUSAL = SecurityException("Starting FGS with type location requires permissions")
     }
 }

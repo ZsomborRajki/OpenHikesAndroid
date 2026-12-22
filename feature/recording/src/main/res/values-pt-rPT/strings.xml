@@ -73,4 +73,5 @@
     <string name="recording_current_trail_spoken_named">Em %1$s</string>
     <string name="recording_failure_discard">Não foi possível concluir a eliminação desta gravação. Tente novamente para a remover do dispositivo.</string>
     <string name="recording_failure_storage">Não foi possível escrever a gravação com segurança.</string>
+    <string name="recording_failure_storage_full">Este telemóvel está sem armazenamento. Liberte espaço e volte a tentar.</string>
 </resources>

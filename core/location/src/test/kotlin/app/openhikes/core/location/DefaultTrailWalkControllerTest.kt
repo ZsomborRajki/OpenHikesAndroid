@@ -445,7 +445,8 @@ class DefaultTrailWalkControllerTest {
         val observedPhases = mutableListOf<TrailWalkPhase?>()
         serviceBridge.onEnsureStarted = { observedPhases.add(controller.sessionState.value.phase) }
 
-        // Manual start + resume must publish FOLLOWING before ensureStarted().
+        // A manual start must publish FOLLOWING before ensureStarted(); a resume shows the pause
+        // it is in until Android has let the service run.
         assertThat(controller.startByHand(hike.id)).isTrue()
         assertThat(controller.pause()).isTrue()
         assertThat(controller.resume()).isTrue()
@@ -459,9 +460,9 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
         assertThat(observedPhases).containsExactly(
             TrailWalkPhase.FOLLOWING,
-            TrailWalkPhase.FOLLOWING,
+            TrailWalkPhase.PAUSED,
             TrailWalkPhase.FOLLOWING
-        )
+        ).inOrder()
     }
 
     @Test

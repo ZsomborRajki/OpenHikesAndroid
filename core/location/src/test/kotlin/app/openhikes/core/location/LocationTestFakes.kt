@@ -24,6 +24,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingEnergyProfile
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingMotionState
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
@@ -205,13 +206,13 @@ internal class LocalFakeServiceBridge @Inject constructor() : RecordingServiceBr
     var stopServiceCount: Int = 0
         private set
     var nextEnsureStartedError: Throwable? = null
-    var onEnsureStarted: (() -> Unit)? = null
+    var onEnsureStarted: (suspend () -> Unit)? = null
 
     /** Whether the one service both engines share runs, as Android would have it. */
     var isRunning: Boolean = false
         private set
 
-    override fun ensureStarted() {
+    override suspend fun ensureStarted() {
         ensureStartedCount += 1
         onEnsureStarted?.invoke()
         nextEnsureStartedError?.let { error ->
@@ -777,6 +778,13 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     var letGoOfUnclaimedWalkCount: Int = 0
         private set
 
+    /** Android refuses each resume the location service, while set. */
+    var refusesResume: Boolean = false
+
+    fun publish(state: RecordingSessionState) {
+        stateFlow.value = state
+    }
+
     override fun letGoOfUnclaimedWalk() {
         letGoOfUnclaimedWalkCount += 1
     }
@@ -803,10 +811,15 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.PAUSED)
     }
 
-    override suspend fun resume(expectedSessionId: String?) {
-        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return null
         resumeCount += 1
-        stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.RECORDING)
+        stateFlow.value = if (refusesResume) {
+            stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
+        } else {
+            stateFlow.value.copy(phase = RecordingPhase.RECORDING, failure = null)
+        }
+        return stateFlow.value.failure
     }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? = null

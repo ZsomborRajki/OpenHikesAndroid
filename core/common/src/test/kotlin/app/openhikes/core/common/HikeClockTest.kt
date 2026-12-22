@@ -33,6 +33,19 @@ class HikeClockTest {
     }
 
     @Test
+    fun howLongAgoAMarkWasIsAskedWithoutHoldingTheClock() {
+        clock.hold(HikeClockUse.RECORDING)
+        val mark = clock.mark()
+        val next = HikeClock(device)
+        device.advanceBy(Duration.ofSeconds(90))
+        device.set(START.plusSeconds(3_600L))
+
+        assertThat(next.epochMillisCarriedOnFrom(mark)).isEqualTo(START.plusSeconds(90L).toEpochMilli())
+        assertThat(next.now()).isEqualTo(START.plusSeconds(3_600L))
+        assertThat(next.epochMillisCarriedOnFrom(null)).isEqualTo(START.plusSeconds(3_600L).toEpochMilli())
+    }
+
+    @Test
     fun aMomentIsPlacedByItsElapsedRealtimeAndBackAgain() {
         clock.hold(HikeClockUse.RECORDING)
         val elapsed = device.monotonicMillis()

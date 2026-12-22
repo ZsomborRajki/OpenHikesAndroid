@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Du hast dich seit %1$s nicht bewegt. Pausiere die Aufzeichnung, damit der Halt nicht in deine Bewegungszeit einfließt.</string>
     <string name="trail_arrival_title">Du bist bei %1$s angekommen</string>
     <string name="trail_arrival_body">Öffne OpenHikes, um dem Weg zu folgen.</string>
+    <string name="interrupted_hike_channel_name">Unterbrochene Wanderungen</string>
+    <string name="interrupted_hike_channel_description">Sagt dir Bescheid, wenn eine Aufzeichnung oder das Folgen einer Route von selbst endet.</string>
+    <string name="interrupted_recording_title">Aufzeichnung beendet</string>
+    <string name="interrupted_walk_title">Folgen der Route beendet</string>
+    <string name="interrupted_hike_storage_full">Der Speicher dieses Telefons ist voll. Was bereits gespeichert war, bleibt erhalten.</string>
+    <string name="interrupted_hike_not_written">Die Aufzeichnung konnte nicht sicher geschrieben werden. Was bereits gespeichert war, bleibt erhalten.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes darf deinen genauen Standort nicht mehr verwenden. Was bereits gespeichert war, bleibt erhalten.</string>
+    <string name="interrupted_hike_no_location">Android gibt OpenHikes deinen Standort gerade nicht weiter. Was bereits gespeichert war, bleibt erhalten.</string>
+    <string name="interrupted_hike_not_saved">Diese Wanderung konnte noch nicht gespeichert werden. Alles Bisherige bleibt erhalten.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes wurde geschlossen. Was bereits gespeichert war, bleibt erhalten.</string>
     <string name="junction_warnings_enabled_announcement">Abzweigungshinweise an</string>
     <string name="junction_cue_keep_left_at_fork">Halte dich an der Gabelung links</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s bis zur Gabelung: Halte dich links</string>

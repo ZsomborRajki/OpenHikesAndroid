@@ -356,8 +356,10 @@ class WatchRecordingMirrorTest {
         press(WatchRecordingAction.RESUME, id = "r1")
         runCurrent()
 
-        assertThat(outcomes().single().refusal).isEqualTo(WatchCommandRefusal.FINISH_ON_PHONE)
-        assertThat(outcomes().single().recording.state).isEqualTo(WatchPhoneRecordingState.PAUSED)
+        val refused = outcomes().single()
+        assertThat(refused.refusal).isEqualTo(WatchCommandRefusal.FINISH_ON_PHONE)
+        assertThat(refused.recording.state).isEqualTo(WatchPhoneRecordingState.PAUSED)
+        assertThat(refused.recording.recordingToken).isEqualTo(recording.state.value.sessionId)
 
         press(WatchRecordingAction.RESUME, id = "r2")
         runCurrent()

@@ -155,6 +155,10 @@ class RecordingJourneyTest {
     fun zeroPointStopEndsImmediatelyWithoutStopDialog() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             startRecordingFromToolbar()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_STOP_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
 
             composeRule.waitUntilExactlyOneExists(

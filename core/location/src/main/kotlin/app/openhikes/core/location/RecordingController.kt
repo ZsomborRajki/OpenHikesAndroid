@@ -72,6 +72,14 @@ data class RecordingSessionState(
             RecordingPhase.FAILED -> sessionId != null
         }
 
+    /**
+     * Whether there is a recording to show the hiker. Unlike [isActive] not yet while a launch only
+     * looks for one the last left unfinished, which every launch does: until it finds one, a screen
+     * that shows a recording under way would show it for a moment and take it back.
+     */
+    val holdsRecording: Boolean
+        get() = isActive && sessionId != null
+
     val isCapturingFixes: Boolean
         get() = isActive && phase.isCapturingFixes
 
@@ -203,7 +211,13 @@ interface RecordingController {
 
     suspend fun pause(expectedSessionId: String? = null)
 
-    suspend fun resume(expectedSessionId: String? = null)
+    /**
+     * Goes on from a pause, and answers what kept this very Resume from it: `null` when the recording
+     * goes on or waits for Location, and when [expectedSessionId] is no longer the recording. When
+     * Android will not let the location service run, the recording stays paused
+     * ([RecordingFailure.ResumeRefused]), and its [RecordingSessionState.failure] says so.
+     */
+    suspend fun resume(expectedSessionId: String? = null): RecordingFailure?
 
     suspend fun settledStopStep(): RecordingStopStep? = settledStopDecision()?.step
 

@@ -73,4 +73,5 @@
     <string name="recording_current_trail_spoken_named">Su %1$s</string>
     <string name="recording_failure_discard">Impossibile completare l’eliminazione della registrazione. Riprova per rimuoverla dal dispositivo.</string>
     <string name="recording_failure_storage">Impossibile scrivere la registrazione in modo sicuro.</string>
+    <string name="recording_failure_storage_full">Lo spazio su questo telefono è esaurito. Libera dello spazio, poi riprova.</string>
 </resources>

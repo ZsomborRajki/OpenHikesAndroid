@@ -366,7 +366,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      * brought the arrival to start one, and only then reads the line's profile the fixes are matched
      * against. Nothing is written: until the hiker sets off there is no walk to keep.
      */
-    private fun beginArrivalLocked(hike: Hike, now: Long): TrailArrivalStart {
+    private suspend fun beginArrivalLocked(hike: Hike, now: Long): TrailArrivalStart {
         val beganAtElapsed = clock.monotonicMillis()
         runtime.arrivingHike = hike
         runtime.arrivalId = UUID.randomUUID().toString()
@@ -1007,7 +1007,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             feelLocked(ActivityHaptic.BEGAN, now)
             if (runtime.location.isLocationOff) phaseSupport.locationWentOffLocked(now, now)
         } else {
-            rollbackFailedActivationLocked(record, hike, profile, serviceStarted, registration, byHand, now)
+            // Also for a start whose screen closed while Android was deciding.
+            withContext(NonCancellable) {
+                rollbackFailedActivationLocked(record, hike, profile, serviceStarted, registration, byHand, now)
+            }
         }
         return when {
             started -> WalkActivation.FOLLOWING
