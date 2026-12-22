@@ -89,9 +89,13 @@ data class RecordingSessionState(
     val controlPhase: RecordingPhase
         get() = if (isLocationOff) RecordingPhase.RECORDING else phase
 
-    /** This session in [next], with no pause of the engine's own under way. */
+    /** A Resume could not go through: the recording stays paused as it was, and [failure] says why. */
+    val isResumeRefused: Boolean
+        get() = phase == RecordingPhase.PAUSED && failure != null
+
+    /** This session in [next], with no pause of the engine's own under way and no failure to tell of. */
     internal fun movedTo(next: RecordingPhase): RecordingSessionState =
-        copy(phase = next, isAutoPaused = false, isLocationOff = false)
+        copy(phase = next, isAutoPaused = false, isLocationOff = false, failure = null)
 }
 
 /**
@@ -238,6 +242,13 @@ interface RecordingController {
     fun dismissRecoveryNotice()
 
     suspend fun recoverOpenSession(automaticallyResume: Boolean = true)
+
+    /**
+     * The recording an earlier process left under way or paused, as long as this one has not brought
+     * it back: read from the journal and left as it is, so that a button about one hike can tell
+     * first whose recording [recoverOpenSession] would bring back.
+     */
+    suspend fun unrecoveredSessionId(): String? = null
 
     /**
      * The kept hike’s track and available places ([RecordingSessionState.keptRecording]) as GPX,
