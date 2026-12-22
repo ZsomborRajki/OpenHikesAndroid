@@ -54,6 +54,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.ui.components.QuestionWindow
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -91,6 +92,7 @@ internal fun TrailStopSearchOverlay(stopSearch: () -> TrailStopSearchUiState?, o
         TrailStopSearchCard(
             title = sheetTitle,
             state = state,
+            query = { stopSearch()?.query.orEmpty() },
             queryFocus = queryFocus,
             onClose = onClose,
             onAction = onAction
@@ -102,11 +104,16 @@ internal fun TrailStopSearchOverlay(stopSearch: () -> TrailStopSearchUiState?, o
 private fun TrailStopSearchCard(
     title: String,
     state: TrailStopSearchUiState,
+    query: () -> String,
     queryFocus: FocusRequester,
     onClose: () -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
     val showRecents = state.query.isBlank() || state.query == state.prefill
+    val typedQuery = rememberTypedText(
+        ownerText = query,
+        onTextChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) }
+    )
     Surface(
         shape = RoundedCornerShape(SheetCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -120,10 +127,8 @@ private fun TrailStopSearchCard(
         ) {
             TrailStopSearchHeader(title = title, onCancel = onClose)
             OutlinedTextField(
-                state = rememberReportingTextState(
-                    initialText = state.query,
-                    onTextChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) }
-                ),
+                state = typedQuery.state,
+                inputTransformation = typedQuery.report,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 leadingIcon = {
                     Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null)

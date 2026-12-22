@@ -34,7 +34,7 @@ class ActivityStopDialogsTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 RecordingStopSaveDialog(
-                    nameDraft = "Morning Ridge Hike",
+                    nameDraft = { "Morning Ridge Hike" },
                     onNameDraftChange = {},
                     onSave = { saveClicks += 1 },
                     onDiscard = { discardClicks += 1 },
@@ -82,7 +82,7 @@ class ActivityStopDialogsTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 RecordingStopSaveDialog(
-                    nameDraft = "Morning Ridge Hike",
+                    nameDraft = { "Morning Ridge Hike" },
                     onNameDraftChange = {},
                     onSave = {},
                     onDiscard = { discardClicks += 1 },

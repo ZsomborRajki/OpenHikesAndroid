@@ -451,10 +451,10 @@ leaves *data shared*.
 4. **No billing library.** The Play Billing Library, and the logs it uploaded, left the app with
    OpenHikes Pro (#398).
 5. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
-   in both directions: the phone sends a recording’s figures and state (including when it ends)
-   and trails to the watch (§12), and the watch sends a hike it recorded on its own, with every
-   kept position, its times and its pause marks, to the phone (§17). They go only to the hiker’s
-   own nearby device, never to the developer
+   in both directions: the phone sends a recording’s figures and state (including when it ends),
+   trails, and whether its Auto-Pause switch is on, to the watch (§12), and the watch sends a hike
+   it recorded on its own, with every kept position, its times and its pause marks, to the phone
+   (§17). They go only to the hiker’s own nearby device, never to the developer
    or a server. Google defines collection as transmitting data off the device, and its only
    exemption for data that leaves it is end-to-end encryption, where “the encrypted data must not be
    readable by any intermediary entity”, which a link relayed by Google Play services is not. So
@@ -694,7 +694,7 @@ One type covers both apps. Fill in one entry for each task:
 | Task | Use case | Description | Impact if deferred or interrupted |
 |---|---|---|---|
 | Recording a hike (phone) | Background Location Updates: Navigation (Google’s text is “active navigation or ride tracking”) | The user starts a recording. The service records the GPS track with the screen off until the user pauses or stops it, and shows elapsed time and distance in its notification. | The hike’s track, distance and elevation would have gaps or be lost. A hike happens in real time, so it cannot be recorded later. |
-| Recording a hike (watch) | Background Location Updates: Navigation | The user taps **Start hike** on the Wear OS watch, with or without the phone nearby. The service records the watch’s GPS track with the screen off, under an ongoing activity and its notification, until the user pauses or stops it, or switches off Location on the watch, which pauses it. The hike is kept on the watch and handed to the phone app when the phone is in reach. | The hike’s track, distance and elevation would have gaps or be lost, as on the phone. |
+| Recording a hike (watch) | Background Location Updates: Navigation | The user taps **Start hike** on the Wear OS watch, with or without the phone nearby. The service records the watch’s GPS track with the screen off, under an ongoing activity and its notification, until the user pauses or stops it, or switches off Location on the watch, which pauses it. With Auto-Pause on in the phone app’s settings, as it is by default, the hike pauses itself when the user stands still for five minutes, and the service goes on reading the position under the same notification, which says so, to resume the hike when they walk on. A pause by the user ends the service’s use of location until they resume. The hike is kept on the watch and handed to the phone app when the phone is in reach. | The hike’s track, distance and elevation would have gaps or be lost, as on the phone. |
 | Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. The service shows progress, warns when the user leaves the trail or may finish after dark, and gives a cue before each junction. | The user would lose their progress and the off-trail and junction guidance mid-hike. |
 | Background Trail Tracking’s arrival check (phone) | Geofencing | After the user turned on Background Trail Tracking and arrived at their trail, GPS runs for at most 15 minutes, under a “Near the trail” notification with Not Now, to see whether they set off along it. | Following would not start, and the user would have to start it themselves. |
 

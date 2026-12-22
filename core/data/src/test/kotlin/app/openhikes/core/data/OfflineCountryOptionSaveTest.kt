@@ -293,6 +293,7 @@ class OfflineCountryOptionSaveTest {
                 launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
                 ioDispatcher = dispatcher
             ),
+            applicationScope = CoroutineScope(dispatcher),
             ioDispatcher = dispatcher
         )
     }

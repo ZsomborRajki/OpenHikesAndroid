@@ -1,0 +1,105 @@
+package app.openhikes.core.ui.components
+
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The text of a field that a view model, its owner, keeps as well.
+ *
+ * A field that shows the owner's text as it comes back through the screen's state goes back to the
+ * text before a key press until that state is built, and the next letter is typed into the old text.
+ * So the field owns what is typed in it: hand it [state] and [report], which tells the owner of each
+ * edit in the same call. A button beside the field finds the last letter with the owner.
+ *
+ * After such an edit the two hold the same text, so a difference between them is a change the owner
+ * made by itself, such as a search cleared from the map, and the field takes it. See [rememberTypedText].
+ */
+@Stable
+class TypedText internal constructor(
+    val state: TextFieldState,
+    private val ownerText: () -> String,
+    private val onTextChange: (String) -> Unit
+) {
+    /** For the field's `inputTransformation`. It changes nothing in the text. */
+    val report = InputTransformation { tellOwner(asCharSequence().toString()) }
+
+    /** Whether the field is empty, for a clear button: it changes far less often than the text. */
+    val isEmpty: Boolean by derivedStateOf { state.text.isEmpty() }
+
+    /** What the owner was told last, or gave the field last. */
+    private var sharedText = state.text.toString()
+
+    /** Empties the field and tells the owner. */
+    fun clear() {
+        state.clearText()
+        tellOwner("")
+    }
+
+    internal fun settle() {
+        val text = state.text.toString()
+        if (text != sharedText) {
+            // Undo and redo change the text without asking [report].
+            tellOwner(text)
+            return
+        }
+        val kept = ownerText()
+        if (kept != text) {
+            sharedText = kept
+            state.setTextAndPlaceCursorAtEnd(kept)
+        }
+    }
+
+    private fun tellOwner(text: String) {
+        // [report] also runs for a moved cursor.
+        if (text == sharedText) return
+        sharedText = text
+        onTextChange(text)
+    }
+}
+
+/**
+ * The [TypedText] of a field. Its text, cursor and undo history survive the activity's recreation.
+ *
+ * [ownerText] must read what the owner holds at that moment, never a state built from it later, which
+ * would pass for a change the owner made: use [collectAsCurrentValue] on the flow that [onTextChange]
+ * writes to.
+ */
+@Composable
+fun rememberTypedText(ownerText: () -> String, onTextChange: (String) -> Unit): TypedText {
+    val currentOwnerText by rememberUpdatedState(ownerText)
+    val currentOnTextChange by rememberUpdatedState(onTextChange)
+    val state = rememberSaveable(saver = TextFieldState.Saver) {
+        TextFieldState(Snapshot.withoutReadObservation(ownerText))
+    }
+    val typed = remember(state) { TypedText(state, { currentOwnerText() }, { currentOnTextChange(it) }) }
+    LaunchedEffect(typed) {
+        // An array never equals the one before, so a text that changed and changed back is looked at too.
+        snapshotFlow { arrayOf(state.text, currentOwnerText()) }.collect { typed.settle() }
+    }
+    return typed
+}
+
+/**
+ * Reads the value this flow holds at that moment. Unlike a plain read of [StateFlow.value], whoever
+ * reads it in composition or a snapshot is run again when the value changes; unlike the state such a
+ * flow is collected into, it is never a moment behind.
+ */
+@Composable
+fun <T> StateFlow<T>.collectAsCurrentValue(): () -> T {
+    val collected = collectAsStateWithLifecycle()
+    return remember(this) { { collected.value.let { value } } }
+}

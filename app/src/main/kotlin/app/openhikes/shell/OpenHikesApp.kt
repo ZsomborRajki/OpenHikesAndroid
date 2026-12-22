@@ -50,6 +50,7 @@ import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -323,7 +324,8 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
     activityCapsuleDialogs = ShellActivityCapsuleDialogsState(
         recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsStateWithLifecycle().value,
         walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
-        walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value
+        walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
+        recordingNameDraft = recordingNameDraft(shellViewModel)
     ),
     endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
     offTrailQuestion = shellViewModel.offTrailQuestion.collectAsStateWithLifecycle().value,
@@ -335,6 +337,12 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
     myLocationPermissionRequest = shellViewModel.myLocationPermissionRequest.collectAsStateWithLifecycle().value,
     showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value
 )
+
+@Composable
+private fun recordingNameDraft(shellViewModel: MapShellViewModel): () -> String {
+    val prompt = shellViewModel.capsuleRecordingPrompt.collectAsCurrentValue()
+    return remember(prompt) { { prompt().nameDraft } }
+}
 
 @Composable
 internal fun OpenHikesShellContent(

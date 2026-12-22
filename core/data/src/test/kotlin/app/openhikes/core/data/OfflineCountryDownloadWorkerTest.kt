@@ -46,6 +46,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -627,6 +628,7 @@ class OfflineCountryDownloadWorkerTest {
                 launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
                 ioDispatcher = dispatcher
             ),
+            applicationScope = CoroutineScope(dispatcher),
             ioDispatcher = dispatcher
         )
         return WorkerHarness(store, scheduler, archives, repository)

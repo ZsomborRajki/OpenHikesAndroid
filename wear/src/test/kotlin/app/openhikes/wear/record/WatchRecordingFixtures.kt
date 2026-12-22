@@ -26,18 +26,20 @@ object WatchRecordingFixtures {
         isPaused: Boolean = false,
         trailName: String? = null,
         activeMillis: Long = 754_000L,
-        hasFix: Boolean = true
+        hasFix: Boolean = true,
+        isAutoPaused: Boolean = false
     ) = WatchRecordingState.Active(
         walkId = walkId,
         clock = WatchWalkClock(
             activeMillisAtAnchor = activeMillis,
             anchorEpochMillis = START_MILLIS,
-            isRunning = !isPaused
+            isRunning = !isPaused && !isAutoPaused
         ),
         distanceMeters = distanceMeters,
         distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
-        hasFix = hasFix
+        hasFix = hasFix,
+        isAutoPaused = isAutoPaused
     )
 
     /** A walk of [points] fixes ten meters apart, five seconds apart. */
@@ -61,6 +63,9 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     var failRemove = false
     var failReads = false
 
+    /** Which [append] from now fails, once: 1 for the next, 0 for none. */
+    var failAppendIn = 0
+
     /** Runs as [append] begins, before it fails or succeeds: what else the watch does meanwhile. */
     var beforeAppend: () -> Unit = {}
 
@@ -80,9 +85,9 @@ class InMemoryWatchJournalStore : WatchJournalStore {
         bytes = WatchJournalCodec.encodeLine(began)
     }
 
-    override fun append(entry: WatchJournalEntry) {
+    override fun append(entries: List<WatchJournalEntry>) {
         beforeAppend()
-        if (failWrites) throw IOException("full")
+        if (failWrites || (failAppendIn > 0 && --failAppendIn == 0)) throw IOException("full")
         val before = bytes ?: ByteArray(0)
         val separator = if (before.isNotEmpty() &&
             before.last() != '\n'.code.toByte()
@@ -91,7 +96,7 @@ class InMemoryWatchJournalStore : WatchJournalStore {
         } else {
             ByteArray(0)
         }
-        bytes = before + separator + WatchJournalCodec.encodeLine(entry)
+        bytes = entries.map(WatchJournalCodec::encodeLine).fold(before + separator, ByteArray::plus)
     }
 
     override fun remove() {

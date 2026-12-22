@@ -70,8 +70,10 @@ interface WatchLocationSource {
  * A hike recorded on the watch takes the same rate ([app.openhikes.wear.record.WatchRecorder]): at
  * walking pace 7 m between kept points draws a switchback true, a faster rate would mostly add
  * points the phone's recording rules drop as jitter, and a slower one cuts corners off the line.
- * Recording asks only while it records, not while paused, interrupted, or stopped. Following and
- * recording at once ask twice, at the same rate, which the platform serves as one request.
+ * Recording asks while it records, and while the hike is paused by itself, to see the hiker walk on:
+ * that pause costs the battery what recording does. In every other pause, interrupted, or stopped it
+ * does not ask. Following and recording at once ask twice, at the same rate, which the platform
+ * serves as one request.
  */
 @Singleton
 class PlatformWatchLocationSource @Inject constructor(

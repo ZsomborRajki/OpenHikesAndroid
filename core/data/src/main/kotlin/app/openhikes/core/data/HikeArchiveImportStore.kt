@@ -14,8 +14,8 @@ import app.openhikes.core.model.GpxPhotoWaypoint
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.model.PlausibleTimestamp
-import app.openhikes.core.model.UnopenedPhotos
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -40,6 +40,8 @@ import kotlinx.coroutines.withContext
  *   [PhotoBitmapDecoder.canOpen]), is left out, counted and named in
  *   [GpxImportResult.Success.unopenedPhotos]; its waypoint stays a place-only marker. The files Windows
  *   leaves in folders of pictures are no photos of the hike, so they go without a word.
+ * - A photo past [HikeArchiveLimits.maxPhotoBytes] never leaves the reader. It is counted and named in
+ *   [GpxImportResult.Success.tooLargePhotos], and its waypoint stays a place-only marker too.
  * - A Wikimedia Commons copy keeps the credit the archive gives its file ([HikeArchiveCredits]),
  *   else the one its waypoint gives. A file the archive credits to somebody else but whose credit
  *   cannot be kept is left out rather than restored as the hiker's own picture, and counted in
@@ -134,7 +136,7 @@ internal class HikeArchiveImportStore(
                 photos = written,
                 onCommitted = { committed = true }
             )
-            return result.leavingOut(leftOut, unopened)
+            return result.leavingOut(leftOut, unopened, contents.tooLargePhotos.filterNot(::isWindowsFolderFile))
         } finally {
             if (!committed) {
                 withContext(NonCancellable) { photoStore.deleteFiles(originals) }
@@ -142,14 +144,22 @@ internal class HikeArchiveImportStore(
         }
     }
 
-    /** This result with the photos a kept hike lacks: how many for their credit, and the [unopened] files. */
-    private fun GpxImportResult.leavingOut(photosLeftOut: Int, unopened: List<String>): GpxImportResult =
-        if (this is GpxImportResult.Success) {
-            val names = unopened.take(UnopenedPhotos.MAX_NAMES).map { it.substringAfterLast('/') }
-            copy(photosLeftOut = photosLeftOut, unopenedPhotos = UnopenedPhotos(unopened.size, names))
-        } else {
-            this
-        }
+    /**
+     * This result with the photos a kept hike lacks: how many for their credit, and the files that are
+     * [unopened] and [tooLarge].
+     */
+    private fun GpxImportResult.leavingOut(
+        photosLeftOut: Int,
+        unopened: List<String>,
+        tooLarge: List<String>
+    ): GpxImportResult = if (this is GpxImportResult.Success) {
+        copy(photosLeftOut = photosLeftOut, unopenedPhotos = named(unopened), tooLargePhotos = named(tooLarge))
+    } else {
+        this
+    }
+
+    private fun named(paths: List<String>): LeftOutPhotos =
+        LeftOutPhotos(paths.size, paths.take(LeftOutPhotos.MAX_NAMES).map { it.substringAfterLast('/') })
 
     /**
      * Copies one staged image into the photo store, as a Wikimedia Commons copy under [credited] or

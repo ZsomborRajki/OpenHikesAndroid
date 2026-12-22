@@ -355,7 +355,8 @@ private fun ScalingLazyListScope.activeItems(
     // As on the phone's hike: the device and state in a short line, the clock and the distance
     // together, then Pause or Resume and Stop, all in view without a scroll on a small round watch
     // at the largest font. The fix search, the trail, and the pause note follow below the fold, so
-    // the line at the top is what says that a paused hike waits for Location, or for storage.
+    // the line at the top is what says that a paused hike waits for Location, for storage, or only
+    // for the hiker to walk on.
     val waitsForLocation = state.isPaused && state.locationUnavailable && isLocationOff && !needsPermission
     item {
         ActiveHeader(
@@ -363,6 +364,7 @@ private fun ScalingLazyListScope.activeItems(
             reason = when {
                 waitsForLocation -> R.string.location_off_title
                 state.storageFull -> R.string.record_paused_storage_title
+                state.isAutoPaused -> R.string.watch_auto_paused_title
                 else -> null
             }
         )
@@ -388,7 +390,8 @@ private fun ScalingLazyListScope.activeItems(
         }
     }
     if (state.isPaused && !saysWhyPaused) {
-        item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
+        val note = if (state.isAutoPaused) R.string.auto_paused_note else R.string.paused_by_hand_note
+        item { RecordNote(stringResource(note)) }
     }
 }
 
@@ -488,9 +491,10 @@ private fun ScalingLazyListScope.unsavedItems(
 }
 
 /**
- * A paused hike that cannot be resumed as things are (Location is off, the storage is full) gives
- * the [reason] in place of the paused title: the stopped clock and Resume say that it is paused. It
- * takes that title's room, so Resume and Stop stay where they are under a finger as it comes and goes.
+ * A paused hike that cannot be resumed as things are (Location is off, the storage is full), or that
+ * paused itself, gives the [reason] in place of the paused title: the stopped clock and Resume say
+ * that it is paused. It takes that title's room, so Resume and Stop stay where they are under a
+ * finger as it comes and goes.
  */
 @Composable
 private fun ActiveHeader(isPaused: Boolean, reason: Int?) {

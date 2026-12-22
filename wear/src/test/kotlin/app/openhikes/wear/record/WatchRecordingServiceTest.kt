@@ -91,6 +91,7 @@ class WatchRecordingServiceTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope
@@ -137,7 +138,7 @@ class WatchRecordingServiceTest {
     }
 
     @Test
-    fun locationFeedClosingAfterTwoGoodFixesUpdatesServiceNotificationAndOngoingActivityToPaused() = runTest {
+    fun theNotificationAndOngoingActivityFollowTheWalkThroughAnAutomaticPauseToOneForLocation() = runTest {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val channel = Channel<LocationFix>(Channel.UNLIMITED)
         val recorder = recorderWith(ScriptedLocation { channel.consumeAsFlow() })
@@ -159,6 +160,19 @@ class WatchRecordingServiceTest {
         assertThat(recordingNotification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             .isEqualTo("Recording on this watch")
         assertThat(stopwatchOf(recordingNotification).isPaused).isFalse()
+
+        // Standing still, the walk pauses itself, and the watch face says which pause it is.
+        repeat(60) {
+            clock.advanceBy(Duration.ofSeconds(5))
+            channel.trySend(fixAt(clock.nowEpochMillis(), 10.0))
+            runCurrent()
+        }
+        val autoPausedNotification = shadowOf(manager).getNotification(WatchRecordingService.NOTIFICATION_ID)
+        assertThat(autoPausedNotification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            .isEqualTo("Auto-paused")
+        assertThat(checkNotNull(OngoingActivity.recoverOngoingActivity(context) { true }).title.toString())
+            .isEqualTo("Auto-paused")
+        assertThat(stopwatchOf(autoPausedNotification).isPaused).isTrue()
 
         channel.close()
         runCurrent()

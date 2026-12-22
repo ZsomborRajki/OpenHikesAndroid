@@ -110,11 +110,11 @@ enum class HikeExportFormat(val mimeType: String) {
 }
 
 /**
- * The files in a hike archive's photo folder that are no picture Android can open: how many, and the
- * names of the first [MAX_NAMES] as the archive gives them, which are untrusted text.
+ * The files in a hike archive's photo folder left out for one reason: how many, and the names of the
+ * first [MAX_NAMES] as the archive gives them, which are untrusted text.
  */
 @Serializable
-data class UnopenedPhotos(val count: Int = 0, val fileNames: List<String> = emptyList()) {
+data class LeftOutPhotos(val count: Int = 0, val fileNames: List<String> = emptyList()) {
     companion object {
         const val MAX_NAMES = 3
     }
@@ -133,7 +133,8 @@ sealed interface GpxImportResult {
      * its own cap. [photosLeftOut] is how many pictures in a hike archive were somebody else's, by
      * the archive's own credits, but carried a credit that could not be kept, so they were left out
      * rather than shown as the hiker's own. [unopenedPhotos] are the archive's pictures left out
-     * because Android cannot open them; the place such a photo was taken is kept, when the file has it.
+     * because Android cannot open them, and [tooLargePhotos] those past the size one photo may have; the
+     * place such a photo was taken is kept, when the file has it.
      *
      * A waypoint the parse could not place (no usable coordinate) never reaches a track, so it is
      * in none of these counts; nor is a photo marker whose picture the archive does not hold.
@@ -145,7 +146,8 @@ sealed interface GpxImportResult {
         val placesPastLimit: Int = 0,
         val photoMarkersPastLimit: Int = 0,
         val photosLeftOut: Int = 0,
-        val unopenedPhotos: UnopenedPhotos = UnopenedPhotos()
+        val unopenedPhotos: LeftOutPhotos = LeftOutPhotos(),
+        val tooLargePhotos: LeftOutPhotos = LeftOutPhotos()
     ) : GpxImportResult
 
     data class Failure(val reason: GpxImportFailure) : GpxImportResult

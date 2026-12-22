@@ -7,7 +7,9 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -15,6 +17,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.random.Random
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -137,8 +140,6 @@ class HikeArchiveReaderTest {
             .isEqualTo(GpxImportFailure.TOO_LARGE)
         assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxPhotos = 1)))
             .isEqualTo(GpxImportFailure.TOO_LARGE)
-        assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxPhotoBytes = jpeg.size - 1L)))
-            .isEqualTo(GpxImportFailure.TOO_LARGE)
         val total = gpx.size + 2L * jpeg.size
         assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxTotalBytes = total - 1)))
             .isEqualTo(GpxImportFailure.TOO_LARGE)
@@ -147,6 +148,129 @@ class HikeArchiveReaderTest {
         val skippedBomb = zipOf("Hike/Hike.gpx" to gpx, "Hike/Credits.txt" to ByteArray(1_000_000))
         assertThat(readFailure(skippedBomb, staging, HikeArchiveLimits(maxTotalBytes = 100_000)))
             .isEqualTo(GpxImportFailure.TOO_LARGE)
+    }
+
+    @Test
+    fun aPhotoPastItsOwnLimitIsLeftOutAndNamedAndEverythingAroundItIsRead() {
+        val staging = temporaryFolder.newFolder("staging")
+        // iOS zips a folder in no promised order, so the photo can come before the .gpx and the credits.
+        val zip = zipOf(
+            "Hike/Photos/photo-1.dng" to png + 0,
+            "Hike/Photos/photo-2.png" to png,
+            "Hike/Hike.gpx" to gpx,
+            "Elsewhere/Photos/photo-9.dng" to png + 0,
+            "Hike/Photos/photo-3.jpeg" to jpeg,
+            "Hike/Credits.txt" to "credits".encodeToByteArray()
+        )
+
+        val contents = readSuccess(zip, staging, HikeArchiveLimits(maxPhotoBytes = png.size.toLong()))
+
+        assertThat(contents.tooLargePhotos).containsExactly("Photos/photo-1.dng")
+        assertThat(contents.photoFiles.mapValues { (_, file) -> file.readBytes().toList() }).containsExactly(
+            "Photos/photo-2.png",
+            png.toList(),
+            "Photos/photo-3.jpeg",
+            jpeg.toList()
+        )
+        assertThat(contents.photoFileFor("Photos/photo-1.dng")).isNull()
+        assertThat(contents.creditsText?.decodeToString()).isEqualTo("credits")
+        assertThat(staging.listFiles()).hasLength(2)
+    }
+
+    @Test
+    fun whatWasWrittenOfATooLargePhotoIsGoneWhileTheRestOfItIsReadPast() {
+        val staging = temporaryFolder.newFolder("staging")
+        // Random, so the zip is as long as what it unpacks to and its place tells the photo's.
+        val large = Random(0).nextBytes(400_000)
+        val onDisk = ArrayList<Pair<Int, Long>>()
+        val zip = object : ByteArrayInputStream(zipOf("Photos/a.dng" to large, "Hike.gpx" to gpx)) {
+            override fun read(target: ByteArray, offset: Int, length: Int): Int {
+                onDisk += pos to staging.listFiles().orEmpty().sumOf { it.length() }
+                return super.read(target, offset, length)
+            }
+        }
+
+        val result = HikeArchiveReader.read(zip, staging, HikeArchiveLimits(maxPhotoBytes = 100_000))
+
+        assertThat((result as GpxParseResult.Success).value.tooLargePhotos).containsExactly("Photos/a.dng")
+        assertThat(onDisk.maxOf { (_, bytes) -> bytes }).isIn(Range.closed(80_000L, 100_000L))
+        val readPast = onDisk.filter { (position, _) -> position > 120_000 }.map { (_, bytes) -> bytes }
+        assertThat(readPast.size).isGreaterThan(100)
+        assertThat(readPast.toSet()).containsExactly(0L)
+    }
+
+    @Test
+    fun ofTwoPhotosAtOnePathTheFirstThatFitsIsKeptAndHarmsNoOther() {
+        val staging = temporaryFolder.newFolder("staging")
+        val zip = zipOf(
+            "Photos/a.png" to png,
+            "./Photos/a.png" to jpeg,
+            "Photos/b.dng" to png + 0,
+            "./Photos/b.dng" to jpeg,
+            "Photos/c.png" to png,
+            "Photos/d.dng" to png + 0,
+            "Hike.gpx" to gpx
+        )
+
+        val contents = readSuccess(zip, staging, HikeArchiveLimits(maxPhotoBytes = png.size.toLong()))
+
+        assertThat(contents.photoFiles.mapValues { (_, file) -> file.readBytes().toList() }).containsExactly(
+            "Photos/a.png",
+            png.toList(),
+            "Photos/b.dng",
+            jpeg.toList(),
+            "Photos/c.png",
+            png.toList()
+        )
+        assertThat(contents.tooLargePhotos).containsExactly("Photos/b.dng", "Photos/d.dng").inOrder()
+    }
+
+    @Test
+    fun anArchiveCutOffInsideATooLargePhotoIsRefused() {
+        val staging = temporaryFolder.newFolder("staging")
+        val zip = zipOf("Hike.gpx" to gpx, "Photos/a.dng" to Random(0).nextBytes(100_000)).copyOf(50_000)
+
+        assertThat(readFailure(zip, staging, HikeArchiveLimits(maxPhotoBytes = 10_000)))
+            .isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(staging.listFiles()).isEmpty()
+    }
+
+    @Test
+    fun photosLeftOutForTheirSizeStillCountTowardsTheArchivesOwnBounds() {
+        val staging = temporaryFolder.newFolder("staging")
+        val zip = zipOf("Photos/a.png" to png, "Photos/b.png" to png, "Photos/c.png" to png, "Hike.gpx" to gpx)
+        val total = 3L * png.size + gpx.size
+        val bounds = HikeArchiveLimits(maxEntries = 4, maxPhotos = 3, maxPhotoBytes = 1, maxTotalBytes = total)
+
+        assertThat(readSuccess(zip, staging, bounds).tooLargePhotos).hasSize(3)
+        val oneLess = listOf(
+            bounds.copy(maxEntries = 3),
+            bounds.copy(maxPhotos = 2),
+            bounds.copy(maxTotalBytes = total - 1),
+            // The last large photo is what passes the total here, on its very last byte.
+            bounds.copy(maxTotalBytes = 3L * png.size - 1)
+        )
+        for (limits in oneLess) {
+            assertWithMessage("$limits").that(readFailure(zip, staging, limits)).isEqualTo(GpxImportFailure.TOO_LARGE)
+        }
+        assertThat(staging.listFiles()).isEmpty()
+    }
+
+    @Test
+    fun aPhotoThatUnpacksWithoutEndStopsAtTheTotalAndIsNotReadThrough() {
+        val staging = temporaryFolder.newFolder("staging")
+        // Random, so the zip is as long as what it unpacks to and shows how far it was read.
+        val endless = Random(0).nextBytes(1_000_000)
+        val bytes = zipOf("Photos/a.jpeg" to endless, "Hike.gpx" to gpx)
+        val zip = ByteArrayInputStream(bytes)
+        val limits = HikeArchiveLimits(maxPhotoBytes = 1_000, maxTotalBytes = 100_000)
+
+        val result = HikeArchiveReader.read(zip, staging, limits)
+
+        assertThat(result).isEqualTo(GpxParseResult.Failure(GpxImportFailure.TOO_LARGE))
+        // Past the photo's own limit, up to the archive's, and no further than a buffer beyond it.
+        assertThat(bytes.size - zip.available()).isIn(Range.closed(100_000, 110_000))
+        assertThat(staging.listFiles()).isEmpty()
     }
 
     @Test

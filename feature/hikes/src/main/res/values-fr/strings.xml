@@ -256,6 +256,11 @@
         <item quantity="many">%1$d de photos (%2$s) n’ont pas été importées, car Android ne peut pas les ouvrir.</item>
         <item quantity="other">%1$d photos (%2$s) n’ont pas été importées, car Android ne peut pas les ouvrir.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d photo (%2$s) n’a pas été importée, car elle est trop volumineuse.</item>
+        <item quantity="many">%1$d de photos (%2$s) n’ont pas été importées, car elles sont trop volumineuses.</item>
+        <item quantity="other">%1$d photos (%2$s) n’ont pas été importées, car elles sont trop volumineuses.</item>
+    </plurals>
     <string name="hikes_import_landed">Randonnée « %1$s » importée.</string>
     <string name="hikes_import_landed_open">Ouvrir</string>
     <string name="hikes_importing_file_of">Importation du fichier %1$d sur %2$d…</string>

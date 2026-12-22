@@ -119,7 +119,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val waitsForTry = planned?.tryAtEpochMillis != waitedForTryAt &&
             (planned?.remainingMillis(clock.nowEpochMillis()) ?: 0L) > 0L
         val result = when {
-            download.phase == OfflineDownloadPhase.FAILED -> OfflineDownloadExecutionResult.FAILED
+            download.isStopped -> OfflineDownloadExecutionResult.FAILED
             waitsForTry -> callbacks.commitPendingPhase(
                 countryId = countryId,
                 attemptId = download.attemptId,
