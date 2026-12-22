@@ -172,18 +172,17 @@ class RecordingServiceRefusalTest {
         }
     }
 
-    private class Launch(val testScope: TestScope, engine: RecordingEngineLaunch) {
+    private class Launch(val testScope: TestScope, private val engine: RecordingEngineLaunch) {
         val controller = engine.controller
         val journal = engine.journal
         val serviceBridge = engine.serviceBridge
         val locationFeed = engine.locationFeed
         val notificationPoster = engine.notificationPoster
         private val clock = engine.clock
-        private val emit = engine::emitFix
 
         suspend fun walkTo(latitude: Double) {
             clock.advanceBy(Duration.ofSeconds(10))
-            emit(latitude)
+            engine.emitFix(latitude)
             testScope.runCurrent()
         }
 

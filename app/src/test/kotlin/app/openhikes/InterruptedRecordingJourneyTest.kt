@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.LocationRegistrationResult
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
@@ -72,6 +73,9 @@ class InterruptedRecordingJourneyTest {
     lateinit var recordingController: RecordingController
 
     @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -81,6 +85,8 @@ class InterruptedRecordingJourneyTest {
     fun setUp() {
         hiltRule.inject()
         shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        // As the app's own Application does in every process.
+        interruptedHikeNotice.start()
     }
 
     @After
