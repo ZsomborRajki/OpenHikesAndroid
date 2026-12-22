@@ -149,7 +149,7 @@ class RecordingStopSaveDialogKeyboardTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // A control on the screen behind the question, as the map chrome's weather badge is.
+                    // A control on the screen behind the question, as the map's buttons are.
                     Button(
                         onClick = { behindClicks += 1 },
                         modifier = Modifier

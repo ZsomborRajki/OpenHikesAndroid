@@ -224,7 +224,7 @@ class TrailWalkRemindersIntegrationTest {
     fun walkCrossingCivilDuskPostsAfterDarkOnceAndOffTrailSyncsBannerAndQuestion() = runTest {
         val (controller, reminderController) = createControllers()
         val duskMillis = START_TIME_MILLIS + 45L * 60_000L
-        // Weather badge shows a searched place in California while the walked trail's cached snapshot is Bavaria.
+        // The weather chip shows a searched place in California while the walked trail's cached snapshot is Bavaria.
         weatherRepository.placedFlow.value = PlacedWeatherBadge(timeZoneId = "America/Los_Angeles")
         weatherRepository.walkDaylightProvider = { _, _ ->
             WalkDaylight(

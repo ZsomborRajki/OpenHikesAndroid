@@ -88,7 +88,8 @@ internal fun CommunityPreviewTopBar(
     isImporting: Boolean,
     onBack: () -> Unit,
     onImport: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    weatherChip: @Composable () -> Unit = {}
 ) {
     SheetHeader(
         title = title,
@@ -97,6 +98,7 @@ internal fun CommunityPreviewTopBar(
         navigationTestTag = OpenHikesTestTags.COMMUNITY_PREVIEW_BACK,
         modifier = modifier
     ) {
+        weatherChip()
         if (showImportAction) {
             IconButton(
                 onClick = onImport,

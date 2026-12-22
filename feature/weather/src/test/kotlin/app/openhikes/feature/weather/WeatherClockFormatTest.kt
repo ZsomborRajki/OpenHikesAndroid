@@ -85,12 +85,10 @@ class WeatherClockFormatTest {
         hourlyStrip.onChildren()[0].assertContentDescriptionEquals("Now")
         hourlyStrip.onChildren()[1].assertContentDescriptionEquals("3 PM")
         hourlyStrip.onChildren()[2].assertContentDescriptionEquals("4 PM")
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNRISE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAYLIGHT)
             .performScrollTo()
-            .assertTextContains("6:00", substring = true)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNSET)
-            .performScrollTo()
-            .assertTextContains("8:00", substring = true)
+            .assertTextContains("Sunrise 6:00", substring = true)
+            .assertTextContains("Sunset 8:00", substring = true)
 
         // Simulate leaving the app to System Settings, enabling 24-hour format, and returning without process restart.
         composeRule.runOnIdle {
@@ -104,12 +102,10 @@ class WeatherClockFormatTest {
         hourlyStrip.onChildren()[0].assertContentDescriptionEquals("Now")
         hourlyStrip.onChildren()[1].assertContentDescriptionEquals("15")
         hourlyStrip.onChildren()[2].assertContentDescriptionEquals("16")
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNRISE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAYLIGHT)
             .performScrollTo()
-            .assertTextContains("06:00")
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNSET)
-            .performScrollTo()
-            .assertTextContains("20:00")
+            .assertTextContains("Sunrise 06:00", substring = true)
+            .assertTextContains("Sunset 20:00", substring = true)
     }
 
     private class TestLifecycleOwner(initialState: Lifecycle.State) : LifecycleOwner {

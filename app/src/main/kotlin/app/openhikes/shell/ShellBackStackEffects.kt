@@ -21,7 +21,6 @@ import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
-import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
@@ -196,10 +195,7 @@ private fun reconcileMapModesDetent(controllers: ShellNavControllers, currentSta
 }
 
 private fun reconcileWeatherDetent(controllers: ShellNavControllers, currentStack: List<Any>) {
-    if (currentStack.any { it == WeatherDetailRoute || it is PlaceWeatherRoute }) return
-    val previousDetent = controllers.detentBeforeWeather ?: return
-    controllers.sheetDetent = previousDetent
-    controllers.detentBeforeWeather = null
+    controllers.detentMemory.onForecastsClosed(currentStack)?.let { controllers.sheetDetent = it }
 }
 
 internal fun ShellNavControllers.openSettings(exitSearch: () -> Unit) {
@@ -228,17 +224,11 @@ internal fun ShellNavControllers.toggleMapModesRoute(exitSearch: () -> Unit, cle
     }
 }
 
-internal fun ShellNavControllers.toggleWeatherDetailRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (backStack.lastOrNull() == WeatherDetailRoute) {
-        navigator.pop()
-    } else {
-        if (isSearchActive) exitSearch()
-        clearFocus()
-        if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
-        sheetDetent = SheetDetent.EXPANDED
-        navigator.removeRoutesMatching { it == WeatherDetailRoute }
-        navigator.navigate(WeatherDetailRoute)
-    }
+/** Opens the forecast from the home sheet's weather chip, ending a search first. */
+internal fun ShellNavControllers.openWeatherDetail(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigator.openForecast(WeatherDetailRoute)
 }
 
 internal fun ShellNavControllers.proceedToRecordingRoute(

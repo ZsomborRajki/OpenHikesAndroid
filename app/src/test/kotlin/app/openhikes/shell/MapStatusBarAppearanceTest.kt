@@ -84,17 +84,6 @@ class MapStatusBarAppearanceTest {
                 isSystemDark = false
             )
         ).isFalse()
-        assertThat(
-            resolveStatusBarUsesLightIcons(
-                mapStyleId = MapStyleId.OPENHIKES,
-                shellLayout = ShellLayout.BOTTOM_SHEET,
-                sheetDetent = SheetDetent.EXPANDED,
-                fillsEntireWindow = false,
-                isPhotoViewerCoveringMap = false,
-                isSystemDark = false,
-                isWeatherDetailOpen = true
-            )
-        ).isTrue()
     }
 
     @Test

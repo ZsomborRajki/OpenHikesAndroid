@@ -102,6 +102,7 @@ fun HikeLibraryRoute(
     showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
     onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
+    headerAction: @Composable () -> Unit = {},
     importRequested: Boolean = false,
     onImportRequestConsumed: () -> Unit = {},
     viewModel: HikeLibraryViewModel = hiltViewModel(),
@@ -136,6 +137,7 @@ fun HikeLibraryRoute(
         onSearchFocusChanged = onSearchFocusChanged,
         onOpenSettings = onOpenSettings,
         onOpenTotals = onOpenTotals,
+        headerAction = headerAction,
         onOpenHike = onOpenHike,
         onRequestDelete = viewModel::onRequestDelete,
         onConfirmDelete = { viewModel.onConfirmDelete(onHikeDeleted) },
@@ -183,6 +185,7 @@ fun HikeLibraryScreen(
     onCancelDelete: () -> Unit,
     modifier: Modifier = Modifier,
     showSearchHeader: Boolean = true,
+    headerAction: @Composable () -> Unit = {},
     onOpenTotals: () -> Unit = {},
     onDismissImportError: () -> Unit = {},
     onDismissImportReport: () -> Unit = {},
@@ -237,7 +240,8 @@ fun HikeLibraryScreen(
             totalCount = uiState.hikes.size,
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
-            onStopImport = onStopImport
+            onStopImport = onStopImport,
+            trailingAction = headerAction
         )
         if (searchQuery.isBlank()) {
             Spacer(modifier = Modifier.height(ContentSpacing))
@@ -507,7 +511,8 @@ private fun LibraryActionsHeader(
     totalCount: Int,
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
-    onStopImport: () -> Unit
+    onStopImport: () -> Unit,
+    trailingAction: @Composable () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -546,6 +551,8 @@ private fun LibraryActionsHeader(
             ) {
                 Text(text = stringResource(R.string.hikes_import_stop))
             }
+        } else {
+            trailingAction()
         }
     }
 }

@@ -145,7 +145,7 @@ class ReleaseJourneyContractTest {
     }
 
     @Test
-    fun theServedForecastDecodesToTheTemperatureTheBadgeReads() {
+    fun theServedForecastDecodesToTheTemperatureTheChipReads() {
         val now = 1_797_000_000L
         val snapshot = OpenMeteoResponseDecoder.decode(ServedForecast.json(now))
         // What formatTemperatureNarrow shows on the journey's English device: the rounded figure and
@@ -155,7 +155,7 @@ class ReleaseJourneyContractTest {
         }
 
         assertThat(snapshot.capturedAtEpochMillis).isEqualTo(now * MILLIS_PER_SECOND)
-        assertThat(readings).containsExactlyElementsIn(ServedForecast.BADGE_READINGS)
+        assertThat(readings).containsExactlyElementsIn(ServedForecast.CHIP_READINGS)
     }
 
     @Test

@@ -62,6 +62,7 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -577,6 +578,29 @@ class MapShellViewModelTest {
         advanceUntilIdle()
         assertThat(shellVm.chromeUiState.value.overlayState.distanceUnit).isEqualTo(DistanceUnit.METRIC)
         job.cancel()
+    }
+
+    @Test
+    fun aForecastRestoredOverAHikeIsStillThatHikesBeforeItsScreenIsMadeAgain() = runTest {
+        val hike = Hike(
+            id = HikeId("restored"),
+            title = "Thumsee Loop",
+            route = listOf(RouteCoordinate(47.71, 12.81), RouteCoordinate(47.72, 12.83)),
+            distanceMeters = 1_800.0,
+            dateEpochMillis = 0L
+        )
+        val weatherRepo = FakeWeatherRepository()
+        val shellVm = createShellViewModel(
+            hikes = listOf(hike),
+            claimCoordinator = MapClaimCoordinator(),
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = weatherRepo
+        )
+
+        shellVm.syncBackStack(listOf(MapHomeRoute, HikeDetailRoute(hike.id), WeatherDetailRoute))
+        advanceUntilIdle()
+
+        assertThat(weatherRepo.focusedTrails.map { it.first }).containsExactly(hike.id)
     }
 
     @Test

@@ -178,6 +178,10 @@ class CommunityBrowseReorderTest {
         val firstRowTop = composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(found[2].id))
             .fetchSemanticsNode().boundsInRoot.top
         assertThat(activeTop).isLessThan(firstRowTop)
+        // Under the title, which stays in sight with its weather at the sheet's lowest height.
+        val headerTop = composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_REORDER_DONE_BUTTON)
+            .fetchSemanticsNode().boundsInRoot.top
+        assertThat(headerTop).isLessThan(activeTop)
         val activeActions = composeRule.onNodeWithText("Morning Loop")
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
         assertThat(activeActions).isNull()

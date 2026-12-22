@@ -31,7 +31,7 @@ object AppTestTags {
     const val RECORDING_STOP_NAME_FIELD = "recording-stop-name-field"
     const val RECORDING_STOP_SAVE_BUTTON = "recording-stop-save-button"
     const val WIDGET_CONFIG_SCREEN = "widget-config-screen"
-    const val WEATHER_BADGE = "weather-badge"
+    const val WEATHER_CHIP = "weather-chip"
 }
 
 /**

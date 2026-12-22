@@ -369,7 +369,6 @@ private fun ShellFloatingControlsOverlay(
         walkChrome = chromeBundle.walkChrome,
         placesChrome = MapPlacesChromeState(searchAreaPill = chromeBundle.searchAreaPill),
         communityChrome = chromeBundle.communityChrome,
-        weatherChrome = chromeBundle.weatherChrome,
         basemapChrome = chromeBundle.basemapChrome,
         activityChrome = chromeBundle.activityChrome,
         tipChrome = tipChrome,

@@ -49,19 +49,16 @@ class WeatherDaylightAndForecastTest {
                 day1 + 74_100_000L
             )
         )
-        val readingAt2350 = day1 - 10L * 60L * 1_000L
         val viewedAt0010 = day1 + 10L * 60L * 1_000L
 
         val upcoming = WeatherDaySummary.upcoming(week, asOfEpochMillis = viewedAt0010, zoneId = berlin)
         assertThat(upcoming).hasSize(1)
         assertThat(upcoming.first().epochMillis).isEqualTo(day1)
 
-        // Today is day1, while the reading was taken on yesterday (day0) -> holdsReading is false.
-        val today = WeatherToday.resolve(upcoming, viewedAt0010, readingAt2350, berlin)
-        assertThat(today).isNotNull()
-        assertThat(today!!.day.epochMillis).isEqualTo(day1)
-        assertThat(today.holdsReading).isFalse()
-        assertThat(today.daylight.sunsetEpochMillis).isEqualTo(day1 + 72_000_000L)
+        // Today is the day the hiker looks, not the first day in the reading (day0).
+        val today = WeatherDaySummary.today(upcoming, viewedAt0010, berlin)
+        assertThat(today?.epochMillis).isEqualTo(day1)
+        assertThat(today?.daylight?.sunsetEpochMillis).isEqualTo(day1 + 72_000_000L)
 
         // Hourly strip drops elapsed hours and identifies the hour in progress.
         val h0 = day1 - WeatherHourlyPolicy.HOUR_MILLIS
