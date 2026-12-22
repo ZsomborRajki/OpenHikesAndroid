@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +28,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -636,7 +638,15 @@ internal fun FollowPathsCard(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(CardPadding),
+            modifier = Modifier
+                .toggleable(
+                    value = snapsToPaths,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onToggle
+                )
+                .padding(CardPadding)
+                .testTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP),
             verticalArrangement = Arrangement.spacedBy(RowVerticalPadding)
         ) {
             Row(
@@ -650,11 +660,12 @@ internal fun FollowPathsCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
+                // The card is the switch; this one keeps the room a switch of its own would take.
                 Switch(
                     checked = snapsToPaths,
-                    onCheckedChange = onToggle,
+                    onCheckedChange = null,
                     enabled = enabled,
-                    modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 )
             }
             Text(

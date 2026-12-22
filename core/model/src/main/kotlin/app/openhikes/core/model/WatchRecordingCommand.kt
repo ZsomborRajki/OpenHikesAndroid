@@ -131,8 +131,15 @@ sealed interface WatchCommandAnswer {
  *
  * Every button is disabled while one press waits: the phone answers one command at a time, and a
  * Stop sent while a Pause is in flight would be issued against a state neither press saw.
+ *
+ * [refusedCommandId] is the press [refusal] answers, which tells the same refusal of two presses
+ * apart; `null` for a refusal that answers none ([staleTap]).
  */
-data class WatchCommandWait(val pending: WatchRecordingCommand? = null, val refusal: WatchCommandRefusal? = null) {
+data class WatchCommandWait(
+    val pending: WatchRecordingCommand? = null,
+    val refusal: WatchCommandRefusal? = null,
+    val refusedCommandId: String? = null
+) {
     val pendingAction: WatchRecordingAction?
         get() = pending?.action
 
@@ -156,7 +163,11 @@ data class WatchCommandWait(val pending: WatchRecordingCommand? = null, val refu
      * to the hiker; any other is late and returns this wait unchanged.
      */
     fun receive(answer: WatchCommandAnswer): WatchCommandWait = if (pending != null && pending.id == answer.commandId) {
-        WatchCommandWait(pending = null, refusal = answer.refusal)
+        WatchCommandWait(
+            pending = null,
+            refusal = answer.refusal,
+            refusedCommandId = answer.commandId.takeIf { answer.refusal != null }
+        )
     } else {
         this
     }
@@ -164,8 +175,9 @@ data class WatchCommandWait(val pending: WatchRecordingCommand? = null, val refu
     /** The phone went out of reach: no answer worth waiting for is coming. */
     fun phoneLost(): WatchCommandWait = copy(pending = null)
 
-    fun acknowledgeRefusal(): WatchCommandWait = copy(refusal = null)
+    fun acknowledgeRefusal(): WatchCommandWait = copy(refusal = null, refusedCommandId = null)
 
     /** A tap that can no longer be matched to a press says so, unless a press is waiting. */
-    fun staleTap(): WatchCommandWait = if (pending != null) this else copy(refusal = WatchCommandRefusal.STALE_BUTTON)
+    fun staleTap(): WatchCommandWait =
+        if (pending != null) this else WatchCommandWait(refusal = WatchCommandRefusal.STALE_BUTTON)
 }

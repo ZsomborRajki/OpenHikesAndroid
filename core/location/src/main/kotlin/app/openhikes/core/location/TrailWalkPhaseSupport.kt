@@ -1,7 +1,11 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.ActivityHaptic
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Pauses and resumes the walk under [DefaultTrailWalkController]'s lock, each only once its
@@ -13,11 +17,13 @@ internal class TrailWalkPhaseSupport(
     private val syncJunctionGuide: () -> Unit,
     private val publishFlows: (Long) -> Unit
 ) {
+    /** Also takes over a walk that waits for Location, which then no longer goes on by itself. */
     suspend fun pauseLocked(current: TrailWalkRecord, now: Long): Boolean {
         val paused = current.pausedAt(now)
         if (!runtime.persistMilestone(paused, now)) return refusedLocked(now)
         runtime.signal(ActivityHaptic.PAUSED)
         runtime.activeRecord = paused
+        runtime.isLocationOff = false
         runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
         runtime.publishLiveUpdate(now)
         runtime.syncLocationFeed()
@@ -26,10 +32,79 @@ internal class TrailWalkPhaseSupport(
         return true
     }
 
-    suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean {
+    /**
+     * Location went off on the phone at [sinceEpochMillis]: the walk waits for it in a pause of its
+     * own, and goes on by itself ([locationCameBackLocked]). The trail passed meanwhile was not
+     * seen, so it is not covered, and its time is not walked time. No reminder is armed: with no
+     * fixes there is nothing to notice the hiker walking on by. A question whether they left the
+     * trail goes, as at any pause: it would stand in front of the way to the switch.
+     *
+     * Not cut short when the caller is, such as by the closing of the hike's sheet: a walk that
+     * waits without saying so would say that it follows the trail until Location is back.
+     */
+    suspend fun locationWentOffLocked(sinceEpochMillis: Long, now: Long) = withContext(NonCancellable) {
+        val current = runtime.activeRecord
+        // Back while this waited for its turn, there is nothing to wait for.
+        if (current?.phase != TrailWalkPhase.FOLLOWING || !runtime.location.isLocationOff) return@withContext
+        val waiting = current.pausedAt(maxOf(sinceEpochMillis, current.lastStoredAtEpochMillis))
+        runtime.activeRecord = waiting
+        runtime.isLocationOff = true
+        runtime.offTrailQuestion = null
+        runtime.location.dropWalkWarnings()
+        // Not refused as the hiker's own pause is: Location is off whether or not this is stored.
+        runtime.persistMilestone(waiting, now)
+        runtime.signal(ActivityHaptic.PAUSED)
+        runtime.publishLiveUpdate(now)
+        runtime.syncLocationFeed()
+        syncJunctionGuide()
+        publishFlows(now)
+    }
+
+    /**
+     * Location is back on: a walk that waited for it goes on with the service and the request for
+     * fixes it still has. Android would refuse a new service start from the background.
+     */
+    suspend fun locationCameBackLocked(now: Long) {
+        val waiting = runtime.activeRecord
+        if (waiting == null || !runtime.isLocationOff) return
+        val resumed = waiting.resumedAt(now)
+        runtime.activeRecord = resumed
+        runtime.isLocationOff = false
+        runtime.persistMilestone(resumed, now)
+        runtime.signal(ActivityHaptic.RESUMED)
+        runtime.publishLiveUpdate(now)
+        runtime.syncLocationFeed()
+        syncJunctionGuide()
+        publishFlows(now)
+    }
+
+    /**
+     * The walk hears [fix], maybe the first since Location went off, for however short a time: the
+     * trail and the time in between were not seen, also when the walk never waited for it, and a
+     * walk about to start by itself sets off afresh.
+     */
+    fun heardLocked(fix: LocationFix) {
+        if (fix.locationOffAtElapsedMillis == runtime.heardLocationOffAtMillis) return
+        val following = runtime.activeRecord?.takeIf { it.phase == TrailWalkPhase.FOLLOWING }
+        val unseenSince = following?.let { runtime.unseenSinceMillis(it, fix.locationOffAtElapsedMillis) }
+        if (following != null && unseenSince != null) {
+            runtime.activeRecord = following.pausedAt(unseenSince)
+                .resumedAt(maxOf(unseenSince, fix.timestampEpochMillis))
+        }
+        runtime.pendingStart = null
+        runtime.arrivalConfirmation = runtime.arrivalConfirmation?.copy(pending = null)
+        runtime.heardLocationOffAtMillis = fix.locationOffAtElapsedMillis
+    }
+
+    /** A walk that already waits for Location goes on by itself, the moment there is anything to go on with. */
+    suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean =
+        (runtime.isLocationOff && runtime.location.isLocationOff) || goOnLocked(current, now)
+
+    private suspend fun goOnLocked(current: TrailWalkRecord, now: Long): Boolean {
         val resumed = current.resumedAt(now)
         if (!runtime.persistMilestone(resumed, now)) return refusedLocked(now)
         runtime.activeRecord = resumed
+        runtime.isLocationOff = false
         runtime.isLocationConfirmed = false
         runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
         publishFlows(now)
@@ -38,11 +113,12 @@ internal class TrailWalkPhaseSupport(
         // first, and taken back below if either fails.
         val serviceStarted = runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
-        return if (serviceStarted && registration is LocationRegistrationResult.Registered) {
+        return if (registration?.isTaken == true) {
             runtime.isLocationConfirmed = true
             syncJunctionGuide()
             runtime.signal(ActivityHaptic.RESUMED)
             publishFlows(now)
+            if (runtime.location.isLocationOff) locationWentOffLocked(now, now)
             true
         } else {
             runtime.location.recordPermissionIssueFrom(registration)
