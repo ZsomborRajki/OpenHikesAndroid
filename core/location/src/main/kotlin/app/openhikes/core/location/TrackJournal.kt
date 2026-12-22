@@ -50,7 +50,7 @@ class TrackJournal(
 ) : RecordingDraftPlacesJournal {
     val journalFile: File = File(directory, JOURNAL_FILE_NAME)
     val metadataFile: File = File(directory, METADATA_FILE_NAME)
-    private val seenFile: File = File(directory, SEEN_FILE_NAME)
+    internal val seenMark = SeenRecordingMark(directory, ioDispatcher)
 
     private val placesFile = RecordingJournalPlaces(directory)
     private val mutex = Mutex()
@@ -299,20 +299,6 @@ class TrackJournal(
             readMetadataOrNull()?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }
         }
     }
-
-    /** Notes that the hiker saw the [openSession] standing still on the recording screen, as it is now. */
-    internal suspend fun markOpenSessionSeen() {
-        val session = openSession() ?: return
-        withContext(ioDispatcher) { runCatching { seenFile.writeText(session.seenMark) } }
-    }
-
-    /** Whether the hiker saw [session] standing still, and nothing was written to it since. */
-    internal suspend fun wasSeen(session: TrackJournalMetadata): Boolean = withContext(ioDispatcher) {
-        runCatching { seenFile.readText() }.getOrNull() == session.seenMark
-    }
-
-    private val TrackJournalMetadata.seenMark: String
-        get() = "$sessionId $lastUpdatedAtEpochMillis"
 
     private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching {
         json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
@@ -673,7 +659,7 @@ class TrackJournal(
             throw TrackJournalException.Io("Failed to delete track journal file")
         }
         placesFile.clear()
-        runCatching { deleteIfPresent(seenFile) }
+        seenMark.clear()
         if (!deleteIfPresent(metadataFile)) {
             throw TrackJournalException.Io("Failed to delete journal metadata file")
         }
@@ -741,7 +727,6 @@ class TrackJournal(
     companion object {
         const val JOURNAL_FILE_NAME = "recording.otrk"
         const val METADATA_FILE_NAME = "recording.json"
-        private const val SEEN_FILE_NAME = "recording.seen"
         const val BATCH_SIZE = 10
         const val MAX_FLUSH_INTERVAL_MILLIS = 5_000L
         const val MAX_FLUSH_RETRY_ATTEMPTS = 3

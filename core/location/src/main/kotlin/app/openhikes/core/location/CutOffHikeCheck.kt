@@ -35,7 +35,7 @@ class CutOffHikeCheck @Inject constructor(
     suspend fun find(): CutOffHike? {
         val recording = journal.openSession()
         val walk = if (recording == null) cutOffWalk() else null
-        val isKnown = recording != null && (recording.isPausedByHiker || journal.wasSeen(recording))
+        val isKnown = recording != null && (recording.isPausedByHiker || journal.seenMark.isOn(recording))
         if (isKnown || (recording == null && walk == null)) return null
         locationFeed.refreshPermissionStatus()
         val isLocationAllowed = locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
@@ -52,7 +52,9 @@ class CutOffHikeCheck @Inject constructor(
     }
 
     /** The recording screen has shown the hiker the recording that waits: it is not told of again. */
-    suspend fun markRecordingSeen() = journal.markOpenSessionSeen()
+    suspend fun markRecordingSeen() {
+        journal.openSession()?.let { journal.seenMark.put(it) }
+    }
 
     private suspend fun cutOffWalk(): TrailWalkRecord? = hikeRepository.getOpenWalksInProgress()
         .getOrNull()

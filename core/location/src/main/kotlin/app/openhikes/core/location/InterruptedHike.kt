@@ -25,7 +25,10 @@ enum class HikeInterruption {
     /** Android refused the service to a recording that had only just begun: there is none, and nothing to keep. */
     NOT_STARTED,
 
-    /** Android refused the service to a recording that took over from a followed trail: it waits, paused, with its line. */
+    /**
+     * Android refused the service to a recording that took over from a followed trail: it waits, paused,
+     * with the line walked so far.
+     */
     NOT_TAKEN_OVER,
 
     /** The hike was stopped and could not be saved into the library. */
