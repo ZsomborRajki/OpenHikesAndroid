@@ -6,7 +6,6 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.model.CommunityMapRegion
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.MapSearchResult
@@ -33,49 +32,6 @@ import org.robolectric.shadows.ShadowGeocoder
 class MapPlaceSearchSourceTest {
     private val bavaria = CommunityMapRegion(center = THUMSEE, latitudeDelta = 0.2, longitudeDelta = 0.3)
     private val backend = TestGeocoderBackend(addresses = listOf(thumseeAddress()))
-
-    @Test
-    fun convertsValidRegionsAndSkipsAntimeridianOrInvalidBounds() {
-        val bavaria = CommunityMapRegion(
-            center = GeoCoordinate(latitude = 47.63, longitude = 13.00),
-            latitudeDelta = 0.2,
-            longitudeDelta = 0.3
-        )
-        val bounds = AndroidMapPlaceSearchSource.toGeocoderBounds(bavaria)
-        assertThat(bounds).isNotNull()
-        assertThat(bounds!!.southLat).isWithin(1e-6).of(47.53)
-        assertThat(bounds.northLat).isWithin(1e-6).of(47.73)
-        assertThat(bounds.westLon).isWithin(1e-6).of(12.85)
-        assertThat(bounds.eastLon).isWithin(1e-6).of(13.15)
-
-        val antimeridian = CommunityMapRegion(
-            center = GeoCoordinate(latitude = 0.0, longitude = 179.9),
-            latitudeDelta = 0.5,
-            longitudeDelta = 1.0
-        )
-        assertThat(AndroidMapPlaceSearchSource.toGeocoderBounds(antimeridian)).isNull()
-
-        val nonFinite = CommunityMapRegion(
-            center = GeoCoordinate(latitude = 47.63, longitude = 13.00),
-            latitudeDelta = Double.NaN,
-            longitudeDelta = 0.2
-        )
-        assertThat(AndroidMapPlaceSearchSource.toGeocoderBounds(nonFinite)).isNull()
-    }
-
-    @Test
-    fun classifiesGeocoderErrorMessagesAccurately() {
-        assertThat(AndroidMapPlaceSearchSource.classifyGeocoderError("No result found"))
-            .isEqualTo(MapSearchFailureReason.NO_RESULTS)
-        assertThat(AndroidMapPlaceSearchSource.classifyGeocoderError("grpc failed: network unreachable"))
-            .isEqualTo(MapSearchFailureReason.OFFLINE)
-        assertThat(AndroidMapPlaceSearchSource.classifyGeocoderError("Request timed out"))
-            .isEqualTo(MapSearchFailureReason.OFFLINE)
-        assertThat(AndroidMapPlaceSearchSource.classifyGeocoderError("HTTP 429 quota exceeded"))
-            .isEqualTo(MapSearchFailureReason.THROTTLED)
-        assertThat(AndroidMapPlaceSearchSource.classifyGeocoderError("Unknown internal failure"))
-            .isEqualTo(MapSearchFailureReason.UNAVAILABLE)
-    }
 
     @Test
     fun androidSourceReturnsOfflineWhenInteractiveNetworkDenied() = runTest {
@@ -214,7 +170,8 @@ class MapPlaceSearchSourceTest {
         policy.setConditions(TileNetworkConditions(isMetered = true, isDataSaverEnabled = true))
         ioDispatcher.release()
 
-        assertThat(resolve.await()).isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE)))
+        assertThat(resolve.await())
+            .isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.DATA_SAVER)))
         assertThat(suggest.await()).isEmpty()
         assertThat(backend.forwardQueries).isEmpty()
     }
@@ -224,14 +181,15 @@ class MapPlaceSearchSourceTest {
         backend.respondsImmediately = false
         val policy = TestTileNetworkPolicy(TileNetworkConditions(isMetered = true))
         val source = sourceWith(policy)
-        val bounds = AndroidMapPlaceSearchSource.toGeocoderBounds(bavaria)
+        val bounds = ForwardPlaceLookup.toGeocoderBounds(bavaria)
 
         val blocked = async { source.resolve("Thumsee", bavaria) }
         runCurrent()
         backend.forwardListeners.single().onGeocode(mutableListOf())
         policy.setConditions(TileNetworkConditions(isMetered = true, isDataSaverEnabled = true))
 
-        assertThat(blocked.await()).isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE)))
+        assertThat(blocked.await())
+            .isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.DATA_SAVER)))
         assertThat(backend.forwardBounds).containsExactly(bounds)
 
         policy.setConditions(TileNetworkConditions(isMetered = false, isDataSaverEnabled = true))

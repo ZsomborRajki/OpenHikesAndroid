@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Čeká se na vaši polohu</string>
     <string name="trail_search_location_denied">Přístup k poloze je vypnutý</string>
     <string name="trail_search_failed">Toto místo se nepodařilo najít. Zkuste hledat jinak.</string>
+    <string name="trail_search_offline">Místa se nepodařilo vyhledat. Zdá se, že jste offline.</string>
+    <string name="trail_search_data_saver">Spořič dat je zapnutý. Chcete-li vyhledat místa, vypněte Spořič dat.</string>
+    <string name="trail_search_busy">Místa se nepodařilo vyhledat. Služba hledání na mapě je vytížená. Zkuste to za chvíli znovu.</string>
+    <string name="trail_search_unavailable">Místa se nepodařilo vyhledat. Zkuste to za chvíli znovu.</string>
     <string name="trail_search_remove_recent_description">Odebrat nedávné místo</string>
     <string name="trail_place_dropped_pin">Špendlík na mapě</string>
     <string name="trail_place_add_stop">Přidat zastávku</string>

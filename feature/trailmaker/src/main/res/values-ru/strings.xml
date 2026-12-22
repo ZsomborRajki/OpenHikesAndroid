@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Ожидание геопозиции</string>
     <string name="trail_search_location_denied">Доступ к геопозиции выключен</string>
     <string name="trail_search_failed">Не удалось найти это место. Попробуйте другой запрос.</string>
+    <string name="trail_search_offline">Не удалось выполнить поиск мест. Похоже, вы не в сети.</string>
+    <string name="trail_search_data_saver">Включена экономия трафика. Отключите экономию трафика, чтобы искать места.</string>
+    <string name="trail_search_busy">Не удалось выполнить поиск мест. Сервис поиска по карте перегружен. Повторите попытку чуть позже.</string>
+    <string name="trail_search_unavailable">Не удалось выполнить поиск мест. Повторите попытку чуть позже.</string>
     <string name="trail_search_remove_recent_description">Удалить недавнее место</string>
     <string name="trail_place_dropped_pin">Поставленная метка</string>
     <string name="trail_place_add_stop">Добавить остановку</string>
