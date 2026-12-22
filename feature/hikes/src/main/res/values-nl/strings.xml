@@ -237,6 +237,10 @@
         <item quantity="one">%1$d foto van iemand anders is niet geïmporteerd, omdat de maker en licentie niet te lezen waren.</item>
         <item quantity="other">%1$d foto’s van anderen zijn niet geïmporteerd, omdat de makers en licenties niet te lezen waren.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_unopened">
+        <item quantity="one">%1$d foto (%2$s) is niet geïmporteerd, omdat Android deze niet kan openen.</item>
+        <item quantity="other">%1$d foto’s (%2$s) zijn niet geïmporteerd, omdat Android ze niet kan openen.</item>
+    </plurals>
     <string name="hikes_import_landed">‘%1$s’ geïmporteerd.</string>
     <string name="hikes_import_landed_open">Openen</string>
     <string name="hikes_importing_file_of">Bestand %1$d van %2$d importeren…</string>

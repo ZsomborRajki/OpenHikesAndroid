@@ -8,12 +8,15 @@ import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.Instant
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -31,8 +34,12 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
-/** When a restored archive says its photos were taken, and what a restore stopped partway leaves on disk. */
+/**
+ * Which files of an archive are restored as photos, when it says they were taken, and what a restore
+ * stopped partway leaves on disk.
+ */
 @RunWith(RobolectricTestRunner::class)
 class HikeArchivePhotoRestoreTest {
     @get:Rule
@@ -131,14 +138,126 @@ class HikeArchivePhotoRestoreTest {
         }
     }
 
-    private suspend fun TestScope.restoredPhoto(source: GpxFileSource): HikePhoto {
-        val result = store().restore(source, ARCHIVE_URI) as GpxImportResult.Success
-        return portableDb.hikePhotoDao().getByHikeId(result.importedHikes.single().id.value).single().toDomain()
+    @Test
+    fun aPictureAndroidCannotOpenIsCountedAndNamedAndTheGoodOnesAroundItAreKept() = runTest {
+        val (result, photos) = restored(
+            archive(
+                UNSET_CLOCK_MARKER + UNSET_CLOCK_MARKER.replace(PHOTO_PATH, "Photos/photo-2.tiff"),
+                PHOTO_PATH to SeededPhotoGenerator.generateJpeg(1),
+                "Photos/photo-2.tiff" to TIFF,
+                "Photos/photo-3.jpeg" to SeededPhotoGenerator.generateJpeg(3)
+            )
+        )
+
+        assertThat(result.unopenedPhotos).isEqualTo(UnopenedPhotos(count = 1, fileNames = listOf("photo-2.tiff")))
+        assertThat(result.photosLeftOut).isEqualTo(0)
+        // The spot it was taken at stays, as for a photo whose file the archive does not hold.
+        assertThat(photos.map { it.isPlaceOnly to (it.coordinate != null) })
+            .containsExactly(false to true, true to true, false to false)
+        assertThat(originals()).hasSize(2)
+    }
+
+    @Test
+    fun aFileIsKeptAsWhatItsBytesAreAndNeverForItsName() = runTest {
+        val dng = ByteBuffer.allocate(26).order(ByteOrder.LITTLE_ENDIAN)
+            .put(TIFF, 0, 8).putShort(1).putShort(0xC612.toShort()).array()
+        val files = listOf(
+            Triple("photo-1.dng", dng, "dng"),
+            Triple("photo-1.bmp", BMP, "bmp"),
+            Triple("photo-1.avif", "\u0000\u0000\u0000\u0018ftypavif".encodeToByteArray(), "avif"),
+            Triple("photo-1.tiff", SeededPhotoGenerator.generateJpeg(1), "jpeg"),
+            Triple("photo-1.dng", TIFF, null),
+            Triple("photo-1.jpeg", "<html>Not a picture</html>".encodeToByteArray(), null),
+            Triple("photo-1.jpeg", ByteArray(0), null)
+        )
+        for ((name, bytes, kept) in files) {
+            // Robolectric has no decoder for some of these, and only their names are in question here.
+            val (result, photos) = restored(archive("", "Photos/$name" to bytes), store(canOpen = { true }))
+
+            assertWithMessage("$name as $kept").that(photos.map { it.pathExtension }).isEqualTo(listOfNotNull(kept))
+            assertWithMessage("$name as $kept").that(originals().map { it.readBytes().toList() })
+                .isEqualTo(listOfNotNull(kept).map { bytes.toList() })
+            assertWithMessage("$name as $kept").that(result.unopenedPhotos)
+                .isEqualTo(if (kept == null) UnopenedPhotos(1, listOf(name)) else UnopenedPhotos())
+        }
+    }
+
+    // Android's own decoder: Robolectric's stand-in throws its own errors on a broken file.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun aFileThatOnlyStartsLikeAPictureIsNotKeptAsOne() = runTest {
+        val jpeg = SeededPhotoGenerator.generateJpeg(1)
+        val zeroSized = BMP.copyOf().apply { fill(0, fromIndex = 18, toIndex = 26) }
+        val broken = listOf(
+            "photo-1.jpeg" to jpeg.copyOf(24),
+            "photo-2.bmp" to zeroSized,
+            "photo-3.bmp" to BMP.copyOf(20),
+            "photo-4.avif" to "\u0000\u0000\u0000\u0018ftypavif".encodeToByteArray()
+        )
+        val good = listOf("photo-5.jpeg" to jpeg, "photo-6.bmp" to BMP)
+
+        val (result, photos) = restored(
+            archive("", *(broken + good).map { (name, bytes) -> "Photos/$name" to bytes }.toTypedArray())
+        )
+
+        assertThat(photos.map { it.pathExtension }).containsExactly("jpeg", "bmp")
+        assertThat(result.unopenedPhotos).isEqualTo(UnopenedPhotos(4, broken.take(3).map { it.first }))
+        assertThat(originals()).hasSize(2)
+    }
+
+    @Test
+    fun whatWindowsLeavesInAFolderIsNoPhotoUnlessItIsAPicture() = runTest {
+        val (result, photos) = restored(
+            archive(
+                "",
+                "Photos/Thumbs.db" to byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte()),
+                "Photos/desktop.ini" to SeededPhotoGenerator.generateJpeg(1)
+            )
+        )
+
+        assertThat(result.unopenedPhotos).isEqualTo(UnopenedPhotos())
+        assertThat(photos.map { it.pathExtension }).containsExactly("jpeg")
+    }
+
+    @Test
+    fun everyFileLeftOutIsCountedOnceAndOnlyTheFirstOnesAreNamed() = runTest {
+        val unopened = (1..5).map { "Photos/photo-$it.tiff" to TIFF }
+        val credits = "Photos/photo-6.tiff\nFoto von Wanderin · CC BY-SA 4.0\nhttps://example.org/wiki/File:Lake.jpg\n"
+
+        val (result, photos) = restored(
+            archive(
+                "",
+                *unopened.toTypedArray(),
+                "Photos/photo-6.tiff" to TIFF,
+                "Credits.txt" to credits.encodeToByteArray()
+            )
+        )
+
+        assertThat(result.unopenedPhotos)
+            .isEqualTo(UnopenedPhotos(5, listOf("photo-1.tiff", "photo-2.tiff", "photo-3.tiff")))
+        // Somebody else's, under a credit that cannot be kept: left out for that, whatever its format.
+        assertThat(result.photosLeftOut).isEqualTo(1)
+        assertThat(photos).isEmpty()
+        assertThat(originals()).isEmpty()
+    }
+
+    private suspend fun TestScope.restoredPhoto(source: GpxFileSource): HikePhoto = restored(source).second.single()
+
+    private suspend fun TestScope.restored(
+        source: GpxFileSource,
+        store: HikeArchiveImportStore = store()
+    ): Pair<GpxImportResult.Success, List<HikePhoto>> {
+        val result = store.restore(source, ARCHIVE_URI) as GpxImportResult.Success
+        val rows = portableDb.hikePhotoDao().getByHikeId(result.importedHikes.single().id.value)
+        return result to rows.map { it.toDomain() }
     }
 
     private fun originals(): List<File> = photosDir.walkTopDown().filter { it.isFile }.toList()
 
-    private fun TestScope.store(wrap: (HikePhotoStore) -> HikePhotoStore = { it }): HikeArchiveImportStore {
+    private fun TestScope.store(
+        canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen,
+        wrap: (HikePhotoStore) -> HikePhotoStore = { it }
+    ): HikeArchiveImportStore {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = TestClock(NOW)
         if (::photosDir.isInitialized) photosDir.deleteRecursively()
@@ -165,7 +284,8 @@ class HikeArchivePhotoRestoreTest {
             photoStore = wrap(disk),
             clock = clock,
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            canOpen = canOpen
         )
     }
 
@@ -175,7 +295,9 @@ class HikeArchivePhotoRestoreTest {
         return file.readBytes()
     }
 
-    private fun archive(waypoint: String, photo: ByteArray): GpxFileSource {
+    private fun archive(waypoint: String, photo: ByteArray): GpxFileSource = archive(waypoint, PHOTO_PATH to photo)
+
+    private fun archive(waypoint: String, vararg files: Pair<String, ByteArray>): GpxFileSource {
         val gpx = """
             <gpx version="1.1" creator="Editor">$waypoint<trk><name>Year end</name><trkseg>
               <trkpt lat="47.60" lon="12.80"><time>${Instant.ofEpochMilli(WALKED_AT)}</time></trkpt>
@@ -184,8 +306,8 @@ class HikeArchivePhotoRestoreTest {
         """.trimIndent()
         val zip = ByteArrayOutputStream()
         ZipOutputStream(zip).use { output ->
-            for ((name, bytes) in listOf("Hike/Hike.gpx" to gpx.encodeToByteArray(), "Hike/$PHOTO_PATH" to photo)) {
-                output.putNextEntry(ZipEntry(name))
+            for ((name, bytes) in listOf("Hike.gpx" to gpx.encodeToByteArray(), *files)) {
+                output.putNextEntry(ZipEntry("Hike/$name"))
                 output.write(bytes)
                 output.closeEntry()
             }
@@ -198,6 +320,12 @@ class HikeArchivePhotoRestoreTest {
     private companion object {
         const val ARCHIVE_URI = "content://downloads/hike.zip"
         const val PHOTO_PATH = "Photos/photo-1.jpeg"
+
+        /** The start of a TIFF, which iOS keeps and Android has no decoder for. */
+        val TIFF = byteArrayOf(0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+        /** A whole BMP of two by two pixels. */
+        val BMP: ByteArray = twoByTwoBmp()
         const val HOUR_MILLIS = 3_600_000L
         const val DAY_MILLIS = 24 * HOUR_MILLIS
         val WALKED_AT = millis("2025-12-31T10:00:00Z")

@@ -9,11 +9,14 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -23,6 +26,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -84,7 +88,29 @@ class IncomingGpxImportHostTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_FAILURE_DIALOG).assertDoesNotExist()
     }
 
-    private fun showHost(): IncomingGpxImportViewModel {
+    @Test
+    fun theNextReportOpensAtItsTopHoweverFarTheLastOneWasScrolled() {
+        // Taller than any window, however narrow Robolectric makes the letters.
+        val names = listOf("photo\n".repeat(100))
+        val counts = longArrayOf(1, 1, 1, 0, 0, 0, 2, 1, 1, 0, 0, 0)
+        val photos = listOf(1L, 2L).associateWith { UnopenedPhotos(count = 3, fileNames = names) }
+        val saved = mapOf(
+            "incoming_gpx_pending_reports" to counts,
+            "incoming_gpx_pending_unopened_photos" to Json.encodeToString(photos)
+        )
+        showHost(SavedStateHandle(saved))
+        fun scrolled() = composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertThat(scrolled()).isGreaterThan(0f)
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS).performClick()
+
+        assertThat(scrolled()).isEqualTo(0f)
+    }
+
+    private fun showHost(savedState: SavedStateHandle = SavedStateHandle()): IncomingGpxImportViewModel {
         val viewModel = IncomingGpxImportViewModel(
             hikeRepository = repository,
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -92,7 +118,7 @@ class IncomingGpxImportHostTest {
             trailWalkController = FakeTrailWalkController(),
             mapFocusGate = MapFocusGate(),
             landings = GpxImportLandings(),
-            savedState = SavedStateHandle()
+            savedState = savedState
         )
         viewModelStore.put("incoming", viewModel)
         composeRule.setContent {
