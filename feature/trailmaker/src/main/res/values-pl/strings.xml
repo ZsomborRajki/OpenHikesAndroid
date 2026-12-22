@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Oczekiwanie na Twoje położenie</string>
     <string name="trail_search_location_denied">Dostęp do położenia jest wyłączony</string>
     <string name="trail_search_failed">Nie znaleziono tego miejsca. Spróbuj innego wyszukiwania.</string>
+    <string name="trail_search_offline">Nie udało się wyszukać miejsc. Wygląda na to, że jesteś offline.</string>
+    <string name="trail_search_data_saver">Oszczędzanie danych jest włączone. Wyłącz Oszczędzanie danych, aby wyszukać miejsca.</string>
+    <string name="trail_search_busy">Nie udało się wyszukać miejsc. Usługa wyszukiwania na mapie jest zajęta. Spróbuj ponownie za chwilę.</string>
+    <string name="trail_search_unavailable">Nie udało się wyszukać miejsc. Spróbuj ponownie za chwilę.</string>
     <string name="trail_search_remove_recent_description">Usuń ostatnie miejsce</string>
     <string name="trail_place_dropped_pin">Dodana pinezka</string>
     <string name="trail_place_add_stop">Dodaj przystanek</string>

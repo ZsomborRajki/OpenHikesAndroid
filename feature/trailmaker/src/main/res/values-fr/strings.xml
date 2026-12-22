@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">En attente de votre position</string>
     <string name="trail_search_location_denied">L’accès à la position est désactivé</string>
     <string name="trail_search_failed">Ce lieu est introuvable. Essayez une autre recherche.</string>
+    <string name="trail_search_offline">Impossible de rechercher des lieux. Vous semblez être hors ligne.</string>
+    <string name="trail_search_data_saver">L’Économiseur de données est activé. Désactivez l’Économiseur de données pour rechercher des lieux.</string>
+    <string name="trail_search_busy">Impossible de rechercher des lieux. Le service de recherche de lieux est saturé. Réessayez dans un instant.</string>
+    <string name="trail_search_unavailable">Impossible de rechercher des lieux. Réessayez dans un instant.</string>
     <string name="trail_search_remove_recent_description">Retirer le lieu récent</string>
     <string name="trail_place_dropped_pin">Épingle placée</string>
     <string name="trail_place_add_stop">Ajouter une étape</string>

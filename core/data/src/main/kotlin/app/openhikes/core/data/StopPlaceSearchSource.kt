@@ -5,23 +5,30 @@ import android.location.Address
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.model.GeoBoundingBox
+import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.network.TileNetworkPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Seam for Trail Maker stop search and reverse geocoding of tapped stops & dropped pins.
  */
 interface StopPlaceSearchSource {
-    suspend fun search(query: String, biasBounds: GeoBoundingBox? = null): Result<List<TrailStopSearchResult>>
+    /**
+     * Places that go by [query], looked for in [biasRegion] first (what the map shows, or `null` before
+     * it shows anything) and worldwide only when nothing there does.
+     */
+    suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer
 
     suspend fun reverseName(coordinate: GeoCoordinate): String?
 
@@ -34,7 +41,7 @@ internal class AndroidStopPlaceSearchSource internal constructor(
     private val launchConfigHolder: LaunchConfigHolder,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val ioDispatcher: CoroutineDispatcher,
-    private val forwardGeocoder: ForwardGeocoderBackend = PlatformForwardGeocoderBackend,
+    forwardGeocoder: ForwardGeocoderBackend = PlatformForwardGeocoderBackend,
     private val reverseGeocoder: ReverseGeocoderBackend = PlatformReverseGeocoderBackend
 ) : StopPlaceSearchSource {
     @Inject
@@ -52,26 +59,32 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         reverseGeocoder = PlatformReverseGeocoderBackend
     )
 
-    override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> {
-        val trimmed = query.trim()
-        val canQuery = trimmed.isNotEmpty() && canLookUp(forwardGeocoder.isPresent())
-        return if (!canQuery) {
-            Result.success(emptyList())
-        } else {
-            withContext(ioDispatcher) {
-                if (launchConfigHolder.current.value.isUiTesting) return@withContext Result.success(emptyList())
-                val locale = Locale.getDefault()
-                val answer = tileNetworkPolicy.requestGeocoder { listener ->
-                    forwardGeocoder.lookup(context, locale, trimmed, MAX_SEARCH_RESULTS, biasBounds, listener)
-                }
-                when (answer) {
-                    is GeocoderAnswer.Addresses -> runCatching {
-                        answer.values.mapIndexedNotNull { index, address -> address.toSearchResultOrNull(index) }
-                    }
-                    is GeocoderAnswer.Error -> answer.cause?.let { Result.failure(it) } ?: Result.success(emptyList())
-                    GeocoderAnswer.NetworkDenied -> Result.success(emptyList())
-                }
+    private val placeLookup = ForwardPlaceLookup(
+        context = context,
+        tileNetworkPolicy = tileNetworkPolicy,
+        ioDispatcher = ioDispatcher,
+        geocoderBackend = forwardGeocoder
+    )
+
+    /**
+     * One deadline holds for the area and the worldwide lookup together: the sheet shows the same
+     * spinner for both, so an area that comes up empty late must not double the wait.
+     */
+    override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer {
+        if (launchConfigHolder.current.value.isUiTesting) {
+            return TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
+        }
+        val answer = withTimeoutOrNull(GEOCODER_REQUEST_TIMEOUT_MILLIS) {
+            placeLookup.find(query, biasRegion, MAX_SEARCH_RESULTS)
+        }
+        return when (answer) {
+            is ForwardPlaceAnswer.Places -> if (answer.places.isEmpty()) {
+                TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
+            } else {
+                TrailStopSearchAnswer.Found(answer.places.map { it.toStopSearchResult() })
             }
+            is ForwardPlaceAnswer.Failed -> TrailStopSearchAnswer.Failed(answer.reason)
+            null -> TrailStopSearchAnswer.Failed(MapSearchFailureReason.UNAVAILABLE)
         }
     }
 
@@ -87,7 +100,7 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         if (!canLookUp(reverseGeocoder.isPresent())) return null
         return withContext(ioDispatcher) {
             val address = lookUpAddressNow(coordinate) ?: return@withContext null
-            formatFullAddress(address)
+            address.fullAddressOrNull()
         }
     }
 
@@ -99,30 +112,16 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         }
 
     /**
-     * The platform geocoder answers from a network service, so stop search and reverse lookups follow
-     * the same interactive network policy as home search: nothing goes out offline or on a metered
+     * The platform geocoder answers from a network service, so reverse lookups follow the same
+     * interactive network policy as [ForwardPlaceLookup]: nothing goes out offline or on a metered
      * network under Data Saver. A stop then keeps its role label, and a pin its coordinates.
      */
     private fun canLookUp(isGeocoderPresent: Boolean): Boolean = !launchConfigHolder.current.value.isUiTesting &&
         isGeocoderPresent &&
         tileNetworkPolicy.allowsGeocoderLookup()
 
-    private fun Address.toSearchResultOrNull(index: Int): TrailStopSearchResult? {
-        val coordinate = coordinateOrNull() ?: return null
-        val primaryName = HikeTitle.bounded(featureName)
-            ?: HikeTitle.bounded(thoroughfare)
-            ?: HikeTitle.bounded(locality)
-            ?: HikeTitle.bounded(getAddressLine(0))
-        return primaryName?.let { name ->
-            val fullLine = formatFullAddress(this).orEmpty()
-            TrailStopSearchResult(
-                id = "geo-$index-${coordinate.latitude}-${coordinate.longitude}",
-                name = name,
-                subtitle = if (fullLine == name) "" else fullLine,
-                coordinate = coordinate
-            )
-        }
-    }
+    private fun MapPlaceSuggestion.toStopSearchResult(): TrailStopSearchResult =
+        TrailStopSearchResult(id = id, name = title, subtitle = subtitle, coordinate = coordinate)
 
     private fun formatStopName(address: Address, requested: GeoCoordinate): String? {
         if (address.hasLatitude() && address.hasLongitude()) {
@@ -147,15 +146,6 @@ internal class AndroidStopPlaceSearchSource internal constructor(
 
     private fun joinWithLocality(place: String, locality: String?): String =
         if (!locality.isNullOrBlank() && locality != place) "$place, $locality" else place
-
-    private fun formatFullAddress(address: Address): String? = HikeTitle.bounded(address.getAddressLine(0))
-        ?: HikeTitle.bounded(
-            listOfNotNull(
-                address.thoroughfare?.takeIf { it.isNotBlank() },
-                address.locality?.takeIf { it.isNotBlank() },
-                address.countryName?.takeIf { it.isNotBlank() }
-            ).joinToString(", ")
-        )
 
     private companion object {
         const val MAX_SEARCH_RESULTS = 8

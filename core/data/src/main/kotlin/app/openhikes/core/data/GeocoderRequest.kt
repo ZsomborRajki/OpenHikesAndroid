@@ -2,7 +2,10 @@ package app.openhikes.core.data
 
 import android.location.Address
 import android.location.Geocoder
+import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TileNetworkDecision
+import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import java.util.concurrent.atomic.AtomicBoolean
@@ -16,12 +19,16 @@ internal const val GEOCODER_REQUEST_TIMEOUT_MILLIS = 8_000L
 internal sealed interface GeocoderAnswer {
     data class Addresses(val values: List<Address>) : GeocoderAnswer
 
-    data class Error(val message: String?, val cause: RuntimeException? = null) : GeocoderAnswer
+    data class Error(val message: String?) : GeocoderAnswer
 
-    data object NetworkDenied : GeocoderAnswer
+    data class NetworkDenied(val reason: TileNetworkDenialReason) : GeocoderAnswer
 }
 
-internal fun TileNetworkPolicy.allowsGeocoderLookup(): Boolean = decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+internal fun TileNetworkPolicy.allowsGeocoderLookup(): Boolean = geocoderDenialReason() == null
+
+/** Why a geocoder lookup may not go out right now, or `null` when it may. */
+internal fun TileNetworkPolicy.geocoderDenialReason(): TileNetworkDenialReason? =
+    (decide(TileNetworkPurpose.INTERACTIVE) as? TileNetworkDecision.Denied)?.reason
 
 /**
  * Awaits one Android geocoder request on the caller's IO dispatcher. Check the live policy at
@@ -45,8 +52,9 @@ internal suspend fun TileNetworkPolicy.requestGeocoder(
 
             override fun onError(errorMessage: String?) = complete(GeocoderAnswer.Error(errorMessage))
         }
-        if (!allowsGeocoderLookup()) {
-            complete(GeocoderAnswer.NetworkDenied)
+        val denial = geocoderDenialReason()
+        if (denial != null) {
+            complete(GeocoderAnswer.NetworkDenied(denial))
         } else if (continuation.isActive) {
             try {
                 lookup(listener)
@@ -54,7 +62,7 @@ internal suspend fun TileNetworkPolicy.requestGeocoder(
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") failure: RuntimeException) {
                 // Android can report failures synchronously when submitting to its geocoding service.
-                complete(GeocoderAnswer.Error(failure.message, failure))
+                complete(GeocoderAnswer.Error(failure.message))
             }
         }
     }
@@ -69,3 +77,14 @@ internal fun Address.coordinateOrNull(): GeoCoordinate? {
         null
     }
 }
+
+/** The whole address on one line, the way every place search and address card shows it. */
+internal fun Address.fullAddressOrNull(): String? = HikeTitle.bounded(getAddressLine(0))
+    ?: HikeTitle.bounded(
+        listOfNotNull(
+            thoroughfare?.takeIf { it.isNotBlank() },
+            locality?.takeIf { it.isNotBlank() },
+            adminArea?.takeIf { it.isNotBlank() && it != locality },
+            countryName?.takeIf { it.isNotBlank() }
+        ).joinToString(", ")
+    )

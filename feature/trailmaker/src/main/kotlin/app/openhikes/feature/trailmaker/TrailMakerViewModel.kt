@@ -55,6 +55,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
@@ -965,20 +966,24 @@ class TrailMakerViewModel @Inject constructor(
                 query = query,
                 results = emptyList(),
                 isSearching = false,
-                didFail = false
+                failure = null
             )
             return
         }
-        stopSearchFlow.value = current.copy(query = query, isSearching = true, didFail = false)
+        stopSearchFlow.value = current.copy(query = query, isSearching = true, failure = null)
         searchJob = viewModelScope.launch {
             delay(SEARCH_DEBOUNCE_MILLIS)
-            val answer = stopPlaceSearchSource.search(trimmed)
+            // Read once, as the search goes out: the area moves with every camera frame, so nothing collects it.
+            val showing = placeSources.cameraTracker.currentCommunityRegionOrNull()
+            val answer = stopPlaceSearchSource.search(trimmed, showing)
             val active = stopSearchFlow.value
             if (active != null && active.query == query) {
-                stopSearchFlow.value = answer.fold(
-                    onSuccess = { list -> active.copy(results = list, isSearching = false, didFail = list.isEmpty()) },
-                    onFailure = { active.copy(results = emptyList(), isSearching = false, didFail = true) }
-                )
+                stopSearchFlow.value = when (answer) {
+                    is TrailStopSearchAnswer.Found ->
+                        active.copy(results = answer.results, isSearching = false, failure = null)
+                    is TrailStopSearchAnswer.Failed ->
+                        active.copy(results = emptyList(), isSearching = false, failure = answer.reason)
+                }
             }
         }
     }

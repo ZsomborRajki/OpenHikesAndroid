@@ -79,6 +79,10 @@
     <string name="trail_search_waiting_location">Väntar på din plats</string>
     <string name="trail_search_location_denied">Platsåtkomst är avstängd</string>
     <string name="trail_search_failed">Platsen kunde inte hittas. Prova en annan sökning.</string>
+    <string name="trail_search_offline">Det gick inte att söka efter platser. Du verkar vara offline.</string>
+    <string name="trail_search_data_saver">Databesparing är på. Stäng av Databesparing för att söka efter platser.</string>
+    <string name="trail_search_busy">Det gick inte att söka efter platser. Kartsökningstjänsten är upptagen. Försök igen om en stund.</string>
+    <string name="trail_search_unavailable">Det gick inte att söka efter platser. Försök igen om en stund.</string>
     <string name="trail_search_remove_recent_description">Ta bort platsen från de senaste</string>
     <string name="trail_place_dropped_pin">Släppt kartnål</string>
     <string name="trail_place_add_stop">Lägg till stopp</string>

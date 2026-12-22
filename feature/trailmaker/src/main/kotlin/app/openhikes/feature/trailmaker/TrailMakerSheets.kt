@@ -227,10 +227,10 @@ private fun LazyListScope.searchResultItems(state: TrailStopSearchUiState, onAct
             onClick = { onAction(TrailMakerAction.PickSearchResult(result)) }
         )
     }
-    if (state.didFail) {
+    state.failure?.let { reason ->
         item(key = "failed") {
             Text(
-                text = stringResource(R.string.trail_search_failed),
+                text = stringResource(stopSearchFailureText(reason)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier

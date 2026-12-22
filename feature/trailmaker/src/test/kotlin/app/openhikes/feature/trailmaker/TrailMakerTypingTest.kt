@@ -12,7 +12,9 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -148,7 +150,13 @@ class TrailMakerTypingTest {
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(
                 // Only the whole word finds it, so an answer to an earlier letter cannot pass for the last one.
-                searchResults = { query -> Result.success(listOf(found).filter { query == "Lists" }) }
+                searchAnswer = { query ->
+                    if (query == "Lists") {
+                        TrailStopSearchAnswer.Found(listOf(found))
+                    } else {
+                        TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
+                    }
+                }
             ),
             trailStopGround = FakeTrailStopGround(),
             stopWords = EnglishTrailStopWords,

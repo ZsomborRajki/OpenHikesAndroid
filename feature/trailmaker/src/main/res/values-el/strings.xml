@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Αναμονή για την τοποθεσία σας</string>
     <string name="trail_search_location_denied">Η πρόσβαση στην τοποθεσία είναι ανενεργή</string>
     <string name="trail_search_failed">Δεν ήταν δυνατή η εύρεση αυτού του μέρους. Δοκιμάστε άλλη αναζήτηση.</string>
+    <string name="trail_search_offline">Δεν ήταν δυνατή η αναζήτηση μερών. Φαίνεται ότι είστε εκτός σύνδεσης.</string>
+    <string name="trail_search_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να αναζητήσετε μέρη.</string>
+    <string name="trail_search_busy">Δεν ήταν δυνατή η αναζήτηση μερών. Η υπηρεσία αναζήτησης χαρτών είναι απασχολημένη. Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="trail_search_unavailable">Δεν ήταν δυνατή η αναζήτηση μερών. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="trail_search_remove_recent_description">Αφαίρεση πρόσφατου μέρους</string>
     <string name="trail_place_dropped_pin">Τοποθετημένη πινέζα</string>
     <string name="trail_place_add_stop">Προσθήκη στάσης</string>

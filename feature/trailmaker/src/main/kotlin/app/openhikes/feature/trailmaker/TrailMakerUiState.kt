@@ -5,6 +5,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftRefusal
@@ -79,7 +80,8 @@ data class TrailStopSearchUiState(
     val prefill: String = "",
     val results: List<TrailStopSearchResult> = emptyList(),
     val isSearching: Boolean = false,
-    val didFail: Boolean = false,
+    /** Why the last search has no places to show, or `null` while it has, or none was made. */
+    val failure: MapSearchFailureReason? = null,
     val recents: List<TrailStopRecent> = emptyList(),
     val myLocationAvailable: Boolean = false,
     val myLocationDenied: Boolean = false
