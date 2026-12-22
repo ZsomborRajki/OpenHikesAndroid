@@ -13,9 +13,10 @@ import java.io.IOException
 import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -25,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 
 /** What the tile server's answers mean for every set of squares, and when a square is asked for again. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SquareArchiveServerTest {
     private lateinit var server: MockWebServer
     private lateinit var tempDir: File
@@ -292,7 +294,7 @@ class SquareArchiveServerTest {
         clock = clock,
         serverBaseUrl = server.url("/").toString().trimEnd('/'),
         stateFile = File(Files.createTempDirectory(tempDir.toPath(), "archives").toFile(), "archives.json"),
-        ioDispatcher = Dispatchers.Unconfined
+        ioDispatcher = UnconfinedTestDispatcher()
     ).also { it.adopt(manifest(archive, revision = 100)) }
 
     private val policy = object : TileNetworkPolicy {

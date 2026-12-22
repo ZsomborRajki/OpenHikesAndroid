@@ -17,10 +17,10 @@ import kotlin.math.abs
  *
  * A file is written to a temporary file of its own, `<name><extension>.<random>.tmp`, and renamed
  * into place, so a reader never opens half a file, and two writers of one file (two caches over
- * one directory) never write into each other's: the last rename wins whole. [beforeMoveIntoPlace] runs with a written temporary file just before its
- * rename; only tests pass it, to put a second writer exactly there. [disk] makes the listings,
- * looks and removals of the sweep and the trim; only tests pass one, to count them and to put a
- * rival trim between a listing and a removal.
+ * one directory) never write into each other's: the last rename wins whole. [beforeMoveIntoPlace]
+ * runs with a written temporary file just before its rename; only tests pass it, to put a second
+ * writer exactly there. [disk] makes the listings, looks and removals of the sweep and the trim;
+ * only tests pass one, to count them and to put a rival trim between a listing and a removal.
  *
  * A process killed between the write and the rename leaves its temporary file behind, which no
  * limit counts. Such a leftover is removed when the directory is first opened and every time it is

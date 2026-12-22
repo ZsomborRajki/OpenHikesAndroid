@@ -116,13 +116,13 @@ internal class HttpTrailCellDataSource(
         if (unique.isEmpty()) return TrailCellsBatchAnswer.Complete(emptyMap())
         val cached = readCachedCells(unique)
         val missing = unique.filter { it !in cached }
-        if (missing.isEmpty()) return TrailCellsBatchAnswer.Complete(cached)
-        val refusal = server.refusal(TileNetworkPurpose.INTERACTIVE) { it.trails?.archiveUrl }
-        val answers = if (refusal != null) missing.associateWith { refusal } else fetchMissing(missing)
-        return batchAnswer(cached, answers)
+        return if (missing.isEmpty()) TrailCellsBatchAnswer.Complete(cached) else batchAnswer(cached, ask(missing))
     }
 
-    private suspend fun fetchMissing(missing: List<TrailCell>): Map<TrailCell, SquareAnswer<TrailCellFile>> {
+    /** What became of each of [missing], none of them asked for when no request may be sent now. */
+    private suspend fun ask(missing: List<TrailCell>): Map<TrailCell, SquareAnswer<TrailCellFile>> {
+        val refusal = server.refusal(TileNetworkPurpose.INTERACTIVE) { it.trails?.archiveUrl }
+        if (refusal != null) return missing.associateWith { refusal }
         val fetches = missing.associateWith(::sharedFetch)
         trimOnceSettled(fetches.values)
         return fetches.mapValues { (_, fetch) -> fetch.await() }
