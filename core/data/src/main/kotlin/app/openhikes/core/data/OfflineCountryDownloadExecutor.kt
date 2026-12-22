@@ -323,13 +323,6 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         )
     }
 
-    private fun currentFileBytesOnDisk(file: OfflineCountryFile): Long {
-        val staged = store.stagedFileFor(file)
-        if (staged.isFile && staged.length() == file.byteCount) return file.byteCount
-        val part = store.partialFileFor(file)
-        return if (part.isFile && part.length() in 1L until file.byteCount) part.length() else 0L
-    }
-
     private suspend fun transferOneFile(
         countryId: String,
         file: OfflineCountryFile,
@@ -368,7 +361,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         progress: TransferProgress,
         callbacks: Callbacks
     ): OfflineDownloadExecutionResult? {
-        val fileBytesBefore = currentFileBytesOnDisk(file)
+        val fileBytesBefore = store.bytesOnDisk(file)
         return try {
             val outcome = streamWithPolicyWatch(countryId, file, progress, callbacks)
             resolveTransferOutcome(
@@ -385,7 +378,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             if (callbacks.currentDownload(countryId)?.attemptId != progress.attemptId) {
                 OfflineDownloadExecutionResult.CANCELLED
             } else {
-                progress.bytesByRole[file.role] = currentFileBytesOnDisk(file)
+                progress.bytesByRole[file.role] = store.bytesOnDisk(file)
                 val pause = if (ex.canComeFromAPause()) {
                     checkSpeculativePolicy(
                         countryId = countryId,
@@ -470,7 +463,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
 
         outcome.status == OfflineFileTransferStatus.COMPLETE -> null
         else -> {
-            val fileBytesAfter = currentFileBytesOnDisk(file)
+            val fileBytesAfter = store.bytesOnDisk(file)
             progress.bytesByRole[file.role] = fileBytesAfter
             val advancedThisFile = fileBytesAfter > fileBytesBefore
             val hasBudget = progress.hasBudget(clock.monotonicMillis(), maxAttemptBytes, maxAttemptDurationMillis)
@@ -610,6 +603,13 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
  * What a server answered, and a disk that takes no more, stand whatever the network does meanwhile.
  */
 private fun IOException.canComeFromAPause(): Boolean = this is OfflineConnectionException && !isServerError
+
+private fun OfflineCountryStore.bytesOnDisk(file: OfflineCountryFile): Long {
+    val staged = stagedFileFor(file)
+    if (staged.isFile && staged.length() == file.byteCount) return file.byteCount
+    val part = partialFileFor(file)
+    return if (part.isFile && part.length() in 1L until file.byteCount) part.length() else 0L
+}
 
 private fun OfflineCountryDownloadExecutor.PendingTransitionResult.asResult(
     committed: OfflineDownloadExecutionResult

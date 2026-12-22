@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineRouteSaving
@@ -188,16 +189,6 @@ internal fun HikeOfflineCountryDialog(
     onDismiss: () -> Unit
 ) {
     val active = coverage.activeDownload
-    val progress = offlineDownloadProgress(
-        active,
-        pausedStatusResource = R.string.hike_detail_offline_paused_conserving
-    )
-    val message = if (active?.phase == OfflineDownloadPhase.FAILED) {
-        failureCopy(active.failure)
-    } else {
-        progress?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG),
@@ -219,14 +210,7 @@ internal fun HikeOfflineCountryDialog(
                         .weight(1f, fill = false)
                         .verticalScroll(scrollState)
                 ) {
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        // Said once, as on the button behind: the label holds still for the whole wait.
-                        modifier = Modifier.semantics {
-                            if (progress?.isRetrying == true) liveRegion = LiveRegionMode.Polite
-                        }
-                    )
+                    OfflineDialogMessage(active)
                     if (active != null) {
                         ActiveDownloadDialogActions(
                             countryId = active.country.id,
@@ -256,6 +240,29 @@ internal fun HikeOfflineCountryDialog(
             ) {
                 Text(text = stringResource(R.string.hike_detail_offline_close))
             }
+        }
+    )
+}
+
+/**
+ * What the dialog says of the download, or of the choice when there is none. TalkBack says it by itself
+ * once, when the wait for another try begins: the label holds still for the whole wait.
+ */
+@Composable
+private fun OfflineDialogMessage(active: OfflineCountryDownload?) {
+    val progress = offlineDownloadProgress(
+        active,
+        pausedStatusResource = R.string.hike_detail_offline_paused_conserving
+    )
+    Text(
+        text = if (active?.phase == OfflineDownloadPhase.FAILED) {
+            failureCopy(active.failure)
+        } else {
+            progress?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.semantics {
+            if (progress?.isRetrying == true) liveRegion = LiveRegionMode.Polite
         }
     )
 }
