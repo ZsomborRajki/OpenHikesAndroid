@@ -3,12 +3,13 @@ package app.openhikes.core.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikePhoto
-import app.openhikes.core.model.UnopenedPhotos
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -149,7 +150,7 @@ class HikeArchivePhotoRestoreTest {
             )
         )
 
-        assertThat(result.unopenedPhotos).isEqualTo(UnopenedPhotos(count = 1, fileNames = listOf("photo-2.tiff")))
+        assertThat(result.unopenedPhotos).isEqualTo(LeftOutPhotos(count = 1, fileNames = listOf("photo-2.tiff")))
         assertThat(result.photosLeftOut).isEqualTo(0)
         // The spot it was taken at stays, as for a photo whose file the archive does not hold.
         assertThat(photos.map { it.isPlaceOnly to (it.coordinate != null) })
@@ -178,7 +179,7 @@ class HikeArchivePhotoRestoreTest {
             assertWithMessage("$name as $kept").that(originals().map { it.readBytes().toList() })
                 .isEqualTo(listOfNotNull(kept).map { bytes.toList() })
             assertWithMessage("$name as $kept").that(result.unopenedPhotos)
-                .isEqualTo(if (kept == null) UnopenedPhotos(1, listOf(name)) else UnopenedPhotos())
+                .isEqualTo(if (kept == null) LeftOutPhotos(1, listOf(name)) else LeftOutPhotos())
         }
     }
 
@@ -201,7 +202,7 @@ class HikeArchivePhotoRestoreTest {
         )
 
         assertThat(photos.map { it.pathExtension }).containsExactly("jpeg", "bmp")
-        assertThat(result.unopenedPhotos).isEqualTo(UnopenedPhotos(4, broken.take(3).map { it.first }))
+        assertThat(result.unopenedPhotos).isEqualTo(LeftOutPhotos(4, broken.take(3).map { it.first }))
         assertThat(originals()).hasSize(2)
     }
 
@@ -215,7 +216,7 @@ class HikeArchivePhotoRestoreTest {
             )
         )
 
-        assertThat(result.unopenedPhotos).isEqualTo(UnopenedPhotos())
+        assertThat(result.unopenedPhotos).isEqualTo(LeftOutPhotos())
         assertThat(photos.map { it.pathExtension }).containsExactly("jpeg")
     }
 
@@ -234,11 +235,40 @@ class HikeArchivePhotoRestoreTest {
         )
 
         assertThat(result.unopenedPhotos)
-            .isEqualTo(UnopenedPhotos(5, listOf("photo-1.tiff", "photo-2.tiff", "photo-3.tiff")))
+            .isEqualTo(LeftOutPhotos(5, listOf("photo-1.tiff", "photo-2.tiff", "photo-3.tiff")))
         // Somebody else's, under a credit that cannot be kept: left out for that, whatever its format.
         assertThat(result.photosLeftOut).isEqualTo(1)
         assertThat(photos).isEmpty()
         assertThat(originals()).isEmpty()
+    }
+
+    @Test
+    fun aPhotoPastTheSizeLimitIsLeftOutAloneAndEverythingElseComesThrough() = runTest {
+        val small = SeededPhotoGenerator.generateJpeg(1)
+        val limits = HikeArchiveLimits(maxPhotoBytes = small.size.toLong())
+        val hut = "<wpt lat=\"47.606\" lon=\"12.806\"><name>Hut</name></wpt>"
+
+        val (result, photos) = restored(
+            archive(
+                hut + UNSET_CLOCK_MARKER + UNSET_CLOCK_MARKER.replace(PHOTO_PATH, "Photos/photo-2.dng"),
+                PHOTO_PATH to small,
+                "Photos/photo-2.dng" to small + 0,
+                "Photos/photo-3.jpeg" to small,
+                "Photos/photo-4.tiff" to TIFF,
+                "Photos/Thumbs.db" to small + 0
+            ),
+            store(limits)
+        )
+
+        assertThat(result.tooLargePhotos).isEqualTo(LeftOutPhotos(count = 1, fileNames = listOf("photo-2.dng")))
+        assertThat(result.unopenedPhotos).isEqualTo(LeftOutPhotos(count = 1, fileNames = listOf("photo-4.tiff")))
+
+        val hikeId = result.importedHikes.single().id.value
+        assertThat(portableDb.trailPointDao().getByHikeId(hikeId)).hasSize(1)
+        // The left-out photo's place stays, with no picture to show for it.
+        assertThat(photos.map { it.isPlaceOnly to (it.coordinate != null) })
+            .containsExactly(false to true, true to true, false to false)
+        assertThat(originals().map { it.length() }).containsExactly(limits.maxPhotoBytes, limits.maxPhotoBytes)
     }
 
     private suspend fun TestScope.restoredPhoto(source: GpxFileSource): HikePhoto = restored(source).second.single()
@@ -255,6 +285,7 @@ class HikeArchivePhotoRestoreTest {
     private fun originals(): List<File> = photosDir.walkTopDown().filter { it.isFile }.toList()
 
     private fun TestScope.store(
+        limits: HikeArchiveLimits = HikeArchiveLimits(),
         canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen,
         wrap: (HikePhotoStore) -> HikePhotoStore = { it }
     ): HikeArchiveImportStore {
@@ -285,6 +316,7 @@ class HikeArchivePhotoRestoreTest {
             clock = clock,
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher,
+            archiveLimits = { limits },
             canOpen = canOpen
         )
     }

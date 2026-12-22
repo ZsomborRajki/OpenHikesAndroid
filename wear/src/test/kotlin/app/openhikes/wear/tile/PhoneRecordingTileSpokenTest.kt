@@ -120,6 +120,8 @@ class PhoneRecordingTileSpokenTest {
                 TileState.WATCH_RECORDING to
                     "Recording on this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
                 TileState.WATCH_PAUSED to "Paused on this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
+                TileState.WATCH_AUTO_PAUSED to
+                    "Auto-paused, On this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
                 TileState.WATCH_INTERRUPTED to "OpenHikes, Hike interrupted, 5.2 kilometers",
                 TileState.WATCH_UNSAVED to "OpenHikes, Hike not saved, 5.2 kilometers",
                 TileState.WATCH_UNREADABLE to "OpenHikes, Hike interrupted"
@@ -191,6 +193,7 @@ class PhoneRecordingTileSpokenTest {
         PHONE_KEPT(R.string.app_name),
         WATCH_RECORDING(R.string.watch_recording_title, hasClock = true, hasTrail = true),
         WATCH_PAUSED(R.string.watch_paused_title, hasClock = true, hasTrail = true),
+        WATCH_AUTO_PAUSED(R.string.watch_auto_paused_title, hasClock = true, hasTrail = true),
         WATCH_INTERRUPTED(R.string.app_name),
         WATCH_UNSAVED(R.string.app_name),
         WATCH_UNREADABLE(R.string.app_name);
@@ -226,7 +229,11 @@ class PhoneRecordingTileSpokenTest {
                 watchWalk(isPaused = false),
                 NOW_EPOCH_MILLIS
             )
-            WATCH_PAUSED -> PhoneRecordingTileContent.fromWatch(resources, watchWalk(isPaused = true), NOW_EPOCH_MILLIS)
+            WATCH_PAUSED, WATCH_AUTO_PAUSED -> PhoneRecordingTileContent.fromWatch(
+                resources,
+                watchWalk(isPaused = true).copy(isAutoPaused = this == WATCH_AUTO_PAUSED),
+                NOW_EPOCH_MILLIS
+            )
             WATCH_INTERRUPTED -> PhoneRecordingTileContent.waitingOnHiker(
                 resources,
                 WatchRecordingState.Interrupted(METERS, DistanceUnit.METRIC, stoppedAtEpochMillis = 0L)
@@ -266,7 +273,8 @@ class PhoneRecordingTileSpokenTest {
                     clock + tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER))
                 PHONE_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
                 PHONE_REFUSED -> clock
-                WATCH_RECORDING, WATCH_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
+                WATCH_RECORDING, WATCH_PAUSED, WATCH_AUTO_PAUSED ->
+                    clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
                 WATCH_INTERRUPTED, WATCH_UNSAVED -> listOf(tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER)))
                 PHONE_CHECKING, PHONE_OUT_OF_REACH, PHONE_NOT_RECORDING, PHONE_KEPT, WATCH_UNREADABLE -> emptyList()
             }

@@ -159,7 +159,7 @@ class RecordingStopSaveDialogKeyboardTest {
                         Text("Weather")
                     }
                     RecordingStopSaveDialog(
-                        nameDraft = nameDraft,
+                        nameDraft = { nameDraft },
                         onNameDraftChange = { nameDraft = it },
                         onSave = { saveClicks += 1 },
                         onDiscard = { discardClicks += 1 },

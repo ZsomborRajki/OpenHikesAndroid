@@ -112,12 +112,14 @@ data class MapActivityChromeState(
 
 /**
  * Dialog state owned by the shell for Stop/End confirmations raised from the Map Activity Capsule.
+ * [recordingNameDraft] reads the name question's text at that moment, ahead of [recordingPrompt].
  */
 @Immutable
 internal data class ShellActivityCapsuleDialogsState(
     val recordingPrompt: RecordingStopPromptState = RecordingStopPromptState(),
     val walkPrompt: WalkEndPromptState = WalkEndPromptState(),
-    val walkPermissionIssue: TrailWalkPermissionIssue? = null
+    val walkPermissionIssue: TrailWalkPermissionIssue? = null,
+    val recordingNameDraft: () -> String = { recordingPrompt.nameDraft }
 )
 
 /**
@@ -564,7 +566,7 @@ internal fun ShellActivityCapsuleDialogs(
 ) {
     when (state.recordingPrompt.step) {
         RecordingStopStep.ASK_NAME -> RecordingStopSaveDialog(
-            nameDraft = state.recordingPrompt.nameDraft,
+            nameDraft = state.recordingNameDraft,
             onNameDraftChange = callbacks.onRecordingNameDraftChanged,
             onSave = callbacks.onRecordingSaveConfirmed,
             onDiscard = callbacks.onRecordingDiscardFromNameDialog,

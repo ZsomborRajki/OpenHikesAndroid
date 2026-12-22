@@ -300,8 +300,14 @@ class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
         GeoCoordinate(end.latitude, end.longitude)
     )
 
-    private companion object {
-        const val MILLIS_PER_SECOND = 1000.0
-        const val MAXIMUM_OUTBOUND_FIXES = 16
+    companion object {
+        /**
+         * How many fixes a recorder keeps while it waits for [Event.Departed], to replay the ground
+         * walked before the rule called the departure: five minutes and more at a walking pace.
+         */
+        const val MAXIMUM_HELD_FIXES = 64
+
+        private const val MILLIS_PER_SECOND = 1000.0
+        private const val MAXIMUM_OUTBOUND_FIXES = 16
     }
 }

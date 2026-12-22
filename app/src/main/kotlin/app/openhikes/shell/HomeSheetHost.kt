@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +62,7 @@ import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
@@ -275,7 +276,7 @@ internal fun HomeDockedHeader(
             .padding(horizontal = HomeHorizontalPadding)
     ) {
         DockedSearchField(
-            searchQuery = scope.searchQueryState.value,
+            searchText = { scope.searchQueryState.value.let { scope.currentSearchQuery() } },
             onSearchQueryChange = scope.onSearchQueryChange,
             onClearSearch = onClearSearch,
             onSubmitSearch = onSubmitSearch,
@@ -377,7 +378,7 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
 
 @Composable
 private fun DockedSearchField(
-    searchQuery: String,
+    searchText: () -> String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
@@ -385,27 +386,31 @@ private fun DockedSearchField(
     onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
+    val typed = rememberTypedText(ownerText = searchText, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.mapControlSurface,
         shape = CircleShape,
         shadowElevation = 2.dp
     ) {
         TextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            singleLine = true,
+            state = typed.state,
+            inputTransformation = typed.report,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Search
             ),
-            keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
+            onKeyboardAction = { onSubmitSearch() },
             placeholder = { SearchPlaceholder() },
             leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
             trailingIcon = {
                 HomeSearchActions(
-                    showClear = searchQuery.isNotEmpty(),
-                    onClear = onClearSearch,
+                    showClear = !typed.isEmpty,
+                    onClear = {
+                        typed.clear()
+                        onClearSearch()
+                    },
                     onOpenSettings = onOpenSettings
                 )
             },

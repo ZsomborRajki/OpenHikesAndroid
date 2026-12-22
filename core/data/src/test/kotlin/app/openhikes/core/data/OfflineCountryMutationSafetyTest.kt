@@ -35,6 +35,7 @@ import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -794,6 +795,7 @@ class OfflineCountryMutationSafetyTest {
                 launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
                 ioDispatcher = dispatcher
             ),
+            applicationScope = CoroutineScope(dispatcher),
             ioDispatcher = dispatcher
         )
 

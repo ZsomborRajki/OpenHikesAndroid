@@ -15,7 +15,8 @@ import java.util.zip.ZipInputStream
 /**
  * Resource bounds enforced while reading an untrusted hike archive. They cap what is actually
  * decompressed, skipped entries included, rather than what the archive claims, so a zip bomb fails as
- * [GpxImportFailure.TOO_LARGE] after at most [maxTotalBytes].
+ * [GpxImportFailure.TOO_LARGE] after at most [maxTotalBytes]. A photo past [maxPhotoBytes] is the one
+ * thing left out by itself; passing any other bound refuses the archive.
  */
 data class HikeArchiveLimits(
     val maxEntries: Int = STANDARD_MAX_ENTRIES,
@@ -69,12 +70,14 @@ data class HikeArchiveLimits(
  * What [HikeArchiveReader] found: the archive's one `.gpx`, and every file in the `Photos/` folder
  * beside it, staged on disk and keyed by its path relative to that `.gpx` (`Photos/photo-1.jpeg`),
  * which is the form a photo waypoint's `<link href>` names it by, and the bytes of the credits files
- * beside it, if any ([HikeArchiveCredits]).
+ * beside it, if any ([HikeArchiveCredits]). [tooLargePhotos] are the paths, in the same form, of the
+ * files in that folder left out for passing [HikeArchiveLimits.maxPhotoBytes].
  */
 class HikeArchiveContents(
     val gpxFileName: String,
     val gpxBytes: ByteArray,
     val photoFiles: Map<String, File>,
+    val tooLargePhotos: List<String> = emptyList(),
     val creditsText: ByteArray? = null,
     val creditsData: ByteArray? = null
 ) {
@@ -123,7 +126,7 @@ object HikeArchiveReader {
      * Reads the archive in [input], staging its photos into [stagingDir], which the caller creates
      * and deletes whatever the outcome. Fails with [GpxImportFailure.UNREADABLE] for a malformed zip
      * or one that is not a single-hike archive, and [GpxImportFailure.TOO_LARGE] once any of [limits]
-     * is exceeded.
+     * but the one on a single photo is exceeded.
      */
     fun read(
         input: InputStream,
@@ -152,6 +155,7 @@ object HikeArchiveReader {
     private class ArchiveScan(private val stagingDir: File, private val limits: HikeArchiveLimits) {
         private val buffer = ByteArray(STREAM_BUFFER_BYTES)
         private val stagedPhotos = LinkedHashMap<String, File>()
+        private val tooLargePhotos = ArrayList<String>()
         private val creditsFiles = LinkedHashMap<String, ByteArray>()
         private var gpxPath: String? = null
         private var gpxBytes: ByteArray? = null
@@ -167,7 +171,7 @@ object HikeArchiveReader {
                 failure = when {
                     entryCount > limits.maxEntries -> GpxImportFailure.TOO_LARGE
                     path != null && path.endsWith(GPX_EXTENSION, ignoreCase = true) -> readGpx(zip, path)
-                    path != null && isInPhotoDirectory(path) -> stagePhoto(zip, path)
+                    path != null && isInPhotoDirectory(path) -> readPhoto(zip, path)
                     path != null && isCreditsFile(path) -> readCredits(zip, path)
                     else -> drain(zip)
                 }
@@ -177,30 +181,39 @@ object HikeArchiveReader {
 
         private fun readGpx(zip: ZipInputStream, path: String): GpxImportFailure? {
             if (gpxPath != null) return GpxImportFailure.UNREADABLE
-            val cap = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - totalBytes)
             val out = ByteArrayOutputStream()
-            val copied = copyBounded(zip, out, cap)
-            if (copied != null) {
-                totalBytes += copied
+            val isWhole = copyBounded(zip, out, limits.maxGpxBytes.toLong())
+            if (isWhole) {
                 gpxPath = path
                 gpxBytes = out.toByteArray()
             }
-            return if (copied == null) GpxImportFailure.TOO_LARGE else null
+            return if (isWhole) null else GpxImportFailure.TOO_LARGE
         }
 
-        private fun stagePhoto(zip: ZipInputStream, path: String): GpxImportFailure? {
-            if (stagedPhotos.size >= limits.maxPhotos) return GpxImportFailure.TOO_LARGE
-            val cap = minOf(limits.maxPhotoBytes, limits.maxTotalBytes - totalBytes)
+        /**
+         * Leaves out a photo that unpacks past its own limit, whatever size the entry states. The next
+         * entry is found only by reading this one to its end, so the rest of it is drained: nothing of
+         * it stays on disk, and all of it counts towards the total, where one without end stops. Of
+         * photos at one path the first that fits is kept, as `LibraryArchiveReader` keeps it.
+         */
+        private fun readPhoto(zip: ZipInputStream, path: String): GpxImportFailure? = when {
+            path in stagedPhotos -> drain(zip)
+            stagedPhotos.size + tooLargePhotos.size >= limits.maxPhotos -> GpxImportFailure.TOO_LARGE
+            stagePhoto(zip, path) -> null
+            else -> drain(zip)
+        }
+
+        /** Whether the photo fits its own limit and is staged; if not, it is named among the too large. */
+        private fun stagePhoto(zip: ZipInputStream, path: String): Boolean {
             val target = File(stagingDir, "photo-${stagedPhotos.size}")
-            val copied = target.outputStream().use { out -> copyBounded(zip, out, cap) }
-            return if (copied == null) {
-                target.delete()
-                GpxImportFailure.TOO_LARGE
-            } else {
-                totalBytes += copied
+            val isWhole = target.outputStream().use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
+            if (isWhole) {
                 stagedPhotos[path] = target
-                null
+            } else {
+                target.delete()
+                tooLargePhotos += path
             }
+            return isWhole
         }
 
         /**
@@ -210,33 +223,33 @@ object HikeArchiveReader {
          */
         private fun readCredits(zip: ZipInputStream, path: String): GpxImportFailure? {
             if (path in creditsFiles) return GpxImportFailure.UNREADABLE
-            val cap = minOf(HikeArchiveCredits.MAX_FILE_BYTES.toLong(), limits.maxTotalBytes - totalBytes)
             val out = ByteArrayOutputStream()
-            val copied = if (creditsFiles.size < MAX_CREDITS_FILES) copyBounded(zip, out, cap) else null
-            if (copied != null) {
-                totalBytes += copied
-                creditsFiles[path] = out.toByteArray()
-            }
-            return if (copied == null) GpxImportFailure.TOO_LARGE else null
+            val isWhole = creditsFiles.size < MAX_CREDITS_FILES &&
+                copyBounded(zip, out, HikeArchiveCredits.MAX_FILE_BYTES.toLong())
+            if (isWhole) creditsFiles[path] = out.toByteArray()
+            return if (isWhole) null else GpxImportFailure.TOO_LARGE
         }
 
         /** Reads through an entry the restore has no use for, so what it decompresses still counts. */
-        private fun drain(zip: ZipInputStream): GpxImportFailure? {
-            val drained = copyBounded(zip, OutputStream.nullOutputStream(), limits.maxTotalBytes - totalBytes)
-            if (drained != null) totalBytes += drained
-            return if (drained == null) GpxImportFailure.TOO_LARGE else null
-        }
+        private fun drain(zip: ZipInputStream): GpxImportFailure? =
+            if (copyBounded(zip, OutputStream.nullOutputStream(), Long.MAX_VALUE)) null else GpxImportFailure.TOO_LARGE
 
-        /** Copies the current entry into [out], or returns `null` as soon as it passes [maxBytes]. */
-        private fun copyBounded(zip: ZipInputStream, out: OutputStream, maxBytes: Long): Long? {
+        /**
+         * Copies what is left of the current entry into [out], counting it towards the total, or
+         * returns `false` as soon as it passes [maxBytes] or the archive its total.
+         */
+        private fun copyBounded(zip: ZipInputStream, out: OutputStream, maxBytes: Long): Boolean {
             var copied = 0L
-            while (true) {
+            var fits = totalBytes <= limits.maxTotalBytes
+            while (fits) {
                 val read = zip.read(buffer)
-                if (read < 0) return copied
+                if (read < 0) return true
                 copied += read
-                if (copied > maxBytes) return null
-                out.write(buffer, 0, read)
+                totalBytes += read
+                fits = copied <= maxBytes && totalBytes <= limits.maxTotalBytes
+                if (fits) out.write(buffer, 0, read)
             }
+            return false
         }
 
         private fun finish(): GpxParseResult<HikeArchiveContents> {
@@ -245,17 +258,14 @@ object HikeArchiveReader {
             if (path == null || bytes == null) return GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
             val gpxDirectory = path.substringBeforeLast('/', missingDelimiterValue = "")
             val photoDirectory = if (gpxDirectory.isEmpty()) "" else "$gpxDirectory/"
-            val besideGpx = LinkedHashMap<String, File>()
-            for ((photoPath, file) in stagedPhotos) {
-                val relative = photoPath.removePrefix(photoDirectory)
-                if (photoPath.startsWith(photoDirectory) && relative.substringBeforeLast('/') == PHOTO_DIRECTORY_NAME) {
-                    besideGpx[relative] = file
-                }
+            fun besideGpx(photoPath: String): String? = photoPath.removePrefix(photoDirectory).takeIf { relative ->
+                photoPath.startsWith(photoDirectory) && relative.substringBeforeLast('/') == PHOTO_DIRECTORY_NAME
             }
             val contents = HikeArchiveContents(
                 gpxFileName = path.substringAfterLast('/'),
                 gpxBytes = bytes,
-                photoFiles = besideGpx,
+                photoFiles = stagedPhotos.mapNotNull { (at, file) -> besideGpx(at)?.let { it to file } }.toMap(),
+                tooLargePhotos = tooLargePhotos.mapNotNull(::besideGpx),
                 creditsText = creditsFiles[photoDirectory + HikeArchiveCredits.TEXT_FILE_NAME],
                 creditsData = creditsFiles[photoDirectory + HikeArchiveCredits.DATA_FILE_NAME]
             )

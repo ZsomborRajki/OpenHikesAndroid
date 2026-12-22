@@ -7,6 +7,7 @@ import app.openhikes.core.model.OfflineRemoval
 import app.openhikes.core.model.OfflineRemovalKind
 import app.openhikes.core.model.retryOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -94,7 +95,8 @@ internal class OfflineMapsRemovals(
                 failed = current.failed - key
             )
         }
-        scope.launch {
+        // Undispatched, so the repository hears of it before the next tap can be made.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val outcome = remove()
             if (outcome !is OfflineRemovalOutcome.Failed) return@launch
             // What it was about may have changed while the answer was on its way.

@@ -97,7 +97,7 @@ internal class OfflineCountryWorkSubmissions(
     private fun awaitsWork(countryId: String, attemptId: Long): Boolean {
         val download = downloads()[countryId] ?: return false
         return download.attemptId == attemptId &&
-            download.phase != OfflineDownloadPhase.FAILED &&
+            !download.isStopped &&
             download.phase != OfflineDownloadPhase.CHECKING
     }
 }

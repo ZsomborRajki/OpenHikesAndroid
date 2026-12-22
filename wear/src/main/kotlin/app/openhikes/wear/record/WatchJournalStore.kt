@@ -33,10 +33,10 @@ interface WatchJournalStore {
     fun begin(began: WatchJournalEntry.Began)
 
     /**
-     * Appends [entry] on a line of its own, after a torn last line if one is there; on a failure
-     * the journal is left as it was before.
+     * Appends [entries], each on a line of its own, after a torn last line if one is there; on a
+     * failure the journal is left as it was before, with none of them.
      */
-    fun append(entry: WatchJournalEntry)
+    fun append(entries: List<WatchJournalEntry>)
 
     /** Deletes the journal; throws when it is still there afterwards. */
     fun remove()
@@ -46,9 +46,10 @@ interface WatchJournalStore {
  * [WatchJournalStore] as one file of JSON lines ([WatchJournalCodec]) in the app's no-backup files.
  *
  * The first line is written to a temporary file that is renamed into place, so a journal is never
- * half-begun. Each later entry is appended and synced to the disk before the walk takes it in, one
- * entry a write: a fix every few seconds is a write the watch's flash storage handles without
- * notice, and buffering several would lose them all to a flat battery. A failed append is cut back
+ * half-begun. Each later entry is appended and synced to the disk before the walk takes it in, as it
+ * happens: a fix every few seconds is a write the watch's flash storage handles without notice, and
+ * buffering several would lose them all to a flat battery. Only what counts together, such as a
+ * resume and the ground it brings, is one write. A failed append is cut back
  * to the journal's length before it, so a full disk leaves no torn line behind; and an append after
  * a torn line (one the process died writing, or a cut back that failed) starts with a newline, so
  * the torn bytes are a line of their own that reads as one lost record and never take the new
@@ -80,8 +81,8 @@ class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
         syncDirectory()
     }
 
-    override fun append(entry: WatchJournalEntry) {
-        val line = WatchJournalCodec.encodeLine(entry)
+    override fun append(entries: List<WatchJournalEntry>) {
+        val lines = entries.map(WatchJournalCodec::encodeLine).fold(ByteArray(0), ByteArray::plus)
         RandomAccessFile(file, "rw").use { journal ->
             val before = journal.length()
             try {
@@ -91,7 +92,7 @@ class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
                         readByte() != NEWLINE
                     }
                 journal.seek(before)
-                journal.write(if (endsTorn) byteArrayOf(NEWLINE) + line else line)
+                journal.write(if (endsTorn) byteArrayOf(NEWLINE) + lines else lines)
                 journal.fd.sync()
             } catch (failure: IOException) {
                 runCatching { journal.setLength(before) }

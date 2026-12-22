@@ -39,6 +39,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Rule
@@ -113,6 +114,7 @@ class WatchRecordingRouteTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = dispatcher,
             scope = scope

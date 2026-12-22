@@ -105,7 +105,7 @@ internal class RecordingAutoPauseSupport(
                     motion = currentMotion()
                 )
                 heldFixes.addLast(HeldFix(fix, receivedAtMillis))
-                while (heldFixes.size > MAXIMUM_HELD_FIXES) {
+                while (heldFixes.size > AutoPauseWatch.MAXIMUM_HELD_FIXES) {
                     heldFixes.removeFirst()
                 }
                 val event = watch.observe(watchFix) as? AutoPauseWatch.Event.Departed
@@ -313,8 +313,4 @@ internal class RecordingAutoPauseSupport(
 
     private fun buildWatch(): AutoPauseWatch =
         AutoPauseWatch(AutoPausePolicy.Standard.copy(minimumStopSeconds = resolveStopSeconds()))
-
-    private companion object {
-        const val MAXIMUM_HELD_FIXES = 64
-    }
 }

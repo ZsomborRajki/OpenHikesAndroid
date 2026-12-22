@@ -83,4 +83,33 @@ class WatchWalkTest {
         val reordered = replayed.copy(points = listOf(kept.points[3], kept.points[0]))
         assertThat(kept.covers(reordered, allowingReplayGaps = true)).isFalse()
     }
+
+    /** The full disk refused the pause the walk made itself, or damage lost its record. */
+    @Test
+    fun aJournalThatStillHasThePointsAnAutomaticPauseTookBackIsCoveredByTheWalkThatLeftThemOut() {
+        val way = listOf(point(5, 47.0), point(10, 47.0001))
+        val scatter = listOf(point(15, 47.00012), point(240, 47.00009))
+        val onward = listOf(point(400, 47.0002, RecordingPointFlags.RESUMED), point(405, 47.0003))
+        fun walkUntil(second: Long, points: List<RecordingPoint>) =
+            walk(points).copy(endedAtEpochMillis = startMillis + second * 1_000L)
+        val journaled = walkUntil(240, way + scatter)
+        val stoppedAtRest = walkUntil(320, way)
+        val walkedOn = walkUntil(405, way + onward)
+
+        for (kept in listOf(stoppedAtRest, walkedOn)) {
+            assertThat(kept.coversJournal(journaled)).isTrue()
+            assertThat(kept.coversJournal(journaled, allowingReplayGaps = true)).isTrue()
+            // Two whole walks that differ are still two.
+            assertThat(kept.covers(journaled)).isFalse()
+        }
+        assertThat(walkedOn.coversJournal(walkUntil(405, way + scatter + onward))).isTrue()
+
+        // Anything else the kept walk lacks is not scatter: a point where it was recording, one off
+        // its line or too far from the rest, one in a stop too short to pause for, or a later one.
+        assertThat(walkedOn.coversJournal(walk(listOf(way[0], point(7, 47.00005), way[1])))).isFalse()
+        assertThat(walkedOn.coversJournal(walk(listOf(way[0], way[1].copy(latitude = 47.1))))).isFalse()
+        assertThat(walkedOn.coversJournal(walkUntil(240, way + point(240, 47.002)))).isFalse()
+        assertThat(walkUntil(300, way).coversJournal(journaled)).isFalse()
+        assertThat(stoppedAtRest.coversJournal(walkUntil(321, way + scatter))).isFalse()
+    }
 }

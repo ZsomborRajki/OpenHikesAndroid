@@ -48,6 +48,7 @@ import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
@@ -72,6 +73,7 @@ fun RecordingRoute(
     viewModel: RecordingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val dialogs = viewModel.dialogs.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     RecordingRouteEffects(
         uiState = uiState,
@@ -110,7 +112,8 @@ fun RecordingRoute(
             uiState.activeHikeId?.let { hikeId -> onOpenPhoto(hikeId, photoId) }
         },
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
-        modifier = modifier
+        modifier = modifier,
+        stopNameDraft = { dialogs().stopNameDraft }
     )
 }
 
@@ -231,7 +234,7 @@ private fun RecordingMotionAccessEffect(
 
 /**
  * Stateless live recording screen shared across runtime, Compose UI tests, previews, and
- * screenshot tests.
+ * screenshot tests. [stopNameDraft] reads the name question's text at that moment, ahead of [uiState].
  */
 @Suppress("LongParameterList")
 @Composable
@@ -244,7 +247,8 @@ fun RecordingScreen(
     modifier: Modifier = Modifier,
     onOpenPlace: (String) -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    stopNameDraft: () -> String = { uiState.stopNameDraft }
 ) {
     // The header and the list take only what they draw, so typing in the name question, whose draft
     // is in uiState, runs the question and not the sheet behind it.
@@ -281,7 +285,7 @@ fun RecordingScreen(
                     .fillMaxWidth()
             )
         }
-        RecordingDialogs(uiState = uiState, onAction = onAction)
+        RecordingDialogs(uiState = uiState, stopNameDraft = stopNameDraft, onAction = onAction)
     }
 }
 

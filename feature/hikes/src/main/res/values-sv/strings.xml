@@ -120,6 +120,10 @@
         <item quantity="one">%1$d bild (%2$s) importerades inte eftersom Android inte kan öppna den.</item>
         <item quantity="other">%1$d bilder (%2$s) importerades inte eftersom Android inte kan öppna dem.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d bild (%2$s) importerades inte eftersom den är för stor.</item>
+        <item quantity="other">%1$d bilder (%2$s) importerades inte eftersom de är för stora.</item>
+    </plurals>
     <string name="hikes_import_landed">Importerade ”%1$s”.</string>
     <string name="hikes_import_landed_open">Öppna</string>
     <string name="hikes_importing_file_of">Importerar fil %1$d av %2$d…</string>
