@@ -55,7 +55,7 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         val query = TrailPointQuery.overpassQuery(boxes, symbols)
             ?: return@withContext TrailPointSearchResult.Places(emptyList())
         when (
-            val outcome = overpassClient.execute(query) { bytes ->
+            val outcome = overpassClient.execute(query, TrailPointQuery.TIMEOUT_SECONDS) { bytes ->
                 TrailPointDecoding.decodeOverpassPlaces(bytes, symbols)
             }
         ) {
