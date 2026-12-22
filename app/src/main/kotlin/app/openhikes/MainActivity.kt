@@ -40,6 +40,8 @@ import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.review.ScreenInFront
+import app.openhikes.shell.HikeNotificationsHost
+import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
@@ -84,6 +86,8 @@ class MainActivity : ComponentActivity() {
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+
+    private val hikeNotifications: HikeNotificationsViewModel by viewModels()
 
     @Inject
     lateinit var hikeHealthExport: HikeHealthExport
@@ -149,6 +153,7 @@ class MainActivity : ComponentActivity() {
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)
+                HikeNotificationsHost(viewModel = hikeNotifications)
             }
         }
     }

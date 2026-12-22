@@ -974,6 +974,7 @@ class OfflineCountryMutationSafetyTest {
 
         override suspend fun setMotionAccessAsked(asked: Boolean) = Unit
         override suspend fun setMotionDisclosureAccepted(version: Int) = Unit
+        override suspend fun setNotificationsDeclined(declined: Boolean) = Unit
         override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
         override suspend fun setRouteColoring(coloring: RouteColoring) =
             state.update { it.copy(routeColoring = coloring) }
