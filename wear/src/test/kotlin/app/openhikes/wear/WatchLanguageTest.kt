@@ -53,6 +53,7 @@ class WatchLanguageTest {
     @Test
     fun aWatchReadsTheAppInItsFirstShippedLanguageThroughout() {
         val lists = mapOf(
+            listOf("ja-JP", "de-DE") to "ja-JP",
             listOf("fi-FI", "de-DE") to "de-DE",
             listOf("da-DK", "fr-CH") to "fr-CH",
             listOf("fi-FI", "sv-FI", "fr-CH") to "sv-FI",
@@ -72,6 +73,8 @@ class WatchLanguageTest {
         }
         assertThat(tile(resources("fi-FI", "de-DE")).spoken)
             .isEqualTo("Aufzeichnung auf deinem Telefon, 1 Stunde, 2 Minuten, 5,2 Kilometer, Thumsee Loop")
+        assertThat(tile(resources("ja-JP", "de-DE")).spoken)
+            .isEqualTo("スマートフォンで記録中, 1 時間2 分, 5.2 キロメートル, Thumsee Loop")
 
         val swedish = tile(resources("sv-SE", "en-US"))
         assertThat(swedish.headline).isEqualTo("1\u00A0tim 02\u00A0min")
