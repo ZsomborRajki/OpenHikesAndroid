@@ -535,7 +535,15 @@ decision diverges them:
   and are one and the same through a drop (`OpenHikesVectorSourceSpec`): they
   are made anew once the connection is back only if a tile they asked for before
   that was answered by neither a downloaded country nor the archive in use
-  (`MissingMapTiles`). Ground with no tile at all shows
+  (`MissingMapTiles`). With a connection up throughout, a tile whose server
+  failed is asked for again with no gesture (`LiveMapTileRetries`): its MapLibre
+  request stays open, since MapLibre repeats none for a tile in view, and is
+  answered once the tile can be read. A composed tile drawn without its extras
+  is invalidated by itself instead (`ExtrasTileRetryTracker`). Every source waits
+  the same way, 61 seconds and then twice as long each time up to five minutes, or
+  until a server's `Retry-After` has passed, and nothing is asked for while the
+  tile is out of view, no map is on screen, or Data Saver says no
+  (`TileBackoff`). Ground with no tile at all shows
   the palette's `empty` gray, never the water color; the sea is a water polygon
   at every zoom.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected

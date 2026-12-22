@@ -22,7 +22,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -160,6 +163,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
     private val missingReliefTiles: MissingReliefTiles,
+    private val tileRetries: LiveMapTileRetries,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -213,6 +217,10 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
                 ConnectivityMode.ForceOffline
             }
         }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { tileRetries.keepOnScreen() }
+        }
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
@@ -241,6 +249,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             pathTileProviderFactory = pathTileProviderFactory,
             hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = liveSources.spec,
+            tileRetries = tileRetries,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
             walkCoverageOverlayState = walkCoverageOverlayState,
@@ -474,6 +483,7 @@ private fun rememberTrailMapState(
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
+    tileRetries: LiveMapTileRetries,
     highlightState: StateFlow<MapRouteHighlight?>,
     liveRecordingOverlayState: StateFlow<MapRouteOverlay?>,
     walkCoverageOverlayState: StateFlow<MapWalkCoverageOverlay?>,
@@ -502,6 +512,7 @@ private fun rememberTrailMapState(
             labelTileProviderFactory = labelTileProviderFactory,
             pathTileProviderFactory = pathTileProviderFactory,
             sourceSpec = sourceSpec,
+            retries = tileRetries,
             hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes },
             hikingRoutesLines = hikingRoutesLines
         )

@@ -40,6 +40,9 @@ sealed interface VectorTileFetchResult {
 
     data object Missing : VectorTileFetchResult
     data object Unavailable : VectorTileFetchResult
+
+    /** Not asked for: its archive failed before and is left alone for another [remainingMillis]. */
+    data class Paused(val remainingMillis: Long) : VectorTileFetchResult
     data object Offline : VectorTileFetchResult
     data object Refused : VectorTileFetchResult
 }
@@ -105,10 +108,9 @@ class VectorTileNetworkClient @Inject constructor(
     /** The extras tile at [address] as last browsed, asking the server nothing; `null` without one. */
     suspend fun heldExtrasTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = true).bytesOrNull()
 
-    fun isArchivePaused(archiveUrl: String): Boolean {
-        val until = pausedUntilByArchive[archiveUrl] ?: return false
-        return clock.nowEpochMillis() < until
-    }
+    /** How long the archive is still left alone after a failure; 0 when it may be asked. */
+    fun pauseRemainingMillis(archiveUrl: String): Long =
+        pausedUntilByArchive[archiveUrl]?.let { (it - clock.nowEpochMillis()).coerceAtLeast(0L) } ?: 0L
 
     private suspend fun fetchTile(address: TileAddress, isExtras: Boolean): VectorTileFetchResult {
         if (!address.isValid) return VectorTileFetchResult.Missing
@@ -122,8 +124,8 @@ class VectorTileNetworkClient @Inject constructor(
         }
         return when (result) {
             is VectorTileFetchResult.Tile, VectorTileFetchResult.Missing -> result
-            VectorTileFetchResult.Offline, VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused ->
-                heldTile(address, isExtras) ?: result
+            VectorTileFetchResult.Offline, VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused,
+            is VectorTileFetchResult.Paused -> heldTile(address, isExtras) ?: result
         }
     }
 
@@ -203,7 +205,8 @@ class VectorTileNetworkClient @Inject constructor(
         val bytes = when (outcome) {
             is FetchOutcome.Tile -> outcome.bytes
             FetchOutcome.Missing -> EMPTY_TILE
-            FetchOutcome.Retired, FetchOutcome.Unavailable, FetchOutcome.Offline, FetchOutcome.Refused -> null
+            FetchOutcome.Retired, FetchOutcome.Unavailable, is FetchOutcome.Paused, FetchOutcome.Offline,
+            FetchOutcome.Refused -> null
         }
         if (bytes != null) {
             val tile = BrowsedVectorTiles.StoredTile(request.archiveName, bytes, clock.nowEpochMillis())
@@ -225,7 +228,8 @@ class VectorTileNetworkClient @Inject constructor(
                 if (!tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed) {
                     return@withContext FetchOutcome.Offline
                 }
-                if (isArchivePaused(archiveUrl)) return@withContext FetchOutcome.Unavailable
+                val pausedFor = pauseRemainingMillis(archiveUrl)
+                if (pausedFor > 0L) return@withContext FetchOutcome.Paused(pausedFor)
                 try {
                     return@withContext executeOnce(url = url, archiveUrl = archiveUrl)
                 } catch (_: IOException) {
@@ -285,6 +289,7 @@ class VectorTileNetworkClient @Inject constructor(
         data object Missing : FetchOutcome
         data object Retired : FetchOutcome
         data object Unavailable : FetchOutcome
+        data class Paused(val remainingMillis: Long) : FetchOutcome
         data object Offline : FetchOutcome
         data object Refused : FetchOutcome
 
@@ -292,6 +297,7 @@ class VectorTileNetworkClient @Inject constructor(
             is Tile -> VectorTileFetchResult.Tile(bytes)
             Missing -> VectorTileFetchResult.Missing
             Retired, Unavailable -> VectorTileFetchResult.Unavailable
+            is Paused -> VectorTileFetchResult.Paused(remainingMillis)
             Offline -> VectorTileFetchResult.Offline
             Refused -> VectorTileFetchResult.Refused
         }

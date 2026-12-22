@@ -7,8 +7,14 @@ import app.openhikes.core.common.vectortile.MvtLayer
 import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TileNetworkConditions
+import app.openhikes.core.model.TileNetworkDecision
+import app.openhikes.core.model.TileNetworkPolicyEvaluator
+import app.openhikes.core.model.TileNetworkPurpose
+import app.openhikes.core.network.TileNetworkPolicy
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -51,7 +57,7 @@ class OpenHikesLabelTileProviderTest {
         val failingExtras = VectorTileProvider { throw TileUnavailableException("offline") }
 
         suspend fun label(spec: OpenHikesLabelSpec): String {
-            val provider = OpenHikesLabelTileProviderFactory(dispatcher).create(
+            val provider = OpenHikesLabelTileProviderFactory(OfflinePolicy, dispatcher).create(
                 basemapProvider = { basemap },
                 extrasProvider = failingExtras,
                 extrasMinZoom = 4,
@@ -73,5 +79,12 @@ class OpenHikesLabelTileProviderTest {
             .isEqualTo("Jungfrau\n4.158 m")
         assertThat(label(OpenHikesLabelSpec("ja", DistanceUnit.METRIC, Locale.JAPAN)))
             .isEqualTo("ユングフラウ\n4,158 m")
+    }
+
+    private object OfflinePolicy : TileNetworkPolicy {
+        override val conditions = MutableStateFlow(TileNetworkConditions(isOnline = false))
+        override val allowsInteractiveRequests = MutableStateFlow(false)
+        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
+            TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
     }
 }

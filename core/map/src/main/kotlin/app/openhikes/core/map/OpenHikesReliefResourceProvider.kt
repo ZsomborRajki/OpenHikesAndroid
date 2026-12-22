@@ -28,7 +28,12 @@ import org.maplibre.compose.resource.MapResourceRequest
  * Works identically online and in `ForceOffline` mode by delegating directly to
  * [ReliefSquaresSource] and respecting [TileNetworkPolicy]. Provisional partial tiles on the border
  * of downloaded countries are marked `mustRevalidate = true` with an expired timestamp so they
- * render immediately without pinning incomplete terrain into MapLibre's ambient cache.
+ * render without pinning incomplete terrain into MapLibre's ambient cache.
+ *
+ * MapLibre asks once for a tile in view and cannot be told to replace a raster tile it was answered,
+ * so with a connection a tile missing any of its squares is first kept waiting and asked for again
+ * ([LiveMapTileRetries]). One that is still incomplete then is drawn with what there is: on a poor
+ * signal, part of the relief is worth more than none.
  */
 @Singleton
 internal class OpenHikesReliefResourceProvider @Inject constructor(
@@ -36,6 +41,7 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
     private val renderer: OpenHikesReliefTileRenderer,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val missingTiles: MissingReliefTiles,
+    private val retries: LiveMapTileRetries,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : MapResourceProvider {
     override fun accepts(request: MapResourceRequest): Boolean = acceptsUrl(request.url)
@@ -46,6 +52,14 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
 
     internal suspend fun loadUrl(url: String): MapResourceLoad {
         val parsed = parseUrl(url) ?: return MapResourceLoad.NoContent()
+        return try {
+            retries.untilReadable { isRetry -> loadOnce(parsed, drawsPartial = isRetry) }
+        } catch (unavailable: TileUnavailableException) {
+            MapResourceLoad.Failed(reason = MapResourceError.Connection, message = unavailable.message)
+        }
+    }
+
+    private suspend fun loadOnce(parsed: ParsedReliefRequest, drawsPartial: Boolean): MapResourceLoad {
         val missing = missingTiles.live
         val asked = missing.asked()
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
@@ -54,15 +68,12 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
             is ReliefHeightsAnswer.Heights -> renderResponse(parsed, answer.heights, isProvisional = false)
             is ReliefHeightsAnswer.Unavailable -> {
                 missing.note(asked)
-                val partial = answer.partial
-                if (partial != null) {
-                    renderResponse(parsed, partial, isProvisional = true)
-                } else {
-                    MapResourceLoad.Failed(
-                        reason = MapResourceError.Connection,
-                        message = "Elevation squares unavailable for ${parsed.tile}"
+                val partial = answer.partial?.takeIf { drawsPartial || !allowNetwork }
+                    ?: throw TileUnavailableException(
+                        message = "Elevation squares unavailable for ${parsed.tile}",
+                        isOffline = !allowNetwork
                     )
-                }
+                renderResponse(parsed, partial, isProvisional = true)
             }
         }
     }

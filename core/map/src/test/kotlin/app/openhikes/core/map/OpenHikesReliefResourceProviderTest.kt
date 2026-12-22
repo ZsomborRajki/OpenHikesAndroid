@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.ReliefHeightsAnswer
 import app.openhikes.core.data.ReliefSquaresSource
 import app.openhikes.core.model.DistanceUnit
@@ -12,10 +13,13 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -88,6 +92,7 @@ class OpenHikesReliefResourceProviderTest {
             renderer = OpenHikesReliefTileRenderer(),
             tileNetworkPolicy = policy,
             missingTiles = missingTiles,
+            retries = LiveMapTileRetries(TestClock()),
             defaultDispatcher = dispatcher
         )
 
@@ -119,6 +124,39 @@ class OpenHikesReliefResourceProviderTest {
         val unshadedLoad = provider.loadUrl(shadeUrl)
         assertThat(unshadedLoad).isInstanceOf(MapResourceLoad.NoContent::class.java)
         assertThat(missingTiles.takeNoted()).isFalse()
+    }
+
+    @Test
+    fun aTileMissingSomeOfItsSquaresIsAskedForAgainBeforeItIsDrawnWithWhatThereIs() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val retries = LiveMapTileRetries(clock)
+        backgroundScope.launch { retries.keepOnScreen() }
+        var reads = 0
+        val provider = OpenHikesReliefResourceProvider(
+            reliefSquaresSource = object : ReliefSquaresSource {
+                override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer {
+                    reads++
+                    return ReliefHeightsAnswer.Unavailable(partial = syntheticHeights(tile))
+                }
+
+                override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = heights(tile, false)
+
+                override suspend fun holdsSquares(tile: TileAddress): Boolean = false
+            },
+            renderer = OpenHikesReliefTileRenderer(),
+            tileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true),
+            missingTiles = MissingReliefTiles(),
+            retries = retries,
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        val load = provider.loadUrl("openhikes-relief://shade/light/r1_g0/14/8780/5714.png")
+
+        assertThat(reads).isEqualTo(2)
+        assertThat(testScheduler.currentTime).isEqualTo(TileBackoff.FIRST_DELAY_MS)
+        assertThat((load as MapResourceLoad.Bytes).mustRevalidate).isTrue()
     }
 
     private fun syntheticHeights(tile: TileAddress): ReliefHeights {

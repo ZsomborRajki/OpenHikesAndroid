@@ -3,16 +3,10 @@ package app.openhikes.core.map
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesPathTileComposer
 import app.openhikes.core.model.TileAddress
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.compose.sources.VectorTileProvider
@@ -31,9 +25,8 @@ internal class OpenHikesPathTileProviderFactory @Inject constructor(
         basemapProvider = basemapProvider,
         extrasProvider = extrasProvider,
         extrasMaxZoom = extrasMaxZoom,
-        tileNetworkPolicy = tileNetworkPolicy,
-        defaultDispatcher = defaultDispatcher,
-        nowMs = nowMs
+        extrasRetries = ExtrasTileRetryTracker(tileNetworkPolicy, nowMs),
+        defaultDispatcher = defaultDispatcher
     )
 }
 
@@ -44,23 +37,20 @@ internal class OpenHikesPathTileProviderFactory @Inject constructor(
  * without extras still sees the basemap's paths. The basemap tile is read only when it is needed.
  *
  * A tile drawn from the basemap because its extras failed is asked for again once they can be
- * read ([ExtrasTileRetryTracker]), so the richer extras replace it.
+ * read ([extrasRetries]), so the richer extras replace it.
  */
 internal class OpenHikesPathTileProvider(
     private val basemapProvider: VectorTileProvider,
     private val extrasProvider: VectorTileProvider,
     private val extrasMaxZoom: Int,
-    private val tileNetworkPolicy: TileNetworkPolicy,
-    private val defaultDispatcher: CoroutineDispatcher,
-    nowMs: () -> Long
+    val extrasRetries: ExtrasTileRetryTracker,
+    private val defaultDispatcher: CoroutineDispatcher
 ) : VectorTileProvider {
-    private val retryTracker = ExtrasTileRetryTracker(nowMs = nowMs)
-
     override suspend fun loadTile(tile: TileCoordinate): ByteArray {
         val extrasCoord = extrasTileFor(tile)
-        val extrasBytes = loadExtras(tile, extrasCoord)
+        val extras = extrasProvider.loadExtras(extrasCoord)
         val projected = extrasCoord != tile
-        val fromExtras = extrasBytes?.let { bytes ->
+        val fromExtras = extras.getOrNull()?.let { bytes ->
             withContext(defaultDispatcher) {
                 OpenHikesPathTileComposer.composeFromExtras(
                     extrasBytes = bytes,
@@ -69,41 +59,13 @@ internal class OpenHikesPathTileProvider(
                 )
             }
         }
-        if (fromExtras != null) return fromExtras
+        if (fromExtras != null) {
+            extrasRetries.record(tile, extras)
+            return fromExtras
+        }
         val basemapBytes = basemapProvider.loadTile(tile)
+        extrasRetries.record(tile, extras)
         return withContext(defaultDispatcher) { OpenHikesPathTileComposer.composeFromBasemap(basemapBytes) }
-    }
-
-    suspend fun collectInvalidations(
-        isTileVisible: (TileCoordinate) -> Boolean,
-        onInvalidate: (TileCoordinate) -> Unit
-    ) {
-        coroutineScope {
-            launch {
-                tileNetworkPolicy.allowsInteractiveRequests
-                    .filter { it }
-                    .collect { retryTracker.popPendingTiles(isTileVisible).forEach(onInvalidate) }
-            }
-            while (true) {
-                delay(RETRY_POLL_INTERVAL_MS)
-                retryTracker.popDueRetries(isTileVisible).forEach(onInvalidate)
-            }
-        }
-    }
-
-    private suspend fun loadExtras(tile: TileCoordinate, extrasCoord: TileCoordinate): ByteArray? {
-        val attempt = runCatching { extrasProvider.loadTile(extrasCoord) }
-        val failure = attempt.exceptionOrNull()
-        if (failure is CancellationException) throw failure
-        if (failure != null) {
-            retryTracker.markPending(
-                tile,
-                isOnline = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
-            )
-        } else {
-            retryTracker.clear(tile)
-        }
-        return attempt.getOrNull()
     }
 
     private fun extrasTileFor(tile: TileCoordinate): TileCoordinate = if (tile.zoomLevel <= extrasMaxZoom) {
@@ -117,6 +79,5 @@ internal class OpenHikesPathTileProvider(
 
     private companion object {
         const val MAX_PARENT_SHIFT = 22
-        const val RETRY_POLL_INTERVAL_MS = 5_000L
     }
 }
