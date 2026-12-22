@@ -69,6 +69,9 @@ internal class TrailWalkRuntimeState(
     /** See [TrailWalkSessionState.isLocationConfirmed]. */
     var isLocationConfirmed: Boolean = false
 
+    /** See [TrailWalkSessionState.isLocationOff]. Kept in memory only: a relaunch finds the walk paused. */
+    var isLocationOff: Boolean = false
+
     /**
      * Where the last fix matched along the line being followed. It belongs to the walk under way, or
      * before one to the [pendingStart] or [arrivalConfirmation] progress that may become it, and
@@ -175,7 +178,8 @@ internal class TrailWalkRuntimeState(
             arrivingTrail = arrivingHike?.let {
                 ArrivingTrail(hikeId = it.id, title = it.displayTitle, arrivalId = arrivalId.orEmpty())
             },
-            isLocationConfirmed = isLocationConfirmed
+            isLocationConfirmed = isLocationConfirmed,
+            isLocationOff = isLocationOff
         )
     }
 
@@ -261,10 +265,10 @@ internal class TrailWalkRuntimeState(
     fun publishLiveUpdate(nowEpochMillis: Long) {
         val record = activeRecord ?: return
         val progress = currentProgressState(nowEpochMillis)
-        val runState = if (record.phase == TrailWalkPhase.PAUSED) {
-            LiveUpdateRunState.PAUSED
-        } else {
-            LiveUpdateRunState.FOLLOWING
+        val runState = when {
+            isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+            record.phase == TrailWalkPhase.PAUSED -> LiveUpdateRunState.PAUSED
+            else -> LiveUpdateRunState.FOLLOWING
         }
         val payload = LiveUpdatePayload(
             kind = LiveUpdateKind.FOLLOWING,
@@ -305,6 +309,7 @@ internal class TrailWalkRuntimeState(
         endedHikeIds.remove(hike.id)
         pendingStart = null
         isLocationConfirmed = false
+        isLocationOff = false
         lastEndedWalk = null
         offTrailQuestion = null
         lastJunctionCue = null
@@ -402,6 +407,7 @@ internal class TrailWalkRuntimeState(
     fun clearActiveWalkState() {
         activeRecord = null
         isLocationConfirmed = false
+        isLocationOff = false
         walkedHike = null
         walkedProfile = null
         followAnchor = null

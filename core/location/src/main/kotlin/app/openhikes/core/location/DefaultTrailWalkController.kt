@@ -22,6 +22,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailArrivalDecision
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -119,17 +120,26 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex = mutex,
         publishFlows = { publishFlowsLocked(clock.now().toEpochMilli()) }
     )
+    private val phaseSupport = TrailWalkPhaseSupport(
+        runtime = runtime,
+        syncJunctionGuide = { junctionSupport.syncLocked() },
+        publishFlows = { now -> publishFlowsLocked(now) }
+    )
     private val recoverySupport = TrailWalkRecoverySupport(
         clock = clock,
         hikeRepository = hikeRepository,
         runtime = runtime,
         syncJunctionGuide = { junctionSupport.syncLocked() },
+        waitForLocation = { now -> phaseSupport.locationWentOffLocked(now, now) },
         publishFlows = { now -> publishFlowsLocked(now) }
     )
-    private val phaseSupport = TrailWalkPhaseSupport(
-        runtime = runtime,
-        syncJunctionGuide = { junctionSupport.syncLocked() },
-        publishFlows = { now -> publishFlowsLocked(now) }
+    private val locationOffWatch = LocationOffWatch(
+        locationFeed = locationFeed,
+        clock = clock,
+        onWentOff = { since ->
+            mutex.withLock { phaseSupport.locationWentOffLocked(since, clock.now().toEpochMilli()) }
+        },
+        onCameBack = { mutex.withLock { locationCameBackLocked(clock.now().toEpochMilli()) } }
     )
     private val sessionStateFlow = MutableStateFlow(TrailWalkSessionState())
     private val openedTrailFlow = MutableStateFlow<OpenedTrail?>(null)
@@ -172,6 +182,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 mutex.withLock { handleIncomingFix(fix) }
             }
         }
+        applicationScope.launch { locationOffWatch.run() }
         applicationScope.launch {
             userSettingsRepository.userSettings.collect { settings ->
                 mutex.withLock {
@@ -455,7 +466,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex.withLock {
             val now = clock.now().toEpochMilli()
             val current = runtime.activeRecord
-            if (current == null || current.phase != TrailWalkPhase.FOLLOWING) {
+            if (current == null || !canPauseLocked(current)) {
                 false
             } else {
                 phaseSupport.pauseLocked(current, now)
@@ -468,7 +479,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val now = clock.now().toEpochMilli()
             val current = runtime.activeRecord
             when {
-                current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.FOLLOWING ->
+                current == null || !current.matches(expectedWalk) || !canPauseLocked(current) ->
                     TrailWalkPhaseChange.STALE
                 phaseSupport.pauseLocked(current, now) -> TrailWalkPhaseChange.CHANGED
                 else -> TrailWalkPhaseChange.REFUSED
@@ -517,7 +528,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 when {
                     current == null ||
                         !current.matches(expectedWalk, expectedWalkId) ||
-                        current.phase != TrailWalkPhase.FOLLOWING -> TrailWalkPhaseChange.STALE
+                        !canPauseLocked(current) -> TrailWalkPhaseChange.STALE
                     phaseSupport.pauseLocked(current, clock.now().toEpochMilli()) -> TrailWalkPhaseChange.CHANGED
                     else -> TrailWalkPhaseChange.REFUSED
                 }
@@ -568,6 +579,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             handOff
         }
     }
+
+    /** The hiker can pause a walk that follows, and one that would go on by itself once Location is on. */
+    private fun canPauseLocked(current: TrailWalkRecord): Boolean =
+        current.phase == TrailWalkPhase.FOLLOWING || runtime.isLocationOff
 
     private fun TrailWalkRecord?.matches(expectedWalk: AskedWalkKey): Boolean = this != null &&
         HikeId(hikeId) == expectedWalk.hikeId &&
@@ -753,6 +768,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     private suspend fun handleIncomingFix(delivered: LocationFix) {
+        // A fix is proof enough that Location is back on, should the word of it be late.
+        if (!locationFeed.isLocationOff.value) locationCameBackLocked(clock.now().toEpochMilli())
         endIfAbandonedLocked(clock.now().toEpochMilli())
         // Read once an abandoned walk has let go of the clock: this fix may begin the next one.
         keepClockLocked()
@@ -976,11 +993,12 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.publishLiveUpdate(now)
         val serviceStarted = serviceRunning || runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
-        val started = serviceStarted && registration is LocationRegistrationResult.Registered
+        val started = registration?.isTaken == true
         if (started) {
             runtime.isLocationConfirmed = true
             junctionSupport.syncLocked()
             feelLocked(ActivityHaptic.BEGAN, now)
+            if (runtime.location.isLocationOff) phaseSupport.locationWentOffLocked(now, now)
         } else {
             rollbackFailedActivationLocked(record, hike, profile, serviceStarted, registration, byHand, now)
         }
@@ -1028,6 +1046,18 @@ internal class DefaultTrailWalkController @Inject constructor(
             recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
         if (byHand) feelLocked(ActivityHaptic.FAILED, now)
+    }
+
+    /** A walk not heard from for as long as one is left abandoned after ends as that, and does not go on. */
+    private suspend fun locationCameBackLocked(now: Long) {
+        val waiting = runtime.activeRecord?.takeIf { runtime.isLocationOff } ?: return
+        if (now - waiting.lastActivityAtEpochMillis > TrailWalkPolicy.ABANDON_AFTER_MILLIS) {
+            runtime.finishWalk(TrailWalkEndReason.ABANDONED, now)
+            junctionSupport.cancelLocked()
+            publishFlowsLocked(now)
+        } else {
+            phaseSupport.locationCameBackLocked(now)
+        }
     }
 
     private suspend fun endIfAbandonedLocked(nowEpochMillis: Long) {

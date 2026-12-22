@@ -1144,7 +1144,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         if (state.isRecordingActive || state.isWalkingOtherHike) return
         when {
             !state.isWalkingThisHike -> dispatchWalkWithPermission(PendingWalkPermissionAction.START)
-            state.walkSession.phase == TrailWalkPhase.FOLLOWING -> viewModelScope.launch { trailWalkController.pause() }
+            state.walkSession.controlPhase == TrailWalkPhase.FOLLOWING ->
+                viewModelScope.launch { trailWalkController.pause() }
             else -> dispatchWalkWithPermission(PendingWalkPermissionAction.RESUME)
         }
     }

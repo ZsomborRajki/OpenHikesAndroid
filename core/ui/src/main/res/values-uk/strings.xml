@@ -279,4 +279,8 @@
     <string name="offline_download_status_paused_conserving">Призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне</string>
     <string name="offline_download_status_downloading">%1$s з %2$s</string>
     <string name="offline_download_status_checking">Перевірка…</string>
+
+    <string name="location_off_title">Геодані вимкнено</string>
+    <string name="location_off_body">Похід продовжиться сам, щойно геодані знову буде ввімкнено. Усе, що вже записано, зберігається.</string>
+    <string name="location_off_turn_on">Увімкнути геодані</string>
 </resources>

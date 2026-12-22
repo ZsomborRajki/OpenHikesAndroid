@@ -61,6 +61,8 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.LocationOffNotice
 import app.openhikes.core.ui.components.TrailCoverageRing
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
@@ -232,6 +234,7 @@ internal fun ShowRouteOverviewWhenWalkStarts(uiState: HikeDetailUiState, listSta
 @Composable
 internal fun HikeActiveWalkCard(
     phase: TrailWalkPhase,
+    isLocationOff: Boolean,
     tintHex: String,
     distanceUnit: DistanceUnit,
     walkProgressFlow: StateFlow<TrailWalkProgressState>,
@@ -253,8 +256,10 @@ internal fun HikeActiveWalkCard(
         ) {
             WalkPhaseLeafRow(
                 phase = phase,
+                isLocationOff = isLocationOff,
                 activeSecondsProvider = activeSecondsProvider
             )
+            if (isLocationOff) LocationOffNotice()
             TrailProgressLeaf(
                 walkProgressFlow = walkProgressFlow,
                 accentColor = accent,
@@ -280,7 +285,7 @@ internal fun HikeActiveWalkCard(
 }
 
 @Composable
-private fun WalkPhaseLeafRow(phase: TrailWalkPhase, activeSecondsProvider: () -> Double) {
+private fun WalkPhaseLeafRow(phase: TrailWalkPhase, isLocationOff: Boolean, activeSecondsProvider: () -> Double) {
     val isLive = phase == TrailWalkPhase.FOLLOWING
     var activeSeconds by remember(phase) { mutableDoubleStateOf(activeSecondsProvider()) }
 
@@ -293,10 +298,10 @@ private fun WalkPhaseLeafRow(phase: TrailWalkPhase, activeSecondsProvider: () ->
     }
 
     val dotColor = if (isLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val phaseText = if (isLive) {
-        stringResource(R.string.walk_phase_active)
-    } else {
-        stringResource(R.string.walk_phase_paused)
+    val phaseText = when {
+        isLocationOff -> stringResource(CoreUiR.string.location_off_title)
+        isLive -> stringResource(R.string.walk_phase_active)
+        else -> stringResource(R.string.walk_phase_paused)
     }
     Row(
         modifier = Modifier

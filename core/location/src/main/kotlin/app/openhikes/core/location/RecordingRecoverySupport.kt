@@ -51,6 +51,7 @@ internal class RecordingRecoverySupport(
     private val hikeReminderController: HikeReminderController,
     private val libraryStorage: LibraryStorage,
     private val onParkPausedSensors: () -> Unit,
+    private val onLocationOff: (sinceEpochMillis: Long) -> Unit,
     private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>,
     private val summarize: suspend (TrackJournalSession, String?) -> KeptRecordingSummary
 ) {
@@ -242,8 +243,12 @@ internal class RecordingRecoverySupport(
                 runtime.publishEnergyProfile(profile)
                 val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
                 runtime.elevationFilter.restart(elevationMeters = carriedElevation)
-                motionFeed.start()
-                barometerFeed.start()
+                if (locationFeed.isLocationOff.value) {
+                    onLocationOff(recoveredAtMillis)
+                } else {
+                    motionFeed.start()
+                    barometerFeed.start()
+                }
                 runtime.publishSnapshots()
             } else {
                 failRecoveryRegistration(registrationFailure, recoveredAtMillis)

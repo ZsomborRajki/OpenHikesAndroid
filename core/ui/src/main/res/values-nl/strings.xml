@@ -271,4 +271,8 @@
     <string name="offline_download_status_paused_conserving">Gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld</string>
     <string name="offline_download_status_downloading">%1$s van %2$s</string>
     <string name="offline_download_status_checking">Controleren…</string>
+
+    <string name="location_off_title">Locatie staat uit</string>
+    <string name="location_off_body">Je wandeling gaat vanzelf verder zodra Locatie weer aanstaat. Alles tot nu toe blijft bewaard.</string>
+    <string name="location_off_turn_on">Schakel Locatie in</string>
 </resources>

@@ -15,6 +15,8 @@ import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
+import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.locationSettingsIntent
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -95,6 +97,14 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                     createServiceActionIntent(RecordingForegroundService.ACTION_RESUME, REQUEST_CODE_RESUME, target)
                 ).build()
             )
+            // The outing goes on by itself, so what the hiker can do about it is the switch itself.
+            LiveUpdateRunState.LOCATION_OFF -> builder.addAction(
+                NotificationCompat.Action.Builder(
+                    IconCompat.createWithResource(context, OpenHikesIcons.MyLocation),
+                    context.getString(CoreUiR.string.location_off_turn_on),
+                    createLocationSettingsIntent()
+                ).build()
+            )
             // Waiting at the trail costs GPS: the hiker can end it there and then.
             LiveUpdateRunState.NEAR_TRAIL -> builder.addAction(
                 NotificationCompat.Action.Builder(
@@ -120,6 +130,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
             LiveUpdateRunState.FOLLOWING ->
                 (target as? LiveUpdateActionTarget.Walk)?.takeIf { it.isNamed() }
             LiveUpdateRunState.AUTO_PAUSED,
+            LiveUpdateRunState.LOCATION_OFF,
             LiveUpdateRunState.PAUSED -> when (payload.kind) {
                 LiveUpdateKind.RECORDING ->
                     (target as? LiveUpdateActionTarget.Recording)?.takeIf { it.sessionId.isNotBlank() }
@@ -161,6 +172,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         LiveUpdateRunState.RECORDING -> context.getString(R.string.recording_notification_state_recording)
         LiveUpdateRunState.AUTO_PAUSED -> context.getString(R.string.recording_notification_state_auto_paused)
         LiveUpdateRunState.PAUSED -> context.getString(R.string.recording_notification_state_paused)
+        LiveUpdateRunState.LOCATION_OFF -> context.getString(CoreUiR.string.location_off_title)
         LiveUpdateRunState.SAVING -> context.getString(R.string.recording_notification_state_saving)
         LiveUpdateRunState.FOLLOWING -> context.getString(R.string.recording_notification_state_following)
         LiveUpdateRunState.NEAR_TRAIL -> context.getString(R.string.following_notification_state_near_trail)
@@ -212,6 +224,8 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
 
     private fun shortCriticalText(payload: LiveUpdatePayload, distanceText: String): String = when (payload.runState) {
         LiveUpdateRunState.FINDING_GPS -> context.getString(R.string.recording_notification_chip_gps)
+        // The chip has room for a word, and an outing waiting for Location is paused all the same.
+        LiveUpdateRunState.LOCATION_OFF,
         LiveUpdateRunState.PAUSED,
         LiveUpdateRunState.AUTO_PAUSED -> context.getString(R.string.recording_notification_chip_paused)
         LiveUpdateRunState.SAVING -> context.getString(R.string.recording_notification_chip_saving)
@@ -236,6 +250,14 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    /** Android's own Location page, which only a tap opens; from the lock screen Android asks to unlock first. */
+    private fun createLocationSettingsIntent(): PendingIntent = PendingIntent.getActivity(
+        context,
+        REQUEST_CODE_LOCATION_SETTINGS,
+        locationSettingsIntent(),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     private fun createServiceActionIntent(
         action: String,
@@ -264,6 +286,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         private const val REQUEST_CODE_PAUSE = 3101
         private const val REQUEST_CODE_RESUME = 3102
         private const val REQUEST_CODE_DISMISS_ARRIVAL = 3103
+        private const val REQUEST_CODE_LOCATION_SETTINGS = 3104
         private val COLOR_ACTIVE_SEGMENT = Color.rgb(27, 127, 59)
         private val COLOR_PAUSED_SEGMENT = Color.rgb(120, 128, 122)
     }

@@ -114,6 +114,8 @@ internal class RecordingLifecycleSupport(
     }
 
     suspend fun acceptFix(fix: LocationFix, receivedAtMillis: Long = clock.now().toEpochMilli()) {
+        // A fix is proof enough that Location is back on, should the word of it be late.
+        if (!locationFeed.isLocationOff.value) locationCameBack()
         val currentState = runtime.stateFlow.value
         when {
             currentState.phase == RecordingPhase.PAUSED -> {
@@ -183,7 +185,7 @@ internal class RecordingLifecycleSupport(
             return
         }
         val current = runtime.stateFlow.value
-        if (!current.isCapturingFixes) return
+        if (!current.isCapturingFixes && !current.isLocationOff) return
         autoPauseSupport.reset()
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
         liveTrailMatcher.cancelPrefetches()
@@ -193,18 +195,60 @@ internal class RecordingLifecycleSupport(
             anchor = runtime.lastAcceptedPoint?.coordinate,
             pausedAtEpochMillis = pausedAtMillis
         )
-        runtime.stateFlow.value = current.copy(phase = RecordingPhase.PAUSED, isAutoPaused = false)
+        runtime.stateFlow.value = current.copy(
+            phase = RecordingPhase.PAUSED,
+            isAutoPaused = false,
+            isLocationOff = false
+        )
         parkPausedSensors()
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
+        enqueueJournalPause(pausedAtMillis)
+    }
+
+    /** Opens the journal's pause at [atMillis]; one that is open already goes on. */
+    private fun enqueueJournalPause(atMillis: Long) {
         journalQueue.enqueue {
             try {
-                journal.pause(pausedAtMillis)
+                journal.pause(atMillis)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: TrackJournalException) {
                 runtime.fail(RecordingFailure.Storage(error.message ?: "Pause failed"))
             }
         }
+    }
+
+    /**
+     * Location went off on the phone at [sinceEpochMillis]: the recording waits for it in a pause
+     * of its own, and goes on by itself ([locationCameBack]). The ground walked meanwhile was not
+     * seen, so it is neither distance nor trail ([app.openhikes.core.model.RouteBoundary]), and its
+     * time is in no figure. The request for fixes stays with Android, which answers it again once
+     * Location is on. An Auto-Pause becomes this pause, from when the hiker stopped.
+     */
+    fun locationWentOff(sinceEpochMillis: Long) {
+        val current = runtime.stateFlow.value
+        if (!current.isCapturingFixes && !autoPauseSupport.isAutoPaused) return
+        val lastPointAtMillis = runtime.lastAcceptedPoint?.timestampEpochMillis ?: 0L
+        autoPauseSupport.reset()
+        hikeReminderController.recordingAutoPauseDidEnd()
+        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+        liveTrailMatcher.cancelPrefetches()
+        runtime.stateFlow.value = current.copy(
+            phase = RecordingPhase.PAUSED,
+            isAutoPaused = false,
+            isLocationOff = true,
+            // "Recording resumed after restart" would no longer be so.
+            recoveryState = RecordingRecoveryState.Absent
+        )
+        motionFeed.stop()
+        barometerFeed.stop()
+        runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
+        enqueueJournalPause(maxOf(sinceEpochMillis, lastPointAtMillis))
+    }
+
+    /** Location is back on: a recording that waited for it goes on, in the service still running for it. */
+    suspend fun locationCameBack() {
+        if (runtime.stateFlow.value.isLocationOff) resume(isServiceRunning = true)
     }
 
     fun parkPausedSensors() {
@@ -219,7 +263,7 @@ internal class RecordingLifecycleSupport(
             } else {
                 locationFeed.updateProfile(watchProfile)
             }
-            if (registration is LocationRegistrationResult.Registered) {
+            if (registration.isTaken) {
                 runtime.publishEnergyProfile(watchProfile)
             } else {
                 locationFeed.stopUpdates()
@@ -236,9 +280,14 @@ internal class RecordingLifecycleSupport(
         }
     }
 
-    suspend fun resume() {
+    /**
+     * Goes on from a pause. With Location off there is nothing to go on with: a recording that
+     * already waits for it goes on waiting, and any other begins to.
+     */
+    suspend fun resume(isServiceRunning: Boolean = false) {
         val current = runtime.stateFlow.value
-        if (current.phase == RecordingPhase.PAUSED) {
+        val waitsAlready = current.isLocationOff && locationFeed.isLocationOff.value
+        if (current.phase == RecordingPhase.PAUSED && !waitsAlready) {
             autoPauseSupport.reset()
             hikeReminderController.recordingDidResume()
             runtime.hasParkedPausedSensors = false
@@ -252,13 +301,13 @@ internal class RecordingLifecycleSupport(
                     null
                 }
                 if (resumedAtMillis != null) {
-                    activateResumedSession(resumedAtMillis)
+                    activateResumedSession(resumedAtMillis, isServiceRunning)
                 }
             }
         }
     }
 
-    private suspend fun activateResumedSession(resumedAtMillis: Long) {
+    private suspend fun activateResumedSession(resumedAtMillis: Long, isServiceRunning: Boolean) {
         val carriedElevation = runtime.lastAcceptedPoint?.elevationMeters
             ?: runtime.tracePoints.lastOrNull { it.elevationMeters != null }?.elevationMeters
         runtime.pendingResumeFlag = true
@@ -268,15 +317,24 @@ internal class RecordingLifecycleSupport(
         runtime.stateFlow.value = runtime.stateFlow.value.copy(
             phase = nextPhase,
             isAutoPaused = false,
+            isLocationOff = false,
             recoveryState = RecordingRecoveryState.Absent,
             failure = null,
             isLocationConfirmed = false
         )
-        if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
+        val isRegistered = registrationGuard.startForegroundServiceAndLocation(
+            pauseJournalOnFailure = true,
+            isServiceRunning = isServiceRunning
+        )
+        if (!isRegistered) return
         runtime.elevationFilter.restart(elevationMeters = carriedElevation)
-        motionFeed.start()
-        barometerFeed.start()
-        runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
+        if (locationFeed.isLocationOff.value) {
+            locationWentOff(resumedAtMillis)
+        } else {
+            motionFeed.start()
+            barometerFeed.start()
+            runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
+        }
     }
 
     suspend fun settledStopDecision(expectedSessionId: String? = null): SettledRecordingStop? {
@@ -354,7 +412,11 @@ internal class RecordingLifecycleSupport(
         offeredTitle: String?
     ): Result<Hike> {
         runtime.lastOfferedTitle = offeredTitle
-        runtime.stateFlow.value = current.copy(phase = RecordingPhase.SAVING, isAutoPaused = false)
+        runtime.stateFlow.value = current.copy(
+            phase = RecordingPhase.SAVING,
+            isAutoPaused = false,
+            isLocationOff = false
+        )
         autoPauseSupport.reset()
         hikeReminderController.recordingDidEnd()
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
@@ -632,8 +694,12 @@ internal class RecordingLifecycleSupport(
         )
         seed?.let(::adoptCarriedSeed)
         if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
-        motionFeed.start()
-        barometerFeed.start()
+        if (locationFeed.isLocationOff.value) {
+            locationWentOff(activatedAtMillis)
+        } else {
+            motionFeed.start()
+            barometerFeed.start()
+        }
         runtime.publishSnapshots()
     }
 
@@ -717,8 +783,15 @@ private class RecordingRegistrationGuard(
     private val journalQueue: SerialTaskQueue,
     private val serviceBridge: RecordingServiceBridge
 ) {
-    suspend fun startForegroundServiceAndLocation(pauseJournalOnFailure: Boolean): Boolean {
-        val serviceFailure = startForegroundServiceFailure()
+    /**
+     * Asks for the service, unless it is already running, and for fixes. A recording going on by
+     * itself must not ask again: from the background, Android refuses the start.
+     */
+    suspend fun startForegroundServiceAndLocation(
+        pauseJournalOnFailure: Boolean,
+        isServiceRunning: Boolean = false
+    ): Boolean {
+        val serviceFailure = if (isServiceRunning) null else startForegroundServiceFailure()
         if (serviceFailure != null) {
             handleActivationFailure(
                 serviceFailure,

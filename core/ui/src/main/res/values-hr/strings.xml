@@ -275,4 +275,8 @@
     <string name="offline_download_status_paused_conserving">Pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi</string>
     <string name="offline_download_status_downloading">%1$s od %2$s</string>
     <string name="offline_download_status_checking">Provjera…</string>
+
+    <string name="location_off_title">Lokacija je isključena</string>
+    <string name="location_off_body">Tura se sama nastavlja čim se lokacija ponovno uključi. Sve dosad ostaje sačuvano.</string>
+    <string name="location_off_turn_on">Uključi lokaciju</string>
 </resources>

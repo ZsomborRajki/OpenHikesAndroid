@@ -53,6 +53,8 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTrailContext
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.LocationOffNotice
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
@@ -304,6 +306,10 @@ private fun NeedsDecisionRecoveryCard(
 
 @Composable
 internal fun RecordingConditionsNotice(session: RecordingSessionState) {
+    if (session.isLocationOff) {
+        LocationOffNotice()
+        return
+    }
     val message = when {
         session.isAutoPaused -> stringResource(R.string.recording_notice_auto_paused)
         session.energyProfile.reason == RecordingEnergyReason.LOW_POWER_AND_HOT ->
@@ -342,7 +348,7 @@ internal fun RecordingControlsBar(
     onAction: (RecordingAction) -> Unit
 ) {
     val kept = session.keptRecording
-    when (session.phase) {
+    when (session.controlPhase) {
         RecordingPhase.IDLE -> if (kept != null) {
             RecordingKeptCard(kept = kept, cardState = keptCard, distanceUnit = distanceUnit, onAction = onAction)
         } else {
@@ -480,10 +486,10 @@ private fun phaseLabel(session: RecordingSessionState): String = when (session.p
     RecordingPhase.RECOVERING -> stringResource(R.string.recording_phase_recovering)
     RecordingPhase.WAITING_FOR_FIX -> stringResource(R.string.recording_phase_waiting_for_fix)
     RecordingPhase.RECORDING -> stringResource(R.string.recording_phase_recording)
-    RecordingPhase.PAUSED -> if (session.isAutoPaused) {
-        stringResource(R.string.recording_phase_auto_paused)
-    } else {
-        stringResource(R.string.recording_phase_paused)
+    RecordingPhase.PAUSED -> when {
+        session.isLocationOff -> stringResource(CoreUiR.string.location_off_title)
+        session.isAutoPaused -> stringResource(R.string.recording_phase_auto_paused)
+        else -> stringResource(R.string.recording_phase_paused)
     }
     RecordingPhase.SAVING -> stringResource(R.string.recording_phase_saving)
     RecordingPhase.FAILED -> stringResource(R.string.recording_phase_failed)

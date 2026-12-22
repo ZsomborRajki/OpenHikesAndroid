@@ -271,4 +271,8 @@
     <string name="offline_download_status_paused_conserving">Szüneteltetve, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl</string>
     <string name="offline_download_status_downloading">%1$s / %2$s</string>
     <string name="offline_download_status_checking">Ellenőrzés…</string>
+
+    <string name="location_off_title">A Tartózkodási hely ki van kapcsolva</string>
+    <string name="location_off_body">A túra magától folytatódik, amint a Tartózkodási hely újra be van kapcsolva. Minden eddigi megmarad.</string>
+    <string name="location_off_turn_on">Tartózkodási hely bekapcsolása</string>
 </resources>

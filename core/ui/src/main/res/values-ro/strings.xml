@@ -275,4 +275,8 @@
     <string name="offline_download_status_paused_conserving">Întrerupt până se dezactivează Economisirea bateriei și dispozitivul se răcește</string>
     <string name="offline_download_status_downloading">%1$s din %2$s</string>
     <string name="offline_download_status_checking">Se verifică…</string>
+
+    <string name="location_off_title">Locația este dezactivată</string>
+    <string name="location_off_body">Drumeția continuă automat imediat ce locația este activată din nou. Tot ce s-a înregistrat până acum se păstrează.</string>
+    <string name="location_off_turn_on">Activați locația</string>
 </resources>

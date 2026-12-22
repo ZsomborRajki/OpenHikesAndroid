@@ -289,4 +289,8 @@
     <string name="offline_download_status_downloading">%1$s of %2$s</string>
     <string name="offline_download_status_checking">Checking…</string>
     <string name="offline_download_status_with_percent" translatable="false">%1$s · %2$s</string>
+
+    <string name="location_off_title">Location is off</string>
+    <string name="location_off_body">Your hike resumes by itself once Location is back on. Everything so far is kept.</string>
+    <string name="location_off_turn_on">Turn On Location</string>
 </resources>

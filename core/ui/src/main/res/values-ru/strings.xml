@@ -279,4 +279,8 @@
     <string name="offline_download_status_paused_conserving">Приостановлено, пока не отключится энергосбережение и устройство не остынет</string>
     <string name="offline_download_status_downloading">%1$s из %2$s</string>
     <string name="offline_download_status_checking">Проверка…</string>
+
+    <string name="location_off_title">Геолокация отключена</string>
+    <string name="location_off_body">Поход продолжится сам, как только геолокация снова будет включена. Все, что уже записано, сохраняется.</string>
+    <string name="location_off_turn_on">Включить геолокацию</string>
 </resources>

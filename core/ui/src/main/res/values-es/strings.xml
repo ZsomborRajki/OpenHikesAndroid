@@ -275,4 +275,8 @@
     <string name="offline_download_status_paused_conserving">En pausa hasta que se desactive el ahorro de batería y el dispositivo se enfríe</string>
     <string name="offline_download_status_downloading">%1$s de %2$s</string>
     <string name="offline_download_status_checking">Comprobando…</string>
+
+    <string name="location_off_title">La ubicación está desactivada</string>
+    <string name="location_off_body">Tu excursión se reanuda sola en cuanto la ubicación vuelve a estar activada. Se conserva todo lo anterior.</string>
+    <string name="location_off_turn_on">Activar ubicación</string>
 </resources>

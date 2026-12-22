@@ -275,4 +275,8 @@
     <string name="offline_download_status_paused_conserving">In pausa finché il risparmio energetico non è disattivato e il dispositivo non si raffredda</string>
     <string name="offline_download_status_downloading">%1$s di %2$s</string>
     <string name="offline_download_status_checking">Verifica in corso…</string>
+
+    <string name="location_off_title">La posizione è disattivata</string>
+    <string name="location_off_body">L’escursione riprende da sola appena la posizione è di nuovo attiva. Tutto ciò che precede resta conservato.</string>
+    <string name="location_off_turn_on">Attiva la posizione</string>
 </resources>

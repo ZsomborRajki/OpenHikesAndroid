@@ -188,8 +188,16 @@ internal class DefaultRecordingController @Inject constructor(
         hikeReminderController = hikeReminderController,
         libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
+        onLocationOff = { since -> lifecycleSupport.locationWentOff(since) },
         finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) },
         summarize = { session, title -> keptSupport.summary(session, title) }
+    )
+
+    private val locationOffWatch = LocationOffWatch(
+        locationFeed = locationFeed,
+        clock = clock,
+        onWentOff = { since -> engineMutex.withLock { lifecycleSupport.locationWentOff(since) } },
+        onCameBack = { engineMutex.withLock { lifecycleSupport.locationCameBack() } }
     )
 
     override val state: StateFlow<RecordingSessionState> = runtime.stateFlow
@@ -221,6 +229,7 @@ internal class DefaultRecordingController @Inject constructor(
                 }
             }
         }
+        applicationScope.launch { locationOffWatch.run() }
         applicationScope.launch {
             startedMotionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
