@@ -19,6 +19,8 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.MapActivity
+import app.openhikes.core.model.MapActivityCapsuleControls
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingSeed
@@ -518,6 +520,31 @@ class MapShellViewModelWalkSwitchTest {
         assertThat(walkController.handOffCalls).isEqualTo(0)
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkKey)
         assertThat(walkController.sessionState.value.isWalkActive).isTrue()
+    }
+
+    @Test
+    fun askingToRecordOrToStopIsNewerThanAPlaceStillBeingLookedUp() = runTest {
+        val walkController = FakeTrailWalkController()
+        val shellVm = createViewModel(walkController)
+        walkController.startByHand(trailA)
+        val walk = MapActivity.Walk(trailA)
+
+        val beforeRecord = shellVm.mapFocusGate.claim(underWay = walk)
+        shellVm.onRequestEndWalkForRecording()
+        assertThat(shellVm.endWalkForRecordingPrompt.value.isAsking).isTrue()
+        assertThat(shellVm.mapFocusGate.holds(beforeRecord, underWay = walk)).isFalse()
+
+        val beforeStop = shellVm.mapFocusGate.claim(underWay = walk)
+        shellVm.createActivityChrome(walkController.sessionState.value).onStop(
+            MapActivityCapsuleControls(
+                activity = walk,
+                offersStop = true,
+                pause = null,
+                walkKey = walkController.sessionState.value.activeWalkKey
+            )
+        )
+        assertThat(shellVm.capsuleWalkPrompt.value.isAskingEnd).isTrue()
+        assertThat(shellVm.mapFocusGate.holds(beforeStop, underWay = walk)).isFalse()
     }
 
     private fun sampleWalk(hikeId: HikeId, walkId: String): HikeWalk = HikeWalk(

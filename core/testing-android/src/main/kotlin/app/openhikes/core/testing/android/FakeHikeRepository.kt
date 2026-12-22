@@ -73,6 +73,9 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
 import app.openhikes.core.model.highestMeters
+import app.openhikes.core.model.isSameLineAs
+import app.openhikes.core.model.lacksHeightsOf
+import app.openhikes.core.model.withHeightsOf
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestPhotoCreditWording
@@ -577,6 +580,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private fun canApplyElevationFill(hike: Hike, hikeId: HikeId, samples: RouteHeightSamples): Boolean =
         hike.id == hikeId && HikeElevationFill.canFill(hike) && samples.describes(hike.route)
 
+    /** Puts [route] in place of the hike's line, as a writer other than the screen under test would. */
+    fun replaceRouteForTest(hikeId: HikeId, route: List<RouteCoordinate>) {
+        hikesState.update { list -> list.map { if (it.id == hikeId) it.copy(route = route) else it } }
+    }
+
     fun seedRawRouteForTest(hikeId: HikeId, rawRoute: List<RouteCoordinate>) {
         rawRoutesByHike[hikeId] = rawRoute
     }
@@ -592,14 +600,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val edit = routeEditsByHike[hikeId] ?: hike.routeEdit
         val current = hike.route
         val raw = rawRoutesByHike[hikeId].orEmpty()
+        val unedited = RouteEditSources(current = current, distanceMeters = hike.distanceMeters)
         return when {
-            edit == null -> RouteEditSources(current = current, saved = current, edit = null)
-            !edit.describes(current) -> RouteEditSources(current = current, saved = current, edit = edit.rebased)
-            edit.original == null -> RouteEditSources(current = current, saved = current, raw = raw, edit = edit)
+            edit == null -> unedited
+            !edit.describes(current) -> unedited.copy(edit = edit.rebased)
+            edit.original == null -> unedited.copy(raw = raw, edit = edit)
             else -> {
                 val original = originalRoutesByHike[hikeId].orEmpty()
-                RouteEditSources(
-                    current = current,
+                unedited.copy(
                     saved = if (original.size > 1) original else current,
                     raw = raw,
                     edit = edit,
@@ -619,10 +627,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
         return when {
             forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
-            hike == null || hike.route != expectedCurrentRoute -> RouteEditOutcome.Refused(
+            hike == null || !expectedCurrentRoute.isSameLineAs(hike.route) -> RouteEditOutcome.Refused(
                 RouteEditRefusal.LINE_CHANGED
             )
-            else -> commitFakeRouteEdit(hikeId, hike, edited)
+            else -> {
+                val stored = loadRouteEditSources(hikeId)?.takeIf { edited.lacksHeightsOf(hike.route) }
+                commitFakeRouteEdit(hikeId, hike, stored?.let(edited::withHeightsOf) ?: edited)
+            }
         }
     }
 
@@ -745,7 +756,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val originalRoute = originalRoutesByHike[hikeId]
         return when {
             forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
-            hike == null || hike.route != expectedCurrentRoute -> RouteEditOutcome.Refused(
+            hike == null || !expectedCurrentRoute.isSameLineAs(hike.route) -> RouteEditOutcome.Refused(
                 RouteEditRefusal.LINE_CHANGED
             )
             original == null || originalRoute == null -> RouteEditOutcome.Refused(RouteEditRefusal.NO_ORIGINAL)
@@ -776,7 +787,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val stored = routeEditsByHike[hikeId] ?: hike?.routeEdit
         return when {
             forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
-            hike == null || hike.route != expectedCurrentRoute || stored != expectedEdit ->
+            hike == null || !expectedCurrentRoute.isSameLineAs(hike.route) || stored != expectedEdit ->
                 RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
             else -> {
                 val looked = stored.looked
@@ -1799,6 +1810,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     var nextCommunityImportFailure: Throwable? = null
+
+    /** When set, [importCommunityTrail] waits for it before it reads any staged photo. */
+    var communityImportGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var nextCommunityPhotoFailureIndices: Set<Int> = emptySet()
 
     /** Whether a retry can fetch an owed photo again when it is not offered a readable staged copy. */
@@ -1822,6 +1836,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         route: List<RouteCoordinate>,
         commonsPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityImportOutcome> {
+        communityImportGate?.await()
         val failure = nextCommunityImportFailure?.also { nextCommunityImportFailure = null }
         val existing = hikesState.value.firstOrNull { !it.isRecording && it.importedFromListingId == listing.id }
         return when {
