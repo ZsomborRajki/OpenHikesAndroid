@@ -193,9 +193,11 @@ object HikeArchiveReader {
         /**
          * Leaves out a photo that unpacks past its own limit, whatever size the entry states. The next
          * entry is found only by reading this one to its end, so the rest of it is drained: nothing of
-         * it stays on disk, and all of it counts towards the total, where one without end stops.
+         * it stays on disk, and all of it counts towards the total, where one without end stops. Of
+         * photos at one path the first that fits is kept, as `LibraryArchiveReader` keeps it.
          */
         private fun stagePhoto(zip: ZipInputStream, path: String): GpxImportFailure? {
+            if (path in stagedPhotos) return drain(zip)
             if (stagedPhotos.size + tooLargePhotos.size >= limits.maxPhotos) return GpxImportFailure.TOO_LARGE
             val target = File(stagingDir, "photo-${stagedPhotos.size}")
             val isWhole = target.outputStream().use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
@@ -232,12 +234,14 @@ object HikeArchiveReader {
          */
         private fun copyBounded(zip: ZipInputStream, out: OutputStream, maxBytes: Long): Boolean {
             var copied = 0L
-            while (copied <= maxBytes && totalBytes <= limits.maxTotalBytes) {
+            var fits = totalBytes <= limits.maxTotalBytes
+            while (fits) {
                 val read = zip.read(buffer)
                 if (read < 0) return true
                 copied += read
                 totalBytes += read
-                if (copied <= maxBytes) out.write(buffer, 0, read)
+                fits = copied <= maxBytes && totalBytes <= limits.maxTotalBytes
+                if (fits) out.write(buffer, 0, read)
             }
             return false
         }
