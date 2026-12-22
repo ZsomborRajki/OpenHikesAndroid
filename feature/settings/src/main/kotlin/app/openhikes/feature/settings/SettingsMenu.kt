@@ -78,6 +78,8 @@ fun SettingsScreen(
     onRetrySave: () -> Unit = {},
     onDismissSaveError: () -> Unit = {}
 ) {
+    // Composable so that each page's lambda is kept between passes, and its row can be left alone.
+    @Composable
     fun page(category: SettingsCategory, summary: String, @DrawableRes icon: Int, tag: String): MenuItem =
         MenuItem(category.title, summary, icon, tag) { onOpenCategory(category) }
 
@@ -135,7 +137,8 @@ fun SettingsScreen(
     }
 }
 
-private class MenuItem(
+/** Built anew on each pass of the menu, so it compares by value: only a row that changed runs again. */
+private data class MenuItem(
     @StringRes val title: Int,
     val summary: String,
     @DrawableRes val icon: Int,
