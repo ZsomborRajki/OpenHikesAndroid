@@ -71,6 +71,19 @@ class HikeArchiveCreditsTest {
             Photos/photo-3.jpeg
             Fotó · CC BY-SA 4.0
             https://commons.wikimedia.org/wiki/File:Thumsee.jpg
+
+            Photos/photo-4.jpeg
+            写真: Aki · CC BY-SA 4.0
+            https://commons.wikimedia.org/wiki/File:Thumsee.jpg
+            https://creativecommons.org/licenses/by-sa/4.0/
+
+            Photos/photo-5.jpeg
+            写真 · CC BY-SA 4.0
+            https://commons.wikimedia.org/wiki/File:Thumsee.jpg
+
+            Photos/photo-6.jpeg
+            写真の説明: 誰か · CC BY-SA 4.0
+            https://commons.wikimedia.org/wiki/File:Thumsee.jpg
         """.trimIndent()
 
         val credits = HikeArchiveCredits.read(data = null, text = text.toByteArray(), maxEntries = 10)
@@ -79,6 +92,11 @@ class HikeArchiveCreditsTest {
         assertThat(credits["Photos/photo-2.heic"])
             .isEqualTo(ArchivedPhotoCredit.Credited("Wanderin", LICENSE.copy(url = null)))
         assertThat(credits["Photos/photo-3.jpeg"])
+            .isEqualTo(ArchivedPhotoCredit.Credited(null, LICENSE.copy(url = null)))
+        assertThat(credits["Photos/photo-4.jpeg"]).isEqualTo(ArchivedPhotoCredit.Credited("Aki", LICENSE))
+        assertThat(credits["Photos/photo-5.jpeg"])
+            .isEqualTo(ArchivedPhotoCredit.Credited(null, LICENSE.copy(url = null)))
+        assertThat(credits["Photos/photo-6.jpeg"])
             .isEqualTo(ArchivedPhotoCredit.Credited(null, LICENSE.copy(url = null)))
     }
 

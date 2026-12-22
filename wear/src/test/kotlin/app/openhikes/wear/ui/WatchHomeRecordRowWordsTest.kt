@@ -3,6 +3,7 @@ package app.openhikes.wear.ui
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
+import android.icu.text.BreakIterator
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
@@ -82,14 +84,14 @@ class WatchHomeRecordRowWordsTest {
             }
         }
 
-        val misfits = SHIPPED_LOCALES.flatMap { tag ->
+        val misfits = declaredAppLocaleTags().flatMap { tag ->
             WATCH_STATES.flatMap { watch ->
                 shown = Shown(Locale.forLanguageTag(tag), watch)
                 composeRule.waitForIdle()
                 rowTexts().mapNotNull { (text, layout) ->
                     when {
                         layout.hasVisualOverflow -> "“$text” is cut off in $tag"
-                        splitsAWord(text, layout) -> "“$text” splits a word in $tag"
+                        splitsAWord(layout, shown.locale) -> "“$text” splits a word in $tag"
                         else -> null
                     }
                 }
@@ -112,14 +114,10 @@ class WatchHomeRecordRowWordsTest {
             node.config[SemanticsProperties.Text].joinToString() to layouts.single()
         }
 
-    /** Whether a line ends between two letters of one word. */
-    private fun splitsAWord(text: String, layout: TextLayoutResult): Boolean {
-        val laidOut = layout.layoutInput.text.text
-        return (0 until layout.lineCount - 1).any { line ->
-            val end = layout.getLineEnd(line)
-            end in 1 until laidOut.length && laidOut[end - 1].isLetter() && laidOut[end].isLetter()
-        } &&
-            text.isNotEmpty()
+    /** Whether a line ends where the language disallows a break. */
+    private fun splitsAWord(layout: TextLayoutResult, locale: Locale): Boolean {
+        val boundaries = BreakIterator.getLineInstance(locale).apply { setText(layout.layoutInput.text.text) }
+        return (0 until layout.lineCount - 1).any { line -> !boundaries.isBoundary(layout.getLineEnd(line)) }
     }
 
     private fun configured(locale: Locale): Context {
@@ -135,12 +133,6 @@ class WatchHomeRecordRowWordsTest {
     private companion object {
         /** The largest of Wear OS's font sizes. */
         const val LARGEST_FONT_SCALE = 1.24f
-
-        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
-        val SHIPPED_LOCALES = listOf(
-            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT"
-        )
 
         val WATCH_STATES = listOf(
             WatchRecordingState.Idle(),

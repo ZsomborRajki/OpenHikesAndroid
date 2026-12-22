@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.testing.EnglishHikeTitleWords
+import app.openhikes.core.testing.declaredAppLocaleTags
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import java.util.Locale
@@ -54,7 +55,7 @@ class AndroidHikeTitleWordsTest {
     @Test
     fun aLongFileNameKeepsEveryLanguagesTrackTitleWithinTheTitleBounds() {
         val stem = "Ελληνικά🏔️".repeat(80)
-        for (tag in SHIPPED_LANGUAGE_TAGS) {
+        for (tag in declaredAppLocaleTags()) {
             val words = AndroidHikeTitleWords(localized(Locale.forLanguageTag(tag)))
             val title = HikeTitle.imported(null, "$stem.gpx", trackNumber = 12, words = words)
             assertThat(HikeTitle.bounded(title)).isEqualTo(title)
@@ -65,11 +66,5 @@ class AndroidHikeTitleWordsTest {
     private fun localized(locale: Locale): Context {
         val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
         return context.createConfigurationContext(configuration)
-    }
-
-    private companion object {
-        val SHIPPED_LANGUAGE_TAGS = listOf(
-            "en", "cs", "de", "el", "es", "fr", "hr", "hu", "it", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "tr", "uk"
-        )
     }
 }
