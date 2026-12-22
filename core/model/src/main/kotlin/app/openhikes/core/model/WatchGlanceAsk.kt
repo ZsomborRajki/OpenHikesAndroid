@@ -62,8 +62,9 @@ data class WatchGlanceAsk(
         val nextFor = next.validForMillis
         if (shownFor == null || nextFor == null) return null
         val isPhones = next is WatchGlance.Recording && next.isOnPhone
-        if (isPhones && passed + nextFor <= shownFor) return null
-        return maxOf(MINIMUM_INTERVAL_MILLIS, shownFor * RENEWAL_NUMERATOR / RENEWAL_DENOMINATOR)
+        val isGoodForLonger = !isPhones || passed + nextFor > shownFor
+        val renewal = maxOf(MINIMUM_INTERVAL_MILLIS, shownFor * RENEWAL_NUMERATOR / RENEWAL_DENOMINATOR)
+        return renewal.takeIf { isGoodForLonger }
     }
 
     /** Whether the glance shown is still this one, but for figures that have moved since. */

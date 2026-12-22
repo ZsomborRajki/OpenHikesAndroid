@@ -54,7 +54,7 @@ dependencies {
     implementation(libs.androidx.wear.protolayout.material3)
     implementation(libs.androidx.wear.tiles)
     // It declares Preference, which nothing in its code or resources uses, and with it would come
-    // AppCompat and Fragments.
+    // AppCompat and RecyclerView.
     implementation(libs.androidx.wear.watchface.complications.data.source.ktx) {
         exclude(group = "androidx.preference", module = "preference")
     }
