@@ -202,13 +202,19 @@ class FakeWeatherAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlert
     /** The warning whose notification is up; a test that opens or dismisses it sets `null`. */
     var showing: OpenedWeatherWarning? = null
 
+    /** Runs where the real notifier reads its settings, before it asks whether the warning is still current. */
+    var beforePosting: () -> Unit = {}
+
     override suspend fun notifySevereAlert(
         warning: OpenedWeatherWarning,
         postIfCurrent: suspend (post: () -> Boolean) -> Boolean
-    ): Boolean = postIfCurrent {
-        postedAlerts.add(warning.alert to warning.placeName)
-        if (shouldSucceed) showing = warning
-        shouldSucceed
+    ): Boolean {
+        beforePosting()
+        return postIfCurrent {
+            postedAlerts.add(warning.alert to warning.placeName)
+            if (shouldSucceed) showing = warning
+            shouldSucceed
+        }
     }
 
     override fun withdraw() {
