@@ -84,21 +84,21 @@ class OpenHikesDevice(
         }
     }
 
-    /** Waits until the weather badge shows one of [readings], the served forecast's temperature. */
+    /** Waits until the weather chip shows one of [readings], the served forecast's temperature. */
     fun awaitWeatherReading(readings: Set<String>) {
         var last: String? = null
         val shown = errorDialogs.waitFor(LAUNCH_TIMEOUT_MILLIS) {
-            // The badge can be redrawn between finding it and reading it; the next poll reads it again.
+            // The chip can be redrawn between finding it and reading it; the next poll reads it again.
             val said = runCatching {
-                device.findObject(By.res(AppTestTags.WEATHER_BADGE))?.let { badge ->
-                    listOfNotNull(badge.text, badge.contentDescription) + badge.children.mapNotNull(UiObject2::getText)
+                device.findObject(By.res(AppTestTags.WEATHER_CHIP))?.let { chip ->
+                    listOfNotNull(chip.text, chip.contentDescription) + chip.children.mapNotNull(UiObject2::getText)
                 }
             }.getOrNull()
             last = said?.joinToString(" / ") ?: last
             said.orEmpty().any { text -> readings.any(text::contains) }
         }
         check(shown) {
-            "Timed out waiting for the weather badge to read ${readings.joinToString(" or ")}; " +
+            "Timed out waiting for the weather chip to read ${readings.joinToString(" or ")}; " +
                 (last?.let { "it last read \"$it\"" } ?: "it never showed") + failureNotes
         }
     }

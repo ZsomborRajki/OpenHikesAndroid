@@ -173,11 +173,6 @@
     <string name="compass_wnw">VNV</string>
     <string name="compass_nw">NV</string>
     <string name="compass_nnw">NNV</string>
-    <string name="weather_uv_low">Låg</string>
-    <string name="weather_uv_moderate">Måttlig</string>
-    <string name="weather_uv_high">Hög</string>
-    <string name="weather_uv_very_high">Mycket hög</string>
-    <string name="weather_uv_extreme">Extrem</string>
     <string name="weather_wind_gusting">%1$s, byar på %2$s</string>
     <string name="weather_wind_gusts_only">Byar på %1$s</string>
     <string name="trail_widget_metric_ascent">Stigning</string>

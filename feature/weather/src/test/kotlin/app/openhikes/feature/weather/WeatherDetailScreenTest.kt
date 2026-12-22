@@ -43,6 +43,7 @@ import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherCredit
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
@@ -72,11 +73,9 @@ class WeatherDetailScreenTest {
     private val juneau = GeoCoordinate(latitude = 58.3019, longitude = -134.4197)
 
     @Test
-    fun roadMilesKeepMetricRainfallAndPressureInAUkForecast() {
+    fun roadMilesGiveTheWindInMilesAnHourInAUkForecast() {
         val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
-        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now).copy(
-            conditions = WeatherTestFixtures.conditions(precipitationMmPerHour = 2.5)
-        )
+        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now)
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherDetailScreen(
@@ -93,9 +92,12 @@ class WeatherDetailScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("6.2 mi").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1,013 hPa").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("2.5 mm/h").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WIND)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("mph", substring = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_CONDITIONS)
+            .assertTextContains("12°", substring = true)
     }
 
     @Test
@@ -176,7 +178,7 @@ class WeatherDetailScreenTest {
     }
 
     @Test
-    fun rendersAllForecastPanelsAttributionAlertsAndSevenDaysInOrder() {
+    fun rendersConditionsWarningsHoursSevenDaysFactsAndTheProvidersCredit() {
         val openedUrls = mutableListOf<String>()
         val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
         val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = sampleActiveAlerts())
@@ -201,11 +203,10 @@ class WeatherDetailScreenTest {
             }
         }
 
-        // Open-Meteo top attribution is visible immediately without scrolling.
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_MARK).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_LEGAL_LINK_TOP).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_CONDITIONS).assertIsDisplayed()
         composeRule.onNodeWithText("Bad Reichenhall").assertIsDisplayed()
+        composeRule.onNodeWithText("Thumsee Loop").assertIsDisplayed()
+        composeRule.onNodeWithText("Feels like", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).assertDoesNotExist()
 
@@ -214,18 +215,21 @@ class WeatherDetailScreenTest {
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)[0].performScrollTo().performClick()
         assertThat(openedUrls).containsExactly("https://example.org/storm")
 
-        // Hourly strip, 7 daily rows, Wind, Daylight, Standing, and Footer attribution.
+        // Hourly strip, 7 daily rows, wind, daylight, and the provider's links at the end.
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY).performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY).assertCountEquals(7)
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WIND).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(
-            OpenHikesTestTags.WEATHER_DETAIL_LIGHT_REMAINING
-        ).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNRISE).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNSET).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_LIGHT_UNTIL).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_ATTRIBUTION).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_LEGAL_LINK).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAYLIGHT)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Light remaining")
+            .assertTextContains("Sunrise", substring = true)
+            .assertTextContains("Sunset", substring = true)
+            .assertTextContains("Light until", substring = true)
+        openedUrls.clear()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_ATTRIBUTION).performScrollTo().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_LEGAL_LINK).performScrollTo().performClick()
+        assertThat(openedUrls).containsExactly(WeatherCredit.WEBSITE_URL, WeatherCredit.LICENSE_URL).inOrder()
     }
 
     private fun sampleActiveAlerts(): WeatherAlerts.Active = WeatherAlerts.Active(
@@ -351,8 +355,7 @@ class WeatherDetailScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_LIGHT_REMAINING).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNRISE).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAYLIGHT).assertDoesNotExist()
         composeRule.onNodeWithTag(
             OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE
         ).performScrollTo().assertIsDisplayed()
@@ -444,10 +447,6 @@ class WeatherDetailScreenTest {
             .assertIsEnabled()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_AGE)
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertTextContains("45 minutes", substring = true)
 
         online = true
         weatherRepo.placeDescription = WeatherPlaceDescription(
@@ -465,9 +464,6 @@ class WeatherDetailScreenTest {
             .assertTextContains("22°", substring = true)
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_AGE)
-            .performScrollTo()
-            .assertTextContains("0 seconds", substring = true)
         assertThat(weatherRepo.placeForecastRequests).containsExactly(place, place)
     }
 
@@ -618,14 +614,11 @@ class WeatherDetailScreenTest {
         assertThat(expectedSunrise.replace('\u202F', ' ')).isEqualTo("6:00 AM")
         assertThat(expectedSunset.replace('\u202F', ' ')).isEqualTo("8:00 PM")
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNRISE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAYLIGHT)
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(expectedSunrise)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNSET)
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertTextContains(expectedSunset)
+            .assertTextContains("Sunrise $expectedSunrise", substring = true)
+            .assertTextContains("Sunset $expectedSunset", substring = true)
     }
 
     @Test

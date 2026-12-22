@@ -20,14 +20,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.model.CreationTipsAudience
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
-import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.WeatherSubject
-import app.openhikes.core.testing.WeatherTestFixtures
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,13 +102,6 @@ class MapTipOverlayTest {
 
     @Test
     fun recordTipPointsAtRecordButtonAndLiftsAttributionInsteadOfCoveringIt() {
-        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
-        val weatherFlow = MutableStateFlow<WeatherBadgeState>(
-            WeatherBadgeState.Reading(
-                snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = 18.0),
-                subject = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
-            )
-        )
         val tipsFlow = MutableStateFlow(freshEmptyLibraryTipsState())
 
         composeRule.setContent {
@@ -116,12 +109,12 @@ class MapTipOverlayTest {
                 width = 411.dp,
                 height = 891.dp,
                 tipsFlow = tipsFlow,
-                weatherChrome = MapWeatherChromeState(badgeStateFlow = weatherFlow, nowEpochMillisProvider = { now })
+                walkChrome = walkJustStarted()
             )
         }
         composeRule.waitForIdle()
 
-        val weatherBounds = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        val noticeBounds = composeRule.onNodeWithTag(OpenHikesTestTags.WALK_STARTED_PILL)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val tipBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP)
@@ -141,9 +134,9 @@ class MapTipOverlayTest {
         assertThat(tipBounds.bottom.value - RECORD_POINTER_CENTER_ABOVE_CARD_BOTTOM).isWithin(1f).of(recordCenterY)
         assertThat(tipBounds.right.value).isAtMost(recordBounds.left.value)
 
-        // The tip pushes the attribution pill up and stays clear of the weather badge.
+        // The tip pushes the attribution pill up and stays clear of the walk notice.
         assertThat(attributionBounds.bottom.value).isAtMost(tipBounds.top.value)
-        assertThat(tipBounds.top.value).isAtLeast(weatherBounds.bottom.value)
+        assertThat(tipBounds.top.value).isAtLeast(noticeBounds.bottom.value)
     }
 
     @Test
@@ -172,14 +165,7 @@ class MapTipOverlayTest {
     }
 
     @Test
-    fun chipTipDropsBelowTheWeatherBadgeInsteadOfCoveringIt() {
-        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
-        val weatherFlow = MutableStateFlow<WeatherBadgeState>(
-            WeatherBadgeState.Reading(
-                snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = 18.0),
-                subject = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
-            )
-        )
+    fun chipTipDropsBelowAWalkNoticeInsteadOfCoveringIt() {
         val tipsFlow = MutableStateFlow(
             freshEmptyLibraryTipsState().copy(retiredTips = setOf(FirstRunTip.RECORD_HIKE))
         )
@@ -189,26 +175,27 @@ class MapTipOverlayTest {
                 width = 411.dp,
                 height = 891.dp,
                 tipsFlow = tipsFlow,
-                weatherChrome = MapWeatherChromeState(badgeStateFlow = weatherFlow, nowEpochMillisProvider = { now })
+                walkChrome = walkJustStarted()
             )
         }
         composeRule.waitForIdle()
 
-        val weatherBounds = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        val noticeBounds = composeRule.onNodeWithTag(OpenHikesTestTags.WALK_STARTED_PILL)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val tipBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertThat(tipBounds.top.value).isAtLeast(weatherBounds.bottom.value)
+        assertThat(tipBounds.top.value).isAtLeast(noticeBounds.bottom.value)
     }
 
     @Test
     fun chipTipClearsLeadingChromeEvenBeforeItIsFirstMeasured() {
-        assertThat(leadingChromeClearance(hasLeadingChrome = false, measuredHeight = 52.dp)).isEqualTo(0.dp)
-        assertThat(leadingChromeClearance(hasLeadingChrome = true, measuredHeight = 52.dp)).isEqualTo(52.dp)
-        // The badge has just appeared and has no measured height yet.
-        assertThat(leadingChromeClearance(hasLeadingChrome = true, measuredHeight = 0.dp)).isEqualTo(48.dp)
+        assertThat(leadingChromeClearance(hasWalkNotice = false, measuredHeight = 0.dp)).isEqualTo(0.dp)
+        // Any notice there counts once it is measured, with the gap a tip keeps to other chrome.
+        assertThat(leadingChromeClearance(hasWalkNotice = false, measuredHeight = 52.dp)).isGreaterThan(52.dp)
+        // The walk notice has just appeared and has no measured height yet.
+        assertThat(leadingChromeClearance(hasWalkNotice = true, measuredHeight = 0.dp)).isGreaterThan(48.dp)
     }
 
     @Test
@@ -302,6 +289,10 @@ class MapTipOverlayTest {
         audience = CreationTipsAudience(library = CreationTipsAudience.LibraryStatus.EMPTY)
     )
 
+    private fun walkJustStarted() = MapWalkChromeState(
+        session = TrailWalkSessionState(startNotice = TrailWalkStartNotice(HikeId("h-1"), "Thumsee Loop"))
+    )
+
     @Composable
     private fun TipControlsHost(
         width: Dp,
@@ -310,7 +301,7 @@ class MapTipOverlayTest {
         shellLayout: ShellLayout = ShellLayout.BOTTOM_SHEET,
         sidePanelEdge: Dp = 0.dp,
         communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-        weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
+        walkChrome: MapWalkChromeState = MapWalkChromeState(),
         showsCommunityChip: Boolean = false
     ) {
         OpenHikesTheme(dynamicColor = false) {
@@ -326,7 +317,7 @@ class MapTipOverlayTest {
                     showsCommunityChip = showsCommunityChip,
                     topChromeInset = if (shellLayout == ShellLayout.BOTTOM_SHEET) TOP_CHROME_INSET else 0.dp,
                     communityChrome = communityChrome,
-                    weatherChrome = weatherChrome,
+                    walkChrome = walkChrome,
                     tipChrome = MapTipChromeState(tipsStateFlow = tipsFlow),
                     onOpenMapModes = {},
                     onOpenAttributionDialog = {},

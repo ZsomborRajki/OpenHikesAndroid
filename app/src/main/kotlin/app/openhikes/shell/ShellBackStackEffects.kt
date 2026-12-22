@@ -228,17 +228,11 @@ internal fun ShellNavControllers.toggleMapModesRoute(exitSearch: () -> Unit, cle
     }
 }
 
-internal fun ShellNavControllers.toggleWeatherDetailRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (backStack.lastOrNull() == WeatherDetailRoute) {
-        navigator.pop()
-    } else {
-        if (isSearchActive) exitSearch()
-        clearFocus()
-        if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
-        sheetDetent = SheetDetent.EXPANDED
-        navigator.removeRoutesMatching { it == WeatherDetailRoute }
-        navigator.navigate(WeatherDetailRoute)
-    }
+/** Opens the forecast from the home sheet's weather chip, ending a search first. */
+internal fun ShellNavControllers.openWeatherDetail(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigator.openWeather()
 }
 
 internal fun ShellNavControllers.proceedToRecordingRoute(

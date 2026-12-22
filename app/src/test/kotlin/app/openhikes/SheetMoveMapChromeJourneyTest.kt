@@ -180,13 +180,12 @@ class SheetMoveMapChromeJourneyTest {
 
     private fun functionsRunWhile(action: () -> Unit): Set<String> {
         composeRule.waitForIdle()
-        // The weather badge comes from its own module.
-        watches = listOf(SHELL_PACKAGE, WEATHER_PACKAGE).map { prefix -> ComposableRunWatch.open(prefix) }
+        watches = listOf(ComposableRunWatch.open(SHELL_PACKAGE))
         action()
         composeRule.waitForIdle()
         watches.forEach(ComposableRunWatch::close)
         return watches.flatMap { watch -> watch.runs }
-            .map { run -> run.removePrefix(SHELL_PACKAGE).removePrefix(WEATHER_PACKAGE).substringBefore(" (") }
+            .map { run -> run.removePrefix(SHELL_PACKAGE).substringBefore(" (") }
             .toSet()
     }
 
@@ -257,7 +256,6 @@ class SheetMoveMapChromeJourneyTest {
     private companion object {
         const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val SHELL_PACKAGE = "app.openhikes.shell."
-        const val WEATHER_PACKAGE = "app.openhikes.feature.weather."
         const val KEYBOARD_INSET_PX = 200
         val DRAG_STEP = 70.dp
         val DOCKED_TAGS = listOf(
@@ -267,7 +265,6 @@ class SheetMoveMapChromeJourneyTest {
         )
         val BARE_MAP = GeoCoordinate(latitude = 47.80, longitude = 12.70)
         val MAP_CHROME_LEAVES = setOf(
-            "WeatherBadgeSlot",
             "MapBasemapNoticeSlot",
             "AttributionPill",
             "MapScaleBarSlot",

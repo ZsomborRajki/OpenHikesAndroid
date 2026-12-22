@@ -55,10 +55,7 @@ import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.TemperatureUnit
-import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import app.openhikes.feature.weather.WeatherBadgeSlot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,22 +75,10 @@ private val WalkStackSpacing = 8.dp
 /** Keep leading chrome at least 8dp away from the trailing buttons. */
 internal val MapTrailingControlsClearance = BottomActionInset + MapActionSize + 8.dp
 private val TopSearchPillClearance = 56.dp
-private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
 private val NorthUpBearingFlow: StateFlow<Double> = MutableStateFlow(0.0)
 private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
     MapScaleBarPolicy.reading(latitude = MapCameraState.DEFAULT_CENTER.latitude, zoom = MapCameraState.DEFAULT_ZOOM)
-)
-
-/**
- * Isolated floating weather badge state and tap action hosted inside [MapFloatingControls].
- */
-@Immutable
-data class MapWeatherChromeState(
-    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
-    val badgeStateFlow: StateFlow<WeatherBadgeState> = EmptyWeatherBadgeFlow,
-    val onOpenWeather: () -> Unit = {},
-    val nowEpochMillisProvider: () -> Long = { System.currentTimeMillis() }
 )
 
 /**
@@ -149,7 +134,6 @@ fun MapFloatingControls(
     walkChrome: MapWalkChromeState = MapWalkChromeState(),
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-    weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     basemapChrome: MapBasemapChromeState = MapBasemapChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
@@ -174,7 +158,6 @@ fun MapFloatingControls(
             walkChrome = walkChrome,
             placesChrome = placesChrome,
             communityChrome = communityChrome,
-            weatherChrome = weatherChrome,
             basemapChrome = basemapChrome,
             activityChrome = activityChrome,
             tipSlot = MapTipSlotState(
@@ -219,7 +202,6 @@ private fun MapChromeLayers(
     walkChrome: MapWalkChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     activityChrome: MapActivityChromeState,
     tipSlot: MapTipSlotState,
@@ -243,7 +225,6 @@ private fun MapChromeLayers(
         MapTopChromeLayer(
             isVisible = !isChromeHidden,
             walkChrome = walkChrome,
-            weatherChrome = weatherChrome,
             basemapChrome = basemapChrome,
             placesChrome = placesChrome,
             communityChrome = communityChrome,
@@ -260,8 +241,7 @@ private fun MapChromeLayers(
                     onToolbarBottomChanged = { toolbarBottomPx.floatValue = it },
                     tipSlot = tipSlot,
                     tipAnchors = tipAnchors,
-                    walkChrome = walkChrome,
-                    weatherChrome = weatherChrome
+                    walkChrome = walkChrome
                 )
             }
         )
@@ -296,7 +276,6 @@ private fun MapChromeLayers(
 private fun BoxScope.MapTopChromeLayer(
     isVisible: Boolean,
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
@@ -314,7 +293,6 @@ private fun BoxScope.MapTopChromeLayer(
         Box(modifier = Modifier.fillMaxSize()) {
             MapTopLeadingOverlays(
                 walkChrome = walkChrome,
-                weatherChrome = weatherChrome,
                 basemapChrome = basemapChrome,
                 placesChrome = placesChrome,
                 communityChrome = communityChrome,
@@ -341,8 +319,7 @@ private fun BoxScope.MapToolbarAndTips(
     onToolbarBottomChanged: (Float) -> Unit,
     tipSlot: MapTipSlotState,
     tipAnchors: MapTipAnchorCollector,
-    walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState
+    walkChrome: MapWalkChromeState
 ) {
     MapSecondaryToolbar(
         isMapModesOpen = isMapModesOpen,
@@ -359,7 +336,6 @@ private fun BoxScope.MapToolbarAndTips(
         slot = tipSlot,
         anchorsState = tipAnchors.metricsState,
         walkChrome = walkChrome,
-        weatherChrome = weatherChrome,
         topStartPadding = insets.start,
         topPadding = insets.top
     )
@@ -384,7 +360,6 @@ private fun leadingChromePadding(
 @Composable
 private fun BoxScope.MapTopLeadingOverlays(
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
@@ -397,7 +372,6 @@ private fun BoxScope.MapTopLeadingOverlays(
     val topStartStackPadding = if (hasTopSearchPill) topPadding + TopSearchPillClearance else topPadding
     WalkChromeStack(
         walkChrome = walkChrome,
-        weatherChrome = weatherChrome,
         basemapChrome = basemapChrome,
         topStartPadding = topStartPadding,
         topPadding = topStartStackPadding,
@@ -679,7 +653,6 @@ private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float): Modifi
 @Composable
 private fun WalkChromeStack(
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     topStartPadding: Dp,
     topPadding: Dp,
@@ -696,12 +669,6 @@ private fun WalkChromeStack(
             )
             .onGloballyPositioned(onContentPositioned)
     ) {
-        WeatherBadgeSlot(
-            badgeStateFlow = weatherChrome.badgeStateFlow,
-            temperatureUnit = weatherChrome.temperatureUnit,
-            onClick = weatherChrome.onOpenWeather,
-            nowEpochMillisProvider = weatherChrome.nowEpochMillisProvider
-        )
         walkChrome.session.startNotice?.let { notice ->
             WalkStartedPill(
                 notice = notice,

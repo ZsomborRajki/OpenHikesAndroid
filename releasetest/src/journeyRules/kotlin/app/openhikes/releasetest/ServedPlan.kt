@@ -33,9 +33,9 @@ class ServedAnswer(
  * - Any tile of that archive: one vector tile whose `earth` layer covers it whole ([EarthTile]),
  *   which the app's default style draws in its land color ([AppMapLook.DEFAULT_STYLE_LAND_RGB]). The
  *   app asks for it only once it has decoded the manifest, so the drawn land shows both.
- * - Open-Meteo's forecast ([ServedForecast]), whose temperature the weather badge shows. It is
+ * - Open-Meteo's forecast ([ServedForecast]), whose temperature the weather chip shows. It is
  *   sent gzip-encoded, as Open-Meteo sends it to OkHttp, which asks for gzip on every request the
- *   app makes and inflates the answer itself: so the badge also shows that OkHttp's transparent
+ *   app makes and inflates the answer itself: so the chip also shows that OkHttp's transparent
  *   gzip survives R8. A forecast request that does not accept gzip is refused (`406`).
  *
  * Anything else on those hosts is answered `404 Not Found` (the tiles of the manifest the app

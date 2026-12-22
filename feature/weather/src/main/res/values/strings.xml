@@ -1,23 +1,23 @@
 <resources>
-    <string name="weather_badge_label_here">Current weather</string>
-    <string name="weather_badge_label_place">Weather in %1$s</string>
-    <string name="weather_badge_label_trail">Trail weather</string>
-    <string name="weather_badge_loading">Loading</string>
-    <string name="weather_badge_unavailable">Not available</string>
-    <string name="weather_badge_stale_value">%1$s, %2$s, last updated %3$s ago</string>
-    <string name="weather_badge_fresh_value" translatable="false">%1$s, %2$s</string>
-    <string name="weather_badge_click_label">Show forecast and weather details</string>
+    <string name="weather_chip_label_here">Current weather</string>
+    <string name="weather_chip_label_place">Weather in %1$s</string>
+    <string name="weather_chip_label_trail">Trail weather</string>
+    <string name="weather_chip_loading">Loading</string>
+    <string name="weather_chip_unavailable">Not available</string>
+    <string name="weather_chip_stale_value">%1$s, %2$s, last updated %3$s ago</string>
+    <string name="weather_chip_fresh_value" translatable="false">%1$s, %2$s</string>
+    <string name="weather_chip_click_label">Show forecast and weather details</string>
 
     <string name="weather_my_location">My Location</string>
     <string name="weather_done_description">Close forecast</string>
-    <string name="weather_provider_mark" translatable="false">Open-Meteo</string>
-    <string name="weather_legal_link_short" translatable="false">CC BY 4.0</string>
+    <string name="weather_legal_link" translatable="false">CC BY 4.0</string>
     <string name="weather_attribution_full">Weather data provided by Open-Meteo</string>
-    <string name="weather_legal_link_full" translatable="false">Open-Meteo.com (CC BY 4.0)</string>
     <string name="weather_open_external_link">Opens external link</string>
 
     <string name="weather_conditions_here_label">Current conditions</string>
     <string name="weather_conditions_place_label">Conditions in %1$s</string>
+    <string name="weather_condition_feels_like" translatable="false">%1$s · %2$s %3$s</string>
+    <string name="weather_label_value" translatable="false">%1$s %2$s</string>
     <string name="weather_high_low_short">H:%1$s L:%2$s</string>
     <string name="weather_high_low_spoken">High %1$s, low %2$s</string>
 
@@ -32,7 +32,6 @@
     <string name="weather_stale_title">Forecast may be out of date</string>
     <string name="weather_last_updated_ago">Last updated %1$s ago</string>
 
-    <string name="weather_section_warnings">Weather Warnings</string>
     <string name="weather_warning_issued_by">Issued by %1$s</string>
     <string name="weather_warning_open_hint">Opens full warning from %1$s</string>
     <string name="weather_warning_severity_extreme">Extreme threat</string>
@@ -40,30 +39,14 @@
     <string name="weather_warning_severity_moderate">Moderate threat</string>
     <string name="weather_warning_severity_minor">Minor threat</string>
 
-    <string name="weather_section_hourly">Next hours</string>
     <string name="weather_hour_now">Now</string>
     <string name="weather_precip_chance_spoken">%1$s, %2$s chance of precipitation</string>
 
-    <string name="weather_section_daily">Next days</string>
     <string name="weather_day_today">Today</string>
 
-    <string name="weather_tile_feels_like">Feels like</string>
-    <string name="weather_feel_colder">Colder than the actual temperature.</string>
-    <string name="weather_feel_similar">Similar to the actual temperature.</string>
-    <string name="weather_feel_warmer">Warmer than the actual temperature.</string>
-
-    <string name="weather_tile_uv">UV index</string>
-    <string name="weather_tile_humidity">Humidity</string>
-    <string name="weather_tile_dew_point">Dew point</string>
-    <string name="weather_tile_visibility">Visibility</string>
-    <string name="weather_tile_cloud_cover">Cloud cover</string>
-    <string name="weather_tile_pressure">Pressure</string>
-    <string name="weather_tile_precipitation">Precipitation</string>
+    <string name="weather_feels_like">Feels like</string>
 
     <string name="weather_section_wind">Wind</string>
-    <string name="weather_wind_speed_label">Wind</string>
-    <string name="weather_wind_gusts_label">Gusts</string>
-    <string name="weather_wind_direction_label">Direction</string>
 
     <string name="weather_section_daylight">Daylight</string>
     <string name="weather_light_remaining_label">Light remaining</string>
@@ -77,8 +60,6 @@
     <string name="weather_warnings_not_checked">Couldn’t check</string>
     <string name="weather_warnings_unavailable_note">OpenHikes has no source of weather service warnings for this area.</string>
     <string name="weather_updated_label">Updated</string>
-    <string name="weather_age_label">Age</string>
-    <string name="weather_stale_note">OpenHikes hasn’t been able to refresh this reading, so it’s shown dimmed on the map.</string>
 
     <string name="weather_cond_clear">Clear</string>
     <string name="weather_cond_mainly_clear">Mostly Clear</string>

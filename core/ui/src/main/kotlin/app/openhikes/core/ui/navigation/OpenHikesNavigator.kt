@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.navigation
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -18,8 +19,14 @@ class OpenHikesNavigator(
     val backStack: NavBackStack<NavKey>,
     private val onCollapseSheet: () -> Unit = {},
     private val onRevealMap: () -> Unit = {},
+    private val onShowForecast: () -> Unit = {},
     /** Where the current detail entry can place chips above the map, or null in a side panel. */
     val hikeDetailMapActions: () -> HikeDetailMapActions? = { null },
+    /**
+     * The shell's weather chip, for the header of a screen with weather of its own. It is drawn only
+     * while there is a reading to show or fetch, and a tap runs the action it is given.
+     */
+    val weatherChip: @Composable (onOpenWeather: () -> Unit) -> Unit = {},
     /**
      * How many entries a [returnTo] still under way leaves on [backStack], or 0. The shell saves it
      * beside the stack, so a request a screen is holding survives the activity being recreated.
@@ -114,6 +121,16 @@ class OpenHikesNavigator(
      */
     fun collapseSheet() {
         onCollapseSheet()
+    }
+
+    /**
+     * Opens the forecast for what the weather is about now (the hike on screen, or the hiker) over
+     * the current screen, with the bottom sheet at half height.
+     */
+    fun openWeather() {
+        onShowForecast()
+        removeRoutesMatching { it == WeatherDetailRoute }
+        navigate(WeatherDetailRoute)
     }
 
     /**

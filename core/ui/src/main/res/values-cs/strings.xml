@@ -175,11 +175,6 @@
     <string name="compass_wnw">ZSZ</string>
     <string name="compass_nw">SZ</string>
     <string name="compass_nnw">SSZ</string>
-    <string name="weather_uv_low">Nízký</string>
-    <string name="weather_uv_moderate">Střední</string>
-    <string name="weather_uv_high">Vysoký</string>
-    <string name="weather_uv_very_high">Velmi vysoký</string>
-    <string name="weather_uv_extreme">Extrémní</string>
     <string name="weather_wind_gusting">%1$s, v nárazech %2$s</string>
     <string name="weather_wind_gusts_only">Nárazy větru %1$s</string>
     <string name="trail_widget_metric_ascent">Stoupání</string>

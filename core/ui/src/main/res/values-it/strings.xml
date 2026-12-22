@@ -175,11 +175,6 @@
     <string name="compass_wnw">ONO</string>
     <string name="compass_nw">NO</string>
     <string name="compass_nnw">NNO</string>
-    <string name="weather_uv_low">Basso</string>
-    <string name="weather_uv_moderate">Moderato</string>
-    <string name="weather_uv_high">Alto</string>
-    <string name="weather_uv_very_high">Molto alto</string>
-    <string name="weather_uv_extreme">Estremo</string>
     <string name="weather_wind_gusting">%1$s, raffiche fino a %2$s</string>
     <string name="weather_wind_gusts_only">Raffiche fino a %1$s</string>
     <string name="trail_widget_metric_ascent">Dislivello +</string>

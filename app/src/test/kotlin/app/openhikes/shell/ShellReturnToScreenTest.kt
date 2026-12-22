@@ -29,7 +29,7 @@ class ShellReturnToScreenTest {
 
     @Test
     fun aRequestUnderTheForecastOrMapModesEndsAboveThePeekTheyWereOpenedFrom() {
-        val forecast = controllersOn(MapHomeRoute, RecordingRoute, WeatherDetailRoute, detent = SheetDetent.EXPANDED)
+        val forecast = controllersOn(MapHomeRoute, RecordingRoute, WeatherDetailRoute, detent = SheetDetent.HALF)
         forecast.detentBeforeWeather = SheetDetent.PEEK
         val mapModes = controllersOn(MapHomeRoute, RecordingRoute, MapModesRoute, detent = SheetDetent.HALF)
         mapModes.detentBeforeMapModes = SheetDetent.PEEK
@@ -82,14 +82,14 @@ class ShellReturnToScreenTest {
     }
 
     @Test
-    fun aTappedWeatherWarningOpensOneFullHeightForecastOverTheRecordingAndGivesItsHeightBack() {
+    fun aTappedWeatherWarningOpensOneHalfHeightForecastOverTheRecordingAndGivesItsHeightBack() {
         val controllers = controllersOn(MapHomeRoute, RecordingRoute, detent = SheetDetent.PEEK)
 
         repeat(2) { controllers.openForecast(storm, exitSearch = {}, clearFocus = {}) }
 
         assertThat(controllers.backStack.toList())
             .containsExactly(MapHomeRoute, RecordingRoute, stormForecast).inOrder()
-        assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.EXPANDED)
+        assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
         // Closing it lowers the sheet to where the hiker had it.
         assertThat(controllers.detentBeforeWeather).isEqualTo(SheetDetent.PEEK)
     }

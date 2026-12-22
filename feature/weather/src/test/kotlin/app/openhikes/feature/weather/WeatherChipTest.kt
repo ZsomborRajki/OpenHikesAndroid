@@ -27,22 +27,22 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class WeatherBadgeTest {
+class WeatherChipTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    fun idleStateRendersNoBadge() {
+    fun idleStateRendersNoChip() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
+                WeatherChip(
                     state = WeatherBadgeState.Idle,
                     temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {}
                 )
             }
         }
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP).assertDoesNotExist()
     }
 
     @Test
@@ -54,7 +54,7 @@ class WeatherBadgeTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
+                WeatherChip(
                     state = WeatherBadgeState.Reading(snapshot, subject),
                     temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = { clicks += 1 },
@@ -63,7 +63,7 @@ class WeatherBadgeTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
             .assertIsDisplayed()
             .assertContentDescriptionEquals("Weather in Budapest")
             .assert(
@@ -71,9 +71,9 @@ class WeatherBadgeTest {
             )
             .performClick()
         composeRule.onNodeWithText("12°").assertIsDisplayed()
-        // The release journey reads the badge through Android's accessibility hierarchy.
+        // The release journey reads the chip through Android's accessibility hierarchy.
         // Keep the temperature directly under the tagged button, even with its larger hit area.
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE, useUnmergedTree = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP, useUnmergedTree = true)
             .assert(hasAnyChild(hasText("12°")))
         assertThat(clicks).isEqualTo(1)
     }
@@ -89,7 +89,7 @@ class WeatherBadgeTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
+                WeatherChip(
                     state = WeatherBadgeState.Reading(
                         staleSnapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
@@ -101,7 +101,7 @@ class WeatherBadgeTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
             .assertIsDisplayed()
             .assertContentDescriptionEquals("Current weather")
             .assert(
@@ -113,10 +113,10 @@ class WeatherBadgeTest {
     }
 
     @Test
-    fun unavailableBadgeDisplaysAndSpeaksNotAvailable() {
+    fun unavailableChipDisplaysAndSpeaksNotAvailable() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
+                WeatherChip(
                     state = WeatherBadgeState.Unavailable(WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)),
                     temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {}
@@ -124,7 +124,7 @@ class WeatherBadgeTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not available"))
     }
@@ -143,7 +143,7 @@ class WeatherBadgeTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
+                WeatherChip(
                     state = WeatherBadgeState.Reading(
                         snapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
@@ -156,7 +156,7 @@ class WeatherBadgeTest {
         }
 
         composeRule.onNodeWithText("12°").assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
             .assertIsDisplayed()
             .assert(
                 SemanticsMatcher.expectValue(
@@ -179,7 +179,7 @@ class WeatherBadgeTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
+                WeatherChip(
                     state = WeatherBadgeState.Reading(
                         snapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
@@ -192,7 +192,7 @@ class WeatherBadgeTest {
         }
 
         composeRule.onNodeWithText("18°").assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
             .assertIsDisplayed()
             .assert(
                 SemanticsMatcher.expectValue(

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.filter
 
 /**
  * What a looked-up place's sheet offers. *Weather* opens the forecast for this place itself, not
- * whatever the map's weather badge is about. *Trails nearby* searches for community trails around
+ * whatever the home sheet's weather chip is about. *Trails nearby* searches for community trails around
  * the place, closes it, and lists them; it is left out where community trails are not.
  */
 internal fun searchedPlaceActions(
@@ -60,12 +60,12 @@ internal fun ClearSearchWhenPlaceCloses(controllers: ShellNavControllers, onClea
 }
 
 /**
- * Opens a place's forecast full height, like the weather badge's forecast, remembering the sheet's
+ * Opens a place's forecast at half height, like the weather chip's own, remembering the sheet's
  * height so leaving the forecast restores it.
  */
 private fun ShellNavControllers.openPlaceWeather(route: PlaceWeatherRoute) {
     if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
-    sheetDetent = SheetDetent.EXPANDED
+    sheetDetent = SheetDetent.HALF
     if (backStack.lastOrNull() != route) navigator.navigate(route)
 }
 

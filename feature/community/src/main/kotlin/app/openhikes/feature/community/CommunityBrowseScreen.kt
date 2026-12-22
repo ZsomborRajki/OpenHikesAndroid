@@ -86,6 +86,7 @@ fun CommunityBrowseRoute(
     onOpenSavedHike: (HikeId) -> Unit,
     onOpenRecording: () -> Unit,
     modifier: Modifier = Modifier,
+    headerAction: @Composable () -> Unit = {},
     viewModel: CommunityBrowseViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,7 +123,8 @@ fun CommunityBrowseRoute(
         lines = lines,
         onEnterReorderMode = viewModel::onEnterReorderMode,
         onExitReorderMode = viewModel::onExitReorderMode,
-        onMoveListing = viewModel::onMoveListing
+        onMoveListing = viewModel::onMoveListing,
+        headerAction = headerAction
     )
 }
 
@@ -149,7 +151,8 @@ fun CommunityBrowseScreen(
     lines: HikeLineLookup<String> = HikeLineLookup.None,
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
-    onMoveListing: (listingId: String, offset: Int) -> Unit = { _, _ -> }
+    onMoveListing: (listingId: String, offset: Int) -> Unit = { _, _ -> },
+    headerAction: @Composable () -> Unit = {}
 ) {
     val isFiltering = searchQuery.isNotBlank()
     val displayedListings = if (isFiltering) uiState.matchingListings else uiState.listings
@@ -184,7 +187,8 @@ fun CommunityBrowseScreen(
                     uiState.phase == CommunityBrowsePhase.REFRESHING,
                 reorderControl = HeaderReorderControl.of(isReordering = isReordering, canReorder = canReorder),
                 onEnterReorderMode = onEnterReorderMode,
-                onExitReorderMode = onExitReorderMode
+                onExitReorderMode = onExitReorderMode,
+                trailingAction = headerAction
             )
         }
         if (!isFiltering && uiState.phase == CommunityBrowsePhase.FAILED && displayedListings.isNotEmpty()) {
@@ -365,7 +369,8 @@ private fun CommunitySectionHeader(
     isLoading: Boolean,
     reorderControl: HeaderReorderControl,
     onEnterReorderMode: () -> Unit,
-    onExitReorderMode: () -> Unit
+    onExitReorderMode: () -> Unit,
+    trailingAction: @Composable () -> Unit
 ) {
     val headingText = if (areaName.isNullOrBlank()) {
         stringResource(R.string.community_section_default_title)
@@ -404,6 +409,7 @@ private fun CommunitySectionHeader(
             onEnterReorderMode = onEnterReorderMode,
             onExitReorderMode = onExitReorderMode
         )
+        trailingAction()
     }
 }
 

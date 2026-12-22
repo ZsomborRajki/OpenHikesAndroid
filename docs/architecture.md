@@ -81,8 +81,8 @@ OpenHikesAndroid/
     │                            #   path-snapping routing, elevation/coloring, save)
     ├── walks/                   # Finished walk summary, shareable walk photo card
     │                            #   picker, editor & exporter
-    └── weather/                 # Floating map weather badge, hike & place forecast
-                                 #   detail (hourly, daily, wind, daylight, alerts)
+    └── weather/                 # Weather chip for the sheets' headers, hike & place
+                                 #   forecast (hourly, daily, wind, daylight, alerts)
 ```
 
 ---
@@ -1064,8 +1064,8 @@ own crash-safe journal and hands it to the phone's library.
 - **Expressive widgets:**
   - Map Modes floats in a circle on its own and shares a
     `VerticalFloatingToolbar` with the compass while rotated and zoom on
-    side-panel layouts. `MapControlButton` gives the small Map Modes, weather
-    and credit surfaces a full 48dp target above the tappable map.
+    side-panel layouts. `MapControlButton` gives the small Map Modes and credit
+    surfaces a full 48dp target above the tappable map.
     `FloatingActionButton`s for My Location and Record dock above the sheet. The
     compass (`MapCompassButton`) is a drawn red-north needle turned against the
     camera bearing in the draw phase, so rotating the map never recomposes it;
@@ -1105,8 +1105,13 @@ own crash-safe journal and hands it to the phone's library.
     the screen’s own list keeps the rest; tapping the title shows it whole in a
     dialog.
     Photo
-    viewers, the walk share editor, and the weather sheet keep their own bars,
-    because they draw over a photo or a sky gradient instead of the sheet.
+    viewers and the walk share editor keep their own bars, because they draw
+    over a photo instead of the sheet.
+  - The weather chip (`WeatherChipSlot`, `:feature:weather`) reaches the other
+    features through the shell, which alone sees both: `ShellHomeScope.weatherChip`
+    for the home sheet’s title in both lists, and `OpenHikesNavigator.weatherChip`
+    for the hike and recording headers. The forecast it opens is a plain sheet
+    screen on the sheet’s own surface.
   - Both photo viewers (a hike’s photos, Community and Commons photos) are one
     `FullScreenPhotoViewer` (`:core:ui`) over the whole window: black behind
     the photo, which draws behind the system bars, a top bar of actions and a

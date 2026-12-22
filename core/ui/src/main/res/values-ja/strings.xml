@@ -172,11 +172,6 @@
     <string name="compass_wnw">西北西</string>
     <string name="compass_nw">北西</string>
     <string name="compass_nnw">北北西</string>
-    <string name="weather_uv_low">低</string>
-    <string name="weather_uv_moderate">中程度</string>
-    <string name="weather_uv_high">高</string>
-    <string name="weather_uv_very_high">非常に高い</string>
-    <string name="weather_uv_extreme">極めて高い</string>
     <string name="weather_wind_gusting">%1$s、最大瞬間風速%2$s</string>
     <string name="weather_wind_gusts_only">最大瞬間風速 %1$s</string>
     <string name="trail_widget_metric_ascent">登り</string>

@@ -3,7 +3,6 @@ package app.openhikes.core.model
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.serialization.Serializable
 
 /**
@@ -58,38 +57,9 @@ enum class WeatherUvCategory(val storageKey: String) {
 }
 
 /**
- * Ultraviolet index reading paired with its WHO band and normalized scale position.
+ * Ultraviolet index reading paired with its WHO band.
  */
-data class WeatherUvIndex(val value: Int, val category: WeatherUvCategory = WeatherUvCategory.fromIndex(value)) {
-    val scaleFraction: Double
-        get() = min(max(value, 0), SCALE_TOP).toDouble() / SCALE_TOP.toDouble()
-
-    companion object {
-        const val SCALE_TOP = 11
-    }
-}
-
-/**
- * How apparent temperature compares to actual temperature within a 1 °C rounding band.
- */
-enum class WeatherFeel {
-    COLDER,
-    SIMILAR,
-    WARMER;
-
-    companion object {
-        const val THRESHOLD_CELSIUS = 1.0
-
-        fun from(apparentCelsius: Double, actualCelsius: Double): WeatherFeel {
-            val delta = apparentCelsius - actualCelsius
-            return when {
-                delta <= -THRESHOLD_CELSIUS -> COLDER
-                delta >= THRESHOLD_CELSIUS -> WARMER
-                else -> SIMILAR
-            }
-        }
-    }
-}
+data class WeatherUvIndex(val value: Int, val category: WeatherUvCategory = WeatherUvCategory.fromIndex(value))
 
 /**
  * Current meteorological measurements carried inside a [WeatherSnapshot].
@@ -142,7 +112,7 @@ data class WeatherDaylight(
 
 /**
  * Cached daylight reading for a walked trail paired with that snapshot's own IANA time zone ID,
- * keeping dusk alerts in the trail's local clock even when the weather badge shows another place.
+ * keeping dusk alerts in the trail's local clock even when the weather chip shows another place.
  */
 data class WalkDaylight(val daylight: WeatherDaylight, val timeZoneId: String? = null)
 

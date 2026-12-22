@@ -31,9 +31,9 @@ internal fun OpenScreensOnRequest(
 }
 
 /**
- * Shows the forecast where a tapped weather [warning] was checked, at the height the badge opens its
- * own at, over the screen already open: Back returns there, a recording or a half-filled form
- * included.
+ * Shows the forecast where a tapped weather [warning] was checked, at half height as every
+ * forecast opens, over the screen already open: Back returns there, a recording or a half-filled
+ * form included.
  */
 internal fun ShellNavControllers.openForecast(
     warning: OpenedWeatherWarning,
@@ -48,5 +48,5 @@ internal fun ShellNavControllers.openForecast(
     // A screen over an open forecast that asks before it closes stays up, at its own height.
     if (navigator.currentRoute != route) return
     detentBeforeWeather = detentBefore
-    sheetDetent = SheetDetent.EXPANDED
+    sheetDetent = SheetDetent.HALF
 }

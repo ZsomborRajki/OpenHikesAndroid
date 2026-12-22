@@ -1,11 +1,7 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.PrecipitationUnit
-import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.TemperatureUnit
-import app.openhikes.core.model.WeatherUvCategory
-import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -69,29 +65,10 @@ class WeatherReadingFormatterTest {
     }
 
     @Test
-    fun pressureVisibilityPrecipitationUvAndChanceFloorFormatByUnit() {
-        assertThat(WeatherReadingFormatter.formatPressure(1013.2, PressureUnit.HECTOPASCALS, Locale.US))
-            .isEqualTo("1,013 hPa")
-        assertThat(WeatherReadingFormatter.formatPressure(1013.2, PressureUnit.INCHES_OF_MERCURY, Locale.US))
-            .isEqualTo("29.92 inHg")
-        assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.METRIC, Locale.US))
-            .isEqualTo("10 km")
-        assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.IMPERIAL, Locale.US))
-            .isEqualTo("6.2 mi")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(2.5, PrecipitationUnit.MILLIMETERS_PER_HOUR, Locale.US))
-            .isEqualTo("2.5 mm/h")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, PrecipitationUnit.INCHES_PER_HOUR, Locale.US))
-            .isEqualTo("1 in/h")
-        val moderate = WeatherUvIndex(3, WeatherUvCategory.MODERATE)
-        assertThat(WeatherReadingFormatter.formatUvIndex(moderate, words, Locale.US))
-            .isEqualTo("3 Moderate")
+    fun aRainChanceUnderFivePercentIsNotShownAndAMissingShareIsADash() {
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(null, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.05, Locale.US)).isEqualTo("5%")
-        assertThat(WeatherReadingFormatter.formatPressure(null, PressureUnit.HECTOPASCALS, Locale.US)).isEqualTo("—")
-        assertThat(WeatherReadingFormatter.formatVisibility(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(null, PrecipitationUnit.MILLIMETERS_PER_HOUR, Locale.US))
-            .isEqualTo("—")
         assertThat(WeatherReadingFormatter.formatPercentage(null, Locale.US)).isEqualTo("—")
     }
 
@@ -164,9 +141,6 @@ class WeatherReadingFormatterTest {
         val gusting = WeatherWind(speedMetersPerSecond = 3.89, directionDegrees = 67.5, gustMetersPerSecond = 6.11)
         assertThat(WeatherReadingFormatter.formatWindSpoken(gusting, DistanceUnit.METRIC, germanWords, german))
             .isEqualTo("14 km/h ONO, Böen bis 22 km/h")
-        assertThat(
-            WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(8, WeatherUvCategory.VERY_HIGH), germanWords, german)
-        ).isEqualTo("8 Sehr hoch")
         assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, TemperatureUnit.CELSIUS, german))
             .isEqualTo("12 Grad Celsius")
         assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L, german))
@@ -175,8 +149,7 @@ class WeatherReadingFormatterTest {
         val russian = Locale.forLanguageTag("ru")
         assertThat(WeatherReadingFormatter.formatRemainingLight(2L * 3_600L + 40L * 60L, russian))
             .isEqualTo("2 ч 40 мин")
-        assertThat(WeatherReadingFormatter.windSpeedParts(3.89, DistanceUnit.METRIC, russian))
-            .isEqualTo(WindSpeedParts(figure = "14", unit = "км/ч"))
+        assertThat(WeatherReadingFormatter.formatWindSpeed(3.89, DistanceUnit.METRIC, russian)).isEqualTo("14 км/ч")
     }
 
     /** [text] in the order a right-to-left paragraph draws it, left to right, without its isolates. */

@@ -64,13 +64,6 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
     val fahrenheitWide: LocalizedNumberFormatter =
         countedUnits.unit(MeasureUnit.FAHRENHEIT).unitWidth(UnitWidth.FULL_NAME)
 
-    val hectopascals = UpTo(MeasureUnit.HECTOPASCAL)
-    val inchesOfMercury = UpTo(MeasureUnit.INCH_HG)
-    val kilometersUpTo = UpTo(MeasureUnit.KILOMETER)
-    val milesUpTo = UpTo(MeasureUnit.MILE)
-    val millimetersPerHour = UpTo(MeasureUnit.MILLIMETER, MeasureUnit.HOUR)
-    val inchesPerHour = UpTo(MeasureUnit.INCH, MeasureUnit.HOUR)
-
     /**
      * `1h`, `30m`, `45s`: the compact clock of the stats and notifications. ICU's narrowest units,
      * except where they stop being words: Ukrainian narrow minutes are a bare `х`, and Turkish
@@ -133,16 +126,6 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
         }
     }
 
-    /** A unit shown with as many decimals as it has, up to two: `10 km`, `6.2 mi`, `29.92 inHg`. */
-    inner class UpTo(unit: MeasureUnit, perUnit: MeasureUnit? = null) {
-        private val withUnit = base.unit(unit).unitWidth(UnitWidth.SHORT)
-            .let { if (perUnit != null) it.perUnit(perUnit) else it }
-        private val byDigits = Array(MAX_FRACTION_DIGITS + 1) { withUnit.precision(Precision.maxFraction(it)) }
-
-        fun format(value: Double, maxFractionDigits: Int): String =
-            byDigits[maxFractionDigits.coerceIn(0, MAX_FRACTION_DIGITS)].format(value).toString()
-    }
-
     /** Whole days, hours, minutes and seconds at one width, each with the plural its number takes. */
     inner class DurationUnits(width: UnitWidth, private val keepFigureWithUnit: Boolean = false) {
         private val counted = countedUnits.unitWidth(width)
@@ -163,7 +146,6 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
     }
 
     companion object {
-        private const val MAX_FRACTION_DIGITS = 2
         private const val SYMBOL_SAMPLE = 5.0
 
         /** Far more than a hiker switches between in one run; past it the cache starts again. */

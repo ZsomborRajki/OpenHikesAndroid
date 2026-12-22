@@ -604,14 +604,14 @@ class MapShellViewModel internal constructor(
     }
 
     /**
-     * Finds the hiker once at launch, for the weather badge and for the map's opening. A fresh
-     * cached fix serves both. Otherwise the badge may start from an older cached position while a
+     * Finds the hiker once at launch, for the weather chip and for the map's opening. A fresh
+     * cached fix serves both. Otherwise the chip may start from an older cached position while a
      * single fresh fix is requested as soon as location access is granted, which then moves the
      * badge and may glide the map. Never prompts for access.
      */
     private fun locateHikerAtLaunch(feedsWeather: Boolean) {
         if (!usesHikerPosition) return
-        // The weather badge may start from an older cached position; the map may not.
+        // The weather chip may start from an older cached position; the map may not.
         val cached = freshHikerCoordinate ?: locationFeed.lastKnownCoordinate()
         if (feedsWeather && cached != null) weatherRepository.defaultToHiker(cached)
         if (freshHikerCoordinate != null) return
@@ -945,7 +945,7 @@ class MapShellViewModel internal constructor(
             onBrowseTrailsAround = { center -> communitySessionStore?.searchAround(center) }
         )
 
-    internal fun createWeatherChrome(temperatureUnit: TemperatureUnit): MapWeatherChromeState = MapWeatherChromeState(
+    internal fun createWeatherState(temperatureUnit: TemperatureUnit): ShellWeatherState = ShellWeatherState(
         temperatureUnit = temperatureUnit,
         badgeStateFlow = weatherBadgeState,
         nowEpochMillisProvider = ::weatherNowEpochMillis

@@ -1,7 +1,7 @@
 package app.openhikes.core.model
 
 /**
- * What the weather badge and forecast sheet are currently about.
+ * What the weather chip and forecast sheet are currently about.
  */
 sealed interface WeatherSubject {
     val coordinate: GeoCoordinate
@@ -82,7 +82,7 @@ sealed interface WeatherSubject {
 }
 
 /**
- * Complete visual state of the floating weather badge over the map.
+ * Complete visual state of the weather chip in the home sheet's header.
  *
  * [Idle] is the only state that draws no badge.
  */

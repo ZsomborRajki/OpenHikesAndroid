@@ -175,11 +175,6 @@
     <string name="compass_wnw">ΔΒΔ</string>
     <string name="compass_nw">ΒΔ</string>
     <string name="compass_nnw">ΒΒΔ</string>
-    <string name="weather_uv_low">Χαμηλή</string>
-    <string name="weather_uv_moderate">Μέτρια</string>
-    <string name="weather_uv_high">Υψηλή</string>
-    <string name="weather_uv_very_high">Πολύ υψηλή</string>
-    <string name="weather_uv_extreme">Ακραία</string>
     <string name="weather_wind_gusting">%1$s, ριπές έως %2$s</string>
     <string name="weather_wind_gusts_only">Ριπές %1$s</string>
     <string name="trail_widget_metric_ascent">Ανάβαση</string>

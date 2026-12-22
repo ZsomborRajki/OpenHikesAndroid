@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetMetricKind
-import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.ui.R
 
 /** The sixteen compass points in the reader's language, for wind and for coordinates. */
@@ -61,16 +60,11 @@ interface PhotoPinWords {
 }
 
 /**
- * The words [WeatherReadingFormatter] puts around its figures. ICU has no compass points, UV
- * categories or wind sentences, so they come from string resources, through this seam so the
+ * The words [WeatherReadingFormatter] puts around its figures. ICU has no compass points or
+ * wind sentences, so they come from string resources, through this seam so the
  * formatter stays testable without Android.
  */
 interface WeatherWords : CompassWords {
-    fun uvCategory(category: WeatherUvCategory): String
-
-    /** “{index} {category}”: `3 Moderate`. */
-    fun uvIndex(number: String, category: String): String
-
     /** “{speed} {compass point}”: `14 km/h NW`. */
     fun windFrom(speed: String, direction: String): String
 
@@ -161,19 +155,6 @@ class ResourceFormatterWords(private val context: Context) :
     StorageSizeWords,
     PhotoPinWords {
     override fun compassPoint(index: Int): String = context.getString(COMPASS_POINTS[index])
-
-    override fun uvCategory(category: WeatherUvCategory): String = context.getString(
-        when (category) {
-            WeatherUvCategory.LOW -> R.string.weather_uv_low
-            WeatherUvCategory.MODERATE -> R.string.weather_uv_moderate
-            WeatherUvCategory.HIGH -> R.string.weather_uv_high
-            WeatherUvCategory.VERY_HIGH -> R.string.weather_uv_very_high
-            WeatherUvCategory.EXTREME -> R.string.weather_uv_extreme
-        }
-    )
-
-    override fun uvIndex(number: String, category: String): String =
-        context.getString(R.string.weather_uv_index_value, number, category)
 
     override fun windFrom(speed: String, direction: String): String =
         context.getString(R.string.weather_wind_speed_direction, speed, direction)

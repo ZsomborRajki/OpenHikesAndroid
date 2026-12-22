@@ -175,11 +175,6 @@
     <string name="compass_wnw">WNW</string>
     <string name="compass_nw">NW</string>
     <string name="compass_nnw">NNW</string>
-    <string name="weather_uv_low">Niski</string>
-    <string name="weather_uv_moderate">Umiarkowany</string>
-    <string name="weather_uv_high">Wysoki</string>
-    <string name="weather_uv_very_high">Bardzo wysoki</string>
-    <string name="weather_uv_extreme">Ekstremalny</string>
     <string name="weather_wind_gusting">%1$s, w porywach do %2$s</string>
     <string name="weather_wind_gusts_only">Porywy do %1$s</string>
     <string name="trail_widget_metric_ascent">Podejście</string>

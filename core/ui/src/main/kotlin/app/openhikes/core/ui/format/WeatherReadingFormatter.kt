@@ -1,11 +1,7 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.PrecipitationUnit
-import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.TemperatureUnit
-import app.openhikes.core.model.WeatherUvCategory
-import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import java.util.Locale
 import kotlin.math.floor
@@ -13,16 +9,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Wind speed split into its numeric figure and abbreviated unit for the compass rose center.
- */
-data class WindSpeedParts(val figure: String, val unit: String)
-
-/**
- * Single locale- and unit-aware formatter for every weather figure shown on the floating badge,
- * forecast detail sheet, and TalkBack announcements so visual and spoken values never diverge.
+ * Single locale- and unit-aware formatter for every weather figure on the home sheet's weather
+ * chip, in the forecast, and in TalkBack announcements so visual and spoken values never diverge.
  *
- * Units and durations come from ICU through [LocaleUnits]; compass points, UV categories and the
- * wind sentence come from [WeatherWords], since ICU has none of them.
+ * Units and durations come from ICU through [LocaleUnits]; compass points and the wind
+ * sentence come from [WeatherWords], since ICU has neither.
  */
 @Suppress("TooManyFunctions")
 object WeatherReadingFormatter {
@@ -34,18 +25,12 @@ object WeatherReadingFormatter {
     private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
     private const val MPS_TO_KMH = 3.6
     private const val MPS_TO_MPH = 2.23693629
-    private const val HPA_TO_INHG = 0.029529983071445
-    private const val METERS_PER_KILOMETER = 1_000.0
-    private const val METERS_PER_MILE = 1_609.344
-    private const val MM_PER_INCH = 25.4
     private const val PERCENT_SCALE = 100.0
     private const val COMPASS_SECTOR_DEGREES = 22.5
     private const val FULL_CIRCLE_DEGREES = 360.0
     private const val SECONDS_PER_MINUTE = 60L
     private const val MINUTES_PER_HOUR = 60L
     private const val HOURS_PER_DAY = 24L
-    private const val INHG_DECIMALS = 2
-    private const val SMALL_VISIBILITY_THRESHOLD = 10.0
 
     private const val COMPASS_POINT_COUNT = 16
 
@@ -86,21 +71,6 @@ object WeatherReadingFormatter {
     fun formatPrecipitationChance(chance: Double?, locale: Locale = Locale.getDefault()): String? {
         if (chance == null || !chance.isFinite() || chance < PRECIPITATION_CHANCE_FLOOR) return null
         return formatPercentage(chance, locale)
-    }
-
-    fun windSpeedParts(
-        metersPerSecond: Double?,
-        unit: DistanceUnit,
-        locale: Locale = Locale.getDefault()
-    ): WindSpeedParts {
-        if (metersPerSecond == null || !metersPerSecond.isFinite()) return WindSpeedParts(EM_DASH, "")
-        val units = LocaleUnits.of(locale)
-        val rounded = max(0, windValue(metersPerSecond, unit).roundToInt()).toLong()
-        val figure = units.integer.format(rounded).toString()
-        val whole = windFormatter(units, unit).format(rounded.toDouble(), 0)
-        val at = whole.indexOf(figure)
-        val unitText = if (at < 0) whole else whole.removeRange(at, at + figure.length).trim()
-        return WindSpeedParts(figure = figure, unit = unitText)
     }
 
     fun formatWindSpeed(metersPerSecond: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
@@ -160,49 +130,6 @@ object WeatherReadingFormatter {
             gust != null -> words.gustsOnly(gust)
             else -> null
         }
-    }
-
-    fun formatPressure(hpa: Double?, unit: PressureUnit, locale: Locale = Locale.getDefault()): String {
-        if (hpa == null || !hpa.isFinite()) return EM_DASH
-        val units = LocaleUnits.of(locale)
-        return when (unit) {
-            PressureUnit.HECTOPASCALS -> units.hectopascals.format(hpa, maxFractionDigits = 0)
-            PressureUnit.INCHES_OF_MERCURY ->
-                units.inchesOfMercury.format(hpa * HPA_TO_INHG, maxFractionDigits = INHG_DECIMALS)
-        }
-    }
-
-    fun formatVisibility(meters: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        if (meters == null || !meters.isFinite()) return EM_DASH
-        val safeMeters = meters.coerceAtLeast(0.0)
-        val units = LocaleUnits.of(locale)
-        return when (unit) {
-            DistanceUnit.METRIC -> {
-                val km = safeMeters / METERS_PER_KILOMETER
-                units.kilometersUpTo.format(km, if (km < SMALL_VISIBILITY_THRESHOLD) 1 else 0)
-            }
-            DistanceUnit.IMPERIAL -> {
-                val miles = safeMeters / METERS_PER_MILE
-                units.milesUpTo.format(miles, if (miles < SMALL_VISIBILITY_THRESHOLD) 1 else 0)
-            }
-        }
-    }
-
-    fun formatPrecipitation(mmPerHour: Double?, unit: PrecipitationUnit, locale: Locale = Locale.getDefault()): String {
-        if (mmPerHour == null || !mmPerHour.isFinite()) return EM_DASH
-        val safeMm = mmPerHour.coerceAtLeast(0.0)
-        val units = LocaleUnits.of(locale)
-        return when (unit) {
-            PrecipitationUnit.MILLIMETERS_PER_HOUR -> units.millimetersPerHour.format(safeMm, maxFractionDigits = 1)
-            PrecipitationUnit.INCHES_PER_HOUR -> units.inchesPerHour.format(safeMm / MM_PER_INCH, maxFractionDigits = 1)
-        }
-    }
-
-    fun uvCategoryLabel(category: WeatherUvCategory, words: WeatherWords): String = words.uvCategory(category)
-
-    fun formatUvIndex(uvIndex: WeatherUvIndex, words: WeatherWords, locale: Locale = Locale.getDefault()): String {
-        val number = LocaleUnits.of(locale).integer.format(uvIndex.value.toLong()).toString()
-        return words.uvIndex(number, words.uvCategory(uvIndex.category))
     }
 
     /**

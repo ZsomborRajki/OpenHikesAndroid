@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 /**
  * The release build as testers install it, after R8, reading its own servers: the map draws a
  * basemap tile the app asked for through its HTTP client, from the archive a manifest it fetched
- * and decoded names, and the weather badge shows the temperature of a forecast it fetched and
+ * and decoded names, and the weather chip shows the temperature of a forecast it fetched and
  * decoded. What R8 can break here shows up only at run time and only in this build: OkHttp and
  * its TLS, the app's request path, and the kotlinx.serialization models of the manifest and the
  * forecast. A minified build with any of them broken never draws the land or never reads 12°.
@@ -63,7 +63,7 @@ class MinifiedReleaseNetworkJourneyTest {
     fun drawsAServedTileAndShowsAServedForecast() {
         app.launch()
         app.awaitServedLand()
-        app.awaitWeatherReading(ServedForecast.BADGE_READINGS)
+        app.awaitWeatherReading(ServedForecast.CHIP_READINGS)
         // Kept in the device log CI uploads: what the app asked for on a run that passed.
         Log.i(LOG_TAG, "Passed." + closedNetwork.log.report())
 

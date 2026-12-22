@@ -175,11 +175,6 @@
     <string name="compass_wnw">WNW</string>
     <string name="compass_nw">NW</string>
     <string name="compass_nnw">NNW</string>
-    <string name="weather_uv_low">Laag</string>
-    <string name="weather_uv_moderate">Gemiddeld</string>
-    <string name="weather_uv_high">Hoog</string>
-    <string name="weather_uv_very_high">Zeer hoog</string>
-    <string name="weather_uv_extreme">Extreem</string>
     <string name="weather_wind_gusting">%1$s, windstoten tot %2$s</string>
     <string name="weather_wind_gusts_only">Windstoten tot %1$s</string>
     <string name="trail_widget_metric_ascent">Stijging</string>

@@ -76,7 +76,7 @@ private val RouteSwatchWidth = 44.dp
 private val RouteSwatchHeight = 24.dp
 private val RouteSwatchGroundShape = RoundedCornerShape(6.dp)
 
-/** The walk toggle and Close stay pinned. Only the compact shell takes the chips onto the map. */
+/** The weather, the walk toggle and Close stay pinned. Only the compact shell takes the chips onto the map. */
 @Composable
 internal fun HikeDetailTopBar(
     uiState: HikeDetailUiState,
@@ -84,7 +84,8 @@ internal fun HikeDetailTopBar(
     onBack: () -> Unit,
     onToggleWalk: () -> Unit,
     modifier: Modifier = Modifier,
-    mapActions: HikeDetailMapActions? = null
+    mapActions: HikeDetailMapActions? = null,
+    weatherChip: @Composable () -> Unit = {}
 ) {
     mapActions?.Publish(uiState.hikeId, sheetActions)
     SheetHeader(
@@ -97,6 +98,7 @@ internal fun HikeDetailTopBar(
         contextActions = if (mapActions == null) sheetActions else SheetContextActions()
     ) {
         if (uiState.hike != null) {
+            weatherChip()
             WalkToggleTopBarButton(
                 phase = if (uiState.isWalkingThisHike) uiState.walkSession.controlPhase else null,
                 enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
