@@ -656,13 +656,16 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     /**
      * Fetches the Wikimedia Commons photos a community import of this hike still owes it. The
-     * preview that downloaded them may be long gone, so the library downloads them again.
+     * preview that downloaded them may be long gone, so the library downloads them again. A try that
+     * leaves some of them owed, refused or not downloaded, is said, or the button would seem dead.
      */
     fun onRetryMissingCommunityPhotos() {
         if (!isRetryingCommunityPhotosState.compareAndSet(expect = false, update = true)) return
+        clearActionError()
         viewModelScope.launch {
-            hikeRepository.retryCommunityPhotoImport(hikeId)
+            val copied = hikeRepository.retryCommunityPhotoImport(hikeId).getOrNull()
             isRetryingCommunityPhotosState.value = false
+            if (copied?.missingCount != 0) showActionError(HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED)
         }
     }
 

@@ -284,4 +284,5 @@
     <string name="location_off_title">Геодані вимкнено</string>
     <string name="location_off_body">Похід продовжиться сам, щойно геодані знову буде ввімкнено. Усе, що вже записано, зберігається.</string>
     <string name="location_off_turn_on">Увімкнути геодані</string>
+    <string name="community_photos_retry_failed">Деякі фото не вдалося додати. Спробуйте додати їх ще раз.</string>
 </resources>

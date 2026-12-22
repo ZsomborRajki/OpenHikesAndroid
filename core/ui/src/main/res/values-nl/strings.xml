@@ -276,4 +276,5 @@
     <string name="location_off_title">Locatie staat uit</string>
     <string name="location_off_body">Je wandeling gaat vanzelf verder zodra Locatie weer aanstaat. Alles tot nu toe blijft bewaard.</string>
     <string name="location_off_turn_on">Schakel Locatie in</string>
+    <string name="community_photos_retry_failed">Sommige foto’s konden niet worden toegevoegd. Probeer ze opnieuw toe te voegen.</string>
 </resources>

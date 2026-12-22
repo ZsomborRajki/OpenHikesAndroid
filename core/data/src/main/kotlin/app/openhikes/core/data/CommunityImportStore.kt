@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.photos.ImageDataFormat
@@ -102,12 +103,22 @@ internal class CommunityImportStore(
         }
         // Saving an already saved trail again finishes what an earlier save missed, from this
         // visit's downloads only: the import button should not wait on Commons.
-        val photoCopy = copyPendingPhotos(
-            hikeId = hikeId,
-            listingId = listing.id,
-            stagedPhotos = commonsPhotos,
-            downloadsMissing = false
-        )
+        // The hike is in the library by now, so a refusal from here on is no failure to save it.
+        val photoCopy = try {
+            copyPendingPhotos(
+                hikeId = hikeId,
+                listingId = listing.id,
+                stagedPhotos = commonsPhotos,
+                downloadsMissing = false
+            ).result
+        } catch (_: SQLException) {
+            // Not even what is owed could be read: a new hike is owed every photo, and nothing is
+            // claimed about one saved earlier, whose own page counts what it is owed.
+            CommunityPhotoCopyResult(
+                importedCount = 0,
+                missingCount = if (alreadyExisted) 0 else prepared.pendingPhotos.size
+            )
+        }
         Result.success(
             CommunityImportOutcome(
                 hikeId = hikeId,
@@ -119,27 +130,33 @@ internal class CommunityImportStore(
 
     /**
      * Copies every photograph [hikeId] is still owed, preferring a staged copy from
-     * [stagedPhotos] with the same Commons id and downloading the others again.
+     * [stagedPhotos] with the same Commons id and downloading the others again. Fails when the
+     * library refused one; those that landed before it are kept, and the rest stay owed.
      */
     suspend fun retryPhotoImport(
         hikeId: HikeId,
         stagedPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityPhotoCopyResult> = withContext(ioDispatcher) {
-        val existingHike = hikeDao.getHikeById(hikeId.value)
-            ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        if (existingHike.isRecording) {
-            return@withContext Result.failure(IllegalStateException("Cannot attach community photos to a recording"))
-        }
-        val listingId = existingHike.importedFromListingId
-            ?: return@withContext Result.success(CommunityPhotoCopyResult(importedCount = 0))
-        Result.success(
-            copyPendingPhotos(
+        try {
+            val existingHike = hikeDao.getHikeById(hikeId.value)
+                ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            if (existingHike.isRecording) {
+                return@withContext Result.failure(
+                    IllegalStateException("Cannot attach community photos to a recording")
+                )
+            }
+            val listingId = existingHike.importedFromListingId
+                ?: return@withContext Result.success(CommunityPhotoCopyResult(importedCount = 0))
+            val copy = copyPendingPhotos(
                 hikeId = hikeId,
                 listingId = listingId,
                 stagedPhotos = stagedPhotos,
                 downloadsMissing = true
             )
-        )
+            copy.refusal?.let { Result.failure(it) } ?: Result.success(copy.result)
+        } catch (refused: SQLException) {
+            Result.failure(refused)
+        }
     }
 
     private fun prepareImport(
@@ -203,30 +220,38 @@ internal class CommunityImportStore(
         }
     }
 
+    /** What a settlement did, and the [refusal] of the database that ended it early, if one did. */
+    private class PendingPhotoCopy(val result: CommunityPhotoCopyResult, val refusal: SQLException?)
+
     private suspend fun copyPendingPhotos(
         hikeId: HikeId,
         listingId: String,
         stagedPhotos: List<CommonsTrailPhoto>,
         downloadsMissing: Boolean
-    ): CommunityPhotoCopyResult {
+    ): PendingPhotoCopy {
         // One settlement at a time, so two retries never download and attach the same photograph.
         return pendingPhotoMutex.withLock {
             val pending = hikePhotoDao.getPendingCommonsPhotos(hikeId.value)
-            if (pending.isEmpty()) return@withLock CommunityPhotoCopyResult(importedCount = 0)
+            if (pending.isEmpty()) return@withLock PendingPhotoCopy(CommunityPhotoCopyResult(0), refusal = null)
             val sources = PendingPhotoSources(stagedPhotos, downloadsMissing)
             var importedCount = 0
+            var refusal: SQLException? = null
             try {
                 for (row in pending) {
                     currentCoroutineContext().ensureActive()
                     if (settlePendingPhoto(hikeId, listingId, row, sources)) importedCount += 1
                 }
+            } catch (refused: SQLException) {
+                refusal = refused
             } finally {
                 sources.close()
             }
-            CommunityPhotoCopyResult(
-                importedCount = importedCount,
-                missingCount = hikePhotoDao.countPendingCommonsPhotos(hikeId.value)
-            )
+            val missingCount = try {
+                hikePhotoDao.countPendingCommonsPhotos(hikeId.value)
+            } catch (_: SQLException) {
+                pending.size - importedCount
+            }
+            PendingPhotoCopy(CommunityPhotoCopyResult(importedCount, missingCount), refusal)
         }
     }
 
@@ -293,24 +318,31 @@ internal class CommunityImportStore(
         )
         // The photo is attached only while it is still owed: one settled or removed meanwhile is not
         // attached again, and only an attach this call made is counted.
-        val attached = runCatching {
+        val attached = try {
             database.withTransaction {
                 val stillOwed = hikePhotoDao.deletePendingCommonsPhoto(hikeId.value, photo.id) > 0
                 if (stillOwed) hikePhotoDao.insert(entity)
                 stillOwed
             }
-        }.getOrDefault(false)
-        if (!attached && hikePhotoDao.getById(photoId) == null) {
-            photoStore.deleteFiles(
-                HikePhoto(
-                    id = photoId,
-                    hikeId = hikeId,
-                    capturedAtEpochMillis = entity.capturedAtEpochMillis,
-                    pathExtension = extension
-                )
-            )
+        } catch (refused: SQLException) {
+            deleteUnattachedFile(entity)
+            throw refused
         }
+        if (!attached) deleteUnattachedFile(entity)
         return attached
+    }
+
+    /** Deletes the file written for [entity], unless a photo of the hike has it. */
+    private suspend fun deleteUnattachedFile(entity: HikePhotoEntity) {
+        if (hikePhotoDao.getById(entity.id) != null) return
+        photoStore.deleteFiles(
+            HikePhoto(
+                id = entity.id,
+                hikeId = HikeId(entity.hikeId),
+                capturedAtEpochMillis = entity.capturedAtEpochMillis,
+                pathExtension = entity.pathExtension
+            )
+        )
     }
 
     /**

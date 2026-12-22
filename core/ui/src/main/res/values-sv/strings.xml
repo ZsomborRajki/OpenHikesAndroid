@@ -273,4 +273,5 @@
     <string name="location_off_title">Plats är avstängd</string>
     <string name="location_off_body">Vandringen återupptas automatiskt när Plats är på igen. Allt hittills finns kvar.</string>
     <string name="location_off_turn_on">Aktivera Plats</string>
+    <string name="community_photos_retry_failed">Vissa bilder kunde inte läggas till. Försök att lägga till dem igen.</string>
 </resources>

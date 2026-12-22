@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitleEdit
@@ -371,13 +372,13 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun deleteEmptyExportDocument(uriString: String) = photoFileIo.deleteUriIfEmpty(uriString)
 
-    override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = withContext(ioDispatcher) {
+    override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = writeResult {
         val failSave = shouldFailFirstSave()
         if (failSave) {
-            return@withContext Result.failure(IOException("Simulated rename failure"))
+            return@writeResult Result.failure(IOException("Simulated rename failure"))
         }
         val existing = hikeDao.getHikeById(hikeId.value)
-            ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            ?: return@writeResult Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         val displayTitle = existing.customName?.takeIf { it.isNotEmpty() } ?: existing.title
         when (val edit = HikeTitleEdit.of(draftTitle, displayTitle)) {
             HikeTitleEdit.Unchanged -> Result.success(Unit)
@@ -388,25 +389,24 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
-    override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> =
-        withContext(ioDispatcher) {
-            val failSave = shouldFailFirstSave()
-            if (failSave) {
-                return@withContext Result.failure(IOException("Simulated style update failure"))
-            }
-            val updated = hikeDao.updateRouteStyle(
-                hikeId = hikeId.value,
-                tintHex = style.tintHex,
-                routeBorderHex = style.routeBorderHex,
-                routeWidthDp = style.clampedWidthDp,
-                routeLinePatternId = style.linePattern.id
-            )
-            if (updated > 0) {
-                Result.success(Unit)
-            } else {
-                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-            }
+    override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> = writeResult {
+        val failSave = shouldFailFirstSave()
+        if (failSave) {
+            return@writeResult Result.failure(IOException("Simulated style update failure"))
         }
+        val updated = hikeDao.updateRouteStyle(
+            hikeId = hikeId.value,
+            tintHex = style.tintHex,
+            routeBorderHex = style.routeBorderHex,
+            routeWidthDp = style.clampedWidthDp,
+            routeLinePatternId = style.linePattern.id
+        )
+        if (updated > 0) {
+            Result.success(Unit)
+        } else {
+            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+        }
+    }
 
     override suspend fun saveTrailBreakdowns(
         hikeId: HikeId,
@@ -560,15 +560,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         expectedEdit: RouteEdit
     ): RouteEditOutcome = routeEditStore.markRouteChecksLooked(hikeId, expectedCurrentRoute, expectedEdit)
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> =
-        withContext(ioDispatcher) {
-            val updated = hikeDao.updateAutoFollowEnabled(hikeId.value, enabled)
-            if (updated > 0) {
-                Result.success(Unit)
-            } else {
-                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-            }
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = writeResult {
+        val updated = hikeDao.updateAutoFollowEnabled(hikeId.value, enabled)
+        if (updated > 0) {
+            Result.success(Unit)
+        } else {
+            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         }
+    }
 
     override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> =
         walkPersistenceStore.saveWalkInProgress(hikeId, record)
@@ -582,9 +581,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         reason: TrailWalkEndReason
     ): Result<HikeWalk?> = walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
 
-    override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = withContext(ioDispatcher) {
+    override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = writeResult {
         if (launchConfigHolder.current.value.refusesHikeDeletion) {
-            return@withContext Result.failure(IOException("Hike deletion refused by launch configuration"))
+            return@writeResult Result.failure(IOException("Hike deletion refused by launch configuration"))
         }
         val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
         val deleted = hikeDao.deleteHikeById(hikeId.value)
@@ -828,6 +827,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
         hikePhotoImportStore.prepareGpxShareFile(exported)
+
+    /** What [write] answers, or the database's refusal of it (a full disk), for the screen to say. */
+    private suspend fun <T> writeResult(write: suspend () -> Result<T>): Result<T> = withContext(ioDispatcher) {
+        try {
+            write()
+        } catch (refused: SQLException) {
+            Result.failure(refused)
+        }
+    }
 
     private suspend fun <T> withHike(hikeId: HikeId, block: suspend (Hike) -> Result<T>): Result<T> =
         observeHike(hikeId).first()?.let { block(it) }

@@ -268,4 +268,5 @@
     <string name="location_off_title">位置情報がオフです</string>
     <string name="location_off_body">位置情報がオンに戻ると、ハイキングは自動で再開されます。ここまでの内容は残っています。</string>
     <string name="location_off_turn_on">位置情報をオンにする</string>
+    <string name="community_photos_retry_failed">一部の写真を追加できませんでした。もう一度追加してみてください。</string>
 </resources>

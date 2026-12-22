@@ -472,7 +472,14 @@ class HikeDetailScreenTest {
         uiState = uiState.copy(isRetryingCommunityPhotos = true)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON).assertIsNotEnabled()
 
-        uiState = uiState.copy(missingCommunityPhotoCount = 0, isRetryingCommunityPhotos = false)
+        uiState = uiState.copy(
+            isRetryingCommunityPhotos = false,
+            actionError = HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED
+        )
+        composeRule.onNodeWithText("Some photos couldn’t be added. Try adding them again.").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON).assertIsEnabled()
+
+        uiState = uiState.copy(missingCommunityPhotoCount = 0, actionError = null)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON).assertDoesNotExist()
     }
 
