@@ -164,7 +164,10 @@ internal fun MapModesSaveErrorBanner(failureCount: Int, onDismiss: () -> Unit, m
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)
             ) {
-                Text(text = stringResource(R.string.map_modes_save_error_dismiss))
+                Text(
+                    text = stringResource(R.string.map_modes_save_error_dismiss),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
             }
         }
     }

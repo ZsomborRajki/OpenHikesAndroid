@@ -229,10 +229,7 @@ object OpenHikesIcons {
 
     @DrawableRes val Air: Int = R.drawable.ic_air_24
 
-
-
     @DrawableRes val WaterDrop: Int = R.drawable.ic_water_drop_24
-
 
     @DrawableRes val Schedule: Int = R.drawable.ic_schedule_24
 

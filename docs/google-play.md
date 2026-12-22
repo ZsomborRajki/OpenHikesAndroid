@@ -96,8 +96,10 @@ sensitive-permission declarations are missing.
      favorable answer, not shared, removes health and fitness from the listing’s *data shared*;
    - search text for the device’s geocoder **not declared**, on the user-initiated exemption, since
      the hiker types it into a search box that shows its results (judgment 7);
-   - precise location **shared**, because of the automatic forecast and the Commons search along a
-     hike’s line; section 4 names what the app would have to change for that to become not shared;
+   - precise and approximate location **shared**, because of the automatic forecast, the Commons
+     search along a hike’s line, and the OpenFreeMap and OpenStreetMap cards of Map Modes, drawn
+     around the hiker; section 4 names what the app would have to change for that to become not
+     shared;
    - deletion, decided by how long the OpenHikes servers keep request logs (section 5.7, *Security
      practices*): both answers are written out.
 8. **Content rating and audience** (sections 5.4 and 5.5). Recommendation: *Users interact* **Yes**,
@@ -270,27 +272,30 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
-| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
+| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, the map tiles and elevation squares **around the hiker** for the cards of Map Modes, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
 | `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
-| `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
+| `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates of the area shown, and **of the tiles around the hiker** for the cards of Map Modes | The map: only after the hiker picks the Liberty or OpenStreetMap style. The cards: **automatically**, when the hiker opens Map Modes with location allowed and the phone knows a position, whichever style is picked. OpenFreeMap is also asked for that style’s own files (style, symbols, lettering), which name no place. Without location or a position, OpenStreetMap’s card shows a fixed valley and OpenFreeMap is asked for nothing | The map is user-initiated: the hiker chose a style named for its provider. The cards: **shared**: opening Map Modes does not ask for the hiker’s area to be sent to a provider they have not picked | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed, and during a recording or a followed trail also with the app closed, and beside the forecast of a place looked up while following (not for following that Background Trail Tracking started, or that Android’s restart of the service brought back, until the app is opened); a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
 | `api.weather.gov` | U.S. National Weather Service | The same positions, in and near the United States | With each of those forecasts | **Shared**, for the same reason; a public government service is not the developer’s processor | §3 |
 | `overpass-api.de` | The public Overpass API | The searched map area; a saved trail’s corridor; the area around the hiker’s recording position (*Places Nearby*, and 150 m for *Add Place*) | Only where the device and `tiles.openhikes.app` cannot answer: when the hiker browses community trails, taps *Search This Area* or *Trails nearby*, opens a trail preview, or opens *Places Around Trail*, *Places Nearby* or *Add Place* | User-initiated. Not shared | §5 |
 | `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org` | Wikimedia Foundation | An area the hiker browses; **stretches of a saved hike’s line** | Area photos when the hiker browses community trails, opens a preview, or taps *Search This Area* in Trail Maker; one saved photo’s file name when the hiker taps *Try Again* on it; the hike’s line **automatically**, the first time a hike without photos is opened, while a setting that starts on is on | Area photos and *Try Again* user-initiated. The line: **shared**, conservatively: opening a hike does not ask for its line to be sent | §6, §10 |
 | `www.wikidata.org`, `<lang>.wikipedia.org` (and Commons for the place’s image) | Wikimedia Foundation | Nothing: Wikidata ids, article titles and Commons file titles | When a place’s description is shown | Not location | §6 |
 
-**So precise location is shared** because of two automatic flows: the forecast for the hiker’s own
-position (Open-Meteo, and the National Weather Service in the United States) and Commons searched
-along a saved hike’s line. Every other host is the developer, its processor, or reached on the
-hiker’s own action. If the owner wanted the answer to become **not shared**, the app would have to
-change, not the form:
+**So location is shared**, precise and approximate, because of three automatic flows: the forecast
+for the hiker’s own position (Open-Meteo, and the National Weather Service in the United States),
+Commons searched along a saved hike’s line, and the tiles around the hiker that OpenFreeMap and
+OpenStreetMap serve for their cards in Map Modes. Every other host is the developer, its processor,
+or reached on the hiker’s own action. If the owner wanted the answer to become **not shared**, the
+app would have to change, not the form:
 
 - fetch the forecast and warnings for the hiker’s own position only when the hiker asks for weather
   (opens the weather sheet), or after a prominent in-app disclosure the hiker accepts, as the User
   Data policy describes it. Taking forecasts from a provider bound by data processing terms to act
   on the developer’s instructions would also do for the forecast, but not for the National Weather
   Service’s warnings;
-- search Commons along a hike’s line only when the hiker asks, or after such a disclosure.
+- search Commons along a hike’s line only when the hiker asks, or after such a disclosure;
+- draw the OpenFreeMap and OpenStreetMap cards of Map Modes over a fixed place, or only once the
+  hiker has picked that map. This alone would make *approximate* location not shared.
 
 Rounding the position sent would not do it: rounded to an area of 3 km² or more, it becomes
 *approximate* location, still shared. These are options for the owner, not changes this record
@@ -381,8 +386,8 @@ Google’s definitions decide each answer (section 12, *Data safety section*):
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
-| Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §17 |
+| Location → Approximate location | Yes | Yes | No | Optional | App functionality | Shared: the map tiles around the hiker, asked of OpenFreeMap and OpenStreetMap for their cards when Map Modes opens (section 4). Collected, not shared: map tile and grid-square coordinates sent to the developer, its processors, and the map providers the hiker picked. They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, Commons searched along a saved hike’s line, and Map Modes’ card tiles where one covers less than 3 km² (section 4, judgment 1). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §17 |
 | Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §9, §12, §17 |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §12, §14, §17 |
 
@@ -422,15 +427,18 @@ leaves *data shared*.
 
 **Judgments behind the table**
 
-1. **Precise location is shared; approximate location is not.** Section 4 sorts every host. The
-   developer’s own server is the first party. OpenFreeMap, OpenStreetMap, Overpass, Wikimedia’s area photos and every geocoder lookup follow
-   an action of the hiker. What is left is automatic and precise: the forecast for the hiker’s own
-   position (Open-Meteo, and the National Weather Service) and Commons searched along a saved
-   hike’s line. That makes precise location shared. Tile coordinates alone never reach a third
-   party without the hiker’s choice, so approximate location is not. (A tile at the zoom of a
-   trail map covers less than Google’s 3 km², so a map following the hiker also tells the tile
-   hosts a precise position. That changes no answer: precise location is already collected and
-   shared, and every tile host is the developer or the hiker’s choice.) The path squares fetched
+1. **Precise and approximate location are both shared.** Section 4 sorts every host. The
+   developer’s own server is the first party. The OpenFreeMap and OpenStreetMap maps, Overpass,
+   Wikimedia’s area photos and every geocoder lookup follow an action of the hiker. What is left is
+   automatic. The forecast for the hiker’s own position
+   (Open-Meteo, and the National Weather Service) and Commons searched along a saved hike’s line are
+   precise. The third flow is Map Modes’ cards: opening Map Modes with location allowed and a
+   position known asks OpenFreeMap for zoom 13 tiles and OpenStreetMap for zoom 14 tiles around the
+   hiker, whichever map is picked. Google draws the line at 3 km². A zoom 13 tile covers more below about 69° latitude,
+   which is approximate location; a zoom 14 tile covers more only below about 45°, and is precise
+   location beyond. (A tile at the zoom of a trail map covers less than 3 km², so a map following the
+   hiker also tells the tile hosts a precise position. That changes no answer: precise location is
+   already collected and shared.) The path squares fetched
    around the hiker while recording are zoom 12 tiles. At 45° latitude a square covers about 48 km²
    and is approximate location under Google’s definition. Near the poles, beyond about 80°
    latitude, a square can cover less than 3 km² and count as precise location. Each request names

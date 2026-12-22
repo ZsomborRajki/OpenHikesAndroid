@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -124,9 +123,7 @@ private fun WeatherRefreshActionButton(
     FilledTonalButton(
         onClick = onClick,
         enabled = !isRefreshing,
-        modifier = modifier
-            .defaultMinSize(minWidth = WeatherTouchTarget, minHeight = WeatherTouchTarget)
-            .testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
+        modifier = modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
     ) {
         if (isRefreshing) {
             CircularProgressIndicator(

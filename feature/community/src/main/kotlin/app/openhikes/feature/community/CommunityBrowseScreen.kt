@@ -73,7 +73,6 @@ private val GlyphIconSize = 20.dp
 private val CardCornerRadius = 20.dp
 private val BadgeCornerRadius = 12.dp
 private val SpinnerSize = 16.dp
-private val TouchTargetMinHeight = 48.dp
 
 /**
  * Stateful Community browse pane embedded inside the root sheet/side panel when the *Community*
@@ -594,9 +593,7 @@ private fun RefreshFailureBanner(outage: CuratedTrailOutage, onRetry: () -> Unit
             )
             FilledTonalButton(
                 onClick = onRetry,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMinHeight)
-                    .testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
+                modifier = Modifier.testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
             ) {
                 Text(text = stringResource(R.string.community_try_again))
             }
@@ -677,7 +674,6 @@ private fun CommunityEmptyFailureContent(outage: CuratedTrailOutage, onRetry: ()
             onClick = onRetry,
             modifier = Modifier
                 .padding(top = 4.dp)
-                .defaultMinSize(minHeight = TouchTargetMinHeight)
                 .testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
         ) {
             Text(text = stringResource(R.string.community_try_again))

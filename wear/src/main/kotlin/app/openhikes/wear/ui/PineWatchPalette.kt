@@ -1,13 +1,15 @@
 package app.openhikes.wear.ui
 
 /**
- * The phone's outdoor-legible pine palette as ARGB, every role of the watch's screens and of its
+ * OpenHikes's outdoor-legible pine palette as ARGB, every role of the watch's screens and of its
  * tile when the watch has no dynamic colors: [OpenHikesWatchTheme] and `PineTileColorScheme` draw
  * from it alone, so no role falls back to Material's default purple-grey.
  *
- * It is a copy of the phone's dark fallback scheme (`OpenHikesDarkColorScheme` in
- * `:core:designsystem`, which the watch does not depend on), mapped onto Wear Material 3's roles:
- * - Primary, secondary, tertiary and their containers and contents are the phone's values.
+ * Its tertiary and neutrals are a copy of the phone's dark fallback scheme
+ * (`OpenHikesDarkColorScheme` in `:core:designsystem`, which the watch does not depend on), mapped
+ * onto Wear Material 3's roles:
+ * - Tertiary, its container and their contents are the phone's values. The pine primary and moss
+ *   secondary are the watch's own: the phone's accents are the teal of its buttons.
  * - Each *Dim* role is tone 70 of the same palette in Material's HCT, beside its role's tone 80.
  * - The surfaces and outlines are the phone's neutral palette (hue 160, chroma 6, and chroma 8 for
  *   the variants, which give the phone's dark surfaces back to within one step of 8-bit rounding)

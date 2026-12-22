@@ -236,10 +236,9 @@ private fun DiscoveryMessageState(
                 modifier = if (title == null) Modifier.testTag(tag) else Modifier
             )
             if (actionLabel != null && onAction != null) {
-                val buttonModifier = Modifier.defaultMinSize(minHeight = DiscoveryControlTouchTarget)
                 FilledTonalButton(
                     onClick = onAction,
-                    modifier = if (actionTag != null) buttonModifier.testTag(actionTag) else buttonModifier
+                    modifier = if (actionTag != null) Modifier.testTag(actionTag) else Modifier
                 ) {
                     Text(text = actionLabel)
                 }

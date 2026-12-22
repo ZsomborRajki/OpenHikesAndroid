@@ -87,6 +87,7 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     var stopCount: Int = 0
         private set
 
+    /** The last place known, which like every position is told only while the app may read location. */
     var lastKnownCoordinateOverride: GeoCoordinate? = null
 
     /** Whether [lastKnownCoordinateOverride] still counts as where the hiker is now. */
@@ -97,18 +98,21 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     var currentCoordinateRequestCount: Int = 0
         private set
 
-    override fun lastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinateOverride
+    private val mayRead: Boolean
+        get() = permissionFlow.value != LocationPermissionStatus.DENIED
+
+    override fun lastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinateOverride?.takeIf { mayRead }
 
     override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
         currentCoordinateRequestCount += 1
-        return currentCoordinateProvider?.invoke() ?: lastKnownCoordinateOverride
+        return lastKnownCoordinate() ?: currentCoordinateProvider?.takeIf { mayRead }?.invoke()
     }
 
-    override fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinateOverride?.takeIf { lastKnownIsFresh }
+    override fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinate()?.takeIf { lastKnownIsFresh }
 
     override suspend fun requestFreshCoordinate(): GeoCoordinate? {
         currentCoordinateRequestCount += 1
-        return currentCoordinateProvider?.invoke() ?: freshLastKnownCoordinate()
+        return freshLastKnownCoordinate() ?: currentCoordinateProvider?.takeIf { mayRead }?.invoke()
     }
 
     fun setPermission(status: LocationPermissionStatus) {

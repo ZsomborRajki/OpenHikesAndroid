@@ -36,6 +36,23 @@ class TilePreviewFrameTest {
         assertThat(frame.tiles.map { it.x }.toSet()).containsExactly(count - 1, 0)
     }
 
+    /** The corner the block's four tiles share: the west edge of its east column, the north edge of its south row. */
+    @Test
+    fun centerIsTheCornerTheFourTilesShare() {
+        val frame = TilePreviewFrame.around(GeoCoordinate(latitude = 46.56, longitude = 7.97))
+        val count = (1 shl frame.z).toDouble()
+
+        assertThat(Mercator.unitX(frame.center.longitude) * count).isWithin(1e-6).of(frame.x + 1.0)
+        assertThat(Mercator.unitY(frame.center.latitude) * count).isWithin(1e-6).of(frame.y + 1.0)
+    }
+
+    @Test
+    fun centerOfABlockAcrossTheAntimeridianIsARealLongitude() {
+        val frame = TilePreviewFrame.around(GeoCoordinate(latitude = -17.0, longitude = -179.9999))
+
+        assertThat(frame.center.longitude).isWithin(1e-6).of(-180.0)
+    }
+
     @Test
     fun polesClampInsideMercatorRowRange() {
         val north = TilePreviewFrame.around(GeoCoordinate(latitude = 85.05, longitude = 10.0))
@@ -49,9 +66,9 @@ class TilePreviewFrameTest {
     @Test
     fun previewSourceFollowsStyleKind() {
         assertThat(TilePreviewSource.from(MapStyleCatalog.openHikes))
-            .isEqualTo(TilePreviewSource.VectorSwatch(MapStyleId.OPENHIKES))
+            .isEqualTo(TilePreviewSource.VectorMap(MapStyleId.OPENHIKES))
         assertThat(TilePreviewSource.from(MapStyleCatalog.openFreeMap))
-            .isEqualTo(TilePreviewSource.VectorSwatch(MapStyleId.OPENFREEMAP))
+            .isEqualTo(TilePreviewSource.VectorMap(MapStyleId.OPENFREEMAP))
 
         val tile = TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE).tiles[3]
         val osmSource = TilePreviewSource.from(MapStyleCatalog.openStreetMapRaster) as TilePreviewSource.RasterTiles

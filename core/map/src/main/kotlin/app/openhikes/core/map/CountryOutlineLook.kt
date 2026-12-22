@@ -49,7 +49,8 @@ internal data class CountryOutlineColors(val accent: Color, val plain: Color, va
  * Picks the outline colors for a map of [mapIsDark] appearance drawing [ground], starting from
  * [mapScheme], the app's scheme turned to the map's appearance (dynamic color when the phone uses
  * it). A color of [mapScheme] is kept when it reaches [COUNTRY_OUTLINE_MIN_CONTRAST] over every
- * ground color; otherwise the pinned OpenHikes palette of the same appearance is used.
+ * ground color; otherwise the pinned OpenHikes palette of the same appearance is used, and for the
+ * accent its darker teal where the button teal is too pale for the light map's woods.
  */
 internal fun resolveCountryOutlineColors(
     mapScheme: ColorScheme,
@@ -58,7 +59,11 @@ internal fun resolveCountryOutlineColors(
 ): CountryOutlineColors {
     val pinned = if (mapIsDark) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
     return CountryOutlineColors(
-        accent = mostLegible(listOf(mapScheme.primary, pinned.primary), ground, opacity = 1f),
+        accent = mostLegible(
+            listOf(mapScheme.primary, pinned.primary, pinned.onSecondaryContainer),
+            ground,
+            opacity = 1f
+        ),
         plain = mostLegible(
             listOf(mapScheme.onSurfaceVariant, pinned.onSurfaceVariant, pinned.onSurface),
             ground,

@@ -286,7 +286,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     unfolding, or resizing preserves routes, ViewModels, and open dialogs.
 - **Google Maps chrome conventions:** Hikers should find controls where Google
   Maps taught them to look, drawn in OpenHikes’s own Material 3 Expressive
-  theme (never Google’s branding, colors, or icons):
+  theme (never Google’s branding or icons; the button color, shape, and size
+  are Google Maps’s, see *Design system*):
   - **Search** is a pill floating over the top of the map on the compact home
     screen that opens the Material 3 full-screen search; on side-panel layouts
     it docks at the top of the panel. Pushed routes hide search.
@@ -305,7 +306,7 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     hand-rolled one: a trailing Close button on sheets that show something (a
     hike, a place, a list, settings), and a leading Back arrow on steps inside
     a task with its own outcome (editing a route, drawing a trail, recording).
-  - **Contextual actions** live in a chip row under the sheet screen’s title.
+  - **Contextual actions** live in a scrolling row under the sheet screen’s title.
     Only hike details on the compact bottom-sheet layout move the photo,
     Add Place, and junction warning chips to the top of the map. Side panels
     keep the row under the title. Share, Edit, and Delete stay in the sheet.
@@ -457,8 +458,21 @@ contracts across every slice:
 
 - Wrap the app in `MaterialExpressiveTheme` (`material3` `1.5+`) with
   `MotionScheme.expressive()`, supporting light and dark themes from day one.
-- Enable Dynamic Color with a high-contrast, outdoor-legible OpenHikes fallback
-  palette (pinned in screenshot tests for determinism).
+- Enable Dynamic Color for dark surfaces, with a high-contrast, outdoor-legible
+  OpenHikes fallback palette (pinned in screenshot tests for determinism). The
+  accent roles (`primary`, `secondary`, and their containers) and the light
+  theme’s cards are Google Maps’s teal and near-white on every phone, whatever
+  its wallpaper. Teal text reads on a sheet or a card only: on a colored banner,
+  an action takes the banner’s own `on…Container` color.
+- **Buttons look like Google Maps’s:** a filled `Button` for a screen’s main
+  action, `FilledTonalButton` for the others, and `NeutralButton` (`:core:ui`)
+  where Material would draw an outline. Take their colors from the theme, and
+  give a `NeutralButton` on a card or in a dialog that surface’s color as its
+  `ground`, so that it stands out there too. In a sheet, panel, or dialog
+  they are 40dp pills inside Material’s own 48dp touch target: never force one
+  taller with a `48dp` minimum size. One that floats straight over the map is
+  painted at the full 48dp instead, or is a `MapControlButton`, because the map
+  wins every tap beside the painted shape.
 - Call `enableEdgeToEdge()` in `MainActivity`; draw the map behind system bars
   and consume `WindowInsets` (`safeDrawing` / `navigationBars` / `ime`) in
   chrome and sheets.

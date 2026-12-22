@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -327,7 +326,7 @@ private fun PlacesNearbyFailedCard(outage: app.openhikes.core.model.PlaceSearchO
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Button(onClick = onRetry, modifier = Modifier.defaultMinSize(minHeight = PlaceRowMinHeight)) {
+            Button(onClick = onRetry) {
                 Text(text = stringResource(R.string.places_action_try_again))
             }
         }

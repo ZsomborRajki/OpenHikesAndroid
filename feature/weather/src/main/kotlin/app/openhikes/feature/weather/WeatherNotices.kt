@@ -89,9 +89,7 @@ internal fun WeatherUnavailableNotice(placeName: String?, onRetry: () -> Unit, m
         )
         FilledTonalButton(
             onClick = onRetry,
-            modifier = Modifier
-                .defaultMinSize(minHeight = WeatherTouchTarget)
-                .testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
+            modifier = Modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
         ) {
             Text(text = stringResource(R.string.weather_retry_button))
         }

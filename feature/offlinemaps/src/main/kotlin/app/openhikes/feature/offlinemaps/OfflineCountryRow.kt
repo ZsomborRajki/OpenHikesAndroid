@@ -387,7 +387,6 @@ private fun InstalledCountryAction(
             FilledTonalButton(
                 onClick = onDownload,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
                     .semantics { contentDescription = updateDescription }
                     .testTag(OpenHikesTestTags.offlineCountryAction(countryId))
             ) {

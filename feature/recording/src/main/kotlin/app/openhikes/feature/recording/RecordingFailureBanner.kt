@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -69,26 +69,21 @@ private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, 
         if (canRetrySave) {
             Button(
                 onClick = { onAction(RecordingAction.RetrySave) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMin)
-                    .testTag(OpenHikesTestTags.RECORDING_RETRY_SAVE)
+                modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_RETRY_SAVE)
             ) {
                 Text(stringResource(R.string.recording_action_retry_save))
             }
-            OutlinedButton(
+            NeutralButton(
                 onClick = { onAction(RecordingAction.RequestDiscard) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMin)
-                    .testTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON)
+                ground = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON)
             ) {
                 Text(stringResource(R.string.recording_action_discard))
             }
         } else {
             Button(
                 onClick = { onAction(RecordingAction.TryAgain) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMin)
-                    .testTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON)
+                modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON)
             ) {
                 Text(stringResource(R.string.recording_action_try_again))
             }
@@ -97,7 +92,10 @@ private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, 
                     onClick = { onAction(RecordingAction.DismissFailure) },
                     modifier = Modifier.defaultMinSize(minHeight = TouchTargetMin)
                 ) {
-                    Text(stringResource(R.string.recording_action_dismiss))
+                    Text(
+                        text = stringResource(R.string.recording_action_dismiss),
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
                 }
             }
         }

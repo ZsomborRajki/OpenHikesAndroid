@@ -35,6 +35,10 @@ import org.maplibre.compose.resource.MapResourceRequest
  * ([LiveMapTileRetries]). One whose server fails it a second time is drawn with what there is: on a
  * poor signal, part of the relief is worth more than none. While its server asks to be left alone,
  * it goes on waiting, since what is drawn then would keep its gap after the pause.
+ *
+ * A picture of the map ([ParsedReliefRequest.isPicture]) is drawn once: it hears at once that a tile
+ * failed, so its map is not held open for the minutes those retries take, and what it lacks is not
+ * noted as missing from the live map.
  */
 @Singleton
 internal class OpenHikesReliefResourceProvider @Inject constructor(
@@ -54,14 +58,18 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
     internal suspend fun loadUrl(url: String): MapResourceLoad {
         val parsed = parseUrl(url) ?: return MapResourceLoad.NoContent()
         return try {
-            retries.untilReadable { hasFailed -> loadOnce(parsed, hasFailed) }
+            if (parsed.isPicture) {
+                loadOnce(parsed, hasFailed = false)
+            } else {
+                retries.untilReadable { hasFailed -> loadOnce(parsed, hasFailed) }
+            }
         } catch (unavailable: TileUnavailableException) {
             MapResourceLoad.Failed(reason = MapResourceError.Connection, message = unavailable.message)
         }
     }
 
     private suspend fun loadOnce(parsed: ParsedReliefRequest, hasFailed: Boolean): MapResourceLoad {
-        val missing = missingTiles.live
+        val missing = if (parsed.isPicture) MissingMapTiles() else missingTiles.live
         val asked = missing.asked()
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(parsed.tile, allowNetwork = allowNetwork)) {
@@ -114,12 +122,20 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
         val tile: TileAddress
         val style: MapReliefStyle
 
-        data class Shading(override val tile: TileAddress, override val style: MapReliefStyle) : ParsedReliefRequest
+        /** Whether a picture of the map asks, not the live map. */
+        val isPicture: Boolean
+
+        data class Shading(
+            override val tile: TileAddress,
+            override val style: MapReliefStyle,
+            override val isPicture: Boolean = false
+        ) : ParsedReliefRequest
 
         data class ContourLabels(
             override val tile: TileAddress,
             override val style: MapReliefStyle,
-            val unit: ReliefContours.Unit
+            val unit: ReliefContours.Unit,
+            override val isPicture: Boolean = false
         ) : ParsedReliefRequest
     }
 
@@ -137,10 +153,12 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
         private const val LABELS_PART_COUNT = 7
         private const val IDX_KIND = 0
         private const val IDX_STYLE = 1
+        private const val IDX_SHADE_REVISION = 2
         private const val IDX_SHADE_Z = 3
         private const val IDX_SHADE_X = 4
         private const val IDX_SHADE_Y = 5
         private const val IDX_LABELS_UNIT = 2
+        private const val IDX_LABELS_REVISION = 3
         private const val IDX_LABELS_Z = 4
         private const val IDX_LABELS_X = 5
         private const val IDX_LABELS_Y = 6
@@ -170,12 +188,12 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
                 style == null -> null
                 kind == SHADE_HOST && parts.size == SHADE_PART_COUNT ->
                     parseTile(parts[IDX_SHADE_Z], parts[IDX_SHADE_X], parts[IDX_SHADE_Y])
-                        ?.let { ParsedReliefRequest.Shading(tile = it, style = style) }
+                        ?.let { ParsedReliefRequest.Shading(it, style, isPicture(parts[IDX_SHADE_REVISION])) }
                 kind == LABELS_HOST && parts.size == LABELS_PART_COUNT -> {
                     val unit = parseUnit(parts[IDX_LABELS_UNIT])
                     val tile = parseTile(parts[IDX_LABELS_Z], parts[IDX_LABELS_X], parts[IDX_LABELS_Y])
                     if (unit != null && tile != null) {
-                        ParsedReliefRequest.ContourLabels(tile = tile, style = style, unit = unit)
+                        ParsedReliefRequest.ContourLabels(tile, style, unit, isPicture(parts[IDX_LABELS_REVISION]))
                     } else {
                         null
                     }
@@ -183,6 +201,8 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
                 else -> null
             }
         }
+
+        private fun isPicture(revision: String): Boolean = OpenHikesVectorSourceSpec.PICTURE_RELIEF_MARK in revision
 
         private fun styleSlug(style: MapReliefStyle): String = when (style) {
             MapReliefStyle.LIGHT -> LIGHT_SLUG

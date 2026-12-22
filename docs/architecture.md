@@ -1058,9 +1058,15 @@ own crash-safe journal and hands it to the phone's library.
   above a `surface` sheet. Floating chips, small map buttons, and the secondary
   toolbar get a 1dp dark edge where shadows would blend into the map. Selected
   states and Record keep their accents.
-- **Fallback palette:** High-contrast, outdoor-legible nature palette (forest /
-  moss primary, warm trail-blaze tertiary, neutral stone surfaces) used when
-  Dynamic Color is off and pinned in screenshot tests.
+- **Accents and light cards:** One teal palette (HCT hue 212) in every scheme.
+  The filled and tonal pairs of both themes, the neutral fill, and the light
+  theme’s cards are Google Maps’s own values. `dynamicColorScheme` puts them over
+  the wallpaper’s colors, so a button looks the same on every phone. All light
+  cards are one shade, so a surface nested in a card takes `mapSheetSurface`.
+- **Fallback palette:** High-contrast, outdoor-legible stone surfaces and a warm
+  trail-blaze tertiary under the same teal accents, used when Dynamic Color is
+  off and pinned in screenshot tests. The watch keeps the pine accents
+  (`PineWatchPalette`).
 - **Expressive widgets:**
   - Map Modes floats in a circle on its own and shares a
     `VerticalFloatingToolbar` with the compass while rotated and zoom on
@@ -1080,7 +1086,7 @@ own crash-safe journal and hands it to the phone's library.
     Settings inside the 48dp search pill, which grows with the text.
   - A place picked from search opens `SearchedPlaceRoute` (`:feature:map`):
     `SheetHeader` with the place’s name and address, *Weather* and *Trails
-    nearby* chips, and its coordinates. Its ViewModel pins the place through
+    nearby* buttons, and its coordinates. Its ViewModel pins the place through
     `MapClaim.placeMarker`, so the pin lives exactly as long as the route owns
     the map, and the shell clears the search once the route leaves the back
     stack.
@@ -1129,7 +1135,8 @@ own crash-safe journal and hands it to the phone's library.
     pin open (`MapClaimCoordinator.claimBeneath`,
     `TrailPhotosOverlayState.openPhotoPin`).
   - Each screen builds its `SheetContextActions` from its own state and ViewModel.
-    `SheetContextActionRow` draws them as `AssistChip` / `FilterChip` controls.
+    `SheetContextActionRow` draws them as tonal buttons, and over the map as
+    opaque 48dp pills. Junction warnings are a `FilterChip` in both.
     For compact hike details, `HikeDetailMapActions` lets the top entry supply
     the shell’s row. Its measured height keeps the camera framing, floating
     controls, and expanded sheet clear of the chips. *Add Place* reaches

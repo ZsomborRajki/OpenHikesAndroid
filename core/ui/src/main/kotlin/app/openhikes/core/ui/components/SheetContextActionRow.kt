@@ -2,23 +2,31 @@ package app.openhikes.core.ui.components
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -38,6 +45,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlBorder
+import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.ui.R
@@ -51,8 +60,16 @@ private val NoticeHorizontalPadding = 12.dp
 private val NoticeVerticalPadding = 6.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 
-/** Chips are 32dp tall by default; hikers tap these with gloves, on the move. */
+/**
+ * Over the map the painted chip fills its whole touch target, since the map wins every tap beside
+ * it. Hikers tap these with gloves, on the move.
+ */
 private val ActionChipMinHeight = 48.dp
+
+/** Less above and below than a button's own, so large text does not take the row from a short window. */
+private val SheetButtonContentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+private val MapChipElevation = 2.dp
+private val MapChipContentPadding = PaddingValues(horizontal = 12.dp)
 
 /** Default insets aligning the row with a sheet screen's 16dp content margin. */
 val SheetContextActionRowPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
@@ -104,8 +121,9 @@ data class SheetContextActions(
 }
 
 /**
- * Horizontally scrolling chip row of [actions]. Over the map, give the chips an opaque surface,
- * leave pans past the last chip to the map and keep multiline notices in the sheet.
+ * Horizontally scrolling row of [actions]: tonal buttons in a sheet, and over the map opaque pills
+ * like the home chips, which leave pans past the last one to the map and keep multiline notices in
+ * the sheet.
  */
 @Composable
 fun SheetContextActionRow(
@@ -115,8 +133,6 @@ fun SheetContextActionRow(
     floatsOverMap: Boolean = false
 ) {
     if (actions.isEmpty) return
-    val chipColor = if (floatsOverMap) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
-
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
@@ -126,14 +142,14 @@ fun SheetContextActionRow(
         ) {
             if (actions.showPhotoActions) {
                 SheetActionChip(
-                    containerColor = chipColor,
+                    floatsOverMap = floatsOverMap,
                     iconRes = OpenHikesIcons.PhotoCamera,
                     labelRes = R.string.sheet_action_take_photo,
                     testTag = OpenHikesTestTags.MAP_CAMERA_BUTTON,
                     onClick = actions.onTakePhoto
                 )
                 SheetActionChip(
-                    containerColor = chipColor,
+                    floatsOverMap = floatsOverMap,
                     iconRes = OpenHikesIcons.PhotoLibrary,
                     labelRes = R.string.sheet_action_add_photos,
                     testTag = OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON,
@@ -142,7 +158,7 @@ fun SheetContextActionRow(
             }
             if (actions.showAddPlace) {
                 SheetActionChip(
-                    containerColor = chipColor,
+                    floatsOverMap = floatsOverMap,
                     iconRes = OpenHikesIcons.AddLocation,
                     labelRes = R.string.sheet_action_add_place,
                     testTag = OpenHikesTestTags.MAP_ADD_PLACE_BUTTON,
@@ -150,11 +166,11 @@ fun SheetContextActionRow(
                 )
             }
             actions.junctionWarnings?.let { action ->
-                JunctionWarningsChip(action = action, containerColor = chipColor)
+                JunctionWarningsChip(action = action, floatsOverMap = floatsOverMap)
             }
             if (actions.showMotionSensors) {
                 SheetActionChip(
-                    containerColor = chipColor,
+                    floatsOverMap = floatsOverMap,
                     iconRes = OpenHikesIcons.DirectionsWalk,
                     labelRes = R.string.motion_sensors_action,
                     testTag = OpenHikesTestTags.MOTION_SENSORS_CHIP,
@@ -229,9 +245,32 @@ private fun JunctionCoverageNotice(messageRes: Int, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, containerColor: Color, onClick: () -> Unit) {
+private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, floatsOverMap: Boolean, onClick: () -> Unit) {
+    if (!floatsOverMap) {
+        FilledTonalButton(
+            onClick = onClick,
+            contentPadding = SheetButtonContentPadding,
+            modifier = Modifier.testTag(testTag)
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+            Text(text = stringResource(labelRes), maxLines = 1)
+        }
+        return
+    }
     AssistChip(
-        colors = AssistChipDefaults.assistChipColors(containerColor = containerColor),
+        shape = CircleShape,
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.mapControlSurface,
+            leadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        ),
+        border = MaterialTheme.colorScheme.mapControlBorder,
+        elevation = AssistChipDefaults.assistChipElevation(elevation = MapChipElevation),
+        contentPadding = MapChipContentPadding,
         onClick = onClick,
         label = { Text(text = stringResource(labelRes), maxLines = 1) },
         leadingIcon = {
@@ -247,8 +286,9 @@ private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, contai
     )
 }
 
+/** A switch among the actions: neutral while it is off, and tonal like the buttons beside it while on. */
 @Composable
-private fun JunctionWarningsChip(action: JunctionWarningsAction, containerColor: Color) {
+private fun JunctionWarningsChip(action: JunctionWarningsAction, floatsOverMap: Boolean) {
     val isUnavailable = action.isEnabled && action.speechStatus.isUnavailable
     val unavailableState = stringResource(R.string.sheet_action_junction_warnings_unavailable_state)
     val iconRes = when {
@@ -256,20 +296,23 @@ private fun JunctionWarningsChip(action: JunctionWarningsAction, containerColor:
         action.isEnabled -> OpenHikesIcons.VolumeUp
         else -> OpenHikesIcons.VolumeOff
     }
-    val colors = if (isUnavailable) {
-        FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
-            selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
-        )
-    } else {
-        FilterChipDefaults.filterChipColors(containerColor = containerColor)
-    }
     FilterChip(
         selected = action.isEnabled,
         onClick = action.onToggle,
-        colors = colors,
-        label = { Text(text = stringResource(R.string.sheet_action_junction_warnings), maxLines = 1) },
+        shape = CircleShape,
+        colors = junctionWarningsChipColors(isUnavailable = isUnavailable, floatsOverMap = floatsOverMap),
+        border = if (floatsOverMap) MaterialTheme.colorScheme.mapControlBorder else null,
+        elevation = if (floatsOverMap) FilterChipDefaults.filterChipElevation(elevation = MapChipElevation) else null,
+        contentPadding = MapChipContentPadding,
+        label = {
+            // A chip is painted 32dp tall unless its content asks for a button's height.
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.heightIn(min = ButtonDefaults.MinHeight)
+            ) {
+                Text(text = stringResource(R.string.sheet_action_junction_warnings), maxLines = 1)
+            }
+        },
         leadingIcon = {
             Icon(
                 painter = painterResource(iconRes),
@@ -278,7 +321,7 @@ private fun JunctionWarningsChip(action: JunctionWarningsAction, containerColor:
             )
         },
         modifier = Modifier
-            .defaultMinSize(minHeight = ActionChipMinHeight)
+            .then(if (floatsOverMap) Modifier.defaultMinSize(minHeight = ActionChipMinHeight) else Modifier)
             .then(
                 if (isUnavailable) {
                     Modifier.semantics { stateDescription = unavailableState }
@@ -288,6 +331,24 @@ private fun JunctionWarningsChip(action: JunctionWarningsAction, containerColor:
             )
             .testTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
     )
+}
+
+@Composable
+private fun junctionWarningsChipColors(isUnavailable: Boolean, floatsOverMap: Boolean): SelectableChipColors {
+    val scheme = MaterialTheme.colorScheme
+    return if (isUnavailable) {
+        FilterChipDefaults.filterChipColors(
+            selectedContainerColor = scheme.errorContainer,
+            selectedLabelColor = scheme.onErrorContainer,
+            selectedLeadingIconColor = scheme.onErrorContainer
+        )
+    } else {
+        FilterChipDefaults.filterChipColors(
+            containerColor = if (floatsOverMap) scheme.mapControlSurface else scheme.surfaceContainerHighest,
+            labelColor = scheme.onSurface,
+            iconColor = scheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable

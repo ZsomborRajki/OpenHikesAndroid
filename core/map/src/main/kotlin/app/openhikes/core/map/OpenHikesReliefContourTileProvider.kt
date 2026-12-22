@@ -53,6 +53,14 @@ internal class OpenHikesReliefContourTileProviderFactory @Inject constructor(
         unit = ReliefContours.Unit.fromDistanceUnit(distanceUnit),
         defaultDispatcher = defaultDispatcher
     )
+
+    /** This factory for pictures of the map, whose missing tiles are not the live map's. */
+    fun forPictures() = OpenHikesReliefContourTileProviderFactory(
+        reliefSquaresSource = reliefSquaresSource,
+        tileNetworkPolicy = tileNetworkPolicy,
+        missingTiles = MissingReliefTiles(),
+        defaultDispatcher = defaultDispatcher
+    )
 }
 
 internal class OpenHikesReliefContourTileProvider(

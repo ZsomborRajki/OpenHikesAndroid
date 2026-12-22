@@ -539,9 +539,7 @@ private fun TrailPlaceCardActions(
             if (card.isDroppedPin) {
                 FilledTonalButton(
                     onClick = { onAction(TrailMakerAction.RemoveDroppedPin) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = SheetTouchTarget)
-                        .testTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE)
+                    modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE)
                 ) {
                     Text(text = stringResource(R.string.trail_place_remove_pin))
                 }
@@ -558,9 +556,7 @@ private fun TrailPlaceCardActions(
         }
         FilledTonalButton(
             onClick = onShare,
-            modifier = Modifier
-                .defaultMinSize(minHeight = SheetTouchTarget)
-                .testTag(OpenHikesTestTags.TRAIL_PLACE_SHARE)
+            modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_SHARE)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Share),
@@ -609,7 +605,6 @@ private fun PlaceCardPrimaryActionButton(
         onClick = onClick,
         colors = colors,
         modifier = Modifier
-            .defaultMinSize(minHeight = SheetTouchTarget)
             .semantics {
                 if (spokenStateDescription != null) stateDescription = spokenStateDescription
             }

@@ -77,8 +77,9 @@ class SheetContextActionRowTest {
             OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON,
             OpenHikesTestTags.MAP_ADD_PLACE_BUTTON
         ).forEach { tag ->
-            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
-            assertThat(bounds.height.value).isAtLeast(MIN_TOUCH_TARGET_DP)
+            // The painted pill is smaller than what answers a tap.
+            val touchBounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().touchBoundsInRoot
+            assertThat(touchBounds.height / composeRule.density.density).isAtLeast(MIN_TOUCH_TARGET_DP)
             composeRule.onNodeWithTag(tag).performClick()
         }
 

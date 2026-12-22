@@ -38,8 +38,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The forecast sheet for one given [place], such as a place the hiker looked up. Unlike
- * [WeatherDetailViewModel], which shows whatever the map's weather badge is about, it asks the
- * repository for [place] itself, so the badge keeps its own subject (an active recording keeps it
+ * [WeatherDetailViewModel], which shows whatever the weather chip is about, it asks the
+ * repository for [place] itself, so the chip keeps its own subject (an active recording keeps it
  * on the hiker) and the sheet still shows the place after the process is recreated.
  *
  * Opened for a tapped notification's [warning], it shows that warning whether or not there is a
@@ -108,7 +108,7 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
         val badgeState = forecast.badgeState.showing(carried, now)
         WeatherDetailUiState(
             badgeState = badgeState,
-            // Named like the badge's forecast: the town as the heading, the asked name above it.
+            // Named like the chip's forecast: the town as the heading, the asked name above it.
             resolvedCityName = placeDescription?.cityName,
             forecastTimeZoneId = placeDescription?.timeZoneId?.takeIf { it.isNotBlank() }
                 ?: badgeState.snapshot?.forecastTimeZoneId?.takeIf { it.isNotBlank() },
