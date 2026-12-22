@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Дозвольте точне місцеперебування, щоб іти маршрутом із годинником.</string>
     <string name="follow_permission_allow">Дозволити</string>
     <string name="follow_refusal_service">Годиннику не вдалося почати рух цим маршрутом. Спробуйте ще раз.</string>
+    <string name="location_off_title">Геодані вимкнено</string>
+    <string name="location_off_note">Геодані на цьому годиннику вимкнено. Увімкніть їх у налаштуваннях, а потім поверніться сюди.</string>
+    <string name="location_open_settings">Відкрити налаштування</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">На розвилці тримайтеся лівіше</string>

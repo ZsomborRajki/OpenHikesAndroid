@@ -18,8 +18,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -38,7 +40,6 @@ import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.format.figureLocale
 import app.openhikes.wear.record.WatchRecordingState
-import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchStopOutcome
 import java.time.ZoneId
 
@@ -50,6 +51,11 @@ import java.time.ZoneId
  * Discard ask first, because a tap on a wet wrist must not end or lose a walk; Pause and Resume do
  * not. A walk the process lost mid-recording comes back as interrupted, and Start waits until the
  * hiker carries it on, saves it, or discards it. The running clock is read only by its own leaf.
+ *
+ * [isLocationOff] is whether Location is off in the watch's settings now. A Start, Continue or
+ * Resume it stopped, and a hike paused as it went off, say so and offer the setting for as long as
+ * it is off. Back on, the button that was tapped is there again: nothing starts by itself.
+ *
  * [is24Hour] is the watch's clock setting; `null` uses the locale's own clock, for previews that
  * have no system setting to read.
  */
@@ -60,6 +66,7 @@ fun WatchRecordingScreen(
     needsPermission: Boolean,
     actions: WatchRecordingActions,
     modifier: Modifier = Modifier,
+    isLocationOff: Boolean = false,
     nowEpochMillis: () -> Long = System::currentTimeMillis,
     zone: ZoneId = ZoneId.systemDefault(),
     is24Hour: Boolean? = rememberWatchIs24HourClock()
@@ -83,11 +90,13 @@ fun WatchRecordingScreen(
                     state = state,
                     waiting = waiting,
                     needsPermission = needsPermission,
+                    isLocationOff = isLocationOff,
                     actions = actions,
                     onDiscardRejected = { confirm.askDiscardRejected(waiting) }
                 )
                 is WatchRecordingState.Active -> activeItems(
                     needsPermission = needsPermission,
+                    isLocationOff = isLocationOff,
                     state = state,
                     nowEpochMillis = nowEpochMillis,
                     actions = actions,
@@ -97,6 +106,7 @@ fun WatchRecordingScreen(
                     state = state,
                     stoppedAt = formatTime(state.stoppedAtEpochMillis),
                     needsPermission = needsPermission,
+                    isLocationOff = isLocationOff,
                     actions = actions,
                     onDiscard = confirm::askDiscard
                 )
@@ -262,50 +272,35 @@ private val WatchRecordingState.isDiscardable: Boolean
         this is WatchRecordingState.Unreadable ||
         this is WatchRecordingState.Unsaved
 
-private val WatchStartRefusal.message: Int
-    get() = when (this) {
-        WatchStartRefusal.PHONE_RECORDING -> R.string.record_refusal_phone_recording
-        WatchStartRefusal.CHECKING_PHONE -> R.string.record_refusal_checking_phone
-        WatchStartRefusal.NEEDS_LOCATION -> R.string.record_refusal_needs_location
-        WatchStartRefusal.STORAGE -> R.string.record_refusal_storage
-        WatchStartRefusal.SERVICE -> R.string.record_refusal_service
-    }
-
 private fun ScalingLazyListScope.idleItems(
     state: WatchRecordingState.Idle,
     waiting: WaitingWalks,
     needsPermission: Boolean,
+    isLocationOff: Boolean,
     actions: WatchRecordingActions,
     onDiscardRejected: () -> Unit
 ) {
     item { Header(R.string.record_home_label) }
-    if (needsPermission) {
-        item {
-            RecordNote(
-                stringResource(R.string.record_refusal_needs_location),
-                tag = WatchTestTags.RECORD_PERMISSION_NOTE
+    val offersSettings = startRefusalNotes(state.refusal, needsPermission, isLocationOff, actions.onAcknowledge)
+    item {
+        if (offersSettings) {
+            LocationSettingsButton(actions.onOpenLocationSettings)
+        } else {
+            val label = when {
+                state.isStarting -> R.string.record_starting
+                needsPermission -> R.string.follow_permission_allow
+                else -> R.string.record_start
+            }
+            Button(
+                onClick = actions.onStart,
+                enabled = !state.isStarting,
+                icon = { Icon(painterResource(R.drawable.ic_play_arrow_24), contentDescription = null) },
+                label = { Text(stringResource(label)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WatchTestTags.RECORD_START)
             )
         }
-    }
-    val refusal = state.refusal?.takeUnless { needsPermission && it == WatchStartRefusal.NEEDS_LOCATION }
-    if (refusal != null) {
-        item { RecordDismissibleNote(refusal.message, onDismiss = actions.onAcknowledge) }
-    }
-    item {
-        val label = when {
-            state.isStarting -> R.string.record_starting
-            needsPermission -> R.string.follow_permission_allow
-            else -> R.string.record_start
-        }
-        Button(
-            onClick = actions.onStart,
-            enabled = !state.isStarting,
-            icon = { Icon(painterResource(R.drawable.ic_play_arrow_24), contentDescription = null) },
-            label = { Text(stringResource(label)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(WatchTestTags.RECORD_START)
-        )
     }
     if (waiting.waitingIds.isNotEmpty()) {
         item {
@@ -352,6 +347,7 @@ private fun ScalingLazyListScope.rejectedWalkItems(
 private fun ScalingLazyListScope.activeItems(
     state: WatchRecordingState.Active,
     needsPermission: Boolean,
+    isLocationOff: Boolean,
     nowEpochMillis: () -> Long,
     actions: WatchRecordingActions,
     onStop: () -> Unit
@@ -359,8 +355,18 @@ private fun ScalingLazyListScope.activeItems(
     // As on the phone's hike: the device and state in a short line, the clock and the distance
     // together, then Pause or Resume and Stop, all in view without a scroll on a small round watch
     // at the largest font. The fix search, the trail, and the pause note follow below the fold, so
-    // the line at the top is what says that a paused hike waits for storage.
-    item { ActiveHeader(isPaused = state.isPaused, storageFull = state.storageFull) }
+    // the line at the top is what says that a paused hike waits for Location, or for storage.
+    val waitsForLocation = state.isPaused && state.locationUnavailable && isLocationOff && !needsPermission
+    item {
+        ActiveHeader(
+            isPaused = state.isPaused,
+            reason = when {
+                waitsForLocation -> R.string.location_off_title
+                state.storageFull -> R.string.record_paused_storage_title
+                else -> null
+            }
+        )
+    }
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WalkClock(walkId = state.walkId, clock = state.clock, nowEpochMillis = nowEpochMillis)
@@ -386,6 +392,9 @@ private fun ScalingLazyListScope.activeItems(
                 tag = WatchTestTags.RECORD_PERMISSION_NOTE
             )
         }
+    } else if (waitsForLocation) {
+        item { LocationOffNote() }
+        item { LocationSettingsButton(actions.onOpenLocationSettings) }
     } else if (state.locationUnavailable) {
         item { RecordNote(stringResource(R.string.record_paused_location), tag = WatchTestTags.RECORD_LOCATION_NOTE) }
     }
@@ -410,38 +419,34 @@ private fun ScalingLazyListScope.interruptedItems(
     state: WatchRecordingState.Interrupted,
     stoppedAt: String,
     needsPermission: Boolean,
+    isLocationOff: Boolean,
     actions: WatchRecordingActions,
     onDiscard: () -> Unit
 ) {
     item { Header(R.string.record_interrupted_title) }
     item { Distance(state.distanceMeters, state.distanceUnit) }
     item { RecordNote(LocalResources.current.getString(R.string.record_interrupted_body, stoppedAt)) }
-    if (needsPermission) {
-        item {
-            RecordNote(
-                stringResource(R.string.record_refusal_needs_location),
-                tag = WatchTestTags.RECORD_PERMISSION_NOTE
-            )
-        }
-    }
-    val refusal = state.refusal?.takeUnless { needsPermission && it == WatchStartRefusal.NEEDS_LOCATION }
-    if (refusal != null) item { RecordDismissibleNote(refusal.message, onDismiss = actions.onAcknowledge) }
+    val offersSettings = startRefusalNotes(state.refusal, needsPermission, isLocationOff, actions.onAcknowledge)
     if (state.discardFailed) {
         item {
             RecordDismissibleNote(R.string.record_discard_failed, onDismiss = actions.onAcknowledge)
         }
     }
     item {
-        ActionButton(
-            label = when {
-                state.isStarting -> R.string.record_starting
-                needsPermission -> R.string.follow_permission_allow
-                else -> R.string.record_continue
-            },
-            onClick = actions.onContinue,
-            tag = WatchTestTags.RECORD_CONTINUE,
-            enabled = !state.isStarting
-        )
+        if (offersSettings) {
+            LocationSettingsButton(actions.onOpenLocationSettings)
+        } else {
+            ActionButton(
+                label = when {
+                    state.isStarting -> R.string.record_starting
+                    needsPermission -> R.string.follow_permission_allow
+                    else -> R.string.record_continue
+                },
+                onClick = actions.onContinue,
+                tag = WatchTestTags.RECORD_CONTINUE,
+                enabled = !state.isStarting
+            )
+        }
     }
     item { ActionButton(R.string.record_save, actions.onSaveInterrupted, WatchTestTags.RECORD_SAVE, ButtonStyle.TONAL) }
     item { ActionButton(R.string.record_discard, onDiscard, WatchTestTags.RECORD_DISCARD, ButtonStyle.OUTLINED) }
@@ -506,16 +511,16 @@ private fun ScalingLazyListScope.unsavedItems(
 }
 
 /**
- * A paused hike whose storage is full says so in place of the paused title: the stopped clock and
- * Resume say that it is paused. It takes that title's room, so Resume and Stop stay where they are
- * under a finger as the storage fills or frees up.
+ * A paused hike that cannot be resumed as things are (Location is off, the storage is full) gives
+ * the [reason] in place of the paused title: the stopped clock and Resume say that it is paused. It
+ * takes that title's room, so Resume and Stop stay where they are under a finger as it comes and goes.
  */
 @Composable
-private fun ActiveHeader(isPaused: Boolean, storageFull: Boolean) {
+private fun ActiveHeader(isPaused: Boolean, reason: Int?) {
     when {
-        isPaused && storageFull -> Box(contentAlignment = Alignment.Center) {
+        isPaused && reason != null -> Box(contentAlignment = Alignment.Center) {
             Header(R.string.watch_paused_title, Modifier.alpha(0f).clearAndSetSemantics {})
-            Header(R.string.record_paused_storage_title)
+            Header(reason, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         isPaused -> Header(R.string.watch_paused_title)
         else -> Header(R.string.record_on_this_watch)

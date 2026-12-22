@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Permite la ubicación precisa para seguir una ruta con tu reloj.</string>
     <string name="follow_permission_allow">Permitir</string>
     <string name="follow_refusal_service">Este reloj no ha podido empezar a seguir esta ruta. Inténtalo de nuevo.</string>
+    <string name="location_off_title">Ubicación desactivada</string>
+    <string name="location_off_note">La ubicación está desactivada en este reloj. Actívala en Ajustes y luego vuelve aquí.</string>
+    <string name="location_open_settings">Abrir Ajustes</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">En la bifurcación, mantente a la izquierda</string>

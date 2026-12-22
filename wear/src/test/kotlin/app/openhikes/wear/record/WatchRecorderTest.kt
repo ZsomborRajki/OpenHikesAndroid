@@ -451,6 +451,65 @@ class WatchRecorderTest {
     }
 
     @Test
+    fun withLocationOffStartBeginsNothingAndSaysSoAndOnlyAnotherTapStartsOnceItIsOn() = runTest {
+        location.isOn.value = false
+        val recorder = started()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.LOCATION_OFF))
+        assertThat(service.starts).isEqualTo(0)
+        assertThat(location.timesAsked).isEqualTo(0)
+        assertThat(journal.bytes).isNull()
+
+        location.isOn.value = true
+        runCurrent()
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Idle::class.java)
+
+        recorder.start()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isFalse()
+    }
+
+    @Test
+    fun withLocationOffContinueLeavesTheWalkInterruptedAndSaysSoAndItCanStillBeSaved() = runTest {
+        interruptedJournal()
+        location.isOn.value = false
+        val recorder = recorder()
+        val journalBefore = journal.bytes!!.copyOf()
+
+        recorder.continueInterrupted()
+        runCurrent()
+
+        val interrupted = recorder.state.value as WatchRecordingState.Interrupted
+        assertThat(interrupted.refusal).isEqualTo(WatchStartRefusal.LOCATION_OFF)
+        assertThat(interrupted.isStarting).isFalse()
+        assertThat(service.starts).isEqualTo(0)
+        assertThat(journal.bytes).isEqualTo(journalBefore)
+
+        recorder.saveInterrupted()
+        runCurrent()
+        assertThat((recorder.state.value as WatchRecordingState.Stopped).outcome)
+            .isInstanceOf(WatchStopOutcome.Kept::class.java)
+    }
+
+    @Test
+    fun withLocationOffResumingAWalkPausedByHandSaysSoAndLeavesItPaused() = runTest {
+        val recorder = started()
+        recorder.pause()
+        runCurrent()
+        assertThat(recorder.active().locationUnavailable).isFalse()
+
+        location.isOn.value = false
+        recorder.resume()
+        runCurrent()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(service.starts).isEqualTo(1)
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.entries.last()).isInstanceOf(WatchJournalEntry.Paused::class.java)
+    }
+
+    @Test
     fun aFullDiskAtStartRecordsNothingAndSaysSo() = runTest {
         journal.failWrites = true
         val recorder = recorder()

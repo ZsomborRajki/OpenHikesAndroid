@@ -69,6 +69,9 @@
     <string name="follow_permission_needed">Tillåt åtkomst till exakt plats för att följa en led med klockan.</string>
     <string name="follow_permission_allow">Tillåt</string>
     <string name="follow_refusal_service">Det gick inte att börja följa leden på klockan. Försök igen.</string>
+    <string name="location_off_title">Plats är avstängd</string>
+    <string name="location_off_note">Plats är avstängd på klockan. Aktivera Plats i Inställningar och kom sedan tillbaka hit.</string>
+    <string name="location_open_settings">Öppna Inställningar</string>
     <string name="junction_cue_keep_left_at_fork">Håll vänster i vägskälet</string>
     <string name="junction_cue_keep_left_at_fork_in">Om %1$s: håll vänster i vägskälet</string>
     <string name="junction_cue_keep_right_at_fork">Håll höger i vägskälet</string>

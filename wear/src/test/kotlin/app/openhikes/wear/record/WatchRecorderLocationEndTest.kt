@@ -32,10 +32,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -52,11 +54,16 @@ class WatchRecorderLocationEndTest {
 
     private class ScriptedWatchLocationSource : WatchLocationSource {
         var precise = true
+        var isOn = true
         var listeners = 0
             private set
         var nextFlow: () -> Flow<LocationFix> = { emptyFlow() }
 
         override fun hasPreciseLocation(): Boolean = precise
+
+        override fun isLocationOn(): Boolean = isOn
+
+        override fun locationOn(): Flow<Boolean> = flowOf(isOn)
 
         override fun fixes(): Flow<LocationFix> = nextFlow()
             .onStart { listeners += 1 }
@@ -431,6 +438,117 @@ class WatchRecorderLocationEndTest {
         assertThat(recorder.active().distanceMeters).isWithin(0.5).of(20.0)
         val replayed = checkNotNull(WatchRecordingSession.replay(journal.entries))
         assertThat(replayed.distanceMeters).isWithin(0.5).of(20.0)
+    }
+
+    /** A walk of two fixes, ten metres, whose feed ended as Location was switched off. */
+    private fun TestScope.switchedOffMidWalk(whenOff: () -> Unit = {}): WatchRecorder {
+        val channel = Channel<LocationFix>(Channel.UNLIMITED)
+        location.nextFlow = { channel.consumeAsFlow() }
+        val recorder = recorder()
+        recorder.start()
+        runCurrent()
+        for (metersNorth in listOf(0.0, 10.0)) {
+            clock.advanceBy(Duration.ofSeconds(5))
+            channel.trySend(fixAt(clock.nowEpochMillis(), metersNorth))
+        }
+        runCurrent()
+        whenOff()
+        location.isOn = false
+        channel.close()
+        runCurrent()
+        return recorder
+    }
+
+    @Test
+    fun locationSwitchedOffMidWalkPausesItAndAResumeStillOffSaysSoWithoutBeginningAnything() = runTest {
+        val recorder = switchedOffMidWalk()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(10.0)
+        val startsBefore = service.starts
+        val journalBefore = journal.bytes!!.copyOf()
+
+        recorder.resume()
+        runCurrent()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(service.starts).isEqualTo(startsBefore)
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.bytes).isEqualTo(journalBefore)
+    }
+
+    @Test
+    fun locationBackWithinASecondDoesNotResumeTheWalkByItself() = runTest {
+        val recorder = switchedOffMidWalk()
+
+        clock.advanceBy(Duration.ofMillis(500))
+        val open = MutableSharedFlow<LocationFix>(extraBufferCapacity = 16)
+        location.nextFlow = { open }
+        location.isOn = true
+        advanceTimeBy(Duration.ofMinutes(5).toMillis())
+        runCurrent()
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(location.listeners).isEqualTo(0)
+
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isFalse()
+        assertThat(recorder.active().locationUnavailable).isFalse()
+        assertThat(location.listeners).isEqualTo(1)
+    }
+
+    @Test
+    fun locationSwitchedOffWithTheStorageFullPausesAndTheBreakIsWrittenOnceThereIsSpaceThoughStillOff() = runTest {
+        val recorder = switchedOffMidWalk { journal.failWrites = true }
+
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+        assertThat(recorder.active().storageFull).isTrue()
+        assertThat(journal.entries.last()).isInstanceOf(WatchJournalEntry.Point::class.java)
+        val pausedAt = clock.nowEpochMillis()
+
+        journal.failWrites = false
+        clock.advanceBy(Duration.ofSeconds(15))
+        advanceTimeBy(Duration.ofSeconds(16).toMillis())
+        runCurrent()
+
+        assertThat((journal.entries.last() as WatchJournalEntry.Paused).atEpochMillis).isEqualTo(pausedAt)
+        assertThat(recorder.active().storageFull).isFalse()
+        assertThat(recorder.active().locationUnavailable).isTrue()
+    }
+
+    @Test
+    fun stoppingWithLocationOffKeepsTheWalkAndAFeedEndingAfterItChangesNothing() = runTest {
+        val recorder = switchedOffMidWalk()
+
+        recorder.stop()
+        runCurrent()
+
+        val stopped = recorder.state.value as WatchRecordingState.Stopped
+        val kept = stopped.outcome as WatchStopOutcome.Kept
+        assertThat(kept.distanceMeters).isWithin(0.5).of(10.0)
+        assertThat(outbox.walk(kept.walkId)!!.points).hasSize(2)
+        assertThat(journal.bytes).isNull()
+
+        // Location is switched off just after another walk was stopped.
+        recorder.acknowledge()
+        runCurrent()
+        location.isOn = true
+        val channel = Channel<LocationFix>(Channel.UNLIMITED)
+        location.nextFlow = { channel.consumeAsFlow() }
+        recorder.start()
+        runCurrent()
+        recorder.stop()
+        location.isOn = false
+        channel.close()
+        runCurrent()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Stopped(WatchStopOutcome.TooShort))
+        assertThat(journal.bytes).isNull()
     }
 
     @Test

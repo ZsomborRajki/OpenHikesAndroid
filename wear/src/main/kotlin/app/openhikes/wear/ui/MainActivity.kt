@@ -112,6 +112,8 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val shelf by viewModel.shelf.collectAsStateWithLifecycle()
     val following by viewModel.following.collectAsStateWithLifecycle()
     val followServiceRefusedHikeId by viewModel.followServiceRefusedHikeId.collectAsStateWithLifecycle()
+    val followLocationLostHikeId by viewModel.followLocationLostHikeId.collectAsStateWithLifecycle()
+    val isLocationOn by viewModel.isLocationOn.collectAsStateWithLifecycle()
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
@@ -146,7 +148,9 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                 state = following,
                 onStop = viewModel::stopFollowing,
                 onDismissCue = viewModel::dismissCue,
-                onGone = { stack = stackAfterFollowGone(stack, followServiceRefusedHikeId, shelf) }
+                onGone = {
+                    stack = stackAfterFollowGone(stack, followServiceRefusedHikeId ?: followLocationLostHikeId, shelf)
+                }
             )
             else -> {
                 val hikeId = key.removePrefix(TRAIL_PREFIX)
@@ -160,7 +164,8 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     onFollow = { viewModel.follow(hikeId) },
                     onRemove = { viewModel.remove(hikeId) },
                     onFollowing = { stack = stack.dropLast(1) + FOLLOW },
-                    onGone = { if (stack.last() == key) pop() }
+                    onGone = { if (stack.last() == key) pop() },
+                    locationOff = followLocationLostHikeId == hikeId && !isLocationOn
                 )
             }
         }
@@ -168,10 +173,14 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     ScreenStack(stack = stack, onPop = pop, screen = screen)
 }
 
-private fun stackAfterFollowGone(stack: List<String>, refusedHikeId: String?, shelf: WatchTrailShelf?): List<String> {
+/**
+ * Off the screen of a follow that is over: back to its trail when the follow did not end as the
+ * hiker asked ([endedHikeId]: Android refused its service, or its fixes ended), which says why.
+ */
+private fun stackAfterFollowGone(stack: List<String>, endedHikeId: String?, shelf: WatchTrailShelf?): List<String> {
     if (stack.lastOrNull() != FOLLOW) return stack
-    return if (refusedHikeId != null && shelf?.trail(refusedHikeId) != null) {
-        stack.dropLast(1) + (TRAIL_PREFIX + refusedHikeId)
+    return if (endedHikeId != null && shelf?.trail(endedHikeId) != null) {
+        stack.dropLast(1) + (TRAIL_PREFIX + endedHikeId)
     } else {
         stack.dropLast(1)
     }
@@ -213,7 +222,9 @@ private fun ScreenStack(stack: List<String>, onPop: () -> Unit, screen: @Composa
 /**
  * A kept trail. Following asks for precise location the first time, as the phone does when
  * following starts, never at launch. Remove closes the screen only once the shelf no longer has
- * the trail; a removal the watch could not save keeps it open, saying so.
+ * the trail; a removal the watch could not save keeps it open, saying so. A follow Location being off
+ * kept from starting, or ended, offers the watch's setting while it is off ([locationOff]); Follow is
+ * there again once it is on, and nothing follows by itself.
  */
 @Composable
 internal fun TrailRoute(
@@ -227,8 +238,10 @@ internal fun TrailRoute(
     onRemove: () -> Unit,
     onFollowing: () -> Unit,
     onGone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    locationOff: Boolean = false
 ) {
+    val context = LocalContext.current
     var needsPermission by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val hasLocation = hasPreciseLocation()
@@ -257,7 +270,9 @@ internal fun TrailRoute(
         onOpenFollow = onFollowing,
         onRemove = onRemove,
         modifier = modifier,
-        removeFailed = removeFailed
+        removeFailed = removeFailed,
+        locationOff = locationOff,
+        onOpenLocationSettings = context::openLocationSettings
     )
 }
 
@@ -269,12 +284,15 @@ private val LOCATION_PERMISSIONS = arrayOf(
 /**
  * Collects the watch's own hike for [WatchRecordingScreen]. Start, and Continue after an
  * interruption, ask for precise location the first time, never at launch; the one asked for runs
- * once it is allowed.
+ * once it is allowed. One that Location being off stopped does not run once it is on: the hiker
+ * comes back from the settings to its button.
  */
 @Composable
 private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchRecordingViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    val isLocationOn by viewModel.isLocationOn.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var needsPermission by rememberSaveable { mutableStateOf(false) }
     var afterPermission by rememberSaveable { mutableStateOf<String?>(null) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -289,8 +307,8 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
         afterPermission = null
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onShown() }
-    // The screen's model lives as long as this screen, so the launcher alone keys the actions.
-    val actions = remember(permissions) {
+    // The screen's model lives as long as this screen, so the launcher and the activity key the actions.
+    val actions = remember(permissions, context) {
         fun withLocation(after: String, run: () -> Unit) {
             if (viewModel.hasPreciseLocation()) {
                 run()
@@ -311,7 +329,8 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
             onDiscard = viewModel::discard,
             onAcknowledge = viewModel::acknowledge,
             onRetryRejected = viewModel::retryRejected,
-            onDiscardRejected = viewModel::discardRejected
+            onDiscardRejected = viewModel::discardRejected,
+            onOpenLocationSettings = context::openLocationSettings
         )
     }
     WatchRecordingScreen(
@@ -320,6 +339,7 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
         needsPermission = needsPermission,
         actions = actions,
         modifier = modifier,
+        isLocationOff = !isLocationOn,
         nowEpochMillis = viewModel::nowEpochMillis
     )
 }

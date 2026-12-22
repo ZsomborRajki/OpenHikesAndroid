@@ -98,10 +98,12 @@ interface RecordingServiceStarter {
  *
  * Fixes come from the same source and cadence as following a trail ([WatchLocationSource]), are
  * asked for only while recording, not while paused or stopped, and are kept by the phone's own
- * recording rules ([WatchRecordingSession]). When the location feed ends on its own (no provider,
- * or permission gone at registration), the walk is paused and says why
+ * recording rules ([WatchRecordingSession]). When the location feed ends on its own (Location
+ * switched off, no provider, or permission gone), the walk is paused and says why
  * ([WatchRecordingState.Active.locationUnavailable]) rather than leaving a running clock with no
- * fixes coming. A walk begun while following a trail is named after it.
+ * fixes coming. It stays paused when Location is back, however soon: only the hiker resumes, as
+ * after every other pause. Start, Continue and Resume with Location off begin nothing and say so
+ * ([WatchStartRefusal.LOCATION_OFF]). A walk begun while following a trail is named after it.
  *
  * ## Time
  *
@@ -380,8 +382,11 @@ class WatchRecorder @Inject constructor(
     /** [WatchStartRefusal.SERVICE] when the service started on the tap could not stay. */
     private fun serviceRefusal(): WatchStartRefusal? = if (serviceRefusedSinceStart) WatchStartRefusal.SERVICE else null
 
-    private fun locationRefusal(): WatchStartRefusal? =
-        if (location.hasPreciseLocation()) null else WatchStartRefusal.NEEDS_LOCATION
+    private fun locationRefusal(): WatchStartRefusal? = when {
+        !location.hasPreciseLocation() -> WatchStartRefusal.NEEDS_LOCATION
+        !location.isLocationOn() -> WatchStartRefusal.LOCATION_OFF
+        else -> null
+    }
 
     /**
      * Why the phone keeps the watch from recording now. Waits for the phone's answer while the

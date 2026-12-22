@@ -7,6 +7,7 @@ import app.openhikes.wear.WatchScreenPreviews
 import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchScreenshotHost
 import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchStopOutcome
 import com.android.tools.screenshot.PreviewTest
 
@@ -29,6 +30,23 @@ fun WatchRecordingPausedPreview() {
 @Composable
 fun WatchRecordingPausedStorageFullPreview() {
     WatchRecordingPreview(WatchScreenshotFixtures.watchWalk(isPaused = true).copy(storageFull = true))
+}
+
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun WatchRecordingPausedLocationOffPreview() {
+    WatchRecordingPreview(
+        state = WatchScreenshotFixtures.watchWalk(isPaused = true).copy(locationUnavailable = true),
+        isLocationOff = true
+    )
+}
+
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun WatchRecordingStartLocationOffPreview() {
+    WatchRecordingPreview(state = WatchRecordingState.Idle(WatchStartRefusal.LOCATION_OFF), isLocationOff = true)
 }
 
 @PreviewTest
@@ -65,13 +83,18 @@ fun WatchRecordingInterruptedPreview() {
 }
 
 @Composable
-private fun WatchRecordingPreview(state: WatchRecordingState, waiting: WaitingWalks = WaitingWalks(isLoaded = true)) {
+private fun WatchRecordingPreview(
+    state: WatchRecordingState,
+    waiting: WaitingWalks = WaitingWalks(isLoaded = true),
+    isLocationOff: Boolean = false
+) {
     WatchScreenshotHost {
         WatchRecordingScreen(
             state = state,
             waiting = waiting,
             needsPermission = false,
             actions = WatchRecordingActions(),
+            isLocationOff = isLocationOff,
             nowEpochMillis = { WatchScreenshotFixtures.NOW_EPOCH_MILLIS },
             zone = WatchScreenshotFixtures.zone,
             is24Hour = null
