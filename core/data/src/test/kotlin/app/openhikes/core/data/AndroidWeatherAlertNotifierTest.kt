@@ -2,19 +2,25 @@ package app.openhikes.core.data
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSeverity
+import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.testing.FakeWeatherAlertSource
@@ -53,6 +59,19 @@ class AndroidWeatherAlertNotifierTest {
     private val walkedHike = HikeId("walked")
     private val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
 
+    private val appLink = object : WeatherAlertAppLink {
+        val intents = mutableMapOf<String, PendingIntent>()
+        val opened = mutableListOf<OpenedWeatherWarning>()
+        override val smallIcon: Int = android.R.drawable.star_on
+
+        override fun openIntent(warning: OpenedWeatherWarning): PendingIntent {
+            opened += warning
+            return intents.getOrPut(warning.id) {
+                PendingIntent.getActivity(context, intents.size, Intent(), PendingIntent.FLAG_IMMUTABLE)
+            }
+        }
+    }
+
     private class InMemoryReadingStore : WeatherReadingStore {
         private var stored: StoredWeatherReading? = null
         override suspend fun load(): StoredWeatherReading? = stored
@@ -78,7 +97,8 @@ class AndroidWeatherAlertNotifierTest {
     ) = AndroidWeatherAlertNotifier(
         context = notifierContext,
         userSettingsRepository = settingsRepository,
-        launchConfigHolder = LaunchConfigHolder(launchConfig)
+        launchConfigHolder = LaunchConfigHolder(launchConfig),
+        appLink = appLink
     )
 
     /** Settings whose first read waits for [heldRead]; later reads answer at once. */
@@ -125,6 +145,9 @@ class AndroidWeatherAlertNotifierTest {
         )
     }
 
+    private fun warning(alert: WeatherAlertSummary, placeName: String? = "Boulder") =
+        OpenedWeatherWarning(alert, WeatherAlertOrigin(thumsee, clock.nowEpochMillis()), placeName)
+
     private fun storm(id: String = "storm-1") = WeatherTestFixtures.severeAlert(
         id = id,
         severity = WeatherAlertSeverity.SEVERE,
@@ -141,7 +164,7 @@ class AndroidWeatherAlertNotifierTest {
     fun newlyCreatedChannelPostsAlert() = runTest {
         assertThat(notificationManager.getNotificationChannel(WeatherAlertChannel.ID)).isNull()
 
-        val delivered = notifier().notifySevereAlert(storm(), "Boulder")
+        val delivered = notifier().notifySevereAlert(warning(storm()))
 
         assertThat(delivered).isTrue()
         val channel = notificationManager.getNotificationChannel(WeatherAlertChannel.ID)
@@ -150,6 +173,62 @@ class AndroidWeatherAlertNotifierTest {
         val posted = shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
         assertThat(posted).isNotNull()
         assertThat(posted.channelId).isEqualTo(WeatherAlertChannel.ID)
+    }
+
+    @Test
+    fun aTapOpensTheAppOnThatWarningAndDismissesTheNotification() = runTest {
+        notifier().notifySevereAlert(warning(storm("storm-1")))
+        val first = postedAlert()
+        notifier().notifySevereAlert(warning(storm("storm-2")))
+
+        assertThat(first.contentIntent).isEqualTo(appLink.intents.getValue("storm-1"))
+        assertThat(postedAlert().contentIntent).isEqualTo(appLink.intents.getValue("storm-2"))
+        // Everything the forecast needs travels with the tap.
+        assertThat(appLink.opened).containsExactly(warning(storm("storm-1")), warning(storm("storm-2"))).inOrder()
+        assertThat(postedAlert().flags and Notification.FLAG_AUTO_CANCEL).isNotEqualTo(0)
+    }
+
+    @Test
+    fun theWholeTextCanBeReadByExpandingTheNotification() = runTest {
+        val longest = WeatherTestFixtures.severeAlert(
+            summary = "Severe Thunderstorm Warning with damaging winds and very large hail ".repeat(2).trim(),
+            source = "National Weather Service Hastings Nebraska"
+        )
+        notifier().notifySevereAlert(warning(longest))
+
+        val posted = postedAlert()
+        assertThat(posted.extras.getString(Notification.EXTRA_TEMPLATE))
+            .isEqualTo(Notification.BigTextStyle::class.java.name)
+        assertThat(posted.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+            .isEqualTo("${longest.summary} (${longest.source})\nBoulder")
+    }
+
+    @Test
+    fun aLongTrailNameIsShortenedSoTheWarningIsReadWhole() = runTest {
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        notifier().notifySevereAlert(warning(storm(), placeName = "a".repeat(39) + family + "b".repeat(80)))
+
+        val text = postedAlert().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+        assertThat(text).isEqualTo("${storm().summary} (${storm().source})\n" + "a".repeat(39) + family + "…")
+    }
+
+    @Test
+    fun aWithdrawnWarningLeavesTheTray() = runTest {
+        notifier().notifySevereAlert(warning(storm()))
+        assertThat(postedAlert()).isNotNull()
+
+        // Another process's notifier reaches it as well.
+        notifier().withdraw()
+
+        assertThat(postedAlert()).isNull()
+    }
+
+    @Test
+    fun theNotificationLooksLikeTheOtherHikeNotifications() = runTest {
+        notifier().notifySevereAlert(warning(storm()))
+
+        assertThat(postedAlert().smallIcon.resId).isEqualTo(appLink.smallIcon)
+        assertThat(postedAlert().visibility).isEqualTo(Notification.VISIBILITY_PUBLIC)
     }
 
     @Test
@@ -201,7 +280,7 @@ class AndroidWeatherAlertNotifierTest {
             )
         )
 
-        val delivered = notifier().notifySevereAlert(storm(), "Boulder")
+        val delivered = notifier().notifySevereAlert(warning(storm()))
 
         assertThat(delivered).isTrue()
         assertThat(notificationManager.getNotificationChannel(WeatherAlertChannel.ID).importance)
@@ -225,11 +304,11 @@ class AndroidWeatherAlertNotifierTest {
         }
         notificationManager.createNotificationChannel(channel)
 
-        assertThat(notifier().notifySevereAlert(storm(), "Boulder")).isFalse()
+        assertThat(notifier().notifySevereAlert(warning(storm()))).isFalse()
         assertThat(shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID)).isNull()
 
         ReflectionHelpers.setField(group, "mBlocked", false)
-        assertThat(notifier().notifySevereAlert(storm(), "Boulder")).isTrue()
+        assertThat(notifier().notifySevereAlert(warning(storm()))).isTrue()
         assertThat(shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID))
             .isNotNull()
     }
