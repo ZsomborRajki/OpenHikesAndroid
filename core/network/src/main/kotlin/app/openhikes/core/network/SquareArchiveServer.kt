@@ -132,13 +132,13 @@ internal class SquareArchiveServer(
         val source = archivesManager.activeSource.value
         val url = source?.let(urlIn) ?: return SquareAnswer.Uncovered
         val first = ask(url, format, purpose, keep)
-        if (first is SquareAnswer.Found) return first
         if (first == null) archivesManager.movedFrom(source)
         val nextUrl = archivesManager.activeSource.value?.let(urlIn)
-        return if (nextUrl == null || nextUrl == url) {
-            first ?: refusal(url, purpose) ?: leaveAlone(url, SquareAnswer.Uncovered)
-        } else {
-            ask(nextUrl, format, purpose, keep) ?: leaveAlone(nextUrl, unavailable(nextUrl))
+        return when {
+            first is SquareAnswer.Found -> first
+            nextUrl == null || nextUrl == url ->
+                first ?: refusal(url, purpose) ?: leaveAlone(url, SquareAnswer.Uncovered)
+            else -> ask(nextUrl, format, purpose, keep) ?: leaveAlone(nextUrl, unavailable(nextUrl))
         }
     }
 
@@ -153,12 +153,16 @@ internal class SquareArchiveServer(
         startFetches: (Collection<K>) -> Map<K, Deferred<SquareAnswer<T>>>
     ): Map<K, SquareAnswer<T>> {
         val answers = startFetches(squares).mapValues { (_, fetch) -> fetch.await() }
-        val source = archivesManager.activeSource.value ?: return answers
+        val source = archivesManager.activeSource.value
         val behind = answers.filter { (square, answer) ->
-            answer is SquareAnswer.Failed && urlIn(source, square).let { it != null && it != answer.url }
+            val url = source?.let { urlIn(it, square) }
+            answer is SquareAnswer.Failed && url != null && url != answer.url
         }
-        if (behind.isEmpty()) return answers
-        return answers + startFetches(behind.keys).mapValues { (_, fetch) -> fetch.await() }
+        return if (behind.isEmpty()) {
+            answers
+        } else {
+            answers + startFetches(behind.keys).mapValues { (_, fetch) -> fetch.await() }
+        }
     }
 
     /** The answer for the square at [url], or `null` when its archive is retired. */

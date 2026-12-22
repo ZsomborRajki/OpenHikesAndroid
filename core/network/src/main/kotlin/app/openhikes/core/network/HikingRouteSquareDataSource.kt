@@ -166,15 +166,16 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     private fun readStored(name: String): StoredSquare? {
         directory.open()
         val target = storedFile(name)?.takeIf { it.isFile } ?: return null
-        val bytes = runCatching { target.readBytes() }.getOrNull() ?: return null
-        val file = FORMAT.read(bytes) ?: return null
-        val staleAt = target.lastModified() + STALE_AFTER_MILLIS
-        val isAged = clock.nowEpochMillis() - target.lastModified() !in 0L..STALE_AFTER_MILLIS
-        return StoredSquare(
-            file,
-            isStale = isAged || FORMAT.isUnconfirmedEmpty(file, bytes),
-            staleAtEpochMillis = staleAt
-        )
+        val bytes = runCatching { target.readBytes() }.getOrNull()
+        return bytes?.let(FORMAT::read)?.let { file ->
+            val keptAt = target.lastModified()
+            val isAged = clock.nowEpochMillis() - keptAt !in 0L..STALE_AFTER_MILLIS
+            StoredSquare(
+                file = file,
+                isStale = isAged || FORMAT.isUnconfirmedEmpty(file, bytes),
+                staleAtEpochMillis = keptAt + STALE_AFTER_MILLIS
+            )
+        }
     }
 
     /**

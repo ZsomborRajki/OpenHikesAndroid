@@ -163,11 +163,10 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
             purpose = TileNetworkPurpose.INTERACTIVE,
             keep = { fetched -> writeCachedFile(name, fetched) }
         ) { source -> source.places?.squareTileUrl(square) }
-        if (kept == null || answer is SquareAnswer.Found) return answer
-        if (answer is SquareAnswer.Failed && answer.outage == SquareOutage.UNAVAILABLE) {
+        if (kept != null && answer is SquareAnswer.Failed && answer.outage == SquareOutage.UNAVAILABLE) {
             checksEmptiesFromMillis.set(clock.monotonicMillis() + SquareArchiveServer.FAILED_RETRY_MILLIS)
         }
-        return SquareAnswer.Found(kept)
+        return if (kept == null || answer is SquareAnswer.Found) answer else SquareAnswer.Found(kept)
     }
 
     private fun isDueForCheck(kept: PlaceSquareFile, bytes: ByteArray): Boolean =
