@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -45,6 +44,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -78,7 +78,7 @@ private val PlaceholderSpinnerSize = 28.dp
 private val PlaceholderSpinnerStroke = 2.5.dp
 private const val PLACEHOLDER_TINT_ALPHA = 0.12f
 
-/** The room over the plot for the readout, at the least. See [plotTop]. */
+/** The room over the plot for the readout, at the least: large text makes the readout taller. */
 private val AxisPaddingTop = 28.dp
 private val AxisPaddingBottom = 8.dp
 private val AxisLabelPaddingHorizontal = 4.dp
@@ -133,6 +133,10 @@ fun ElevationProfileChart(
     val accentColor = parseHexColorOrDefault(tintHex, MaterialTheme.colorScheme.primary)
     var plotWidthPx by remember { mutableIntStateOf(0) }
     var readoutHeightPx by remember { mutableIntStateOf(0) }
+    val leastPlotTopPx = with(LocalDensity.current) { AxisPaddingTop.toPx() }
+    // Where the plot starts, for the profile and the marker on it: under the readout, so that it never
+    // covers the marker at the trail's highest point. Read while drawing, once the readout is measured.
+    val plotTopPx = { max(leastPlotTopPx, readoutHeightPx.toFloat()) }
     val domain = remember(profile) { elevationDomain(profile) }
 
     Column(
@@ -150,7 +154,7 @@ fun ElevationProfileChart(
                 accentColor = accentColor,
                 domainMin = domain.start,
                 domainMax = domain.endInclusive,
-                readoutHeightPx = { readoutHeightPx },
+                plotTopPx = plotTopPx,
                 coverage = coverage,
                 modifier = Modifier.fillMaxSize()
             )
@@ -170,7 +174,7 @@ fun ElevationProfileChart(
                 domainMin = domain.start,
                 domainMax = domain.endInclusive,
                 plotWidthPx = plotWidthPx,
-                readoutHeightPx = { readoutHeightPx },
+                plotTopPx = plotTopPx,
                 onReadoutHeight = { readoutHeightPx = it },
                 scrubDistanceProvider = scrubDistanceProvider,
                 modifier = Modifier.fillMaxSize()
@@ -241,7 +245,7 @@ private fun ElevationProfilePlot(
     accentColor: Color,
     domainMin: Double,
     domainMax: Double,
-    readoutHeightPx: () -> Int,
+    plotTopPx: () -> Float,
     coverage: ElevationChartCoverage?,
     modifier: Modifier = Modifier
 ) {
@@ -252,7 +256,7 @@ private fun ElevationProfilePlot(
     val bands = remember(coverage, profile) { coverage?.bands(profile.totalDistanceMeters) }
 
     Canvas(modifier = modifier) {
-        val topPad = plotTop(readoutHeightPx())
+        val topPad = plotTopPx()
         val bottomPad = AxisPaddingBottom.toPx()
         val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
@@ -290,13 +294,6 @@ private fun ElevationProfilePlot(
         }
     }
 }
-
-/**
- * Where the plot starts, for the profile and for the marker on it: under the readout, which large
- * text makes taller than [AxisPaddingTop], so it never covers the marker at the trail's highest
- * point. The readout is measured before anything is drawn, so this is right in the first frame.
- */
-private fun DrawScope.plotTop(readoutHeightPx: Int): Float = max(AxisPaddingTop.toPx(), readoutHeightPx.toFloat())
 
 private data class PlotGeometry(
     val width: Float,
@@ -519,7 +516,7 @@ private fun ElevationScrubOverlay(
     domainMin: Double,
     domainMax: Double,
     plotWidthPx: Int,
-    readoutHeightPx: () -> Int,
+    plotTopPx: () -> Float,
     onReadoutHeight: (Int) -> Unit,
     scrubDistanceProvider: () -> Double,
     modifier: Modifier = Modifier
@@ -531,7 +528,7 @@ private fun ElevationScrubOverlay(
     // chart's static plot, even when the readout's width changes.
     Box(modifier = modifier.graphicsLayer {}) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val topPad = plotTop(readoutHeightPx())
+            val topPad = plotTopPx()
             val bottomPad = AxisPaddingBottom.toPx()
             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
             val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
