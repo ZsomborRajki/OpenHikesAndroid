@@ -51,7 +51,9 @@ import kotlinx.coroutines.launch
  * keeps the service's record, and with it the leave the service got when it was started from the
  * app's screen, until the service leaves the foreground or is stopped (`ActiveServices`
  * `resetFgsRestrictionLocked`, the same in the sources of Android 15 to 17). That is how it behaves,
- * not something the documentation promises, so a refusal is always expected.
+ * not something the documentation promises, so a refusal is always expected. One is known: a process
+ * that ends just as the app leaves the screen, when Android takes the service of an app it no longer
+ * finds running out of the foreground (`updateForegroundApps`), and the leave with it.
  *
  * Android does not start the service again:
  * - after a restart of the phone or an update of the app, which [InterruptedHikeCheckReceiver] tells

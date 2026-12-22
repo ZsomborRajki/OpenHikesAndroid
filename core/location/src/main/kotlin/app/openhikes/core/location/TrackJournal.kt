@@ -298,9 +298,6 @@ class TrackJournal(
         }
     }
 
-    /** See [openSession]. */
-    suspend fun openSessionId(): String? = openSession()?.sessionId
-
     private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching {
         json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
     }.getOrNull()

@@ -535,7 +535,7 @@ internal class DefaultRecordingController @Inject constructor(
             val awaitsRecovery = !runtime.recoverySettled &&
                 current.phase == RecordingPhase.IDLE &&
                 current.sessionId == null
-            if (awaitsRecovery) journal.openSessionId() else null
+            if (awaitsRecovery) journal.openSession()?.sessionId else null
         }
     }
 
