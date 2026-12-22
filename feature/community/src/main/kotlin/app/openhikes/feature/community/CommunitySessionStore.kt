@@ -218,10 +218,6 @@ class CommunitySessionStore @Inject constructor(
         override fun onDismissNotice() {
             dismissNotice()
         }
-
-        override fun onStopBrowsing() {
-            stopBrowsing()
-        }
     }
 
     init {
