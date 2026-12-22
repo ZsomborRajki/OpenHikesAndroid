@@ -65,7 +65,7 @@ class RecordingStopSaveDialogDismissTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 RecordingStopSaveDialog(
-                    nameDraft = "Morning Ridge Hike",
+                    nameDraft = { "Morning Ridge Hike" },
                     onNameDraftChange = {},
                     onSave = { saveClicks += 1 },
                     onDiscard = { discardClicks += 1 },

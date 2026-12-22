@@ -44,6 +44,7 @@ import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.components.announced
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
@@ -88,6 +89,7 @@ fun HikeDetailRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
+    val titleDraft = viewModel.titleDraft.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val saveRequest by viewModel.saveRequest.collectAsStateWithLifecycle()
     HikeSaveDocumentPicker(
@@ -126,6 +128,7 @@ fun HikeDetailRoute(
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
         onStartRename = viewModel::onStartRename,
+        titleDraft = titleDraft,
         onTitleDraftChange = viewModel::onTitleDraftChange,
         onCommitRename = viewModel::onCommitRename,
         onCancelRename = viewModel::onCancelRename,
@@ -234,6 +237,7 @@ private fun HikeDetailRouteEffects(
 
 /**
  * Stateless hike detail screen used by runtime, previews, screenshot tests, and unit UI tests.
+ * [titleDraft] reads the title as [onTitleDraftChange] left it, ahead of [uiState].
  */
 @Composable
 @Suppress("LongMethod") // One argument per list callback; splitting would only scatter the wiring.
@@ -253,6 +257,7 @@ fun HikeDetailScreen(
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    titleDraft: () -> String = { uiState.titleDraft },
     mapActions: HikeDetailMapActions? = null,
     onOpenRouteEdit: () -> Unit = {},
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
@@ -295,6 +300,7 @@ fun HikeDetailScreen(
         } else if (hike != null) {
             HikeDetailContentList(
                 uiState = uiState,
+                titleDraft = titleDraft,
                 listState = listState,
                 callbacks = DetailListCallbacks(
                     scrubDistanceProvider = scrubDistanceProvider,
@@ -421,6 +427,7 @@ private data class DetailListCallbacks(
 @Composable
 private fun HikeDetailContentList(
     uiState: HikeDetailUiState,
+    titleDraft: () -> String,
     listState: LazyListState,
     callbacks: DetailListCallbacks,
     modifier: Modifier = Modifier
@@ -454,7 +461,7 @@ private fun HikeDetailContentList(
                 hike = hike,
                 lineSketch = uiState.lineSketch,
                 isRenaming = uiState.isRenaming,
-                titleDraft = uiState.titleDraft,
+                titleDraft = titleDraft,
                 onTitleDraftChange = callbacks.onTitleDraftChange,
                 onCommitRename = callbacks.onCommitRename,
                 onCancelRename = callbacks.onCancelRename

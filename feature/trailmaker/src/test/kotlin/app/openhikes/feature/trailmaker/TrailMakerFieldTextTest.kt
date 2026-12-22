@@ -25,7 +25,7 @@ class TrailMakerFieldTextTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** What the view model has sent back so far. */
+    /** What the screen was sent back so far. The view model itself holds [reportedText] at once. */
     private var returnedText by mutableStateOf("")
     private var reportedText = ""
 
@@ -34,7 +34,12 @@ class TrailMakerFieldTextTest {
         show {
             TrailStopSearchOverlay(
                 stopSearch = {
-                    TrailStopSearchUiState(TrailStopSearchTarget.Open(TrailStopRole.Start), query = returnedText)
+                    TrailStopSearchUiState(
+                        TrailStopSearchTarget.Open(TrailStopRole.Start),
+                        query = returnedText.let {
+                            reportedText
+                        }
+                    )
                 },
                 onAction = { action -> if (action is TrailMakerAction.UpdateSearchQuery) reportedText = action.query }
             )
@@ -48,7 +53,7 @@ class TrailMakerFieldTextTest {
         show {
             TrailMakerDialogs(
                 uiState = TrailMakerUiState(showNameDialog = true),
-                nameDraft = { returnedText },
+                nameDraft = { returnedText.let { reportedText } },
                 onBack = {},
                 onDiscardTrail = {},
                 onKeepForLater = {},

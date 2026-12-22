@@ -47,6 +47,7 @@ import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -82,8 +83,8 @@ fun TrailMakerRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Read only by the windows they are typed in, so a letter leaves the screen behind them alone.
-    val nameDraft = viewModel.nameDraft.collectAsStateWithLifecycle()
-    val stopSearch = viewModel.stopSearch.collectAsStateWithLifecycle()
+    val nameDraft = viewModel.nameDraft.collectAsCurrentValue()
+    val stopSearch = viewModel.stopSearch.collectAsCurrentValue()
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.trail_place_share_chooser)
     // The view model words the map pins TalkBack reads, so a change of the app's language, which
@@ -117,8 +118,8 @@ fun TrailMakerRoute(
         },
         onAction = viewModel::onAction,
         modifier = modifier,
-        nameDraft = { nameDraft.value },
-        stopSearch = { stopSearch.value }
+        nameDraft = nameDraft,
+        stopSearch = stopSearch
     )
 }
 

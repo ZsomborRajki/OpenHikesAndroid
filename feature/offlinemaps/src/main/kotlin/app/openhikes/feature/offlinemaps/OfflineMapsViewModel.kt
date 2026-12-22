@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -105,6 +106,10 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
     private val sortState = MutableStateFlow(availableSorts.first())
     private val searchQueryState = MutableStateFlow("")
+
+    /** The search as it is typed. [uiState] repeats it once the list for it is built. */
+    val searchQuery: StateFlow<String> = searchQueryState.asStateFlow()
+
     private val selectedCountryIdState = MutableStateFlow<String?>(null)
     private val expandedGroupsState = MutableStateFlow<Set<String>>(emptySet())
     private val scrollRevealState = MutableStateFlow<Pair<String?, Long>>(null to 0L)

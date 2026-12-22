@@ -8,10 +8,14 @@ import app.openhikes.core.ui.components.RecordingStopConfirmDiscardDialog
 import app.openhikes.core.ui.components.RecordingStopSaveDialog
 
 @Composable
-internal fun RecordingDialogs(uiState: RecordingUiState, onAction: (RecordingAction) -> Unit) {
+internal fun RecordingDialogs(
+    uiState: RecordingUiState,
+    stopNameDraft: () -> String,
+    onAction: (RecordingAction) -> Unit
+) {
     when (uiState.stopDialogStep) {
         RecordingStopStep.ASK_NAME -> RecordingStopSaveDialog(
-            nameDraft = uiState.stopNameDraft,
+            nameDraft = stopNameDraft,
             onNameDraftChange = { onAction(RecordingAction.StopNameChanged(it)) },
             onSave = { onAction(RecordingAction.ConfirmStopSave) },
             onDiscard = { onAction(RecordingAction.ConfirmStopDiscard) },

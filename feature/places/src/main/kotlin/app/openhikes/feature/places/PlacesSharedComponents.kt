@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -64,6 +65,7 @@ internal val PlaceScreenPadding = 16.dp
 internal val PlaceSectionSpacing = 16.dp
 internal val PlaceCardCornerRadius = 18.dp
 internal val PlaceRowMinHeight = 48.dp
+internal val PlaceNoteLineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 5)
 private val WikidataPhotoHeight = 180.dp
 private val WikidataPhotoCornerRadius = 12.dp
 private val CreditPillInset = 8.dp

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -50,10 +51,11 @@ private val StopDialogInnerVerticalPadding = 16.dp
  * It is shown in a [QuestionWindow], a dialog window of its own (see there why, #393): the name
  * field has focus as it opens and again after its clear button, and no key or focus move reaches
  * the screen behind. Back and a tap outside the card keep recording ([onKeepRecording]).
+ * [nameDraft] reads the name as [onNameDraftChange] left it, see [rememberTypedText].
  */
 @Composable
 fun RecordingStopSaveDialog(
-    nameDraft: String,
+    nameDraft: () -> String,
     onNameDraftChange: (String) -> Unit,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
@@ -92,13 +94,14 @@ fun RecordingStopSaveDialog(
 
 @Composable
 private fun StopSaveDialogContent(
-    nameDraft: String,
+    nameDraft: () -> String,
     nameFocus: FocusRequester,
     onNameDraftChange: (String) -> Unit,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
     onKeepRecording: () -> Unit
 ) {
+    val typedName = rememberTypedText(ownerText = nameDraft, onTextChange = onNameDraftChange)
     Column(
         modifier = Modifier.padding(
             horizontal = StopDialogInnerHorizontalPadding,
@@ -119,15 +122,15 @@ private fun StopSaveDialogContent(
                 color = AlertDialogDefaults.titleContentColor
             )
             OutlinedTextField(
-                value = nameDraft,
-                onValueChange = onNameDraftChange,
+                state = typedName.state,
+                inputTransformation = typedName.report,
                 label = { Text(stringResource(R.string.activity_stop_name_label)) },
-                singleLine = true,
-                trailingIcon = if (nameDraft.isNotEmpty()) {
+                lineLimits = TextFieldLineLimits.SingleLine,
+                trailingIcon = if (!typedName.isEmpty) {
                     {
                         IconButton(
                             onClick = {
-                                onNameDraftChange("")
+                                typedName.clear()
                                 // The button leaves with the text, so the field takes what is typed next.
                                 nameFocus.requestFocus()
                             },
