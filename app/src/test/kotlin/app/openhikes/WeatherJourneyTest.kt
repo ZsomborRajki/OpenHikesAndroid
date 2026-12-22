@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.WeatherLaunchScenarios
@@ -213,7 +212,7 @@ class WeatherJourneyTest {
             // Verify Open-Meteo credit in Settings About.
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_ABOUT).performScrollTo().performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CREDIT_LINK).performScrollTo().assertIsDisplayed()
         }
     }

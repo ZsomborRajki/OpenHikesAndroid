@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailStatsProfile
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 internal fun TrailStatsPreviewCard(
     entry: TrailWidgetEntry,
     size: DpSize,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     zoneId: ZoneId,
     modifier: Modifier = Modifier,
     is24Hour: Boolean = rememberIs24HourClock()
@@ -75,15 +75,15 @@ internal fun TrailStatsPreviewCard(
         modifier = modifier.size(size)
     ) {
         val words = rememberFormatterWords()
-        val subject = remember(entry, distanceUnit, words, zoneId, is24Hour) {
-            TrailStatsSubject.of(entry, distanceUnit, words, zoneId, is24Hour)
+        val subject = remember(entry, units, words, zoneId, is24Hour) {
+            TrailStatsSubject.of(entry, units.distance, words, zoneId, is24Hour)
         }
         if (subject == null) {
             PreviewEmptyContent(isPinnedMissing = entry.isPinnedMissing)
             return@Surface
         }
         val fontScale = LocalConfiguration.current.fontScale
-        val temperature = entry.weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) }
+        val temperature = entry.weather?.let { TrailWidgetFormatter.temperatureNarrow(it, units.temperature) }
         val layout = remember(size, fontScale, subject, temperature) {
             TrailStatsLayout.of(
                 size.width.value,
@@ -96,7 +96,7 @@ internal fun TrailStatsPreviewCard(
         }
         val spoken = subject.presentation.accessibilityDescription(
             showing = if (layout.isLarge) TrailStatsPresentation.Detail.GRID else TrailStatsPresentation.Detail.LINES,
-            weatherSpoken = entry.weather?.let { TrailWidgetFormatter.temperatureSpoken(it, distanceUnit) }
+            weatherSpoken = entry.weather?.let { TrailWidgetFormatter.temperatureSpoken(it, units.temperature) }
         )
         val panel = PreviewPanel(subject = subject, layout = layout, temperature = temperature, ground = ground)
         Box(

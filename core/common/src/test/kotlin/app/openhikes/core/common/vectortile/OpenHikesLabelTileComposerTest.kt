@@ -74,14 +74,24 @@ class OpenHikesLabelTileComposerTest {
                     "name:ru" to "Интерлакен"
                 ),
                 point(300, 300, "kind" to "locality", "kind_detail" to "village", "name:ru" to "Безымянное"),
-                point(400, 400, "kind" to "locality", "kind_detail" to "village", "name" to " ")
+                point(400, 400, "kind" to "locality", "kind_detail" to "village", "name" to " "),
+                point(
+                    500,
+                    500,
+                    "kind" to "locality",
+                    "kind_detail" to "city",
+                    "name" to "Helsinki",
+                    "name:sv" to "Helsingfors"
+                )
             )
         )
 
         assertThat(compose(basemap, language = "ru").map { it.label })
-            .containsExactly("Интерлакен", "Lauterbrunnen", "Безымянное")
+            .containsExactly("Интерлакен", "Lauterbrunnen", "Безымянное", "Helsinki")
         assertThat(compose(basemap, language = "de").map { it.label })
-            .containsExactly("Interlaken", "Lauterbrunnen")
+            .containsExactly("Interlaken", "Lauterbrunnen", "Helsinki")
+        assertThat(compose(basemap, language = "sv").map { it.label })
+            .containsExactly("Interlaken", "Lauterbrunnen", "Helsingfors")
     }
 
     @Test

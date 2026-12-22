@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherDaySummary
 import app.openhikes.core.model.WeatherHourSummary
 import app.openhikes.core.model.WeatherTemperatureColor
@@ -61,7 +61,7 @@ private data class DailyScaleContext(
     val clock: WeatherForecastClock,
     val span: WeatherTemperatureSpan,
     val colorStops: Array<Pair<Float, Color>>,
-    val distanceUnit: DistanceUnit,
+    val temperatureUnit: TemperatureUnit,
     val palette: WeatherSkyPalette
 )
 
@@ -81,7 +81,7 @@ internal fun WeatherHourlyCard(
     hours: List<WeatherHourSummary>,
     nowEpochMillis: Long,
     clock: WeatherForecastClock,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
@@ -105,7 +105,7 @@ internal fun WeatherHourlyCard(
                 WeatherHourColumn(
                     hour = hour,
                     label = if (hour.isInProgress(nowEpochMillis)) nowLabel else clock.formatHour(hour.epochMillis),
-                    distanceUnit = distanceUnit,
+                    temperatureUnit = temperatureUnit,
                     palette = palette
                 )
             }
@@ -117,10 +117,10 @@ internal fun WeatherHourlyCard(
 private fun WeatherHourColumn(
     hour: WeatherHourSummary,
     label: String,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     palette: WeatherSkyPalette
 ) {
-    val tempSpoken = WeatherReadingFormatter.formatTemperatureSpoken(hour.temperatureCelsius, distanceUnit)
+    val tempSpoken = WeatherReadingFormatter.formatTemperatureSpoken(hour.temperatureCelsius, temperatureUnit)
     val chance = WeatherReadingFormatter.formatPrecipitationChance(hour.precipitationChance)
     val spokenValue = if (chance != null) {
         stringResource(R.string.weather_precip_chance_spoken, tempSpoken, chance)
@@ -147,7 +147,7 @@ private fun WeatherHourColumn(
         )
         WeatherGlyph(icon = hour.icon, precipitationChance = hour.precipitationChance, palette = palette)
         Text(
-            text = WeatherReadingFormatter.formatTemperatureNarrow(hour.temperatureCelsius, distanceUnit),
+            text = WeatherReadingFormatter.formatTemperatureNarrow(hour.temperatureCelsius, temperatureUnit),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = palette.primaryText,
@@ -162,7 +162,7 @@ internal fun WeatherDailyCard(
     today: WeatherDaySummary?,
     currentTemperatureCelsius: Double?,
     clock: WeatherForecastClock,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
@@ -177,7 +177,7 @@ internal fun WeatherDailyCard(
         clock = clock,
         span = span,
         colorStops = colorStops,
-        distanceUnit = distanceUnit,
+        temperatureUnit = temperatureUnit,
         palette = palette
     )
 
@@ -208,8 +208,11 @@ private fun WeatherDayRow(
     context: DailyScaleContext
 ) {
     val spokenWeekday = context.clock.formatSpokenWeekday(day.epochMillis, isToday, context.todayLabel)
-    val highSpoken = WeatherReadingFormatter.formatTemperatureSpoken(day.highTemperatureCelsius, context.distanceUnit)
-    val lowSpoken = WeatherReadingFormatter.formatTemperatureSpoken(day.lowTemperatureCelsius, context.distanceUnit)
+    val highSpoken = WeatherReadingFormatter.formatTemperatureSpoken(
+        day.highTemperatureCelsius,
+        context.temperatureUnit
+    )
+    val lowSpoken = WeatherReadingFormatter.formatTemperatureSpoken(day.lowTemperatureCelsius, context.temperatureUnit)
     val rangeSpoken = stringResource(R.string.weather_high_low_spoken, highSpoken, lowSpoken)
     val chance = WeatherReadingFormatter.formatPrecipitationChance(day.precipitationChance)
     val spokenValue = if (chance != null) {
@@ -220,8 +223,8 @@ private fun WeatherDayRow(
     val presentation = DayRowPresentation(
         day = day,
         weekdayText = context.clock.formatWeekday(day.epochMillis, isToday, context.todayLabel),
-        lowText = WeatherReadingFormatter.formatTemperatureNarrow(day.lowTemperatureCelsius, context.distanceUnit),
-        highText = WeatherReadingFormatter.formatTemperatureNarrow(day.highTemperatureCelsius, context.distanceUnit),
+        lowText = WeatherReadingFormatter.formatTemperatureNarrow(day.lowTemperatureCelsius, context.temperatureUnit),
+        highText = WeatherReadingFormatter.formatTemperatureNarrow(day.highTemperatureCelsius, context.temperatureUnit),
         extent = context.span.extent(day.lowTemperatureCelsius, day.highTemperatureCelsius),
         markerFraction = currentCelsius?.let(context.span::fraction),
         colorStops = context.colorStops,

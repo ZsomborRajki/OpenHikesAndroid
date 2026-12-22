@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.PlacedWeatherBadge
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.WeatherRefreshStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -93,16 +93,16 @@ class WeatherDetailViewModel @Inject constructor(
     val uiState: StateFlow<WeatherDetailUiState> = combine(
         badgeAndRefresh,
         userSettingsRepository.userSettings
-            .map { it.distanceUnit }
-            .catch { emit(DistanceUnit.METRIC) },
+            .map { it.units }
+            .catch { emit(RegionalUnits()) },
         merge(periodicClockTicks, manualClockRefresh),
         placeLookups
-    ) { badgeAndStatus, distanceUnit, _, _ ->
+    ) { badgeAndStatus, units, _, _ ->
         WeatherDetailUiState(
             badgeState = badgeAndStatus.placed.badgeState,
             resolvedCityName = badgeAndStatus.placed.cityName,
             forecastTimeZoneId = badgeAndStatus.placed.timeZoneId,
-            distanceUnit = distanceUnit,
+            units = units,
             nowEpochMillis = clock.nowEpochMillis(),
             refreshStatus = badgeAndStatus.refreshStatus,
             hasRefreshFailure = badgeAndStatus.hasRefreshFailure

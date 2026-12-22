@@ -74,10 +74,10 @@ private val BannerProgressStrokeWidth = 2.dp
 private const val DISABLED_RETRY_CONTAINER_ALPHA = 0.72f
 
 @Composable
-internal fun OfflineMapsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OfflineMapsTopBar(onBack: () -> Unit, navigation: SheetHeaderNavigation, modifier: Modifier = Modifier) {
     SheetHeader(
         title = stringResource(R.string.offline_maps_title),
-        navigation = SheetHeaderNavigation.CLOSE,
+        navigation = navigation,
         onNavigate = onBack,
         navigationTestTag = OpenHikesTestTags.OFFLINE_MAPS_BACK,
         modifier = modifier

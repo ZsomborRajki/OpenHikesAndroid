@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Налаштування</string>
-    <string name="settings_section_units">Одиниці</string>
-    <string name="settings_unit_metric">Метричні</string>
-    <string name="settings_unit_imperial">Імперські</string>
-    <string name="settings_section_recording">Запис і стежка</string>
+    <string name="settings_hiking">У поході</string>
+    <string name="settings_hiking_summary">Автопауза, екран</string>
+    <string name="settings_notifications">Сповіщення й відстеження</string>
+    <string name="settings_notifications_summary">Нагадування, оновлення в реальному часі, геолокація у фоновому режимі</string>
+    <string name="settings_health_photos">Здоровʼя і Фотографії</string>
+    <string name="settings_health_photos_summary">Health Connect, фототека, Wikimedia</string>
+    <string name="settings_storage_summary">Автозбереження тайлів, кеш карти, фотографії</string>
+    <string name="settings_backup_menu_summary">Резервне копіювання й відновлення бібліотеки</string>
+    <string name="settings_about_summary">Конфіденційність, умови, підтримка, версія</string>
     <string name="settings_auto_pause_title">Автопауза</string>
     <string name="settings_auto_pause_summary">Ставить запис на паузу, коли ви зупиняєтеся на п’ять хвилин, і поновлює його, коли ви йдете далі.</string>
     <string name="settings_motion_sensors_title">Датчики руху</string>
@@ -146,7 +151,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Відомості про походи та місця знімків збережено без цих файлів зображень. Перед заміною старого телефона скопіюйте з нього відсутні або нечитабельні фото — повторне відновлення пропускає походи, які вже є на цьому телефоні, доки ви їх спершу не видалите.</string>
     <string name="settings_backup_error_write">Не вдалося зберегти резервну копію. Переконайтеся, що у вибраному місці є вільне місце, і спробуйте ще раз.</string>
     <string name="settings_backup_error_too_large">Ваша бібліотека завелика для однієї резервної копії. Збережіть окремі походи з їхніх сторінок або видаліть непотрібні й спробуйте ще раз.</string>
-    <string name="settings_backup_error_unreadable_route">Не вдалося створити резервну копію бібліотеки, оскільки в одного зі збережених походів пошкоджено маршрут. Збережені походи не змінено. Збережіть справні походи з їхніх сторінок або видаліть пошкоджений похід і спробуйте ще раз.</string>
+    <string name="settings_backup_error_unreadable_route">Не вдалося створити резервну копію бібліотеки, оскільки в одного зі збережених походів, «%1$s», пошкоджено маршрут. Збережені походи не змінено. Збережіть справні походи з їхніх сторінок або видаліть пошкоджений похід і спробуйте ще раз.</string>
     <string name="settings_restore_error_not_backup">Цей файл не є резервною копією бібліотеки OpenHikes.</string>
     <string name="settings_restore_error_newer">Цю резервну копію створено в новішій версії OpenHikes. Оновіть застосунок і спробуйте ще раз.</string>
     <string name="settings_restore_error_too_large">Ця резервна копія завелика для відновлення. Звільніть місце й спробуйте ще раз.</string>

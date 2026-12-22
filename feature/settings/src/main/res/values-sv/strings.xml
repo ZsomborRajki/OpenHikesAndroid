@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Inställningar</string>
+    <string name="settings_hiking">Vandring</string>
+    <string name="settings_hiking_summary">Autopaus, skärm</string>
+    <string name="settings_notifications">Aviseringar och spårning</string>
+    <string name="settings_notifications_summary">Påminnelser, realtidsuppdateringar, plats i bakgrunden</string>
+    <string name="settings_health_photos">Hälsa och Bilder</string>
+    <string name="settings_health_photos_summary">Health Connect, bildbibliotek, Wikimedia</string>
+    <string name="settings_storage_summary">Spara kartrutor automatiskt, kartcache, bilder</string>
+    <string name="settings_backup_menu_summary">Säkerhetskopiera eller återställ biblioteket</string>
+    <string name="settings_about_summary">Integritet, villkor, support, version</string>
+    <string name="settings_auto_pause_title">Autopaus</string>
+    <string name="settings_auto_pause_summary">Pausar inspelningen när du står stilla i fem minuter och återupptar den när du börjar gå igen.</string>
+    <string name="settings_motion_sensors_title">Rörelsesensorer</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes läser av stegräknaren när du spelar in med autopaus. Det hjälper appen att skilja en rast från gång och avgöra vilken stig du tog när GPS inte räcker till.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Låt OpenHikes läsa av stegräknaren när du spelar in med autopaus. Det hjälper appen att skilja en rast från gång och avgöra vilken stig du tog när GPS inte räcker till.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes läser av stegräknaren när du spelar in med autopaus och kan då skilja en rast från gång. Ge åtkomst till rörelsesensorn om du också vill att appen ska kunna avgöra vilken stig du tog när GPS inte räcker till.</string>
+    <string name="settings_motion_sensors_allow">Tillåt</string>
+    <string name="settings_motion_sensors_open_system_settings">Öppnar systeminställningarna</string>
+    <string name="settings_hike_reminders_title">Vandringspåminnelser</string>
+    <string name="settings_hike_reminders_summary">Meddelar dig när du går iväg medan en vandring är pausad, står still i 15 minuter under inspelning eller 30 minuter med Autopaus, lämnar leden du följer eller kanske blir framme efter mörkrets inbrott.</string>
+    <string name="settings_live_updates_title">Realtidsuppdateringar</string>
+    <string name="settings_live_updates_summary">Ber Android 16 eller senare att visa vandringsaviseringen i statusfältet och på låsskärmen medan du spelar in eller följer en led. När funktionen är avstängd eller otillgänglig visar en vanlig pågående avisering fortfarande distans, tid och framsteg.</string>
+    <string name="settings_background_tracking_title">Ledspårning i bakgrunden</string>
+    <string name="settings_background_tracking_summary">OpenHikes kan kontrollera din plats då och då när appen är stängd och börja följa leden du senast öppnade när du ger dig av längs den.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes har inte behörighet att använda din plats hela tiden. Funktionen kan därför inte köras.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes har bara tillgång till din ungefärliga plats och kan därför inte avgöra när du når en led.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes får inte visa aviseringar. Funktionen kan därför inte köras.</string>
+    <string name="settings_background_tracking_battery_restricted">Batterianvändningen för OpenHikes är begränsad. Funktionen kanske inte fungerar när OpenHikes är stängt.</string>
+    <string name="settings_background_tracking_open_settings">Öppna Inställningar</string>
+    <string name="settings_background_tracking_waiting">Öppna en led med Följ den här leden aktiverat för att välja vilken led appen ska hålla utkik efter.</string>
+    <string name="settings_background_tracking_watching">Håller utkik efter %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Använda din plats när appen är stängd?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes samlar in platsdata för att märka när du kommer fram till leden du senast öppnade och börja följa den när du ger dig av, även när appen är stängd eller inte används. Positionerna som kontrolleras stannar på telefonen. De sparas aldrig med en vandring eller skickas någonstans.\n\nOm du avstår kan du fortfarande börja följa en led själv som vanligt. Du kan ändra det när som helst i Inställningar.</string>
+    <string name="settings_background_tracking_disclosure_steps">För att aktivera funktionen behöver du tillåta platsåtkomst och aviseringar när Android frågar. Välj sedan ”%1$s” i inställningarna som öppnas.</string>
+    <string name="settings_background_tracking_disclosure_continue">Fortsätt</string>
+    <string name="settings_background_tracking_disclosure_not_now">Inte nu</string>
+    <string name="settings_keep_screen_awake_title">Håll skärmen på</string>
+    <string name="settings_keep_screen_awake_summary">Håller skärmen tänd under en pågående vandring när appen visas. Det drar mer batteri.</string>
+    <string name="settings_section_health">Hälsa</string>
+    <string name="settings_health_connect_title">Spara vandringar i Health Connect</string>
+    <string name="settings_health_connect_summary">Sparar varje inspelad vandring som ett vandringspass med rutt, distans, stigning och pauser. När du redigerar vandringen uppdateras passet. När du raderar vandringen tas det bort.</string>
+    <string name="settings_health_connect_denied_summary">OpenHikes fick inte spara träningspass i Health Connect. Aktivera inställningen för att fråga igen eller ge behörigheten direkt i Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Uppdatera Health Connect för att spara vandringar där.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect är inte tillgängligt på enheten.</string>
+    <string name="settings_section_photos">Bilder</string>
+    <string name="settings_offline_maps_title">Offlinekartor</string>
+    <string name="settings_offline_maps_empty">Inga hämtningar</string>
+    <string name="settings_photos_storage_title">Bilder</string>
+    <string name="settings_section_storage">Lagring</string>
+    <string name="settings_storage_on_this_device">På den här enheten</string>
+    <string name="settings_storage_measuring_description">Mäter</string>
+    <string name="settings_map_cache_title">Kartcache</string>
+    <string name="settings_clear_map_cache">Rensa kartcache</string>
+    <string name="settings_map_cache_footer">Kartcachen innehåller kartor och leddata som du nyligen visat. De läses in igen när du är online. Offlinekartor, bilder och vandringar påverkas inte när du rensar cachen.</string>
+    <string name="settings_save_photos_title">Spara även i bildbiblioteket</string>
+    <string name="settings_save_photos_summary">Bilderna sparas alltid med varje vandring. Aktivera inställningen om du också vill spara en kopia i enhetens bildbibliotek.</string>
+    <string name="settings_commons_photos_title">Lägg till bilder från Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">Första gången du öppnar en vandring utan bilder lägger OpenHikes till fritt licensierade bilder som tagits längs dess rutt.</string>
+    <string name="settings_section_backup">Säkerhetskopiering</string>
+    <string name="settings_backup_title">Säkerhetskopiera biblioteket</string>
+    <string name="settings_backup_summary">Sparar alla vandringar med turer, platser och bilder i en fil som du väljer.</string>
+    <string name="settings_backup_summary_empty">Det finns inga vandringar att säkerhetskopiera ännu.</string>
+    <string name="settings_restore_title">Återställ biblioteket</string>
+    <string name="settings_restore_summary">Lägger till vandringarna från en säkerhetskopia. Vandringar som redan finns på telefonen påverkas inte.</string>
+    <string name="settings_backup_footer">En säkerhetskopia är en fil som du kan spara var du vill. OpenHikes använder varken konto eller server. Offlinekartor och pågående inspelningar stannar på telefonen.</string>
+    <string name="settings_backup_running">Säkerhetskopierar biblioteket…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Säkerhetskopierar %1$d av %2$d vandring…</item>
+        <item quantity="other">Säkerhetskopierar %1$d av %2$d vandringar…</item>
+    </plurals>
+    <string name="settings_restore_running">Läser säkerhetskopian…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Återställer %1$d av %2$d vandring…</item>
+        <item quantity="other">Återställer %1$d av %2$d vandringar…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Säkerhetskopierade %d vandring.</item>
+        <item quantity="other">Säkerhetskopierade %d vandringar.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Innehåller %d bild.</item>
+        <item quantity="other">Innehåller %d bilder.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d bild var för stor för att tas med.</item>
+        <item quantity="other">%d bilder var för stora för att tas med.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">%d originalbild fanns inte på telefonen eller kunde inte läsas.</item>
+        <item quantity="other">%d originalbilder fanns inte på telefonen eller kunde inte läsas.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Vandringsuppgifterna och platserna där bilderna togs sparades ändå. Kontrollera dina vandringar eller ditt bildbibliotek innan du byter telefon och spara separata kopior av bilder som saknas.</string>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Återställde %d vandring.</item>
+        <item quantity="other">Återställde %d vandringar.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Inga nya vandringar att återställa.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d vandring fanns redan på telefonen.</item>
+        <item quantity="other">%d vandringar fanns redan på telefonen.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d vandring kunde inte läsas.</item>
+        <item quantity="other">%d vandringar kunde inte läsas.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d bild saknade bildfil i säkerhetskopian.</item>
+        <item quantity="other">%d bilder saknade bildfiler i säkerhetskopian.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d bild i säkerhetskopian var ogiltig.</item>
+        <item quantity="other">%d bilder i säkerhetskopian var ogiltiga.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Vandringsuppgifterna och platserna där bilderna togs sparades utan bildfilerna. Spara kopior av bilder som saknas eller inte gick att läsa från den gamla telefonen innan du byter ut den. Vid en ny återställning hoppas vandringar som redan finns på den här telefonen över, om du inte raderar dem först.</string>
+    <string name="settings_backup_error_write">Det gick inte att spara säkerhetskopian. Kontrollera att det finns plats där du valde att spara den och försök igen.</string>
+    <string name="settings_backup_error_too_large">Biblioteket är för stort för att säkerhetskopiera i en enda fil. Spara enskilda vandringar från deras sidor eller ta bort vandringar som du inte behöver och försök igen.</string>
+    <string name="settings_backup_error_unreadable_route">Det gick inte att säkerhetskopiera biblioteket eftersom en av dina sparade vandringar, ”%1$s”, har en skadad rutt. Dina sparade vandringar finns kvar. Spara de vandringar som fungerar från deras sidor eller ta bort den skadade vandringen och försök igen.</string>
+    <string name="settings_restore_error_not_backup">Filen är ingen säkerhetskopia av ett OpenHikes-bibliotek.</string>
+    <string name="settings_restore_error_newer">Säkerhetskopian kommer från en nyare version av OpenHikes. Uppdatera appen och försök igen.</string>
+    <string name="settings_restore_error_too_large">Säkerhetskopian är för stor för att återställa. Frigör lagringsutrymme och försök igen.</string>
+    <string name="settings_restore_error_unreadable">Det gick inte att läsa säkerhetskopian. Den kan vara skadad eller ofullständig.</string>
+    <string name="settings_restore_error_save">Det gick inte att spara alla återställda vandringar. Kontrollera det lediga lagringsutrymmet och återställ igen för att lägga till resten.</string>
+    <string name="settings_remove_recovery_files">Ta bort bibliotekets originalfiler</string>
+    <string name="settings_recovery_files_summary">Filerna sparades när du återställde biblioteket från en säkerhetskopia.</string>
+    <string name="settings_remove_recovery_confirm">Vill du permanent ta bort originaldatabaserna och bilderna som lades undan vid återställningen?</string>
+    <string name="settings_remove_recovery_failed">Det gick inte att ta bort alla bibliotekets originalfiler. Försök igen.</string>
+    <string name="settings_library_unavailable_error">OpenHikes kunde inte öppna dina sparade vandringar. Säkerhetskopiering och återställning är därför tillfälligt avstängda. Dina sparade vandringar finns kvar.</string>
+    <string name="settings_backup_outcome_dismiss">Stäng</string>
+    <string name="settings_section_about">Om</string>
+    <string name="settings_privacy_policy">Integritetspolicy</string>
+    <string name="settings_terms">Användarvillkor</string>
+    <string name="settings_support">Support</string>
+    <string name="settings_elevation_data">Höjddata</string>
+    <string name="settings_weather_data">Väderdata</string>
+    <string name="settings_github">Projektet på GitHub</string>
+    <string name="settings_open_external_link">Öppnas i webbläsaren</string>
+    <string name="settings_version_label">Version</string>
+    <string name="settings_about_footer">Öppna Support om du behöver hjälp eller vill ge feedback. Ange gärna versionen ovan.</string>
+    <string name="settings_save_error_message">Det gick inte att spara inställningen. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
+    <string name="settings_save_error_single_message">Det gick inte att spara ”%1$s”. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Det gick inte att spara %1$d inställning. Kontrollera det lediga lagringsutrymmet och försök igen.</item>
+        <item quantity="other">Det gick inte att spara %1$d inställningar. Kontrollera det lediga lagringsutrymmet och försök igen.</item>
+    </plurals>
+    <string name="settings_save_error_retry">Försök igen</string>
+    <string name="settings_save_error_dismiss">Stäng</string>
+    <string name="settings_hike_maps_title">Kartor sparade med vandringar</string>
+    <string name="settings_auto_save_tiles_title">Spara kartrutor automatiskt</string>
+    <string name="settings_auto_save_tiles_summary">Sparar kartan runt en vandring medan du tittar på den, så att den finns kvar utan täckning. Offlinekartor hämtar hela landet.</string>
+    <string name="settings_delete_saved_tiles">Radera alla sparade kartrutor</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Vill du radera alla sparade kartrutor?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Dina vandringar förlorar sina offlinekartor, och kartcachen rensas också. Kartrutorna hämtas igen när du tittar på kartor online.</string>
+    <string name="settings_delete_saved_tiles_confirm">Radera alla</string>
+    <string name="settings_delete_saved_tiles_cancel">Avbryt</string>
+    <string name="settings_delete_saved_tiles_failed">Vissa sparade kartrutor kunde inte raderas. Under Kartor sparade med vandringar kan du se vad som finns kvar.</string>
+</resources>

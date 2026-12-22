@@ -51,11 +51,11 @@ import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.mapMarkerObstruction
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.weather.WeatherBadgeSlot
@@ -90,6 +90,7 @@ private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
  */
 @Immutable
 data class MapWeatherChromeState(
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val badgeStateFlow: StateFlow<WeatherBadgeState> = EmptyWeatherBadgeFlow,
     val onOpenWeather: () -> Unit = {},
     val nowEpochMillisProvider: () -> Long = { System.currentTimeMillis() }
@@ -246,7 +247,6 @@ private fun MapChromeLayers(
             basemapChrome = basemapChrome,
             placesChrome = placesChrome,
             communityChrome = communityChrome,
-            distanceUnit = overlayState.distanceUnit,
             topStartPadding = topStartPadding,
             topPadding = topPadding,
             onLeadingChromePositioned = tipAnchors::onLeadingChromePositioned,
@@ -300,7 +300,6 @@ private fun BoxScope.MapTopChromeLayer(
     basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
-    distanceUnit: DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
     onLeadingChromePositioned: (LayoutCoordinates) -> Unit,
@@ -319,7 +318,6 @@ private fun BoxScope.MapTopChromeLayer(
                 basemapChrome = basemapChrome,
                 placesChrome = placesChrome,
                 communityChrome = communityChrome,
-                distanceUnit = distanceUnit,
                 topStartPadding = topStartPadding,
                 topPadding = topPadding,
                 onLeadingChromePositioned = onLeadingChromePositioned
@@ -390,7 +388,6 @@ private fun BoxScope.MapTopLeadingOverlays(
     basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
-    distanceUnit: DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
     onLeadingChromePositioned: (LayoutCoordinates) -> Unit
@@ -402,7 +399,6 @@ private fun BoxScope.MapTopLeadingOverlays(
         walkChrome = walkChrome,
         weatherChrome = weatherChrome,
         basemapChrome = basemapChrome,
-        distanceUnit = distanceUnit,
         topStartPadding = topStartPadding,
         topPadding = topStartStackPadding,
         onContentPositioned = onLeadingChromePositioned,
@@ -676,7 +672,6 @@ private fun WalkChromeStack(
     walkChrome: MapWalkChromeState,
     weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
-    distanceUnit: DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
     onContentPositioned: (LayoutCoordinates) -> Unit,
@@ -694,7 +689,7 @@ private fun WalkChromeStack(
     ) {
         WeatherBadgeSlot(
             badgeStateFlow = weatherChrome.badgeStateFlow,
-            distanceUnit = distanceUnit,
+            temperatureUnit = weatherChrome.temperatureUnit,
             onClick = weatherChrome.onOpenWeather,
             nowEpochMillisProvider = weatherChrome.nowEpochMillisProvider
         )

@@ -19,8 +19,11 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.util.UUID
-import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -43,9 +46,12 @@ class HikeCommonsPhotoSearchTest {
     private val hikeId = HikeId("drawn-trail")
     private val line = CommunityTestFixtures.almbachklammTrail().route
     private val source = FakeCommonsPhotoSource()
+    private val hikeStagingDirectories: List<File>
+        get() = File(context.cacheDir, CommunityStagingManager.STAGING_DIR_NAME)
+            .listFiles().orEmpty().filter { it.name.startsWith("hike_") }
 
     /** The stored switch, as each write asks it; a test can turn it off between asks. */
-    private var consentAnswers: () -> Boolean = { true }
+    private var consentAnswers: suspend () -> Boolean = { true }
 
     @Before
     fun setUp() {
@@ -82,8 +88,62 @@ class HikeCommonsPhotoSearchTest {
         assertThat(hike.commonsPhotosAsked).isTrue()
         assertThat(HikeCommonsPhotos.isOwed(hike)).isFalse()
         // Each download directory goes with its question.
-        val staging = File(context.cacheDir, CommunityStagingManager.STAGING_DIR_NAME)
-        assertThat(staging.listFiles().orEmpty().filter { it.name.startsWith("hike_") }).isEmpty()
+        assertThat(hikeStagingDirectories).isEmpty()
+    }
+
+    @Test
+    fun leavingBeforeTheLastDownloadKeepsTheAlreadyCommittedPhoto() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        val firstLanding = CompletableDeferred<Unit>()
+        source.reportsLandings = true
+        source.afterLanding = {
+            firstLanding.complete(Unit)
+            awaitCancellation()
+        }
+
+        val question = launch { search.search(hikeId, line, keeps = { true }) }
+        firstLanding.await()
+        assertThat(question.isActive).isTrue()
+        assertThat(loadHike().photos.map { it.importedAuthorName }).containsExactly("Clara Berg")
+        val staging = hikeStagingDirectories.single()
+        File(staging, "unclaimed.jpg").writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
+
+        question.cancelAndJoin()
+
+        val hike = loadHike()
+        assertThat(hike.photos.map { it.importedAuthorName }).containsExactly("Clara Berg")
+        assertThat(photoStore.hasOriginalFile(hike.photos.single())).isTrue()
+        assertThat(HikeCommonsPhotos.isOwed(hike)).isFalse()
+        assertThat(hikeStagingDirectories).isEmpty()
+    }
+
+    @Test
+    fun cancellationDuringAWriteDiscardsTheUncommittedCopy() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        source.reportsLandings = true
+        val checkingCommit = CompletableDeferred<Unit>()
+        val finishCheck = CompletableDeferred<Unit>()
+        var asks = 0
+        consentAnswers = {
+            if (++asks == 3) {
+                checkingCommit.complete(Unit)
+                finishCheck.await()
+            }
+            true
+        }
+
+        val question = launch { search.search(hikeId, line, keeps = { true }) }
+        checkingCommit.await()
+        question.cancel()
+        finishCheck.complete(Unit)
+        question.join()
+
+        assertThat(loadHike().photos).isEmpty()
+        assertThat(HikeCommonsPhotos.isOwed(loadHike())).isTrue()
+        assertThat(photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+        assertThat(hikeStagingDirectories).isEmpty()
     }
 
     @Test
@@ -203,18 +263,15 @@ class HikeCommonsPhotoSearchTest {
 
     @Test
     fun asksWikimediaFromAnAutomatedTestOnlyWhenItOptsIntoSeededPhotos() = runTest {
-        val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        fun availability(config: LaunchConfig) = createSearch(dispatcher, config).isAvailable
+        fun availability(config: LaunchConfig) = createSearch(config).isAvailable
 
         assertThat(availability(LaunchConfig.Production)).isTrue()
         assertThat(availability(LaunchConfig(isUiTesting = true))).isFalse()
         assertThat(availability(LaunchConfig(isUiTesting = true, seedsHikeCommonsPhotos = true))).isTrue()
     }
 
-    private fun TestScope.createSearch(): HikeCommonsPhotoSearch =
-        createSearch(UnconfinedTestDispatcher(testScheduler), LaunchConfig.Production)
-
-    private fun createSearch(dispatcher: CoroutineDispatcher, config: LaunchConfig): HikeCommonsPhotoSearch {
+    private fun TestScope.createSearch(config: LaunchConfig = LaunchConfig.Production): HikeCommonsPhotoSearch {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val (dir, store) = createTestPhotoStore(dispatcher, context)
         if (::photosDir.isInitialized) photosDir.deleteRecursively()
         photosDir = dir

@@ -2,7 +2,6 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.datastore.OpenHikesPreferencesDataSource
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -11,6 +10,7 @@ import app.openhikes.core.model.WalkShareLayout
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 /**
@@ -19,12 +19,14 @@ import kotlinx.coroutines.withContext
 @Suppress("TooManyFunctions")
 internal class OfflineFirstUserSettingsRepository @Inject constructor(
     private val preferencesDataSource: OpenHikesPreferencesDataSource,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    regionalUnits: RegionalUnitsSource
 ) : UserSettingsRepository {
-    override val userSettings: Flow<UserSettings> = preferencesDataSource.userSettings
-
-    override suspend fun setDistanceUnit(unit: DistanceUnit) = withContext(ioDispatcher) {
-        preferencesDataSource.setDistanceUnit(unit)
+    override val userSettings: Flow<UserSettings> = combine(
+        preferencesDataSource.userSettings,
+        regionalUnits.changes
+    ) { settings, units ->
+        settings.copy(units = units)
     }
 
     override suspend fun setShowsHikingRoutes(enabled: Boolean) = withContext(ioDispatcher) {

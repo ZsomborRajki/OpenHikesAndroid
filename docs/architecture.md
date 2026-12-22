@@ -75,8 +75,8 @@ OpenHikesAndroid/
     │                            #   discard flows, auto-pause UI, live places/photos
     ├── routeedit/               # Route trimmer chart, stretch edits (snap/reverse/
     │                            #   loop/revert), trail-matching review checks
-    ├── settings/                # App settings (units, recording & Live Updates,
-    │                            #   offline/photo storage, auto-save, About)
+    ├── settings/                # Settings menu, hiking, notifications & tracking,
+    │                            #   health & photos, storage, backup, About
     ├── trailmaker/              # Interactive trail planner (stop search & list,
     │                            #   path-snapping routing, elevation/coloring, save)
     ├── walks/                   # Finished walk summary, shareable walk photo card
@@ -86,6 +86,18 @@ OpenHikesAndroid/
 ```
 
 ---
+
+## Regional units
+
+`UserSettingsRepository` combines saved preferences with Android’s system
+region, independently of the app language. `RegionalUnitsSource` honors a
+measurement system override, otherwise using ICU’s road distance for miles
+or kilometers. Android’s temperature preference is independent, so a phone
+can show miles and Celsius. Weather pressure and rainfall use their own
+ICU conventions, so road miles don’t change those readings to inches.
+Changes reach active collectors without a restart. Proto field 1, the former
+manual distance unit, is reserved and ignored. Hike data keeps its original
+measurements.
 
 ## Storage, backup & device-transfer layout
 
@@ -224,7 +236,7 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database work like any other error; nothing deletes it. The full list lives
   in `LibraryStorage`'s KDoc.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
-  library leaves the phone whole is *Settings → Back Up Library*, which writes
+  library leaves the phone whole is *Settings → Backup → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
   reads one back (`OpenDocument`). No account, no server. The format
   (`LibraryArchiveLayout`, version 1) is:
@@ -234,7 +246,11 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     `hikes` row (titles, route style, `RouteEdit`, surface and difficulty
     breakdowns), the current, original, and raw routes as point lists with
     `RouteBoundary`, provenance, and motion kept, places, finished walks, and
-    photo metadata.
+    photo metadata. `rawRoutePointCount` tells a recording that never kept a raw
+    trace (`0`) from one whose trace was lost; backups from before it was written
+    leave it out, and `RouteAssembly.isWholeWith` reads the answer from the
+    Check Route state. A restore counts a record whose raw trace is not that
+    many points as unreadable and adds nothing of it.
   - `hikes/<n>/photos/<k>.<ext>`: photo originals, named by
     `ArchivedPhoto.file`. Folder and file names are counters, never ids or
     titles.
@@ -375,7 +391,7 @@ decision diverges them:
   once seen; the layer is never auto-saved or downloaded with a country.
 - **Names and symbols on the OpenHikes maps:** `OpenHikesLabelTileComposer`
   combines basemap and extras points on the tile worker. It chooses the app
-  language (`name:<language>`, then `name`) and the hiker’s units. MapLibre
+  language (`name:<language>`, then `name`) and the regional units. MapLibre
   places names and icons independently, with everyday points below street
   names and hiking route signs (`OpenHikesVectorLayerSlot`). A shop’s name
   can go above its icon if the space below is taken. Glyphs come from the
@@ -464,7 +480,7 @@ decision diverges them:
   not come back in that showing; closing it keeps it closed for that map this
   session. Nothing drawn or stored changes. The OpenHikes maps' tiles come from OpenHikes's own server through
   `VectorTileNetworkClient`, not MapLibre's requests, and are not watched.
-- **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
+- **Map Cache:** Settings’ *Storage* page sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
   MapLibre, cleared through MapLibre’s offline storage rather than by deleting
@@ -864,9 +880,14 @@ own crash-safe journal and hands it to the phone's library.
   it shows. With neither recording, a walk of the watch's that waits on the
   hiker (interrupted when the app died, unreadable, or not saved) shows there,
   and the tile opens the app on it, one tap from Continue and Save; a tile
-  request in a fresh process reads the journal first. No ongoing activity is
-  posted for it: nothing records, and nothing runs to post one until the
-  process is started again.
+  request in a fresh process reads the journal first. It is also in a
+  notification that opens the Record screen (`NotificationInterruptedHikeSurface`),
+  up until the hiker has chosen: it alerts once for each such walk, and a later
+  process start puts it back silently. While a failing disk leaves open whether
+  the walk is settled already, none is posted; one the hiker did not allow is
+  posted once they do. `InterruptedHikeCheckReceiver` starts the
+  process for it after a restart of the watch and after an app update. No
+  ongoing activity is posted for such a walk: nothing records.
 
 ---
 

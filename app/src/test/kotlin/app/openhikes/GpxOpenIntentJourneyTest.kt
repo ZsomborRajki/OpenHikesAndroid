@@ -101,6 +101,7 @@ class GpxOpenIntentJourneyTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-port") // Figures follow the phone's region: miles here.
     fun coldLaunchFromFilesImportsTheHikeAndShowsItsSustainedSpeed() {
         // Android maps no MIME type to .gpx, so the system file manager labels one as binary data.
         val fileUri = registerFile(FILES_DOCUMENT_URI, TIMED_WALK_GPX.encodeToByteArray())
@@ -118,7 +119,7 @@ class GpxOpenIntentJourneyTest {
             // The first leg jumps 15 m in two seconds. The three half-minutes sustain about 1.48 m/s.
             composeRule.onNode(
                 hasText(context.getString(HikesR.string.hike_detail_stat_max_speed)) and
-                    hasText(HikeMetricsFormatter.formatSpeed(1.48, DistanceUnit.METRIC))
+                    hasText(HikeMetricsFormatter.formatSpeed(1.48, DistanceUnit.IMPERIAL))
             ).performScrollTo().assertIsDisplayed()
         }
     }
