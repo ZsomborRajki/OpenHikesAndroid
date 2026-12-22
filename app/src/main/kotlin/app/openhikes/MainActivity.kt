@@ -32,6 +32,8 @@ import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
+import app.openhikes.feature.community.CommunitySaveFailureHost
+import app.openhikes.feature.community.CommunityTrailSaver
 import app.openhikes.feature.hikes.IncomingGpxImportHost
 import app.openhikes.feature.hikes.IncomingGpxImportViewModel
 import app.openhikes.launch.LaunchConfigReader
@@ -100,6 +102,9 @@ class MainActivity : ComponentActivity() {
     lateinit var mapFocusGate: MapFocusGate
 
     @Inject
+    lateinit var communityTrailSaver: CommunityTrailSaver
+
+    @Inject
     lateinit var backgroundTrailTracking: BackgroundTrailTracking
 
     @Inject
@@ -143,10 +148,10 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart,
-                    onMapFocusChanged = mapFocusGate::observe
+                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
+                CommunitySaveFailureHost(communityTrailSaver)
                 HikeNotificationsHost(viewModel = hikeNotifications)
             }
         }

@@ -85,6 +85,52 @@ class MapFocusGateTest {
     }
 
     @Test
+    fun aChangeTheShellHasNotReportedYetCountsWhenItWasMade() {
+        val gate = MapFocusGate()
+        var shown = home
+        val shell = { shown }
+        gate.follow(shell)
+        gate.observe(home)
+
+        // Search opened, then submitted before the shell drew it: the search is not newer than itself.
+        shown = home.copy(isSearching = true)
+        val token = gate.claim(underWay = null)
+        gate.observe(shown)
+        assertThat(gate.holds(token, underWay = null)).isTrue()
+
+        // A hike tapped as the answer comes is newer, though nothing has reported it.
+        shown = hike
+        assertThat(gate.holds(token, underWay = null)).isFalse()
+    }
+
+    @Test
+    fun aShellThatIsGoneIsNotAskedAndNeverTakesItsSuccessorAway() {
+        val gate = MapFocusGate()
+        val old = { hike }
+        val new = { home }
+        gate.follow(old)
+        gate.follow(new)
+        gate.unfollow(old)
+        gate.observe(home)
+        val token = gate.claim(underWay = null)
+        assertThat(gate.holds(token, underWay = null)).isTrue()
+
+        gate.follow(old)
+        gate.unfollow(old)
+        assertThat(gate.holds(token, underWay = null)).isTrue()
+    }
+
+    @Test
+    fun aTrailOrPhotoTappedOnTheCommunityMapIsANewerChoiceBeforeItOpens() {
+        val gate = MapFocusGate()
+        val token = gate.claim(underWay = null)
+
+        CommunityOverlayState(gate).emitNavigation { CommunityMapNavigationEvent.OpenPreview(it, "trail") }
+
+        assertThat(gate.holds(token, underWay = null)).isFalse()
+    }
+
+    @Test
     fun aClaimTakenBeforeANewShellFirstDrawsStillHolds() {
         val gate = MapFocusGate()
         gate.observe(hike)

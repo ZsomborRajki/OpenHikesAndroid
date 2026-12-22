@@ -6,6 +6,7 @@ import app.openhikes.core.common.OpenHikesClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,6 +15,10 @@ import kotlinx.coroutines.withContext
 /**
  * Owns ephemeral per-visit staging directories for downloaded Wikimedia Commons preview and area
  * thumbnails under `cacheDir/community_staging`, sweeping orphaned directories safely off-main.
+ *
+ * A directory is in use from the moment its path is handed out until it is deleted here
+ * ([isInUse]), so whoever asks for one keeps it exactly as long as something reads or writes it: a
+ * community trail being saved keeps its preview's after the preview has closed.
  */
 @Singleton
 class CommunityStagingManager @Inject constructor(
@@ -22,17 +27,29 @@ class CommunityStagingManager @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
     private val rootDir: File = File(context.cacheDir, STAGING_DIR_NAME)
+    private val pathsInUse: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Whether [directory] was handed out by this process and not deleted yet. Any other directory
+     * under the staging root was left behind by an earlier process.
+     */
+    fun isInUse(directory: File): Boolean = directory.absolutePath in pathsInUse
 
     fun createVisitDirectory(prefix: String = "visit"): File = newVisitDirectoryPath(prefix).apply { mkdirs() }
 
     /** Chooses a fresh staging path that the first download can create when it writes. */
     fun newVisitDirectoryPath(prefix: String): File {
         val safePrefix = prefix.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "visit" }
-        return File(rootDir, "${safePrefix}_${UUID.randomUUID()}")
+        return File(rootDir, "${safePrefix}_${UUID.randomUUID()}").also { pathsInUse += it.absolutePath }
     }
 
     suspend fun deleteDirectory(directory: File) = withContext(ioDispatcher) {
+        delete(directory)
+    }
+
+    private fun delete(directory: File) {
         runCatching { directory.deleteRecursively() }
+        pathsInUse -= directory.absolutePath
     }
 
     /**
@@ -44,7 +61,7 @@ class CommunityStagingManager @Inject constructor(
         val kept = keep.mapTo(HashSet()) { it.absolutePath }
         rootDir.listFiles { entry -> entry.isDirectory && entry.name.startsWith("${prefix}_") }
             ?.filterNot { it.absolutePath in kept }
-            ?.forEach { runCatching { it.deleteRecursively() } }
+            ?.forEach(::delete)
     }
 
     suspend fun sweepStale(keepPaths: Set<String> = emptySet(), maxAgeMillis: Long = STALE_AGE_MILLIS) =

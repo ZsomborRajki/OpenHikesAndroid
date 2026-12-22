@@ -205,7 +205,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     ) {
         sources = loadedSources
         line = measured
-        hikeDistanceMeters = hike.distanceMeters
+        hikeDistanceMeters = loadedSources.distanceMeters
         tintHex = hike.tintHex
         borderHex = hike.routeBorderHex
         routeWidthDp = hike.routeWidthDp.toFloat()
@@ -225,6 +225,8 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         isSelectingStretch = false
         trimStepIsOnlyForTheStretch = false
         activePull = null
+        isRouting = false
+        isMakingStep = false
         junctionMeters = junctions
         lineForks = null
         val storedTrim = loadedSources.edit?.trimRange

@@ -9,6 +9,7 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeId
@@ -116,6 +117,35 @@ class HikeCommonsPhotoSearchTest {
         assertThat(photoStore.hasOriginalFile(hike.photos.single())).isTrue()
         assertThat(HikeCommonsPhotos.isOwed(hike)).isFalse()
         assertThat(hikeStagingDirectories).isEmpty()
+    }
+
+    @Test
+    fun aPhotoFoundHereIsNoLongerOwedByTheCommunitySaveThatMissedIt() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        val photos = source.trailPhotos
+        val owedElsewhere = photos.last().copy(id = "commons:7", pageId = 7)
+        database.hikePhotoDao().insertPendingCommonsPhotos(
+            (photos + owedElsewhere).map { photo ->
+                PendingCommonsPhotoEntity(
+                    hikeId = hikeId.value,
+                    commonsId = photo.id,
+                    pageId = photo.pageId,
+                    latitude = photo.coordinate.latitude,
+                    longitude = photo.coordinate.longitude,
+                    capturedAtEpochMillis = photo.capturedAtEpochMillis,
+                    thumbnailUrl = photo.thumbnailUrl,
+                    creditJson = "{}",
+                    distanceAlongRouteMeters = photo.distanceAlongRouteMeters
+                )
+            }
+        )
+
+        assertThat(search.search(hikeId, line, keeps = { true })).isTrue()
+
+        assertThat(loadHike().photos).hasSize(2)
+        assertThat(database.hikePhotoDao().getPendingCommonsPhotos(hikeId.value).map { it.commonsId })
+            .containsExactly(owedElsewhere.id)
     }
 
     @Test

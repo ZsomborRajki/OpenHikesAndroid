@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -39,8 +40,11 @@ internal fun CommunityPreviewImportSection(
     isRetryingPhotos: Boolean,
     onImport: () -> Unit,
     onRetryFailedPhotos: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveResultSeen: () -> Unit = {}
 ) {
+    // This section is the end of a long page: what it says of a save is seen once it is on screen.
+    val saysSaveResult = Modifier.onVisibilityChanged { isVisible -> if (isVisible) onSaveResultSeen() }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth()
@@ -61,14 +65,16 @@ internal fun CommunityPreviewImportSection(
             Text(
                 text = stringResource(R.string.community_preview_import_failed),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
+                color = MaterialTheme.colorScheme.error,
+                modifier = saysSaveResult
             )
         }
         if (failedPhotoCount > 0) {
             CommunityImportFailedPhotosNotice(
                 failedPhotoCount = failedPhotoCount,
                 isRetryingPhotos = isRetryingPhotos,
-                onRetryFailedPhotos = onRetryFailedPhotos
+                onRetryFailedPhotos = onRetryFailedPhotos,
+                modifier = saysSaveResult
             )
         }
     }
@@ -116,9 +122,10 @@ private fun CommunityImportPrimaryButton(isSaved: Boolean, isImporting: Boolean,
 private fun CommunityImportFailedPhotosNotice(
     failedPhotoCount: Int,
     isRetryingPhotos: Boolean,
-    onRetryFailedPhotos: () -> Unit
+    onRetryFailedPhotos: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         Text(
             text = pluralStringResource(
                 R.plurals.community_preview_photos_failed,

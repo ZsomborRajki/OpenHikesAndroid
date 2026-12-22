@@ -1,6 +1,7 @@
 package app.openhikes.feature.community
 
 import android.content.Context
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.StopPlaceSearchSource
@@ -10,6 +11,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
@@ -25,16 +27,25 @@ import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeHikeLandings
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -198,6 +209,253 @@ class CommunityTrailPreviewViewModelTest {
     }
 
     @Test
+    fun aSaveFinishesAfterTheHikerLeavesWithThePhotosThatHadArrivedAndIsOwedTheRest() = runTest {
+        val harness = createHarness(configureCommons = {
+            reportsLandings = true
+            afterLanding = { awaitCancellation() }
+        })
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.photos).hasSize(1)
+        assertThat(harness.viewModel.uiState.value.pickedPhotoIds).hasSize(2)
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.isImporting).isTrue()
+        assertThat(harness.hikeRepo.hikes.first()).isEmpty()
+
+        harness.leavePreview()
+        advanceUntilIdle()
+
+        val saved = harness.hikeRepo.hikes.first().single()
+        assertThat(saved.importedFromListingId).isEqualTo(harness.trail.listingId)
+        assertThat(harness.hikeRepo.observeHike(saved.id).first()!!.photos).hasSize(1)
+        assertThat(harness.hikeRepo.observeMissingCommunityPhotoCount(saved.id).first()).isEqualTo(1)
+        // The hiker is told where they are now; nothing opens over it by itself.
+        assertThat(harness.landings.landed.map { it.id }).containsExactly(saved.id)
+        collector.cancel()
+    }
+
+    @Test
+    fun aSaveThatFailsAfterTheHikerLeftIsNotSilent() = runTest {
+        val harness = createHarness()
+        advanceUntilIdle()
+        harness.hikeRepo.communityImportGate = CompletableDeferred()
+        harness.hikeRepo.nextCommunityImportFailure = IOException("disk full")
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+
+        harness.leavePreview()
+        advanceUntilIdle()
+        assertThat(harness.trailSaver.failures.value).isEmpty()
+        harness.hikeRepo.communityImportGate?.complete(Unit)
+        advanceUntilIdle()
+
+        val failure = harness.trailSaver.failures.value.single()
+        assertThat(failure.title).isEqualTo(harness.trail.title)
+        assertThat(harness.landings.landed).isEmpty()
+        harness.trailSaver.onFailureDismissed(failure.token)
+        assertThat(harness.trailSaver.failures.value).isEmpty()
+    }
+
+    @Test
+    fun aSaveThatFailsOnThePreviewIsSaidThereOnlyAndNotAgainAfterLeaving() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.hikeRepo.nextCommunityImportFailure = IOException("disk full")
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.importError).isTrue()
+        assertThat(harness.viewModel.uiState.value.isImporting).isFalse()
+        harness.viewModel.onSaveResultSeen()
+
+        harness.leavePreview()
+        advanceUntilIdle()
+        assertThat(harness.trailSaver.failures.value).isEmpty()
+        collector.cancel()
+    }
+
+    @Test
+    fun howASaveEndedIsSaidElsewhereIfThePreviewClosesBeforeTheHikerSawIt() = runTest {
+        val failing = createHarness()
+        advanceUntilIdle()
+        failing.hikeRepo.nextCommunityImportFailure = IOException("disk full")
+        failing.viewModel.onImport()
+        advanceUntilIdle()
+        // The preview has the result, and closes before drawing it.
+        failing.leavePreview()
+        advanceUntilIdle()
+        assertThat(failing.trailSaver.failures.value.map { it.title }).containsExactly(failing.trail.title)
+
+        val saving = createHarness()
+        advanceUntilIdle()
+        saving.viewModel.onImport()
+        advanceUntilIdle()
+        saving.leavePreview()
+        advanceUntilIdle()
+        assertThat(saving.landings.landed.map { it.id })
+            .containsExactly(saving.hikeRepo.hikes.first().single().id)
+    }
+
+    @Test
+    fun leavingBeforeAnyPhotoIsPickedStillOwesTheHikeThePhotosWithoutWaitingForThem() = runTest {
+        val releasePick = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            reportsLandings = true
+            beforeTrailPick = { releasePick.await() }
+            afterLanding = { awaitCancellation() }
+        })
+        runCurrent()
+        harness.viewModel.onImport()
+        runCurrent()
+
+        harness.leavePreview()
+        runCurrent()
+        assertThat(harness.hikeRepo.hikes.first()).isEmpty()
+        releasePick.complete(Unit)
+        runCurrent()
+
+        val saved = harness.hikeRepo.hikes.first().single()
+        val photoCount = harness.hikeRepo.observeHike(saved.id).first()!!.photos.size
+        val owedCount = harness.hikeRepo.observeMissingCommunityPhotoCount(saved.id).first()
+        assertThat(photoCount + owedCount).isEqualTo(2)
+        assertThat(owedCount).isAtLeast(1)
+        // A preview that has closed draws nothing on the map any more.
+        assertThat(harness.photosOverlayState.claimFor(CommunityTrailPreviewRoute(harness.trail.listingId))).isNull()
+    }
+
+    @Test
+    fun aSearchThatNeverPicksAPhotoDoesNotHoldTheSaveOnceTheHikerLeft() = runTest {
+        val harness = createHarness(configureCommons = { beforeTrailPick = { awaitCancellation() } })
+        advanceUntilIdle()
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.hikeRepo.hikes.first()).isEmpty()
+
+        harness.leavePreview()
+        advanceUntilIdle()
+
+        val saved = harness.hikeRepo.hikes.first().single()
+        assertThat(harness.hikeRepo.observeMissingCommunityPhotoCount(saved.id).first()).isEqualTo(0)
+        assertThat(harness.landings.landed.map { it.id }).containsExactly(saved.id)
+    }
+
+    @Test
+    fun thePreviewsPhotoFolderLivesUntilTheSaveEndsAndGoesHoweverItEnds() = runTest {
+        val endings = mapOf<String, (PreviewTestHarness) -> Unit>(
+            "success" to { it.hikeRepo.communityImportGate?.complete(Unit) },
+            "failure" to {
+                it.hikeRepo.nextCommunityImportFailure = IOException("disk full")
+                it.hikeRepo.communityImportGate?.complete(Unit)
+            },
+            "cancellation" to { it.saverScope.cancel() }
+        )
+        for ((name, end) in endings) {
+            val harness = createHarness(
+                configureCommons = { stagedTrailPhotoBytes = CommunityTestFixtures.TINY_JPEG_BYTES }
+            )
+            advanceUntilIdle()
+            harness.hikeRepo.communityImportGate = CompletableDeferred()
+            val folder = harness.stagedPhotoFolder()
+            harness.viewModel.onImport()
+            advanceUntilIdle()
+
+            harness.leavePreview()
+            advanceUntilIdle()
+            assertWithMessage(name).that(folder.list().orEmpty().toList()).hasSize(2)
+            assertWithMessage(name).that(harness.stagingManager.isInUse(folder)).isTrue()
+
+            end(harness)
+            advanceUntilIdle()
+            assertWithMessage(name).that(folder.exists()).isFalse()
+            assertWithMessage(name).that(harness.stagingManager.isInUse(folder)).isFalse()
+            val photoCounts = harness.hikeRepo.hikes.first()
+                .map { harness.hikeRepo.observeHike(it.id).first()!!.photos.size }
+            assertWithMessage(name).that(photoCounts).isEqualTo(if (name == "success") listOf(2) else emptyList<Int>())
+        }
+    }
+
+    @Test
+    fun aSavedHikeDoesNotOpenOnceTheHikerChoseSomethingElseOverThePreview() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.hikeRepo.communityImportGate = CompletableDeferred()
+
+        // A photo opened over the preview while the save runs.
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        harness.landings.gate.noteChoice()
+        harness.hikeRepo.communityImportGate?.complete(Unit)
+        advanceUntilIdle()
+
+        val saved = harness.hikeRepo.hikes.first().single()
+        assertThat(harness.viewModel.uiState.value.isSaved).isTrue()
+        assertThat(harness.viewModel.uiState.value.pendingOpenHikeId).isNull()
+        assertThat(harness.landings.landed.map { it.id }).containsExactly(saved.id)
+
+        // Asked for by its button, it opens.
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.pendingOpenHikeId).isEqualTo(saved.id)
+        assertThat(harness.viewModel.onOpeningSavedHike()).isTrue()
+        collector.cancel()
+    }
+
+    @Test
+    fun aLinkOpenedJustBeforeTheSavedHikeWouldOpenKeepsTheMap() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        val savedId = checkNotNull(harness.viewModel.uiState.value.pendingOpenHikeId)
+
+        harness.landings.gate.noteChoice()
+
+        assertThat(harness.viewModel.onOpeningSavedHike()).isFalse()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.pendingOpenHikeId).isNull()
+        assertThat(harness.landings.landed.map { it.id }).containsExactly(savedId)
+        collector.cancel()
+    }
+
+    @Test
+    fun aSecondPreviewOfATrailBeingSavedShowsThatSaveAndStartsNoOther() = runTest {
+        val first = createHarness()
+        advanceUntilIdle()
+        first.hikeRepo.communityImportGate = CompletableDeferred()
+        first.viewModel.onImport()
+        first.viewModel.onImport()
+        advanceUntilIdle()
+        first.leavePreview()
+
+        val second = createHarness(
+            hikeRepo = first.hikeRepo,
+            landings = first.landings,
+            trailSaver = first.trailSaver
+        )
+        val collector = backgroundScope.launch { second.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(second.viewModel.uiState.value.isImporting).isTrue()
+        second.viewModel.onImport()
+        advanceUntilIdle()
+
+        first.hikeRepo.communityImportGate?.complete(Unit)
+        advanceUntilIdle()
+
+        val saved = first.hikeRepo.hikes.first().single()
+        assertThat(second.viewModel.uiState.value.isImporting).isFalse()
+        assertThat(second.viewModel.uiState.value.existingHikeId).isEqualTo(saved.id)
+        // A save of its own would end here by opening the hike.
+        assertThat(second.viewModel.uiState.value.pendingOpenHikeId).isNull()
+        assertThat(first.landings.landed.map { it.id }).containsExactly(saved.id)
+        collector.cancel()
+    }
+
+    @Test
     fun reopeningASavedTrailStillOffersThePhotosAnEarlierVisitMissed() = runTest {
         val trail = CommunityTestFixtures.almbachklammTrail()
         val savedId = HikeId("saved-trail")
@@ -357,6 +615,9 @@ class CommunityTrailPreviewViewModelTest {
         curatedTrailSource: FakeCuratedTrailSource? = null,
         communityOverlayState: CommunityOverlayState = CommunityOverlayState(),
         startBrowsingBeforePreview: Boolean = false,
+        landings: FakeHikeLandings = FakeHikeLandings(),
+        saverScope: CoroutineScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher),
+        trailSaver: CommunityTrailSaver = CommunityTrailSaver(hikeRepo, landings, saverScope),
         configureCommons: FakeCommonsPhotoSource.() -> Unit = {}
     ): PreviewTestHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -365,13 +626,7 @@ class CommunityTrailPreviewViewModelTest {
             trailsOutcome = CuratedTrailOutcome.Trails(listOf(trail)),
             byRelationId = mapOf(trail.relationId to trail)
         )
-        val stagedPhoto = java.io.File.createTempFile("commons-preview-test-", ".jpg").apply {
-            writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
-            deleteOnExit()
-        }
-        val commonsSource = FakeCommonsPhotoSource(
-            trailPhotos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
-        ).apply(configureCommons)
+        val commonsSource = FakeCommonsPhotoSource(trailPhotos = samplePhotosOnDisk()).apply(configureCommons)
         val highlightState = RouteHighlightState()
         val photosOverlayState = TrailPhotosOverlayState()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
@@ -387,13 +642,14 @@ class CommunityTrailPreviewViewModelTest {
             sessionStore.startBrowsing()
             sessionScope.advanceUntilIdle()
         }
+        val stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher)
         val viewModel = CommunityTrailPreviewViewModel(
             listingId = trail.listingId,
             context = context,
             sessionStore = sessionStore,
             curatedTrailSource = curatedSource,
             commonsPhotoSource = commonsSource,
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = stagingManager,
             hikeRepository = hikeRepo,
             userSettingsRepository = FakeUserSettingsRepository(),
             routeElevationSource = FakeRouteElevationSource(cannedHeights = listOf(560.0, 620.0, 710.0, 640.0, 565.0)),
@@ -401,7 +657,8 @@ class CommunityTrailPreviewViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = highlightState,
             trailPhotosOverlayState = photosOverlayState,
-            applicationScope = sessionScope.backgroundScope,
+            trailSaver = trailSaver,
+            applicationScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             ioDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -413,8 +670,20 @@ class CommunityTrailPreviewViewModelTest {
             photosOverlayState,
             sessionScope,
             sessionStore,
+            stagingManager,
+            landings,
+            saverScope,
+            trailSaver,
             viewModel
         )
+    }
+
+    private fun samplePhotosOnDisk(): List<CommonsTrailPhoto> {
+        val stagedPhoto = File.createTempFile("commons-preview-test-", ".jpg").apply {
+            writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
+            deleteOnExit()
+        }
+        return CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
     }
 
     private fun createSessionStore(
@@ -454,6 +723,17 @@ class CommunityTrailPreviewViewModelTest {
         val photosOverlayState: TrailPhotosOverlayState,
         val sessionScope: TestScope,
         val sessionStore: CommunitySessionStore,
+        val stagingManager: CommunityStagingManager,
+        val landings: FakeHikeLandings,
+        val saverScope: CoroutineScope,
+        val trailSaver: CommunityTrailSaver,
         val viewModel: CommunityTrailPreviewViewModel
-    )
+    ) {
+        /** Where this visit's photos were staged. */
+        fun stagedPhotoFolder(): File =
+            checkNotNull(File(sessionStore.photosForOwner(trail.listingId).first().localFilePath!!).parentFile)
+
+        /** Back, Close, a new search or another trail: the preview leaves the back stack. */
+        fun leavePreview() = ViewModelStore().apply { put("preview", viewModel) }.clear()
+    }
 }
