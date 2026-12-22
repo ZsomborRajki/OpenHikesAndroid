@@ -24,7 +24,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.R as UiR
 import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ImportTouchTarget = 48.dp
@@ -41,6 +43,7 @@ internal fun CommunityPreviewImportSection(
     onImport: () -> Unit,
     onRetryFailedPhotos: () -> Unit,
     modifier: Modifier = Modifier,
+    photoRetryFailed: Boolean = false,
     onSaveResultSeen: () -> Unit = {}
 ) {
     // This section is the end of a long page: what it says of a save is seen once it is on screen.
@@ -73,6 +76,7 @@ internal fun CommunityPreviewImportSection(
             CommunityImportFailedPhotosNotice(
                 failedPhotoCount = failedPhotoCount,
                 isRetryingPhotos = isRetryingPhotos,
+                photoRetryFailed = photoRetryFailed,
                 onRetryFailedPhotos = onRetryFailedPhotos,
                 modifier = saysSaveResult
             )
@@ -121,6 +125,7 @@ private fun CommunityImportPrimaryButton(isSaved: Boolean, isImporting: Boolean,
 private fun CommunityImportFailedPhotosNotice(
     failedPhotoCount: Int,
     isRetryingPhotos: Boolean,
+    photoRetryFailed: Boolean,
     onRetryFailedPhotos: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,6 +139,14 @@ private fun CommunityImportFailedPhotosNotice(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
+        if (photoRetryFailed) {
+            Text(
+                text = stringResource(UiR.string.community_photos_retry_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.announced()
+            )
+        }
         NeutralButton(
             onClick = onRetryFailedPhotos,
             enabled = !isRetryingPhotos,

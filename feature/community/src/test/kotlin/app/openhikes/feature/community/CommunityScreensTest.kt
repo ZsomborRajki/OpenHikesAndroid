@@ -4,14 +4,17 @@ import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.MutableDoubleState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -250,6 +253,33 @@ class CommunityScreensTest {
     }
 
     @Test
+    fun aRetryThatLeavesPhotosMissingIsSaidBesideItsButton() {
+        var hasFailed by mutableStateOf(false)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Surface {
+                    CommunityPreviewImportSection(
+                        isSaved = true,
+                        isImporting = false,
+                        importError = false,
+                        failedPhotoCount = 2,
+                        isRetryingPhotos = false,
+                        onImport = {},
+                        onRetryFailedPhotos = {},
+                        photoRetryFailed = hasFailed
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText(RETRY_FAILED).assertDoesNotExist()
+
+        hasFailed = true
+
+        composeRule.onNodeWithText(RETRY_FAILED).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_RETRY_PHOTOS).assertIsEnabled()
+    }
+
+    @Test
     fun photoViewerAndCommonsPhotoScreensExposeCreditsActionsAndGroupTiles() {
         val photos = CommunityTestFixtures.sampleCommonsPhotos()
         val group = CommonsAreaPhotoGroup(id = "group:9001", coordinate = photos.first().coordinate, photos = photos)
@@ -379,5 +409,6 @@ class CommunityScreensTest {
         const val APP_PACKAGE = "app.openhikes."
         const val READOUT_LABEL = "app.openhikes.core.ui.components.ElevationReadoutBadge"
         const val METERS_TOLERANCE = 0.5
+        const val RETRY_FAILED = "Some photos couldn’t be added. Try adding them again."
     }
 }

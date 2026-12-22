@@ -36,6 +36,9 @@ enum class GpxImportFailure {
     TOO_SHORT,
     UNREADABLE,
 
+    /** The device refused to keep what the file holds (a full disk), so no hike of it was imported. */
+    NOT_SAVED,
+
     /**
      * The hike library could not be opened this launch, which runs on temporary storage (see
      * `LibraryStorage`): an imported hike would be gone at the next launch, so nothing is imported.

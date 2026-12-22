@@ -22,6 +22,7 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -132,11 +133,7 @@ internal class HikePlaceStore(
         Result.success(Unit)
     }
 
-    /**
-     * Invalidate the recording’s snapshot before editing the library, then write the committed
-     * places. A crash or failed refresh leaves them unavailable for sharing, never stale. Place
-     * edits share a lock so a concurrent edit cannot publish an earlier set of places.
-     */
+    /** Place edits share a lock so a concurrent edit cannot publish an earlier set of a recording’s places. */
     private suspend fun <T> writePlace(hikeId: HikeId, write: suspend () -> Result<T>): Result<T> =
         withContext(ioDispatcher) {
             storageResult {
@@ -144,15 +141,23 @@ internal class HikePlaceStore(
                 placeWriteMutex.withLock {
                     val draft = hikeDao.getHikeById(hikeId.value)?.isRecording == true
                     if (!draft) return@withLock write()
-                    val refresh = recordingJournal.replace(hikeId, null).getOrElse { error ->
-                        return@withLock Result.failure(error)
-                    }
-                    val result = write()
-                    if (refresh) refreshJournal(hikeId)
-                    result
+                    withContext(NonCancellable) { writeDraftPlace(hikeId, write) }
                 }
             }
         }
+
+    /**
+     * Invalidate the recording’s snapshot before editing the library, then write the places the
+     * library holds, whether it took the edit or refused it. A crash or failed refresh leaves them
+     * unavailable for sharing, never stale. Never cancelled between the two: a hiker leaving the
+     * screen mid-write must not cost the recording its snapshot.
+     */
+    private suspend fun <T> writeDraftPlace(hikeId: HikeId, write: suspend () -> Result<T>): Result<T> {
+        val refresh = recordingJournal.replace(hikeId, null).getOrElse { error -> return Result.failure(error) }
+        val result = storageResult { write() }
+        if (refresh) refreshJournal(hikeId)
+        return result
+    }
 
     private suspend fun refreshJournal(hikeId: HikeId) {
         val waypoints = storageResult {

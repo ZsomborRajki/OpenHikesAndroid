@@ -108,6 +108,8 @@ data class CommunityTrailPreviewUiState(
     val importError: Boolean = false,
     val missingPhotoCount: Int = 0,
     val isRetryingPhotos: Boolean = false,
+    /** Whether the last try for the missing photos left some of them missing. */
+    val photoRetryFailed: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingOpenHikeId: HikeId? = null,
     val pendingOpenPhotoId: String? = null
@@ -151,6 +153,7 @@ private data class PreviewPhotosState(
 private data class PreviewImportState(
     val importError: Boolean = false,
     val isRetryingPhotos: Boolean = false,
+    val photoRetryFailed: Boolean = false,
     val pendingOpenHike: SavedHikeToOpen? = null,
     val pendingOpenPhotoId: String? = null
 )
@@ -268,6 +271,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             // A save owes every photo until each lands, so the count only means "missing" once it ends.
             missingPhotoCount = if (isSaving) 0 else savedHike.missingPhotoCount,
             isRetryingPhotos = importStatus.isRetryingPhotos,
+            photoRetryFailed = importStatus.photoRetryFailed,
             distanceUnit = distanceUnit,
             pendingOpenHikeId = importStatus.pendingOpenHike?.hikeId,
             pendingOpenPhotoId = importStatus.pendingOpenPhotoId
@@ -356,7 +360,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             )
         } ?: return
         askedSave = save
-        importState.update { it.copy(importError = false) }
+        importState.update { it.copy(importError = false, photoRetryFailed = false) }
         viewModelScope.launch { onSaveEnded(save, save.await()) }
     }
 
@@ -387,10 +391,13 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     /** Offers this visit's staged downloads; the library fetches any photo they do not cover. */
     private fun launchRetryFailedPhotos(hikeId: HikeId, stagedPhotos: List<CommonsTrailPhoto>) {
-        importState.update { it.copy(isRetryingPhotos = true) }
+        importState.update { it.copy(isRetryingPhotos = true, photoRetryFailed = false) }
         viewModelScope.launch {
-            hikeRepository.retryCommunityPhotoImport(hikeId = hikeId, stagedPhotos = stagedPhotos)
-            importState.update { current -> current.copy(isRetryingPhotos = false) }
+            val copied = hikeRepository.retryCommunityPhotoImport(hikeId = hikeId, stagedPhotos = stagedPhotos)
+                .getOrNull()
+            importState.update { current ->
+                current.copy(isRetryingPhotos = false, photoRetryFailed = copied?.missingCount != 0)
+            }
         }
     }
 

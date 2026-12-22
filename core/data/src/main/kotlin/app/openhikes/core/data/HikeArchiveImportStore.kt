@@ -71,13 +71,15 @@ internal class HikeArchiveImportStore(
     suspend fun restore(source: GpxFileSource, uriString: String): GpxImportResult = withContext(ioDispatcher) {
         val stagingDir = File(stagingRoot, UUID.randomUUID().toString())
         try {
-            if (!stagingDir.mkdirs()) throw IOException("Unable to stage the archive")
+            if (!stagingDir.mkdirs()) return@withContext GpxImportResult.Failure(GpxImportFailure.NOT_SAVED)
             val limits = archiveLimits()
             when (val read = source.stream(uriString) { input -> HikeArchiveReader.read(input, stagingDir, limits) }) {
                 null -> GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
                 is GpxParseResult.Failure -> GpxImportResult.Failure(read.reason)
                 is GpxParseResult.Success -> restoreContents(read.value, limits)
             }
+        } catch (_: PhotoNotStoredException) {
+            GpxImportResult.Failure(GpxImportFailure.NOT_SAVED)
         } catch (_: IOException) {
             GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         } finally {
@@ -179,7 +181,7 @@ internal class HikeArchiveImportStore(
             ?: return null
         val id = UUID.randomUUID().toString()
         onStoring(storedFile(id, extension))
-        photoStore.writeOriginal(id, bytes, extension).getOrElse { throw IOException("Unable to store photo", it) }
+        photoStore.writeOriginal(id, bytes, extension).getOrElse { throw PhotoNotStoredException(it) }
         file.delete()
         val capturedAt = waypoint?.capturedAtEpochMillis ?: PlausibleTimestamp.validated(
             withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes).capturedAtEpochMillis },
@@ -210,6 +212,9 @@ internal class HikeArchiveImportStore(
         capturedAtEpochMillis = 0L,
         pathExtension = pathExtension
     )
+
+    /** The archive was read, but the device would not keep one of its photos (a full disk). */
+    private class PhotoNotStoredException(cause: Throwable) : IOException("Unable to store photo", cause)
 
     companion object {
         const val STAGING_DIR_NAME = "hike_archive_import"

@@ -280,4 +280,5 @@
     <string name="location_off_title">A localização está desativada</string>
     <string name="location_off_body">Sua trilha é retomada sozinha quando a localização voltar a ser ativada. Tudo até aqui é mantido.</string>
     <string name="location_off_turn_on">Ativar Localização</string>
+    <string name="community_photos_retry_failed">Algumas fotos não puderam ser adicionadas. Tente adicioná-las novamente.</string>
 </resources>

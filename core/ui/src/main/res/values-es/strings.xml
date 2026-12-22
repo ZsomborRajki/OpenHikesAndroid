@@ -280,4 +280,5 @@
     <string name="location_off_title">La ubicación está desactivada</string>
     <string name="location_off_body">Tu excursión se reanuda sola en cuanto la ubicación vuelve a estar activada. Se conserva todo lo anterior.</string>
     <string name="location_off_turn_on">Activar ubicación</string>
+    <string name="community_photos_retry_failed">No se han podido añadir algunas fotos. Intenta añadirlas de nuevo.</string>
 </resources>

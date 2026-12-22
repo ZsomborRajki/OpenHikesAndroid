@@ -276,4 +276,5 @@
     <string name="location_off_title">A Tartózkodási hely ki van kapcsolva</string>
     <string name="location_off_body">A túra magától folytatódik, amint a Tartózkodási hely újra be van kapcsolva. Minden eddigi megmarad.</string>
     <string name="location_off_turn_on">Tartózkodási hely bekapcsolása</string>
+    <string name="community_photos_retry_failed">Néhány fotót nem sikerült hozzáadni. Próbálja újra hozzáadni őket.</string>
 </resources>
