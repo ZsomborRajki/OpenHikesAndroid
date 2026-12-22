@@ -68,6 +68,10 @@ class RecordingDistanceAccumulator {
     val elevationLossMeters: Double?
         get() = if (elevation.hasChange) elevation.lossMeters else null
 
+    /** Whether there are heights and every one is exactly zero, as a source without altitude writes them. */
+    val hasOnlyZeroHeights: Boolean
+        get() = elevation.minimumMeters == 0.0 && elevation.maximumMeters == 0.0
+
     val segments: List<RouteSegment>
         get() = segmentsLedger.shown
 

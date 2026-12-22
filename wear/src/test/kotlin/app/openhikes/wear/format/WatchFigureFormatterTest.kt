@@ -47,11 +47,15 @@ class WatchFigureFormatterTest {
                 WatchFigureFormatter.distance(resources, 40.0, DistanceUnit.IMPERIAL),
                 WatchFigureFormatter.distance(resources, 5_230.0, DistanceUnit.IMPERIAL),
                 WatchFigureFormatter.minutes(resources, 600.0),
-                WatchFigureFormatter.minutes(resources, 3_754.0)
+                WatchFigureFormatter.minutes(resources, 3_754.0),
+                WatchFigureFormatter.climb(resources, 1_240.0, DistanceUnit.METRIC),
+                WatchFigureFormatter.climb(resources, 1_240.0, DistanceUnit.IMPERIAL),
+                WatchFigureFormatter.speed(resources, 1.4, DistanceUnit.METRIC),
+                WatchFigureFormatter.speed(resources, 1.4, DistanceUnit.IMPERIAL)
             )
             for (figure in figures) {
                 assertWithMessage("“$figure” in $tag").that(figure).doesNotContainMatch("\\d ")
-                assertWithMessage("“$figure” in $tag").that(figure).containsMatch("\\d[\u00A0\u2060]")
+                assertWithMessage("“$figure” in $tag").that(figure).containsMatch("\\d[\u00A0\u202F\u2060]")
             }
         }
     }
@@ -64,6 +68,28 @@ class WatchFigureFormatterTest {
 
         assertThat(french.figureLocale).isEqualTo(Locale.FRENCH)
         assertThat(WatchFigureFormatter.distance(french, 5_230.0, DistanceUnit.METRIC)).isEqualTo("5,2\u00A0km")
+    }
+
+    /** The phone's own rounding (`HikeMetricsFormatter`): a climb in whole meters or feet, a speed to a tenth. */
+    @Test
+    fun aClimbAndASpeedAreDrawnAndSpokenInTheHikersUnit() {
+        val english = resources(Locale.US)
+        val german = resources(Locale.GERMANY)
+
+        assertThat(WatchFigureFormatter.climb(english, 1_240.4, DistanceUnit.METRIC)).isEqualTo("1,240\u00A0m")
+        assertThat(WatchFigureFormatter.climb(english, 1_240.4, DistanceUnit.IMPERIAL)).isEqualTo("4,070\u00A0ft")
+        assertThat(WatchFigureFormatter.climb(english, 0.0, DistanceUnit.METRIC)).isEqualTo("0\u00A0m")
+        assertThat(WatchFigureFormatter.spokenClimb(english, 1_240.4, DistanceUnit.METRIC)).isEqualTo("1,240 meters")
+        assertThat(WatchFigureFormatter.spokenClimb(english, 1_240.4, DistanceUnit.IMPERIAL)).isEqualTo("4,070 feet")
+        assertThat(WatchFigureFormatter.speed(english, 1.4, DistanceUnit.METRIC)).isEqualTo("5.0\u00A0km/h")
+        assertThat(WatchFigureFormatter.speed(english, 1.4, DistanceUnit.IMPERIAL)).isEqualTo("3.1\u00A0mph")
+        assertThat(WatchFigureFormatter.spokenSpeed(english, 1.4, DistanceUnit.METRIC))
+            .isEqualTo("5.0 kilometers per hour")
+        assertThat(WatchFigureFormatter.spokenSpeed(english, 1.4, DistanceUnit.IMPERIAL))
+            .isEqualTo("3.1 miles per hour")
+        assertThat(WatchFigureFormatter.climb(german, 1_240.4, DistanceUnit.METRIC)).isEqualTo("1.240\u00A0m")
+        assertThat(WatchFigureFormatter.spokenSpeed(german, 1.4, DistanceUnit.METRIC))
+            .isEqualTo("5,0 Kilometer pro Stunde")
     }
 
     @Test
@@ -224,6 +250,8 @@ class WatchFigureFormatterTest {
         assertThat(WatchFigureFormatter.minutes(japaneseThenGerman, 3_754.0)).isEqualTo("1\u2060時間\u200B02\u2060分")
         assertThat(WatchFigureFormatter.spokenDistance(portugal, 5_449.0, DistanceUnit.METRIC))
             .isEqualTo("5,4 quilómetros")
+        assertThat(WatchFigureFormatter.spokenClimb(korean, 342.0, DistanceUnit.METRIC)).isEqualTo("342 meters")
+        assertThat(WatchFigureFormatter.speed(korean, 1.4, DistanceUnit.METRIC)).isEqualTo("5.0\u00A0km/h")
     }
 
     /**

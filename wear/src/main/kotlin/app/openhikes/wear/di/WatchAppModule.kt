@@ -32,7 +32,9 @@ import app.openhikes.wear.record.FileWatchWalkOutbox
 import app.openhikes.wear.record.PhoneAutoPauseSwitch
 import app.openhikes.wear.record.PhoneDistanceUnitSource
 import app.openhikes.wear.record.RecordingServiceStarter
+import app.openhikes.wear.record.RecordingWristTapper
 import app.openhikes.wear.record.SystemRecordingServiceStarter
+import app.openhikes.wear.record.VibratorRecordingWristTapper
 import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
 import app.openhikes.wear.record.WatchAutoPauseSwitch
 import app.openhikes.wear.record.WatchDistanceUnitSource
@@ -176,7 +178,7 @@ interface WatchFollowModule {
 /**
  * Recording a hike on the watch alone: its journal, the walks kept for the phone, their background
  * retry and the recording check their unasked sends wait on, the unit its figures are shown in,
- * whether it pauses by itself, and the foreground service.
+ * whether it pauses by itself, the wrist taps that confirm it, and the foreground service.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -204,4 +206,7 @@ interface WatchRecordModule {
 
     @Binds
     fun bindRecordingServiceStarter(impl: SystemRecordingServiceStarter): RecordingServiceStarter
+
+    @Binds
+    fun bindRecordingWristTapper(impl: VibratorRecordingWristTapper): RecordingWristTapper
 }

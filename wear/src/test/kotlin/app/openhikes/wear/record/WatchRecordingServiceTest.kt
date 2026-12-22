@@ -31,6 +31,7 @@ import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -64,6 +65,8 @@ class WatchRecordingServiceTest {
         override fun fixes(): Flow<LocationFix> = nextFlow()
     }
 
+    private val taps = mutableListOf<RecordingTap>()
+
     private fun TestScope.recorderWith(location: WatchLocationSource): WatchRecorder {
         val io = UnconfinedTestDispatcher(testScheduler)
         val outbox = InMemoryWatchWalkOutbox()
@@ -87,6 +90,7 @@ class WatchRecordingServiceTest {
             outbox = outbox,
             location = location,
             service = FakeRecordingServiceStarter(),
+            tapper = { taps += it },
             phone = phone,
             follow = follow,
             sender = sender,
@@ -114,6 +118,22 @@ class WatchRecordingServiceTest {
         val part = status.getPart(status.partNames.single()) as Status.StopwatchPart
         assertThat(notification.flags and Notification.FLAG_ONGOING_EVENT).isNotEqualTo(0)
         return part
+    }
+
+    @Test
+    fun theStartIsFeltOnlyOnceTheServiceIsInTheForeground() = runTest {
+        val recorder = recorderWith(ScriptedLocation { MutableSharedFlow() })
+        recorder.start()
+        runCurrent()
+        assertThat(taps).isEmpty()
+
+        val service = buildService(recorder)
+        service.onStartCommand(Intent(context, WatchRecordingService::class.java), 0, 1)
+        runCurrent()
+
+        assertThat(shadowOf(service).lastForegroundNotificationId).isEqualTo(WatchRecordingService.NOTIFICATION_ID)
+        assertThat(taps).containsExactly(RecordingTap.STARTED)
+        service.onDestroy()
     }
 
     @Test

@@ -104,6 +104,10 @@
     <string name="watch_channel_description">Muestra la excursión que graba este reloj mientras estás fuera de la app.</string>
     <string name="record_home_label">Grabar una excursión</string>
     <string name="record_on_this_watch">En este reloj</string>
+    <string name="record_climb">Desnivel positivo</string>
+    <string name="record_average_speed">Vel. media</string>
+    <string name="record_average_speed_spoken">Velocidad media</string>
+    <string name="record_figure_missing_spoken">No disponible</string>
     <string name="record_start">Iniciar excursión</string>
     <string name="record_starting">Iniciando…</string>
     <string name="record_note">Graba en este reloj, con o sin tu teléfono. La excursión pasa a tu teléfono cuando vuelve a estar al alcance.</string>

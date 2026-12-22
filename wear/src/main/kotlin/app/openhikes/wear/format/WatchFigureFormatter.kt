@@ -60,15 +60,19 @@ private val Locale.wordsLocale: Locale
  * Every figure follows the [figureLocale] of the screen's or tile's resources, including when
  * the words around it fall back to English.
  *
- * A figure TalkBack reads ([spokenDistance], [spokenMinutes]) is the same figure in the words the
- * phone's widgets speak it in: ICU's full unit names, with the plural the number takes, joined as
- * the language joins two units (`1 hour 5 minutes`, `1 Stunde, 5 Minuten`), never a resource's
- * abbreviation, which a screen reader spells out or misreads.
+ * A figure TalkBack reads ([spokenDistance], [spokenClimb], [spokenSpeed], [spokenMinutes]) is the
+ * same figure in the words the phone's widgets speak it in: ICU's full unit names, with the plural
+ * the number takes, joined as the language joins two units (`1 hour 5 minutes`,
+ * `1 Stunde, 5 Minuten`), never a resource's abbreviation, which a screen reader spells out or
+ * misreads.
  */
 @Suppress("TooManyFunctions") // One formatter for every figure the watch shows.
 object WatchFigureFormatter {
     private const val SECONDS_PER_MINUTE = 60
     private const val SECONDS_PER_HOUR = 3600
+    private const val FEET_PER_METER = 3.280839895
+    private const val MPS_TO_KMH = 3.6
+    private const val MPS_TO_MPH = 2.23693629
     private const val COMPACT_LENGTH = 7
 
     fun distance(
@@ -113,10 +117,60 @@ object WatchFigureFormatter {
             Length.FEET -> MeasureUnit.FOOT
             Length.MILES -> MeasureUnit.MILE
         }
+        return measurement(resources, value, decimals, measure, UnitWidth.FULL_NAME)
+    }
+
+    /** A climb as the phone draws it, in whole meters or feet however far up: `1,240 m`, `4,068 ft`. */
+    fun climb(resources: Resources, meters: Double, unit: DistanceUnit): String {
+        val symbol = when (unit) {
+            DistanceUnit.METRIC -> R.string.distance_meters
+            DistanceUnit.IMPERIAL -> R.string.distance_feet
+        }
+        return resources.getString(symbol, number(climbValue(meters, unit), 0, resources.figureLocale))
+    }
+
+    /** [climb] as TalkBack reads it: `1,240 meters`. */
+    fun spokenClimb(resources: Resources, meters: Double, unit: DistanceUnit): String {
+        val measure = when (unit) {
+            DistanceUnit.METRIC -> MeasureUnit.METER
+            DistanceUnit.IMPERIAL -> MeasureUnit.FOOT
+        }
+        return measurement(resources, climbValue(meters, unit), 0, measure, UnitWidth.FULL_NAME)
+    }
+
+    private fun climbValue(meters: Double, unit: DistanceUnit): Double = when (unit) {
+        DistanceUnit.METRIC -> meters
+        DistanceUnit.IMPERIAL -> meters * FEET_PER_METER
+    }
+
+    /** A speed as the phone draws it, to one decimal: `5.0 km/h`, `3.1 mph`. The unit stays on the figure's line. */
+    fun speed(resources: Resources, metersPerSecond: Double, unit: DistanceUnit): String =
+        speed(resources, metersPerSecond, unit, UnitWidth.SHORT).replace(' ', '\u00A0')
+
+    /** [speed] as TalkBack reads it: `5.0 kilometers per hour`. */
+    fun spokenSpeed(resources: Resources, metersPerSecond: Double, unit: DistanceUnit): String =
+        speed(resources, metersPerSecond, unit, UnitWidth.FULL_NAME)
+
+    private fun speed(resources: Resources, metersPerSecond: Double, unit: DistanceUnit, width: UnitWidth): String =
+        when (unit) {
+            DistanceUnit.METRIC ->
+                measurement(resources, metersPerSecond * MPS_TO_KMH, 1, MeasureUnit.KILOMETER_PER_HOUR, width)
+            DistanceUnit.IMPERIAL ->
+                measurement(resources, metersPerSecond * MPS_TO_MPH, 1, MeasureUnit.MILE_PER_HOUR, width)
+        }
+
+    /** ICU's [value] with its unit in the language of the resources' words, and its figure in [figureLocale]. */
+    private fun measurement(
+        resources: Resources,
+        value: Double,
+        decimals: Int,
+        measure: MeasureUnit,
+        width: UnitWidth
+    ): String {
         val locale = resources.figureLocale
         val words = locale.wordsLocale
         val wordsFormatter = NumberFormatter.withLocale(words).precision(Precision.fixedFraction(decimals))
-        val measurement = wordsFormatter.unit(measure).unitWidth(UnitWidth.FULL_NAME).format(value).toString()
+        val measurement = wordsFormatter.unit(measure).unitWidth(width).format(value).toString()
         if (words == locale) return measurement
         val wordsFigure = wordsFormatter.format(value).toString()
         return measurement.replaceFirst(wordsFigure, number(value, decimals, locale))

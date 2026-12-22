@@ -224,6 +224,9 @@ class RecordingTraceReuseTest {
                 .containsExactlyElementsIn(AutoPauseWalkFixture.KEPT_SECONDS).inOrder()
             assertThat(points.filter { it.boundary == RouteBoundary.PAUSED }.map { it.timestampEpochMillis })
                 .containsExactly(startMillis + AutoPauseWalkFixture.RESUMED_AT_SECOND * 1_000L)
+            val stats = harness.controller.stats.value
+            assertThat(stats.elevationGainMeters).isEqualTo(AutoPauseWalkFixture.CLIMB_METERS)
+            assertThat(stats.averageSpeedMps).isWithin(0.005).of(AutoPauseWalkFixture.AVERAGE_SPEED_MPS)
         } finally {
             harness.scope.cancel()
         }
