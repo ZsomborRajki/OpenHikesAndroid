@@ -77,6 +77,7 @@
     <string name="community_preview_open_in_my_hikes">Abrir em Minhas Trilhas</string>
     <string name="community_preview_already_in_list">Esta trilha já está na sua lista.</string>
     <string name="community_preview_import_failed">Não foi possível salvar esta trilha na sua biblioteca.</string>
+    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Esta rota é mapeada por colaboradores do OpenStreetMap.</string>
     <string name="community_preview_osm_link">Ver ou corrigir no OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

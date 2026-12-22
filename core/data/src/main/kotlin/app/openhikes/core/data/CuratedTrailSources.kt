@@ -726,7 +726,7 @@ internal class LaunchAwareCommonsPhotoSource @Inject constructor(
                 )
             }
         }
-        onProgress(CommonsRouteProgress.Picked(seeded.map { it.id }))
+        onProgress(CommonsRouteProgress.Picked(seeded.map { it.copy(localFilePath = null) }))
         for (photo in seeded) {
             onProgress(CommonsRouteProgress.Landed(photo))
         }

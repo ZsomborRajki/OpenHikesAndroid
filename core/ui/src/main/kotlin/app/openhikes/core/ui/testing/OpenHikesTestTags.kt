@@ -548,6 +548,8 @@ object OpenHikesTestTags {
     const val COMMUNITY_IMPORT_BUTTON = "community-import-button"
     const val COMMUNITY_IMPORT_TOOLBAR_BUTTON = "community-import-toolbar-button"
     const val COMMUNITY_IMPORT_RETRY_PHOTOS = "community-import-retry-photos"
+    const val COMMUNITY_SAVE_FAILURE_DIALOG = "community-save-failure-dialog"
+    const val COMMUNITY_SAVE_FAILURE_DISMISS = "community-save-failure-dismiss"
     const val COMMUNITY_TRAIL_FACTS = "community-trail-facts"
     const val COMMUNITY_TRAIL_WEBSITE = "community-trail-website"
     const val COMMUNITY_OSM_ATTRIBUTION = "community-osm-attribution"

@@ -1797,6 +1797,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     var nextCommunityImportFailure: Throwable? = null
+
+    /** When set, [importCommunityTrail] waits for it before it reads any staged photo. */
+    var communityImportGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var nextCommunityPhotoFailureIndices: Set<Int> = emptySet()
 
     /** Whether a retry can fetch an owed photo again when it is not offered a readable staged copy. */
@@ -1820,6 +1823,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         route: List<RouteCoordinate>,
         commonsPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityImportOutcome> {
+        communityImportGate?.await()
         val failure = nextCommunityImportFailure?.also { nextCommunityImportFailure = null }
         val existing = hikesState.value.firstOrNull { !it.isRecording && it.importedFromListingId == listing.id }
         return when {

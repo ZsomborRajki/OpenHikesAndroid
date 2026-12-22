@@ -77,6 +77,7 @@
     <string name="community_preview_open_in_my_hikes">Öppna i Mina vandringar</string>
     <string name="community_preview_already_in_list">Den här vandringen finns redan i din lista.</string>
     <string name="community_preview_import_failed">Det gick inte att spara vandringen i ditt bibliotek.</string>
+    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Den här rutten är kartlagd av OpenStreetMap-bidragsgivare.</string>
     <string name="community_preview_osm_link">Visa eller korrigera på OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

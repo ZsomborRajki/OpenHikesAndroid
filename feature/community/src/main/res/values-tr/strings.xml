@@ -77,6 +77,7 @@
     <string name="community_preview_open_in_my_hikes">Yürüyüşlerim’de Aç</string>
     <string name="community_preview_already_in_list">Bu yürüyüş zaten listenizde.</string>
     <string name="community_preview_import_failed">Bu yürüyüş kitaplığınıza kaydedilemedi.</string>
+    <string name="community_save_failed_dismiss">Tamam</string>
     <string name="community_preview_osm_attribution">Bu rota, OpenStreetMap katkıda bulunanları tarafından haritalandırıldı.</string>
     <string name="community_preview_osm_link">OpenStreetMap’te görüntüleyin ya da düzeltin</string>
     <plurals name="community_preview_photos_failed">

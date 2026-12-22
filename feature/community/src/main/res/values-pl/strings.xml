@@ -77,6 +77,7 @@
     <string name="community_preview_open_in_my_hikes">Otwórz na liście „Moje wędrówki”</string>
     <string name="community_preview_already_in_list">Ta wędrówka jest już na Twojej liście.</string>
     <string name="community_preview_import_failed">Nie udało się zapisać tej wędrówki w Twojej bibliotece.</string>
+    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Tę trasę nanieśli na mapę autorzy OpenStreetMap.</string>
     <string name="community_preview_osm_link">Zobacz lub popraw w OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

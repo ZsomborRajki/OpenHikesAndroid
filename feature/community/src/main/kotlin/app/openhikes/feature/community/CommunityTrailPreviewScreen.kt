@@ -68,8 +68,7 @@ fun CommunityTrailPreviewRoute(
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
         val hikeId = uiState.pendingOpenHikeId ?: return@LaunchedEffect
-        viewModel.onConsumePendingOpenHike()
-        onOpenSavedHike(hikeId)
+        if (viewModel.onOpeningSavedHike()) onOpenSavedHike(hikeId)
     }
     LaunchedEffect(uiState.pendingOpenPhotoId) {
         val photoId = uiState.pendingOpenPhotoId ?: return@LaunchedEffect

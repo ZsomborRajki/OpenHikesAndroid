@@ -77,6 +77,7 @@
     <string name="community_preview_open_in_my_hikes">Otevřít v Mých túrách</string>
     <string name="community_preview_already_in_list">Tato túra už ve vašem seznamu je.</string>
     <string name="community_preview_import_failed">Tuto túru se nepodařilo uložit do vaší knihovny.</string>
+    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Tuto trasu zmapovali přispěvatelé OpenStreetMap.</string>
     <string name="community_preview_osm_link">Zobrazit nebo opravit v OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">
