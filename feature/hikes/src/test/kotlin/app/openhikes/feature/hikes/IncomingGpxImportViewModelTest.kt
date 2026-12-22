@@ -10,8 +10,8 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.model.TrailWalkPhase
-import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -286,14 +286,15 @@ class IncomingGpxImportViewModelTest {
     fun theNamesOfPicturesLeftOutComeBackWithTheirReport() = runTest {
         val fake = FakeHikeRepository()
         fake.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.zip")
-        val leftOut = UnopenedPhotos(count = 4, fileNames = listOf("photo-1.tiff", "photo-2.tiff", "photo-5.jp2"))
+        val unopened = LeftOutPhotos(count = 4, fileNames = listOf("photo-1.tiff", "photo-2.tiff", "photo-5.jp2"))
+        val tooLarge = LeftOutPhotos(count = 1, fileNames = listOf("photo-7.dng"))
         val repo = object : HikeRepository by fake {
             override suspend fun importIncomingGpxUri(
                 uriString: String,
                 requireGpxFileName: Boolean,
                 chooser: GpxTrackChooser
-            ): GpxImportResult =
-                (fake.importGpxUri(uriString, chooser) as GpxImportResult.Success).copy(unopenedPhotos = leftOut)
+            ): GpxImportResult = (fake.importGpxUri(uriString, chooser) as GpxImportResult.Success)
+                .copy(unopenedPhotos = unopened, tooLargePhotos = tooLarge)
         }
         val savedState = SavedStateHandle()
         val before = incomingViewModel(repo, savedState = savedState)
@@ -301,7 +302,8 @@ class IncomingGpxImportViewModelTest {
         before.onIncomingGpx(LOOP_URI)
         advanceUntilIdle()
         val unread = checkNotNull(before.uiState.value.importReport)
-        assertThat(unread.report.unopenedPhotos).isEqualTo(leftOut)
+        assertThat(unread.report.unopenedPhotos).isEqualTo(unopened)
+        assertThat(unread.report.tooLargePhotos).isEqualTo(tooLarge)
 
         val after = incomingViewModel(repo, savedState = savedState.copied())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { after.uiState.collect {} }

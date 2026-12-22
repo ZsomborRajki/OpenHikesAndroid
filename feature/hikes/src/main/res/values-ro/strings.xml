@@ -256,6 +256,11 @@
         <item quantity="few">%1$d poze (%2$s) nu au fost importate, pentru că Android nu le poate deschide.</item>
         <item quantity="other">%1$d de poze (%2$s) nu au fost importate, pentru că Android nu le poate deschide.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d poză (%2$s) nu a fost importată, pentru că este prea mare.</item>
+        <item quantity="few">%1$d poze (%2$s) nu au fost importate, pentru că sunt prea mari.</item>
+        <item quantity="other">%1$d de poze (%2$s) nu au fost importate, pentru că sunt prea mari.</item>
+    </plurals>
     <string name="hikes_import_landed">S-a importat „%1$s”.</string>
     <string name="hikes_import_landed_open">Deschideți</string>
     <string name="hikes_importing_file_of">Se importă fișierul %1$d din %2$d…</string>

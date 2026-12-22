@@ -3,7 +3,7 @@ package app.openhikes.feature.hikes
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
-import app.openhikes.core.model.UnopenedPhotos
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -48,22 +48,29 @@ class GpxImportBatchTest {
     }
 
     @Test
-    fun aZipWithPicturesAndroidCannotOpenIsNamedWithThem() = runTest {
+    fun aZipWithPicturesLeftOutIsNamedWithThem() = runTest {
         val repo = repoWithFiles()
-        val leftOut = UnopenedPhotos(count = 1, fileNames = listOf("photo-2.tiff"))
+        val unopened = LeftOutPhotos(count = 1, fileNames = listOf("photo-2.tiff"))
+        val tooLarge = LeftOutPhotos(count = 1, fileNames = listOf("photo-3.dng"))
 
         val outcome = GpxImportBatch(listOf(LOOP_URI, CROWDED_URI)).run(
             scope = this,
             nameOf = repo::documentDisplayName,
             import = { uri ->
                 val result = repo.importGpxUri(uri) as GpxImportResult.Success
-                if (uri == LOOP_URI) result.copy(unopenedPhotos = leftOut) else result
+                if (uri == LOOP_URI) result.copy(unopenedPhotos = unopened, tooLargePhotos = tooLarge) else result
             }
         )
 
         val note = outcome.summary.leftOut.first()
-        assertThat(note).isEqualTo(GpxImportFileNote(1, "Thumsee.gpx", unopenedPhotos = leftOut))
-        assertThat(note.leftOut.unopenedPhotos).isEqualTo(leftOut)
+        assertThat(note)
+            .isEqualTo(GpxImportFileNote(1, "Thumsee.gpx", unopenedPhotos = unopened, tooLargePhotos = tooLarge))
+        assertThat(note.leftOut.unopenedPhotos).isEqualTo(unopened)
+        assertThat(note.leftOut.tooLargePhotos).isEqualTo(tooLarge)
+        // A summary the version before saved knows no such photos, and is still told.
+        val before = """{"importedHikeCount":1,"notes":[{"position":1,"fileName":"Thumsee.gpx","photosLeftOut":2}]}"""
+        assertThat(decodeBatchSummary(before)?.leftOut)
+            .containsExactly(GpxImportFileNote(1, "Thumsee.gpx", photosLeftOut = 2))
     }
 
     @Test
