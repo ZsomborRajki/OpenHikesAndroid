@@ -2,7 +2,6 @@
     <string name="route_edit_title">ルートを編集</string>
     <string name="route_edit_save">保存</string>
     <string name="route_edit_footnote">ルートの端をドラッグして切り取るか、マップ上のラインを長押しして別の道に引き寄せます。元のルートは保持されます。</string>
-    <string name="route_edit_loading">ルートを測定中…</string>
     <string name="route_edit_stat_distance">距離</string>
     <string name="route_edit_stat_stretch">区間</string>
     <string name="route_edit_stat_duration">時間</string>

@@ -26,11 +26,9 @@
     <string name="recording_stat_duration">Duur</string>
     <string name="recording_stat_moving_time">Beweegtijd</string>
     <string name="recording_stat_climb">Hoogtewinst</string>
-    <string name="recording_stat_descent">Hoogteverlies</string>
     <string name="recording_stat_avg_speed">Gem. snelheid</string>
     <string name="recording_stat_current_speed">Huidige snelheid</string>
     <string name="recording_stat_accuracy">GPS-nauwkeurigheid</string>
-    <string name="recording_stat_points">Punten</string>
     <string name="recording_recovery_resumed_title">Opname hervat na herstart</string>
     <string name="recording_recovery_resumed_body">Je lopende padlogboek is automatisch hersteld.</string>
     <string name="recording_recovery_decision_title">Onvoltooide opname gevonden</string>

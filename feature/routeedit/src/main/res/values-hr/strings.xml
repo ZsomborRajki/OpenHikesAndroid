@@ -3,7 +3,6 @@
     <string name="route_edit_title">Uredi rutu</string>
     <string name="route_edit_save">Spremi</string>
     <string name="route_edit_footnote">Povucite bilo koji kraj rute kako biste ga odrezali ili držite liniju na karti i povucite je na drugi put. Izvornik se zadržava.</string>
-    <string name="route_edit_loading">Mjerenje rute…</string>
     <string name="route_edit_stat_distance">Udaljenost</string>
     <string name="route_edit_stat_stretch">Dionica</string>
     <string name="route_edit_stat_duration">Trajanje</string>

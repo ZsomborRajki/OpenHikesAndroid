@@ -27,11 +27,9 @@
     <string name="recording_stat_duration">Trajanje</string>
     <string name="recording_stat_moving_time">Vrijeme kretanja</string>
     <string name="recording_stat_climb">Ukupni uspon</string>
-    <string name="recording_stat_descent">Ukupni spust</string>
     <string name="recording_stat_avg_speed">Prosj. brzina</string>
     <string name="recording_stat_current_speed">Trenutačna brzina</string>
     <string name="recording_stat_accuracy">Točnost GPS-a</string>
-    <string name="recording_stat_points">Točke</string>
     <string name="recording_recovery_resumed_title">Snimanje nastavljeno nakon ponovnog pokretanja</string>
     <string name="recording_recovery_resumed_body">Dnevnik staze u tijeku automatski je vraćen.</string>
     <string name="recording_recovery_decision_title">Pronađena je nedovršena snimka</string>

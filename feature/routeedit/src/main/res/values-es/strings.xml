@@ -3,7 +3,6 @@
     <string name="route_edit_title">Editar ruta</string>
     <string name="route_edit_save">Guardar</string>
     <string name="route_edit_footnote">Arrastra un extremo de la ruta para recortarlo, o mantén pulsada la línea en el mapa y llévala a otro camino. El original se conserva.</string>
-    <string name="route_edit_loading">Midiendo la ruta…</string>
     <string name="route_edit_stat_distance">Distancia</string>
     <string name="route_edit_stat_stretch">Trecho</string>
     <string name="route_edit_stat_duration">Duración</string>

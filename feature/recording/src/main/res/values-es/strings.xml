@@ -27,11 +27,9 @@
     <string name="recording_stat_duration">Duración</string>
     <string name="recording_stat_moving_time">Tiempo en movimiento</string>
     <string name="recording_stat_climb">Desnivel positivo</string>
-    <string name="recording_stat_descent">Desnivel negativo</string>
     <string name="recording_stat_avg_speed">Vel. media</string>
     <string name="recording_stat_current_speed">Velocidad actual</string>
     <string name="recording_stat_accuracy">Precisión del GPS</string>
-    <string name="recording_stat_points">Puntos</string>
     <string name="recording_recovery_resumed_title">Grabación reanudada tras reiniciar</string>
     <string name="recording_recovery_resumed_body">El diario de tu sendero en curso se ha restaurado automáticamente.</string>
     <string name="recording_recovery_decision_title">Se ha encontrado una grabación sin terminar</string>

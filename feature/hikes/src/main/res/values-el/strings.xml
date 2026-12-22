@@ -112,12 +112,6 @@
     <string name="hike_detail_about_description">Περιγραφή</string>
     <string name="hike_detail_about_author">Δημιουργός</string>
     <string name="hike_detail_about_keywords">Λέξεις-κλειδιά</string>
-    <string name="hike_detail_section_segments">Τμήματα</string>
-    <string name="hike_detail_segment_label">Τμήμα %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d σημείο</item>
-        <item quantity="other">%1$s · %2$d σημεία</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Στον χάρτη</string>
     <string name="hike_detail_section_photos">Φωτογραφίες</string>
     <string name="hike_detail_find_photos">Εύρεση φωτογραφιών αυτής της πεζοπορίας</string>

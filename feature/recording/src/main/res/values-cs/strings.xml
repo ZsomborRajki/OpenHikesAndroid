@@ -28,11 +28,9 @@
     <string name="recording_stat_duration">Doba trvání</string>
     <string name="recording_stat_moving_time">Čas v pohybu</string>
     <string name="recording_stat_climb">Celkové stoupání</string>
-    <string name="recording_stat_descent">Celkové klesání</string>
     <string name="recording_stat_avg_speed">Prům. rychlost</string>
     <string name="recording_stat_current_speed">Aktuální rychlost</string>
     <string name="recording_stat_accuracy">Přesnost GPS</string>
-    <string name="recording_stat_points">Body</string>
     <string name="recording_recovery_resumed_title">Záznam pokračuje po restartu</string>
     <string name="recording_recovery_resumed_body">Deník rozpracované trasy byl automaticky obnoven.</string>
     <string name="recording_recovery_decision_title">Nalezen nedokončený záznam</string>

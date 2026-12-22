@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Drumețiile mele</string>
-    <string name="community_tab_community">Comunitate</string>
     <string name="community_section_default_title">Drumeții din comunitate</string>
     <string name="community_section_near_area">Lângă %1$s</string>
     <string name="community_loading_hikes">Se caută drumeții din comunitate…</string>
@@ -14,7 +12,6 @@
     <string name="community_try_again">Reîncercați</string>
     <string name="community_osm_list_credit">Trasee furnizate de contribuitorii OpenStreetMap.</string>
     <string name="community_saved_badge">Salvat</string>
-    <string name="community_active_hike_section">În desfășurare</string>
     <string name="community_active_recording_badge">Înregistrare</string>
     <string name="community_active_walking_badge">Pe traseu</string>
     <string name="community_outage_offline_title">Sunteți offline</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s – %2$s</string>
     <string name="community_between_from">De la %1$s</string>
     <string name="community_between_to">Spre %1$s</string>
-    <string name="community_preview_back">Înapoi</string>
     <string name="community_preview_credit">De la contribuitorii OpenStreetMap</string>
     <string name="community_preview_loading">Se încarcă ruta…</string>
     <string name="community_preview_failure_title">Acest traseu nu a putut fi încărcat</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Cea mai înaltă</string>
     <string name="community_preview_stats_low">Cel mai jos</string>
     <string name="community_preview_photos_heading">Poze</string>
-    <string name="community_preview_photos_loading">Se încarcă</string>
     <string name="community_preview_commons_searching">Se caută poze de-a lungul traseului…</string>
     <string name="community_preview_commons_attribution">Poze de pe Wikimedia Commons, fiecare cu propria licență. Deschideți una pentru a vedea cine a făcut-o.</string>
     <string name="community_preview_photo_tile_cd">Poza %1$d din %2$d</string>

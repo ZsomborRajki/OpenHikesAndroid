@@ -3,7 +3,6 @@
     <string name="route_edit_title">Editați ruta</string>
     <string name="route_edit_save">Salvați</string>
     <string name="route_edit_footnote">Trageți de un capăt al rutei pentru a-l tăia sau țineți apăsat pe linie pe hartă și trageți-o pe altă potecă. Originalul este păstrat.</string>
-    <string name="route_edit_loading">Se măsoară ruta…</string>
     <string name="route_edit_stat_distance">Distanță</string>
     <string name="route_edit_stat_stretch">Porțiune</string>
     <string name="route_edit_stat_duration">Durată</string>

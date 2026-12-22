@@ -26,11 +26,9 @@
     <string name="recording_stat_duration">Tidslängd</string>
     <string name="recording_stat_moving_time">Tid i rörelse</string>
     <string name="recording_stat_climb">Höjdökning</string>
-    <string name="recording_stat_descent">Höjdminskning</string>
     <string name="recording_stat_avg_speed">Snittfart</string>
     <string name="recording_stat_current_speed">Aktuell hastighet</string>
     <string name="recording_stat_accuracy">GPS-noggrannhet</string>
-    <string name="recording_stat_points">Punkter</string>
     <string name="recording_recovery_resumed_title">Inspelningen återupptogs efter omstart</string>
     <string name="recording_recovery_resumed_body">Loggen för din pågående vandring återställdes automatiskt.</string>
     <string name="recording_recovery_decision_title">Oavslutad inspelning hittades</string>

@@ -26,11 +26,9 @@
     <string name="recording_stat_duration">Süre</string>
     <string name="recording_stat_moving_time">Hareket Süresi</string>
     <string name="recording_stat_climb">Yükseklik Kazancı</string>
-    <string name="recording_stat_descent">Yükseklik Kaybı</string>
     <string name="recording_stat_avg_speed">Ort. Hız</string>
     <string name="recording_stat_current_speed">Şu Anki Hız</string>
     <string name="recording_stat_accuracy">GPS doğruluğu</string>
-    <string name="recording_stat_points">Noktalar</string>
     <string name="recording_recovery_resumed_title">Kayıt yeniden başlatmanın ardından sürdürüldü</string>
     <string name="recording_recovery_resumed_body">Devam eden parkur günlüğünüz otomatik olarak geri yüklendi.</string>
     <string name="recording_recovery_decision_title">Bitmemiş kayıt bulundu</string>

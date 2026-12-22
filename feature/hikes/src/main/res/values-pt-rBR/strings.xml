@@ -113,13 +113,6 @@
     <string name="hike_detail_about_description">Descrição</string>
     <string name="hike_detail_about_author">Autoria</string>
     <string name="hike_detail_about_keywords">Palavras-chave</string>
-    <string name="hike_detail_section_segments">Segmentos</string>
-    <string name="hike_detail_segment_label">Segmento %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d ponto</item>
-        <item quantity="many">%1$s · %2$d pontos</item>
-        <item quantity="other">%1$s · %2$d pontos</item>
-    </plurals>
     <string name="hike_detail_section_on_map">No Mapa</string>
     <string name="hike_detail_section_photos">Fotos</string>
     <string name="hike_detail_find_photos">Encontrar Fotos Desta Trilha</string>

@@ -27,11 +27,9 @@
     <string name="recording_stat_duration">Durată</string>
     <string name="recording_stat_moving_time">Timp în mișcare</string>
     <string name="recording_stat_climb">Urcare totală</string>
-    <string name="recording_stat_descent">Coborâre totală</string>
     <string name="recording_stat_avg_speed">Viteză medie</string>
     <string name="recording_stat_current_speed">Viteză actuală</string>
     <string name="recording_stat_accuracy">Precizie GPS</string>
-    <string name="recording_stat_points">Puncte</string>
     <string name="recording_recovery_resumed_title">Înregistrarea a continuat după repornire</string>
     <string name="recording_recovery_resumed_body">Jurnalul traseului în curs a fost restabilit automat.</string>
     <string name="recording_recovery_decision_title">S-a găsit o înregistrare neterminată</string>

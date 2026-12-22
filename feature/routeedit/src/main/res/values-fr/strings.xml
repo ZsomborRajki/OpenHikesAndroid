@@ -3,7 +3,6 @@
     <string name="route_edit_title">Modifier l’itinéraire</string>
     <string name="route_edit_save">Enregistrer</string>
     <string name="route_edit_footnote">Faites glisser une extrémité de l’itinéraire pour la couper, ou maintenez la ligne sur la carte et tirez-la sur un autre chemin. L’original est conservé.</string>
-    <string name="route_edit_loading">Mesure de l’itinéraire…</string>
     <string name="route_edit_stat_distance">Distance</string>
     <string name="route_edit_stat_stretch">Tronçon</string>
     <string name="route_edit_stat_duration">Durée</string>

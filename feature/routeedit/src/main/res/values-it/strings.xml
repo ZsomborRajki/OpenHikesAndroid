@@ -3,7 +3,6 @@
     <string name="route_edit_title">Modifica percorso</string>
     <string name="route_edit_save">Salva</string>
     <string name="route_edit_footnote">Trascina un’estremità del percorso per tagliarla, oppure tieni premuta la linea sulla mappa e spostala su un altro sentiero. L’originale viene conservato.</string>
-    <string name="route_edit_loading">Misurazione del percorso…</string>
     <string name="route_edit_stat_distance">Distanza</string>
     <string name="route_edit_stat_stretch">Parte</string>
     <string name="route_edit_stat_duration">Durata</string>

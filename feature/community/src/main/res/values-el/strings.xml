@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Οι πεζοπορίες μου</string>
-    <string name="community_tab_community">Κοινότητα</string>
     <string name="community_section_default_title">Πεζοπορίες κοινότητας</string>
     <string name="community_section_near_area">Κοντά σε: %1$s</string>
     <string name="community_loading_hikes">Αναζήτηση πεζοποριών κοινότητας…</string>
@@ -14,7 +12,6 @@
     <string name="community_try_again">Νέα δοκιμή</string>
     <string name="community_osm_list_credit">Διαδρομές μονοπατιών από τους συντελεστές του OpenStreetMap.</string>
     <string name="community_saved_badge">Αποθηκεύτηκε</string>
-    <string name="community_active_hike_section">Σε εξέλιξη</string>
     <string name="community_active_recording_badge">Εγγραφή</string>
     <string name="community_active_walking_badge">Σε εξέλιξη</string>
     <string name="community_outage_offline_title">Είστε εκτός σύνδεσης</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s έως %2$s</string>
     <string name="community_between_from">Από: %1$s</string>
     <string name="community_between_to">Προς %1$s</string>
-    <string name="community_preview_back">Πίσω</string>
     <string name="community_preview_credit">Από τους συντελεστές του OpenStreetMap</string>
     <string name="community_preview_loading">Φόρτωση διαδρομής…</string>
     <string name="community_preview_failure_title">Αδυναμία φόρτωσης αυτού του μονοπατιού</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Υψηλότερη</string>
     <string name="community_preview_stats_low">Χαμηλότερο</string>
     <string name="community_preview_photos_heading">Φωτογραφίες</string>
-    <string name="community_preview_photos_loading">Φόρτωση</string>
     <string name="community_preview_commons_searching">Αναζήτηση φωτογραφιών κατά μήκος του μονοπατιού…</string>
     <string name="community_preview_commons_attribution">Φωτογραφίες από τα Wikimedia Commons, η καθεμία με τη δική της άδεια. Ανοίξτε μία για να δείτε ποιος την τράβηξε.</string>
     <string name="community_preview_photo_tile_cd">Φωτογραφία %1$d από %2$d</string>

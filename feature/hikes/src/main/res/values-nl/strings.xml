@@ -112,12 +112,6 @@
     <string name="hike_detail_about_description">Beschrijving</string>
     <string name="hike_detail_about_author">Auteur</string>
     <string name="hike_detail_about_keywords">Trefwoorden</string>
-    <string name="hike_detail_section_segments">Segmenten</string>
-    <string name="hike_detail_segment_label">Segment %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punt</item>
-        <item quantity="other">%1$s · %2$d punten</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Op de kaart</string>
     <string name="hike_detail_section_photos">Foto’s</string>
     <string name="hike_detail_find_photos">Zoek foto’s van deze wandeling</string>

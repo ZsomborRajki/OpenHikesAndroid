@@ -28,11 +28,9 @@
     <string name="recording_stat_duration">Тривалість</string>
     <string name="recording_stat_moving_time">Час у русі</string>
     <string name="recording_stat_climb">Набір висоти</string>
-    <string name="recording_stat_descent">Скидання висоти</string>
     <string name="recording_stat_avg_speed">Сер. швидкість</string>
     <string name="recording_stat_current_speed">Поточна швидкість</string>
     <string name="recording_stat_accuracy">Точність GPS</string>
-    <string name="recording_stat_points">Точки</string>
     <string name="recording_recovery_resumed_title">Запис поновлено після перезапуску</string>
     <string name="recording_recovery_resumed_body">Журнал поточної стежки відновлено автоматично.</string>
     <string name="recording_recovery_decision_title">Знайдено незавершений запис</string>
