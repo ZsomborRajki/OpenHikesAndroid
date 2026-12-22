@@ -3,6 +3,8 @@ package app.openhikes.core.location
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.storage.LibraryStorage
@@ -26,6 +28,7 @@ import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeArmedTrailStore
 import app.openhikes.core.testing.FakeBackgroundAllowancesSource
@@ -76,6 +79,7 @@ class BackgroundTrailTrackerTest {
     private lateinit var notifier: RecordingArrivalNotifier
     private lateinit var locationFeed: LocalFakeLocationFeed
     private lateinit var giveUpAlarm: RecordingGiveUpAlarm
+    private val weather = LocalFakeWeatherRepository()
 
     @Before
     fun setUp() {
@@ -696,6 +700,76 @@ class BackgroundTrailTrackerTest {
         assertThat(networkReads).isEqualTo(1)
     }
 
+    @Test
+    fun aWalkStartedOnArrivalAsksForNoWeatherUntilTheAppIsOpened() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        followWeatherOf(controller)
+        controller.onAppForegrounded()
+        controller.onAppBackgrounded()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+        assertThat(weather.isUntouched).isTrue()
+
+        controller.onAppForegrounded()
+        walkAlong(700.0)
+        assertThat(weather.sessions).containsExactly(WeatherAlertSession.Walking(hike.id))
+        assertThat(weather.moves).hasSize(1)
+
+        // Opened once, the walk is the hiker's: swiping the app away again changes nothing.
+        controller.onAppBackgrounded()
+        walkAlong(800.0)
+        assertThat(weather.moves).hasSize(2)
+        assertThat(controller.endWalk(null)).isInstanceOf(TrailWalkEnd.Kept::class.java)
+        assertThat(weather.sessions)
+            .containsExactly(WeatherAlertSession.Walking(hike.id), WeatherAlertSession.Browsing)
+            .inOrder()
+    }
+
+    @Test
+    fun anArrivalThatGaveUpWithTheAppClosedLeavesNoPositionWithTheWeather() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        followWeatherOf(controller)
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        testScheduler.advanceTimeBy(ArrivalConfirmation.GIVE_UP_AFTER_MILLIS + 1L)
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+
+        // A fix still on its way as the GPS stopped.
+        walkAlong(300.0)
+
+        assertThat(weather.isUntouched).isTrue()
+    }
+
+    @Test
+    fun aWalkStartedOnArrivalWithTheAppOnScreenHasItsWeatherFollowed() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        followWeatherOf(controller)
+        controller.onAppForegrounded()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+        assertThat(weather.moves).hasSize(4)
+        assertThat(weather.sessions).containsExactly(WeatherAlertSession.Walking(hike.id))
+    }
+
+    /** The weather as the application feeds it, with no screen; see [HikeWeatherSync]. */
+    private fun TestScope.followWeatherOf(controller: DefaultTrailWalkController) {
+        HikeWeatherSync(
+            recordingController = recordingController,
+            trailWalkController = controller,
+            locationFeed = locationFeed,
+            weatherRepository = weather,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            applicationScope = CoroutineScope(
+                backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)
+            )
+        ).start()
+    }
+
     /** GPS fixes [alongMeters] along the trail, half a minute apart, on foot. */
     private suspend fun TestScope.walkAlong(vararg alongMeters: Double) {
         for (meters in alongMeters) {
@@ -749,7 +823,7 @@ class BackgroundTrailTrackerTest {
             clock = hikeClock,
             hikeRepository = hikeRepository,
             userSettingsRepository = settings,
-            weatherRepository = LocalFakeWeatherRepository(),
+            weatherRepository = weather,
             locationFeed = locationFeed,
             recordingController = recordingController,
             notificationController = LiveUpdateNotificationController(

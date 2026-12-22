@@ -906,7 +906,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     /**
      * The hiker set off along the trail they arrived at: the walk starts in the service already
      * running for the arrival, so Android is not asked again for a start it may refuse from the
-     * background. Its junctions are read from what the phone holds until the app is opened.
+     * background. With OpenHikes off the screen, its junctions are read from what the phone holds
+     * until the app is opened.
      */
     private suspend fun startConfirmedArrivalLocked(
         record: TrailWalkRecord,
@@ -918,7 +919,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             endArrivalLocked(now)
             return
         }
-        runtime.junctionsOnPhoneOnly = true
+        runtime.junctionsOnPhoneOnly = runtime.isAppInForeground != true
         val activation = activateFollowingWalkLocked(
             record = record,
             hike = hike,

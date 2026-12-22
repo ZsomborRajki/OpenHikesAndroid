@@ -276,15 +276,46 @@ internal class LocalFakeWeatherRepository : WeatherRepository {
     val placedFlow = MutableStateFlow(app.openhikes.core.model.PlacedWeatherBadge())
     override val placedBadge: StateFlow<app.openhikes.core.model.PlacedWeatherBadge> = placedFlow.asStateFlow()
 
-    override fun start() = Unit
-    override fun pinToHiker(coordinate: GeoCoordinate?) = Unit
-    override fun unpinFromHiker() = Unit
+    /** Whether the badge is pinned to the hiker, as a recording pins it. */
+    var isPinned = false
+        private set
+    val pins = mutableListOf<GeoCoordinate?>()
+    val moves = mutableListOf<GeoCoordinate>()
+    val sessions = mutableListOf<WeatherAlertSession>()
+
+    /** Whether anything at all was asked of the weather, which would load it and may request it. */
+    val isUntouched: Boolean
+        get() = startCalls == 0 && pins.isEmpty() && moves.isEmpty() && sessions.isEmpty()
+    private var startCalls = 0
+
+    override fun start() {
+        startCalls += 1
+    }
+
+    override fun pinToHiker(coordinate: GeoCoordinate?) {
+        isPinned = true
+        pins += coordinate
+    }
+
+    override fun unpinFromHiker() {
+        isPinned = false
+    }
+
     override fun focusOnTrail(hikeId: HikeId, name: String, coordinates: List<GeoCoordinate>) = Unit
     override fun focusOnPlace(coordinate: GeoCoordinate, name: String) = Unit
-    override fun defaultToHiker(coordinate: GeoCoordinate) = Unit
-    override fun hikerMoved(coordinate: GeoCoordinate) = Unit
+    override fun defaultToHiker(coordinate: GeoCoordinate) {
+        moves += coordinate
+    }
+
+    override fun hikerMoved(coordinate: GeoCoordinate) {
+        moves += coordinate
+    }
+
     override fun focusOnHiker(coordinate: GeoCoordinate) = Unit
-    override fun updateAlertSession(session: WeatherAlertSession) = Unit
+    override fun updateAlertSession(session: WeatherAlertSession) {
+        sessions += session
+    }
+
     override fun refreshNow() = Unit
     override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
     override suspend fun resolvePlaceForCurrentSubject() = Unit

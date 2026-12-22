@@ -147,7 +147,13 @@ data class TrailWalkSessionState(
      * Whether Android took the request for fixes since the walk last started or went on. A
      * following [phase] is published a moment earlier, while the start can still be refused.
      */
-    val isLocationConfirmed: Boolean = false
+    val isLocationConfirmed: Boolean = false,
+    /**
+     * Where the hiker is may not leave the phone for trail following now: OpenHikes is not on
+     * screen, and no walk is under way that they have had it open for. An arrival being confirmed
+     * and the walk it starts are followed on what the phone holds until the app is opened.
+     */
+    val usesPhoneDataOnly: Boolean = false
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null

@@ -90,11 +90,13 @@ internal class TrailWalkRuntimeState(
     var junctionsOnPhoneOnly: Boolean = false
 
     /**
-     * Whether OpenHikes is on screen. An open trail screen watches GPS for its walk to start only
-     * then: with *Allow all the time* granted for Background Trail Tracking, a screen left open
-     * behind Home would otherwise keep GPS on for as long as the process lives.
+     * Whether OpenHikes is on screen, null in a process that has had none, as one Android started
+     * for a background location delivery. An open trail screen stops watching GPS for its walk to
+     * start once the app has left the screen: with *Allow all the time* granted for Background Trail
+     * Tracking, a screen left open behind Home would otherwise keep GPS on for as long as the
+     * process lives.
      */
-    var isAppInForeground: Boolean = true
+    var isAppInForeground: Boolean? = null
     val endedHikeIds: MutableSet<HikeId> = HashSet()
     var junctionAnnouncer: JunctionAnnouncer? = null
     var junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
@@ -154,6 +156,14 @@ internal class TrailWalkRuntimeState(
         !isRecordingActive() &&
         !hike.isRecording
 
+    /** See [TrailWalkSessionState.usesPhoneDataOnly]. */
+    private val usesPhoneDataOnly: Boolean
+        get() = if (activeRecord == null) {
+            isAppInForeground != true
+        } else {
+            junctionsOnPhoneOnly || isAppInForeground == null
+        }
+
     fun currentSessionState(): TrailWalkSessionState {
         val record = activeRecord
         return TrailWalkSessionState(
@@ -175,7 +185,8 @@ internal class TrailWalkRuntimeState(
             arrivingTrail = arrivingHike?.let {
                 ArrivingTrail(hikeId = it.id, title = it.displayTitle, arrivalId = arrivalId.orEmpty())
             },
-            isLocationConfirmed = isLocationConfirmed
+            isLocationConfirmed = isLocationConfirmed,
+            usesPhoneDataOnly = usesPhoneDataOnly
         )
     }
 

@@ -70,8 +70,9 @@ internal class TrailWalkLocationSupport(
 
     private fun desiredLocationProfile(walk: TrailWalkRuntimeState): RecordingEnergyProfile? {
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
-        val wantsPrecise = walk.activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
-            (walk.isAppInForeground && walk.foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
+        val screenMayStartWalk = walk.isAppInForeground != false &&
+            walk.foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true
+        val wantsPrecise = walk.activeRecord?.phase == TrailWalkPhase.FOLLOWING || screenMayStartWalk
         val wantsPausedWatch = walk.activeRecord?.phase == TrailWalkPhase.PAUSED &&
             hikeReminderController.isWatchingPausedWalk
         val arrival = walk.arrivalConfirmation
