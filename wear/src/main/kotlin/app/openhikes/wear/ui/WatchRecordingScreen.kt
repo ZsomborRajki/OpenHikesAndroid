@@ -360,13 +360,7 @@ private fun ScalingLazyListScope.activeItems(
     // together, then Pause or Resume and Stop, all in view without a scroll on a small round watch
     // at the largest font. The fix search, the trail, and the pause note follow below the fold, so
     // the line at the top is what says that a paused hike waits for storage.
-    item {
-        when {
-            state.isPaused && state.storageFull -> PausedStorageHeader()
-            state.isPaused -> Header(R.string.watch_paused_title)
-            else -> Header(R.string.record_on_this_watch)
-        }
-    }
+    item { ActiveHeader(isPaused = state.isPaused, storageFull = state.storageFull) }
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WalkClock(walkId = state.walkId, clock = state.clock, nowEpochMillis = nowEpochMillis)
@@ -512,15 +506,19 @@ private fun ScalingLazyListScope.unsavedItems(
 }
 
 /**
- * The storage is full, in place of the paused title: the stopped clock and Resume say that the hike
- * is paused. It takes that title's room, so Resume and Stop stay where they are under a finger as
- * the storage fills or frees up.
+ * A paused hike whose storage is full says so in place of the paused title: the stopped clock and
+ * Resume say that it is paused. It takes that title's room, so Resume and Stop stay where they are
+ * under a finger as the storage fills or frees up.
  */
 @Composable
-private fun PausedStorageHeader() {
-    Box(contentAlignment = Alignment.Center) {
-        Header(R.string.watch_paused_title, Modifier.alpha(0f).clearAndSetSemantics {})
-        Header(R.string.record_paused_storage_title)
+private fun ActiveHeader(isPaused: Boolean, storageFull: Boolean) {
+    when {
+        isPaused && storageFull -> Box(contentAlignment = Alignment.Center) {
+            Header(R.string.watch_paused_title, Modifier.alpha(0f).clearAndSetSemantics {})
+            Header(R.string.record_paused_storage_title)
+        }
+        isPaused -> Header(R.string.watch_paused_title)
+        else -> Header(R.string.record_on_this_watch)
     }
 }
 
