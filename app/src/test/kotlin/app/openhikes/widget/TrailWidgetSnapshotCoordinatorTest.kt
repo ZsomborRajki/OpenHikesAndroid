@@ -2,12 +2,15 @@ package app.openhikes.widget
 
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.location.TrailWalkWidgetSync
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
@@ -36,10 +39,17 @@ import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -402,6 +412,258 @@ class TrailWidgetSnapshotCoordinatorTest {
         assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeEdit + 2)
     }
 
+    /**
+     * A library restore keeps a hike's id, and the widget kept naming it all along, so the widget
+     * draws it again by itself. The restore brings back only the routes a widget draws or that are
+     * open: a library of hundreds of hikes is not read for one widget.
+     */
+    @Test
+    fun aRestoredHikeIsDrawnAgainByTheWidgetStillPinnedToItAndNoOtherHikeIsRead() = runTest {
+        val hikeA = thumseeLoop()
+        val hikeB = otherHike()
+        val hikeC = otherHike().copy(id = HikeId("hike-c"), title = "Restored Without A Widget")
+        val repository = FakeHikeRepository(listOf(hikeA, hikeB, hikeC))
+        val reads = ReadNotingRepository(repository)
+        val harness = createHarness(
+            repository = repository,
+            snapshotStore = FakeWidgetSnapshotStore(),
+            clock = TestClock(startInstant),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = { setOf(hikeA.id) },
+            coordinatorRepository = reads
+        )
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeB.id)
+        runCurrent()
+        repository.deleteHike(hikeA.id)
+        repository.deleteHike(hikeC.id)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNull()
+        val updatesWhileGone = harness.updateDispatcher.trailWidgetUpdateCount
+
+        harness.clock.advanceBy(Duration.ofMinutes(5))
+        val restored = hikeA.copy(title = "Thumsee As Backed Up")
+        repository.restoreHikeForTest(hikeC)
+        repository.restoreHikeForTest(restored)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id))
+            .isEqualTo(SharedTrailSnapshot.fromHike(restored, harness.clock.nowEpochMillis()))
+        assertThat(harness.snapshotStore.listPinnedHikeIds()).containsExactly(hikeA.id)
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeB.id)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesWhileGone + 1)
+        assertThat(reads.observedHikeIds).containsExactly(hikeA.id, hikeB.id)
+
+        // It is an ordinary pinned hike again: edits follow, and deleting it prunes it again.
+        repository.renameHike(hikeA.id, "Thumsee Renamed")
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)?.title).isEqualTo("Thumsee Renamed")
+        repository.deleteHike(hikeA.id)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNull()
+    }
+
+    @Test
+    fun aHikeDeletedWhileItWasTheOneLastOpenedIsDrawnByItsPinnedWidgetOnceRestoredAndByBothOnceOpened() = runTest {
+        val hikeA = thumseeLoop()
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(hikeA, otherHike())),
+            snapshotStore = FakeWidgetSnapshotStore(),
+            clock = TestClock(startInstant),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = { setOf(hikeA.id) }
+        )
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeA.id)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeA.id)
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNotNull()
+
+        harness.repository.deleteHike(hikeA.id)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadSelectedTrail()).isNull()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNull()
+
+        // Restoring opens nothing, so the widget that follows the hike last opened stays as it is.
+        harness.repository.restoreHikeForTest(hikeA)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)?.hikeId).isEqualTo(hikeA.id)
+        assertThat(harness.snapshotStore.loadSelectedTrail()).isNull()
+
+        harness.coordinator.onHikeSelected(hikeA.id)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeA.id)
+    }
+
+    /**
+     * A hike restored under an earlier version came back to a widget that read *Trail unavailable*
+     * for good. The first start after the update draws it, open or not.
+     */
+    @Test
+    fun aStartWritesTheSnapshotAPlacedWidgetLacksAlsoForTheHikeLastOpened() = runTest {
+        val hikeA = thumseeLoop()
+        val hikeB = otherHike()
+        val snapshotStore = FakeWidgetSnapshotStore()
+        val clock = TestClock(startInstant)
+        snapshotStore.saveSelectedTrail(SharedTrailSnapshot.fromHike(hikeB, clock.nowEpochMillis()))
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(hikeA, hikeB)),
+            snapshotStore = snapshotStore,
+            clock = clock,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = {
+                // Glance's answer comes after the open hike was first published.
+                delay(1_000L)
+                setOf(hikeA.id, hikeB.id)
+            }
+        )
+
+        harness.coordinator.start()
+        runCurrent()
+        assertThat(snapshotStore.listPinnedHikeIds()).isEmpty()
+        advanceTimeBy(1_001L)
+        runCurrent()
+
+        assertThat(snapshotStore.listPinnedHikeIds()).containsExactly(hikeA.id, hikeB.id)
+    }
+
+    @Test
+    fun aHikeNoWidgetIsPinnedToGetsNoPinnedSnapshotWhenItIsOpened() = runTest {
+        val harness = createHarness(listOf(otherHike()), StandardTestDispatcher(testScheduler), backgroundScope)
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(otherHike().id)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(otherHike().id)
+        assertThat(harness.snapshotStore.listPinnedHikeIds()).isEmpty()
+    }
+
+    /**
+     * The library's list and a hike's own read are two queries. A route read before its hike was
+     * deleted, reaching the widgets after the prune, must not bring the deleted hike's snapshot back.
+     */
+    @Test
+    fun aReadThatLagsBehindADeletionBringsNoSnapshotBack() = runTest {
+        val hikeA = thumseeLoop()
+        val repository = FakeHikeRepository(listOf(hikeA, otherHike()))
+        val harness = createHarness(
+            repository = repository,
+            snapshotStore = FakeWidgetSnapshotStore(),
+            clock = TestClock(startInstant),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = { setOf(hikeA.id) },
+            coordinatorRepository = object : HikeRepository by repository {
+                override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+                    emit(hikeA)
+                    delay(1_000L)
+                    emit(hikeA.copy(title = "Read Before The Deletion"))
+                    awaitCancellation()
+                }
+            }
+        )
+        harness.coordinator.start()
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNotNull()
+
+        repository.deleteHike(hikeA.id)
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNull()
+        advanceTimeBy(1_001L)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNull()
+    }
+
+    /** A save cannot be stopped once it began, so it asks again whether its hike is still there. */
+    @Test
+    fun aSaveUnderWayWhenItsHikeIsDeletedLeavesNoSnapshotBehind() = runTest {
+        val hikeA = thumseeLoop()
+        val snapshotStore = FakeWidgetSnapshotStore()
+        val saveReached = CompletableDeferred<Unit>()
+        val slowDisk = CompletableDeferred<Unit>()
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(hikeA, otherHike())),
+            snapshotStore = snapshotStore,
+            clock = TestClock(startInstant),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = { setOf(hikeA.id) },
+            coordinatorStore = object : WidgetSnapshotStore by snapshotStore {
+                override suspend fun updatePinnedTrail(
+                    hikeId: HikeId,
+                    transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
+                ): Boolean {
+                    saveReached.complete(Unit)
+                    slowDisk.await()
+                    return snapshotStore.updatePinnedTrail(hikeId, transform)
+                }
+            }
+        )
+        harness.coordinator.start()
+        runCurrent()
+        assertThat(saveReached.isCompleted).isTrue()
+
+        harness.repository.deleteHike(hikeA.id)
+        runCurrent()
+        slowDisk.complete(Unit)
+        runCurrent()
+
+        assertThat(snapshotStore.listPinnedHikeIds()).isEmpty()
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+    }
+
+    /** Nor is a hike missed whose own read comes back before the library's list has it. */
+    @Test
+    fun aHikeReadBeforeTheLibrarysListHasItIsDrawnOnceItDoes() = runTest {
+        val hikeA = thumseeLoop()
+        val repository = FakeHikeRepository(listOf(hikeA))
+        val harness = createHarness(
+            repository = repository,
+            snapshotStore = FakeWidgetSnapshotStore(),
+            clock = TestClock(startInstant),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = { setOf(hikeA.id) },
+            coordinatorRepository = object : HikeRepository by repository {
+                override val hikes: Flow<List<HikeSummary>> = repository.hikes.onEach { delay(1_000L) }
+            }
+        )
+
+        harness.coordinator.start()
+        runCurrent()
+        assertThat(harness.snapshotStore.listPinnedHikeIds()).isEmpty()
+        advanceTimeBy(1_001L)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.listPinnedHikeIds()).containsExactly(hikeA.id)
+    }
+
+    /** What the stand-in holds is gone at the end of the launch, so no widget is given it to draw. */
+    @Test
+    fun aLaunchOnTemporaryStorageWritesNoSnapshotForAPlacedWidget() = runTest {
+        val hikeA = thumseeLoop()
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(hikeA)),
+            snapshotStore = FakeWidgetSnapshotStore(),
+            clock = TestClock(startInstant),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            installedWidgetPins = { setOf(hikeA.id) },
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeA.id)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.listPinnedHikeIds()).isEmpty()
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+    }
+
     @Test
     fun pinnedRouteRefreshDuringActiveRecordingPersistsSnapshotWhileSuppressingWidgetRedraw() = runTest {
         val routeA = listOf(
@@ -565,7 +827,7 @@ class TrailWidgetSnapshotCoordinatorTest {
         runCurrent()
 
         // The walk ends and its progress is cleared from the pinned snapshot, then the route changes.
-        harness.snapshotStore.updatePinnedTrail(hikeA.id) { it.copy(walk = null, liveFix = null) }
+        harness.snapshotStore.updatePinnedTrail(hikeA.id) { it?.copy(walk = null, liveFix = null) }
         val editedRouteA = listOf(
             RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
             RouteCoordinate(47.640, 12.875, elevationMeters = 840.0)
@@ -638,7 +900,9 @@ class TrailWidgetSnapshotCoordinatorTest {
         dispatcher: TestDispatcher,
         scope: CoroutineScope,
         installedWidgetPins: InstalledTrailWidgetPins = InstalledTrailWidgetPins { snapshotStore.listPinnedHikeIds() },
-        libraryStorage: LibraryStorage = LibraryStorage.Durable
+        libraryStorage: LibraryStorage = LibraryStorage.Durable,
+        coordinatorRepository: HikeRepository = repository,
+        coordinatorStore: WidgetSnapshotStore = snapshotStore
     ): CoordinatorHarness {
         val updateDispatcher = FakeWidgetUpdateDispatcher(snapshotStore)
         val recordingSync = RecordingWidgetSync(
@@ -662,8 +926,8 @@ class TrailWidgetSnapshotCoordinatorTest {
         val coordinator = TrailWidgetSnapshotCoordinator(
             recordingWidgetSync = recordingSync,
             trailWalkWidgetSync = walkSync,
-            hikeRepository = repository,
-            snapshotStore = snapshotStore,
+            hikeRepository = coordinatorRepository,
+            snapshotStore = coordinatorStore,
             updateDispatcher = updateDispatcher,
             clock = clock,
             installedWidgetPins = installedWidgetPins,
@@ -679,6 +943,16 @@ class TrailWidgetSnapshotCoordinatorTest {
             coordinator = coordinator
         )
     }
+
+    private fun thumseeLoop(): Hike = sampleHike(
+        id = "hike-a",
+        title = "Thumsee Loop",
+        tintHex = "#34C759FF",
+        route = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.634, 12.864, elevationMeters = 610.0)
+        )
+    )
 
     private fun otherHike(): Hike = sampleHike(
         id = "hike-b",
@@ -711,6 +985,16 @@ class TrailWidgetSnapshotCoordinatorTest {
         steps = emptyList(),
         notOnFoot = RouteEdit.NotOnFoot(isChecked = true)
     )
+
+    /** The library, noting whose route is asked for. */
+    private class ReadNotingRepository(private val library: HikeRepository) : HikeRepository by library {
+        val observedHikeIds = mutableSetOf<HikeId>()
+
+        override fun observeHike(hikeId: HikeId): Flow<Hike?> {
+            observedHikeIds += hikeId
+            return library.observeHike(hikeId)
+        }
+    }
 
     private data class CoordinatorHarness(
         val repository: FakeHikeRepository,

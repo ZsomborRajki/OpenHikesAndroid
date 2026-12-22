@@ -57,6 +57,20 @@ class FileWidgetSnapshotStoreTest {
     }
 
     @Test
+    fun anUpdateOfAHikeWithNoPinnedSnapshotIsToldSoAndDecidesWhetherItGetsOne() = runTest {
+        val store = FileWidgetSnapshotStore(rootDir = tempDir, ioDispatcher = StandardTestDispatcher(testScheduler))
+        val snapshot = trailSnapshot(HikeId("hike-1"), "Restored Trail")
+
+        assertThat(store.updatePinnedTrail(snapshot.hikeId) { current -> current }).isFalse()
+        assertThat(store.updatePinnedTrail(HikeId("hike-2")) { snapshot }).isFalse()
+        assertThat(store.listPinnedHikeIds()).isEmpty()
+        assertThat(store.snapshotVersion.value).isEqualTo(0L)
+
+        assertThat(store.updatePinnedTrail(snapshot.hikeId) { current -> snapshot.takeIf { current == null } }).isTrue()
+        assertThat(store.loadPinnedTrail(snapshot.hikeId)).isEqualTo(snapshot)
+    }
+
+    @Test
     fun clearRecordingWithSessionIdOnlyClearsMatchingSession() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = FileWidgetSnapshotStore(rootDir = tempDir, ioDispatcher = dispatcher)

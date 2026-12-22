@@ -666,9 +666,10 @@ decision diverges them:
   `url-template`s, so they need no package name; the static shortcuts name
   theirs through the per-variant `shortcut_target_package` res value.
   `RecentHikeShortcutPublisher` keeps the two most recently opened hikes as
-  dynamic shortcuts over `openhikes://hike/<id>`, follows renames, and
-  disables pins of deleted hikes. It uses only `androidx.core`, so shortcuts
-  never leave the device.
+  dynamic shortcuts over `openhikes://hike/<id>`, follows renames, disables
+  pins of deleted hikes, and enables them again when the hike is back under
+  its id (a library restore keeps ids). It uses only `androidx.core`, so
+  shortcuts never leave the device.
 - **Shared hike links:** `MainActivity` also claims `https://openhikes.app/<id>`
   (22 letters and digits, one trailing slash at most; `android:autoVerify`,
   verified once the site serves a matching `assetlinks.json`).

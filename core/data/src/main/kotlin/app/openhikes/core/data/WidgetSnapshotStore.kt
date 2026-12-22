@@ -60,11 +60,11 @@ interface WidgetSnapshotStore {
     suspend fun removePinnedTrail(hikeId: HikeId)
 
     /**
-     * Like [updateSelectedTrail] for [hikeId]'s pinned trail; does nothing when that hike has no
-     * pinned snapshot.
+     * Like [updateSelectedTrail] for [hikeId]'s pinned trail. [transform] is given `null` when that
+     * hike has no pinned snapshot, and decides whether it gets one.
      */
-    suspend fun updatePinnedTrail(hikeId: HikeId, transform: (SharedTrailSnapshot) -> SharedTrailSnapshot?): Boolean {
-        val next = loadPinnedTrail(hikeId)?.let(transform) ?: return false
+    suspend fun updatePinnedTrail(hikeId: HikeId, transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?): Boolean {
+        val next = transform(loadPinnedTrail(hikeId)) ?: return false
         savePinnedTrail(next)
         return true
     }
@@ -152,12 +152,11 @@ internal class FileWidgetSnapshotStore(
 
     override suspend fun updatePinnedTrail(
         hikeId: HikeId,
-        transform: (SharedTrailSnapshot) -> SharedTrailSnapshot?
+        transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
     ): Boolean = withContext(ioDispatcher) {
         ioMutex.withLock {
             val file = pinnedFileFor(hikeId)
             val current = readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)?.takeIf { it.hikeId == hikeId }
-                ?: return@withLock false
             val next = transform(current)?.takeIf { it.hikeId == hikeId } ?: return@withLock false
             writeAtomic(file, WidgetSnapshotCodec.encodeTrail(next))
             bumpVersion()

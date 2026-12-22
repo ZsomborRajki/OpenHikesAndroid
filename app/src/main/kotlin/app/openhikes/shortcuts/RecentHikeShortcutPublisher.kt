@@ -42,14 +42,15 @@ import kotlinx.coroutines.withContext
  * A hike counts as opened when its screen claims the map, the same signal the Trail widget follows.
  * Each shortcut opens the hike through the read-only `openhikes://hike/<id>` link, so it can never
  * act on a recording. The list is reconciled with the library: a renamed hike's shortcut follows
- * the new title, and a deleted hike's shortcut is removed, and disabled wherever it was pinned.
+ * the new title, and a deleted hike's shortcut is removed, and disabled wherever it was pinned. A
+ * hike that comes back under the same id (a library restore keeps ids) has its pin enabled again.
  *
  * Shortcuts stay on the device. Only `androidx.core` publishes them; the Google Shortcuts
  * Integration library, which would push them to Google, is deliberately not used.
  *
  * On a launch whose library could not be opened ([LibraryStorage]) the shortcuts are left as they
  * are: reconciled with the empty stand-in, every one would be removed and every pin disabled as
- * deleted, never to be enabled again, and a hike opened from it would push real ones off the list.
+ * deleted, and a hike opened from it would push real ones off the list.
  */
 @Singleton
 class RecentHikeShortcutPublisher @Inject constructor(
@@ -70,8 +71,10 @@ class RecentHikeShortcutPublisher @Inject constructor(
             launch {
                 mapClaimCoordinator.activeClaim
                     .map { it?.selectedHikeId }
-                    .filterNotNull()
+                    // Before the nulls go: a hike opened again after its screen closed is opened
+                    // anew, so one deleted and restored in between is offered again.
                     .distinctUntilChanged()
+                    .filterNotNull()
                     .collect(::onHikeOpened)
             }
             launch {
@@ -124,13 +127,21 @@ class RecentHikeShortcutPublisher @Inject constructor(
 
     /**
      * Keeps shortcuts the hiker pinned to the home screen truthful after they leave the recent list:
-     * a renamed hike's pin is relabelled, and a deleted hike's pin is disabled with a short reason.
+     * a renamed hike's pin is relabelled, a deleted hike's pin is disabled with a short reason, and
+     * the pin of a hike that is back is enabled again.
+     *
+     * Android calls a pin the hiker or the launcher has removed no longer pinned, so it is not here
+     * and stays gone. Reading the pins costs nothing against Android's limit on shortcut updates;
+     * [ShortcutManagerCompat.updateShortcuts], which it does limit for an app in the background, is
+     * called only when a pin has to change. One refused there leaves a returned hike's pin working
+     * under its old name, which the next pass finds and corrects.
      */
     private fun reconcilePinned(library: List<HikeSummary>) {
-        val byId = library.associateBy { it.id }
+        val libraryIds = library.mapTo(HashSet()) { it.id }
         val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
-            .filter { it.isEnabled }
-        val deleted = pinned.filter { info -> RecentHikeShortcuts.hikeIdOf(info.id)?.let { it !in byId } == true }
+        val deleted = pinned.filter { info ->
+            info.isEnabled && RecentHikeShortcuts.hikeIdOf(info.id)?.let { it !in libraryIds } == true
+        }
         if (deleted.isNotEmpty()) {
             ShortcutManagerCompat.disableShortcuts(
                 context,
@@ -138,19 +149,31 @@ class RecentHikeShortcutPublisher @Inject constructor(
                 context.getString(R.string.shortcut_hike_deleted)
             )
         }
-        val renamed = pinned.mapNotNull { info ->
-            val hikeId = RecentHikeShortcuts.hikeIdOf(info.id) ?: return@mapNotNull null
-            val current = RecentHikeShortcuts.resolve(
+        val current = pinned.mapNotNull { info -> currentShortcut(info, library)?.let { info to it } }
+        val returned = current.filter { (info, _) -> !info.isEnabled }.map { (_, shortcut) -> shortcut }
+        val renamed = current
+            .filter { (info, shortcut) -> info.isEnabled && "${info.shortLabel}" != "${shortcut.shortLabel}" }
+            .map { (_, shortcut) -> shortcut }
+        if (returned.isNotEmpty()) {
+            ShortcutManagerCompat.enableShortcuts(context, returned)
+        }
+        // Enabling changes nothing else about a pin, so a returned one is always written in full: its
+        // hike may have come back under another name.
+        val outdated = returned + renamed
+        if (outdated.isNotEmpty()) {
+            ShortcutManagerCompat.updateShortcuts(context, outdated)
+        }
+    }
+
+    /** What [pinned] should be now, or `null` when it opens no finished hike in [library]. */
+    private fun currentShortcut(pinned: ShortcutInfoCompat, library: List<HikeSummary>): ShortcutInfoCompat? =
+        RecentHikeShortcuts.hikeIdOf(pinned.id)?.let { hikeId ->
+            RecentHikeShortcuts.resolve(
                 recent = listOf(hikeId),
                 library = library,
                 fallbackLabel = context.getString(R.string.shortcut_hike_fallback_label)
-            ).firstOrNull()
-            current?.takeIf { it.label != info.shortLabel.toString() }?.toShortcutInfo(rank = info.rank)
+            ).firstOrNull()?.toShortcutInfo(rank = pinned.rank)
         }
-        if (renamed.isNotEmpty()) {
-            ShortcutManagerCompat.updateShortcuts(context, renamed)
-        }
-    }
 
     private fun RecentHikeShortcut.toShortcutInfo(rank: Int): ShortcutInfoCompat {
         val intent = Intent(Intent.ACTION_VIEW, deepLinkUri.toUri(), context, MainActivity::class.java)

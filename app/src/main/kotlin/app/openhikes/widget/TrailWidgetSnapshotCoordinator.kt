@@ -22,14 +22,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,11 +39,21 @@ import kotlinx.coroutines.withContext
  * active trail walks, selected/pinned hike edits, and deleted hike pruning. Glance receives
  * Android's locale changes directly, so regional units need no snapshot update.
  *
+ * ## Which hikes have a pinned snapshot
+ *
+ * Every hike that is in the library and that a placed widget is pinned to. A deleted hike's snapshot
+ * is pruned while its widget keeps naming it, so a hike that comes back under the same id (a library
+ * restore keeps ids) finds its widget again: the hike's own observer, which a pin keeps running
+ * while the hike is away, writes the snapshot anew. No other hike's route is read for that.
+ *
+ * Both halves of the rule are asked under the store's lock ([savePinnedTrailSnapshot]), and
+ * [libraryHikeIds] moves before a prune does, so a save under way while its hike is deleted either
+ * lands first and is pruned or is refused: a deleted hike's route never outlives it here.
+ *
  * On a launch whose library could not be opened ([LibraryStorage]) the selected and pinned trails
- * are left exactly as they are. The empty stand-in would read every pinned hike as deleted, and a
- * pinned snapshot is written only when its widget is configured, so a pruned pin would read *Trail
- * unavailable* for good; a hike selected from the stand-in would replace the selected trail with one
- * that is gone at the end of the launch.
+ * are left exactly as they are. The empty stand-in would read every pinned hike as deleted and turn
+ * its widget to *Trail unavailable*; a hike selected from the stand-in would replace the selected
+ * trail with one that is gone at the end of the launch.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
@@ -63,6 +73,12 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val started = AtomicBoolean(false)
     private val selectedHikeIdState = MutableStateFlow<HikeId?>(null)
     private val installedWidgetsRevision = MutableStateFlow(0L)
+
+    /** The hikes placed widgets are pinned to, whether or not the library holds them. */
+    private val installedPins = MutableStateFlow<Set<HikeId>>(emptySet())
+
+    /** The finished hikes in the library, as [pruneDeletedSnapshots] last saw it. */
+    private val libraryHikeIds = MutableStateFlow<Set<HikeId>>(emptySet())
     private val fontScaleState = AtomicReference<Float?>(null)
 
     fun start() {
@@ -120,28 +136,37 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private fun observeSelectedHike() {
         applicationScope.launch {
             selectedHikeIdState
-                .filterNotNull()
-                .distinctUntilChanged()
-                .flatMapLatest { hikeId -> hikeRepository.observeHike(hikeId).distinctUntilChanged() }
+                .flatMapLatest { hikeId ->
+                    if (hikeId == null) return@flatMapLatest emptyFlow()
+                    // The open hike has no pinned observer of its own, so it is published again once
+                    // a widget turns out to be pinned to it.
+                    val isPinned = installedPins.map { hikeId in it }.distinctUntilChanged()
+                    observeLibraryHike(hikeId).combine(isPinned) { hike, _ -> hike }
+                }
                 .collectLatest { hike ->
-                    if (hike == null || hike.isRecording) return@collectLatest
-                    publishSelectedTrailSnapshot(hike)
+                    if (hike != null) publishSelectedTrailSnapshot(hike)
                 }
         }
     }
 
+    /** [hikeId]'s hike while it is finished and in the library, `null` while it is not. */
+    private fun observeLibraryHike(hikeId: HikeId): Flow<Hike?> = combine(
+        hikeRepository.observeHike(hikeId),
+        libraryHikeIds.map { hikeId in it }.distinctUntilChanged()
+    ) { hike, isInLibrary -> hike?.takeIf { isInLibrary && !it.isRecording } }
+        .distinctUntilChanged()
+
     private fun observePinnedHikes() {
+        applicationScope.launch {
+            // Pins come from the widgets still on a home screen, not from snapshot files: a file
+            // outlives a widget that was reconfigured or removed, and a deleted hike's file goes
+            // while its widget stays.
+            installedWidgetsRevision.collectLatest { installedPins.value = installedWidgetPins.pinnedHikeIds() }
+        }
         applicationScope.launch {
             val observerScope = this
             val activeObservers = HashMap<HikeId, Job>()
-            combine(
-                // Pins come from the widgets still on a home screen, not from snapshot files: a
-                // file outlives a widget that was reconfigured or removed.
-                installedWidgetsRevision
-                    .mapLatest { installedWidgetPins.pinnedHikeIds() }
-                    .distinctUntilChanged(),
-                selectedHikeIdState
-            ) { pinnedIds, selectedId ->
+            combine(installedPins, selectedHikeIdState) { pinnedIds, selectedId ->
                 if (selectedId != null) pinnedIds - selectedId else pinnedIds
             }
                 .distinctUntilChanged()
@@ -152,20 +177,15 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
                     }
                     for (hikeId in targetIds) {
                         if (hikeId !in activeObservers) {
-                            activeObservers[hikeId] = launchPinnedHikeObserver(observerScope, hikeId)
+                            activeObservers[hikeId] = observerScope.launch {
+                                observeLibraryHike(hikeId).collectLatest { hike ->
+                                    if (hike != null) publishPinnedTrailSnapshot(hike)
+                                }
+                            }
                         }
                     }
                 }
         }
-    }
-
-    private fun launchPinnedHikeObserver(scope: CoroutineScope, hikeId: HikeId): Job = scope.launch {
-        hikeRepository.observeHike(hikeId)
-            .distinctUntilChanged()
-            .collectLatest { hike ->
-                if (hike == null || hike.isRecording) return@collectLatest
-                refreshPinnedTrailSnapshot(hike)
-            }
     }
 
     private fun observeLibraryChanges() {
@@ -202,29 +222,36 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
                 val existing = current?.takeIf { it.hikeId == hike.id }
                 candidate.withRouteContentOver(existing)
             }
-            val pinnedSaved = snapshotStore.updatePinnedTrail(hike.id) { current ->
-                candidate.withRouteContentOver(current)
-            }
+            val pinnedSaved = savePinnedTrailSnapshot(candidate)
             if (selectedSaved || pinnedSaved) {
                 updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
             }
         }
     }
 
-    private suspend fun refreshPinnedTrailSnapshot(hike: Hike) {
-        val preserved = snapshotStore.loadPinnedTrail(hike.id) ?: return
+    private suspend fun publishPinnedTrailSnapshot(hike: Hike) {
+        val preserved = snapshotStore.loadPinnedTrail(hike.id)
         val candidate = buildTrailSnapshot(hike = hike, preserved = preserved, nowEpochMillis = clock.nowEpochMillis())
         withContext(NonCancellable) {
-            val saved = snapshotStore.updatePinnedTrail(hike.id) { current ->
-                candidate.withRouteContentOver(current)
-            }
-            if (saved) {
+            if (savePinnedTrailSnapshot(candidate)) {
                 updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
             }
         }
     }
 
+    /**
+     * Lays [candidate] over its hike's pinned snapshot, or writes the first one when a placed widget
+     * is pinned to that hike. Refused for a hike that has left the library since [candidate] was built.
+     */
+    private suspend fun savePinnedTrailSnapshot(candidate: SharedTrailSnapshot): Boolean =
+        snapshotStore.updatePinnedTrail(candidate.hikeId) { current ->
+            val isPinned = current != null || candidate.hikeId in installedPins.value
+            if (isPinned && candidate.hikeId in libraryHikeIds.value) candidate.withRouteContentOver(current) else null
+        }
+
     private suspend fun pruneDeletedSnapshots(validIds: Set<HikeId>) {
+        // Before anything is read or removed: from here on no save writes a deleted hike's snapshot.
+        libraryHikeIds.value = validIds
         val changed = run {
             var removedAny = false
             val selected = snapshotStore.loadSelectedTrail()
