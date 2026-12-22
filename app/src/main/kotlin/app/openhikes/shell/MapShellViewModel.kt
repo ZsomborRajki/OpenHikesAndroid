@@ -40,6 +40,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapCommunityOverlay
 import app.openhikes.core.map.MapCommunitySearchPillState
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapLibraryLineOverlay
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapPlaceMarker
@@ -81,6 +82,7 @@ import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.LibraryRecoveryState
+import app.openhikes.core.model.MapActivityCapsuleControls
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapBasemapDecision
 import app.openhikes.core.model.MapBasemapNotice
@@ -193,7 +195,8 @@ class MapShellViewModel internal constructor(
     private val basemapCoordinator: MapBasemapCoordinator? = null,
     private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
     private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
-    private val libraryBackupRepository: LibraryBackupRepository? = null
+    private val libraryBackupRepository: LibraryBackupRepository? = null,
+    internal val mapFocusGate: MapFocusGate = MapFocusGate()
 ) : ViewModel() {
     @Inject
     constructor(
@@ -228,6 +231,7 @@ class MapShellViewModel internal constructor(
         libraryBackupRepository: LibraryBackupRepository,
         appReviewPrompt: AppReviewPrompt,
         stagedPlacePhotoStore: StagedPlacePhotoStore,
+        mapFocusGate: MapFocusGate,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -261,7 +265,8 @@ class MapShellViewModel internal constructor(
         basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
         libraryStorage = libraryStorage,
         libraryBackupRepository = libraryBackupRepository,
-        stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?
+        stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
+        mapFocusGate = mapFocusGate
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
@@ -1017,9 +1022,15 @@ class MapShellViewModel internal constructor(
             recordingElapsedSecondsProvider = recordingController::elapsedSeconds,
             walkSession = walkSession,
             walkActiveSecondsProvider = trailWalkController::activeSeconds,
-            onStop = activityCapsuleCoordinator::onStopRequested,
+            onStop = ::onCapsuleStop,
             onTogglePause = activityCapsuleCoordinator::onTogglePause
         )
+
+    /** Stop opens a question or ends the activity; either is newer than anything still on its way to the map. */
+    private fun onCapsuleStop(controls: MapActivityCapsuleControls) {
+        mapFocusGate.noteChoice()
+        activityCapsuleCoordinator.onStopRequested(controls)
+    }
 
     internal fun createActivityCapsuleDialogCallbacks(): ShellActivityCapsuleDialogCallbacks =
         ShellActivityCapsuleDialogCallbacks(
@@ -1283,6 +1294,7 @@ class MapShellViewModel internal constructor(
     }
 
     fun onRequestEndWalkForRecording() {
+        mapFocusGate.noteChoice()
         walkSwitchCoordinator.onRequestEndWalkForRecording()
     }
 
@@ -1354,6 +1366,7 @@ class MapShellViewModel internal constructor(
         if (communityListingId != null) {
             communityHandler()?.onTapCommunityRoute(communityListingId)
         } else if (hitHikeId != null) {
+            mapFocusGate.noteChoice()
             val nextCount = (openHikeFromMapRequestState.value?.first ?: 0) + 1
             openHikeFromMapRequestState.value = nextCount to hitHikeId
         }

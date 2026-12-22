@@ -239,10 +239,6 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindMapPlaceSearchSource(impl: LaunchAwareMapPlaceSearchSource): MapPlaceSearchSource
-
-    @Binds
-    @Singleton
     internal abstract fun bindBundledTrailGraphFixtureSource(
         impl: AssetBundledTrailGraphFixtureSource
     ): BundledTrailGraphFixtureSource
@@ -267,6 +263,15 @@ abstract class CommonsPhotoSourceModule {
     @Binds
     @Singleton
     internal abstract fun bindCommonsPhotoSource(impl: LaunchAwareCommonsPhotoSource): CommonsPhotoSource
+}
+
+/** On its own, so a journey can put a place search it answers itself in this one's place. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class MapPlaceSearchModule {
+    @Binds
+    @Singleton
+    internal abstract fun bindMapPlaceSearchSource(impl: LaunchAwareMapPlaceSearchSource): MapPlaceSearchSource
 }
 
 @Module
