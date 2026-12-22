@@ -14,14 +14,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.shell.HomeSearchViewModel
+import app.openhikes.shell.MapShellViewModel
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -44,7 +48,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "en-rUS-w411dp-h891dp-port")
 class SheetMoveMapChromeJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -69,8 +73,8 @@ class SheetMoveMapChromeJourneyTest {
 
     @Test
     fun raisingAHalfSheetToFullLeavesTheMapAlone() {
-        ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
-            val halfTop = awaitSheet()
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            val halfTop = scenario.awaitSheet()
 
             val ran = functionsRunWhile {
                 composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
@@ -85,8 +89,8 @@ class SheetMoveMapChromeJourneyTest {
 
     @Test
     fun loweringTheSheetLeavesTheButtonsAndBadgesOnTheMapAlone() {
-        ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
-            val halfTop = awaitSheet()
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            val halfTop = scenario.awaitSheet()
             val gaps = gapsAboveTheSheet()
 
             val ran = functionsRunWhile {
@@ -103,7 +107,7 @@ class SheetMoveMapChromeJourneyTest {
     @Test
     fun theButtonsAndCreditsFollowTheSheetThroughADragItsDetentsAndTheKeyboard() {
         ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
-            val halfTop = awaitSheet()
+            val halfTop = scenario.awaitSheet()
             val gaps = gapsAboveTheSheet()
             val handle = composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE)
 
@@ -141,8 +145,8 @@ class SheetMoveMapChromeJourneyTest {
 
     @Test
     fun openingAScreenLeavesTheButtonsAndBadgesOnTheMapAlone() {
-        ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
-            awaitSheet()
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            scenario.awaitSheet()
 
             val ran = functionsRunWhile {
                 composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
@@ -157,8 +161,8 @@ class SheetMoveMapChromeJourneyTest {
 
     @Test
     fun openingTheMapCreditsLeavesTheHomeSheetAndTheButtonsAlone() {
-        ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
-            awaitSheet()
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            scenario.awaitSheet()
 
             val ran = functionsRunWhile {
                 composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).performClick()
@@ -208,12 +212,32 @@ class SheetMoveMapChromeJourneyTest {
         )
     }
 
-    /** The half-height sheet's top edge, once it and the map chrome are up. */
-    private fun awaitSheet(): Float {
+    /** The half-height sheet's top edge, once it and the map chrome are up with the settings read. */
+    private fun ActivityScenario<MainActivity>.awaitSheet(): Float {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_MILLIS)
+        awaitRegionalUnits()
         composeRule.waitForIdle()
         return sheetTop()
+    }
+
+    /**
+     * The settings are read on other threads, which `waitForIdle` does not wait for, and run the shell
+     * and the home sheet once they arrive. Both start with metric units, so the American ones this
+     * class runs in tell that they have.
+     */
+    private fun ActivityScenario<MainActivity>.awaitRegionalUnits() {
+        lateinit var shell: MapShellViewModel
+        lateinit var search: HomeSearchViewModel
+        onActivity { activity ->
+            val viewModels = ViewModelProvider(activity)
+            shell = viewModels[MapShellViewModel::class.java]
+            search = viewModels[HomeSearchViewModel::class.java]
+        }
+        composeRule.waitUntilMainLooperShows {
+            shell.chromeUiState.value.overlayState.distanceUnit == DistanceUnit.IMPERIAL &&
+                search.uiState.value.distanceUnit == DistanceUnit.IMPERIAL
+        }
     }
 
     private fun sheetTop(): Float = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET, useUnmergedTree = true)
@@ -226,6 +250,8 @@ class SheetMoveMapChromeJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
             putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+            // Looking for a recording to recover shows the shell one under way for a moment.
+            putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
         }
 
     private companion object {
