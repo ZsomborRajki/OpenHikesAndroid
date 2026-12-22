@@ -11,13 +11,17 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * One place pin drawn on the map (either saved on the hike or a pale search candidate).
+ *
+ * @property name The place's own name, blank for one that has none. The map names that one by its
+ *   [symbol], in the language of the screen it is drawn on: a ViewModel outlives a change of the
+ *   phone's language, so a word it looked up would stay in the old one.
  */
 @Immutable
 data class MapPlacePin(
     val id: String,
     val coordinate: GeoCoordinate,
     val symbol: TrailPlaceSymbol?,
-    val title: String,
+    val name: String,
     val isCandidate: Boolean = false
 )
 

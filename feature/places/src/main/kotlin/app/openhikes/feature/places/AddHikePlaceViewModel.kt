@@ -1,6 +1,7 @@
 package app.openhikes.feature.places
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.BoundedText
@@ -43,9 +44,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * What the Add Place form holds.
+ *
+ * @property isNameTyped whether the hiker gave the place a name, settled at each edit of the field
+ *   and never worked out again from the text: once the kind or the phone's language has changed, a
+ *   typed name can read like the kind's word. Until they do, the place goes by its kind, which the
+ *   screen puts in the name field in its own language ([withKindName]), and is stored without a
+ *   name, like every other unnamed place.
+ */
 @Immutable
 data class AddHikePlaceUiState(
-    val name: String = TrailPlaceSymbol.VIEWPOINT.rawValue,
+    val name: String = "",
+    val isNameTyped: Boolean = false,
     val symbol: TrailPlaceSymbol? = TrailPlaceSymbol.VIEWPOINT,
     val note: String = "",
     val stagedPhotos: List<StagedPlacePhoto> = emptyList(),
@@ -62,6 +73,13 @@ data class AddHikePlaceUiState(
         val typed = name.trim()
         return typed.ifEmpty { symbol?.let(symbolLabelProvider) ?: unnamedFallback }
     }
+
+    /**
+     * The form as the hiker reads it: named [kindLabel], its kind's word, until they type a name.
+     * That word typed by hand stays as typed, or the space of "Water tower" would be taken away.
+     */
+    fun withKindName(kindLabel: String): AddHikePlaceUiState =
+        if (isNameTyped || name.trim() == kindLabel) this else copy(name = kindLabel)
 }
 
 /**
@@ -81,7 +99,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val photoCaptureController: PhotoCaptureController,
-    private val stagedPlacePhotoStore: StagedPlacePhotoStore
+    private val stagedPlacePhotoStore: StagedPlacePhotoStore,
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -110,7 +129,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     private var savedPlace: TrailPoint? = null
 
-    private val uiStateFlow = MutableStateFlow(AddHikePlaceUiState())
+    private val uiStateFlow = MutableStateFlow(savedState.restoredForm())
     val uiState: StateFlow<AddHikePlaceUiState> = uiStateFlow.asStateFlow()
 
     private val coordinateFlow = MutableStateFlow(initialCoordinate)
@@ -310,23 +329,20 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
     }
 
-    fun onNameChange(name: String) {
-        uiStateFlow.update { it.copy(name = name) }
+    /**
+     * Takes what the hiker typed. As on iOS, text that only repeats [kindLabel], the kind's word on
+     * the screen at that moment, is no name of its own: the place goes by its kind, and follows it.
+     */
+    fun onNameChange(name: String, kindLabel: String) {
+        uiStateFlow.update { it.copy(name = name, isNameTyped = name.trim() != kindLabel) }
+        savedState[NAME_KEY] = name
+        savedState[IS_NAME_TYPED_KEY] = uiStateFlow.value.isNameTyped
     }
 
-    /**
-     * Updates the selected kind and carries the default name along while it still matches the
-     * previous kind's label, preserving any custom name typed by the hiker.
-     */
-    fun onSymbolChange(next: TrailPlaceSymbol?, previousKindLabel: String, nextKindLabel: String) {
-        uiStateFlow.update { current ->
-            val updatedName = if (current.name.trim() == previousKindLabel) {
-                nextKindLabel
-            } else {
-                current.name
-            }
-            current.copy(name = updatedName, symbol = next)
-        }
+    /** Changes the kind, and with it the name of a place the hiker gave none; a typed name stays. */
+    fun onSymbolChange(next: TrailPlaceSymbol?) {
+        uiStateFlow.update { it.copy(symbol = next) }
+        savedState[SYMBOL_KEY] = next?.rawValue
         publishPlacementOverlay()
     }
 
@@ -334,10 +350,10 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         uiStateFlow.update { it.copy(note = note) }
     }
 
-    fun onConfirmAdd(currentKindLabel: String) {
+    fun onConfirmAdd() {
         val current = uiStateFlow.value
         if (!current.canConfirmAdd) return
-        val targetPlace = buildDraftPlace(current, currentKindLabel)
+        val targetPlace = buildDraftPlace(current)
         val stagedSnapshot = current.stagedPhotos
         uiStateFlow.update { it.copy(isSaving = true, showSaveRefusal = false, photoAttachFailureCount = 0) }
         viewModelScope.launch {
@@ -411,9 +427,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         uiStateFlow.update { it.copy(photoAttachFailureCount = 0) }
     }
 
-    private fun buildDraftPlace(current: AddHikePlaceUiState, currentKindLabel: String): TrailPoint {
-        val boundedName = BoundedText.boundedOrEmpty(current.name, TextBound.TITLE)
-        val storedName = if (boundedName == currentKindLabel) "" else boundedName
+    private fun buildDraftPlace(current: AddHikePlaceUiState): TrailPoint {
+        val storedName = if (current.isNameTyped) BoundedText.boundedOrEmpty(current.name, TextBound.TITLE) else ""
         return TrailPoint(
             id = placeId,
             hikeId = hikeId,
@@ -482,7 +497,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                         id = place.id,
                         coordinate = place.coordinate,
                         symbol = place.symbolKind,
-                        title = place.name.ifBlank { place.symbol ?: DEFAULT_PIN_TITLE }
+                        name = place.name
                     )
                 }
                 publishPlacementOverlay()
@@ -517,6 +532,18 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private companion object {
         const val INITIAL_CLAIM_DEPTH = 3
         const val PLACEMENT_ZOOM = 16.0
-        const val DEFAULT_PIN_TITLE = "Place"
+        const val NAME_KEY = "app.openhikes.add_place.name"
+        const val IS_NAME_TYPED_KEY = "app.openhikes.add_place.is_name_typed"
+        const val SYMBOL_KEY = "app.openhikes.add_place.symbol"
+
+        /** The name and the kind it may follow, as they were when Android ended the process. */
+        fun SavedStateHandle.restoredForm(): AddHikePlaceUiState {
+            val form = AddHikePlaceUiState()
+            return form.copy(
+                name = get<String>(NAME_KEY) ?: form.name,
+                isNameTyped = get<Boolean>(IS_NAME_TYPED_KEY) ?: form.isNameTyped,
+                symbol = if (contains(SYMBOL_KEY)) TrailPlaceSymbol.fromStoredId(get(SYMBOL_KEY)) else form.symbol
+            )
+        }
     }
 }

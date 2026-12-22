@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.displayName
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.tintColor
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -206,7 +208,7 @@ internal fun PlacePinTarget(
                 targets = targets,
                 stackIndex = stackIndex,
                 usablePadding = usablePadding,
-                label = pin.title
+                label = pin.symbol.displayName(pin.name, LocalContext.current)
             )
             .clickable(role = Role.Button, onClick = onClick)
     ) {

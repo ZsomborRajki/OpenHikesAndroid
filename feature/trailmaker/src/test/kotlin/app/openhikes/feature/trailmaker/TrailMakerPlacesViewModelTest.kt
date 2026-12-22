@@ -148,7 +148,7 @@ class TrailMakerPlacesViewModelTest {
         advanceUntilIdle()
 
         assertThat(source.searchCount).isEqualTo(1)
-        assertThat(claim.overlay.candidates.map { it.title }).containsExactly("Lakeshore Hut", "Water", "Kopf")
+        assertThat(claim.overlay.candidates.map { it.name }).containsExactly("Lakeshore Hut", "", "Kopf")
         assertThat(claim.overlay.candidates.all { it.isCandidate }).isTrue()
         val places = viewModel.uiState.value.places
         assertThat(places.notice).isNull()
