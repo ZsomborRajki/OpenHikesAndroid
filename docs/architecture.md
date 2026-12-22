@@ -1116,8 +1116,11 @@ own crash-safe journal and hands it to the phone's library.
   - The weather chip (`WeatherChipSlot`, `:feature:weather`) reaches the other
     features through the shell, which alone sees both: `ShellHomeScope.weatherChip`
     for the home sheet’s title in both lists, and `OpenHikesNavigator.weatherChip`
-    for the hike and recording headers. The forecast it opens is a plain sheet
-    screen on the sheet’s own surface.
+    for the hike, community trail, and recording headers. Each header tells the
+    chip which `WeatherSubject` it is about, and the chip compares its key with
+    the reading’s, so the two must be made from the same route midpoint. The
+    forecast it opens is a plain sheet screen on the sheet’s own surface, and
+    `SheetDetentMemory` keeps the sheet’s height from before each open forecast.
   - Both photo viewers (a hike’s photos, Community and Commons photos) are one
     `FullScreenPhotoViewer` (`:core:ui`) over the whole window: black behind
     the photo, which draws behind the system bars, a top bar of actions and a

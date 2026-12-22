@@ -64,6 +64,9 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
     val fahrenheitWide: LocalizedNumberFormatter =
         countedUnits.unit(MeasureUnit.FAHRENHEIT).unitWidth(UnitWidth.FULL_NAME)
 
+    val kilometersUpTo = UpTo(MeasureUnit.KILOMETER)
+    val milesUpTo = UpTo(MeasureUnit.MILE)
+
     /**
      * `1h`, `30m`, `45s`: the compact clock of the stats and notifications. ICU's narrowest units,
      * except where they stop being words: Ukrainian narrow minutes are a bare `х`, and Turkish
@@ -126,6 +129,15 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
         }
     }
 
+    /** A unit shown with as many decimals as it has, up to one: `10 km`, `6.2 mi`. */
+    inner class UpTo(unit: MeasureUnit) {
+        private val withUnit = base.unit(unit).unitWidth(UnitWidth.SHORT)
+        private val byDigits = Array(MAX_FRACTION_DIGITS + 1) { withUnit.precision(Precision.maxFraction(it)) }
+
+        fun format(value: Double, maxFractionDigits: Int): String =
+            byDigits[maxFractionDigits.coerceIn(0, MAX_FRACTION_DIGITS)].format(value).toString()
+    }
+
     /** Whole days, hours, minutes and seconds at one width, each with the plural its number takes. */
     inner class DurationUnits(width: UnitWidth, private val keepFigureWithUnit: Boolean = false) {
         private val counted = countedUnits.unitWidth(width)
@@ -146,6 +158,7 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
     }
 
     companion object {
+        private const val MAX_FRACTION_DIGITS = 1
         private const val SYMBOL_SAMPLE = 5.0
 
         /** Far more than a hiker switches between in one run; past it the cache starts again. */

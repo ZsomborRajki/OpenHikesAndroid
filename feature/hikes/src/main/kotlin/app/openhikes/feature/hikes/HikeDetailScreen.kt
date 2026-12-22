@@ -38,6 +38,7 @@ import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
 import app.openhikes.core.ui.components.ElevationProfileChart
@@ -82,7 +83,7 @@ fun HikeDetailRoute(
     onOpenPhoto: (HikeId, String) -> Unit = { _, _ -> },
     onOpenPhotoDiscovery: (HikeId) -> Unit = {},
     onOpenWalkShare: (HikeId, String) -> Unit = { _, _ -> },
-    weatherChip: @Composable () -> Unit = {},
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {},
     viewModel: HikeDetailViewModel = hiltViewModel<HikeDetailViewModel, HikeDetailViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -263,7 +264,7 @@ fun HikeDetailScreen(
     titleDraft: () -> String = { uiState.titleDraft },
     mapActions: HikeDetailMapActions? = null,
     onOpenRouteEdit: () -> Unit = {},
-    weatherChip: @Composable () -> Unit = {},
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {},
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},

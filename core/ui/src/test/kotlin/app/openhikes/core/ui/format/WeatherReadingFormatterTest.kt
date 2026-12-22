@@ -2,6 +2,8 @@ package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TemperatureUnit
+import app.openhikes.core.model.WeatherUvCategory
+import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -62,6 +64,16 @@ class WeatherReadingFormatterTest {
         assertThat(WeatherReadingFormatter.formatWindSpoken(WeatherWind(), DistanceUnit.METRIC, words, Locale.US))
             .isNull()
         assertThat(WeatherReadingFormatter.formatWindSpoken(null, DistanceUnit.METRIC, words, Locale.US)).isNull()
+    }
+
+    @Test
+    fun visibilityFollowsTheDistanceUnitAndUvCarriesItsWord() {
+        assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("10 km")
+        assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("6.2 mi")
+        val moderate = WeatherUvIndex(3, WeatherUvCategory.MODERATE)
+        assertThat(WeatherReadingFormatter.formatUvIndex(moderate, words, Locale.US)).isEqualTo("3 Moderate")
     }
 
     @Test
@@ -141,6 +153,9 @@ class WeatherReadingFormatterTest {
         val gusting = WeatherWind(speedMetersPerSecond = 3.89, directionDegrees = 67.5, gustMetersPerSecond = 6.11)
         assertThat(WeatherReadingFormatter.formatWindSpoken(gusting, DistanceUnit.METRIC, germanWords, german))
             .isEqualTo("14 km/h ONO, Böen bis 22 km/h")
+        assertThat(
+            WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(8, WeatherUvCategory.VERY_HIGH), germanWords, german)
+        ).isEqualTo("8 Sehr hoch")
         assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, TemperatureUnit.CELSIUS, german))
             .isEqualTo("12 Grad Celsius")
         assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L, german))

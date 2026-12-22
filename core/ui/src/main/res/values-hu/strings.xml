@@ -175,6 +175,11 @@
     <string name="compass_wnw">NyÉNy</string>
     <string name="compass_nw">ÉNy</string>
     <string name="compass_nnw">ÉÉNy</string>
+    <string name="weather_uv_low">Alacsony</string>
+    <string name="weather_uv_moderate">Közepes</string>
+    <string name="weather_uv_high">Magas</string>
+    <string name="weather_uv_very_high">Nagyon magas</string>
+    <string name="weather_uv_extreme">Extrém</string>
     <string name="weather_wind_gusting">%1$s, széllökés: %2$s</string>
     <string name="weather_wind_gusts_only">Széllökések: %1$s</string>
     <string name="trail_widget_metric_ascent">Emelkedés</string>

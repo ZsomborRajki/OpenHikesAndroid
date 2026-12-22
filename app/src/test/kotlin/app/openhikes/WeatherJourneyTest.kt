@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -66,12 +67,13 @@ class WeatherJourneyTest {
     }
 
     @Test
-    fun theHomeSheetsWeatherChipOpensAHalfHeightForecastAndClosesBackToTheMap() {
-        ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.SEEDED)).use { _ ->
+    fun theHomeSheetsWeatherChipOpensAHalfHeightForecastAndClosesBackToWhereTheSheetWas() {
+        ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.SEEDED)).use { scenario ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_CHIP),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
+            val restingTop = sheetTop()
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
                 .assertIsDisplayed()
                 .performClick()
@@ -96,9 +98,25 @@ class WeatherJourneyTest {
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertIsDisplayed()
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { sheetTop() == restingTop }
+
+            // Android's Back leaves the sheet where Close does.
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { sheetTop() < restingTop }
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { sheetTop() == restingTop }
         }
     }
+
+    private fun sheetTop(): Dp = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot().top
 
     @Test
     @Config(qualifiers = "+en-rUS")

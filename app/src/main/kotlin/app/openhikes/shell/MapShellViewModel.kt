@@ -116,6 +116,7 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -534,6 +535,12 @@ class MapShellViewModel internal constructor(
             initialValue = null
         )
 
+    /**
+     * The hike beneath an open forecast. It claims the map itself while its screen is there, but
+     * after process death only the forecast on top is made again, and it is still that hike's.
+     */
+    private val hikeUnderForecast = MutableStateFlow<HikeId?>(null)
+
     init {
         // The Add Place drafts and Commons photos a dead process left behind hold nothing of the
         // library, so they go whether or not this launch opens it; this process's are in use.
@@ -630,8 +637,10 @@ class MapShellViewModel internal constructor(
 
     private fun observeWeatherFocus() {
         viewModelScope.launch {
-            mapClaimCoordinator.activeClaim
-                .map { it?.selectedHikeId }
+            combine(
+                mapClaimCoordinator.activeClaim.map { it?.selectedHikeId },
+                hikeUnderForecast
+            ) { selected, underForecast -> selected ?: underForecast }
                 .distinctUntilChanged()
                 .collect { hikeId ->
                     if (hikeId != null) {
@@ -1129,6 +1138,11 @@ class MapShellViewModel internal constructor(
 
     fun syncBackStack(keysInOrder: List<Any>) {
         mapClaimCoordinator.syncBackStack(keysInOrder)
+        hikeUnderForecast.value = if (keysInOrder.lastOrNull() == WeatherDetailRoute) {
+            (keysInOrder.getOrNull(keysInOrder.lastIndex - 1) as? HikeDetailRoute)?.hikeId
+        } else {
+            null
+        }
         photoCaptureController.syncBackStack(keysInOrder)
     }
 

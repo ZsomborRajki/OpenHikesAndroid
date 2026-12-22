@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WeatherSubject
 
 /**
  * App-owned Navigation 3 back stack wrapper enforcing duplicate-push prevention,
@@ -19,14 +20,17 @@ class OpenHikesNavigator(
     val backStack: NavBackStack<NavKey>,
     private val onCollapseSheet: () -> Unit = {},
     private val onRevealMap: () -> Unit = {},
-    private val onShowForecast: () -> Unit = {},
+    private val onShowForecast: (forecast: OpenHikesRoute) -> Unit = {},
     /** Where the current detail entry can place chips above the map, or null in a side panel. */
     val hikeDetailMapActions: () -> HikeDetailMapActions? = { null },
     /**
-     * The shell's weather chip, for the header of a screen with weather of its own. It is drawn only
-     * while there is a reading to show or fetch, and a tap runs the action it is given.
+     * The shell's weather chip, for a sheet's header. `about` is the trail or place the screen shows,
+     * or null on a screen about the hiker themselves; the chip never shows another place's weather
+     * under a trail's name. A tap hands over the forecast to open, for [openForecast]. Nothing is
+     * drawn while the app has no weather at all.
      */
-    val weatherChip: @Composable (onOpenWeather: () -> Unit) -> Unit = {},
+    val weatherChip: @Composable (about: WeatherSubject?, onOpenForecast: (OpenHikesRoute) -> Unit) -> Unit =
+        { _, _ -> },
     /**
      * How many entries a [returnTo] still under way leaves on [backStack], or 0. The shell saves it
      * beside the stack, so a request a screen is holding survives the activity being recreated.
@@ -124,13 +128,14 @@ class OpenHikesNavigator(
     }
 
     /**
-     * Opens the forecast for what the weather is about now (the hike on screen, or the hiker) over
-     * the current screen, with the bottom sheet at half height.
+     * Opens [forecast] ([WeatherDetailRoute] or a [PlaceWeatherRoute]) over the current screen, with
+     * the bottom sheet at half height.
      */
-    fun openWeather() {
-        onShowForecast()
-        removeRoutesMatching { it == WeatherDetailRoute }
-        navigate(WeatherDetailRoute)
+    fun openForecast(forecast: OpenHikesRoute) {
+        if (currentRoute == forecast) return
+        removeRoutesMatching { it == forecast }
+        onShowForecast(forecast)
+        navigate(forecast)
     }
 
     /**

@@ -70,6 +70,11 @@ sealed interface WeatherSubject {
     }
 
     companion object {
+        /** [hike] at its route's midpoint, or `null` while it has no route. */
+        fun trail(hike: Hike): Trail? = hike.route.getOrNull(hike.route.size / 2)?.let { midpoint ->
+            Trail(coordinate = midpoint.coordinate, hikeId = hike.id, name = hike.title)
+        }
+
         fun trail(hikeId: HikeId, name: String, coordinates: List<GeoCoordinate>): Trail? {
             if (coordinates.isEmpty()) return null
             return Trail(
@@ -82,9 +87,9 @@ sealed interface WeatherSubject {
 }
 
 /**
- * Complete visual state of the weather chip in the home sheet's header.
+ * Complete visual state of the weather chip in a sheet's header.
  *
- * [Idle] is the only state that draws no badge.
+ * [Idle] is the only state that draws no chip.
  */
 sealed interface WeatherBadgeState {
     val subject: WeatherSubject?

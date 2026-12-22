@@ -30,7 +30,7 @@ class ShellReturnToScreenTest {
     @Test
     fun aRequestUnderTheForecastOrMapModesEndsAboveThePeekTheyWereOpenedFrom() {
         val forecast = controllersOn(MapHomeRoute, RecordingRoute, WeatherDetailRoute, detent = SheetDetent.HALF)
-        forecast.detentBeforeWeather = SheetDetent.PEEK
+        forecast.detentMemory.onForecastOpened(WeatherDetailRoute, from = SheetDetent.PEEK)
         val mapModes = controllersOn(MapHomeRoute, RecordingRoute, MapModesRoute, detent = SheetDetent.HALF)
         mapModes.detentBeforeMapModes = SheetDetent.PEEK
 
@@ -40,7 +40,7 @@ class ShellReturnToScreenTest {
             assertThat(controllers.backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
             assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
             // Nothing is left to lower the sheet again once the shell has drawn the new back stack.
-            assertThat(controllers.detentBeforeWeather).isNull()
+            assertThat(controllers.detentMemory.beforeForecasts).isEmpty()
             assertThat(controllers.detentBeforeMapModes).isNull()
         }
     }
@@ -90,8 +90,8 @@ class ShellReturnToScreenTest {
         assertThat(controllers.backStack.toList())
             .containsExactly(MapHomeRoute, RecordingRoute, stormForecast).inOrder()
         assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
-        // Closing it lowers the sheet to where the hiker had it.
-        assertThat(controllers.detentBeforeWeather).isEqualTo(SheetDetent.PEEK)
+        controllers.navigator.pop()
+        assertThat(controllers.detentMemory.onForecastsClosed(controllers.backStack)).isEqualTo(SheetDetent.PEEK)
     }
 
     @Test
@@ -122,7 +122,7 @@ class ShellReturnToScreenTest {
         val backStack = NavBackStack(*routes)
         return ShellNavControllers(
             sheetDetentState = mutableStateOf(detent),
-            detentMemory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(null), mutableStateOf(null)),
+            detentMemory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(null), mutableStateOf(emptyList())),
             isSearchActiveState = mutableStateOf(false),
             isCommunitySelectedState = mutableStateOf(false),
             backStack = backStack,

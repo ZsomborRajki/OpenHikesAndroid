@@ -47,6 +47,8 @@
     <string name="weather_feels_like">Feels like</string>
 
     <string name="weather_section_wind">Wind</string>
+    <string name="weather_uv_label">UV index</string>
+    <string name="weather_visibility_label">Visibility</string>
 
     <string name="weather_section_daylight">Daylight</string>
     <string name="weather_light_remaining_label">Light remaining</string>

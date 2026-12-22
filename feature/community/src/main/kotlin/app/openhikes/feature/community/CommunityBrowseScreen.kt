@@ -135,7 +135,7 @@ fun CommunityBrowseRoute(
  * header or a long press on a row shows Move up and Move down on every row (and as accessibility
  * actions on it), and *Done* or Back puts the controls away. The order is the session store's
  * ([CommunitySessionStore.handOrder]); a typed title search lists its matches as found, so it puts
- * the controls away too. The walk or recording under way stays pinned above the list, out of reach
+ * the controls away too. The walk or recording under way stays pinned above the rows, out of reach
  * of a move.
  */
 @Suppress("LongParameterList")
@@ -170,15 +170,7 @@ fun CommunityBrowseScreen(
         verticalArrangement = Arrangement.spacedBy(ContentSpacing),
         modifier = modifier.fillMaxSize()
     ) {
-        uiState.activeHike?.let { active ->
-            item(key = "community-active-hike") {
-                ActiveHikePinnedCard(
-                    banner = active,
-                    distanceUnit = uiState.distanceUnit,
-                    onClick = { onOpenActiveHike(active) }
-                )
-            }
-        }
+        // First, so the title and what it carries are in sight at the sheet's lowest height too.
         item(key = "community-section-header") {
             CommunitySectionHeader(
                 areaName = uiState.areaName,
@@ -190,14 +182,14 @@ fun CommunityBrowseScreen(
                 trailingAction = headerAction
             )
         }
-        if (!isFiltering && uiState.phase == CommunityBrowsePhase.FAILED && displayedListings.isNotEmpty()) {
-            item(key = "community-refresh-failure") {
-                RefreshFailureBanner(
-                    outage = uiState.failureOutage ?: CuratedTrailOutage.UNAVAILABLE,
-                    onRetry = onRetry
-                )
-            }
-        }
+        communityBannerItems(
+            uiState = uiState,
+            showsRefreshFailure = !isFiltering &&
+                uiState.phase == CommunityBrowsePhase.FAILED &&
+                displayedListings.isNotEmpty(),
+            onOpenActiveHike = onOpenActiveHike,
+            onRetry = onRetry
+        )
         communityListingItems(
             uiState = uiState,
             displayedListings = displayedListings,
@@ -211,6 +203,32 @@ fun CommunityBrowseScreen(
             showZoomFooter = !isFiltering && uiState.isZoomTooWide && displayedListings.isNotEmpty(),
             showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
         )
+    }
+}
+
+/** The walk or recording under way, and why the list could not be refreshed. */
+private fun androidx.compose.foundation.lazy.LazyListScope.communityBannerItems(
+    uiState: CommunityBrowseUiState,
+    showsRefreshFailure: Boolean,
+    onOpenActiveHike: (ActiveCommunityHikeBanner) -> Unit,
+    onRetry: () -> Unit
+) {
+    uiState.activeHike?.let { active ->
+        item(key = "community-active-hike") {
+            ActiveHikePinnedCard(
+                banner = active,
+                distanceUnit = uiState.distanceUnit,
+                onClick = { onOpenActiveHike(active) }
+            )
+        }
+    }
+    if (showsRefreshFailure) {
+        item(key = "community-refresh-failure") {
+            RefreshFailureBanner(
+                outage = uiState.failureOutage ?: CuratedTrailOutage.UNAVAILABLE,
+                onRetry = onRetry
+            )
+        }
     }
 }
 

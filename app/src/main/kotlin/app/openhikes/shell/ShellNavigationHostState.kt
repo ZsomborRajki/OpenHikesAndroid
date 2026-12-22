@@ -47,7 +47,6 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
-import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
@@ -88,16 +87,6 @@ internal data class ShellNavigationHostState(
         fillsEntireWindow || (shellLayout == ShellLayout.BOTTOM_SHEET && isSearchActive)
 }
 
-/**
- * What a looked-up place's sheet reaches outside the navigator: the forecast for the place, and a
- * community trail search around it.
- */
-@Immutable
-internal data class SearchedPlaceCallbacks(
-    val onOpenWeather: (PlaceWeatherRoute) -> Unit = {},
-    val onBrowseTrailsAround: (GeoCoordinate) -> Unit = {}
-)
-
 @Immutable
 private data class ShellNavActions(
     val exitSearch: () -> Unit,
@@ -121,13 +110,6 @@ private data class ShellNavActions(
     val onOpenForecast: (OpenedWeatherWarning) -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
-)
-
-@Stable
-internal class SheetDetentMemory(
-    val beforeSettingsState: MutableState<SheetDetent?>,
-    val beforeMapModesState: MutableState<SheetDetent?>,
-    val beforeWeatherState: MutableState<SheetDetent?>
 )
 
 @Stable
@@ -155,12 +137,6 @@ internal class ShellNavControllers(
         get() = detentMemory.beforeMapModesState.value
         set(value) {
             detentMemory.beforeMapModesState.value = value
-        }
-
-    var detentBeforeWeather: SheetDetent?
-        get() = detentMemory.beforeWeatherState.value
-        set(value) {
-            detentMemory.beforeWeatherState.value = value
         }
 
     var isSearchActive: Boolean
@@ -204,9 +180,7 @@ internal fun rememberShellNavControllers(
     val sheetDetentState = rememberSaveable {
         mutableStateOf(if (startsWithExpandedSheet) SheetDetent.HALF else SheetDetent.PEEK)
     }
-    val detentBeforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
-    val detentBeforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
-    val detentBeforeWeatherState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
+    val detentMemory = rememberSheetDetentMemory()
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
@@ -218,31 +192,20 @@ internal fun rememberShellNavControllers(
         }
     )
     val currentWeather by rememberUpdatedState(weather)
-    val navigator = remember(backStack) {
+    val navigator = remember(backStack, detentMemory) {
         OpenHikesNavigator(
             backStack = backStack,
             hikeDetailMapActions = { mapActions },
-            weatherChip = { onOpenWeather -> ShellWeatherChip(currentWeather, onOpenWeather) },
+            weatherChip = { about, onOpenForecast -> ShellWeatherChip(currentWeather, about, onOpenForecast) },
             onCollapseSheet = { sheetDetentState.value = SheetDetent.PEEK },
             onRevealMap = {
                 if (sheetDetentState.value == SheetDetent.EXPANDED) sheetDetentState.value = SheetDetent.HALF
             },
-            onShowForecast = {
-                if (detentBeforeWeatherState.value == null) detentBeforeWeatherState.value = sheetDetentState.value
+            onShowForecast = { forecast ->
+                detentMemory.onForecastOpened(forecast, from = sheetDetentState.value)
                 sheetDetentState.value = SheetDetent.HALF
             },
             returnDepthState = returnDepthState
-        )
-    }
-    val detentMemory = remember(
-        detentBeforeSettingsState,
-        detentBeforeMapModesState,
-        detentBeforeWeatherState
-    ) {
-        SheetDetentMemory(
-            beforeSettingsState = detentBeforeSettingsState,
-            beforeMapModesState = detentBeforeMapModesState,
-            beforeWeatherState = detentBeforeWeatherState
         )
     }
     return remember(
@@ -363,17 +326,10 @@ internal fun rememberShellNavigationHost(
         navigator = controllers.navigator,
         entryProviderInstallers = entryProviderInstallers,
         homeScope = homeScope,
-        placeCallbacks = controllers.searchedPlaceCallbacks(homeChipHooks),
+        onBrowseTrailsAround = homeChipHooks.onBrowseTrailsAround,
         homeContent = homeContent
     )
     return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, homeScope, navigationContent)
-}
-
-/** The weather chip for the home sheet, whose tap ends a search first. */
-@Composable
-private fun rememberHomeWeatherChip(navigator: OpenHikesNavigator, onOpenWeather: () -> Unit): @Composable () -> Unit {
-    val currentOnOpenWeather by rememberUpdatedState(onOpenWeather)
-    return remember(navigator) { { navigator.weatherChip { currentOnOpenWeather() } } }
 }
 
 private fun ShellNavActions.toHomeScope(
@@ -610,12 +566,12 @@ private fun rememberNavigationContent(
     navigator: OpenHikesNavigator,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     homeScope: ShellHomeScope,
-    placeCallbacks: SearchedPlaceCallbacks,
+    onBrowseTrailsAround: (GeoCoordinate) -> Unit,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): @Composable (homeShortfall: () -> Int) -> Unit {
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
-    val currentPlaceCallbacks by rememberUpdatedState(placeCallbacks)
+    val currentOnBrowseTrailsAround by rememberUpdatedState(onBrowseTrailsAround)
 
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf { homeShortfall: () -> Int ->
@@ -646,7 +602,7 @@ private fun rememberNavigationContent(
                                 route = route,
                                 navigator = navigator,
                                 chips = currentHomeScope.chips,
-                                callbacks = currentPlaceCallbacks
+                                onBrowseTrailsAround = currentOnBrowseTrailsAround
                             )
                         )
                     }

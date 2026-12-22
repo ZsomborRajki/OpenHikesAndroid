@@ -48,6 +48,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.MapChrome
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.components.HikeLineTile
 import app.openhikes.core.ui.components.JunctionWarningsNotice
 import app.openhikes.core.ui.components.RoutePatternSwatch
@@ -85,7 +86,7 @@ internal fun HikeDetailTopBar(
     onToggleWalk: () -> Unit,
     modifier: Modifier = Modifier,
     mapActions: HikeDetailMapActions? = null,
-    weatherChip: @Composable () -> Unit = {}
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {}
 ) {
     mapActions?.Publish(uiState.hikeId, sheetActions)
     SheetHeader(
@@ -98,7 +99,7 @@ internal fun HikeDetailTopBar(
         contextActions = if (mapActions == null) sheetActions else SheetContextActions()
     ) {
         if (uiState.hike != null) {
-            weatherChip()
+            WeatherSubject.trail(uiState.hike)?.let { weatherChip(it) }
             WalkToggleTopBarButton(
                 phase = if (uiState.isWalkingThisHike) uiState.walkSession.controlPhase else null,
                 enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,

@@ -2,6 +2,7 @@ package app.openhikes.feature.weather
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,24 +55,48 @@ private const val STALE_CONTENT_ALPHA = 0.45f
 
 /**
  * Leaf slot observing [badgeStateFlow] so weather refreshes and staleness deadlines never trigger
- * recompositions in the home sheet around the chip.
+ * recompositions in the sheet around the chip.
+ *
+ * [about] is the trail or place the sheet shows, or `null` on a sheet about the hiker. The one
+ * reading the app keeps can be about somewhere else: a recording holds it on the hiker while they
+ * look at another hike. The chip then shows no temperature, never the wrong one, and still opens
+ * the forecast there.
+ *
+ * [onOpenForecast] is given the place whose own forecast to open, or `null` for the forecast of the
+ * reading shown. A trail's reading follows the hiker along it, so its forecast is the reading's.
  */
 @Composable
 fun WeatherChipSlot(
     badgeStateFlow: StateFlow<WeatherBadgeState>,
     temperatureUnit: TemperatureUnit,
-    onClick: () -> Unit,
+    onOpenForecast: (place: WeatherSubject?) -> Unit,
     modifier: Modifier = Modifier,
+    about: WeatherSubject? = null,
     nowEpochMillisProvider: () -> Long = { System.currentTimeMillis() }
 ) {
     val state by badgeStateFlow.collectAsStateWithLifecycle()
-    WeatherChip(
-        state = state,
-        temperatureUnit = temperatureUnit,
-        onClick = onClick,
-        modifier = modifier,
-        nowEpochMillisProvider = nowEpochMillisProvider
-    )
+    if (about == null || state is WeatherBadgeState.Idle || state.subject?.key == about.key) {
+        WeatherChip(
+            state = state,
+            temperatureUnit = temperatureUnit,
+            onClick = { onOpenForecast(about as? WeatherSubject.Place) },
+            modifier = modifier,
+            nowEpochMillisProvider = nowEpochMillisProvider
+        )
+    } else {
+        WeatherChipSurface(
+            label = chipAccessibilityLabel(about),
+            value = null,
+            onClick = { onOpenForecast(about) },
+            modifier = modifier
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.PartlyCloudyDay),
+                contentDescription = null,
+                modifier = Modifier.size(ChipIconSize)
+            )
+        }
+    }
 }
 
 /**
@@ -102,14 +127,33 @@ fun WeatherChip(
         is WeatherBadgeState.Reading -> isStale
         is WeatherBadgeState.Unavailable -> true
     }
+    WeatherChipSurface(
+        label = chipAccessibilityLabel(state.subject),
+        value = chipSpokenValue(state, temperatureUnit, isStale, nowEpochMillisProvider),
+        onClick = onClick,
+        modifier = modifier,
+        isDimmed = isDimmed
+    ) {
+        WeatherChipContent(state = state, temperatureUnit = temperatureUnit)
+    }
+}
+
+/** The chip's tonal shape, its one spoken [label] and [value], and its tap. */
+@Composable
+private fun WeatherChipSurface(
+    label: String,
+    value: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isDimmed: Boolean = false,
+    content: @Composable RowScope.() -> Unit
+) {
     val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val contentColor = if (isDimmed) {
         MaterialTheme.colorScheme.onSurface.copy(alpha = STALE_CONTENT_ALPHA).compositeOver(containerColor)
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val accessibilityLabel = chipAccessibilityLabel(state.subject)
-    val accessibilityValue = chipSpokenValue(state, temperatureUnit, isStale, nowEpochMillisProvider)
     val clickHint = stringResource(R.string.weather_chip_click_label)
 
     Surface(
@@ -119,8 +163,8 @@ fun WeatherChip(
         contentColor = contentColor,
         modifier = modifier
             .semantics(mergeDescendants = true) {
-                contentDescription = accessibilityLabel
-                stateDescription = accessibilityValue
+                contentDescription = label
+                if (value != null) stateDescription = value
                 onClick(label = clickHint, action = null)
             }
             .testTag(OpenHikesTestTags.WEATHER_CHIP)
@@ -130,10 +174,9 @@ fun WeatherChip(
             horizontalArrangement = Arrangement.spacedBy(ChipContentSpacing),
             modifier = Modifier
                 .heightIn(min = ChipMinHeight)
-                .padding(horizontal = ChipHorizontalPadding, vertical = ChipVerticalPadding)
-        ) {
-            WeatherChipContent(state = state, temperatureUnit = temperatureUnit)
-        }
+                .padding(horizontal = ChipHorizontalPadding, vertical = ChipVerticalPadding),
+            content = content
+        )
     }
 }
 

@@ -30,7 +30,7 @@ object RecordingNavigationModule {
                 },
                 onOpenPlace = { hikeId, placeId -> navigator.navigate(HikePlaceDetailRoute(hikeId, placeId)) },
                 onOpenPhoto = { hikeId, photoId -> navigator.navigate(HikePhotoViewerRoute(hikeId, photoId)) },
-                weatherChip = { navigator.weatherChip { navigator.openWeather() } }
+                weatherChip = { navigator.weatherChip(null, navigator::openForecast) }
             )
         }
     }

@@ -30,6 +30,8 @@
     <string name="weather_day_today">Ma</string>
     <string name="weather_feels_like">Hőérzet</string>
     <string name="weather_section_wind">Szél</string>
+    <string name="weather_uv_label">UV-index</string>
+    <string name="weather_visibility_label">Látótávolság</string>
     <string name="weather_section_daylight">Nappali fény</string>
     <string name="weather_light_remaining_label">Hátralévő világosság</string>
     <string name="weather_sunrise_label">Napkelte</string>

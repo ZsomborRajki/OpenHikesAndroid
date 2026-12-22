@@ -213,31 +213,10 @@ data class WeatherDaySummary(
                 }
                 .map { week[it] }
         }
-    }
-}
 
-/**
- * The forecast day currently in progress and whether the current reading was captured during it.
- */
-data class WeatherToday(val day: WeatherDaySummary, val holdsReading: Boolean) {
-    val daylight: WeatherDaylight
-        get() = day.daylight
-
-    companion object {
-        fun resolve(
-            week: List<WeatherDaySummary>,
-            asOfEpochMillis: Long,
-            readingTakenAtEpochMillis: Long,
-            zoneId: ZoneId
-        ): WeatherToday? {
-            val starts = week.map { it.epochMillis }
-            val index = WeatherForecastDay.indexContaining(asOfEpochMillis, starts, zoneId) ?: return null
-            val readingIndex = WeatherForecastDay.indexContaining(readingTakenAtEpochMillis, starts, zoneId)
-            return WeatherToday(
-                day = week[index],
-                holdsReading = readingIndex == index
-            )
-        }
+        /** The day of [week] under way at [asOfEpochMillis], or `null` when it holds none. */
+        fun today(week: List<WeatherDaySummary>, asOfEpochMillis: Long, zoneId: ZoneId): WeatherDaySummary? =
+            WeatherForecastDay.indexContaining(asOfEpochMillis, week.map { it.epochMillis }, zoneId)?.let { week[it] }
     }
 }
 

@@ -30,6 +30,8 @@
     <string name="weather_day_today">Bugün</string>
     <string name="weather_feels_like">Hissedilen</string>
     <string name="weather_section_wind">Rüzgâr</string>
+    <string name="weather_uv_label">UV indeksi</string>
+    <string name="weather_visibility_label">Görüş mesafesi</string>
     <string name="weather_section_daylight">Gün ışığı</string>
     <string name="weather_light_remaining_label">Kalan gün ışığı</string>
     <string name="weather_sunrise_label">Gün doğumu</string>

@@ -43,10 +43,10 @@ internal fun ShellNavControllers.openForecast(
     val checkedAt = warning.origin.coordinate
     val route = PlaceWeatherRoute(warning.placeName.orEmpty(), checkedAt.latitude, checkedAt.longitude, warning)
     clearFocus()
-    val detentBefore = detentBeforeWeather ?: sheetDetent
+    val detentBefore = sheetDetent
     returnToOrOpen(route, exitSearch)
     // A screen over an open forecast that asks before it closes stays up, at its own height.
     if (navigator.currentRoute != route) return
-    detentBeforeWeather = detentBefore
+    if (!detentMemory.remembers(route)) detentMemory.onForecastOpened(route, from = detentBefore)
     sheetDetent = SheetDetent.HALF
 }

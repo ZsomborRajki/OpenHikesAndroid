@@ -2,6 +2,7 @@ package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TemperatureUnit
+import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import java.util.Locale
 import kotlin.math.floor
@@ -20,6 +21,9 @@ object WeatherReadingFormatter {
     const val PRECIPITATION_CHANCE_FLOOR = 0.05
 
     private const val EM_DASH = "\u2014"
+    private const val METERS_PER_KILOMETER = 1_000.0
+    private const val METERS_PER_MILE = 1_609.344
+    private const val SMALL_VISIBILITY_THRESHOLD = 10.0
     private const val DEGREE_SIGN = "\u00B0"
     private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
     private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
@@ -130,6 +134,26 @@ object WeatherReadingFormatter {
             gust != null -> words.gustsOnly(gust)
             else -> null
         }
+    }
+
+    fun formatVisibility(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+        val safeMeters = meters.coerceAtLeast(0.0)
+        val units = LocaleUnits.of(locale)
+        return when (unit) {
+            DistanceUnit.METRIC -> {
+                val km = safeMeters / METERS_PER_KILOMETER
+                units.kilometersUpTo.format(km, if (km < SMALL_VISIBILITY_THRESHOLD) 1 else 0)
+            }
+            DistanceUnit.IMPERIAL -> {
+                val miles = safeMeters / METERS_PER_MILE
+                units.milesUpTo.format(miles, if (miles < SMALL_VISIBILITY_THRESHOLD) 1 else 0)
+            }
+        }
+    }
+
+    fun formatUvIndex(uvIndex: WeatherUvIndex, words: WeatherWords, locale: Locale = Locale.getDefault()): String {
+        val number = LocaleUnits.of(locale).integer.format(uvIndex.value.toLong()).toString()
+        return words.uvIndex(number, words.uvCategory(uvIndex.category))
     }
 
     /**

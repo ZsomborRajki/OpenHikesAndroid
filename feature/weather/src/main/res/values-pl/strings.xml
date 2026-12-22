@@ -30,6 +30,8 @@
     <string name="weather_day_today">Dzisiaj</string>
     <string name="weather_feels_like">Odczuwalna</string>
     <string name="weather_section_wind">Wiatr</string>
+    <string name="weather_uv_label">Indeks UV</string>
+    <string name="weather_visibility_label">Widoczność</string>
     <string name="weather_section_daylight">Światło dzienne</string>
     <string name="weather_light_remaining_label">Do zmroku</string>
     <string name="weather_sunrise_label">Wschód słońca</string>

@@ -41,7 +41,6 @@ import app.openhikes.core.model.WeatherDaySummary
 import app.openhikes.core.model.WeatherHourSummary
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
-import app.openhikes.core.model.WeatherToday
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.WeatherForecastClock
@@ -228,16 +227,18 @@ private fun WeatherDetailBody(
     onOpenUrl: (String) -> Unit
 ) {
     val snapshot = uiState.snapshot
-    uiState.warningWithoutForecast?.let { warning ->
-        WeatherAlertsCard(alerts = listOf(warning), onOpenUrl = onOpenUrl)
+    // Always first, so a warning stays where it is as the forecast arrives, and in sight at any text size.
+    val warnings = (snapshot?.standingAlertsAt(uiState.nowEpochMillis) as? WeatherAlerts.Active)?.alerts
+        ?: listOfNotNull(uiState.warningWithoutForecast)
+    if (warnings.isNotEmpty()) {
+        WeatherAlertsCard(alerts = WeatherAlertSummary.worstFirst(warnings), onOpenUrl = onOpenUrl)
     }
     when {
         snapshot != null -> WeatherReading(
             snapshot = snapshot,
             uiState = uiState,
             clock = clock,
-            onRetry = onRetry,
-            onOpenUrl = onOpenUrl
+            onRetry = onRetry
         )
         uiState.badgeState is WeatherBadgeState.Loading -> {
             Box(
@@ -258,8 +259,7 @@ private fun WeatherReading(
     snapshot: WeatherSnapshot,
     uiState: WeatherDetailUiState,
     clock: WeatherForecastClock,
-    onRetry: () -> Unit,
-    onOpenUrl: (String) -> Unit
+    onRetry: () -> Unit
 ) {
     val nowEpochMillis = uiState.nowEpochMillis
     val upcomingDays = remember(snapshot.days, nowEpochMillis, clock.zoneId) {
@@ -269,14 +269,14 @@ private fun WeatherReading(
             clock.zoneId
         )
     }
-    val today = remember(upcomingDays, nowEpochMillis, snapshot.capturedAtEpochMillis, clock.zoneId) {
-        WeatherToday.resolve(upcomingDays, nowEpochMillis, snapshot.capturedAtEpochMillis, clock.zoneId)
+    val today = remember(upcomingDays, nowEpochMillis, clock.zoneId) {
+        WeatherDaySummary.today(upcomingDays, nowEpochMillis, clock.zoneId)
     }
 
     WeatherCurrentConditions(
         snapshot = snapshot,
         placeName = uiState.displayPlaceName,
-        today = today?.day,
+        today = today,
         temperatureUnit = uiState.units.temperature
     )
     if (uiState.showRefreshNotice) {
@@ -290,23 +290,21 @@ private fun WeatherReading(
     WeatherForecast(
         snapshot = snapshot,
         upcomingDays = upcomingDays,
-        today = today?.day,
+        today = today,
         uiState = uiState,
-        clock = clock,
-        onOpenUrl = onOpenUrl
+        clock = clock
     )
     WeatherFacts(snapshot = snapshot, today = today, uiState = uiState, clock = clock)
 }
 
-/** The warnings in force, then the coming hours and days. */
+/** The coming hours and days. */
 @Composable
 private fun WeatherForecast(
     snapshot: WeatherSnapshot,
     upcomingDays: List<WeatherDaySummary>,
     today: WeatherDaySummary?,
     uiState: WeatherDetailUiState,
-    clock: WeatherForecastClock,
-    onOpenUrl: (String) -> Unit
+    clock: WeatherForecastClock
 ) {
     val nowEpochMillis = uiState.nowEpochMillis
     val temperatureUnit = uiState.units.temperature
@@ -315,10 +313,6 @@ private fun WeatherForecast(
             snapshot.hourly.filter { it.temperatureCelsius.isFinite() },
             nowEpochMillis
         )
-    }
-    val activeAlerts = (snapshot.standingAlertsAt(nowEpochMillis) as? WeatherAlerts.Active)?.alerts
-    if (!activeAlerts.isNullOrEmpty()) {
-        WeatherAlertsCard(alerts = WeatherAlertSummary.worstFirst(activeAlerts), onOpenUrl = onOpenUrl)
     }
     if (upcomingHours.isNotEmpty()) {
         WeatherHourlyCard(
@@ -333,17 +327,21 @@ private fun WeatherForecast(
     }
 }
 
-/** Wind, daylight, whether a warning stands, and when the reading was taken. */
+/** Wind, sun, visibility, daylight, whether a warning stands, and when the reading was taken. */
 @Composable
 private fun WeatherFacts(
     snapshot: WeatherSnapshot,
-    today: WeatherToday?,
+    today: WeatherDaySummary?,
     uiState: WeatherDetailUiState,
     clock: WeatherForecastClock
 ) {
     val nowEpochMillis = uiState.nowEpochMillis
     snapshot.conditions.wind?.let { wind ->
         WeatherWindCard(wind = wind, distanceUnit = uiState.units.distance)
+    }
+    snapshot.conditions.uvIndex?.let { WeatherUvCard(uvIndex = it) }
+    snapshot.conditions.visibilityMeters?.takeIf { it.isFinite() }?.let { meters ->
+        WeatherVisibilityCard(meters = meters, distanceUnit = uiState.units.distance)
     }
     val daylight = if (snapshot.days.isNotEmpty()) today?.daylight else snapshot.daylight
     if (daylight != null && daylight.hasDaylightTimes) {

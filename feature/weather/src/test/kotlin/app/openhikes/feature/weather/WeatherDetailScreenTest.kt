@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -210,15 +211,28 @@ class WeatherDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).assertDoesNotExist()
 
-        // Warnings rendered worst-first and link opens authority URL.
+        // Warnings come before the conditions, worst first, and their link opens the authority's page.
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertCountEquals(2)
+        val lastWarning = composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)[1]
+            .getUnclippedBoundsInRoot()
+        val conditions = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_CONDITIONS)
+            .getUnclippedBoundsInRoot()
+        assertThat(lastWarning.bottom).isAtMost(conditions.top)
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)[0].performScrollTo().performClick()
         assertThat(openedUrls).containsExactly("https://example.org/storm")
 
-        // Hourly strip, 7 daily rows, wind, daylight, and the provider's links at the end.
+        // Hourly strip, 7 daily rows, wind, sun, visibility, daylight, and the provider's links at the end.
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY).performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY).assertCountEquals(7)
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WIND).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_UV)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("UV index", ignoreCase = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_VISIBILITY)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("km", substring = true)
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAYLIGHT)
             .performScrollTo()
             .assertIsDisplayed()

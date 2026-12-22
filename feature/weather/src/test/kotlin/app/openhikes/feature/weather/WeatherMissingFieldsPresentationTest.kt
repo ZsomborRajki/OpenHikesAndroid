@@ -59,9 +59,10 @@ class WeatherMissingFieldsPresentationTest {
         composeRule.onNodeWithText("12°").assertIsDisplayed()
         composeRule.onNodeWithText("Conditions unavailable").assertIsDisplayed()
 
-        listOf("Clear", "Overcast", "Feels like", "Wind", "Daylight", "Light remaining").forEach {
-            composeRule.onNodeWithText(it, substring = true).assertDoesNotExist()
+        listOf("Clear", "Overcast", "Feels like", "Wind", "UV index", "Visibility", "Daylight").forEach {
+            composeRule.onNodeWithText(it, substring = true, ignoreCase = true).assertDoesNotExist()
         }
+        composeRule.onNodeWithText("Light remaining").assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY).assertDoesNotExist()
 

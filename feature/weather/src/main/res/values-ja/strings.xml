@@ -35,6 +35,8 @@
     <string name="weather_day_today">今日</string>
     <string name="weather_feels_like">体感温度</string>
     <string name="weather_section_wind">風</string>
+    <string name="weather_uv_label">UV指数</string>
+    <string name="weather_visibility_label">視程</string>
     <string name="weather_section_daylight">日照</string>
     <string name="weather_light_remaining_label">残りの明るい時間</string>
     <string name="weather_sunrise_label">日の出</string>

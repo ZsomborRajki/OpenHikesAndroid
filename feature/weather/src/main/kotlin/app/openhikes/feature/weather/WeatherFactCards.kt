@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.semantics
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherDaylight
+import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.format.WeatherReadingFormatter
@@ -61,6 +62,28 @@ internal fun WeatherWindCard(wind: WeatherWind, distanceUnit: DistanceUnit, modi
         label = stringResource(R.string.weather_section_wind),
         value = value,
         testTag = OpenHikesTestTags.WEATHER_DETAIL_WIND,
+        modifier = modifier
+    )
+}
+
+/** How strong the sun gets, in figure and word. */
+@Composable
+internal fun WeatherUvCard(uvIndex: WeatherUvIndex, modifier: Modifier = Modifier) {
+    WeatherFactCard(
+        label = stringResource(R.string.weather_uv_label),
+        value = WeatherReadingFormatter.formatUvIndex(uvIndex, rememberFormatterWords()),
+        testTag = OpenHikesTestTags.WEATHER_DETAIL_UV,
+        modifier = modifier
+    )
+}
+
+/** How far the hiker can see, which fog or cloud on a ridge cuts to a few hundred meters. */
+@Composable
+internal fun WeatherVisibilityCard(meters: Double, distanceUnit: DistanceUnit, modifier: Modifier = Modifier) {
+    WeatherFactCard(
+        label = stringResource(R.string.weather_visibility_label),
+        value = WeatherReadingFormatter.formatVisibility(meters, distanceUnit),
+        testTag = OpenHikesTestTags.WEATHER_DETAIL_VISIBILITY,
         modifier = modifier
     )
 }

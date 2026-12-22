@@ -30,6 +30,8 @@
     <string name="weather_day_today">Aujourd’hui</string>
     <string name="weather_feels_like">Ressenti</string>
     <string name="weather_section_wind">Vent</string>
+    <string name="weather_uv_label">Indice UV</string>
+    <string name="weather_visibility_label">Visibilité</string>
     <string name="weather_section_daylight">Lumière du jour</string>
     <string name="weather_light_remaining_label">Lumière du jour restante</string>
     <string name="weather_sunrise_label">Lever du soleil</string>

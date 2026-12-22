@@ -30,6 +30,8 @@
     <string name="weather_day_today">Сьогодні</string>
     <string name="weather_feels_like">Відчуття як</string>
     <string name="weather_section_wind">Вітер</string>
+    <string name="weather_uv_label">Індекс УФ</string>
+    <string name="weather_visibility_label">Видимість</string>
     <string name="weather_section_daylight">Світловий день</string>
     <string name="weather_light_remaining_label">До темряви</string>
     <string name="weather_sunrise_label">Схід сонця</string>

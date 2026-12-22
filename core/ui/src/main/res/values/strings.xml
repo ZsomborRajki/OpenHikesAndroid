@@ -187,6 +187,12 @@
     <string name="compass_wnw">WNW</string>
     <string name="compass_nw">NW</string>
     <string name="compass_nnw">NNW</string>
+    <string name="weather_uv_low">Low</string>
+    <string name="weather_uv_moderate">Moderate</string>
+    <string name="weather_uv_high">High</string>
+    <string name="weather_uv_very_high">Very High</string>
+    <string name="weather_uv_extreme">Extreme</string>
+    <string name="weather_uv_index_value" translatable="false">%1$s %2$s</string>
     <string name="weather_wind_speed_direction" translatable="false">%1$s %2$s</string>
     <string name="weather_wind_gusting">%1$s, gusting %2$s</string>
     <string name="weather_wind_gusts_only">Gusts %1$s</string>

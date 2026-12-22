@@ -30,6 +30,8 @@
     <string name="weather_day_today">Danas</string>
     <string name="weather_feels_like">Osjet ugode</string>
     <string name="weather_section_wind">Vjetar</string>
+    <string name="weather_uv_label">UV indeks</string>
+    <string name="weather_visibility_label">Vidljivost</string>
     <string name="weather_section_daylight">Dnevno svjetlo</string>
     <string name="weather_light_remaining_label">Preostalo svjetla</string>
     <string name="weather_sunrise_label">Izlazak Sunca</string>
