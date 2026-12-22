@@ -47,7 +47,8 @@ class LibraryTotalsTest {
         durationMillis: Long = 1_800_000L,
         isRecordingsOwn: Boolean = false,
         trailHasChanged: Boolean = false,
-        footprint: LibraryFootprint? = null
+        footprint: LibraryFootprint? = null,
+        highest: Double? = null
     ): LibraryWalkFacts = LibraryWalkFacts(
         hikeId = hikeId,
         startedAtEpochMillis = startedAtEpochMillis,
@@ -58,7 +59,8 @@ class LibraryTotalsTest {
         climbMeters = climb,
         isRecordingsOwn = isRecordingsOwn,
         trailHasChanged = trailHasChanged,
-        footprint = footprint
+        footprint = footprint,
+        highestMeters = highest
     )
 
     private fun totals(
@@ -162,7 +164,14 @@ class LibraryTotalsTest {
                 )
             ),
             walks = listOf(
-                walk(trail, dateMillis(2026, 5), covered = 8_000.0, climb = 1_000.0, trailHasChanged = true)
+                walk(
+                    trail,
+                    dateMillis(2026, 5),
+                    covered = 8_000.0,
+                    climb = 1_000.0,
+                    trailHasChanged = true,
+                    highest = 1_600.0
+                )
             )
         )
         assertThat(result.allTime.outings).isEqualTo(1)
@@ -227,6 +236,83 @@ class LibraryTotalsTest {
         assertThat(result.highest?.title).isEqualTo("Steep Recorded")
         assertThat(result.steepest?.title).isEqualTo("Steep Recorded")
         assertThat(result.steepest!!.gradient).isWithin(1e-6).of(0.15)
+    }
+
+    @Test
+    fun aTrailWalkedPartOfTheWayIsAsHighAsTheWalkReachedAndNotItsSummit() {
+        val foot = distanceTo(5)
+        val alone = walkedAlong(summitTrail(), listOf(0.0, foot))
+        assertThat(alone.highest?.title).isEqualTo("Summit Trail")
+        assertThat(alone.highest?.highestMeters).isEqualTo(1_100.0)
+
+        // The record goes to the recording that climbed higher than the foot, and names it.
+        val recording = hike(dateMillis(2026, 3), 1_000.0, id = HikeId("rec"), title = "Recorded", highest = 1_250.0)
+        val besideARecording = walkedAlong(summitTrail(), listOf(0.0, foot), recording)
+        assertThat(besideARecording.highest?.hikeId).isEqualTo(HikeId("rec"))
+        assertThat(besideARecording.highest?.highestMeters).isEqualTo(1_250.0)
+
+        // Over the summit it is the trail's own again, whichever way it was walked.
+        for (stretch in listOf(listOf(distanceTo(15), distanceTo(25)), listOf(distanceTo(25), distanceTo(15)))) {
+            val overTheTop = walkedAlong(summitTrail(), stretch, recording)
+            assertThat(overTheTop.highest?.title).isEqualTo("Summit Trail")
+            assertThat(overTheTop.highest?.highestMeters).isEqualTo(1_400.0)
+        }
+    }
+
+    @Test
+    fun aTrailWalkedInTwoStretchesLeavesOutTheSummitBetweenThem() {
+        val result = walkedAlong(summitTrail(), listOf(0.0, distanceTo(5), distanceTo(33), distanceTo(40)))
+
+        assertThat(result.highest?.title).isEqualTo("Summit Trail")
+        assertThat(result.highest?.highestMeters).isEqualTo(1_140.0)
+    }
+
+    @Test
+    fun aWalkWithNoHeightsWhereItWentIsNeverTheHighest() {
+        // Heights from the summit on, none on the way up.
+        val halfMeasured = summitTrail().mapIndexed { index, point ->
+            if (index < 20) point.copy(elevationMeters = null) else point
+        }
+        val up = listOf(0.0, distanceTo(19))
+        for (trail in listOf(halfMeasured, summitTrail().map { it.copy(elevationMeters = null) })) {
+            val alone = walkedAlong(trail, up)
+            assertThat(alone.highest).isNull()
+            assertThat(alone.longest?.title).isEqualTo("Summit Trail")
+            assertThat(alone.allTime.outings).isEqualTo(1)
+        }
+
+        // Nor is it a zero that beats a recording below sea level.
+        val polder = hike(dateMillis(2026, 3), 1_000.0, id = HikeId("polder"), title = "Polder", highest = -2.0)
+        assertThat(walkedAlong(halfMeasured, up, polder).highest?.title).isEqualTo("Polder")
+    }
+
+    /** Four kilometers over a summit: from 1,000 m up to 1,400 m halfway, and down again. */
+    private fun summitTrail(): List<RouteCoordinate> = (0..40).map { step ->
+        RouteCoordinate(47.0 + step * 0.0009, 11.0, elevationMeters = 1_000.0 + 20.0 * minOf(step, 40 - step))
+    }
+
+    private fun distanceTo(index: Int): Double = RouteProfile.from(summitTrail()).distances[index]
+
+    /** The totals of one walk over [intervals] of [trail], never recorded itself, beside [others]. */
+    private fun walkedAlong(
+        trail: List<RouteCoordinate>,
+        intervals: List<Double>,
+        vararg others: LibraryHikeFacts
+    ): LibraryTotals {
+        val id = HikeId("summit-trail")
+        val profile = RouteProfile.from(trail)
+        val length = profile.totalDistanceMeters
+        val facts = LibraryHikeFacts.of(id, "Summit Trail", dateMillis(2025, 1), length, false, trail)
+        val coverage = TrailWalkCoverage.fromStored(intervals, furthestDistanceMeters = 0.0)
+        val walked = walk(
+            id,
+            dateMillis(2026, 5),
+            covered = coverage.coveredMeters,
+            walked = coverage.walkedMeters,
+            climb = profile.climb(coverage)?.gainMeters ?: 0.0,
+            highest = profile.highestMeters(trail, coverage.ranges)
+        )
+        return totals(hikes = listOf(facts) + others, walks = listOf(walked))
     }
 
     @Test
