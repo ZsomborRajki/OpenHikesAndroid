@@ -389,7 +389,7 @@ class DefaultWeatherRepository internal constructor(
         val inFlight = inFlightSubjects[subject.key]
         return requestState.shouldRequest(
             key = subject.key,
-            reason = effectiveRequestReason(reason, subject, inFlight),
+            reason = reason.effectiveFor(subject, anchor = inFlight ?: cache[subject.key]?.subject),
             nowEpochMillis = clock.nowEpochMillis(),
             policy = policy,
             // One held back stays owed, and goes out with [resumeRequests] or the next change.
@@ -407,24 +407,6 @@ class DefaultWeatherRepository internal constructor(
         // Counts as used, so the places looked at meanwhile never push it out.
         cache[hiker.key]?.let { rememberReading(it.snapshot, it.subject, keepingInFront = focusState.subject?.key) }
         if (shouldAsk(hiker, reason)) launchFetch(hiker, loopScope)
-    }
-
-    /**
-     * Focusing a materially different coordinate under an existing cache key (`Me` or `Trail`)
-     * behaves like movement (60-second floor rather than 15-minute freshness) so stale warnings and
-     * forecasts for the old point are refreshed without firing on every GPS fix.
-     */
-    private fun effectiveRequestReason(
-        reason: WeatherRequestReason,
-        subject: WeatherSubject,
-        inFlight: WeatherSubject?
-    ): WeatherRequestReason {
-        val anchor = inFlight ?: cache[subject.key]?.subject
-        return if (reason == WeatherRequestReason.FOCUS && anchor != null && !anchor.isSameWeatherLocationAs(subject)) {
-            WeatherRequestReason.MOVEMENT
-        } else {
-            reason
-        }
     }
 
     private fun publishForFocus(subject: WeatherSubject, willRequest: Boolean) {
@@ -613,38 +595,24 @@ class DefaultWeatherRepository internal constructor(
         placeLookups.remove(command.source)?.complete(Unit)
     }
 
-    /**
-     * The forecasts whose warnings may interrupt the hiker now: the badge's, where it is about them,
-     * and their own beside it. None once the hike the weather was told of is over or another.
-     */
-    private fun interruptingReadings(): List<WeatherBadgeState.Reading> {
-        if (hikeCheck?.let { it.session != alertSession } == true) return emptyList()
-        val front = (badgeStateFlow.value as? WeatherBadgeState.Reading)?.takeIf {
-            it.subject == focusState.subject && walkerForecast.mayInterrupt(it.subject, alertSession)
+    /** See [WalkerForecast.interruptingReadings]. None once the hike the weather was told of is over or another. */
+    private fun interruptingReadings(): List<WeatherBadgeState.Reading> =
+        if (hikeCheck?.let { it.session != alertSession } == true) {
+            emptyList()
+        } else {
+            walkerForecast.interruptingReadings(badgeStateFlow.value, focusState, alertSession, cache)
         }
-        val beside = besideSubject()?.let { hiker ->
-            cache[hiker.key]?.let { WeatherBadgeState.Reading(it.snapshotFor(hiker), hiker) }
-        }
-        return listOfNotNull(front, beside)
-    }
 
     private fun announceStandingAlerts(loopScope: CoroutineScope) =
         interruptingReadings().forEach { announceStandingAlerts(it, loopScope) }
 
     private fun announceStandingAlerts(current: WeatherBadgeState.Reading, loopScope: CoroutineScope) {
         val now = clock.nowEpochMillis()
+        val origin = current.currentCheck(now, policy)
         val alerts = current.snapshot.standingAlertsAt(now)
-        val origin = current.snapshot.alertOrigin
-        val eligible = alerts != null &&
-            origin != null &&
-            origin.covers(current.subject.coordinate) &&
-            !current.snapshot.areAlertsStale(now, policy)
-        if (!eligible) return
+        if (origin == null || alerts == null) return
 
-        // A walk has one memory for its trail and the hiker, so a warning that stands over both
-        // interrupts once, whatever the hiker looks at in between.
-        val key = (alertSession as? WeatherAlertSession.Walking)?.let { "walk:${it.hikeId.value}" }
-            ?: current.subject.key
+        val key = alertSession.watchKeyFor(current.subject)
         val watch = alertWatches.getOrPut(key) { warningNotifications.newWatch() }
         alertWatches.touchWeatherRecency(
             key = key,
@@ -818,18 +786,30 @@ private fun postOrRefuse(post: () -> Boolean): Boolean = try {
     false
 }
 
+/**
+ * Focusing a materially different coordinate under an existing cache key (`Me` or `Trail`)
+ * behaves like movement (60-second floor rather than 15-minute freshness) so stale warnings and
+ * forecasts for the old point are refreshed without firing on every GPS fix. [anchor] is where the
+ * forecast on its way, or else the cached one, was asked for.
+ */
+private fun WeatherRequestReason.effectiveFor(subject: WeatherSubject, anchor: WeatherSubject?): WeatherRequestReason =
+    if (this == WeatherRequestReason.FOCUS && anchor != null && !anchor.isSameWeatherLocationAs(subject)) {
+        WeatherRequestReason.MOVEMENT
+    } else {
+        this
+    }
+
+/** The warning check behind this reading, while it is fresh and covers where the reading is shown for. */
+private fun WeatherBadgeState.Reading.currentCheck(now: Long, policy: WeatherPollingPolicy): WeatherAlertOrigin? =
+    snapshot.alertOrigin?.takeIf { it.covers(subject.coordinate) && !snapshot.areAlertsStale(now, policy) }
+
 /** Whether this reading, while fresh, still carries [attempt]'s severe warning. */
 private fun WeatherBadgeState.Reading.stillWarns(
     attempt: AlertAttempt,
     now: Long,
     policy: WeatherPollingPolicy
 ): Boolean {
-    val origin = snapshot.alertOrigin
-    val eligible = origin != null &&
-        origin == attempt.warning.origin &&
-        origin.covers(subject.coordinate) &&
-        !snapshot.areAlertsStale(now, policy)
-    if (!eligible) return false
+    if (currentCheck(now, policy) != attempt.warning.origin) return false
     return snapshot.standingAlertsAt(now)?.summaries?.any {
         it.id == attempt.warning.id && it.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
     } == true
