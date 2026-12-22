@@ -8,6 +8,8 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocus
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -32,8 +34,10 @@ import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.feature.community.CommunityTitleSearchController
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -134,12 +138,11 @@ class HomeSearchViewModelTest {
         val harness = createHarness(places = listOf(watzmann))
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
 
-        var framed: MapPlaceSuggestion? = null
-        harness.viewModel.onSubmitQuery("Watzmann", onPlaceFramed = { framed = it })
+        harness.viewModel.onSubmitQuery("Watzmann")
         harness.advanceAll(50L)
 
-        assertThat(framed?.title).isEqualTo("Watzmann")
-        assertThat(framed?.coordinate).isEqualTo(watzmann.coordinate)
+        assertThat(harness.openedPlaces.single().title).isEqualTo("Watzmann")
+        assertThat(harness.openedPlaces.single().coordinate).isEqualTo(watzmann.coordinate)
         val cameraCommand = harness.claimCoordinator.pendingCameraCommand.value
         assertThat(cameraCommand).isInstanceOf(MapCameraCommand.MoveTo::class.java)
         assertThat((cameraCommand as MapCameraCommand.MoveTo).center).isEqualTo(watzmann.coordinate)
@@ -147,7 +150,7 @@ class HomeSearchViewModelTest {
         assertThat(harness.weatherRepository.focusedPlaces).containsExactly(watzmann.coordinate to "Watzmann")
 
         harness.placeSource.forcedFailure = MapSearchFailureReason.OFFLINE
-        harness.viewModel.onSubmitQuery("Budapest", onPlaceFramed = {})
+        harness.viewModel.onSubmitQuery("Budapest")
         harness.advanceAll(50L)
         assertThat(harness.viewModel.uiState.value.searchFailure)
             .isEqualTo(MapSearchFailure(MapSearchFailureReason.OFFLINE))
@@ -234,9 +237,8 @@ class HomeSearchViewModelTest {
         harness.placeSource.resolveProvider = { _, _ ->
             withContext(NonCancellable) { firstPending.await() }
         }
-        var framedCount = 0
         harness.viewModel.onQueryChanged("Watzmann")
-        harness.viewModel.onSubmitQuery("Watzmann", onPlaceFramed = { framedCount += 1 })
+        harness.viewModel.onSubmitQuery("Watzmann")
         harness.advanceAll(10L)
         assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isTrue()
 
@@ -247,7 +249,7 @@ class HomeSearchViewModelTest {
         // Even a late non-cancellable response for Watzmann must not apply effects to Berchtesgaden.
         firstPending.complete(MapSearchResult.Found(watzmann))
         harness.advanceAll(50L)
-        assertThat(framedCount).isEqualTo(0)
+        assertThat(harness.openedPlaces).isEmpty()
         assertThat(harness.claimCoordinator.pendingCameraCommand.value).isNull()
         assertThat(harness.weatherRepository.focusedPlaces).isEmpty()
         assertThat(harness.viewModel.uiState.value.searchFailure).isNull()
@@ -256,7 +258,7 @@ class HomeSearchViewModelTest {
         harness.placeSource.resolveProvider = { _, _ ->
             withContext(NonCancellable) { secondPending.await() }
         }
-        harness.viewModel.onSubmitQuery("Berchtesgaden", onPlaceFramed = { framedCount += 1 })
+        harness.viewModel.onSubmitQuery("Berchtesgaden")
         harness.advanceAll(10L)
         assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isTrue()
 
@@ -268,6 +270,114 @@ class HomeSearchViewModelTest {
         harness.advanceAll(50L)
         assertThat(harness.viewModel.uiState.value.searchFailure).isNull()
         collector.cancel()
+    }
+
+    @Test
+    fun openingACommunityTrailDropsALookupStillUnderWay() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        val pending = harness.submitAndHold("Grünstein")
+        assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isTrue()
+
+        var openedPreviewId: String? = null
+        val trail = CommunityTestFixtures.gruensteinTrail()
+        harness.viewModel.onSelectCommunityListing(
+            listing = trail.toListing(),
+            onOpenSavedHike = {},
+            onOpenPreview = { openedPreviewId = it }
+        )
+        harness.advanceAll(10L)
+        assertThat(openedPreviewId).isEqualTo(trail.listingId)
+        assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isFalse()
+
+        pending.complete(MapSearchResult.Found(watzmann))
+        harness.advanceAll(50L)
+
+        assertThat(harness.openedPlaces).isEmpty()
+        assertThat(harness.claimCoordinator.pendingCameraCommand.value).isNull()
+        assertThat(harness.weatherRepository.focusedPlaces).isEmpty()
+        collector.cancel()
+    }
+
+    @Test
+    fun anythingTheHikerChoosesMeanwhileDropsTheAnswerWhetherAPlaceOrAFailure() = runTest {
+        val newerChoices = mapOf<String, suspend (TestHarness) -> Unit>(
+            "opened another screen" to { it.focusGate.observe(SEARCHING.copy(screens = listOf("home", "hike"))) },
+            "opened another screen and came back" to {
+                it.focusGate.observe(SEARCHING.copy(screens = listOf("home", "hike")))
+                it.focusGate.observe(SEARCHING)
+            },
+            "left the search" to { it.focusGate.observe(SEARCHING.copy(isSearching = false)) },
+            "followed a notification" to { it.focusGate.noteChoice() },
+            "opened a GPX file" to { it.focusGate.claim(underWay = null) },
+            "started a recording" to { it.recordingController.start() },
+            "started a trail" to { it.walkController.startByHand(HikeId("h-1")) },
+            "cleared the search" to { it.viewModel.onClearSearch() },
+            "typed on" to { it.viewModel.onQueryChanged("Watzmannhaus") }
+        )
+        val answers = listOf(
+            MapSearchResult.Found(watzmann),
+            MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE))
+        )
+        for ((choice, choose) in newerChoices) {
+            for (answer in answers) {
+                val harness = createHarness(hikes = listOf(sampleHike("h-1", "Zermatt Ridge")))
+                val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+                val pending = harness.submitAndHold("Watzmann")
+
+                choose(harness)
+                pending.complete(answer)
+                harness.advanceAll(50L)
+
+                assertWithMessage(choice).that(harness.openedPlaces).isEmpty()
+                assertWithMessage(choice).that(harness.claimCoordinator.pendingCameraCommand.value).isNull()
+                assertWithMessage(choice).that(harness.weatherRepository.focusedPlaces).isEmpty()
+                assertWithMessage(choice).that(harness.viewModel.uiState.value.searchFailure).isNull()
+                assertWithMessage(choice).that(harness.viewModel.uiState.value.isSubmittingPlace).isFalse()
+                collector.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aRotationMeanwhileLetsThePlaceOpenOnceInTheHomeScreenThatReplacedTheOldOne() = runTest {
+        val harness = createHarness()
+        val pending = harness.submitAndHold("Watzmann")
+
+        // The recreated shell reports the same back stack and the same open search it restored.
+        harness.leaveHome()
+        harness.focusGate.observe(SEARCHING.copy())
+        pending.complete(MapSearchResult.Found(watzmann))
+        harness.advanceAll(50L)
+        assertThat(harness.openedPlaces).isEmpty()
+
+        harness.showHome()
+        harness.advanceAll(10L)
+        assertThat(harness.openedPlaces).containsExactly(watzmann)
+        assertThat(harness.claimCoordinator.pendingCameraCommand.value)
+            .isInstanceOf(MapCameraCommand.MoveTo::class.java)
+
+        harness.leaveHome()
+        harness.showHome()
+        harness.advanceAll(10L)
+        assertThat(harness.openedPlaces).containsExactly(watzmann)
+    }
+
+    @Test
+    fun aChoiceMadeAfterTheAnswerButBeforeTheHomeScreenTookItStillWins() = runTest {
+        val harness = createHarness()
+        val pending = harness.submitAndHold("Watzmann")
+
+        // The answer came with the app in the background, and the hiker returned through a widget.
+        harness.leaveHome()
+        pending.complete(MapSearchResult.Found(watzmann))
+        harness.advanceAll(50L)
+        harness.focusGate.noteChoice()
+        harness.showHome()
+        harness.advanceAll(10L)
+
+        assertThat(harness.openedPlaces).isEmpty()
+        assertThat(harness.claimCoordinator.pendingCameraCommand.value).isNull()
     }
 
     @Test
@@ -355,12 +465,16 @@ class HomeSearchViewModelTest {
         val claimCoordinator = MapClaimCoordinator()
         val placeSource = FakeMapPlaceSearchSource(places = places)
         val weatherRepository = FakeWeatherRepository()
+        val focusGate = MapFocusGate().apply { observe(SEARCHING) }
+        val recordingController = FakeRecordingController()
+        val walkController = FakeTrailWalkController()
         val viewModel = HomeSearchViewModel(
             hikeRepository = FakeHikeRepository(initialHikes = hikes),
             userSettingsRepository = FakeUserSettingsRepository(),
-            recordingController = FakeRecordingController(),
-            trailWalkController = FakeTrailWalkController(),
+            recordingController = recordingController,
+            trailWalkController = walkController,
             mapClaimCoordinator = claimCoordinator,
+            mapFocusGate = focusGate,
             communitySessionStore = sessionStore,
             mapPlaceSearchSource = placeSource,
             mapCameraTracker = cameraTracker,
@@ -372,10 +486,13 @@ class HomeSearchViewModelTest {
             curatedSource = curatedSource,
             placeSource = placeSource,
             claimCoordinator = claimCoordinator,
+            focusGate = focusGate,
+            recordingController = recordingController,
+            walkController = walkController,
             cameraTracker = cameraTracker,
             weatherRepository = weatherRepository,
             sessionScope = sessionScope
-        )
+        ).apply { showHome() }
     }
 
     private fun sampleHike(id: String, title: String, importedFromListingId: String? = null): Hike = Hike(
@@ -395,13 +512,47 @@ class HomeSearchViewModelTest {
         val curatedSource: FakeCuratedTrailSource,
         val placeSource: FakeMapPlaceSearchSource,
         val claimCoordinator: MapClaimCoordinator,
+        val focusGate: MapFocusGate,
+        val recordingController: FakeRecordingController,
+        val walkController: FakeTrailWalkController,
         val cameraTracker: MapCameraTracker,
         val weatherRepository: FakeWeatherRepository,
         val sessionScope: TestScope
     ) {
+        /** The places the home screen was handed to open, in order. */
+        val openedPlaces = mutableListOf<MapPlaceSuggestion>()
+        private var home: Job? = null
+
+        /** Stands in for the home screen, which takes a submitted search's answer when it sees one. */
+        fun showHome() {
+            home = sessionScope.backgroundScope.launch {
+                viewModel.placeSearchAnswer.collect { answer ->
+                    if (answer != null) viewModel.onPlaceSearchAnswered(openedPlaces::add)
+                }
+            }
+        }
+
+        fun leaveHome() {
+            home?.cancel()
+        }
+
+        /** Submits [query] to a place source that answers when the test says, cancelled or not. */
+        fun submitAndHold(query: String): CompletableDeferred<MapSearchResult> {
+            val pending = CompletableDeferred<MapSearchResult>()
+            placeSource.resolveProvider = { _, _ -> withContext(NonCancellable) { pending.await() } }
+            viewModel.onQueryChanged(query)
+            viewModel.onSubmitQuery(query)
+            advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+            return pending
+        }
+
         fun advanceAll(millis: Long) {
             sessionScope.advanceTimeBy(millis)
             sessionScope.runCurrent()
         }
+    }
+
+    private companion object {
+        val SEARCHING = MapFocus(screens = listOf("home"), isSearching = true)
     }
 }

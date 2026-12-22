@@ -38,10 +38,10 @@ class GpxImportLandings @Inject constructor() {
 /**
  * The recording or walk the hiker has under way, as [app.openhikes.core.map.MapFocusGate] compares
  * it: a recording outranks a walk, as everywhere else. A walk that movement along a trail started
- * by itself is left out while its start notice is up, because the hiker chose nothing: the file
- * they asked for may still open over it, as it would over a walk already going when they asked.
+ * by itself is left out while its start notice is up, because the hiker chose nothing: the file or
+ * place they asked for may still open over it, as it would over a walk already going when they asked.
  */
-internal fun activityUnderWay(recording: RecordingSessionState, walk: TrailWalkSessionState): MapActivity? = when {
+fun activityUnderWay(recording: RecordingSessionState, walk: TrailWalkSessionState): MapActivity? = when {
     recording.isActive -> MapActivity.Recording
     walk.isWalkActive && walk.startNotice?.hikeId != walk.walkedHikeId -> walk.walkedHikeId?.let(MapActivity::Walk)
     else -> null

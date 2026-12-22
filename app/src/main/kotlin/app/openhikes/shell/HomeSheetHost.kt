@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -126,6 +127,7 @@ internal fun HomeSheetHost(
     val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
     LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(searchQuery) }
+    TakePlaceSearchAnswer(searchViewModel, onOpenPlace = scope.onOpenPlace)
 
     Column(modifier = modifier.fillMaxSize()) {
         if (scope.showsInlineSearch) {
@@ -189,8 +191,23 @@ private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusReques
     return searchFocusRequester
 }
 
+/**
+ * Takes a submitted search's answer once it is there. The home screen does it for both layouts, as
+ * it shows the failure dialog for both, so the place opens in the shell on screen when the answer
+ * came rather than the one that was there when the hiker pressed Search. It takes the answer a frame
+ * after it came, once the shell has reported everything the hiker did before it.
+ */
+@Composable
+private fun TakePlaceSearchAnswer(searchViewModel: HomeSearchViewModel, onOpenPlace: (MapPlaceSuggestion) -> Unit) {
+    val currentOnOpenPlace by rememberUpdatedState(onOpenPlace)
+    val answer by searchViewModel.placeSearchAnswer.collectAsStateWithLifecycle()
+    LaunchedEffect(answer) {
+        if (answer != null) searchViewModel.onPlaceSearchAnswered { place -> currentOnOpenPlace(place) }
+    }
+}
+
 internal fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
-    onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onOpenPlace)
+    onSubmitQuery(query = scope.searchQueryState.value)
 }
 
 internal fun HomeSearchViewModel.clearSearch(scope: ShellHomeScope) {

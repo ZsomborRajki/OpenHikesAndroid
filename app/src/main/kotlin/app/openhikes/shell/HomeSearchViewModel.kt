@@ -11,6 +11,8 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocusGate
+import app.openhikes.core.map.MapFocusToken
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.CommunityQueryPolicy
@@ -29,6 +31,7 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.outlinesByHike
 import app.openhikes.feature.community.CommunitySessionStore
+import app.openhikes.feature.hikes.activityUnderWay
 import app.openhikes.feature.map.MapSearchUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -39,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -48,18 +52,30 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
+ * What a submitted search for [query] came back with, and the moment it was submitted ([focus]).
+ * Compared by identity, so the same place found twice is two answers.
+ */
+internal class PlaceSearchAnswer(val query: String, val result: MapSearchResult, val focus: MapFocusToken)
+
+/**
  * Coordinates Unified Map Search across personal hikes ([HikeSearch]), OpenStreetMap waymarked
  * trails ([CommunitySessionStore] title search), and region-biased place search
  * ([MapPlaceSearchSource]), framing selected places on the map and focusing [WeatherRepository].
+ *
+ * A submitted search can be answered long after the hiker has moved on, whether or not it was
+ * cancelled. Its answer waits in [placeSearchAnswer] for the home screen, and opens a place or says
+ * why there is none only if [MapFocusGate] says nothing newer has happened since; see
+ * [onPlaceSearchAnswered].
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel
 class HomeSearchViewModel @Inject constructor(
     hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
-    recordingController: RecordingController,
-    trailWalkController: TrailWalkController,
+    private val recordingController: RecordingController,
+    private val trailWalkController: TrailWalkController,
     private val mapClaimCoordinator: MapClaimCoordinator,
+    private val mapFocusGate: MapFocusGate,
     private val communitySessionStore: CommunitySessionStore,
     private val mapPlaceSearchSource: MapPlaceSearchSource,
     private val mapCameraTracker: MapCameraTracker,
@@ -72,6 +88,13 @@ class HomeSearchViewModel @Inject constructor(
     private val placeSuggestionsFlow = MutableStateFlow(PlaceSuggestionSnapshot())
     private val isSubmittingPlaceFlow = MutableStateFlow(false)
     private val searchFailureFlow = MutableStateFlow<MapSearchFailure?>(null)
+    private val placeSearchAnswerFlow = MutableStateFlow<PlaceSearchAnswer?>(null)
+
+    /**
+     * A submitted search's answer until the home screen takes it with [onPlaceSearchAnswered]. Held
+     * as state, not handed to the screen that submitted, which a rotation may have replaced.
+     */
+    internal val placeSearchAnswer: StateFlow<PlaceSearchAnswer?> = placeSearchAnswerFlow.asStateFlow()
 
     private var suggestJob: Job? = null
     private var submitJob: Job? = null
@@ -253,7 +276,7 @@ class HomeSearchViewModel @Inject constructor(
         onOpenSavedHike: (HikeId) -> Unit,
         onOpenPreview: (String) -> Unit
     ) {
-        cancelSuggestTask()
+        cancelPlaceTasks()
         val savedId = uiState.value.importedHikesByListingId[listing.id]
         if (savedId != null) {
             onOpenSavedHike(savedId)
@@ -281,11 +304,8 @@ class HomeSearchViewModel @Inject constructor(
         onPlaceFramed(place)
     }
 
-    /**
-     * Resolves [query] to a single place, frames it, and hands it to [onPlaceFramed]; a place the
-     * geocoder left unnamed takes the hiker's own words as its name.
-     */
-    fun onSubmitQuery(query: String, onPlaceFramed: (MapPlaceSuggestion) -> Unit) {
+    /** Resolves [query] to a single place, or the reason there is none, in [placeSearchAnswer]. */
+    fun onSubmitQuery(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
         queryFlow.value = query
@@ -295,6 +315,7 @@ class HomeSearchViewModel @Inject constructor(
         clearPlaceSuggestions()
         searchFailureFlow.value = null
         val token = submitGeneration
+        val focus = mapFocusGate.claim(underWay())
         val region = mapCameraTracker.currentCommunityRegionOrNull()
         isSubmittingPlaceFlow.value = true
         submitJob = viewModelScope.launch {
@@ -305,17 +326,29 @@ class HomeSearchViewModel @Inject constructor(
                     isSubmittingPlaceFlow.value = false
                 }
             }
-            if (submitGeneration != token || queryFlow.value.trim() != trimmed) return@launch
-            when (result) {
-                is MapSearchResult.Found -> {
-                    framePlaceOnMap(result.place)
-                    focusWeatherOnPlace(result.place, fallbackName = trimmed)
-                    onPlaceFramed(result.place.copy(title = result.place.title.trim().ifEmpty { trimmed }))
-                }
-                is MapSearchResult.Failed -> {
-                    searchFailureFlow.value = result.failure
-                }
+            if (submitGeneration == token) {
+                placeSearchAnswerFlow.value = PlaceSearchAnswer(query = trimmed, result = result, focus = focus)
             }
+        }
+    }
+
+    /**
+     * Takes the answer in [placeSearchAnswer]: frames the place found and hands it to
+     * [onPlaceFramed], or shows why none was. A place the geocoder left unnamed takes the hiker's
+     * own words as its name. An answer the hiker has moved on from is dropped without a word: they
+     * opened or started something, left the search, or typed on.
+     */
+    internal fun onPlaceSearchAnswered(onPlaceFramed: (MapPlaceSuggestion) -> Unit) {
+        val answer = placeSearchAnswerFlow.value ?: return
+        placeSearchAnswerFlow.value = null
+        if (queryFlow.value.trim() != answer.query || !mapFocusGate.holds(answer.focus, underWay())) return
+        when (val result = answer.result) {
+            is MapSearchResult.Found -> {
+                framePlaceOnMap(result.place)
+                focusWeatherOnPlace(result.place, fallbackName = answer.query)
+                onPlaceFramed(result.place.copy(title = result.place.title.trim().ifEmpty { answer.query }))
+            }
+            is MapSearchResult.Failed -> searchFailureFlow.value = result.failure
         }
     }
 
@@ -326,6 +359,8 @@ class HomeSearchViewModel @Inject constructor(
     fun onDismissSearchFailure() {
         searchFailureFlow.value = null
     }
+
+    private fun underWay() = activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
 
     private fun schedulePlaceSuggestions(fragment: String) {
         cancelSuggestTask()
@@ -406,6 +441,7 @@ class HomeSearchViewModel @Inject constructor(
         submitJob?.cancel()
         submitJob = null
         isSubmittingPlaceFlow.value = false
+        placeSearchAnswerFlow.value = null
     }
 
     private fun cancelPlaceTasks() {

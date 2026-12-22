@@ -16,8 +16,8 @@ data class MapFocus(val screens: List<Any>, val isSearching: Boolean = false, va
 
 /**
  * A moment a hiker asked for something that wants the map when it is ready, such as a GPX file
- * they picked or opened from another app, and the recording or walk under way then ([underWay]);
- * see [MapFocusGate.claim].
+ * they picked or opened from another app or a place they searched for, and the recording or walk
+ * under way then ([underWay]); see [MapFocusGate.claim].
  */
 data class MapFocusToken(val revision: Long, val underWay: MapActivity?)
 
