@@ -27,7 +27,7 @@ import androidx.startup.Initializer
  * app in the same way once reached. What still applies without it:
  * - Android's own limits. The Java heap keeps its limit. When the phone runs short, Android
  *   compresses memory and ends processes in the background first, and from Android 17 it can also
- *   slow down, and then end, an app above the limit it sets by the phone's memory.
+ *   end an app above the limit it sets by the phone's memory.
  * - JavaCPP's `maxBytes`, its limit on the native memory it allocated itself, by default the size of
  *   the Java heap. That memory is freed when its pointers are collected, so collecting helps there.
  *
