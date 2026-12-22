@@ -12,7 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 
 /**
- * Publishes weather badge readings to [WidgetSnapshotStore] and requests widget redraws only when
+ * Publishes weather chip readings to [WidgetSnapshotStore] and requests widget redraws only when
  * the rendered corner figure or its subject would actually change.
  *
  * Deliberately bypasses the recording-precedence reload gate because both trail and recording

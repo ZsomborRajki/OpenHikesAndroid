@@ -207,7 +207,7 @@ class OpenMeteoResponseDecoderTest {
             .inOrder()
         assertThat(autumnSnapshot.days[2].epochMillis).isEqualTo(expectedMonAutumn)
 
-        // At Sunday 23:15 CET (after clock fall-back), WeatherToday must still select Sunday (index 1), not Monday.
+        // At Sunday 23:15 CET (after clock fall-back), today must still select Sunday (index 1), not Monday.
         val sunLateEveningMillis = java.time.ZonedDateTime.of(
             2026,
             10,
@@ -218,13 +218,12 @@ class OpenMeteoResponseDecoderTest {
             0,
             berlin
         ).toInstant().toEpochMilli()
-        val today = app.openhikes.core.model.WeatherToday.resolve(
+        val today = app.openhikes.core.model.WeatherDaySummary.today(
             week = autumnSnapshot.days,
             asOfEpochMillis = sunLateEveningMillis,
-            readingTakenAtEpochMillis = autumnSnapshot.capturedAtEpochMillis,
             zoneId = berlin
         )
-        assertThat(today?.day?.epochMillis).isEqualTo(autumnSnapshot.days[1].epochMillis)
+        assertThat(today?.epochMillis).isEqualTo(autumnSnapshot.days[1].epochMillis)
 
         // Spring forward: Sat Mar 28, Sun Mar 29 (DST starts at 02:00 -> 03:00), Mon Mar 30, 2026 (CET +01:00 = 3600s).
         val springStartSec = java.time.LocalDate.of(2026, 3, 28).atStartOfDay(berlin).toEpochSecond()

@@ -116,7 +116,7 @@ class SearchedPlaceJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_WEATHER).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN), WAIT_MILLIS)
-            // The forecast is the place's own, whatever the map's weather badge is about.
+            // The forecast is the place's own, whatever the home sheet's weather chip is about.
             composeRule.waitUntilAtLeastOneExists(
                 hasText("Königssee", substring = true) and
                     hasAnyAncestor(hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)),

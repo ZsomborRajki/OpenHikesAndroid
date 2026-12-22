@@ -27,11 +27,9 @@ internal fun resolveStatusBarUsesLightIcons(
     sheetDetent: SheetDetent,
     fillsEntireWindow: Boolean,
     isPhotoViewerCoveringMap: Boolean,
-    isSystemDark: Boolean,
-    isWeatherDetailOpen: Boolean = false
+    isSystemDark: Boolean
 ): Boolean = when {
     isPhotoViewerCoveringMap -> true
-    isWeatherDetailOpen && shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED -> true
     fillsEntireWindow -> isSystemDark
     shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED -> isSystemDark
     else -> MapStyleCatalog.style(mapStyleId).chrome.resolveDarkTheme(isSystemDark)
@@ -52,8 +50,7 @@ internal fun SyncMapStatusBarAppearance(
         shellLayout = shellLayout,
         sheetDetent = navHostState.sheetDetent,
         fillsEntireWindow = navHostState.fillsEntireWindow,
-        isPhotoViewerCoveringMap = navHostState.isPhotoViewerCoveringMap,
-        isWeatherDetailOpen = navHostState.isWeatherDetailOpen
+        isPhotoViewerCoveringMap = navHostState.isPhotoViewerCoveringMap
     )
 }
 
@@ -63,8 +60,7 @@ internal fun SyncMapStatusBarAppearance(
     shellLayout: ShellLayout,
     sheetDetent: SheetDetent,
     fillsEntireWindow: Boolean,
-    isPhotoViewerCoveringMap: Boolean,
-    isWeatherDetailOpen: Boolean = false
+    isPhotoViewerCoveringMap: Boolean
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val currentSystemDark by rememberUpdatedState(isSystemDark)
@@ -74,8 +70,7 @@ internal fun SyncMapStatusBarAppearance(
         sheetDetent = sheetDetent,
         fillsEntireWindow = fillsEntireWindow,
         isPhotoViewerCoveringMap = isPhotoViewerCoveringMap,
-        isSystemDark = isSystemDark,
-        isWeatherDetailOpen = isWeatherDetailOpen
+        isSystemDark = isSystemDark
     )
     val view = LocalView.current
     val window = view.context.findActivity()?.window

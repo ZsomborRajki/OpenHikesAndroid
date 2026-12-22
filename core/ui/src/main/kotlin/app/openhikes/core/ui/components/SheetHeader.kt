@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -218,17 +218,20 @@ fun SheetHeader(
     }
 }
 
-/** The screen's own actions, read after the title and subtitle wherever they are laid out. */
+/**
+ * The screen's own actions, read after the title and subtitle wherever they are laid out. They wrap
+ * where they do not fit on one line, so large text in a narrow panel never shortens a button's words.
+ */
 @Composable
 private fun SheetHeaderActions(actions: @Composable RowScope.() -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HeaderItemSpacing),
         modifier = Modifier.semantics {
             isTraversalGroup = true
             traversalIndex = ACTIONS_TRAVERSAL_INDEX
         },
-        content = actions
+        content = { actions() }
     )
 }
 

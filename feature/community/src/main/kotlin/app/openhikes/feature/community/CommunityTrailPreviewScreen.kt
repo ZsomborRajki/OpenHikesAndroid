@@ -36,6 +36,7 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
@@ -55,6 +56,7 @@ fun CommunityTrailPreviewRoute(
     onOpenSavedHike: (HikeId) -> Unit,
     onOpenPhoto: (ownerKey: String, photoId: String) -> Unit,
     modifier: Modifier = Modifier,
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {},
     viewModel: CommunityTrailPreviewViewModel =
         hiltViewModel<CommunityTrailPreviewViewModel, CommunityTrailPreviewViewModel.Factory>(
             key = "community-preview-$listingId"
@@ -85,7 +87,8 @@ fun CommunityTrailPreviewRoute(
         onOpenPhoto = { photo -> onOpenPhoto(listingId, photo.id) },
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         modifier = modifier,
-        onSaveResultSeen = viewModel::onSaveResultSeen
+        onSaveResultSeen = viewModel::onSaveResultSeen,
+        weatherChip = weatherChip
     )
 }
 
@@ -104,7 +107,8 @@ fun CommunityTrailPreviewScreen(
     onOpenPhoto: (CommonsTrailPhoto) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onSaveResultSeen: () -> Unit = {}
+    onSaveResultSeen: () -> Unit = {},
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {}
 ) {
     val listing = uiState.listing
     Column(
@@ -120,7 +124,8 @@ fun CommunityTrailPreviewScreen(
             isSaved = uiState.isSaved,
             isImporting = uiState.isImporting,
             onBack = onBack,
-            onImport = onImport
+            onImport = onImport,
+            weatherChip = { uiState.weatherPlace()?.let { weatherChip(it) } }
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),
@@ -162,6 +167,12 @@ fun CommunityTrailPreviewScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+/** The midpoint of the trail's route, which the shell asks the weather for while the trail is previewed. */
+private fun CommunityTrailPreviewUiState.weatherPlace(): WeatherSubject.Place? {
+    val title = listing?.title ?: return null
+    return route.getOrNull(route.size / 2)?.let { WeatherSubject.Place(it.coordinate, title) }
 }
 
 @Composable

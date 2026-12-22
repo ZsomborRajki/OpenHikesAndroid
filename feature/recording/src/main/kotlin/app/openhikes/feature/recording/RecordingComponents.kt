@@ -83,7 +83,8 @@ internal fun RecordingHeaderBar(
     session: RecordingSessionState,
     statsFlow: StateFlow<RecordingStatsSnapshot>,
     sheetActions: SheetContextActions,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    weatherChip: @Composable () -> Unit = {}
 ) {
     SheetHeader(
         title = stringResource(R.string.recording_screen_title),
@@ -105,6 +106,7 @@ internal fun RecordingHeaderBar(
         // A kept recording's points are in its journal, not in the live count, which starts again at
         // zero: a badge reading "0 points" beside it would say the kept hike is empty.
         if (session.keptRecording == null) {
+            weatherChip()
             RecordingPointBadge(
                 statsFlow = statsFlow,
                 modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)

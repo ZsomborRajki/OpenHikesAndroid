@@ -116,6 +116,7 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -534,6 +535,12 @@ class MapShellViewModel internal constructor(
             initialValue = null
         )
 
+    /**
+     * The hike beneath an open forecast. It claims the map itself while its screen is there, but
+     * after process death only the forecast on top is made again, and it is still that hike's.
+     */
+    private val hikeUnderForecast = MutableStateFlow<HikeId?>(null)
+
     init {
         // The Add Place drafts and Commons photos a dead process left behind hold nothing of the
         // library, so they go whether or not this launch opens it; this process's are in use.
@@ -604,14 +611,14 @@ class MapShellViewModel internal constructor(
     }
 
     /**
-     * Finds the hiker once at launch, for the weather badge and for the map's opening. A fresh
-     * cached fix serves both. Otherwise the badge may start from an older cached position while a
+     * Finds the hiker once at launch, for the weather chip and for the map's opening. A fresh
+     * cached fix serves both. Otherwise the chip may start from an older cached position while a
      * single fresh fix is requested as soon as location access is granted, which then moves the
      * badge and may glide the map. Never prompts for access.
      */
     private fun locateHikerAtLaunch(feedsWeather: Boolean) {
         if (!usesHikerPosition) return
-        // The weather badge may start from an older cached position; the map may not.
+        // The weather chip may start from an older cached position; the map may not.
         val cached = freshHikerCoordinate ?: locationFeed.lastKnownCoordinate()
         if (feedsWeather && cached != null) weatherRepository.defaultToHiker(cached)
         if (freshHikerCoordinate != null) return
@@ -630,8 +637,10 @@ class MapShellViewModel internal constructor(
 
     private fun observeWeatherFocus() {
         viewModelScope.launch {
-            mapClaimCoordinator.activeClaim
-                .map { it?.selectedHikeId }
+            combine(
+                mapClaimCoordinator.activeClaim.map { it?.selectedHikeId },
+                hikeUnderForecast
+            ) { selected, underForecast -> selected ?: underForecast }
                 .distinctUntilChanged()
                 .collect { hikeId ->
                     if (hikeId != null) {
@@ -945,7 +954,7 @@ class MapShellViewModel internal constructor(
             onBrowseTrailsAround = { center -> communitySessionStore?.searchAround(center) }
         )
 
-    internal fun createWeatherChrome(temperatureUnit: TemperatureUnit): MapWeatherChromeState = MapWeatherChromeState(
+    internal fun createWeatherState(temperatureUnit: TemperatureUnit): ShellWeatherState = ShellWeatherState(
         temperatureUnit = temperatureUnit,
         badgeStateFlow = weatherBadgeState,
         nowEpochMillisProvider = ::weatherNowEpochMillis
@@ -1129,6 +1138,11 @@ class MapShellViewModel internal constructor(
 
     fun syncBackStack(keysInOrder: List<Any>) {
         mapClaimCoordinator.syncBackStack(keysInOrder)
+        hikeUnderForecast.value = if (keysInOrder.lastOrNull() == WeatherDetailRoute) {
+            (keysInOrder.getOrNull(keysInOrder.lastIndex - 1) as? HikeDetailRoute)?.hikeId
+        } else {
+            null
+        }
         photoCaptureController.syncBackStack(keysInOrder)
     }
 

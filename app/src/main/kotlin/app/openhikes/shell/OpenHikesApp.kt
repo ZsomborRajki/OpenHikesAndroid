@@ -72,7 +72,6 @@ internal data class ShellFloatingChromeBundle(
     val walkChrome: MapWalkChromeState,
     val searchAreaPill: MapSearchAreaPillState?,
     val communityChrome: MapCommunityChromeState,
-    val weatherChrome: MapWeatherChromeState,
     val basemapChrome: MapBasemapChromeState,
     val activityChrome: MapActivityChromeState,
     val tipChrome: MapTipChromeState,
@@ -164,6 +163,7 @@ data class ShellHomeScope(
     val onOpenPlace: (MapPlaceSuggestion) -> Unit = {},
     val onOpenCommunityPreview: (String) -> Unit = {},
     val onOpenRecording: () -> Unit = {},
+    val weatherChip: @Composable () -> Unit = {},
     val onHikeDeleted: (HikeId) -> Unit,
     val currentSearchQuery: () -> String = { searchQueryState.value }
 )
@@ -220,10 +220,10 @@ fun OpenHikesApp(
         mapOverlays = shellViewModel.mapOverlays,
         placesRuntime = shellViewModel.createPlacesRuntime(state.searchAreaPill, state.activeRecordingHikeId),
         communityChrome = rememberCommunityChrome(shellViewModel, state.communitySearchPill),
-        weatherChrome = shellViewModel.createWeatherChrome(state.chromeUiState.temperatureUnit),
         basemapChrome = shellViewModel.createBasemapChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
         tipChrome = tipChrome,
+        weather = shellViewModel.createWeatherState(state.chromeUiState.temperatureUnit),
         myLocationChrome = shellViewModel.createMyLocationChrome(),
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
@@ -367,10 +367,10 @@ internal fun OpenHikesShellContent(
     mapOverlays: ShellMapOverlays = ShellMapOverlays(),
     placesRuntime: ShellPlacesRuntime = ShellPlacesRuntime(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-    weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     basemapChrome: MapBasemapChromeState = MapBasemapChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
+    weather: ShellWeatherState = ShellWeatherState(),
     myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
     activityCapsuleDialogs: ShellActivityCapsuleDialogsState = ShellActivityCapsuleDialogsState(),
     activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks = ShellActivityCapsuleDialogCallbacks(),
@@ -404,6 +404,7 @@ internal fun OpenHikesShellContent(
         onClearSearch = onClearSearch,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         homeChipHooks = shellHomeChipHooks(launchConfig, communityChrome, tipChrome),
+        weather = weather,
         homeContent = homeContent
     )
     OpenHikesShellStage(
@@ -423,7 +424,6 @@ internal fun OpenHikesShellContent(
             onOpenMapModes = rememberOpenMapModes(navHostState),
             searchAreaPill = placesRuntime.searchAreaPill,
             communityChrome = communityChrome,
-            weatherChrome = weatherChrome,
             basemapChrome = basemapChrome,
             activityChrome = activityChrome,
             tipChrome = tipChrome,
@@ -498,7 +498,6 @@ private fun buildFloatingChromeBundle(
     onOpenMapModes: () -> Unit,
     searchAreaPill: MapSearchAreaPillState?,
     communityChrome: MapCommunityChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     activityChrome: MapActivityChromeState,
     tipChrome: MapTipChromeState,
@@ -512,7 +511,6 @@ private fun buildFloatingChromeBundle(
     ),
     searchAreaPill = searchAreaPill,
     communityChrome = communityChrome,
-    weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
     basemapChrome = basemapChrome.copy(
         onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
         onOpenMapModes = onOpenMapModes

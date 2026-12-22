@@ -355,6 +355,7 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
             onOpenPreview = scope.onOpenCommunityPreview,
             onOpenSavedHike = scope.onOpenHike,
             onOpenRecording = scope.onOpenRecording,
+            headerAction = scope.weatherChip,
             modifier = modifier
         )
     } else {
@@ -367,6 +368,7 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
             onSearchFocusChanged = scope.onSearchFocusChanged,
             onOpenSettings = scope.onOpenSettings,
             onOpenTotals = scope.onOpenTotals,
+            headerAction = scope.weatherChip,
             onOpenHike = scope.onOpenHike,
             onOpenWalk = scope.onOpenWalk,
             onHikeDeleted = scope.onHikeDeleted,

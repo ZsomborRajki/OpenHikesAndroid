@@ -2,6 +2,7 @@ package app.openhikes.feature.community
 
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.MutableDoubleState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.android.ElevationCursorPictures
 import app.openhikes.core.testing.android.ElevationScrubReadings
@@ -174,6 +176,7 @@ class CommunityScreensTest {
         val stats = HikeRouteStatistics.from(listing.distanceMeters, elevatedRoute)
         val photos = CommunityTestFixtures.sampleCommonsPhotos()
         var imported = false
+        var weatherAbout: WeatherSubject? = null
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -196,7 +199,11 @@ class CommunityScreensTest {
                         onImport = { imported = true },
                         onRetryFailedPhotos = {},
                         onOpenPhoto = {},
-                        onOpenUrl = {}
+                        onOpenUrl = {},
+                        weatherChip = { about ->
+                            SideEffect { weatherAbout = about }
+                            Text("12°")
+                        }
                     )
                 }
             }
@@ -211,6 +218,11 @@ class CommunityScreensTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_ATTRIBUTION).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
         assertThat(imported).isTrue()
+
+        // The header's weather is about the midpoint the shell asks for while this trail is open.
+        composeRule.onNodeWithText("12°").assertIsDisplayed()
+        assertThat(weatherAbout)
+            .isEqualTo(WeatherSubject.Place(elevatedRoute[elevatedRoute.size / 2].coordinate, listing.title))
     }
 
     @Test

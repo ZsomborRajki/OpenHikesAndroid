@@ -51,6 +51,7 @@ object HikesNavigationModule {
                 },
                 onOpenWalkSummary = { hikeId, walkId -> navigator.navigate(WalkSummaryRoute(hikeId, walkId)) },
                 onOpenWalkShare = { hikeId, walkId -> navigator.navigate(WalkShareRoute(hikeId, walkId)) },
+                weatherChip = { trail -> navigator.weatherChip(trail, navigator::openForecast) },
                 onHikeDeleted = { hikeId -> navigator.removeRoutesForHike(hikeId) },
                 onCollapseSheet = { navigator.collapseSheet() }
             )

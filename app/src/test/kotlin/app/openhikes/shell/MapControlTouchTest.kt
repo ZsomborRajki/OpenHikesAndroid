@@ -17,12 +17,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapOverlayState
-import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.WeatherSubject
-import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,14 +35,6 @@ class MapControlTouchTest {
     fun tapsOutsideTheVisibleButtonsStillHitTheControlsInsteadOfTheMap() {
         var mapTaps = 0
         var modesTaps = 0
-        var weatherTaps = 0
-        val weather = MapWeatherChromeState(
-            badgeStateFlow = MutableStateFlow(
-                WeatherBadgeState.Unavailable(WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE))
-            ),
-            onOpenWeather = { weatherTaps++ },
-            nowEpochMillisProvider = { WeatherTestFixtures.DEFAULT_NOW_MILLIS }
-        )
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 Box {
@@ -62,8 +50,7 @@ class MapControlTouchTest {
                         onOpenMapModes = { modesTaps++ },
                         onOpenAttributionDialog = {},
                         onDismissAttributionDialog = {},
-                        onOpenUrl = {},
-                        weatherChrome = weather
+                        onOpenUrl = {}
                     )
                 }
             }
@@ -71,19 +58,16 @@ class MapControlTouchTest {
 
         // An expanded touch area can lose to an exact hit on the map below it. A semantic
         // click at the center would miss that regression, even with the right layout bounds.
-        listOf(OpenHikesTestTags.MAP_MODES_BUTTON, OpenHikesTestTags.WEATHER_BADGE).forEach { tag ->
-            composeRule.onNodeWithTag(tag)
-                .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(48.dp)
-                .performTouchInput { click(Offset(center.x, 2.dp.toPx())) }
-        }
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON)
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click(Offset(center.x, 2.dp.toPx())) }
         listOf(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON, OpenHikesTestTags.RECORD_BUTTON).forEach { tag ->
             composeRule.onNodeWithTag(tag).assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         }
         composeRule.runOnIdle {
             assertThat(mapTaps).isEqualTo(0)
             assertThat(modesTaps).isEqualTo(1)
-            assertThat(weatherTaps).isEqualTo(1)
         }
     }
 }

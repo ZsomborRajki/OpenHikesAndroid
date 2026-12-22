@@ -191,12 +191,12 @@ time, and only in that build. Two journeys therefore launch it.
   network (below), starts the walking GPS, and launches the app. It waits
   until the middle of the map shows the default style's land
   (`OpenHikesMapLand.Light`), which only a basemap tile from the server draws,
-  then until the weather badge reads the served forecast's 12 °C (`12°`, or
+  then until the weather chip reads the served forecast's 12 °C (`12°`, or
   `54°` on a device set to Fahrenheit). The land proves the app fetched the
   tile server's manifest through its manifest client, decoded it
   (`VectorTileArchiveManifest`), adopted the archive it names, asked for tiles
   of that archive through its tile client, and handed them to MapLibre; the
-  badge proves the forecast came through the tile client, gzip-encoded as
+  chip proves the forecast came through the tile client, gzip-encoded as
   Open-Meteo sends it, was inflated by OkHttp's transparent gzip, and decoded
   (`OpenMeteoResponsePayload`). It clears the app again at the end, so the
   manifest it adopted never reaches the other journey. It takes about 10

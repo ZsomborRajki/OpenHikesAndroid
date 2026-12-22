@@ -1,15 +1,18 @@
 package app.openhikes.feature.weather
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -43,6 +46,7 @@ import kotlin.math.abs
 private const val PREVIEW_NOW_MILLIS = 1_750_000_000_000L
 private const val PREVIEW_ZONE = "Europe/Berlin"
 private val PREVIEW_COORD = GeoCoordinate(47.674, 13.019)
+private val PREVIEW_ME = WeatherSubject.Me(PREVIEW_COORD)
 
 private fun previewSnapshot(
     icon: WeatherIcon = WeatherIcon.PARTLY_CLOUDY_DAY,
@@ -115,22 +119,15 @@ private fun previewSnapshot(
 @Composable
 fun WeatherDetailClearDayMetricPreview() {
     val trail = WeatherSubject.Trail(PREVIEW_COORD, HikeId("h1"), "Thumsee Loop")
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
-        WeatherDetailScreen(
-            uiState = WeatherDetailUiState(
-                badgeState = WeatherBadgeState.Reading(previewSnapshot(), trail),
-                resolvedCityName = "Bad Reichenhall",
-                forecastTimeZoneId = PREVIEW_ZONE,
-                units = RegionalUnits(),
-                nowEpochMillis = PREVIEW_NOW_MILLIS
-            ),
-            onClose = {},
-            onRetry = {},
-            onOpenUrl = {},
-            locale = Locale.US,
-            readerZoneId = ZoneId.of(PREVIEW_ZONE)
+    PreviewWeatherSheet(
+        uiState = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Reading(previewSnapshot(), trail),
+            resolvedCityName = "Bad Reichenhall",
+            forecastTimeZoneId = PREVIEW_ZONE,
+            units = RegionalUnits(),
+            nowEpochMillis = PREVIEW_NOW_MILLIS
         )
-    }
+    )
 }
 
 @PreviewTest
@@ -148,79 +145,59 @@ fun WeatherDetailStormNightAlertsImperialPreview() {
             )
         )
     )
-    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
-        WeatherDetailScreen(
-            uiState = WeatherDetailUiState(
-                badgeState = WeatherBadgeState.Reading(
-                    previewSnapshot(
-                        icon = WeatherIcon.STORM,
-                        conditionCode = WeatherConditionCode.THUNDERSTORM,
-                        isDaylight = false,
-                        temperatureCelsius = 8.0,
-                        alerts = alerts
-                    ),
-                    WeatherSubject.Me(PREVIEW_COORD)
+    PreviewWeatherSheet(
+        uiState = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Reading(
+                previewSnapshot(
+                    icon = WeatherIcon.STORM,
+                    conditionCode = WeatherConditionCode.THUNDERSTORM,
+                    isDaylight = false,
+                    temperatureCelsius = 8.0,
+                    alerts = alerts
                 ),
-                forecastTimeZoneId = PREVIEW_ZONE,
-                units = RegionalUnits(
-                    distance = DistanceUnit.IMPERIAL,
-                    temperature = TemperatureUnit.FAHRENHEIT,
-                    pressure = PressureUnit.INCHES_OF_MERCURY,
-                    precipitation = PrecipitationUnit.INCHES_PER_HOUR
-                ),
-                nowEpochMillis = PREVIEW_NOW_MILLIS
+                WeatherSubject.Me(PREVIEW_COORD)
             ),
-            onClose = {},
-            onRetry = {},
-            onOpenUrl = {},
-            locale = Locale.US,
-            readerZoneId = ZoneId.of(PREVIEW_ZONE)
-        )
-    }
+            forecastTimeZoneId = PREVIEW_ZONE,
+            units = RegionalUnits(
+                distance = DistanceUnit.IMPERIAL,
+                temperature = TemperatureUnit.FAHRENHEIT,
+                pressure = PressureUnit.INCHES_OF_MERCURY,
+                precipitation = PrecipitationUnit.INCHES_PER_HOUR
+            ),
+            nowEpochMillis = PREVIEW_NOW_MILLIS
+        ),
+        darkTheme = true
+    )
 }
 
 @PreviewTest
 @Preview(name = "Weather Detail Stale Refresh Failed", showBackground = true, widthDp = 411, heightDp = 900)
 @Composable
 fun WeatherDetailStaleRefreshFailedPreview() {
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
-        WeatherDetailScreen(
-            uiState = WeatherDetailUiState(
-                badgeState = WeatherBadgeState.Reading(
-                    previewSnapshot(capturedAtMillis = PREVIEW_NOW_MILLIS - 45L * 60L * 1_000L),
-                    WeatherSubject.Place(PREVIEW_COORD, "Budapest")
-                ),
-                forecastTimeZoneId = PREVIEW_ZONE,
-                units = RegionalUnits(),
-                nowEpochMillis = PREVIEW_NOW_MILLIS,
-                refreshStatus = WeatherRefreshStatus.FAILED
+    PreviewWeatherSheet(
+        uiState = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Reading(
+                previewSnapshot(capturedAtMillis = PREVIEW_NOW_MILLIS - 45L * 60L * 1_000L),
+                WeatherSubject.Place(PREVIEW_COORD, "Budapest")
             ),
-            onClose = {},
-            onRetry = {},
-            onOpenUrl = {},
-            locale = Locale.US,
-            readerZoneId = ZoneId.of(PREVIEW_ZONE)
+            forecastTimeZoneId = PREVIEW_ZONE,
+            units = RegionalUnits(),
+            nowEpochMillis = PREVIEW_NOW_MILLIS,
+            refreshStatus = WeatherRefreshStatus.FAILED
         )
-    }
+    )
 }
 
 @PreviewTest
 @Preview(name = "Weather Detail Unavailable", showBackground = true, widthDp = 411, heightDp = 640)
 @Composable
 fun WeatherDetailUnavailablePreview() {
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
-        WeatherDetailScreen(
-            uiState = WeatherDetailUiState(
-                badgeState = WeatherBadgeState.Unavailable(WeatherSubject.Place(PREVIEW_COORD, "Budapest")),
-                nowEpochMillis = PREVIEW_NOW_MILLIS
-            ),
-            onClose = {},
-            onRetry = {},
-            onOpenUrl = {},
-            locale = Locale.US,
-            readerZoneId = ZoneId.of(PREVIEW_ZONE)
+    PreviewWeatherSheet(
+        uiState = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Unavailable(WeatherSubject.Place(PREVIEW_COORD, "Budapest")),
+            nowEpochMillis = PREVIEW_NOW_MILLIS
         )
-    }
+    )
 }
 
 @PreviewTest
@@ -233,54 +210,33 @@ fun WeatherDetailUnavailablePreview() {
 )
 @Composable
 fun WeatherDetailLargeFontPreview() {
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
-        WeatherDetailScreen(
-            uiState = WeatherDetailUiState(
-                badgeState = WeatherBadgeState.Reading(previewSnapshot(), WeatherSubject.Me(PREVIEW_COORD)),
-                forecastTimeZoneId = PREVIEW_ZONE,
-                units = RegionalUnits(),
-                nowEpochMillis = PREVIEW_NOW_MILLIS
-            ),
-            onClose = {},
-            onRetry = {},
-            onOpenUrl = {},
-            locale = Locale.US,
-            readerZoneId = ZoneId.of(PREVIEW_ZONE)
+    PreviewWeatherSheet(
+        uiState = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Reading(previewSnapshot(), WeatherSubject.Me(PREVIEW_COORD)),
+            forecastTimeZoneId = PREVIEW_ZONE,
+            units = RegionalUnits(),
+            nowEpochMillis = PREVIEW_NOW_MILLIS
         )
-    }
+    )
 }
 
 @PreviewTest
-@Preview(name = "Weather Badges Light And Dark Chrome", showBackground = true, widthDp = 411, heightDp = 180)
+@Preview(name = "Weather Chips Light And Dark", showBackground = true, widthDp = 411, heightDp = 180)
 @Composable
-fun WeatherBadgesLightAndDarkPreview() {
-    val fresh = WeatherBadgeState.Reading(previewSnapshot(), WeatherSubject.Me(PREVIEW_COORD))
-    val stale = WeatherBadgeState.Reading(
-        previewSnapshot(capturedAtMillis = PREVIEW_NOW_MILLIS - 45L * 60L * 1_000L),
-        WeatherSubject.Me(PREVIEW_COORD)
-    )
-    val unavailable = WeatherBadgeState.Unavailable(WeatherSubject.Me(PREVIEW_COORD))
-
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
-        androidx.compose.foundation.layout.Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp)
-        ) {
-            OpenHikesMapChromeTheme(darkTheme = false) {
-                Surface {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
-                        PreviewWeatherBadge(fresh)
-                        PreviewWeatherBadge(stale)
-                        PreviewWeatherBadge(unavailable)
-                    }
-                }
-            }
-            OpenHikesMapChromeTheme(darkTheme = true) {
-                Surface {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
-                        PreviewWeatherBadge(fresh)
-                        PreviewWeatherBadge(stale)
-                        PreviewWeatherBadge(unavailable)
+fun WeatherChipsLightAndDarkPreview() {
+    Column {
+        listOf(false, true).forEach { darkTheme ->
+            OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
+                Surface(color = MaterialTheme.colorScheme.mapSheetSurface, modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
+                        PreviewWeatherChip(WeatherBadgeState.Reading(previewSnapshot(), PREVIEW_ME))
+                        PreviewWeatherChip(
+                            WeatherBadgeState.Reading(
+                                previewSnapshot(capturedAtMillis = PREVIEW_NOW_MILLIS - 45L * 60L * 1_000L),
+                                PREVIEW_ME
+                            )
+                        )
+                        PreviewWeatherChip(WeatherBadgeState.Unavailable(PREVIEW_ME))
                     }
                 }
             }
@@ -288,8 +244,25 @@ fun WeatherBadgesLightAndDarkPreview() {
     }
 }
 
-/** A badge read at the previews’ fixed time, whose tap does nothing. */
+/** A chip read at the previews’ fixed time, whose tap does nothing. */
 @Composable
-private fun PreviewWeatherBadge(state: WeatherBadgeState) {
-    WeatherBadge(state, TemperatureUnit.CELSIUS, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
+private fun PreviewWeatherChip(state: WeatherBadgeState) {
+    WeatherChip(state, TemperatureUnit.CELSIUS, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
+}
+
+/** The forecast on the surface the map's sheet draws under it. */
+@Composable
+private fun PreviewWeatherSheet(uiState: WeatherDetailUiState, darkTheme: Boolean = false) {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.mapSheetSurface) {
+            WeatherDetailScreen(
+                uiState = uiState,
+                onClose = {},
+                onRetry = {},
+                onOpenUrl = {},
+                locale = Locale.US,
+                readerZoneId = ZoneId.of(PREVIEW_ZONE)
+            )
+        }
+    }
 }

@@ -310,6 +310,13 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     Only hike details on the compact bottom-sheet layout move the photo,
     Add Place, and junction warning chips to the top of the map. Side panels
     keep the row under the title. Share, Edit, and Delete stay in the sheet.
+  - The **weather** is a small chip (icon and temperature) at the trailing end
+    of the sheet’s title: on the home sheet in both lists, on a hike, on a
+    community trail, and on the recording. Nothing about the weather floats over
+    the map. The chip never shows another place’s temperature: while the app’s
+    one reading is about somewhere else, as during a recording, it is an icon
+    that opens the forecast for what the sheet shows. Every forecast opens at
+    half height, and closing it gives the sheet its height back.
   - A **tap on bare map** on the compact home screen lowers a raised sheet to
     its peek, then hides the sheet and floating chrome until the next tap or
     Back. The map credits and an activity under way stay, and the camera never

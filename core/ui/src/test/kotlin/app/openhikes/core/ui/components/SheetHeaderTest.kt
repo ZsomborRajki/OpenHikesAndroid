@@ -424,6 +424,44 @@ class SheetHeaderTest {
         assertThat(bounds(ACTION_TAG).left).isAtLeast(bounds(TITLE_TAG).right)
     }
 
+    @Test
+    fun actionsThatDoNotFitOnOneLineWrapInsteadOfSqueezingTheLastOne() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, LARGE_FONT_SCALE)) {
+                OpenHikesTheme(dynamicColor = false) {
+                    Column {
+                        Box(modifier = Modifier.width(NARROW_PANEL_WIDTH)) {
+                            SheetHeader(
+                                title = "Loop",
+                                navigation = SheetHeaderNavigation.CLOSE,
+                                onNavigate = {},
+                                navigationTestTag = NAVIGATION_TAG
+                            ) {
+                                FilledTonalButton(onClick = {}, modifier = Modifier.testTag(FIRST_ACTION_TAG)) {
+                                    Text("12° Rain")
+                                }
+                                FilledTonalButton(onClick = {}, modifier = Modifier.testTag(ACTION_TAG)) {
+                                    Text("Start Hike")
+                                }
+                            }
+                        }
+                        FilledTonalButton(onClick = {}, modifier = Modifier.testTag(ROOMY_ACTION_TAG)) {
+                            Text("Start Hike")
+                        }
+                    }
+                }
+            }
+        }
+
+        val first = bounds(FIRST_ACTION_TAG)
+        val second = bounds(ACTION_TAG)
+        assertThat(second.top).isAtLeast(first.bottom)
+        assertThat(second.left).isEqualTo(first.left)
+        assertThat(second.width).isEqualTo(bounds(ROOMY_ACTION_TAG).width)
+        assertThat(second.height).isEqualTo(bounds(ROOMY_ACTION_TAG).height)
+    }
+
     private fun setHeader(
         navigation: SheetHeaderNavigation,
         title: String = "Thumsee Loop",
@@ -587,6 +625,8 @@ class SheetHeaderTest {
         const val NAVIGATION_TAG = "header-navigation"
         const val TITLE_TAG = "header-title"
         const val ACTION_TAG = "header-action"
+        const val FIRST_ACTION_TAG = "header-first-action"
+        const val ROOMY_ACTION_TAG = "roomy-action"
         const val SUBTITLE_TAG = "header-subtitle"
         const val CONTENT_TAG = "sheet-content"
         const val TWO_LINE_TITLE = "Thumsee Loop from Bad Reichenhall"
@@ -597,6 +637,7 @@ class SheetHeaderTest {
         const val HEADER_WINDOW_SHARE = 0.45f
         const val TRAVERSAL_BEFORE_EXTRA = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
         val HEADER_WIDTH = 360.dp
+        val NARROW_PANEL_WIDTH = 300.dp
         val SIDE_PANEL_HEIGHT = 312.dp
         val HEADER_END_PADDING = 8.dp
         val MIN_TOUCH_TARGET = 48.dp

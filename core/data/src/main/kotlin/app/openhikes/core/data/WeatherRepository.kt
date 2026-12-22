@@ -37,7 +37,7 @@ interface HikeWeatherCheck {
 }
 
 /**
- * Single source of truth for the floating weather badge, cached forecasts, reverse-geocoded
+ * Single source of truth for the home sheet's weather chip, cached forecasts, reverse-geocoded
  * forecast locations, and active severe-weather alert deduplication.
  */
 @Suppress("TooManyFunctions")

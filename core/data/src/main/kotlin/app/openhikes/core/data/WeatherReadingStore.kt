@@ -14,8 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Persists the single last successful [StoredWeatherReading] across app launches so the floating
- * weather badge appears immediately on cold launch rather than waiting for GPS and network.
+ * Persists the single last successful [StoredWeatherReading] across app launches so the home
+ * sheet's weather chip appears immediately on cold launch rather than waiting for GPS and network.
  */
 interface WeatherReadingStore {
     suspend fun load(): StoredWeatherReading?

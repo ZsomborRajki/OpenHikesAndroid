@@ -53,10 +53,10 @@ object ServedForecast {
     const val TEMPERATURE_CELSIUS = 12.0
 
     /**
-     * What the weather badge shows for [TEMPERATURE_CELSIUS] (`WeatherReadingFormatter
+     * What the weather chip shows for [TEMPERATURE_CELSIUS] (`WeatherReadingFormatter
      * .formatTemperatureNarrow`): Celsius or Fahrenheit, as the device's units decide.
      */
-    val BADGE_READINGS: Set<String> = setOf("12°", "54°")
+    val CHIP_READINGS: Set<String> = setOf("12°", "54°")
 
     fun json(nowEpochSeconds: Long): String =
         """{"latitude":47.72,"longitude":12.83,"generationtime_ms":0.05,"utc_offset_seconds":3600,""" +

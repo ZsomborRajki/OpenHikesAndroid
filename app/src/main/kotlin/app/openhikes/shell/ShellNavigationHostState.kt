@@ -47,18 +47,15 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
-import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
-import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import app.openhikes.feature.map.SearchedPlaceRoute
 
 @Immutable
 internal data class ShellNavigationHostState(
     val sheetDetent: SheetDetent,
     val isMapModesOpen: Boolean,
-    val isWeatherDetailOpen: Boolean,
     val isRecordingOnTop: Boolean,
     val topHikeId: HikeId?,
     val hikeDetailMapActions: HikeDetailMapActions?,
@@ -77,7 +74,6 @@ internal data class ShellNavigationHostState(
     val onAddPlace: () -> Unit,
     val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
-    val onOpenWeather: () -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
     /** The one `NavDisplay`, told the home screen's [FitHomeToItsSheet] shortfall where it is drawn. */
@@ -90,16 +86,6 @@ internal data class ShellNavigationHostState(
     fun coversMap(shellLayout: ShellLayout): Boolean =
         fillsEntireWindow || (shellLayout == ShellLayout.BOTTOM_SHEET && isSearchActive)
 }
-
-/**
- * What a looked-up place's sheet reaches outside the navigator: the forecast for the place, and a
- * community trail search around it.
- */
-@Immutable
-internal data class SearchedPlaceCallbacks(
-    val onOpenWeather: (PlaceWeatherRoute) -> Unit = {},
-    val onBrowseTrailsAround: (GeoCoordinate) -> Unit = {}
-)
 
 @Immutable
 private data class ShellNavActions(
@@ -127,13 +113,6 @@ private data class ShellNavActions(
 )
 
 @Stable
-internal class SheetDetentMemory(
-    val beforeSettingsState: MutableState<SheetDetent?>,
-    val beforeMapModesState: MutableState<SheetDetent?>,
-    val beforeWeatherState: MutableState<SheetDetent?>
-)
-
-@Stable
 internal class ShellNavControllers(
     val sheetDetentState: MutableState<SheetDetent>,
     val detentMemory: SheetDetentMemory,
@@ -158,12 +137,6 @@ internal class ShellNavControllers(
         get() = detentMemory.beforeMapModesState.value
         set(value) {
             detentMemory.beforeMapModesState.value = value
-        }
-
-    var detentBeforeWeather: SheetDetent?
-        get() = detentMemory.beforeWeatherState.value
-        set(value) {
-            detentMemory.beforeWeatherState.value = value
         }
 
     var isSearchActive: Boolean
@@ -199,13 +172,15 @@ internal class ShellNavControllers(
 }
 
 @Composable
-internal fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layout: ShellLayout): ShellNavControllers {
+internal fun rememberShellNavControllers(
+    startsWithExpandedSheet: Boolean,
+    layout: ShellLayout,
+    weather: ShellWeatherState = ShellWeatherState()
+): ShellNavControllers {
     val sheetDetentState = rememberSaveable {
         mutableStateOf(if (startsWithExpandedSheet) SheetDetent.HALF else SheetDetent.PEEK)
     }
-    val detentBeforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
-    val detentBeforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
-    val detentBeforeWeatherState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
+    val detentMemory = rememberSheetDetentMemory()
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
@@ -216,26 +191,21 @@ internal fun rememberShellNavControllers(startsWithExpandedSheet: Boolean, layou
             if (layout == ShellLayout.BOTTOM_SHEET) HikeDetailMapActions(topHikeId) else null
         }
     )
-    val navigator = remember(backStack) {
+    val currentWeather by rememberUpdatedState(weather)
+    val navigator = remember(backStack, detentMemory) {
         OpenHikesNavigator(
             backStack = backStack,
             hikeDetailMapActions = { mapActions },
+            weatherChip = { about, onOpenForecast -> ShellWeatherChip(currentWeather, about, onOpenForecast) },
             onCollapseSheet = { sheetDetentState.value = SheetDetent.PEEK },
             onRevealMap = {
                 if (sheetDetentState.value == SheetDetent.EXPANDED) sheetDetentState.value = SheetDetent.HALF
             },
+            onShowForecast = { forecast ->
+                detentMemory.onForecastOpened(forecast, from = sheetDetentState.value)
+                sheetDetentState.value = SheetDetent.HALF
+            },
             returnDepthState = returnDepthState
-        )
-    }
-    val detentMemory = remember(
-        detentBeforeSettingsState,
-        detentBeforeMapModesState,
-        detentBeforeWeatherState
-    ) {
-        SheetDetentMemory(
-            beforeSettingsState = detentBeforeSettingsState,
-            beforeMapModesState = detentBeforeMapModesState,
-            beforeWeatherState = detentBeforeWeatherState
         )
     }
     return remember(
@@ -299,9 +269,10 @@ internal fun rememberShellNavigationHost(
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
     homeChipHooks: ShellHomeChipHooks,
+    weather: ShellWeatherState,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
-    val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet, shellLayout)
+    val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet, shellLayout, weather)
     val endWalkRequestCount = externalRequests.openWalkConflictRequestCount
     LaunchedEffect(endWalkRequestCount) {
         if (endWalkRequestCount > 0 && isWalkActive && !isRecordingActive) walkDialogs.onRequestEndWalkForRecording()
@@ -347,14 +318,15 @@ internal fun rememberShellNavigationHost(
         onClearSearch = onClearSearch
     ).copy(
         currentSearchQuery = currentSearchQuery,
-        chips = rememberHomeChips(controllers, homeChipHooks, actions.exitSearch, actions.onOpenTrailMaker)
+        chips = rememberHomeChips(controllers, homeChipHooks, actions.exitSearch, actions.onOpenTrailMaker),
+        weatherChip = rememberHomeWeatherChip(controllers.navigator, actions.onOpenWeather)
     )
     val navigationContent = rememberNavigationContent(
         backStack = controllers.backStack,
         navigator = controllers.navigator,
         entryProviderInstallers = entryProviderInstallers,
         homeScope = homeScope,
-        placeCallbacks = controllers.searchedPlaceCallbacks(homeChipHooks),
+        onBrowseTrailsAround = homeChipHooks.onBrowseTrailsAround,
         homeContent = homeContent
     )
     return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, homeScope, navigationContent)
@@ -399,7 +371,6 @@ private fun buildShellNavigationHostState(
     return ShellNavigationHostState(
         sheetDetent = controllers.sheetDetent,
         isMapModesOpen = topRoute == MapModesRoute,
-        isWeatherDetailOpen = topRoute == WeatherDetailRoute || topRoute is PlaceWeatherRoute,
         isRecordingOnTop = topRoute == RecordingRoute,
         topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
         hikeDetailMapActions = controllers.hikeDetailMapActions,
@@ -418,7 +389,6 @@ private fun buildShellNavigationHostState(
         onAddPlace = actions.onAddPlace,
         onProceedToRecording = actions.onProceedToRecording,
         onOpenMapModes = actions.onOpenMapModes,
-        onOpenWeather = actions.onOpenWeather,
         onOpenOfflineMaps = actions.onOpenOfflineMaps,
         onDropPin = actions.onDropPin,
         navigationContent = navigationContent
@@ -486,7 +456,7 @@ private fun rememberShellNavActions(
         },
         onProceedToRecording = proceedToRecording,
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
-        onOpenWeather = { controllers.toggleWeatherDetailRoute(exitSearch, clearFocus) },
+        onOpenWeather = { controllers.openWeatherDetail(exitSearch, clearFocus) },
         onOpenForecast = { warning -> controllers.openForecast(warning, exitSearch, clearFocus) },
         onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
@@ -596,12 +566,12 @@ private fun rememberNavigationContent(
     navigator: OpenHikesNavigator,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     homeScope: ShellHomeScope,
-    placeCallbacks: SearchedPlaceCallbacks,
+    onBrowseTrailsAround: (GeoCoordinate) -> Unit,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): @Composable (homeShortfall: () -> Int) -> Unit {
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
-    val currentPlaceCallbacks by rememberUpdatedState(placeCallbacks)
+    val currentOnBrowseTrailsAround by rememberUpdatedState(onBrowseTrailsAround)
 
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf { homeShortfall: () -> Int ->
@@ -632,7 +602,7 @@ private fun rememberNavigationContent(
                                 route = route,
                                 navigator = navigator,
                                 chips = currentHomeScope.chips,
-                                callbacks = currentPlaceCallbacks
+                                onBrowseTrailsAround = currentOnBrowseTrailsAround
                             )
                         )
                     }
