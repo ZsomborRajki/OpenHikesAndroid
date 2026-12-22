@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -194,7 +195,7 @@ internal fun PreviewSheetSurface(
             .padding(12.dp)
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.mapSheetSurface,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier
                 .width(326.dp)

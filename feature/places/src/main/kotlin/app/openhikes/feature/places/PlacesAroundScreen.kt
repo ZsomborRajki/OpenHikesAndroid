@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -323,7 +322,6 @@ private fun PlacesReachSelector(
                 shapes = shape,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = PlaceRowMinHeight)
                     .testTag(OpenHikesTestTags.placesAroundReachOption(reach.name.lowercase()))
             ) {
                 Text(text = label, maxLines = 1)
@@ -391,7 +389,7 @@ private fun PlacesAroundFailedCard(outage: app.openhikes.core.model.PlaceSearchO
                     textAlign = TextAlign.Center
                 )
             }
-            Button(onClick = onRetry, modifier = Modifier.defaultMinSize(minHeight = PlaceRowMinHeight)) {
+            Button(onClick = onRetry) {
                 Text(text = stringResource(R.string.places_action_try_again))
             }
         }

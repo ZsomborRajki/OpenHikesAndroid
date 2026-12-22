@@ -3,7 +3,6 @@ package app.openhikes.feature.photos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +27,6 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
-private val OverlayControlTouchTarget = 48.dp
 private val UnavailableIconSize = 48.dp
 private val UnavailableMaxWidth = 320.dp
 private val RetryProgressSize = 18.dp
@@ -83,9 +81,7 @@ internal fun PhotoUnavailableView(
             OutlinedButton(
                 onClick = onRemove,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = ViewerDestructiveContent),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = OverlayControlTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON)
+                modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON)
             ) {
                 Text(text = stringResource(R.string.photos_action_remove))
             }
@@ -99,9 +95,7 @@ private fun PhotoRetryButton(isRetrying: Boolean, onRetry: () -> Unit) {
     FilledTonalButton(
         onClick = onRetry,
         enabled = !isRetrying,
-        modifier = Modifier
-            .defaultMinSize(minHeight = OverlayControlTouchTarget)
-            .testTag(OpenHikesTestTags.PHOTO_RETRY_BUTTON)
+        modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_RETRY_BUTTON)
     ) {
         if (isRetrying) {
             CircularProgressIndicator(

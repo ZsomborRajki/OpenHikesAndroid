@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,7 +56,6 @@ import java.util.Locale
 private val ScreenHorizontalPadding = 16.dp
 private val SectionSpacing = 16.dp
 private val CardCorner = 24.dp
-private val MinButtonHeight = 48.dp
 private val ButtonProgressSize = 20.dp
 
 /**
@@ -194,7 +192,6 @@ private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> 
                 onClick = onAddOrOpen,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = MinButtonHeight)
                     .testTag(OpenHikesTestTags.SHARED_HIKE_OPEN_SAVED)
             ) {
                 Text(text = stringResource(R.string.shared_hike_open_saved))
@@ -234,7 +231,6 @@ private fun SharedHikeAddButton(isAdding: Boolean, onAdd: () -> Unit) {
         enabled = !isAdding,
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = MinButtonHeight)
             .then(if (isAdding) Modifier.semantics { contentDescription = addingDescription } else Modifier)
             .testTag(OpenHikesTestTags.SHARED_HIKE_ADD)
     ) {
@@ -324,7 +320,6 @@ private fun SharedHikeProblemCard(problem: SharedHikeProblem, onTryAgain: () -> 
                     onClick = onTryAgain,
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .defaultMinSize(minHeight = MinButtonHeight)
                         .testTag(OpenHikesTestTags.SHARED_HIKE_TRY_AGAIN)
                 ) {
                     Text(text = stringResource(R.string.shared_hike_try_again))

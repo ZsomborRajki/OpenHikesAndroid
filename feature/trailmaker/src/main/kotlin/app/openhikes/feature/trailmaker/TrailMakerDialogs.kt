@@ -324,9 +324,7 @@ private fun NameTrailOverlayContent(
             }
             Button(
                 onClick = onSave,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = DialogTouchTarget)
-                    .testTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE)
+                modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE)
             ) {
                 Text(text = stringResource(R.string.trail_name_dialog_save))
             }

@@ -187,9 +187,7 @@ private fun StopSaveDialogActions(onSave: () -> Unit, onDiscard: () -> Unit, onK
         }
         Button(
             onClick = onSave,
-            modifier = Modifier
-                .defaultMinSize(minHeight = DialogButtonMinHeight)
-                .testTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
+            modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
         ) {
             Text(stringResource(R.string.activity_stop_save))
         }

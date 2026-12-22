@@ -325,12 +325,15 @@ private fun HikePlaceDetailBody(
 
 @Composable
 private fun PlaceDetailActionsRow(onShowOnMap: () -> Unit, onShare: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         FilledTonalButton(
             onClick = onShowOnMap,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SHOW_ON_MAP)
         ) {
             Icon(
@@ -346,7 +349,6 @@ private fun PlaceDetailActionsRow(onShowOnMap: () -> Unit, onShare: () -> Unit) 
             onClick = onShare,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SHARE)
         ) {
             Icon(
@@ -536,7 +538,6 @@ private fun HikePlaceEditTopBar(onCancel: () -> Unit, onSave: () -> Unit) {
             onClick = onSave,
             modifier = Modifier
                 .padding(end = SheetHeaderFilledActionEndPadding)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SAVE)
         ) {
             Text(text = stringResource(R.string.places_action_save))
