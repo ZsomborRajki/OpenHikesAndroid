@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import android.os.SystemClock
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.DistanceUnit
@@ -34,7 +35,7 @@ internal class OpenHikesLabelTileProviderFactory @Inject constructor(
         extrasMinZoom: Int,
         extrasMaxZoom: Int,
         spec: OpenHikesLabelSpec,
-        nowMs: () -> Long = System::currentTimeMillis
+        nowMs: () -> Long = SystemClock::elapsedRealtime
     ): OpenHikesLabelTileProvider = OpenHikesLabelTileProvider(
         basemapProvider = basemapProvider,
         extrasProvider = extrasProvider,

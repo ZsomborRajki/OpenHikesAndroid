@@ -22,10 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -199,7 +196,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
         sheetTopProvider: () -> Float,
-        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>,
+        isMapCovered: () -> Boolean
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val walkTimeLeft = remember(walkTimeLeftState) {
@@ -217,10 +215,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
                 ConnectivityMode.ForceOffline
             }
         }
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(lifecycle) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { tileRetries.keepOnScreen() }
-        }
+        TileRetriesWhileMapIsSeenEffect(tileRetries, isMapCovered)
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,

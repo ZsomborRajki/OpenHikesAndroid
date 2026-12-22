@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import android.os.SystemClock
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import kotlinx.coroutines.CancellationException
@@ -19,7 +20,7 @@ import org.maplibre.compose.sources.VectorTileProvider
  */
 internal class ExtrasTileRetryTracker(
     private val tileNetworkPolicy: TileNetworkPolicy,
-    private val nowMs: () -> Long = System::currentTimeMillis
+    private val nowMs: () -> Long = SystemClock::elapsedRealtime
 ) {
     /** [retryAtMs] is `null` while the tile is being asked for again. */
     private class Pending(val backoff: TileBackoff, var retryAtMs: Long?)

@@ -94,6 +94,8 @@ class VectorTileNetworkClient @Inject constructor(
     private class Download(val result: Deferred<FetchOutcome>, var readers: Int = 0)
 
     private val inFlight = mutableMapOf<String, Download>()
+
+    /** On the monotonic clock: a wall clock set back would leave an archive alone for hours. */
     private val pausedUntilByArchive = ConcurrentHashMap<String, Long>()
 
     suspend fun fetchBasemapTile(address: TileAddress): VectorTileFetchResult =
@@ -110,7 +112,7 @@ class VectorTileNetworkClient @Inject constructor(
 
     /** How long the archive is still left alone after a failure; 0 when it may be asked. */
     fun pauseRemainingMillis(archiveUrl: String): Long =
-        pausedUntilByArchive[archiveUrl]?.let { (it - clock.nowEpochMillis()).coerceAtLeast(0L) } ?: 0L
+        pausedUntilByArchive[archiveUrl]?.let { (it - clock.monotonicMillis()).coerceAtLeast(0L) } ?: 0L
 
     private suspend fun fetchTile(address: TileAddress, isExtras: Boolean): VectorTileFetchResult {
         if (!address.isValid) return VectorTileFetchResult.Missing
@@ -275,7 +277,7 @@ class VectorTileNetworkClient @Inject constructor(
     }
 
     private fun pauseArchive(archiveUrl: String, delayMillis: Long) {
-        val deadline = clock.nowEpochMillis() + delayMillis
+        val deadline = clock.monotonicMillis() + delayMillis
         pausedUntilByArchive.compute(archiveUrl) { _, existing ->
             if (existing == null || deadline > existing) deadline else existing
         }

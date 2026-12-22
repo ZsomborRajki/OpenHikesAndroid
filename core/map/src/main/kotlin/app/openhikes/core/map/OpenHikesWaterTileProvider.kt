@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import android.os.SystemClock
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesWaterTileComposer
 import app.openhikes.core.model.TileAddress
@@ -26,13 +27,14 @@ internal class OpenHikesWaterTileProviderFactory @Inject constructor(
         basemapProvider: VectorTileProvider,
         extrasProvider: VectorTileProvider,
         extrasMinZoom: Int,
-        extrasMaxZoom: Int
+        extrasMaxZoom: Int,
+        nowMs: () -> Long = SystemClock::elapsedRealtime
     ): OpenHikesWaterTileProvider = OpenHikesWaterTileProvider(
         basemapProvider = basemapProvider,
         extrasProvider = extrasProvider,
         extrasMinZoom = extrasMinZoom,
         extrasMaxZoom = extrasMaxZoom,
-        extrasRetries = ExtrasTileRetryTracker(tileNetworkPolicy),
+        extrasRetries = ExtrasTileRetryTracker(tileNetworkPolicy, nowMs),
         defaultDispatcher = defaultDispatcher
     )
 }

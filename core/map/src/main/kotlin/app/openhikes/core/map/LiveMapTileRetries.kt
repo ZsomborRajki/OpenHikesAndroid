@@ -30,58 +30,63 @@ import org.maplibre.compose.sources.VectorTileProvider
  *
  * A composed tile that was answered without its extras is the other case: it is drawn, and
  * [ExtrasTileRetryTracker] has it replaced. Both wait as [TileBackoff] says, and neither asks for
- * anything while no map is on screen: the app may be in the background for hours.
+ * anything while the hiker can see no map ([TileRetriesWhileMapIsSeenEffect]): the app may be in the
+ * background for hours, or a photo may fill the window.
+ *
+ * A request kept open is a suspended coroutine on both sides, MapLibre's and this one: it holds no
+ * thread and no connection, and MapLibre sets no limit on them, so waiting tiles never keep others
+ * from loading.
  *
  * Only the live map's sources use this. A picture of the map is drawn once and has to hear that a
  * tile failed.
  */
 @Singleton
 internal class LiveMapTileRetries @Inject constructor(private val clock: OpenHikesClock) {
-    private val mapsOnScreen = MutableStateFlow(0)
-    private val isOnScreen: Flow<Boolean> = mapsOnScreen.map { it > 0 }.distinctUntilChanged()
+    private val mapsInSight = MutableStateFlow(0)
+    private val isInSight: Flow<Boolean> = mapsInSight.map { it > 0 }.distinctUntilChanged()
 
-    /** Counts a map as on screen until cancelled. */
-    suspend fun keepOnScreen(): Nothing {
-        mapsOnScreen.update { it + 1 }
+    /** Counts a map as one the hiker can see until cancelled. */
+    suspend fun keepInSight(): Nothing {
+        mapsInSight.update { it + 1 }
         try {
             awaitCancellation()
         } finally {
-            mapsOnScreen.update { it - 1 }
+            mapsInSight.update { it - 1 }
         }
     }
 
-    /** Runs [block] while a map is on screen, from its start each time one comes back. */
-    suspend fun whileOnScreen(block: suspend () -> Unit) {
-        isOnScreen.collectLatest { if (it) block() }
+    /** Runs [block] while the hiker can see a map, from its start each time one comes back. */
+    suspend fun whileInSight(block: suspend () -> Unit) {
+        isInSight.collectLatest { if (it) block() }
     }
 
     /**
      * What [load] answers, asking it again after each [TileUnavailableException]. It is told
-     * whether it is asked again.
+     * whether its server has failed it before; being turned away by a pause is no failure.
      *
      * A tile that failed for want of a connection fails here too: the sources are made anew when
      * the connection comes back ([MissingMapTiles]).
      */
-    suspend fun <T> untilReadable(load: suspend (isRetry: Boolean) -> T): T {
+    suspend fun <T> untilReadable(load: suspend (hasFailed: Boolean) -> T): T {
         val backoff = TileBackoff()
-        var isRetry = false
+        var hasFailed = false
         while (true) {
             val failure = try {
-                return load(isRetry)
+                return load(hasFailed)
             } catch (unavailable: TileUnavailableException) {
                 unavailable
             }
             if (failure.isOffline) throw failure
             awaitTurn(clock.monotonicMillis() + backoff.delayAfter(failure))
-            isRetry = true
+            if (failure.pausedForMillis == null) hasFailed = true
         }
     }
 
     /** The clock counts on while the device sleeps, so a tile whose turn passed is asked for on return. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun awaitTurn(atMillis: Long) {
-        isOnScreen.transformLatest { onScreen ->
-            if (onScreen) {
+        isInSight.transformLatest { inSight ->
+            if (inSight) {
                 delay(atMillis - clock.monotonicMillis())
                 emit(Unit)
             }

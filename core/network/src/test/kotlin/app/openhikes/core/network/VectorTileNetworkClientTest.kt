@@ -477,6 +477,9 @@ class VectorTileNetworkClientTest {
         val source = archivesManager.activeSource.value!!
         assertThat(client.pauseRemainingMillis(source.extras!!.archiveUrl)).isGreaterThan(0L)
         assertThat(client.pauseRemainingMillis(source.basemapUrl)).isEqualTo(0L)
+        // The phone's clock set back a day does not make the pause a day longer.
+        clock.set(clock.now().minus(Duration.ofDays(1)))
+        assertThat(client.pauseRemainingMillis(source.extras!!.archiveUrl)).isEqualTo(120_000L)
 
         val basemapResult = client.fetchBasemapTile(TileAddress(6, 30, 20))
         assertThat(basemapResult).isEqualTo(VectorTileFetchResult.Tile(basemapBytes))

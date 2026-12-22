@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import android.os.SystemClock
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesPathTileComposer
 import app.openhikes.core.model.TileAddress
@@ -20,7 +21,7 @@ internal class OpenHikesPathTileProviderFactory @Inject constructor(
         basemapProvider: VectorTileProvider,
         extrasProvider: VectorTileProvider,
         extrasMaxZoom: Int,
-        nowMs: () -> Long = System::currentTimeMillis
+        nowMs: () -> Long = SystemClock::elapsedRealtime
     ): OpenHikesPathTileProvider = OpenHikesPathTileProvider(
         basemapProvider = basemapProvider,
         extrasProvider = extrasProvider,

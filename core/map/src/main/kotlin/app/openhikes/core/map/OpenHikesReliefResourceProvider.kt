@@ -32,8 +32,9 @@ import org.maplibre.compose.resource.MapResourceRequest
  *
  * MapLibre asks once for a tile in view and cannot be told to replace a raster tile it was answered,
  * so with a connection a tile missing any of its squares is first kept waiting and asked for again
- * ([LiveMapTileRetries]). One that is still incomplete then is drawn with what there is: on a poor
- * signal, part of the relief is worth more than none.
+ * ([LiveMapTileRetries]). One whose server fails it a second time is drawn with what there is: on a
+ * poor signal, part of the relief is worth more than none. While its server asks to be left alone,
+ * it goes on waiting, since what is drawn then would keep its gap after the pause.
  */
 @Singleton
 internal class OpenHikesReliefResourceProvider @Inject constructor(
@@ -53,13 +54,13 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
     internal suspend fun loadUrl(url: String): MapResourceLoad {
         val parsed = parseUrl(url) ?: return MapResourceLoad.NoContent()
         return try {
-            retries.untilReadable { isRetry -> loadOnce(parsed, drawsPartial = isRetry) }
+            retries.untilReadable { hasFailed -> loadOnce(parsed, hasFailed) }
         } catch (unavailable: TileUnavailableException) {
             MapResourceLoad.Failed(reason = MapResourceError.Connection, message = unavailable.message)
         }
     }
 
-    private suspend fun loadOnce(parsed: ParsedReliefRequest, drawsPartial: Boolean): MapResourceLoad {
+    private suspend fun loadOnce(parsed: ParsedReliefRequest, hasFailed: Boolean): MapResourceLoad {
         val missing = missingTiles.live
         val asked = missing.asked()
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
@@ -68,10 +69,12 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
             is ReliefHeightsAnswer.Heights -> renderResponse(parsed, answer.heights, isProvisional = false)
             is ReliefHeightsAnswer.Unavailable -> {
                 missing.note(asked)
-                val partial = answer.partial?.takeIf { drawsPartial || !allowNetwork }
+                val pausedForMillis = answer.pausedForMillis
+                val partial = answer.partial?.takeIf { !allowNetwork || (hasFailed && pausedForMillis == null) }
                     ?: throw TileUnavailableException(
                         message = "Elevation squares unavailable for ${parsed.tile}",
-                        isOffline = !allowNetwork
+                        isOffline = !allowNetwork,
+                        pausedForMillis = pausedForMillis
                     )
                 renderResponse(parsed, partial, isProvisional = true)
             }

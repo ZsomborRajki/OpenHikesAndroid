@@ -290,7 +290,8 @@ class OpenHikesWaterTileProviderTest {
                 basemapProvider = basemapProvider,
                 extrasProvider = extrasProvider,
                 extrasMinZoom = 8,
-                extrasMaxZoom = 14
+                extrasMaxZoom = 14,
+                nowMs = clock::monotonicMillis
             )
 
             val coord = fixtureCoordinate()

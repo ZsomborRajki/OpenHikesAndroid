@@ -267,6 +267,7 @@ private fun ShellMapLayer(
     val isChromeHidden = bareMapTaps.isChromeHidden
     val droppedPinTitle = stringResource(R.string.map_dropped_pin_title)
     val currentNavHostState by rememberUpdatedState(navHostState)
+    val currentShellLayout by rememberUpdatedState(shellLayout)
     if (initialCameraState != null) {
         val dropPin: (GeoCoordinate) -> Unit = { coordinate ->
             val host = currentNavHostState
@@ -289,6 +290,7 @@ private fun ShellMapLayer(
             } else {
                 NoSheetTop
             },
+            isMapCovered = remember { { currentNavHostState.coversMap(currentShellLayout) } },
             cameraActions = bareMapTaps.cameraActions,
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays,
@@ -328,6 +330,13 @@ private fun ShellLayout.showsTopSearch(navHostState: ShellNavigationHostState): 
 /** Whether a route has been opened over the home screen, taking the top search bar's place. */
 private val ShellNavigationHostState.coversHome: Boolean
     get() = !isHomeOnTop || fillsEntireWindow
+
+/**
+ * Whether what is open hides the whole map: a route that fills the window, or the compact layout's
+ * full-screen search. A sheet at any height and the side panel leave some of it in sight.
+ */
+private fun ShellNavigationHostState.coversMap(shellLayout: ShellLayout): Boolean =
+    fillsEntireWindow || (shellLayout == ShellLayout.BOTTOM_SHEET && isSearchActive)
 
 /**
  * Only the home map takes a dropped pin. Other screens use long presses themselves (Trail Maker,
@@ -393,6 +402,7 @@ private fun ShellTrailMap(
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     sheetTopProvider: () -> Float,
+    isMapCovered: () -> Boolean,
     cameraActions: ShellMapCameraActions,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -443,7 +453,8 @@ private fun ShellTrailMap(
         cameraFocusPadding = cameraFocusPadding,
         placeMarkerState = mapOverlays.placeMarkerState,
         sheetTopProvider = sheetTopProvider,
-        walkTimeLeftState = mapOverlays.walkTimeLeftState
+        walkTimeLeftState = mapOverlays.walkTimeLeftState,
+        isMapCovered = isMapCovered
     )
 }
 

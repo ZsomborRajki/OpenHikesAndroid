@@ -131,6 +131,22 @@ class DefaultReliefSquaresSourceTest {
     }
 
     @Test
+    fun aTileTheServersPauseTurnedAwaySaysHowLongThePauseStillLasts() = runTest {
+        val remote = StubElevationSquareDataSource()
+        val source = createSource(remote = remote)
+
+        // The attempt that brings the pause about was made: it failed, it was not turned away.
+        remote.pauseAfterFetch = 600_000L
+        assertThat(source.heights(alpsTile, allowNetwork = true))
+            .isEqualTo(ReliefHeightsAnswer.Unavailable(partial = null))
+
+        assertThat(source.heights(alpsTile, allowNetwork = true))
+            .isEqualTo(ReliefHeightsAnswer.Unavailable(partial = null, pausedForMillis = 600_000L))
+        assertThat(source.heights(alpsTile, allowNetwork = false))
+            .isEqualTo(ReliefHeightsAnswer.Unavailable(partial = null))
+    }
+
+    @Test
     fun wideZoom10TileIsUnshadedAndArchiveRevisionInvalidatesCaches() = runTest {
         val wide = TileAddress(z = 10, x = 548, y = 357)
         val remote = StubElevationSquareDataSource(
@@ -327,6 +343,10 @@ class DefaultReliefSquaresSourceTest {
         private val onFetchStart: (() -> Unit)? = null
     ) : ElevationSquareDataSource {
         val fetchedSquares = CopyOnWriteArrayList<ElevationSquare>()
+        var pauseAfterFetch = 0L
+        private var pause = 0L
+
+        override fun pauseRemainingMillis(): Long = pause
 
         override suspend fun readSquares(squares: List<ElevationSquare>): ElevationSquaresBatchAnswer =
             ElevationSquaresBatchAnswer.Loaded(fetchAvailableSquares(squares))
@@ -348,6 +368,7 @@ class DefaultReliefSquaresSourceTest {
                     out[square] = remoteSquares[square]
                 }
             }
+            pause = pauseAfterFetch
             return out
         }
     }

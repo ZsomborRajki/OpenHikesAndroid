@@ -542,8 +542,9 @@ decision diverges them:
   is invalidated by itself instead (`ExtrasTileRetryTracker`). Every source waits
   the same way, 61 seconds and then twice as long each time up to five minutes, or
   until a server's `Retry-After` has passed, and nothing is asked for while the
-  tile is out of view, no map is on screen, or Data Saver says no
-  (`TileBackoff`). Ground with no tile at all shows
+  tile is out of view, the hiker can see no map (the app is in the background, or
+  a full-window screen or the full-screen search covers it), or Data Saver says
+  no (`TileBackoff`). Ground with no tile at all shows
   the palette's `empty` gray, never the water color; the sea is a water polygon
   at every zoom.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected

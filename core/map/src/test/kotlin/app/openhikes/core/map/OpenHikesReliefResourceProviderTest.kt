@@ -132,7 +132,7 @@ class OpenHikesReliefResourceProviderTest {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
         }
         val retries = LiveMapTileRetries(clock)
-        backgroundScope.launch { retries.keepOnScreen() }
+        backgroundScope.launch { retries.keepInSight() }
         var reads = 0
         val provider = OpenHikesReliefResourceProvider(
             reliefSquaresSource = object : ReliefSquaresSource {

@@ -7,7 +7,7 @@ import org.maplibre.compose.sources.CustomVectorTileSource
 
 /**
  * Has the composed [source]'s visible tiles that were drawn without their extras loaded again when
- * [tracker] says their turn has come, while the map is on screen. A picture of the map has no
+ * [tracker] says their turn has come, while the hiker can see the map. A picture of the map has no
  * [retries] and is drawn once.
  */
 @Composable
@@ -20,7 +20,7 @@ internal fun ExtrasTileRetryEffect(
     val mapState = LocalMapState.current
     LaunchedEffect(mapState, source, tracker, retries, maxZoom) {
         val activeMap = mapState ?: return@LaunchedEffect
-        retries?.whileOnScreen {
+        retries?.whileInSight {
             tracker.collectInvalidations(
                 isTileVisible = { tile ->
                     val viewport = activeMap.viewport
