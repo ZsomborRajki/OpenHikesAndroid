@@ -171,7 +171,7 @@ object HikeArchiveReader {
                 failure = when {
                     entryCount > limits.maxEntries -> GpxImportFailure.TOO_LARGE
                     path != null && path.endsWith(GPX_EXTENSION, ignoreCase = true) -> readGpx(zip, path)
-                    path != null && isInPhotoDirectory(path) -> stagePhoto(zip, path)
+                    path != null && isInPhotoDirectory(path) -> readPhoto(zip, path)
                     path != null && isCreditsFile(path) -> readCredits(zip, path)
                     else -> drain(zip)
                 }
@@ -196,9 +196,15 @@ object HikeArchiveReader {
          * it stays on disk, and all of it counts towards the total, where one without end stops. Of
          * photos at one path the first that fits is kept, as `LibraryArchiveReader` keeps it.
          */
-        private fun stagePhoto(zip: ZipInputStream, path: String): GpxImportFailure? {
-            if (path in stagedPhotos) return drain(zip)
-            if (stagedPhotos.size + tooLargePhotos.size >= limits.maxPhotos) return GpxImportFailure.TOO_LARGE
+        private fun readPhoto(zip: ZipInputStream, path: String): GpxImportFailure? = when {
+            path in stagedPhotos -> drain(zip)
+            stagedPhotos.size + tooLargePhotos.size >= limits.maxPhotos -> GpxImportFailure.TOO_LARGE
+            stagePhoto(zip, path) -> null
+            else -> drain(zip)
+        }
+
+        /** Whether the photo fits its own limit and is staged; if not, it is named among the too large. */
+        private fun stagePhoto(zip: ZipInputStream, path: String): Boolean {
             val target = File(stagingDir, "photo-${stagedPhotos.size}")
             val isWhole = target.outputStream().use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
             if (isWhole) {
@@ -207,7 +213,7 @@ object HikeArchiveReader {
                 target.delete()
                 tooLargePhotos += path
             }
-            return if (isWhole) null else drain(zip)
+            return isWhole
         }
 
         /**
