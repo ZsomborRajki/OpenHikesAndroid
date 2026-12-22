@@ -114,7 +114,7 @@ object OfflineCountryDirectoryBuilder {
     ): List<OfflineCountryEntry> {
         val foldedQuery = HikeNameMatch.key(query.trim(), locale)
         if (foldedQuery.isEmpty()) return emptyList()
-        val collator = NameCollator(locale)
+        val collator = NameCollator(locale) { HikeNameMatch.key(it, locale) }
 
         val ranked = state.listedCountries.mapNotNull { country ->
             val fullName = country.fullName(locale)
@@ -126,12 +126,12 @@ object OfflineCountryDirectoryBuilder {
                 fullName = fullName,
                 byteCount = state.listedByteCount(country)
             )
-            RankedMatch(rank = rank, foldedName = foldedName, entry = entry)
+            RankedMatch(rank = rank, entry = entry)
         }
         return ranked
             .sortedWith(
                 compareBy<RankedMatch> { it.rank }
-                    .thenComparator { a, b -> collator.compare(a.foldedName, b.foldedName) }
+                    .thenComparator { a, b -> collator.compare(a.entry.fullName, b.entry.fullName) }
             )
             .map { it.entry }
     }
@@ -251,17 +251,17 @@ object OfflineCountryDirectoryBuilder {
     }
 
     /**
-     * A–Z as the locale files letters, with numbers by value. Keeps each name's [NameNumbers] key,
-     * so a sort makes it once rather than at every comparison.
+     * A–Z as the locale files letters, with numbers by value, of names folded by [fold]. Keeps each
+     * name's [NameNumbers] key, so a sort makes it once rather than at every comparison.
      */
-    private class NameCollator(locale: Locale) {
+    private class NameCollator(locale: Locale, private val fold: (String) -> String = { it }) {
         private val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
         private val keys = HashMap<String, String>()
 
         fun compare(first: String, second: String): Int = collator.compare(keyOf(first), keyOf(second))
 
-        private fun keyOf(name: String): String = keys.getOrPut(name) { NameNumbers.key(name) }
+        private fun keyOf(name: String): String = keys.getOrPut(name) { NameNumbers.key(name, fold) }
     }
 
-    private data class RankedMatch(val rank: Int, val foldedName: String, val entry: OfflineCountryEntry)
+    private data class RankedMatch(val rank: Int, val entry: OfflineCountryEntry)
 }

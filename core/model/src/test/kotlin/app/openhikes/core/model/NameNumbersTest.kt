@@ -42,8 +42,11 @@ class NameNumbersTest {
         val ascending = listOf(
             "Stage 2",
             "Stage 2½",
+            "Stage 2️⃣½ 5",
             "Stage 2½ 7¼",
             "Stage 3",
+            "Stage 3²",
+            "Stage 4",
             "Stage 10",
             "Stage 10½",
             "Stage 11",
@@ -58,6 +61,20 @@ class NameNumbersTest {
     fun numbersFoldedOutOfSignsCompareByValueToo() {
         assertThat(foldedKey("Stage ⑩")).isEqualTo(foldedKey("Stage 10"))
         assertThat(foldedKey("Stage 1️⃣0️⃣")).isEqualTo(foldedKey("Stage 10"))
+    }
+
+    @Test
+    fun aSignCountsAsItsNumberWithoutFolding() {
+        assertThat(NameNumbers.key("Stage ⑩")).isEqualTo(NameNumbers.key("Stage 10"))
+        assertThat(NameNumbers.key("Stage 2½")).isEqualTo(foldedKey("stage 2½").replace("stage", "Stage"))
+    }
+
+    /** A name from a catalog or a file can be this long: one call or one copy per sign would not end. */
+    @Test
+    fun aNameOfVeryManySignsIsReadInOnePass() {
+        val signs = 50_000
+
+        assertThat(foldedKey("district " + "1½".repeat(signs)) == "district " + "1111⁄12".repeat(signs)).isTrue()
     }
 
     @Test
@@ -83,7 +100,7 @@ class NameNumbersTest {
             )
         }
         val keys = hikes.associateWith { HikeListSort.ALPHABETICAL.key(it, Locale.ROOT) }
-        val tokens = hikes.associateWith { tokens(HikeListSort.foldTitle(it.displayTitle, Locale.ROOT)) }
+        val tokens = hikes.associateWith { tokens(it.displayTitle) }
         val byValue = Comparator<HikeSummary> { a, b -> compareTokens(tokens.getValue(a), tokens.getValue(b)) }
             .thenByDescending { it.dateEpochMillis }
             .thenBy { it.id.value }
@@ -106,8 +123,12 @@ class NameNumbersTest {
 
     private fun foldedKey(name: String): String = NameNumbers.key(name) { HikeListSort.foldTitle(it, Locale.ROOT) }
 
-    /** A folded name as its numbers ([BigInteger]) and the chars between them. */
-    private fun tokens(folded: String): List<Any> = buildList {
+    /** A name's numbers ([BigInteger]) and folded chars, with each of [SIGNS] read on its own. */
+    private fun tokens(name: String): List<Any> = name
+        .split(Regex("(?=[$SIGNS])|(?<=[$SIGNS])"))
+        .flatMap { foldedTokens(HikeListSort.foldTitle(it, Locale.ROOT)) }
+
+    private fun foldedTokens(folded: String): List<Any> = buildList {
         var index = 0
         while (index < folded.length) {
             var value: BigInteger? = null
@@ -134,11 +155,12 @@ class NameNumbersTest {
         const val SEED = 593
         const val GENERATED_NAMES = 400
         const val MAXIMUM_PIECES = 7
+        const val SIGNS = "½²⑩"
 
         val PIECES = listOf(
             "0", "00", "1", "2", "9", "10", "123456789", "99999999999999999999", "٢", "٠", "१", "９",
             "\uD83A\uDD52", " ", "-", ".", "/", ":", "a", "A", "é", "e\u0301", "É", "z", "ж", "ع", "高", "\uD83C\uDFD4",
-            "\uD83A", "Stage "
+            "\uD83A", "Stage ", "½", "²", "⑩", "2\uFE0F\u20E3", "\u20E3"
         )
     }
 }

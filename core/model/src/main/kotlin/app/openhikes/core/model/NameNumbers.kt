@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import java.text.Normalizer
+
 /**
  * The rule every A–Z order of names shares: a number inside a name counts by its value, so
  * "Stage 2" comes before "Stage 10".
@@ -15,28 +17,44 @@ package app.openhikes.core.model
  * tells them apart (the date in My Hikes, the same as iOS).
  *
  * Read char by char rather than with regular expressions, which took as long again as the folding:
- * My Hikes makes its keys on the main thread.
+ * My Hikes makes its keys on the main thread. A name can come from a file or a catalog, so the work
+ * grows with its length and no faster.
  */
 object NameNumbers {
     private const val DECIMAL = 10
     private const val LONGEST_DIGIT = 9
     private const val LAST_ASCII = '\u007F'
 
-    /**
-     * The key that orders [name], folded by [fold], among others made with the same [fold].
-     *
-     * A sign such as `½` or `²` right after a number is folded apart from it. Compatibility folding
-     * writes those out in digits, which would make 21 of the 2 in "Stage 2½".
-     */
-    fun key(name: String, fold: (String) -> String = { it }): String {
-        val sign = (1 until name.length).firstOrNull { isSignAfterNumber(name, it) }
-            ?: return numbersByValue(fold(name))
-        return numbersByValue(fold(name.substring(0, sign))) + key(name.substring(sign), fold)
-    }
+    /** Ends a number without being part of the key. A control character, which no folding touches. */
+    private const val APART = '\u001F'
 
-    private fun isSignAfterNumber(name: String, index: Int): Boolean = name[index] > LAST_ASCII &&
-        Character.getType(name.codePointAt(index)) == Character.OTHER_NUMBER.toInt() &&
-        Character.digit(name.codePointBefore(index), DECIMAL) >= 0
+    /** The key that orders [name], folded by [fold], among others made with the same [fold]. */
+    fun key(name: String, fold: (String) -> String = { it }): String = numbersByValue(fold(spellOutSigns(name)))
+
+    /**
+     * Writes each sign that stands for a number, such as `½`, `²` or `⑩`, out in digits, apart from
+     * the digits beside it.
+     *
+     * Compatibility folding would write them out as well, but against their neighbors, which makes
+     * 21 of the 2 in "Stage 2½"; and a caller that does not fold would never see that `⑩` is 10.
+     */
+    private fun spellOutSigns(name: String): String {
+        if (name.all { it <= LAST_ASCII }) return name
+        val spelled = StringBuilder(name.length + LONGEST_DIGIT)
+        var index = 0
+        while (index < name.length) {
+            val codePoint = name.codePointAt(index)
+            val end = index + Character.charCount(codePoint)
+            if (Character.getType(codePoint) == Character.OTHER_NUMBER.toInt()) {
+                val digits = Normalizer.normalize(name.substring(index, end), Normalizer.Form.NFKD)
+                spelled.append(APART).append(digits).append(APART)
+            } else {
+                spelled.append(name, index, end)
+            }
+            index = end
+        }
+        return spelled.toString()
+    }
 
     private fun numbersByValue(text: String): String {
         val key = StringBuilder(text.length + LONGEST_DIGIT)
@@ -45,7 +63,8 @@ object NameNumbers {
             if (Character.digit(text.codePointAt(index), DECIMAL) >= 0) {
                 index = key.appendNumber(text, index)
             } else {
-                key.append(text[index++])
+                val char = text[index++]
+                if (char != APART) key.append(char)
             }
         }
         return key.toString()
