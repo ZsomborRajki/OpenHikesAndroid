@@ -112,6 +112,7 @@ class OpenHikesLiveResizeTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertIsDisplayed()
         assertThat(fakeRenderer.lastViewportPadding.value?.calculateBottomPadding()).isEqualTo(112.dp)
 
+        assertCreditsRestOnTheSheetAfterAVisitToTheSidePanel { windowSizeClass = it }
         toggleSavePhotosSettingInSheet()
 
         windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(800f, 400f)
@@ -126,6 +127,23 @@ class OpenHikesLiveResizeTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
+    }
+
+    /** The sheet that comes back is a new one, and the map credits rest on that one's edge. */
+    private fun assertCreditsRestOnTheSheetAfterAVisitToTheSidePanel(resize: (WindowSizeClass) -> Unit) {
+        val gap = creditsGapAboveSheet()
+        resize(WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(800f, 400f))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+        resize(WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(411f, 891f))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
+        composeRule.waitForIdle()
+        assertThat(creditsGapAboveSheet()).isWithin(1f).of(gap)
+    }
+
+    private fun creditsGapAboveSheet(): Float {
+        val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+        val credits = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).getUnclippedBoundsInRoot()
+        return sheet.top.value - credits.bottom.value
     }
 
     private fun toggleSavePhotosSettingInSheet() {

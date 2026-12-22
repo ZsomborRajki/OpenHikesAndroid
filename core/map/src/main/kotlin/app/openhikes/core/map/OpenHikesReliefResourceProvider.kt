@@ -35,6 +35,7 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
     private val reliefSquaresSource: ReliefSquaresSource,
     private val renderer: OpenHikesReliefTileRenderer,
     private val tileNetworkPolicy: TileNetworkPolicy,
+    private val missingTiles: MissingReliefTiles,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : MapResourceProvider {
     override fun accepts(request: MapResourceRequest): Boolean = acceptsUrl(request.url)
@@ -45,11 +46,14 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
 
     internal suspend fun loadUrl(url: String): MapResourceLoad {
         val parsed = parseUrl(url) ?: return MapResourceLoad.NoContent()
+        val missing = missingTiles.live
+        val asked = missing.asked()
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(parsed.tile, allowNetwork = allowNetwork)) {
             ReliefHeightsAnswer.Unshaded -> MapResourceLoad.NoContent()
             is ReliefHeightsAnswer.Heights -> renderResponse(parsed, answer.heights, isProvisional = false)
             is ReliefHeightsAnswer.Unavailable -> {
+                missing.note(asked)
                 val partial = answer.partial
                 if (partial != null) {
                     renderResponse(parsed, partial, isProvisional = true)
