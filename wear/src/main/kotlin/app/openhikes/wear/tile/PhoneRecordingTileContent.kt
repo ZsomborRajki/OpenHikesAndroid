@@ -1,6 +1,7 @@
 package app.openhikes.wear.tile
 
 import android.content.res.Resources
+import app.openhikes.core.model.WatchGlanceOrder
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
@@ -46,19 +47,26 @@ data class PhoneRecordingTileContent(
     val opensWatchWalk: Boolean = watchWalkId != null
 ) {
     companion object {
-        /** The watch's own walk when it records one, else the phone's hike. */
+        /**
+         * What [WatchGlanceOrder] puts first, a phone reading too old to believe left out. A trail
+         * followed on the watch is not on the tile.
+         */
         fun from(
             resources: Resources,
             watch: WatchRecordingState,
             state: WatchPhoneLinkState,
             nowMonotonicMillis: Long,
             nowEpochMillis: Long
-        ): PhoneRecordingTileContent = when {
-            watch is WatchRecordingState.Active -> fromWatch(resources, watch, nowEpochMillis)
-            // A phone recording outranks a walk of the watch's that waits.
-            state.display is WatchPhoneRecordingDisplay.Active -> from(resources, state, nowMonotonicMillis)
-            watch.needsHiker -> waitingOnHiker(resources, watch)
-            else -> from(resources, state, nowMonotonicMillis)
+        ): PhoneRecordingTileContent {
+            val believed = state.expiredAt(nowMonotonicMillis)
+            val phone = from(resources, believed, nowMonotonicMillis)
+            return WatchGlanceOrder.first(
+                watchRecording = (watch as? WatchRecordingState.Active)
+                    ?.let { fromWatch(resources, it, nowEpochMillis) },
+                phoneRecording = phone.takeIf { believed.display is WatchPhoneRecordingDisplay.Active },
+                watchFollow = null,
+                waitingHike = watch.takeIf { it.needsHiker }?.let { waitingOnHiker(resources, it) }
+            ) ?: phone
         }
 
         /** Whether [this] is a walk of the watch's that waits for the hiker to carry it on or end it. */

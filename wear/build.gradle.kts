@@ -53,6 +53,11 @@ dependencies {
     implementation(libs.androidx.wear.protolayout.expression)
     implementation(libs.androidx.wear.protolayout.material3)
     implementation(libs.androidx.wear.tiles)
+    // It declares Preference, which nothing in its code or resources uses, and with it would come
+    // AppCompat and RecyclerView.
+    implementation(libs.androidx.wear.watchface.complications.data.source) {
+        exclude(group = "androidx.preference", module = "preference")
+    }
     // The bounded background retry of a walk the phone has not stored yet (WatchWalkBackgroundRetry).
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
@@ -67,8 +72,7 @@ dependencies {
     // debug dependency, as a test one cannot be: a unit test of an app module sees only the
     // resources of the app's own dependencies, and the renderer does not inflate without its own.
     // Nothing in the app uses it, and the release build never has it. The debug APK gains with it
-    // Guava, androidx.wear:wear and a few older support libraries, and one line in its manifest
-    // (`uses-library com.google.android.wearable`, not required), which release does not have.
+    // Guava, androidx.wear:wear and a few older support libraries, which release does not have.
     debugImplementation(libs.androidx.wear.tiles.renderer)
 }
 

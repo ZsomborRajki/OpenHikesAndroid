@@ -8,6 +8,8 @@
     <string name="tile_watch_recording_title">ウォッチ記録中</string>
     <string name="tile_watch_paused_title">ウォッチ休止中</string>
     <string name="tile_watch_auto_paused_title">自動一時停止中</string>
+    <string name="complication_idle_short">ハイキング</string>
+    <string name="complication_idle_long">タップしてハイキングを記録</string>
     <string name="phone_recording_title">スマートフォンで記録中</string>
     <string name="phone_paused_title">スマートフォンで一時停止中</string>
     <string name="phone_checking">スマートフォンを確認中…</string>
