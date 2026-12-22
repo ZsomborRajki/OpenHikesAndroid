@@ -1,0 +1,212 @@
+package app.openhikes.core.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.database.OpenHikesDatabase
+import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.testing.EnglishHikeTitleWords
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Instant
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** When a restored archive says its photos were taken, and what a restore stopped partway leaves on disk. */
+@RunWith(RobolectricTestRunner::class)
+class HikeArchivePhotoRestoreTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private lateinit var portableDb: OpenHikesDatabase
+    private lateinit var localDb: OpenHikesLocalDatabase
+    private lateinit var photosDir: File
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        portableDb = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
+            .allowMainThreadQueries().build()
+        localDb = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java)
+            .allowMainThreadQueries().build()
+    }
+
+    @After
+    fun tearDown() {
+        portableDb.close()
+        localDb.close()
+        photosDir.deleteRecursively()
+    }
+
+    /**
+     * The archive has no credits files, so only the waypoint places and credits the photo: as this app
+     * writes it, from a camera whose clock was never set, and after another GPX editor dropped its symbol.
+     */
+    @Test
+    fun aPhotoWithAPlaceholderTimeKeepsItsPictureItsPlaceAndItsCredit() = runTest {
+        for ((time, symbol) in listOf("1980-01-01T00:00:00Z" to "<sym>Photo</sym>", "1970-01-01T00:00:00Z" to "")) {
+            val waypoint = """
+                <wpt lat="47.605" lon="12.805"><time>$time</time><name>Photo</name>
+                  <desc>Photo by Bavarian Hiker · CC BY-SA 4.0</desc><link href="$PHOTO_PATH"/>
+                  <link href="https://commons.wikimedia.org/wiki/File:Thumsee.jpg"/>$symbol</wpt>
+            """.trimIndent()
+
+            val photo = restoredPhoto(archive(waypoint, SeededPhotoGenerator.generateJpeg(1)))
+
+            assertWithMessage(waypoint).that(photo.isPlaceOnly).isFalse()
+            assertWithMessage(waypoint).that(photo.coordinate).isEqualTo(GeoCoordinate(47.605, 12.805))
+            assertWithMessage(waypoint).that(photo.importedAuthorName).isEqualTo("Bavarian Hiker")
+            assertWithMessage(waypoint).that(photo.license?.name).isEqualTo("CC BY-SA 4.0")
+            assertWithMessage(waypoint).that(photo.capturedAtEpochMillis).isEqualTo(WALKED_AT)
+        }
+    }
+
+    @Test
+    fun aPictureTakesTheTimeInItsOwnFileOnlyWhenItCanHaveBeenTakenThen() = runTest {
+        val taken = WALKED_AT + 60_000L
+        val timesInFile = listOf(
+            taken to taken,
+            millis("1980-01-01T00:00:00Z") to WALKED_AT,
+            NOW + 2 * DAY_MILLIS to WALKED_AT
+        )
+        for (waypoint in listOf(UNSET_CLOCK_MARKER, "")) {
+            for ((inFile, expected) in timesInFile) {
+                val photo = restoredPhoto(archive(waypoint, jpegTakenAt(inFile)))
+
+                assertWithMessage("$waypoint, ${Instant.ofEpochMilli(inFile)}")
+                    .that(photo.capturedAtEpochMillis).isEqualTo(expected)
+            }
+        }
+    }
+
+    @Test
+    fun aRestoreStoppedAsItStoresAPhotoLeavesNoOriginalBehind() = runTest {
+        for (waypoint in listOf(UNSET_CLOCK_MARKER, "")) {
+            for (stopsInsideTheWrite in listOf(false, true)) {
+                lateinit var restore: Job
+                var written = 0
+                val store = store { disk ->
+                    object : HikePhotoStore by disk {
+                        override suspend fun writeOriginal(
+                            photoId: String,
+                            bytes: ByteArray,
+                            pathExtension: String
+                        ): Result<File> = disk.writeOriginal(photoId, bytes, pathExtension).also {
+                            written = originals().size
+                            restore.cancel()
+                            // A write cancelled while its bytes reach the disk throws once they are there.
+                            if (stopsInsideTheWrite) currentCoroutineContext().ensureActive()
+                        }
+                    }
+                }
+
+                restore = launch { store.restore(archive(waypoint, jpegTakenAt(WALKED_AT)), ARCHIVE_URI) }
+                restore.join()
+
+                assertThat(written).isEqualTo(1)
+                assertWithMessage("$waypoint, stops inside the write: $stopsInsideTheWrite")
+                    .that(originals()).isEmpty()
+                assertThat(portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
+            }
+        }
+    }
+
+    private suspend fun TestScope.restoredPhoto(source: GpxFileSource): HikePhoto {
+        val result = store().restore(source, ARCHIVE_URI) as GpxImportResult.Success
+        return portableDb.hikePhotoDao().getByHikeId(result.importedHikes.single().id.value).single().toDomain()
+    }
+
+    private fun originals(): List<File> = photosDir.walkTopDown().filter { it.isFile }.toList()
+
+    private fun TestScope.store(wrap: (HikePhotoStore) -> HikePhotoStore = { it }): HikeArchiveImportStore {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = TestClock(NOW)
+        if (::photosDir.isInitialized) photosDir.deleteRecursively()
+        val (directory, disk) = createTestPhotoStore(dispatcher)
+        photosDir = directory
+        return HikeArchiveImportStore(
+            stagingRoot = temporaryFolder.newFolder(),
+            gpxImportStore = GpxImportStore(
+                titleWords = EnglishHikeTitleWords,
+                database = portableDb,
+                hikeDao = portableDb.hikeDao(),
+                trailPointDao = portableDb.trailPointDao(),
+                hikePhotoDao = portableDb.hikePhotoDao(),
+                localStateRepairer = HikeLocalStateRepairer(
+                    hikeDao = portableDb.hikeDao(),
+                    hikeLocalStateDao = localDb.hikeLocalStateDao(),
+                    ioDispatcher = dispatcher,
+                    defaultDispatcher = dispatcher
+                ),
+                clock = clock,
+                ioDispatcher = dispatcher,
+                defaultDispatcher = dispatcher
+            ),
+            photoStore = wrap(disk),
+            clock = clock,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher
+        )
+    }
+
+    private fun jpegTakenAt(epochMillis: Long): ByteArray {
+        val file = temporaryFolder.newFile().apply { writeBytes(SeededPhotoGenerator.generateJpeg(2)) }
+        check(PhotoMetadataCodec.stampCaptureMetadata(file, epochMillis, coordinate = null))
+        return file.readBytes()
+    }
+
+    private fun archive(waypoint: String, photo: ByteArray): GpxFileSource {
+        val gpx = """
+            <gpx version="1.1" creator="Editor">$waypoint<trk><name>Year end</name><trkseg>
+              <trkpt lat="47.60" lon="12.80"><time>${Instant.ofEpochMilli(WALKED_AT)}</time></trkpt>
+              <trkpt lat="47.61" lon="12.81"><time>${Instant.ofEpochMilli(WALKED_AT + HOUR_MILLIS)}</time></trkpt>
+            </trkseg></trk></gpx>
+        """.trimIndent()
+        val zip = ByteArrayOutputStream()
+        ZipOutputStream(zip).use { output ->
+            for ((name, bytes) in listOf("Hike/Hike.gpx" to gpx.encodeToByteArray(), "Hike/$PHOTO_PATH" to photo)) {
+                output.putNextEntry(ZipEntry(name))
+                output.write(bytes)
+                output.closeEntry()
+            }
+        }
+        return object : GpxFileSource {
+            override suspend fun read(uriString: String) = GpxFilePayload("Hike.zip", zip.toByteArray())
+        }
+    }
+
+    private companion object {
+        const val ARCHIVE_URI = "content://downloads/hike.zip"
+        const val PHOTO_PATH = "Photos/photo-1.jpeg"
+        const val HOUR_MILLIS = 3_600_000L
+        const val DAY_MILLIS = 24 * HOUR_MILLIS
+        val WALKED_AT = millis("2025-12-31T10:00:00Z")
+        val NOW = millis("2026-06-10T09:00:00Z")
+
+        /** A photo marker from a camera whose clock was never set. */
+        const val UNSET_CLOCK_MARKER = "<wpt lat=\"47.605\" lon=\"12.805\"><time>1980-01-01T00:00:00Z</time>" +
+            "<name>Photo</name><link href=\"$PHOTO_PATH\"/><sym>Photo</sym></wpt>"
+
+        fun millis(time: String): Long = Instant.parse(time).toEpochMilli()
+    }
+}

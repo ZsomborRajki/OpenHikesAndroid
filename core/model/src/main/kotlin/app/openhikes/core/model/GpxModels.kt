@@ -61,10 +61,13 @@ data class GpxWaypoint(
  *
  * [archiveHref] is the relative `<link href>` (e.g. `Photos/photo-1.jpeg`) a hike archive writes for a
  * photograph whose file travels beside the `.gpx`; a lone `.gpx` has nothing to resolve it against.
+ *
+ * [capturedAtEpochMillis] is `null` when the file's time for it cannot be one ([PlausibleTimestamp]);
+ * the photo then takes the hike's date, unless its own file in an archive says when it was taken.
  */
 data class GpxPhotoWaypoint(
     val coordinate: GeoCoordinate,
-    val capturedAtEpochMillis: Long,
+    val capturedAtEpochMillis: Long?,
     val authorName: String? = null,
     val sourceUrl: String? = null,
     val licenseName: String? = null,

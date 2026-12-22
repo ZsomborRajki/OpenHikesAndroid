@@ -288,7 +288,8 @@ internal class RecordingAutoPauseSupport(
         val nextPhase = if (runtime.tracePoints.isEmpty()) RecordingPhase.WAITING_FOR_FIX else RecordingPhase.RECORDING
         runtime.stateFlow.value = runtime.stateFlow.value.copy(
             phase = nextPhase,
-            isAutoPaused = false
+            isAutoPaused = false,
+            isLocationConfirmed = false
         )
         if (!onApplyEnergyProfile(false, false)) return
         hikeReminderController.recordingAutoPauseDidEnd()

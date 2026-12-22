@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">Ανοίγει στις ρυθμίσεις συστήματος</string>
     <string name="settings_hike_reminders_title">Υπενθυμίσεις πεζοπορίας</string>
     <string name="settings_hike_reminders_summary">Σας ειδοποιεί όταν ξεκινάτε ενώ μια πεζοπορία είναι σε παύση, όταν σταματάτε για 15 λεπτά κατά την εγγραφή ή 30 λεπτά με Αυτόματη παύση, όταν βγαίνετε από το μονοπάτι που ακολουθείτε ή όταν μπορεί να τελειώσετε μετά το σκοτάδι.</string>
+    <string name="settings_notifications_off">Το Android δεν επιτρέπει στο OpenHikes να εμφανίζει όλες τις ειδοποιήσεις του, οπότε μπορεί να χάσετε την πρόοδο ή τις υπενθυμίσεις μιας πεζοπορίας. Οι πεζοπορίες συνεχίζουν κανονικά.</string>
     <string name="settings_background_tracking_title">Παρακολούθηση μονοπατιού στο παρασκήνιο</string>
     <string name="settings_background_tracking_summary">Το OpenHikes μπορεί να ελέγχει την τοποθεσία σας κάθε τόσο ενώ η εφαρμογή είναι κλειστή, ώστε να αρχίζει να ακολουθεί το μονοπάτι που ανοίξατε τελευταίο μόλις ξεκινήσετε να το περπατάτε.</string>
     <string name="settings_background_tracking_needs_all_the_time">Το OpenHikes δεν επιτρέπεται να χρησιμοποιεί την τοποθεσία σας συνεχώς, οπότε αυτό δεν μπορεί να εκτελεστεί.</string>
