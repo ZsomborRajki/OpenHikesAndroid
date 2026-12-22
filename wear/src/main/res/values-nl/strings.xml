@@ -107,6 +107,7 @@
     <string name="record_refusal_service">Dit horloge kon de opname niet starten. Probeer het opnieuw.</string>
     <string name="record_paused_service">Gepauzeerd omdat dit horloge niet kon blijven opnemen met het scherm uit. Hervat de opname om verder te gaan.</string>
     <string name="record_paused_location">Gepauzeerd omdat dit horloge je locatie niet kon ophalen. Hervat de opname om het opnieuw te proberen.</string>
+    <string name="record_paused_storage_title">Horlogeopslag is vol</string>
     <string name="record_storage_full">De opslag van dit horloge is vol, dus nieuwe posities worden niet bewaard.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d wandeling wacht op je telefoon</item>

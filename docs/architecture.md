@@ -800,7 +800,11 @@ own crash-safe journal and hands it to the phone's library.
   clock, and stops itself when the walk is no longer active. Start and Continue
   start it on the tap, before waiting for the phone, and Resume again; a start
   Android refuses begins nothing and says so, and a service lost under a walk
-  pauses it and says why, so a walk is never shown recording without it. Stop always asks,
+  pauses it and says why, so a walk is never shown recording without it. A pause,
+  whoever asks for it, stops the clock at once, before the disk has answered, and
+  no later fix counts; one the full storage would not take is tried again until
+  it is written, and Resume writes it first, so no fix follows an unwritten
+  pause. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
   and only then lets the journal go. The sender never offers a walk the
   recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none
