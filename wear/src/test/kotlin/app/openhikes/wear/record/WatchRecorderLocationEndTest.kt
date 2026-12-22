@@ -98,6 +98,7 @@ class WatchRecorderLocationEndTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope

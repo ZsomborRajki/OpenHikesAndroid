@@ -118,6 +118,17 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aWalkThatPausedItselfSaysSoAndThatItGoesOnWhenTheHikerDoesAndStillOffersResume() {
+        show(WatchRecordingFixtures.active(isAutoPaused = true))
+
+        composeRule.onNodeWithText("Auto-paused").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
+        assertThat(calls).containsExactly("resume")
+        scrollTo(hasTextEqualTo("Auto-paused. Recording resumes when you walk on."))
+        composeRule.onNodeWithText("Paused. The ground you cover now isn’t part of the hike.").assertDoesNotExist()
+    }
+
+    @Test
     fun beforeTheFirstFixTheScreenSaysItIsLooking() {
         show(WatchRecordingFixtures.active(hasFix = false))
 

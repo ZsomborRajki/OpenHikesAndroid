@@ -28,6 +28,13 @@ fun WatchRecordingPausedPreview() {
 @PreviewTest
 @WatchScreenPreviews
 @Composable
+fun WatchRecordingAutoPausedPreview() {
+    WatchRecordingPreview(WatchScreenshotFixtures.watchWalk(isPaused = true).copy(isAutoPaused = true))
+}
+
+@PreviewTest
+@WatchScreenPreviews
+@Composable
 fun WatchRecordingPausedStorageFullPreview() {
     WatchRecordingPreview(WatchScreenshotFixtures.watchWalk(isPaused = true).copy(storageFull = true))
 }

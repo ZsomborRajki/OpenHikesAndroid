@@ -126,7 +126,7 @@ class PhoneRecordingTileTitleFitTest {
             WatchPhoneLinkState()
         )
 
-        /** The watch's own walk, recording and paused. */
+        /** The watch's own walk: recording, paused, and paused by itself. */
         val WATCH_WALKS = listOf(false, true).map { paused ->
             WatchRecordingState.Active(
                 walkId = "walk-1",
@@ -136,6 +136,6 @@ class PhoneRecordingTileTitleFitTest {
                 trailName = null,
                 hasFix = true
             )
-        }
+        }.let { walks -> walks + walks.last().copy(isAutoPaused = true) }
     }
 }

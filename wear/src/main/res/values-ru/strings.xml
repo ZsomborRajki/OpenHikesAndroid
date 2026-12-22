@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Телефон: пауза</string>
     <string name="tile_watch_recording_title">На часах</string>
     <string name="tile_watch_paused_title">Часы: пауза</string>
+    <string name="tile_watch_auto_paused_title">Автопауза</string>
     <string name="phone_recording_title">На телефоне</string>
     <string name="phone_paused_title">Пауза на телефоне</string>
     <string name="phone_checking">Проверка телефона…</string>
@@ -92,6 +93,7 @@
 
     <string name="watch_recording_title">Запись на этих часах</string>
     <string name="watch_paused_title">Пауза на этих часах</string>
+    <string name="watch_auto_paused_title">Автопауза</string>
     <string name="watch_action_pause_description">Приостановить запись на часах</string>
     <string name="watch_action_resume_description">Возобновить запись на часах</string>
     <string name="watch_action_stop_description">Остановить запись на часах</string>

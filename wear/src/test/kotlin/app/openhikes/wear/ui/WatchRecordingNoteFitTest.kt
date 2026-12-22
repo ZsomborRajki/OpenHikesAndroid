@@ -29,6 +29,7 @@ import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
 import kotlin.math.hypot
@@ -42,7 +43,8 @@ import org.robolectric.annotation.GraphicsMode
  * What the Record screen says when the storage is full, or Location is off, on a small (192 dp)
  * round watch at the largest font size, in every language the app ships: scrolled to the middle, all
  * of it is inside the round screen at once, with no word split across lines and nothing cut off. The
- * title that says it of a paused hike is seen without a scroll, and moves no button.
+ * title that says it of a paused hike, or that the hike paused itself, is seen without a scroll, and
+ * moves no button.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -107,7 +109,7 @@ class WatchRecordingNoteFitTest {
                 shown = paused
                 composeRule.waitForIdle()
                 val buttons = stopButton()
-                listOf(Reason.STORAGE_FULL, Reason.LOCATION_OFF).mapNotNull { reason ->
+                listOf(Reason.STORAGE_FULL, Reason.LOCATION_OFF, Reason.AUTO_PAUSED).mapNotNull { reason ->
                     shown = paused.copy(reason = reason)
                     composeRule.waitForIdle()
                     val title = configured(shown).getString(checkNotNull(reason.title))
@@ -141,10 +143,7 @@ class WatchRecordingNoteFitTest {
                     OpenHikesWatchTheme(useDynamicColor = false) {
                         AppScaffold {
                             WatchRecordingScreen(
-                                state = WatchRecordingFixtures.active(isPaused = current.isPaused).copy(
-                                    storageFull = current.reason == Reason.STORAGE_FULL,
-                                    locationUnavailable = current.reason == Reason.LOCATION_OFF
-                                ),
+                                state = current.state,
                                 waiting = WaitingWalks(isLoaded = true),
                                 needsPermission = false,
                                 actions = WatchRecordingActions(),
@@ -190,7 +189,8 @@ class WatchRecordingNoteFitTest {
     private enum class Reason(val title: Int?, val noteTag: String?) {
         NONE(title = null, noteTag = null),
         STORAGE_FULL(R.string.record_paused_storage_title, WatchTestTags.RECORD_STORAGE_NOTE),
-        LOCATION_OFF(R.string.location_off_title, WatchTestTags.LOCATION_OFF_NOTE)
+        LOCATION_OFF(R.string.location_off_title, WatchTestTags.LOCATION_OFF_NOTE),
+        AUTO_PAUSED(R.string.watch_auto_paused_title, noteTag = null)
     }
 
     private data class Shown(
@@ -198,7 +198,14 @@ class WatchRecordingNoteFitTest {
         val reason: Reason,
         val isPaused: Boolean = true,
         val fontScale: Float = LARGEST_FONT_SCALE
-    )
+    ) {
+        val state: WatchRecordingState
+            get() = WatchRecordingFixtures.active(isPaused = isPaused).copy(
+                storageFull = reason == Reason.STORAGE_FULL,
+                locationUnavailable = reason == Reason.LOCATION_OFF,
+                isAutoPaused = reason == Reason.AUTO_PAUSED
+            )
+    }
 
     private companion object {
         /** The largest of Wear OS's font sizes. */

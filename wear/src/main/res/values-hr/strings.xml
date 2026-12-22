@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Telefon: pauza</string>
     <string name="tile_watch_recording_title">Na satu</string>
     <string name="tile_watch_paused_title">Sat: pauza</string>
+    <string name="tile_watch_auto_paused_title">Autom. pauza</string>
     <string name="phone_recording_title">Na telefonu</string>
     <string name="phone_paused_title">Pauzirano na telefonu</string>
     <string name="phone_checking">Provjera telefona…</string>
@@ -92,6 +93,7 @@
 
     <string name="watch_recording_title">Snimanje na ovom satu</string>
     <string name="watch_paused_title">Pauzirano na ovom satu</string>
+    <string name="watch_auto_paused_title">Automatski pauzirano</string>
     <string name="watch_action_pause_description">Pauziraj snimanje na satu</string>
     <string name="watch_action_resume_description">Nastavi snimanje na satu</string>
     <string name="watch_action_stop_description">Zaustavi snimanje na satu</string>

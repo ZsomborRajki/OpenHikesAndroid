@@ -34,6 +34,10 @@ import kotlinx.serialization.json.Json
  *   the phone asking the watch to offer what it keeps. The phone receives [WALK_OFFER] and
  *   [WALK_CHUNK] even while OpenHikes is not running: its manifest listens for those two paths
  *   alone.
+ * - [SETTINGS] is the phone telling the watch which of its switches count there too: Auto-Pause.
+ *   Sent as the phone app starts, when the switch changes, and at every [RECORDING_REQUEST] and
+ *   [WALK_OFFER], so one missed out of reach is made up for. A path of its own rather than a field of [RECORDING],
+ *   because a reading also starts and ends the phone's hike on the watch.
  */
 object WatchLinkPaths {
     private const val ROOT = "/openhikes/watch/v1"
@@ -49,6 +53,7 @@ object WatchLinkPaths {
     const val WALK_CHUNK = "$ROOT/walk/chunk"
     const val WALK_ANSWER = "$ROOT/walk/answer"
     const val WALK_REQUEST = "$ROOT/walk/request"
+    const val SETTINGS = "$ROOT/settings"
 
     /** Declared by the phone app. */
     const val PHONE_CAPABILITY = "openhikes_phone_recording"
@@ -194,6 +199,13 @@ object WatchLinkCodec {
 
     fun isRecordingRequest(payload: ByteArray): Boolean = decode<RequestWire>(payload)?.schemaVersion == SCHEMA_VERSION
 
+    /** The phone's Auto-Pause switch, which the watch's own recordings follow. */
+    fun encodeAutoPauseSetting(isOn: Boolean): ByteArray =
+        encode(SettingsWire(schemaVersion = SCHEMA_VERSION, autoPauseEnabled = isOn))
+
+    fun decodeAutoPauseSetting(payload: ByteArray): Boolean? =
+        decode<SettingsWire>(payload)?.takeIf { it.schemaVersion == SCHEMA_VERSION }?.autoPauseEnabled
+
     private inline fun <reified T> encode(value: T): ByteArray = json.encodeToString(value).encodeToByteArray()
 
     private inline fun <reified T> decode(payload: ByteArray): T? = if (payload.size > MAX_PAYLOAD_BYTES) {
@@ -296,6 +308,9 @@ private data class OutcomeWire(
 
 @Serializable
 private data class RequestWire(val schemaVersion: Int)
+
+@Serializable
+private data class SettingsWire(val schemaVersion: Int, val autoPauseEnabled: Boolean)
 
 @Serializable
 private data class TrailReceiptWire(val schemaVersion: Int, val hikeId: String, val revision: String)

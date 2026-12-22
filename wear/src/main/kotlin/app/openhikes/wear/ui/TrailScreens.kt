@@ -179,8 +179,7 @@ private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onCl
     val resources = LocalResources.current
     val label = stringResource(
         when (watch) {
-            is WatchRecordingState.Active ->
-                if (watch.isPaused) R.string.watch_paused_title else R.string.watch_recording_title
+            is WatchRecordingState.Active -> watch.title
             is WatchRecordingState.Interrupted, is WatchRecordingState.Unreadable -> R.string.record_interrupted_title
             is WatchRecordingState.Unsaved -> R.string.record_unsaved_title
             else -> R.string.record_home_label

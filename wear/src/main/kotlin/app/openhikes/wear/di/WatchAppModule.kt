@@ -25,10 +25,12 @@ import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
 import app.openhikes.wear.record.FileWatchJournalStore
 import app.openhikes.wear.record.FileWatchWalkOutbox
+import app.openhikes.wear.record.PhoneAutoPauseSwitch
 import app.openhikes.wear.record.PhoneDistanceUnitSource
 import app.openhikes.wear.record.RecordingServiceStarter
 import app.openhikes.wear.record.SystemRecordingServiceStarter
 import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
+import app.openhikes.wear.record.WatchAutoPauseSwitch
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchJournalStore
 import app.openhikes.wear.record.WatchWalkBackgroundRetrier
@@ -135,6 +137,10 @@ interface WatchSurfacesModule {
     @Binds
     @IntoSet
     fun bindWalkSender(impl: WatchWalkSender): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindAutoPauseSwitchReceiver(impl: PhoneAutoPauseSwitch): WearableLinkReceiver
 }
 
 /**
@@ -159,8 +165,8 @@ interface WatchFollowModule {
 
 /**
  * Recording a hike on the watch alone: its journal, the walks kept for the phone, their background
- * retry and the recording check their unasked sends wait on, the unit its figures are shown in, and
- * the foreground service.
+ * retry and the recording check their unasked sends wait on, the unit its figures are shown in,
+ * whether it pauses by itself, and the foreground service.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -182,6 +188,9 @@ interface WatchRecordModule {
 
     @Binds
     fun bindDistanceUnitSource(impl: PhoneDistanceUnitSource): WatchDistanceUnitSource
+
+    @Binds
+    fun bindAutoPauseSwitch(impl: PhoneAutoPauseSwitch): WatchAutoPauseSwitch
 
     @Binds
     fun bindRecordingServiceStarter(impl: SystemRecordingServiceStarter): RecordingServiceStarter
