@@ -228,14 +228,10 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         var opened = false
         val outcome = try {
             val refused = withContext(ioDispatcher) { exporter.preflight() }
-            if (refused != null) {
-                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, refused)
-            } else {
-                fileIo.write(uriString) { output ->
-                    opened = true
-                    exporter.export(output) { completed, total ->
-                        report(LibraryBackupOperation.BACK_UP, completed, total)
-                    }
+            refused ?: fileIo.write(uriString) { output ->
+                opened = true
+                exporter.export(output) { completed, total ->
+                    report(LibraryBackupOperation.BACK_UP, completed, total)
                 }
             }
         } catch (cancelled: CancellationException) {

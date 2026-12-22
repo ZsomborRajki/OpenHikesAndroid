@@ -21,7 +21,6 @@ import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRouteStatistics
-import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteElevationRevision
@@ -100,6 +99,7 @@ internal fun LibraryHikeSnapshot.toArchivedHikeOrNull(photoFiles: Map<String, St
         route = routes.current.map(ArchivedRoutePoint::from),
         originalRoute = routes.original.map(ArchivedRoutePoint::from),
         rawRoute = routes.raw.map(ArchivedRoutePoint::from),
+        rawRoutePointCount = routes.raw.size,
         places = places.sortedBy { it.sortOrder }.map { it.toArchivedPlace() },
         walks = walks.sortedBy { it.startedAtEpochMillis }.map { it.toArchivedWalk() },
         photos = photos.map { it.toArchivedPhoto(photoFiles[it.id]) },
@@ -125,10 +125,10 @@ private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): Decod
         required = routeEdit?.original != null
     )
     val raw = when (val expectedRawPoints = hike.rawRoutePointCount) {
-        // Rows from before the count was kept: only an edit that reads the trace proves it existed.
+        // Rows from before the count was kept: whether a trace is missing is read from the edit below.
         null -> decodeAuxiliaryRouteForBackup(
             chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
-            required = routeEdit?.assembly?.checks?.isNotEmpty() == true
+            required = false
         )
         else -> decodeCountedRouteForBackup(
             expectedPointCount = expectedRawPoints,
@@ -141,7 +141,11 @@ private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): Decod
         current != null &&
         original != null &&
         raw != null &&
-        (routeEdit == null || isBackupRouteEditCoherent(routeEdit, current, original, raw))
+        routeEdit?.assembly?.isWholeWith(
+            savedSize = original.ifEmpty { current }.size,
+            rawSize = raw.size,
+            keptRawSize = hike.rawRoutePointCount
+        ) != false
     return if (valid) DecodedBackupRoutes(current = current, original = original, raw = raw) else null
 }
 
@@ -172,26 +176,6 @@ private fun decodeAuxiliaryRouteForBackup(
     else -> runCatching {
         RouteBlobCodec.decodeIndexedChunksStrict(chunks)
     }.getOrNull()?.takeIf { it.isNotEmpty() }
-}
-
-private fun isBackupRouteEditCoherent(
-    edit: RouteEdit,
-    currentRoute: List<RouteCoordinate>,
-    originalRoute: List<RouteCoordinate>,
-    rawRoute: List<RouteCoordinate>
-): Boolean {
-    val assembly = edit.assembly ?: return true
-    val savedSize = if (originalRoute.isNotEmpty()) originalRoute.size else currentRoute.size
-    val piecesValid = assembly.pieces.all { piece ->
-        when (piece) {
-            is RouteAssembly.Piece.Kept -> piece.range.isValidFor(savedSize)
-            is RouteAssembly.Piece.Check -> true
-        }
-    }
-    val checksValid = assembly.checks.all { check ->
-        check.savedRange.isValidFor(savedSize) && check.rawRange.isValidFor(rawRoute.size)
-    }
-    return piecesValid && checksValid
 }
 
 private fun TrailPointEntity.toArchivedPlace(): ArchivedPlace {
