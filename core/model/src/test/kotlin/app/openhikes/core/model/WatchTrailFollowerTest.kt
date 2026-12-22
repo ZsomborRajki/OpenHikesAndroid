@@ -1,6 +1,8 @@
 package app.openhikes.core.model
 
+import app.openhikes.core.model.FollowFixtures.Spot
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class WatchTrailFollowerTest {
@@ -105,6 +107,153 @@ class WatchTrailFollowerTest {
         assertThat(follower.reading.hasReachedEnd).isTrue()
         assertThat(follower.reading.metersLeft).isEqualTo(0.0)
     }
+
+    /** 1.5 km out and back, with fixes about every 7 m. */
+    @Test
+    fun walkingOutAndBackReachesTheEnd() {
+        for (apart in listOf(0.0, 5.0)) {
+            for (noise in listOf(0.0, 4.0)) {
+                val corners = FollowFixtures.outAndBackCorners(1_500.0, apart)
+                val follower = WatchTrailFollower(outAndBack(corners), startedAtEpochMillis = 0L)
+
+                val leftOnTheWay = FollowFixtures.walk(corners, noiseMeters = noise).map { fix ->
+                    follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
+                    follower.reading.metersLeft
+                }
+
+                val trail = "legs $apart m apart, $noise m noise"
+                assertWithMessage(trail).that(follower.reading.hasReachedEnd).isTrue()
+                assertWithMessage(trail).that(follower.reading.coveredFraction).isAtLeast(0.95)
+                // A third of the way home.
+                assertWithMessage(trail).that(leftOnTheWay[leftOnTheWay.size * 2 / 3]).isWithin(30.0).of(1_000.0)
+            }
+        }
+    }
+
+    @Test
+    fun aShortLookBackKeepsTheWayOut() {
+        val corners = FollowFixtures.outAndBackCorners(1_500.0, apartMeters = 0.0)
+        val follower = WatchTrailFollower(outAndBack(corners), startedAtEpochMillis = 0L)
+        fun follow(north: Double, course: Double, second: Int) {
+            val fix = FollowFixtures.fix(Spot(north), course, second)
+            follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
+        }
+        follow(north = 1_100.0, course = 0.0, second = 0)
+        follow(north = 1_200.0, course = 0.0, second = 70)
+
+        follow(north = 1_195.0, course = 180.0, second = 75)
+        follow(north = 1_190.0, course = 180.0, second = 80)
+        follow(north = 1_195.0, course = 0.0, second = 85)
+        follow(north = 1_185.0, course = 180.0, second = 90)
+
+        assertThat(follower.reading.metersLeft).isWithin(5.0).of(1_815.0)
+    }
+
+    /** Turned round short of the tip: the ground between is never credited, so the trail is not finished. */
+    @Test
+    fun turningRoundShortOfTheTipNeverFinishesTheTrail() {
+        for (shortBy in listOf(90.0, 120.0, 180.0, 240.0)) {
+            for (apart in listOf(0.0, 5.0)) {
+                for (noise in listOf(0.0, 4.0)) {
+                    val turn = 1_500.0 - shortBy
+                    val follower = WatchTrailFollower(
+                        outAndBack(FollowFixtures.outAndBackCorners(1_500.0, apart)),
+                        startedAtEpochMillis = 0L
+                    )
+
+                    followed(follower, listOf(Spot(0.0), Spot(turn), Spot(0.0)), noiseMeters = noise)
+
+                    val walk = "turned $shortBy m short, legs $apart m apart, $noise m noise"
+                    assertWithMessage(walk).that(follower.reading.coveredFraction).isAtMost(2 * turn / 3_000.0 + 0.01)
+                    if (shortBy > 90.0) assertWithMessage(walk).that(follower.reading.hasReachedEnd).isFalse()
+                    assertWithMessage(walk).that(follower.reading.metersLeft).isLessThan(30.0)
+                }
+            }
+        }
+    }
+
+    /** A turn at the tip, wherever around it the fixes fell. */
+    @Test
+    fun aTurnAtTheTipFinishesTheTrailWithSparseFixes() {
+        for (step in listOf(30.0, 50.0, 90.0)) {
+            for (offset in 0 until 10) {
+                val from = offset * step / 10.0
+                val follower = WatchTrailFollower(
+                    outAndBack(FollowFixtures.outAndBackCorners(1_500.0, apartMeters = 0.0)),
+                    startedAtEpochMillis = 0L
+                )
+                var second = 0
+                val places = generateSequence(from) { it + step }.takeWhile { it < 3_000.0 } + 3_000.0
+                for (walked in places) {
+                    val home = walked > 1_500.0
+                    val north = if (home) 3_000.0 - walked else walked
+                    val fix = FollowFixtures.fix(Spot(north), if (home) 180.0 else 0.0, second)
+                    follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
+                    second += (step / 1.4).toInt()
+                }
+
+                assertWithMessage("a fix every $step m from $from m, covered ${follower.reading.coveredFraction}")
+                    .that(follower.reading.hasReachedEnd).isTrue()
+            }
+        }
+    }
+
+    /** On a short trail the tip is a large part of the whole, so it has to be credited. */
+    @Test
+    fun aShortTrailOutAndBackReachesItsEnd() {
+        for (turn in listOf(300.0, 500.0)) {
+            for (noise in listOf(0.0, 4.0)) {
+                val corners = FollowFixtures.outAndBackCorners(turn, apartMeters = 0.0)
+                val follower = WatchTrailFollower(
+                    outAndBack(corners).copy(lengthMeters = 2 * turn),
+                    startedAtEpochMillis = 0L
+                )
+
+                followed(follower, corners, noiseMeters = noise)
+
+                assertWithMessage("$turn m out, $noise m noise, covered ${follower.reading.coveredFraction}")
+                    .that(follower.reading.hasReachedEnd).isTrue()
+            }
+        }
+    }
+
+    /** Down switchbacks stored the way up, 26 degrees apart: the course moves no junction warning. */
+    @Test
+    fun switchbacksWalkedTheOtherWayWarnOfTheSameJunctionsWithACourse() {
+        val corners = (0..6).map { bend -> Spot(north = bend * 70.0, east = if (bend % 2 == 0) 0.0 else 300.0) }
+        val leg = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray())).totalDistanceMeters / 6
+        val fixes = FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)
+        for (fromHairpin in 10..140 step 10) {
+            val switchbacks = outAndBack(corners).copy(
+                lengthMeters = 6 * leg,
+                junctions = listOf(3 * leg - fromHairpin, 3 * leg + fromHairpin).map {
+                    TrailJunction(
+                        it,
+                        towardsEnd = JunctionManeuver.TURN_LEFT,
+                        towardsStart = JunctionManeuver.KEEP_RIGHT
+                    )
+                }
+            )
+            fun warnings(walked: List<LocationFix>): List<JunctionCue> {
+                val follower = WatchTrailFollower(switchbacks, startedAtEpochMillis = 0L)
+                return walked.mapNotNull { follower.onFix(it, it.timestampEpochMillis, junctionWarningsEnabled = true) }
+            }
+
+            assertWithMessage("$fromHairpin m from the hairpin").that(warnings(fixes))
+                .isEqualTo(warnings(fixes.map { it.copy(courseDegrees = null) }))
+        }
+    }
+
+    private fun followed(follower: WatchTrailFollower, corners: List<Spot>, noiseMeters: Double) =
+        FollowFixtures.walk(corners, noiseMeters = noiseMeters).forEach { fix ->
+            follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
+        }
+
+    private fun outAndBack(corners: List<Spot>): WatchTrail = trail.copy(
+        points = corners.map(FollowFixtures::coordinate),
+        junctions = emptyList(),
+        lengthMeters = 3_000.0
+    )
 
     @Test
     fun aPausedLegIsNeverTrail() {

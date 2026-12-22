@@ -16,6 +16,14 @@ object TrailWalkPolicy {
     const val MINIMUM_TURN_METERS = RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
     const val REACHED_END_FRACTION = 0.95
     const val REACHED_END_PROXIMITY_METERS = 50.0
+
+    /**
+     * How much of the way round a trail's turn may be counted without a match on it: there and back
+     * from a place as near the turn as [REACHED_END_PROXIMITY_METERS] calls being at an end. Matches
+     * trail the hiker by up to 20 m each way ([RouteProfile.TIE_BREAK_TOLERANCE_METERS]), so a turn at
+     * the very tip leaves 40 m of it already.
+     */
+    const val UNSEEN_TURN_METERS = 2.0 * REACHED_END_PROXIMITY_METERS
     const val ABANDON_AFTER_MILLIS = 6L * 3600L * 1000L
     const val STALE_AT_LAUNCH_AFTER_MILLIS = 24L * 3600L * 1000L
     const val PERSIST_INTERVAL_MILLIS = 45_000L
@@ -131,7 +139,54 @@ data class TrailWalkCoverage(
         return (coveredMeters / routeDistanceMeters).coerceIn(0.0, 1.0)
     }
 
-    fun withRecordedMatch(distanceMeters: Double, accuracyMeters: Double = 0.0): TrailWalkCoverage {
+    fun withRecordedMatch(distanceMeters: Double, accuracyMeters: Double = 0.0): TrailWalkCoverage =
+        withMatchReached(distanceMeters, accuracyMeters, from = lastMatchedDistance)
+
+    /** Records one followed fix: [leftLegAtMeters] is set when it moved the follow to another leg. */
+    fun withFollowed(distanceMeters: Double, leftLegAtMeters: Double?, accuracyMeters: Double): TrailWalkCoverage =
+        if (leftLegAtMeters == null) {
+            withRecordedMatch(distanceMeters, accuracyMeters)
+        } else {
+            withMatchOnAnotherLeg(distanceMeters, leftLegAtMeters, accuracyMeters)
+        }
+
+    /**
+     * Records a match at [distanceMeters] on another leg than the walk was matched on, where the same
+     * place read [leftLegAtMeters] ([FollowStep.leftLegAtMeters]).
+     *
+     * The way along the route between the two leads round the trail's turn, and a hiker who turned
+     * back early was never there. What the walk shows is the ground it went back over on the old leg
+     * until the follow moved: that much of the new leg is covered. The rest, from where the hiker
+     * turned to the same place on the new leg, is covered only when it is no more than
+     * [TrailWalkPolicy.UNSEEN_TURN_METERS]: then they turned at the trail's own turn, as near as
+     * matches can tell.
+     */
+    private fun withMatchOnAnotherLeg(
+        distanceMeters: Double,
+        leftLegAtMeters: Double,
+        accuracyMeters: Double
+    ): TrailWalkCoverage {
+        val here = withRecordedMatch(leftLegAtMeters, accuracyMeters)
+        val isAhead = distanceMeters > leftLegAtMeters
+        val wentBack = stretches(here.intervals, back = isAhead).firstOrNull { leftLegAtMeters in it }
+        val turnedAt = when {
+            wentBack == null -> leftLegAtMeters
+            isAhead -> wentBack.endInclusive
+            else -> wentBack.start
+        }
+        val backMeters = abs(turnedAt - leftLegAtMeters)
+        val unseenMeters = abs(distanceMeters - turnedAt) - backMeters
+        val from = when {
+            lastMatchedDistance == null -> null
+            unseenMeters <= TrailWalkPolicy.UNSEEN_TURN_METERS -> turnedAt
+            isAhead -> distanceMeters - backMeters
+            else -> distanceMeters + backMeters
+        }
+        return here.withMatchReached(distanceMeters, accuracyMeters, from = from)
+    }
+
+    /** Moves the walk to [distanceMeters], covering the way there [from] a place within the gap bound. */
+    private fun withMatchReached(distanceMeters: Double, accuracyMeters: Double, from: Double?): TrailWalkCoverage {
         if (!distanceMeters.isFinite()) return this
         val safeAccuracy = if (accuracyMeters.isFinite()) max(0.0, accuracyMeters) else 0.0
         val nextFurthest = max(furthestDistanceMeters, distanceMeters)
@@ -139,13 +194,12 @@ data class TrailWalkCoverage(
             distanceMeters = distanceMeters,
             accuracyMeters = safeAccuracy
         )
-        val last = lastMatchedDistance
         val nextIntervals = if (
-            last != null &&
-            last != distanceMeters &&
-            abs(distanceMeters - last) <= TrailWalkPolicy.GAP_BOUND_METERS
+            from != null &&
+            from != distanceMeters &&
+            abs(distanceMeters - from) <= TrailWalkPolicy.GAP_BOUND_METERS
         ) {
-            insertDirectedStretch(intervals, from = last, to = distanceMeters)
+            insertDirectedStretch(intervals, from = from, to = distanceMeters)
         } else {
             intervals
         }

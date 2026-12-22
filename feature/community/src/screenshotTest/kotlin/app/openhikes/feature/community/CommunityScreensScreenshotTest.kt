@@ -453,7 +453,7 @@ private fun LoadedCommunityPhotoViewerPreview(
         Surface {
             CommunityPhotoViewerScreen(
                 uiState = CommunityPhotoViewerUiState(photos = photos, currentIndex = currentIndex),
-                onSelectIndex = {},
+                onSelectPhoto = {},
                 onShowOnMap = {},
                 onShare = {},
                 onBack = {},

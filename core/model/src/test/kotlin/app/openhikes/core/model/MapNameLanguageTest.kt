@@ -10,6 +10,7 @@ class MapNameLanguageTest {
         assertThat(MapNameLanguage.resolve(listOf("pt-BR"))).isEqualTo("pt")
         assertThat(MapNameLanguage.resolve(listOf("pt-PT"))).isEqualTo("pt")
         assertThat(MapNameLanguage.resolve(listOf("el"))).isEqualTo("el")
+        assertThat(MapNameLanguage.resolve(listOf("sv-FI", "fi-FI"))).isEqualTo("sv")
     }
 
     @Test
@@ -22,5 +23,6 @@ class MapNameLanguageTest {
     @Test
     fun nameKeyCarriesTheLanguage() {
         assertThat(MapNameLanguage.nameKey("uk")).isEqualTo("name:uk")
+        assertThat(MapNameLanguage.nameKey("sv")).isEqualTo("name:sv")
     }
 }

@@ -74,8 +74,9 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
     /**
      * `1h`, `30m`, `45s`: the compact clock of the stats and notifications. ICU's narrowest units,
      * except where they stop being words: Ukrainian narrow minutes are a bare `х`, and Turkish
-     * narrow hours are `s`, the letter its seconds start with (`2s 5d`), so those two take ICU's
-     * short units (`1 год 30 хв`, `2 sa. 5 dk.`), as clear as the iOS app's.
+     * narrow hours are `s`, the letter its seconds start with (`2s 5d`). Swedish narrow minutes
+     * use `m`, also the symbol for meters. These languages take ICU's short units:
+     * `1 год 30 хв`, `2 sa. 5 dk.`, and `1 tim 30 min`.
      *
      * A figure keeps its unit on its line: a stat at 200% font wraps `10 Std. 30 Min.` between the
      * hours and the minutes, never between `30` and `Min.`.
@@ -174,7 +175,7 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
          */
         internal val SHIPPED_LANGUAGES = MapNameLanguage.APP_LANGUAGES
 
-        private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr")
+        private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr", "sv")
 
         private val byLocale = ConcurrentHashMap<Locale, LocaleUnits>()
 
