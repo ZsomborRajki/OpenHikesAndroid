@@ -104,6 +104,10 @@
     <string name="watch_channel_description">Toont de wandeling die dit horloge opneemt terwijl je niet in de app bent.</string>
     <string name="record_home_label">Neem een wandeling op</string>
     <string name="record_on_this_watch">Op dit horloge</string>
+    <string name="record_climb">Stijging</string>
+    <string name="record_average_speed">Gem. snelheid</string>
+    <string name="record_average_speed_spoken">Gemiddelde snelheid</string>
+    <string name="record_figure_missing_spoken">Niet beschikbaar</string>
     <string name="record_start">Start wandeling</string>
     <string name="record_starting">Starten…</string>
     <string name="record_note">Neemt op met dit horloge, met of zonder je telefoon. De wandeling gaat naar je telefoon zodra die weer binnen bereik is.</string>

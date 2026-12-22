@@ -104,6 +104,10 @@
     <string name="watch_channel_description">Arată drumeția înregistrată de acest ceas cât timp nu ești în aplicație.</string>
     <string name="record_home_label">Înregistrează o drumeție</string>
     <string name="record_on_this_watch">Pe acest ceas</string>
+    <string name="record_climb">Urcare</string>
+    <string name="record_average_speed">Viteză medie</string>
+    <string name="record_average_speed_spoken">Viteză medie</string>
+    <string name="record_figure_missing_spoken">Indisponibil</string>
     <string name="record_start">Începe drumeția</string>
     <string name="record_starting">Se pornește…</string>
     <string name="record_note">Înregistrează pe acest ceas, cu sau fără telefon. Drumeția ajunge pe telefon când acesta revine în raza de acțiune.</string>

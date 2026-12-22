@@ -94,6 +94,7 @@ class WatchRecorderLocationEndTest {
             outbox = outbox,
             location = location,
             service = service,
+            tapper = {},
             phone = phone,
             follow = follow,
             sender = sender,

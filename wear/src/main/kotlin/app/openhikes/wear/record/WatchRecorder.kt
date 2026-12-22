@@ -48,7 +48,8 @@ interface RecordingServiceStarter {
     /**
      * Called only on a tap in the app on screen (Start, Continue, Resume): Android starts a
      * `location` service only from there. `false` when Android refused at once; a service that
-     * starts and then cannot enter the foreground says so through [WatchRecorder.onServiceRefused].
+     * starts says whether it could enter the foreground through [WatchRecorder.onServiceRunning] or
+     * [WatchRecorder.onServiceRefused].
      */
     fun start(): Boolean
 }
@@ -113,6 +114,21 @@ interface RecordingServiceStarter {
  * phone's Auto-Pause switch is turned off ([WatchAutoPauseSwitch]). Resume ends it at once, and so does
  * Continue after the process died during one: both are the hiker saying they walk on.
  *
+ * ## Taps on the wrist
+ *
+ * A walk that starts, pauses, resumes, or stops is confirmed by one tap on the wrist
+ * ([RecordingWristTapper]), once it has happened and is shown, never for the press alone:
+ *
+ * - Start, Continue and Resume, once the journal took them and Android let their service into the
+ *   foreground ([onServiceRunning]). Its answer mostly comes while the journal is being written; the
+ *   tap alone waits for it, not the walk. Refused, they tap nothing.
+ * - A pause as it begins, for it does not wait for the disk either, nor is it undone by it.
+ * - Stop, once the walk is kept, or known to be too short to keep.
+ *
+ * What the walk does by itself taps the same as a button: with the wrist down, nothing else says that
+ * it stopped counting, or goes on. Finding an interrupted walk at the app's start changes nothing and
+ * taps nothing; its Continue is a start and its Save an end.
+ *
  * ## Location
  *
  * Fixes come from the same source and cadence as following a trail ([WatchLocationSource]), are
@@ -139,6 +155,7 @@ class WatchRecorder @Inject constructor(
     private val outbox: WatchWalkOutbox,
     private val location: WatchLocationSource,
     private val service: RecordingServiceStarter,
+    private val tapper: RecordingWristTapper,
     private val phone: PhoneRecordingRepository,
     private val follow: TrailFollowController,
     private val sender: WatchWalkSender,
@@ -172,9 +189,12 @@ class WatchRecorder @Inject constructor(
     /** Identifies the active fix collector so a cancelled or late one never touches a later state; under [mutex]. */
     private var fixesGeneration = 0L
 
-    /** The service could not enter the foreground since the last tap that started it. */
+    /** What became of the service since the last tap that started it. */
     @Volatile
-    private var serviceRefusedSinceStart = false
+    private var serviceAnswer = ServiceAnswer.AWAITED
+
+    /** The tap of a walk that records, but whose service has not answered yet; under [mutex]. */
+    private var tapDue: RecordingTap? = null
 
     /** The walk was paused because its service was lost; under [mutex]. */
     private var pausedForService = false
@@ -238,7 +258,7 @@ class WatchRecorder @Inject constructor(
         pausedForLocation = false
         unwritten.clear()
         storageFull = false
-        carryOn(walk)
+        carryOn(walk, RecordingTap.STARTED)
     }
 
     fun pause(): Job {
@@ -284,19 +304,29 @@ class WatchRecorder @Inject constructor(
             return@act
         }
         entries.forEach(walk::apply)
-        carryOn(walk)
+        carryOn(walk, RecordingTap.RESUMED)
+    }
+
+    /** The recording service is in the foreground: a walk that waited only for that is confirmed. */
+    fun onServiceRunning(): Job {
+        serviceAnswer = ServiceAnswer.RUNNING
+        return act {
+            tapDue?.let(tapper::tap)
+            tapDue = null
+        }
     }
 
     /**
      * The recording service could not enter the foreground (Android refused it, or took location
      * back). A Start or Continue still waiting ends refused; a walk recording is paused, and says
-     * why, rather than shown recording without fixes.
+     * why, rather than shown recording without fixes. The wrist is told only of a walk it was told
+     * was recording.
      */
     fun onServiceRefused(): Job {
-        serviceRefusedSinceStart = true
+        serviceAnswer = ServiceAnswer.REFUSED
         val lostAt = clock.nowEpochMillis()
         stopShownClock(lostAt)
-        return act { session?.let { pauseNow(it, lostAt, forService = true) } }
+        return act { session?.let { pauseNow(it, lostAt, forService = true, isFelt = tapDue == null) } }
     }
 
     /** Stops and keeps the walk. The screen asks the hiker first. */
@@ -304,6 +334,7 @@ class WatchRecorder @Inject constructor(
         val walk = session ?: return@act
         takeInWalkedOn(walk)
         stopFixes()
+        tapDue = null
         // The journal should end as the walk does, for whoever reads it should it outlive this Stop.
         append()
         session = null
@@ -343,7 +374,7 @@ class WatchRecorder @Inject constructor(
         pausedForService = false
         pausedForLocation = false
         unwritten.clear()
-        carryOn(walk)
+        carryOn(walk, RecordingTap.STARTED)
     }
 
     /** Saves an interrupted walk as it stood when it was last recording. */
@@ -426,12 +457,13 @@ class WatchRecorder @Inject constructor(
 
     /** Starts the recording service on a tap: [WatchStartRefusal.SERVICE] when Android refused. */
     private fun startService(): WatchStartRefusal? {
-        serviceRefusedSinceStart = false
+        serviceAnswer = ServiceAnswer.AWAITED
         return if (service.start()) null else WatchStartRefusal.SERVICE
     }
 
     /** [WatchStartRefusal.SERVICE] when the service started on the tap could not stay. */
-    private fun serviceRefusal(): WatchStartRefusal? = if (serviceRefusedSinceStart) WatchStartRefusal.SERVICE else null
+    private fun serviceRefusal(): WatchStartRefusal? =
+        WatchStartRefusal.SERVICE.takeIf { serviceAnswer == ServiceAnswer.REFUSED }
 
     private fun locationRefusal(): WatchStartRefusal? = when {
         !location.hasPreciseLocation() -> WatchStartRefusal.NEEDS_LOCATION
@@ -513,6 +545,7 @@ class WatchRecorder @Inject constructor(
             write { journal.remove() }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
+            tapper.tap(RecordingTap.STOPPED)
             return
         }
         val keptId = writeValue { outbox.put(walk) }
@@ -522,6 +555,7 @@ class WatchRecorder @Inject constructor(
             lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance, units.current()))
+            tapper.tap(RecordingTap.STOPPED)
             sender.reload()
             sender.send()
         } else {
@@ -531,16 +565,19 @@ class WatchRecorder @Inject constructor(
     }
 
     /**
-     * Shows [walk] as its journal now has it, and asks for its fixes while it records. When its
-     * service was refused while the disk was writing, it is paused again where it began or resumed,
-     * without being shown recording.
+     * Shows [walk] as its journal now has it, and while it records asks for its fixes and gives [tap],
+     * at once or as soon as its service runs. When its service was refused while the disk was writing,
+     * it is paused again where it began or resumed, without being shown recording, and without a tap.
      */
-    private suspend fun carryOn(walk: WatchRecordingSession) {
-        if (serviceRefusedSinceStart) {
-            pauseNow(walk, walk.lastRecordedAtEpochMillis, forService = true)
+    private suspend fun carryOn(walk: WatchRecordingSession, tap: RecordingTap) {
+        if (serviceAnswer == ServiceAnswer.REFUSED) {
+            pauseNow(walk, walk.lastRecordedAtEpochMillis, forService = true, isFelt = false)
         } else {
             publish()
-            if (!walk.isPaused) startFixes()
+            if (!walk.isPaused) {
+                if (serviceAnswer == ServiceAnswer.RUNNING) tapper.tap(tap) else tapDue = tap
+                startFixes()
+            }
         }
     }
 
@@ -560,20 +597,25 @@ class WatchRecorder @Inject constructor(
     /**
      * The one way a walk is paused until the hiker resumes it, whoever asks: the hiker, the service
      * it lost ([forService]), or the location feed that ended ([forLocation]). A walk paused by
-     * itself is taken over; one paused already any other way only learns why it cannot resume.
+     * itself is taken over; one paused already any other way only learns why it cannot resume. Not
+     * [isFelt] when the wrist was never told that the walk records.
      */
     private suspend fun pauseNow(
         walk: WatchRecordingSession,
         atEpochMillis: Long,
         forService: Boolean = false,
-        forLocation: Boolean = false
+        forLocation: Boolean = false,
+        isFelt: Boolean = true
     ) {
+        // One that takes over an automatic pause stood still already, as far as the wrist was told.
+        val wasRecording = !walk.isPaused
         takeInWalkedOn(walk)
         stopFixes()
+        tapDue = null
         pausedForService = forService
         pausedForLocation = forLocation
         val entry = walk.pauseEntry(atEpochMillis)
-        if (entry != null) record(walk, entry) else publish()
+        if (entry != null) record(walk, entry, isFelt = isFelt && wasRecording) else publish()
     }
 
     /**
@@ -583,7 +625,7 @@ class WatchRecorder @Inject constructor(
     private suspend fun pauseByItself(walk: WatchRecordingSession, stoppedAtEpochMillis: Long) {
         stopCheck?.cancel()
         stopCheck = null
-        walk.autoPauseEntry(stoppedAtEpochMillis)?.let { record(walk, it) }
+        walk.autoPauseEntry(stoppedAtEpochMillis)?.let { record(walk, it, isFelt = true) }
         switchCheck?.cancel()
         switchCheck = scope.launch {
             autoPauseSwitch.isOn().filter { isOn -> !isOn }.take(1).collect {
@@ -604,13 +646,15 @@ class WatchRecorder @Inject constructor(
     }
 
     /**
-     * Pauses [walk] with [entry]. The clock stops before the disk is asked, however long it takes,
-     * and also when it will not take the pause, which is then written as soon as it does.
+     * Pauses [walk] with [entry]. The clock stops, and the wrist is told when it [isFelt], before the
+     * disk is asked, however long it takes, and also when it will not take the pause, which is then
+     * written as soon as it does.
      */
-    private suspend fun record(walk: WatchRecordingSession, entry: WatchJournalEntry) {
+    private suspend fun record(walk: WatchRecordingSession, entry: WatchJournalEntry, isFelt: Boolean) {
         walk.apply(entry)
         unwritten += entry
         publish()
+        if (isFelt) tapper.tap(RecordingTap.PAUSED)
         if (!append()) retryUnwritten()
         publish()
     }
@@ -727,6 +771,8 @@ class WatchRecorder @Inject constructor(
             entries.forEach(walk::apply)
             switchCheck?.cancel()
             autoPause.reset()
+            publish()
+            tapper.tap(RecordingTap.RESUMED)
             // The way out may hold the next stop, when the disk took long to have room.
             departure.walkedAway.forEach { (held, heldSince) ->
                 if (walk.isAutoPaused) autoPause.hold(held, heldSince) else watchForStop(walk, held, heldSince)
@@ -779,6 +825,8 @@ class WatchRecorder @Inject constructor(
             ),
             distanceMeters = walk.distanceMeters,
             distanceUnit = units.current(),
+            climbMeters = walk.climbMeters,
+            averageSpeedMps = walk.averageSpeedMps,
             trailName = walk.trailName,
             hasFix = walk.hasFixSinceResume,
             isAutoPaused = walk.isAutoPaused,
@@ -799,6 +847,9 @@ class WatchRecorder @Inject constructor(
             null
         }
     }
+
+    /** What the recording service said since it was last started. */
+    private enum class ServiceAnswer { AWAITED, RUNNING, REFUSED }
 
     private companion object {
         /** The phone's silence that reads as nothing recording, and a second to spare. */

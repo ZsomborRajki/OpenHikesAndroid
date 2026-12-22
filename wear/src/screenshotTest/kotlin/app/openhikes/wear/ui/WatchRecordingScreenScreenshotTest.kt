@@ -1,6 +1,8 @@
 package app.openhikes.wear.ui
 
 import androidx.compose.runtime.Composable
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.WatchScreenPreviews
@@ -16,6 +18,28 @@ import com.android.tools.screenshot.PreviewTest
 @Composable
 fun WatchRecordingRecordingPreview() {
     WatchRecordingPreview(WatchScreenshotFixtures.watchWalk())
+}
+
+/** The climb and the average speed under the buttons, as the hiker has scrolled to them. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun WatchRecordingFiguresPreview() {
+    WatchRecordingPreview(
+        state = WatchScreenshotFixtures.watchWalk().copy(climbMeters = 1_342.0),
+        listState = rememberScalingLazyListState(initialCenterItemIndex = CLIMB_ITEM)
+    )
+}
+
+/** Before the watch can say either: a dash, never 0. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun WatchRecordingFiguresMissingPreview() {
+    WatchRecordingPreview(
+        state = WatchScreenshotFixtures.watchWalk().copy(climbMeters = null, averageSpeedMps = null),
+        listState = rememberScalingLazyListState(initialCenterItemIndex = CLIMB_ITEM)
+    )
 }
 
 @PreviewTest
@@ -93,7 +117,8 @@ fun WatchRecordingInterruptedPreview() {
 private fun WatchRecordingPreview(
     state: WatchRecordingState,
     waiting: WaitingWalks = WaitingWalks(isLoaded = true),
-    isLocationOff: Boolean = false
+    isLocationOff: Boolean = false,
+    listState: ScalingLazyListState = rememberWatchListState()
 ) {
     WatchScreenshotHost {
         WatchRecordingScreen(
@@ -104,9 +129,13 @@ private fun WatchRecordingPreview(
             isLocationOff = isLocationOff,
             nowEpochMillis = { WatchScreenshotFixtures.NOW_EPOCH_MILLIS },
             zone = WatchScreenshotFixtures.zone,
-            is24Hour = null
+            is24Hour = null,
+            listState = listState
         )
     }
 }
+
+/** The climb's place in the list: after the header, the clock with the distance, and the buttons. */
+private const val CLIMB_ITEM = 3
 
 private const val TWO_HOURS_MILLIS = 7_200_000L
