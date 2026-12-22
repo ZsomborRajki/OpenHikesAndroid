@@ -8,7 +8,6 @@ import app.openhikes.core.common.offline.OfflineStoreList
 import app.openhikes.core.common.places.PlaceSquareFile
 import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.common.routing.TrailGraphSquareFile
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.InstalledCountryRecord
@@ -379,7 +378,6 @@ class OfflineCountryReconcilerTest {
     private class InMemorySettingsRepo : UserSettingsRepository {
         private val state = MutableStateFlow(UserSettings())
         override val userSettings: Flow<UserSettings> = state.asStateFlow()
-        override suspend fun setDistanceUnit(unit: DistanceUnit) = state.update { it.copy(distanceUnit = unit) }
         override suspend fun setShowsHikingRoutes(enabled: Boolean) =
             state.update { it.copy(showsHikingRoutes = enabled) }
 

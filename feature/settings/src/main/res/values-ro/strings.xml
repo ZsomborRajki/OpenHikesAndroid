@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Setări</string>
-    <string name="settings_section_units">Unități</string>
-    <string name="settings_unit_metric">Metric</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Înregistrare și traseu</string>
+    <string name="settings_hiking">Drumeție</string>
+    <string name="settings_hiking_summary">Suspendare automată, ecran</string>
+    <string name="settings_notifications">Notificări și urmărire</string>
+    <string name="settings_notifications_summary">Mementouri, actualizări live, locație în fundal</string>
+    <string name="settings_health_photos">Sănătate și Poze</string>
+    <string name="settings_health_photos_summary">Health Connect, bibliotecă foto, Wikimedia</string>
+    <string name="settings_storage_summary">Salvare automată a dalelor, cache-ul hărții, poze</string>
+    <string name="settings_backup_menu_summary">Creează un backup sau restaurează biblioteca</string>
+    <string name="settings_about_summary">Confidențialitate, termeni, asistență, versiune</string>
     <string name="settings_auto_pause_title">Suspendare automată</string>
     <string name="settings_auto_pause_summary">Suspendă o înregistrare când vă opriți cinci minute și o continuă când porniți din nou.</string>
     <string name="settings_motion_sensors_title">Senzori de mișcare</string>
@@ -135,7 +140,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Detaliile drumețiilor și locurile fotografiilor au fost salvate fără aceste fișiere imagine. Înainte să înlocuiești telefonul vechi, salvează de pe el copii ale fotografiilor lipsă sau ilizibile — o nouă restaurare sare peste drumețiile aflate deja pe acest telefon, dacă nu le ștergi mai întâi.</string>
     <string name="settings_backup_error_write">Backupul nu a putut fi salvat. Verifică dacă locul ales are spațiu, apoi încearcă din nou.</string>
     <string name="settings_backup_error_too_large">Biblioteca ta este prea mare pentru un backup într-un singur fișier. Salvează drumețiile separat de pe paginile lor sau elimină-le pe cele de care nu ai nevoie, apoi încearcă din nou.</string>
-    <string name="settings_backup_error_unreadable_route">Nu s-a putut face backup pentru biblioteca ta deoarece una dintre drumețiile salvate are un traseu deteriorat. Drumețiile salvate au rămas neatinse. Salvează drumețiile funcționale de pe paginile lor sau elimină drumeția deteriorată, apoi încearcă din nou.</string>
+    <string name="settings_backup_error_unreadable_route">Nu s-a putut face backup pentru biblioteca ta deoarece una dintre drumețiile salvate, „%1$s”, are un traseu deteriorat. Drumețiile salvate au rămas neatinse. Salvează drumețiile funcționale de pe paginile lor sau elimină drumeția deteriorată, apoi încearcă din nou.</string>
     <string name="settings_restore_error_not_backup">Acest fișier nu este un backup al bibliotecii OpenHikes.</string>
     <string name="settings_restore_error_newer">Acest backup provine dintr-o versiune mai nouă a OpenHikes. Actualizează aplicația, apoi încearcă din nou.</string>
     <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>

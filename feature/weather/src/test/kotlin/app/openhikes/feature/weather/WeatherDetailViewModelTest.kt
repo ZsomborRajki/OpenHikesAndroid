@@ -3,6 +3,7 @@ package app.openhikes.feature.weather
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherRefreshState
@@ -37,7 +38,9 @@ class WeatherDetailViewModelTest {
         val weatherRepo = FakeWeatherRepository().apply {
             publish(WeatherBadgeState.Reading(snapshot, subject), timeZoneId = "Europe/Budapest")
         }
-        val settingsRepo = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL))
+        val settingsRepo = FakeUserSettingsRepository(
+            UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL))
+        )
         val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
 
         val viewModel = WeatherDetailViewModel(
@@ -51,7 +54,7 @@ class WeatherDetailViewModelTest {
         runCurrent()
 
         assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(1)
-        assertThat(viewModel.uiState.value.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        assertThat(viewModel.uiState.value.units.distance).isEqualTo(DistanceUnit.IMPERIAL)
         assertThat(viewModel.uiState.value.displayPlaceName).isEqualTo("Budapest")
         assertThat(viewModel.uiState.value.forecastTimeZoneId).isEqualTo("Europe/Budapest")
 

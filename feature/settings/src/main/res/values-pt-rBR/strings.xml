@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Configurações</string>
-    <string name="settings_section_units">Unidades</string>
-    <string name="settings_unit_metric">Métrico</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Gravação e Trilha</string>
+    <string name="settings_hiking">Trilhas</string>
+    <string name="settings_hiking_summary">Pausa automática, tela</string>
+    <string name="settings_notifications">Notificações e Rastreamento</string>
+    <string name="settings_notifications_summary">Lembretes, atualizações ao vivo, localização em segundo plano</string>
+    <string name="settings_health_photos">Saúde e Fotos</string>
+    <string name="settings_health_photos_summary">Health Connect, fototeca, Wikimedia</string>
+    <string name="settings_storage_summary">Salvamento automático de blocos, cache do mapa, fotos</string>
+    <string name="settings_backup_menu_summary">Fazer backup ou restaurar a biblioteca</string>
+    <string name="settings_about_summary">Privacidade, termos, suporte, versão</string>
     <string name="settings_auto_pause_title">Pausa Automática</string>
     <string name="settings_auto_pause_summary">Pausa uma gravação quando você para por cinco minutos e retoma quando você volta a andar.</string>
     <string name="settings_motion_sensors_title">Sensores de Movimento</string>
@@ -135,7 +140,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Os detalhes das trilhas e os lugares das fotos foram salvos sem esses arquivos de imagem. Antes de trocar seu celular antigo, salve dele cópias das fotos que faltam ou não podem ser lidas — restaurar de novo ignora trilhas que já estão neste celular, a menos que você as apague antes.</string>
     <string name="settings_backup_error_write">Não foi possível salvar o backup. Verifique se o local escolhido tem espaço e tente de novo.</string>
     <string name="settings_backup_error_too_large">Sua biblioteca é grande demais para fazer backup em um único arquivo. Salve trilhas individuais pelas páginas delas ou remova trilhas que não precisa e tente de novo.</string>
-    <string name="settings_backup_error_unreadable_route">Não foi possível fazer backup da sua biblioteca porque uma das trilhas salvas tem uma rota danificada. Suas trilhas salvas não foram alteradas. Salve as trilhas intactas pelas páginas delas ou remova a trilha danificada e tente de novo.</string>
+    <string name="settings_backup_error_unreadable_route">Não foi possível fazer backup da sua biblioteca porque uma das trilhas salvas, “%1$s”, tem uma rota danificada. Suas trilhas salvas não foram alteradas. Salve as trilhas intactas pelas páginas delas ou remova a trilha danificada e tente de novo.</string>
     <string name="settings_restore_error_not_backup">Este arquivo não é um backup da biblioteca do OpenHikes.</string>
     <string name="settings_restore_error_newer">Este backup vem de uma versão mais nova do OpenHikes. Atualize o app e tente de novo.</string>
     <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>

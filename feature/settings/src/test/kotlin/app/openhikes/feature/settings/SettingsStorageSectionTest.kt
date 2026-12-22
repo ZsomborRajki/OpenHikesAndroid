@@ -13,9 +13,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
@@ -63,7 +63,7 @@ class SettingsStorageSectionTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW)
             .performScrollTo()
             .assert(hasText("Map Cache") and hasText("100 MB"))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE_OFFLINE_MAPS)
             .performScrollTo()
             .assert(hasText("Offline Maps") and hasText("2.00 GB") and hasClickAction())
             .performClick()
@@ -90,7 +90,7 @@ class SettingsStorageSectionTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW)
             .performScrollTo()
             .assert(hasContentDescription("Measuring"))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE_OFFLINE_MAPS)
             .performScrollTo()
             .assert(hasText("No downloads"))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLEAR_MAP_CACHE)
@@ -216,10 +216,10 @@ class SettingsStorageSectionTest {
     ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.STORAGE,
                     uiState = uiState,
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
@@ -233,6 +233,5 @@ class SettingsStorageSectionTest {
                 )
             }
         }
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("storage")
     }
 }

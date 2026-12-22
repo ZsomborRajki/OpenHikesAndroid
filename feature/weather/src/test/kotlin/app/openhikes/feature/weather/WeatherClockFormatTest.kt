@@ -14,8 +14,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.WeatherTestFixtures
@@ -67,7 +67,7 @@ class WeatherClockFormatTest {
                         uiState = WeatherDetailUiState(
                             badgeState = WeatherBadgeState.Reading(snapshot, tokyo),
                             forecastTimeZoneId = tokyoZone.id,
-                            distanceUnit = DistanceUnit.METRIC,
+                            units = RegionalUnits(),
                             nowEpochMillis = now.toEpochMilli()
                         ),
                         onClose = {},

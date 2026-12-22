@@ -5,9 +5,12 @@ import app.cash.turbine.test
 import app.openhikes.core.datastore.OpenHikesPreferencesDataSource
 import app.openhikes.core.datastore.UserPreferencesSerializer
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.UserSettings
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -27,19 +30,26 @@ class OfflineFirstUserSettingsRepositoryTest {
             scope = backgroundScope,
             produceFile = { tempFolder.newFile("repo_prefs.pb") }
         )
+        val units = MutableStateFlow(RegionalUnits())
         val repository: UserSettingsRepository = OfflineFirstUserSettingsRepository(
             preferencesDataSource = OpenHikesPreferencesDataSource(dataStore),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            regionalUnits = RegionalUnitsSource(units)
         )
 
         repository.userSettings.test {
             assertThat(awaitItem()).isEqualTo(UserSettings())
 
-            repository.setDistanceUnit(DistanceUnit.IMPERIAL)
+            units.value = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.CELSIUS)
             assertThat(awaitItem().distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
 
             repository.setShowsHikingRoutes(false)
-            assertThat(awaitItem().showsHikingRoutes).isFalse()
+            val saved = awaitItem()
+            assertThat(saved.showsHikingRoutes).isFalse()
+            assertThat(saved.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+
+            units.value = RegionalUnits()
+            assertThat(awaitItem()).isEqualTo(saved.copy(units = RegionalUnits()))
 
             repository.setAutoSaveTilesEnabled(true)
             assertThat(awaitItem().autoSaveTilesEnabled).isTrue()

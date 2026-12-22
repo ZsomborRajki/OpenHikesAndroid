@@ -108,6 +108,27 @@ class HealthConnectJourneyTest {
     }
 
     @Test
+    fun returningToHealthKeepsTheDenialOnlyUntilSettingsCloses() {
+        healthConnect.grantOnRequest = emptySet()
+        val denial = hasText("Health Connect didn’t allow OpenHikes to save exercise.", substring = true)
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            openHealthSettings()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(denial, WAIT_TIMEOUT_MILLIS)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS).performScrollTo().performClick()
+            composeRule.onNode(denial).assertExists()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
+            openHealthSettings()
+            composeRule.onNode(denial).assertDoesNotExist()
+            assertThat(healthConnect.permissionRequestCount).isEqualTo(1)
+        }
+    }
+
+    @Test
     fun aHikerWhoSaysNoKeepsTheSwitchOffAndNothingIsWritten() {
         healthConnect.grantOnRequest = emptySet()
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
@@ -119,6 +140,7 @@ class HealthConnectJourneyTest {
                 WAIT_TIMEOUT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE).assertIsOff()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
 
             recordAndSaveHike()
@@ -137,6 +159,7 @@ class HealthConnectJourneyTest {
                 composeRule.onNodeWithTag(OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE).assertIsOn()
             }.isSuccess
         }
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
     }
 
@@ -144,7 +167,7 @@ class HealthConnectJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("health")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE).performScrollTo()
     }
 

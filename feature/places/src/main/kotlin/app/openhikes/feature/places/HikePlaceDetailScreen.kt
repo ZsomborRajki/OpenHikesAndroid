@@ -70,6 +70,8 @@ fun HikePlaceDetailRoute(
     openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editName = viewModel.editName.collectAsStateWithLifecycle()
+    val editNote = viewModel.editNote.collectAsStateWithLifecycle()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -112,6 +114,8 @@ fun HikePlaceDetailRoute(
         onEditNoteChange = viewModel::onEditNoteChange,
         onSaveEdit = viewModel::onSaveEdit,
         onCancelEdit = viewModel::onCancelEdit,
+        editNameProvider = { editName.value },
+        editNoteProvider = { editNote.value },
         onRequestRemove = viewModel::onRequestRemove,
         onConfirmRemove = viewModel::onConfirmRemove,
         onCancelRemove = viewModel::onCancelRemove,
@@ -145,6 +149,8 @@ fun HikePlaceDetailScreen(
     onDismissSaveRefusal: () -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    editNameProvider: () -> String = { "" },
+    editNoteProvider: () -> String = { "" },
     onDismissShareFailure: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     onAddPhotos: () -> Unit = {},
@@ -161,9 +167,9 @@ fun HikePlaceDetailScreen(
     ) {
         if (uiState.isEditing) {
             HikePlaceEditContent(
-                name = uiState.editName,
+                nameProvider = editNameProvider,
                 symbol = uiState.editSymbol,
-                note = uiState.editNote,
+                noteProvider = editNoteProvider,
                 onNameChange = onEditNameChange,
                 onSymbolChange = onEditSymbolChange,
                 onNoteChange = onEditNoteChange,
@@ -439,21 +445,15 @@ private fun HikePlaceDetailDialogs(
 
 @Composable
 private fun HikePlaceEditContent(
-    name: String,
+    nameProvider: () -> String,
     symbol: TrailPlaceSymbol?,
-    note: String,
+    noteProvider: () -> String,
     onNameChange: (String) -> Unit,
     onSymbolChange: (TrailPlaceSymbol?) -> Unit,
     onNoteChange: (String) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val placeholder = if (symbol != null) {
-        stringResource(symbol.labelRes())
-    } else {
-        stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
-    }
-
     // System back leaves the edit the way the header's arrow does, rather than closing the place.
     BackHandler(onBack = onCancel)
     Column(modifier = Modifier.fillMaxSize()) {
@@ -467,35 +467,52 @@ private fun HikePlaceEditContent(
                 .padding(PlaceScreenPadding)
         ) {
             PlaceSectionCard(title = stringResource(R.string.places_section_details)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = onNameChange,
-                    label = { Text(text = stringResource(R.string.places_field_name)) },
-                    placeholder = { Text(text = placeholder) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD)
-                )
+                HikePlaceNameField(nameProvider = nameProvider, symbol = symbol, onNameChange = onNameChange)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 TrailPlaceKindPickerRow(selected = symbol, onSelect = onSymbolChange)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = onNoteChange,
-                    label = { Text(text = stringResource(R.string.places_field_note)) },
-                    placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
-                    minLines = 2,
-                    maxLines = 5,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
-                )
+                HikePlaceNoteField(noteProvider = noteProvider, onNoteChange = onNoteChange)
             }
         }
     }
+}
+
+/** Reads the name itself, so a key typed runs this field and not the screen around it. */
+@Composable
+private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSymbol?, onNameChange: (String) -> Unit) {
+    val placeholder = if (symbol != null) {
+        stringResource(symbol.labelRes())
+    } else {
+        stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
+    }
+    OutlinedTextField(
+        value = nameProvider(),
+        onValueChange = onNameChange,
+        label = { Text(text = stringResource(R.string.places_field_name)) },
+        placeholder = { Text(text = placeholder) },
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD)
+    )
+}
+
+/** Reads the note itself, as [HikePlaceNameField] does the name. */
+@Composable
+private fun HikePlaceNoteField(noteProvider: () -> String, onNoteChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = noteProvider(),
+        onValueChange = onNoteChange,
+        label = { Text(text = stringResource(R.string.places_field_note)) },
+        placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
+        minLines = 2,
+        maxLines = 5,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
+    )
 }
 
 /**
