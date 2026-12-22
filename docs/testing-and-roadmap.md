@@ -76,7 +76,7 @@ OpenHikes’s `OpenHikesUITests`:
 
 **The Wear OS companion (`:wear`)** has no Gradle Managed Device. Its decisions
 are pure value types in `:core:model` (Tier 1); its link, tile content and
-layout, ongoing activity, and screen run under Robolectric with
+layout, watch face complication, ongoing activity, and screen run under Robolectric with
 `FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
 Play services or boots a watch image. What TalkBack reads on the tile is checked
 twice: from the layout's semantics, read back from the built proto in every

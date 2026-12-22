@@ -9,6 +9,8 @@
     <string name="tile_watch_recording_title">На часах</string>
     <string name="tile_watch_paused_title">Часы: пауза</string>
     <string name="tile_watch_auto_paused_title">Автопауза</string>
+    <string name="complication_idle_short">Поход</string>
+    <string name="complication_idle_long">Коснитесь, чтобы записать поход</string>
     <string name="phone_recording_title">На телефоне</string>
     <string name="phone_paused_title">Пауза на телефоне</string>
     <string name="phone_checking">Проверка телефона…</string>

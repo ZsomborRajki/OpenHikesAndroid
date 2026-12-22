@@ -9,6 +9,8 @@
     <string name="tile_watch_recording_title">No relógio</string>
     <string name="tile_watch_paused_title">Relógio: pausa</string>
     <string name="tile_watch_auto_paused_title">Pausa autom.</string>
+    <string name="complication_idle_short">Trilho</string>
+    <string name="complication_idle_long">Toque para gravar uma caminhada</string>
     <string name="phone_recording_title">No telemóvel</string>
     <string name="phone_paused_title">Em pausa no telemóvel</string>
     <string name="phone_checking">A verificar o telemóvel…</string>
