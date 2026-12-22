@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Vybraná trasa</string>
     <string name="trail_widget_config_selected_summary">Sleduje túru, která je otevřená v OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Připnout konkrétní túru</string>
-    <string name="trail_widget_config_selected_badge">Vybráno</string>
     <string name="qs_tile_start_hike">Zahájit túru</string>
     <string name="qs_tile_stop_hike">Zastavit túru</string>
     <string name="qs_tile_finishing">Dokončování…</string>

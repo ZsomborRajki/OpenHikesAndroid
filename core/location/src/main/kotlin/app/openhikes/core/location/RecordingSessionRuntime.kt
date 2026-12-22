@@ -102,6 +102,9 @@ internal class RecordingSessionRuntime(
     var activeActivationId: String? = null
     var fixWindow: RecordingFixWindow? = null
     var lastAcceptedPoint: RecordingPoint? = null
+
+    /** [app.openhikes.core.model.LocationFix.locationOffAtElapsedMillis] of the fix [lastAcceptedPoint] was. */
+    var lastAcceptedLocationOffAtMillis: Long? = null
     var pendingResumeFlag: Boolean = false
     var latestMotionState: RecordingMotionState = RecordingMotionState.UNKNOWN
     var latestHorizontalAccuracyMeters: Double? = null
@@ -253,10 +256,10 @@ internal class RecordingSessionRuntime(
         val runState = when (currentState.phase) {
             RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS
             RecordingPhase.RECORDING -> LiveUpdateRunState.RECORDING
-            RecordingPhase.PAUSED -> if (currentState.isAutoPaused) {
-                LiveUpdateRunState.AUTO_PAUSED
-            } else {
-                LiveUpdateRunState.PAUSED
+            RecordingPhase.PAUSED -> when {
+                currentState.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+                currentState.isAutoPaused -> LiveUpdateRunState.AUTO_PAUSED
+                else -> LiveUpdateRunState.PAUSED
             }
             RecordingPhase.SAVING -> LiveUpdateRunState.SAVING
             RecordingPhase.IDLE,
@@ -294,6 +297,7 @@ internal class RecordingSessionRuntime(
         stateFlow.value = previous.copy(
             phase = RecordingPhase.FAILED,
             isAutoPaused = false,
+            isLocationOff = false,
             failure = failure,
             canRetrySave = pendingPreparedSave != null
         )

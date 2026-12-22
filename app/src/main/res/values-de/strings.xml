@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Ausgewählter Weg</string>
     <string name="trail_widget_config_selected_summary">Folgt der Wanderung, die in OpenHikes geöffnet ist</string>
     <string name="trail_widget_config_pin_heading">Bestimmte Wanderung anheften</string>
-    <string name="trail_widget_config_selected_badge">Ausgewählt</string>
     <string name="qs_tile_start_hike">Wanderung starten</string>
     <string name="qs_tile_stop_hike">Wanderung beenden</string>
     <string name="qs_tile_finishing">Wird abgeschlossen …</string>

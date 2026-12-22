@@ -29,9 +29,10 @@ import kotlinx.coroutines.launch
  * places (the recording and hike screens, the map's controls, the Quick Settings tile, a launcher
  * shortcut, the watch, a trail that starts by itself), and all of them end up here, with the hike
  * already running: whatever the hiker answers, nothing waited for it. A start Android can still
- * refuse, as it does with the phone's location off, is not a running hike yet, so the question
- * never comes in front of one that fails. A hike that began with the app closed is seen when the
- * app next opens.
+ * refuse is not a running hike yet, so the question never comes in front of one that fails. One that
+ * waits because Location is off on the phone is under way: Android took it, it goes on by itself,
+ * and its notification is how a hiker who left the app learns why it stands still. A hike that
+ * began with the app closed is seen when the app next opens.
  *
  * A hiker who turned the question down is not asked at the next start. Android remembers a refusal,
  * but not a question closed without an answer, which it would put up again at every start; so
@@ -62,7 +63,8 @@ class HikeNotificationsViewModel @Inject constructor(
         trailWalkController.sessionState,
         launchConfigHolder.current
     ) { recording, walk, launchConfig ->
-        (recording.isRunning || walk.isRunning) && !launchConfig.enableSimulatedLocation
+        val underWay = recording.isRunning || recording.isLocationOff || walk.isRunning || walk.isLocationOff
+        underWay && !launchConfig.enableSimulatedLocation
     }.distinctUntilChanged()
         .onEach { running ->
             if (!running) {

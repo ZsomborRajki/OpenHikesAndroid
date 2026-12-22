@@ -43,8 +43,9 @@ internal fun launchRecordingEngine(
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val userSettingsRepository = LocalFakeUserSettingsRepository()
     val serviceBridge = LocalFakeServiceBridge()
-    val locationFeed = LocalFakeLocationFeed()
+    val locationFeed = LocalFakeLocationFeed(clock)
     val notificationPoster = LocalFakeNotificationPoster()
+    val powerMonitor = LocalFakeDevicePowerMonitor()
     val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
     val controller = DefaultRecordingController(
         clock = hikeClock,
@@ -53,7 +54,7 @@ internal fun launchRecordingEngine(
         barometerFeed = LocalFakeBarometerFeed(),
         distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        powerMonitor = LocalFakeDevicePowerMonitor(),
+        powerMonitor = powerMonitor,
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
         journal = journal,
@@ -85,6 +86,7 @@ internal fun launchRecordingEngine(
         serviceBridge = serviceBridge,
         notificationPoster = notificationPoster,
         locationFeed = locationFeed,
+        powerMonitor = powerMonitor,
         controller = controller
     )
 }
@@ -99,15 +101,16 @@ internal class RecordingEngineLaunch(
     val serviceBridge: LocalFakeServiceBridge,
     val notificationPoster: LocalFakeNotificationPoster,
     val locationFeed: LocalFakeLocationFeed,
+    val powerMonitor: LocalFakeDevicePowerMonitor,
     val controller: DefaultRecordingController
 ) {
-    suspend fun emitFix(latitude: Double) {
+    suspend fun emitFix(latitude: Double, accuracyMeters: Double = 4.0) {
         locationFeed.emitFix(
             LocationFix(
                 latitude = latitude,
                 longitude = 12.83177,
                 timestampEpochMillis = clock.now().toEpochMilli(),
-                horizontalAccuracyMeters = 4.0,
+                horizontalAccuracyMeters = accuracyMeters,
                 elevationMeters = 540.0,
                 verticalAccuracyMeters = 3.0,
                 speedMps = 1.4
