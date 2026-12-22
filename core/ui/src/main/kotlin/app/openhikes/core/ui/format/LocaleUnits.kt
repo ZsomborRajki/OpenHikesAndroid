@@ -2,6 +2,7 @@ package app.openhikes.core.ui.format
 
 import android.icu.number.LocalizedNumberFormatter
 import android.icu.number.NumberFormatter
+import android.icu.number.NumberFormatter.SignDisplay
 import android.icu.number.NumberFormatter.UnitWidth
 import android.icu.number.Precision
 import android.icu.text.DecimalFormatSymbols
@@ -27,8 +28,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class LocaleUnits private constructor(locales: FormattingLocales) {
     private val locale = locales.words
-    private val units = NumberFormatter.withLocale(locale)
-    private val figures = NumberFormatter.withLocale(locales.figures)
+
+    // Zero has no sign: a height just below sea level rounds to `0 m`, where ICU's own default,
+    // which keeps the sign of the number before rounding, writes `-0 m`.
+    private val units = NumberFormatter.withLocale(locale).sign(SignDisplay.NEGATIVE)
+    private val figures = NumberFormatter.withLocale(locales.figures).sign(SignDisplay.NEGATIVE)
     private val usesFallbackWords = locale != locales.figures
     private val base = if (usesFallbackWords) {
         units.symbols(DecimalFormatSymbols.getInstance(locales.figures))
