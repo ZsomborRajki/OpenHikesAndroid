@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Zezwól na dokładną lokalizację, aby podążać trasą z zegarkiem.</string>
     <string name="follow_permission_allow">Zezwól</string>
     <string name="follow_refusal_service">Ten zegarek nie mógł rozpocząć podążania tą trasą. Spróbuj ponownie.</string>
+    <string name="location_off_title">Lokalizacja wyłączona</string>
+    <string name="location_off_note">Lokalizacja na tym zegarku jest wyłączona. Włącz ją w Ustawieniach, a potem wróć tutaj.</string>
+    <string name="location_open_settings">Otwórz Ustawienia</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Na rozwidleniu trzymaj się lewej</string>

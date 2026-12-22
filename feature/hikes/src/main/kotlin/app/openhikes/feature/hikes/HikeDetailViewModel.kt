@@ -114,6 +114,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -172,7 +173,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     /** The title as it is typed. [uiState] repeats it once the whole page is built. */
     val titleDraft: StateFlow<String> = titleDraftState.asStateFlow()
     private val showDeleteDialogState = MutableStateFlow(false)
-    private val actionErrorState = MutableStateFlow<HikeDetailError?>(null)
+    private val actionErrorState = MutableStateFlow(ActionErrorState())
     private val saveRequests = HikeSaveRequests(hikeId, savedState)
     internal val saveRequest = saveRequests.request
     private var saveWrite: Job? = null
@@ -303,7 +304,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             isRenaming = isRenaming,
             titleDraft = draft,
             showDeleteDialog = showDelete,
-            actionError = error,
+            actionError = error.error,
+            failureCount = error.failureCount,
             failedControlSaves = failedControls,
             shownControlValues = shownControls,
             archivePhotosPrompt = exportTransient.archivePhotosPrompt,
@@ -461,6 +463,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             titleDraft = transient.titleDraft,
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
+            failureCount = transient.failureCount,
             failedControlSaves = transient.failedControlSaves,
             shownControlValues = transient.shownControlValues,
             archivePhotosPrompt = transient.archivePhotosPrompt,
@@ -687,7 +690,7 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     private fun requestShare(format: HikeExportFormat, allowedMissingPhotoIds: Set<String> = emptySet()) {
         if (!canPrepareExport()) return
-        actionErrorState.value = null
+        clearActionError()
         exportSuccessState.value = false
         shareState.value = HikeShareState(preparing = format)
         viewModelScope.launch {
@@ -711,11 +714,13 @@ class HikeDetailViewModel @AssistedInject constructor(
                         availability = error.availability
                     )
                 } else {
-                    actionErrorState.value = if (error is HikeArchiveTooLargeException) {
-                        HikeDetailError.ARCHIVE_TOO_LARGE
-                    } else {
-                        HikeDetailError.SHARE_FAILED
-                    }
+                    showActionError(
+                        if (error is HikeArchiveTooLargeException) {
+                            HikeDetailError.ARCHIVE_TOO_LARGE
+                        } else {
+                            HikeDetailError.SHARE_FAILED
+                        }
+                    )
                 }
             }
         }
@@ -728,7 +733,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     fun onShareSheetOpened(opened: Boolean) {
         shareState.value = HikeShareState()
         if (!opened) {
-            actionErrorState.value = HikeDetailError.SHARE_FAILED
+            showActionError(HikeDetailError.SHARE_FAILED)
         }
     }
 
@@ -741,7 +746,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private fun prepareDocument(prepare: suspend (String) -> Unit) {
         if (!canPrepareExport()) return
-        actionErrorState.value = null
+        clearActionError()
         exportSuccessState.value = false
         isPreparingDocumentState.value = true
         viewModelScope.launch {
@@ -805,7 +810,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     internal fun onSaveDocumentLaunchFailed(requestId: String) {
         onSaveDocumentResult(requestId, null)
-        actionErrorState.value = HikeDetailError.EXPORT_FAILED
+        showActionError(HikeDetailError.EXPORT_FAILED)
     }
 
     internal fun onSaveDocumentResult(requestId: String, uriString: String?) {
@@ -844,11 +849,13 @@ class HikeDetailViewModel @AssistedInject constructor(
                 availability = error.availability
             )
         } else {
-            actionErrorState.value = when (error) {
-                is HikeExportSnapshotExpiredException -> HikeDetailError.EXPORT_EXPIRED
-                is HikeArchiveTooLargeException -> HikeDetailError.ARCHIVE_TOO_LARGE
-                else -> HikeDetailError.EXPORT_FAILED
-            }
+            showActionError(
+                when (error) {
+                    is HikeExportSnapshotExpiredException -> HikeDetailError.EXPORT_EXPIRED
+                    is HikeArchiveTooLargeException -> HikeDetailError.ARCHIVE_TOO_LARGE
+                    else -> HikeDetailError.EXPORT_FAILED
+                }
+            )
         }
     }
 
@@ -1147,7 +1154,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         if (state.isRecordingActive || state.isWalkingOtherHike) return
         when {
             !state.isWalkingThisHike -> dispatchWalkWithPermission(PendingWalkPermissionAction.START)
-            state.walkSession.phase == TrailWalkPhase.FOLLOWING -> viewModelScope.launch { trailWalkController.pause() }
+            state.walkSession.controlPhase == TrailWalkPhase.FOLLOWING ->
+                viewModelScope.launch { trailWalkController.pause() }
             else -> dispatchWalkWithPermission(PendingWalkPermissionAction.RESUME)
         }
     }
@@ -1166,6 +1174,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         if (grantedFine) {
             executeWalkPermissionAction(action)
         } else {
+            // The banner says the latest failure, so an older one makes room for this refusal.
+            actionErrorState.update { ActionErrorState(failureCount = it.failureCount + 1) }
             trailWalkController.onLocationPermissionDenied(hasCoarse = grantedCoarse)
         }
     }
@@ -1333,7 +1343,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val currentTitle = uiState.value.hike?.displayTitle.orEmpty()
         titleDraftState.value = currentTitle
         isRenamingState.value = true
-        actionErrorState.value = null
+        clearActionError()
     }
 
     fun onTitleDraftChange(draft: String) {
@@ -1351,9 +1361,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             val result = hikeRepository.renameHike(hikeId, draft)
             if (result.isSuccess) {
                 isRenamingState.value = false
-                actionErrorState.value = null
+                clearActionError()
             } else {
-                actionErrorState.value = HikeDetailError.RENAME_FAILED
+                showActionError(HikeDetailError.RENAME_FAILED)
             }
         }
     }
@@ -1373,16 +1383,24 @@ class HikeDetailViewModel @AssistedInject constructor(
             if (result.isSuccess) {
                 trailWalkController.onHikeDeleted(hikeId)
                 routeHighlightState.clearIfHike(hikeId)
-                actionErrorState.value = null
+                clearActionError()
                 onDeleted(hikeId)
             } else {
-                actionErrorState.value = HikeDetailError.DELETE_FAILED
+                showActionError(HikeDetailError.DELETE_FAILED)
             }
         }
     }
 
+    private fun showActionError(error: HikeDetailError) {
+        actionErrorState.update { ActionErrorState(error, failureCount = it.failureCount + 1) }
+    }
+
+    private fun clearActionError() {
+        actionErrorState.update { it.copy(error = null) }
+    }
+
     fun onDismissMessages() {
-        actionErrorState.value = null
+        clearActionError()
         exportSuccessState.value = false
         trailWalkController.dismissPermissionIssue()
     }
@@ -1405,7 +1423,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
             HikeOfflineAction.DeleteKeptTiles -> viewModelScope.launch {
                 if (keptTileStore.releaseHike(hikeId).isFailure) {
-                    actionErrorState.value = HikeDetailError.KEPT_TILES_DELETE_FAILED
+                    showActionError(HikeDetailError.KEPT_TILES_DELETE_FAILED)
                 }
             }
         }
@@ -1437,11 +1455,14 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private class HikeCommonsLine(val revision: String, val route: List<RouteCoordinate>, val isOwed: Boolean)
 
+    private data class ActionErrorState(val error: HikeDetailError? = null, val failureCount: Int = 0)
+
     private data class TransientDetailState(
         val isRenaming: Boolean,
         val titleDraft: String,
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
+        val failureCount: Int,
         val failedControlSaves: Set<HikeControl>,
         val shownControlValues: Map<HikeControl, Boolean>,
         val archivePhotosPrompt: HikeArchivePhotosPrompt?,

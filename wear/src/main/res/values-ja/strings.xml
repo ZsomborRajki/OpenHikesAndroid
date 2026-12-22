@@ -69,6 +69,9 @@
     <string name="follow_permission_needed">ウォッチでトレイルをたどるには、正確な位置情報へのアクセスを許可してください。</string>
     <string name="follow_permission_allow">許可</string>
     <string name="follow_refusal_service">このウォッチでトレイルの追跡を開始できませんでした。もう一度お試しください。</string>
+    <string name="location_off_title">位置情報がオフです</string>
+    <string name="location_off_note">このウォッチの位置情報がオフになっています。設定でオンにしてから、ここに戻ってください。</string>
+    <string name="location_open_settings">“設定”を開く</string>
     <string name="junction_cue_keep_left_at_fork">分かれ道で左に進んでください</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s先の分かれ道で左に進んでください</string>
     <string name="junction_cue_keep_right_at_fork">分かれ道で右に進んでください</string>

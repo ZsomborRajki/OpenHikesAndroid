@@ -16,6 +16,13 @@ internal class TrailWalkLocationSupport(
     private var ownsLocationUpdates = false
     var permissionIssue: TrailWalkPermissionIssue? = null
 
+    val isLocationOff: Boolean
+        get() = locationFeed.isLocationOff.value
+
+    /** See [LocationFeed.locationOffAtElapsedMillis]. */
+    val locationOffAtMillis: Long?
+        get() = locationFeed.locationOffAtElapsedMillis.value
+
     fun syncLocationFeed(walk: TrailWalkRuntimeState): LocationRegistrationResult? {
         val desiredProfile = if (isRecordingActive()) null else desiredLocationProfile(walk)
         return when {
@@ -29,10 +36,12 @@ internal class TrailWalkLocationSupport(
                     locationFeed.startUpdates(desiredProfile)
                 } else if (currentProfile != desiredProfile) {
                     locationFeed.updateProfile(desiredProfile)
+                } else if (locationFeed.isLocationOff.value) {
+                    LocationRegistrationResult.LocationOff
                 } else {
                     LocationRegistrationResult.Registered
                 }
-                ownsLocationUpdates = result is LocationRegistrationResult.Registered
+                ownsLocationUpdates = result.isTaken
                 result
             }
             else -> {
@@ -68,9 +77,16 @@ internal class TrailWalkLocationSupport(
         hikeReminderController.walkDidResumeOrEnd()
     }
 
+    /** As at any pause; the walk that waits for Location arms no reminder of its own. */
+    fun dropWalkWarnings() {
+        hikeReminderController.walkDidLoseLocation()
+    }
+
     private fun desiredLocationProfile(walk: TrailWalkRuntimeState): RecordingEnergyProfile? {
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
         val wantsPrecise = walk.activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
+            // The request a walk waits with is how it hears that Location is back on.
+            walk.isLocationOff ||
             (walk.isAppInForeground && walk.foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
         val wantsPausedWatch = walk.activeRecord?.phase == TrailWalkPhase.PAUSED &&
             hikeReminderController.isWatchingPausedWalk

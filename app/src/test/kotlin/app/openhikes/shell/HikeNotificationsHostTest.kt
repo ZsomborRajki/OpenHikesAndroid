@@ -155,6 +155,26 @@ class HikeNotificationsHostTest {
     }
 
     @Test
+    fun aHikeThatWaitsForLocationAsksToo() {
+        launchApp()
+        recording.setSessionState(
+            RecordingSessionState(phase = RecordingPhase.PAUSED, sessionId = "waiting", isLocationOff = true)
+        )
+        composeRule.waitForIdle()
+        assertThat(questions.asked).hasSize(1)
+
+        walk = FakeTrailWalkController(
+            TrailWalkSessionState(
+                walkedHikeId = HikeId("ridge"),
+                phase = TrailWalkPhase.PAUSED,
+                isLocationOff = true
+            )
+        )
+        launchApp()
+        assertThat(questions.asked).hasSize(2)
+    }
+
+    @Test
     fun aStartThatFailsAsksNothingAndTheNextOneThatRunsDoes() {
         launchApp()
         recording.setSessionState(

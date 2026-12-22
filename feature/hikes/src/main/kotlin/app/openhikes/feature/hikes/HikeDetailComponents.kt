@@ -98,7 +98,7 @@ internal fun HikeDetailTopBar(
     ) {
         if (uiState.hike != null) {
             WalkToggleTopBarButton(
-                phase = if (uiState.isWalkingThisHike) uiState.walkSession.phase else null,
+                phase = if (uiState.isWalkingThisHike) uiState.walkSession.controlPhase else null,
                 enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
                 onClick = onToggleWalk
             )

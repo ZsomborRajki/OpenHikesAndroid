@@ -59,6 +59,9 @@ interface HikeReminderController {
 
     fun walkDidResumeOrEnd()
 
+    /** The walk waits for Location to be switched on: warnings not posted yet are no longer owed. */
+    fun walkDidLoseLocation()
+
     fun walkObservedOffTrail(
         offRouteMeters: Double?,
         hikeId: HikeId?,
@@ -332,6 +335,10 @@ internal class DefaultHikeReminderController @Inject constructor(
             pausedWalk = null
             enqueueWithdraw(HikeReminderKind.RESUME_WALK)
         }
+    }
+
+    override fun walkDidLoseLocation() {
+        synchronized(stateLock) { warnings.cancelWalkWarnings() }
     }
 
     override fun walkObservedOffTrail(

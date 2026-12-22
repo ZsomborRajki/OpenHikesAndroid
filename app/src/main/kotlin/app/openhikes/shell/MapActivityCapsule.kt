@@ -59,6 +59,7 @@ import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkEndPromptState
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.RecordingDiscardConfirmationDialog
 import app.openhikes.core.ui.components.RecordingStopConfirmDiscardDialog
 import app.openhikes.core.ui.components.RecordingStopSaveDialog
@@ -153,11 +154,11 @@ internal fun MapActivityCapsuleSlot(
     val controls = MapActivityCapsulePolicy.resolveControls(
         recordingActive = recordingSession.isActive,
         recordingOnTop = activityChrome.recordingOnTop,
-        recordingPhase = recordingSession.phase,
+        recordingPhase = recordingSession.controlPhase,
         recordingStoppable = recordingSession.isStoppable,
         recordingHasSession = recordingSession.sessionStartedAtEpochMillis != null,
         walkedHikeId = walk.walkedHikeId,
-        walkPhase = walk.phase,
+        walkPhase = walk.controlPhase,
         hikeOnTop = activityChrome.hikeOnTop,
         recordingSessionId = recordingSession.sessionId,
         walkStartedAtEpochMillis = walk.walkStartedAtEpochMillis
@@ -368,6 +369,7 @@ private fun CapsuleStatusButton(
             )
             is MapActivity.Walk -> WalkCapsuleStatusContent(
                 phase = activityChrome.walkSession.phase,
+                isLocationOff = activityChrome.walkSession.isLocationOff,
                 activeSecondsProvider = activityChrome.walkActiveSecondsProvider
             )
         }
@@ -383,7 +385,11 @@ private fun RecordingCapsuleStatusContent(
 ) {
     CapsuleStatusColumn(
         dotColor = recordingDotColor(session.phase),
-        title = recordingPhaseTitle(session.phase, session.isAutoPaused)
+        title = if (session.isLocationOff) {
+            stringResource(CoreUiR.string.location_off_title)
+        } else {
+            recordingPhaseTitle(session.phase, session.isAutoPaused)
+        }
     ) {
         RecordingCapsuleFiguresLeaf(
             phase = session.phase,
@@ -396,12 +402,20 @@ private fun RecordingCapsuleStatusContent(
 }
 
 @Composable
-private fun WalkCapsuleStatusContent(phase: TrailWalkPhase?, activeSecondsProvider: () -> Double) {
+private fun WalkCapsuleStatusContent(
+    phase: TrailWalkPhase?,
+    isLocationOff: Boolean,
+    activeSecondsProvider: () -> Double
+) {
     val isLive = phase == TrailWalkPhase.FOLLOWING
     CapsuleStatusColumn(
         dotColor = if (isLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
         title = stringResource(
-            if (isLive) R.string.activity_capsule_walk_active else R.string.activity_capsule_walk_paused
+            when {
+                isLocationOff -> CoreUiR.string.location_off_title
+                isLive -> R.string.activity_capsule_walk_active
+                else -> R.string.activity_capsule_walk_paused
+            }
         )
     ) {
         WalkCapsuleFiguresLeaf(

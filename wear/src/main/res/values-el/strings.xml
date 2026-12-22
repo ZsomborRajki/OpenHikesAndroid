@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Επιτρέψτε την ακριβή τοποθεσία για να ακολουθήσετε μια διαδρομή με το ρολόι σας.</string>
     <string name="follow_permission_allow">Επιτρέψτε</string>
     <string name="follow_refusal_service">Αυτό το ρολόι δεν μπόρεσε να ξεκινήσει την ακολούθηση αυτής της διαδρομής. Δοκιμάστε ξανά.</string>
+    <string name="location_off_title">Τοποθεσία ανενεργή</string>
+    <string name="location_off_note">Η τοποθεσία είναι ανενεργή σε αυτό το ρολόι. Ενεργοποιήστε την στις Ρυθμίσεις και μετά επιστρέψτε εδώ.</string>
+    <string name="location_open_settings">Άνοιγμα Ρυθμίσεων</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Κρατήστε αριστερά στη διακλάδωση</string>
