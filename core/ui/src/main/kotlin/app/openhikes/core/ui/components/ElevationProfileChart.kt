@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -76,6 +77,8 @@ private val PlaceholderIconSize = 32.dp
 private val PlaceholderSpinnerSize = 28.dp
 private val PlaceholderSpinnerStroke = 2.5.dp
 private const val PLACEHOLDER_TINT_ALPHA = 0.12f
+
+/** The room over the plot for the readout, at the least. See [plotTop]. */
 private val AxisPaddingTop = 28.dp
 private val AxisPaddingBottom = 8.dp
 private val AxisLabelPaddingHorizontal = 4.dp
@@ -129,6 +132,7 @@ fun ElevationProfileChart(
 
     val accentColor = parseHexColorOrDefault(tintHex, MaterialTheme.colorScheme.primary)
     var plotWidthPx by remember { mutableIntStateOf(0) }
+    var readoutHeightPx by remember { mutableIntStateOf(0) }
     val domain = remember(profile) { elevationDomain(profile) }
 
     Column(
@@ -146,6 +150,7 @@ fun ElevationProfileChart(
                 accentColor = accentColor,
                 domainMin = domain.start,
                 domainMax = domain.endInclusive,
+                readoutHeightPx = { readoutHeightPx },
                 coverage = coverage,
                 modifier = Modifier.fillMaxSize()
             )
@@ -165,6 +170,8 @@ fun ElevationProfileChart(
                 domainMin = domain.start,
                 domainMax = domain.endInclusive,
                 plotWidthPx = plotWidthPx,
+                readoutHeightPx = { readoutHeightPx },
+                onReadoutHeight = { readoutHeightPx = it },
                 scrubDistanceProvider = scrubDistanceProvider,
                 modifier = Modifier.fillMaxSize()
             )
@@ -234,6 +241,7 @@ private fun ElevationProfilePlot(
     accentColor: Color,
     domainMin: Double,
     domainMax: Double,
+    readoutHeightPx: () -> Int,
     coverage: ElevationChartCoverage?,
     modifier: Modifier = Modifier
 ) {
@@ -244,7 +252,7 @@ private fun ElevationProfilePlot(
     val bands = remember(coverage, profile) { coverage?.bands(profile.totalDistanceMeters) }
 
     Canvas(modifier = modifier) {
-        val topPad = AxisPaddingTop.toPx()
+        val topPad = plotTop(readoutHeightPx())
         val bottomPad = AxisPaddingBottom.toPx()
         val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
@@ -282,6 +290,13 @@ private fun ElevationProfilePlot(
         }
     }
 }
+
+/**
+ * Where the plot starts, for the profile and for the marker on it: under the readout, which large
+ * text makes taller than [AxisPaddingTop], so it never covers the marker at the trail's highest
+ * point. The readout is measured before anything is drawn, so this is right in the first frame.
+ */
+private fun DrawScope.plotTop(readoutHeightPx: Int): Float = max(AxisPaddingTop.toPx(), readoutHeightPx.toFloat())
 
 private data class PlotGeometry(
     val width: Float,
@@ -504,6 +519,8 @@ private fun ElevationScrubOverlay(
     domainMin: Double,
     domainMax: Double,
     plotWidthPx: Int,
+    readoutHeightPx: () -> Int,
+    onReadoutHeight: (Int) -> Unit,
     scrubDistanceProvider: () -> Double,
     modifier: Modifier = Modifier
 ) {
@@ -514,7 +531,7 @@ private fun ElevationScrubOverlay(
     // chart's static plot, even when the readout's width changes.
     Box(modifier = modifier.graphicsLayer {}) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val topPad = AxisPaddingTop.toPx()
+            val topPad = plotTop(readoutHeightPx())
             val bottomPad = AxisPaddingBottom.toPx()
             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
             val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
@@ -540,7 +557,9 @@ private fun ElevationScrubOverlay(
             distanceUnit = distanceUnit,
             plotWidthPx = plotWidthPx,
             scrubDistanceProvider = scrubDistanceProvider,
-            modifier = Modifier.align(Alignment.TopStart)
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { onReadoutHeight(it.height) }
         )
     }
 }

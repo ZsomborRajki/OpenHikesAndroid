@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -8,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
@@ -15,15 +17,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
@@ -331,17 +338,40 @@ class ElevationProfileChartTest {
         composeRule.onNodeWithText("600 m – 812 m").assertIsDisplayed()
     }
 
-    private fun setChart(profile: RouteProfile) {
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun atTheLargestTextTheReadoutLeavesTheMarkerOnTheSummitWhole() {
+        // Level at the top, so the line beside the marker is at the marker's own height.
+        val profile = profileOf(600.0, 800.0, 800.0, 800.0, 600.0)
+        setChart(profile, scrubDistance = profile.totalDistanceMeters / 2.0, fontScale = 2f)
+
+        val readoutBottom = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT).fetchSemanticsNode()
+            .let { it.positionInRoot.y + it.size.height }
+        assertThat(readoutBottom).isGreaterThan(28f) // The room it has at normal text.
+        val picture = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).captureToImage().toPixelMap()
+        val middle = picture.width / 2
+        val halo = (0 until picture.height).filter { picture[middle, it] == Color.White }
+        val line = (0 until picture.height).filter { picture[middle - 40, it] == Color(0xFF1B7F3B) }
+
+        assertThat(halo.first().toFloat()).isAtLeast(readoutBottom)
+        // Eight dp either side of the middle, and the profile runs through the middle.
+        assertThat(halo.last() - halo.first()).isIn(14..16)
+        assertThat(line.average()).isWithin(1.0).of((halo.first() + halo.last()) / 2.0)
+    }
+
+    private fun setChart(profile: RouteProfile, scrubDistance: Double = 0.0, fontScale: Float = 1f) {
         composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                Box(modifier = Modifier.width(360.dp)) {
-                    ElevationProfileChart(
-                        profile = profile,
-                        distanceUnit = DistanceUnit.METRIC,
-                        tintHex = "#1B7F3B",
-                        scrubDistanceProvider = { 0.0 },
-                        onScrubDistance = {}
-                    )
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                OpenHikesTheme(dynamicColor = false) {
+                    Box(modifier = Modifier.width(360.dp).background(Color.Black)) {
+                        ElevationProfileChart(
+                            profile = profile,
+                            distanceUnit = DistanceUnit.METRIC,
+                            tintHex = "#1B7F3B",
+                            scrubDistanceProvider = { scrubDistance },
+                            onScrubDistance = {}
+                        )
+                    }
                 }
             }
         }
