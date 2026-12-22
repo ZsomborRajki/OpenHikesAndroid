@@ -77,7 +77,6 @@
     <string name="community_preview_open_in_my_hikes">Megnyitás a Saját túrákban</string>
     <string name="community_preview_already_in_list">Ez a túra már szerepel a listájában.</string>
     <string name="community_preview_import_failed">Nem sikerült menteni ezt a túrát a könyvtárába.</string>
-    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Ezt az útvonalat az OpenStreetMap közreműködői térképezték fel.</string>
     <string name="community_preview_osm_link">Megtekintés vagy javítás az OpenStreetMapen</string>
     <plurals name="community_preview_photos_failed">

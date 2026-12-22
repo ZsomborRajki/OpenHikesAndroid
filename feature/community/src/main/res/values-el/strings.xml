@@ -77,7 +77,6 @@
     <string name="community_preview_open_in_my_hikes">Άνοιγμα στις πεζοπορίες μου</string>
     <string name="community_preview_already_in_list">Αυτή η πεζοπορία υπάρχει ήδη στη λίστα σας.</string>
     <string name="community_preview_import_failed">Αδυναμία αποθήκευσης αυτής της πεζοπορίας στη βιβλιοθήκη σας.</string>
-    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Αυτή η διαδρομή έχει χαρτογραφηθεί από τους συντελεστές του OpenStreetMap.</string>
     <string name="community_preview_osm_link">Προβολή ή διόρθωση στο OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

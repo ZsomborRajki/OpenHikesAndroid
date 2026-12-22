@@ -42,10 +42,16 @@ internal class CommunityTrailSave(
     val focus: MapFocusToken,
     private val result: Deferred<Result<CommunityImportOutcome>>
 ) {
-    private val isTaken = AtomicBoolean(false)
+    private val isSeen = AtomicBoolean(false)
 
-    /** Waits for how the save ended, or answers `null` if that has been said already: it is said once. */
-    suspend fun take(): Result<CommunityImportOutcome>? = result.await().takeIf { isTaken.compareAndSet(false, true) }
+    /** Waits for how the save ended. */
+    suspend fun await(): Result<CommunityImportOutcome> = result.await()
+
+    /**
+     * The hiker has seen how the save ended, or is about to be told: it is said once. Answers
+     * whether nobody had said so before.
+     */
+    fun markSeen(): Boolean = isSeen.compareAndSet(false, true)
 
     /** Waits until the save has ended, however it does, and so reads none of its photo files any more. */
     suspend fun join() = result.join()
@@ -62,12 +68,14 @@ data class CommunitySaveFailure(val token: Long, val title: String)
  * than starting a second one. A save already finished is recognized by the library itself, which
  * answers with the hike it has.
  *
- * A save waits for the preview's photo search. Leaving the preview ends that search, so the save
- * goes on with the photos that had arrived; the hike is owed the others, and offers to fetch them.
+ * A save waits for the preview's photo search. Leaving the preview ends that search once it has
+ * picked the photos, so the save goes on with those that had arrived; the hike is owed the others,
+ * and offers to fetch them.
  *
- * The preview shows how its save ended while it is there ([CommunityTrailSave.take]). Once it has
- * closed ([leave]), or the hiker has gone on to something else, the hike lands through
- * [HikeLandings], and a failure waits in [failures] for the app to say it.
+ * How a save ended is this owner's to say until the hiker has seen it on the preview
+ * ([CommunityTrailSave.markSeen]). If the preview closes first, or the hiker has gone on to
+ * something else ([sayElsewhere]), the hike lands through [HikeLandings], and a failure waits in
+ * [failures] for the app to say it.
  *
  * Nothing resumes a save the system ends the app in the middle of. The library writes a hike whole,
  * with the photos it is owed, or not at all, so what is left is the hike with photos to fetch or
@@ -114,30 +122,30 @@ class CommunityTrailSaver @Inject constructor(
         runCatching { hikeRepository.importCommunityTrail(trail.listing, trail.route, trail.photos).getOrThrow() }
             .onFailure { error -> if (error is CancellationException) throw error }
 
-    /** The preview that asked for [save] has closed: how it ends is said wherever the hiker is. */
-    internal fun leave(save: CommunityTrailSave) {
-        applicationScope.launch { save.take()?.let { result -> sayElsewhere(save, result) } }
-    }
-
     /** Whether the hiker is still where they asked for a hike at [focus]. */
     internal fun holds(focus: MapFocusToken): Boolean = landings.holds(focus)
 
-    /** Says how [save] ended to a hiker who has gone on to something else. */
-    internal fun sayElsewhere(save: CommunityTrailSave, result: Result<CommunityImportOutcome>) {
-        result.fold(
-            onSuccess = { saved -> land(saved.hikeId, save.focus) },
-            onFailure = {
-                val failure = CommunitySaveFailure(nextFailureToken.incrementAndGet(), save.title)
-                failuresFlow.update { failures -> failures + failure }
-            }
-        )
+    /**
+     * The hiker has left the preview that asked for [save], or gone on to something else over it:
+     * how it ends is said wherever they are, unless they had already seen it there.
+     */
+    internal fun sayElsewhere(save: CommunityTrailSave) {
+        applicationScope.launch {
+            val result = save.await()
+            if (!save.markSeen()) return@launch
+            result.fold(
+                onSuccess = { saved -> land(saved.hikeId, save.focus) },
+                onFailure = {
+                    val failure = CommunitySaveFailure(nextFailureToken.incrementAndGet(), save.title)
+                    failuresFlow.update { failures -> failures + failure }
+                }
+            )
+        }
     }
 
     /** Hands over the saved hike [hikeId], asked for at [focus], to open or be said. */
-    internal fun land(hikeId: HikeId, focus: MapFocusToken) {
-        applicationScope.launch {
-            hikeRepository.hikes.first().firstOrNull { it.id == hikeId }?.let { landings.land(focus, it) }
-        }
+    private suspend fun land(hikeId: HikeId, focus: MapFocusToken) {
+        hikeRepository.hikes.first().firstOrNull { it.id == hikeId }?.let { landings.land(focus, it) }
     }
 
     fun onFailureDismissed(token: Long) {

@@ -12,7 +12,6 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.MapFocusToken
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.RouteHighlightState
@@ -57,6 +56,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Loading lifecycle of a curated community trail preview.
@@ -140,6 +142,10 @@ private data class PreviewPhotosState(
      */
     val photosToSave: List<CommonsTrailPhoto>
         get() = (photos + pickedPhotos).distinctBy(CommonsTrailPhoto::id)
+
+    /** Whether Commons is still being asked which photos there are, before the first download. */
+    val isPicking: Boolean
+        get() = isSearching && pickedPhotos.isEmpty()
 }
 
 private data class PreviewImportState(
@@ -150,10 +156,10 @@ private data class PreviewImportState(
 )
 
 /**
- * A saved hike about to open. [focus] is when the hiker asked for the save that has just ended, so
- * the hike opens only if they chose nothing else since; `null` for a hike they asked to open.
+ * A saved hike about to open. [save] is the one that has just ended, so the hike opens only if the
+ * hiker chose nothing else since they asked for it; `null` for a hike they asked to open.
  */
-private data class SavedHikeToOpen(val hikeId: HikeId, val focus: MapFocusToken? = null)
+private data class SavedHikeToOpen(val hikeId: HikeId, val save: CommunityTrailSave? = null)
 
 /**
  * The saved copy of this listing in My Hikes, if any, and how many Commons photos it is still owed.
@@ -208,6 +214,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     private var analysisJob: Job? = null
     private var commonsJob: Job? = null
     private var askedSave: CommunityTrailSave? = null
+    private var hasLeft = false
 
     @Volatile
     private var visitStagingDir: File? = null
@@ -350,20 +357,25 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         } ?: return
         askedSave = save
         importState.update { it.copy(importError = false) }
-        viewModelScope.launch { save.take()?.let { result -> onSaveEnded(save, result) } }
+        viewModelScope.launch { onSaveEnded(save, save.await()) }
     }
 
     private fun onSaveEnded(save: CommunityTrailSave, result: Result<CommunityImportOutcome>) {
         val isStillHere = trailSaver.holds(save.focus)
-        if (!isStillHere) trailSaver.sayElsewhere(save, result)
+        if (!isStillHere) trailSaver.sayElsewhere(save)
         // A hike short of some photos stays on the preview, which offers them again.
         val hikeToOpen = result.getOrNull()?.takeIf { isStillHere && !it.hasPartialPhotoFailures }
         importState.update { current ->
             current.copy(
                 importError = result.isFailure,
-                pendingOpenHike = hikeToOpen?.let { SavedHikeToOpen(it.hikeId, save.focus) }
+                pendingOpenHike = hikeToOpen?.let { SavedHikeToOpen(it.hikeId, save) }
             )
         }
+    }
+
+    /** The hiker has seen on this preview how the save they asked for ended, so nothing says it again. */
+    fun onSaveResultSeen() {
+        askedSave?.markSeen()
     }
 
     fun onRetryFailedPhotos() {
@@ -389,9 +401,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     fun onOpeningSavedHike(): Boolean {
         val pending = importState.value.pendingOpenHike ?: return false
         importState.update { it.copy(pendingOpenHike = null) }
-        val focus = pending.focus
-        val mayOpen = focus == null || trailSaver.holds(focus)
-        if (focus != null && !mayOpen) trailSaver.land(pending.hikeId, focus)
+        val save = pending.save ?: return true
+        val mayOpen = trailSaver.holds(save.focus)
+        if (mayOpen) save.markSeen() else trailSaver.sayElsewhere(save)
         return mayOpen
     }
 
@@ -534,7 +546,8 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         photosState.value = PreviewPhotosState(isSearching = true)
         val dir = stagingManager.newVisitDirectoryPath("preview")
         visitStagingDir = dir
-        commonsJob = viewModelScope.launch {
+        // Not a child of viewModelScope, which ends before a save has learned which photos there are.
+        commonsJob = applicationScope.launch(viewModelScope.coroutineContext.minusKey(Job)) {
             val landedById = LinkedHashMap<String, CommonsTrailPhoto>()
             val finalPhotos = runCatching {
                 commonsPhotoSource.photosAlongRoute(route, dir.absolutePath) { progress ->
@@ -567,6 +580,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     }
 
     private fun publishPreviewPhotos(photos: List<CommonsTrailPhoto>) {
+        if (hasLeft) return
         sessionStore.setPreviewPhotos(listingId, photos)
         photoPathById = photos.mapNotNull { photo ->
             photo.localFilePath?.let { path -> photo.id to path }
@@ -619,16 +633,23 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             .thenBy { it.pageId }
     )
 
+    /**
+     * Ends the photo search and deletes its directory. With a save waiting for a search that has
+     * not picked any photos yet, the search first gets [PICK_GRACE_MILLIS] to do so, so that the
+     * hike is owed them; their downloads are not waited for.
+     */
     private fun stopCommonsPhotoDiscovery() {
         val runningCommons = commonsJob
         val dirToClean = visitStagingDir
         val save = askedSave
+        val awaitsPick = save != null && photosState.value.isPicking
         commonsJob = null
         visitStagingDir = null
-        runningCommons?.cancel()
+        if (!awaitsPick) runningCommons?.cancel()
         if (dirToClean != null) {
             applicationScope.launch {
-                runningCommons?.join()
+                if (awaitsPick) withTimeoutOrNull(PICK_GRACE_MILLIS) { photosState.first { !it.isPicking } }
+                runningCommons?.cancelAndJoin()
                 // A save copies its photos out of this directory after the preview has closed.
                 save?.join()
                 stagingManager.deleteDirectory(dirToClean)
@@ -637,10 +658,11 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
+        hasLeft = true
         loadJob?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
-        askedSave?.let(trailSaver::leave)
+        askedSave?.let(trailSaver::sayElsewhere)
         stopCommonsPhotoDiscovery()
         routeHighlightState.clearIfHike(highlightHikeId)
         trailPhotosOverlayState.clearClaim(routeKey)
@@ -651,5 +673,6 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     companion object {
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val INITIAL_CLAIM_DEPTH = 2
+        private const val PICK_GRACE_MILLIS = 10_000L
     }
 }

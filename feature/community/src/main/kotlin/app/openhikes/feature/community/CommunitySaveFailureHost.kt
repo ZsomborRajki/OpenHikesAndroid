@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.ui.R as UiR
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DismissTouchTarget = 48.dp
@@ -38,7 +39,6 @@ fun CommunitySaveFailureHost(saver: CommunityTrailSaver) {
 internal fun CommunitySaveFailureDialog(trailTitle: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(OpenHikesTestTags.COMMUNITY_SAVE_FAILURE_DIALOG),
         title = { Text(text = trailTitle) },
         text = { Text(text = stringResource(R.string.community_preview_import_failed)) },
         confirmButton = {
@@ -48,7 +48,7 @@ internal fun CommunitySaveFailureDialog(trailTitle: String, onDismiss: () -> Uni
                     .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
                     .testTag(OpenHikesTestTags.COMMUNITY_SAVE_FAILURE_DISMISS)
             ) {
-                Text(text = stringResource(R.string.community_save_failed_dismiss))
+                Text(text = stringResource(UiR.string.activity_walk_end_refused_ok))
             }
         }
     )

@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -268,11 +269,77 @@ class CommunityTrailPreviewViewModelTest {
         advanceUntilIdle()
         assertThat(harness.viewModel.uiState.value.importError).isTrue()
         assertThat(harness.viewModel.uiState.value.isImporting).isFalse()
+        harness.viewModel.onSaveResultSeen()
 
         harness.leavePreview()
         advanceUntilIdle()
         assertThat(harness.trailSaver.failures.value).isEmpty()
         collector.cancel()
+    }
+
+    @Test
+    fun howASaveEndedIsSaidElsewhereIfThePreviewClosesBeforeTheHikerSawIt() = runTest {
+        val failing = createHarness()
+        advanceUntilIdle()
+        failing.hikeRepo.nextCommunityImportFailure = IOException("disk full")
+        failing.viewModel.onImport()
+        advanceUntilIdle()
+        // The preview has the result, and closes before drawing it.
+        failing.leavePreview()
+        advanceUntilIdle()
+        assertThat(failing.trailSaver.failures.value.map { it.title }).containsExactly(failing.trail.title)
+
+        val saving = createHarness()
+        advanceUntilIdle()
+        saving.viewModel.onImport()
+        advanceUntilIdle()
+        saving.leavePreview()
+        advanceUntilIdle()
+        assertThat(saving.landings.landed.map { it.id })
+            .containsExactly(saving.hikeRepo.hikes.first().single().id)
+    }
+
+    @Test
+    fun leavingBeforeAnyPhotoIsPickedStillOwesTheHikeThePhotosWithoutWaitingForThem() = runTest {
+        val releasePick = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            reportsLandings = true
+            beforeTrailPick = { releasePick.await() }
+            afterLanding = { awaitCancellation() }
+        })
+        runCurrent()
+        harness.viewModel.onImport()
+        runCurrent()
+
+        harness.leavePreview()
+        runCurrent()
+        assertThat(harness.hikeRepo.hikes.first()).isEmpty()
+        releasePick.complete(Unit)
+        runCurrent()
+
+        val saved = harness.hikeRepo.hikes.first().single()
+        val photoCount = harness.hikeRepo.observeHike(saved.id).first()!!.photos.size
+        val owedCount = harness.hikeRepo.observeMissingCommunityPhotoCount(saved.id).first()
+        assertThat(photoCount + owedCount).isEqualTo(2)
+        assertThat(owedCount).isAtLeast(1)
+        // A preview that has closed draws nothing on the map any more.
+        assertThat(harness.photosOverlayState.claimFor(CommunityTrailPreviewRoute(harness.trail.listingId))).isNull()
+    }
+
+    @Test
+    fun aSearchThatNeverPicksAPhotoDoesNotHoldTheSaveOnceTheHikerLeft() = runTest {
+        val harness = createHarness(configureCommons = { beforeTrailPick = { awaitCancellation() } })
+        advanceUntilIdle()
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.hikeRepo.hikes.first()).isEmpty()
+
+        harness.leavePreview()
+        advanceUntilIdle()
+
+        val saved = harness.hikeRepo.hikes.first().single()
+        assertThat(harness.hikeRepo.observeMissingCommunityPhotoCount(saved.id).first()).isEqualTo(0)
+        assertThat(harness.landings.landed.map { it.id }).containsExactly(saved.id)
     }
 
     @Test

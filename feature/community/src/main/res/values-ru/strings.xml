@@ -77,7 +77,6 @@
     <string name="community_preview_open_in_my_hikes">Открыть в моих походах</string>
     <string name="community_preview_already_in_list">Этот поход уже есть в вашем списке.</string>
     <string name="community_preview_import_failed">Не удалось сохранить этот поход в вашей библиотеке.</string>
-    <string name="community_save_failed_dismiss">ОК</string>
     <string name="community_preview_osm_attribution">Этот маршрут нанесен на карту участниками OpenStreetMap.</string>
     <string name="community_preview_osm_link">Посмотреть или исправить в OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

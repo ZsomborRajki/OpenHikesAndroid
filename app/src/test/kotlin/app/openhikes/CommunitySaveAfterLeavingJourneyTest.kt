@@ -5,8 +5,10 @@ import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -136,18 +138,14 @@ class CommunitySaveAfterLeavingJourneyTest {
         ActivityScenario.launch<MainActivity>(launchIntent(failsFirstSave = true)).use { _ ->
             saveTrailAndLeave()
 
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.COMMUNITY_SAVE_FAILURE_DIALOG),
-                JOURNEY_WAIT_MILLIS
-            )
-            composeRule.onNode(hasText(string(CommunityR.string.community_preview_import_failed))).assertExists()
+            val failure = hasAnyAncestor(isDialog()) and
+                hasText(string(CommunityR.string.community_preview_import_failed))
+            composeRule.waitUntilExactlyOneExists(failure, JOURNEY_WAIT_MILLIS)
+            composeRule.onNode(hasAnyAncestor(isDialog()) and hasText(TRAIL_TITLE)).assertExists()
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_SAVE_FAILURE_DISMISS)
                 .assertHeightIsAtLeast(48.dp)
                 .performClick()
-            composeRule.waitUntilDoesNotExist(
-                hasTestTag(OpenHikesTestTags.COMMUNITY_SAVE_FAILURE_DIALOG),
-                JOURNEY_WAIT_MILLIS
-            )
+            composeRule.waitUntilDoesNotExist(failure, JOURNEY_WAIT_MILLIS)
             assertThat(library()).isEmpty()
         }
     }

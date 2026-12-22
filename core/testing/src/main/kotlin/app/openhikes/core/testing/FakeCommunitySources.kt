@@ -111,6 +111,9 @@ class FakeCommonsPhotoSource(
     /** Photos picked along with the route's when [reportsLandings], whose downloads then fail. */
     var undeliveredPhotos: List<CommonsTrailPhoto> = emptyList()
 
+    /** Runs before any photo along a route is picked; a test can suspend here to hold the search. */
+    var beforeTrailPick: suspend () -> Unit = {}
+
     /** Runs after each landing is reported, so a test can act while the rest are still landing. */
     var afterLanding: suspend (CommonsTrailPhoto) -> Unit = {}
 
@@ -119,6 +122,7 @@ class FakeCommonsPhotoSource(
         stagingDirectoryPath: String
     ): List<CommonsTrailPhoto> {
         trailRequests.add(route)
+        beforeTrailPick()
         if (!answersRoutes) throw CommonsRouteUnansweredException()
         val bytes = stagedTrailPhotoBytes ?: return trailPhotos
         return trailPhotos.map { stage(it, bytes, stagingDirectoryPath) }

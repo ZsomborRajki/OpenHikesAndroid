@@ -77,7 +77,6 @@
     <string name="community_preview_open_in_my_hikes">Abrir en «Mis excursiones»</string>
     <string name="community_preview_already_in_list">Esta excursión ya está en tu lista.</string>
     <string name="community_preview_import_failed">No se ha podido guardar esta excursión en tu biblioteca.</string>
-    <string name="community_save_failed_dismiss">Aceptar</string>
     <string name="community_preview_osm_attribution">Esta ruta la cartografían colaboradores de OpenStreetMap.</string>
     <string name="community_preview_osm_link">Verlo o corregirlo en OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

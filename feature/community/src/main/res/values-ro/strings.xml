@@ -77,7 +77,6 @@
     <string name="community_preview_open_in_my_hikes">Deschideți în „Drumețiile mele”</string>
     <string name="community_preview_already_in_list">Această drumeție este deja în lista dvs.</string>
     <string name="community_preview_import_failed">Această drumeție nu a putut fi salvată în biblioteca dvs.</string>
-    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">Această rută este cartografiată de contribuitorii OpenStreetMap.</string>
     <string name="community_preview_osm_link">Afișați sau corectați pe OpenStreetMap</string>
     <plurals name="community_preview_photos_failed">

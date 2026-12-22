@@ -39,11 +39,11 @@ class CommunityTrailSaverTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertThat(saver.isSaving(listing.id).first()).isFalse()
-        val savedId = checkNotNull(save.take()).getOrThrow().hikeId
+        val savedId = save.await().getOrThrow().hikeId
 
         val again = checkNotNull(saver.save(listing))
         advanceUntilIdle()
-        assertThat(checkNotNull(again.take()).getOrThrow().hikeId).isEqualTo(savedId)
+        assertThat(again.await().getOrThrow().hikeId).isEqualTo(savedId)
         assertThat(repository.hikes.first().map { it.id }).containsExactly(savedId)
     }
 
@@ -53,12 +53,12 @@ class CommunityTrailSaverTest {
         val save = checkNotNull(saver.save(listing))
         advanceUntilIdle()
 
-        saver.leave(save)
-        saver.leave(save)
+        saver.sayElsewhere(save)
+        saver.sayElsewhere(save)
         advanceUntilIdle()
 
         assertThat(landings.landed.map { it.displayTitle }).containsExactly(listing.title)
-        assertThat(save.take()).isNull()
+        assertThat(save.markSeen()).isFalse()
     }
 
     @Test
@@ -67,11 +67,11 @@ class CommunityTrailSaverTest {
         repository.communityImportGate = CompletableDeferred<Unit>().apply {
             completeExceptionally(IOException("disk full"))
         }
-        saver.leave(checkNotNull(saver.save(listing)))
+        saver.sayElsewhere(checkNotNull(saver.save(listing)))
         advanceUntilIdle()
         repository.communityImportGate = null
         repository.nextCommunityImportFailure = IOException("disk full")
-        saver.leave(checkNotNull(saver.save(otherListing)))
+        saver.sayElsewhere(checkNotNull(saver.save(otherListing)))
         advanceUntilIdle()
 
         val failures = saver.failures.value

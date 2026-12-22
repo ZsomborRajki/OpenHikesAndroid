@@ -81,7 +81,6 @@
     <string name="community_preview_open_in_my_hikes">Open in My Hikes</string>
     <string name="community_preview_already_in_list">This hike is already in your list.</string>
     <string name="community_preview_import_failed">Couldn’t save this hike to your library.</string>
-    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">This route is mapped by OpenStreetMap contributors.</string>
     <string name="community_preview_osm_link">View or correct it on OpenStreetMap</string>
 

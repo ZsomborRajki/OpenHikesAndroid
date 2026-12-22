@@ -62,7 +62,7 @@ class CommunitySaveFailureHostTest {
         val save = saver.save(listing.id, listing.title, photoSearch = null) {
             CommunityTrailToSave(listing = listing, route = listing.route, photos = emptyList())
         }
-        saver.leave(checkNotNull(save))
+        saver.sayElsewhere(checkNotNull(save))
         composeRule.waitForIdle()
     }
 }

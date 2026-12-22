@@ -76,7 +76,6 @@
     <string name="community_preview_open_in_my_hikes">“マイハイキング”で開く</string>
     <string name="community_preview_already_in_list">このハイキングはすでにリストにあります。</string>
     <string name="community_preview_import_failed">このハイキングをライブラリに保存できませんでした。</string>
-    <string name="community_save_failed_dismiss">OK</string>
     <string name="community_preview_osm_attribution">このルートはOpenStreetMapの寄稿者によって登録されています。</string>
     <string name="community_preview_osm_link">OpenStreetMapで表示または修正</string>
     <plurals name="community_preview_photos_failed">
