@@ -18,6 +18,9 @@ enum class LiveUpdateRunState {
     RECORDING,
     AUTO_PAUSED,
     PAUSED,
+
+    /** A recording or a walk that waits, and goes on by itself, because Location is switched off on the phone. */
+    LOCATION_OFF,
     SAVING,
     FOLLOWING,
 

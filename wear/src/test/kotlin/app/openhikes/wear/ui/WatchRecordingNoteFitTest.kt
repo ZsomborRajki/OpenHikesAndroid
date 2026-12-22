@@ -3,7 +3,6 @@ package app.openhikes.wear.ui
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
-import android.icu.text.BreakIterator
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -14,12 +13,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,7 +30,6 @@ import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
-import app.openhikes.wear.record.WatchStartRefusal
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
 import kotlin.math.hypot
@@ -97,22 +92,6 @@ class WatchRecordingNoteFitTest {
             composeRule.onNode(hasScrollToNodeAction())
                 .performScrollToNode(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
             val label = configured(shown).getString(R.string.location_open_settings)
-            val layout = layoutOf(composeRule.onNodeWithText(label, useUnmergedTree = true))
-            "“$label” in $tag".takeIf { layout.hasVisualOverflow || splitsAWord(layout, shown.locale) }
-        }
-
-        assertThat(misfits).isEmpty()
-    }
-
-    @Test
-    fun theDismissButtonKeepsItsWordWholeInEveryLanguageAtTheLargestFont() {
-        showScreen()
-
-        val misfits = declaredAppLocaleTags().mapNotNull { tag ->
-            shown = Shown(Locale.forLanguageTag(tag), Reason.START_REFUSED)
-            composeRule.waitForIdle()
-            val label = configured(shown).getString(R.string.refusal_dismiss)
-            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(label))
             val layout = layoutOf(composeRule.onNodeWithText(label, useUnmergedTree = true))
             "“$label” in $tag".takeIf { layout.hasVisualOverflow || splitsAWord(layout, shown.locale) }
         }
@@ -187,12 +166,6 @@ class WatchRecordingNoteFitTest {
     private fun stopButton(): Rect =
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
 
-    private fun layoutOf(text: SemanticsNodeInteraction): TextLayoutResult {
-        val layouts = mutableListOf<TextLayoutResult>()
-        text.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        return layouts.single()
-    }
-
     /** Whether every line is inside the round screen while the note stands in its middle. */
     private fun fitsTheRoundScreen(layout: TextLayoutResult): Boolean {
         val radius = context.resources.displayMetrics.run { minOf(widthPixels, heightPixels) } / 2f
@@ -203,12 +176,6 @@ class WatchRecordingNoteFitTest {
             val reachY = maxOf(middleY - layout.getLineTop(line), layout.getLineBottom(line) - middleY)
             hypot(reachX, reachY) <= radius
         }
-    }
-
-    /** Whether a line ends where the language disallows a break. */
-    private fun splitsAWord(layout: TextLayoutResult, locale: Locale): Boolean {
-        val boundaries = BreakIterator.getLineInstance(locale).apply { setText(layout.layoutInput.text.text) }
-        return (0 until layout.lineCount - 1).any { line -> !boundaries.isBoundary(layout.getLineEnd(line)) }
     }
 
     private fun configured(shown: Shown): Context {
@@ -223,8 +190,7 @@ class WatchRecordingNoteFitTest {
         NONE(title = null, noteTag = null),
         STORAGE_FULL(R.string.record_paused_storage_title, WatchTestTags.RECORD_STORAGE_NOTE),
         LOCATION_OFF(R.string.location_off_title, WatchTestTags.LOCATION_OFF_NOTE),
-        AUTO_PAUSED(R.string.watch_auto_paused_title, noteTag = null),
-        START_REFUSED(title = null, WatchTestTags.RECORD_REFUSAL)
+        AUTO_PAUSED(R.string.watch_auto_paused_title, noteTag = null)
     }
 
     private data class Shown(
@@ -234,14 +200,11 @@ class WatchRecordingNoteFitTest {
         val fontScale: Float = LARGEST_FONT_SCALE
     ) {
         val state: WatchRecordingState
-            get() = when (reason) {
-                Reason.START_REFUSED -> WatchRecordingState.Idle(WatchStartRefusal.SERVICE)
-                else -> WatchRecordingFixtures.active(isPaused = isPaused).copy(
-                    storageFull = reason == Reason.STORAGE_FULL,
-                    locationUnavailable = reason == Reason.LOCATION_OFF,
-                    isAutoPaused = reason == Reason.AUTO_PAUSED
-                )
-            }
+            get() = WatchRecordingFixtures.active(isPaused = isPaused).copy(
+                storageFull = reason == Reason.STORAGE_FULL,
+                locationUnavailable = reason == Reason.LOCATION_OFF,
+                isAutoPaused = reason == Reason.AUTO_PAUSED
+            )
     }
 
     private companion object {

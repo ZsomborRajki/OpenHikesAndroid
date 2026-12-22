@@ -272,4 +272,8 @@
     <string name="offline_download_status_retrying">Otomatik olarak yeniden deneniyor</string>
     <string name="offline_download_status_downloading">%1$s / %2$s</string>
     <string name="offline_download_status_checking">Denetleniyor…</string>
+
+    <string name="location_off_title">Konum kapalı</string>
+    <string name="location_off_body">Konum yeniden açıldığında yürüyüşünüz kendiliğinden sürer. Şimdiye kadarki her şey korunur.</string>
+    <string name="location_off_turn_on">Konum’u Aç</string>
 </resources>

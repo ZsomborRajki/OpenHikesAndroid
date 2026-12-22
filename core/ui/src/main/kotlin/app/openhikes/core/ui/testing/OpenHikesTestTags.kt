@@ -223,6 +223,8 @@ object OpenHikesTestTags {
     const val RECORDING_RECOVERY_NOTICE = "recording-recovery-notice"
     const val RECORDING_RECOVERY_DISMISS = "recording-recovery-dismiss"
     const val RECORDING_CONDITIONS_NOTICE = "recording-conditions-notice"
+    const val LOCATION_OFF_NOTICE = "location-off-notice"
+    const val LOCATION_OFF_TURN_ON = "location-off-turn-on"
     const val RECORDING_LIBRARY_UNAVAILABLE_NOTICE = "recording-library-unavailable-notice"
     const val RECORDING_KEPT_NOTICE = "recording-kept-notice"
     const val RECORDING_KEPT_SUMMARY = "recording-kept-summary"

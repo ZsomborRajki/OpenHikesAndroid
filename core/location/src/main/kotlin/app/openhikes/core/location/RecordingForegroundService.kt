@@ -192,10 +192,10 @@ class RecordingForegroundService : Service() {
                 kind = LiveUpdateKind.FOLLOWING,
                 sessionId = walkId ?: "walk-${hikeId.orEmpty()}",
                 title = walkSession.walkedHikeTitle,
-                runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
-                    LiveUpdateRunState.PAUSED
-                } else {
-                    LiveUpdateRunState.FOLLOWING
+                runState = when {
+                    walkSession.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+                    walkSession.phase == TrailWalkPhase.PAUSED -> LiveUpdateRunState.PAUSED
+                    else -> LiveUpdateRunState.FOLLOWING
                 },
                 distanceMeters = walkProgress.metersLeft,
                 isOnRoute = walkProgress.isOnRoute,
@@ -230,7 +230,11 @@ class RecordingForegroundService : Service() {
     private fun toFallbackRunState(state: RecordingSessionState): LiveUpdateRunState? = when (state.phase) {
         RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS
         RecordingPhase.RECORDING -> LiveUpdateRunState.RECORDING
-        RecordingPhase.PAUSED -> if (state.isAutoPaused) LiveUpdateRunState.AUTO_PAUSED else LiveUpdateRunState.PAUSED
+        RecordingPhase.PAUSED -> when {
+            state.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+            state.isAutoPaused -> LiveUpdateRunState.AUTO_PAUSED
+            else -> LiveUpdateRunState.PAUSED
+        }
         RecordingPhase.SAVING -> LiveUpdateRunState.SAVING
         RecordingPhase.IDLE,
         RecordingPhase.RECOVERING,

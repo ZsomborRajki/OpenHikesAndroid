@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,9 +32,12 @@ import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchWalkClock
 
-/** A line of small text on the watch's recording screen; [live] lets TalkBack read it as it changes. */
+/**
+ * A line of small text on the watch's recording screens. [live] lets TalkBack read it as it appears
+ * or changes, and again in the same words each time [occurrence] changes.
+ */
 @Composable
-internal fun RecordNote(text: String, tag: String? = null, live: Boolean = false) {
+internal fun RecordNote(text: String, tag: String? = null, live: Boolean = false, occurrence: String? = null) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
@@ -41,22 +45,38 @@ internal fun RecordNote(text: String, tag: String? = null, live: Boolean = false
         modifier = Modifier
             .watchListTextPadding()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .semantics { if (live) liveRegion = LiveRegionMode.Polite }
+            .semantics {
+                if (live) {
+                    liveRegion = LiveRegionMode.Polite
+                    // Compose reports any property that changes, this one too, and TalkBack reads
+                    // out a live region that is reported.
+                    if (occurrence != null) this[NoteOccurrence] = occurrence
+                }
+            }
     )
+}
+
+private val NoteOccurrence = SemanticsPropertyKey<String>("NoteOccurrence")
+
+/** Why a button of the watch's own hike did nothing, or what went wrong with it. */
+@Composable
+internal fun RecordDismissibleNote(textRes: Int, onDismiss: () -> Unit) {
+    DismissibleNote(text = stringResource(textRes), tag = WatchTestTags.RECORD_REFUSAL, onDismiss = onDismiss)
 }
 
 /**
  * Why a button did nothing, or what went wrong. Stays until read: a hiker glancing at a wrist
- * under a sleeve misses a banner that fades.
+ * under a sleeve misses a banner that fades. TalkBack reads it out as it appears, and again for a
+ * new [occurrence].
  */
 @Composable
-internal fun RecordDismissibleNote(textRes: Int, onDismiss: () -> Unit) {
+internal fun DismissibleNote(text: String, tag: String, onDismiss: () -> Unit, occurrence: String? = null) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        RecordNote(text = stringResource(textRes), tag = WatchTestTags.RECORD_REFUSAL, live = true)
-        // The width of the list: a text button is a small circle, which split the word in two.
+        RecordNote(text = text, tag = tag, live = true, occurrence = occurrence)
+        // As wide as the list: a round text button is too narrow for the word.
         OutlinedButton(
             onClick = onDismiss,
             label = { Text(stringResource(R.string.refusal_dismiss)) },

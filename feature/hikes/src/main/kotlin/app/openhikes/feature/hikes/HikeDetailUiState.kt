@@ -89,6 +89,8 @@ data class HikeDetailUiState(
     val titleDraft: String = "",
     val showDeleteDialog: Boolean = false,
     val actionError: HikeDetailError? = null,
+    /** How many times something the hiker asked for here has failed: tells the same error twice apart. */
+    val failureCount: Int = 0,
     /** Switches whose latest change failed to save: each is back on what is stored. */
     val failedControlSaves: Set<HikeControl> = emptySet(),
     /**
