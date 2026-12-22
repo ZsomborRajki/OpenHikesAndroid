@@ -30,18 +30,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineRouteSaving
 import app.openhikes.core.ui.components.OfflineDownloadProgressIndicator
 import app.openhikes.core.ui.components.offlineDownloadProgress
+import app.openhikes.core.ui.components.offlineDownloadState
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -80,7 +84,7 @@ private fun HikeOfflineCountryActionButton(
 ) {
     val activeDownload = coverage.activeDownload
     val progress = offlineDownloadProgress(activeDownload)
-    val stateText = progress?.label ?: resolveStateDescription(coverage)
+    val savedStateText = resolveStateDescription(coverage)
     val accessibilityLabel = stringResource(R.string.hike_detail_offline_content_description)
 
     OutlinedButton(
@@ -90,7 +94,7 @@ private fun HikeOfflineCountryActionButton(
             .defaultMinSize(minHeight = TouchTargetMinSize)
             .semantics {
                 contentDescription = accessibilityLabel
-                stateDescription = stateText
+                if (progress != null) offlineDownloadState(progress) else stateDescription = savedStateText
             }
             .testTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON)
     ) {
@@ -185,13 +189,6 @@ internal fun HikeOfflineCountryDialog(
     onDismiss: () -> Unit
 ) {
     val active = coverage.activeDownload
-    val message = if (active?.phase == OfflineDownloadPhase.FAILED) {
-        failureCopy(active.failure)
-    } else {
-        offlineDownloadProgress(active, pausedStatusResource = R.string.hike_detail_offline_paused_conserving)
-            ?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG),
@@ -213,7 +210,7 @@ internal fun HikeOfflineCountryDialog(
                         .weight(1f, fill = false)
                         .verticalScroll(scrollState)
                 ) {
-                    Text(text = message, style = MaterialTheme.typography.bodyMedium)
+                    OfflineDialogMessage(active)
                     if (active != null) {
                         ActiveDownloadDialogActions(
                             countryId = active.country.id,
@@ -243,6 +240,29 @@ internal fun HikeOfflineCountryDialog(
             ) {
                 Text(text = stringResource(R.string.hike_detail_offline_close))
             }
+        }
+    )
+}
+
+/**
+ * What the dialog says of the download, or of the choice when there is none. TalkBack says it by itself
+ * once, when the wait for another try begins: the label holds still for the whole wait.
+ */
+@Composable
+private fun OfflineDialogMessage(active: OfflineCountryDownload?) {
+    val progress = offlineDownloadProgress(
+        active,
+        pausedStatusResource = R.string.hike_detail_offline_paused_conserving
+    )
+    Text(
+        text = if (active?.phase == OfflineDownloadPhase.FAILED) {
+            failureCopy(active.failure)
+        } else {
+            progress?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.semantics {
+            if (progress?.isRetrying == true) liveRegion = LiveRegionMode.Polite
         }
     )
 }

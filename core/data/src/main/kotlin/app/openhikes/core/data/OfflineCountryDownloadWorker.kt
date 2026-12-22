@@ -21,19 +21,24 @@ class OfflineCountryDownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val countryId = inputData.getString(KEY_COUNTRY_ID)?.takeIf { it.isNotBlank() }
             ?: return Result.failure()
-        val step = offlineCountryRepository.runScheduledDownloadStep(countryId)
+        val step = offlineCountryRepository.runScheduledDownloadStep(
+            countryId = countryId,
+            waitedForTryAt = inputData.keyValueMap[KEY_TRY_AT] as? Long
+        )
         return when (step.result) {
             OfflineDownloadExecutionResult.RETRY_LATER -> Result.retry()
-            OfflineDownloadExecutionResult.CONTINUE_SLICE -> continueSlice(countryId, step.attemptId)
+            OfflineDownloadExecutionResult.CONTINUE_SLICE,
+            OfflineDownloadExecutionResult.RETRY_CONNECTION -> continueDownload(countryId, step)
+
             OfflineDownloadExecutionResult.COMPLETED,
             OfflineDownloadExecutionResult.FAILED,
             OfflineDownloadExecutionResult.CANCELLED -> Result.success()
         }
     }
 
-    private suspend fun continueSlice(countryId: String, attemptId: Long?): Result = when (
-        offlineCountryRepository.continueScheduledDownload(countryId, attemptId) {
-            scheduler.enqueueContinuation(countryId)
+    private suspend fun continueDownload(countryId: String, step: OfflineDownloadExecutionStep): Result = when (
+        offlineCountryRepository.continueScheduledDownload(countryId, step.attemptId) {
+            scheduler.enqueueContinuation(countryId, step.delayMillis, step.tryAtEpochMillis)
         }
     ) {
         OfflineDownloadEnqueueResult.FAILED -> Result.failure()
@@ -42,5 +47,8 @@ class OfflineCountryDownloadWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_COUNTRY_ID = "country_id"
+
+        /** The planned try this request waited for, absent on every other request. */
+        const val KEY_TRY_AT = "try_at_epoch_millis"
     }
 }

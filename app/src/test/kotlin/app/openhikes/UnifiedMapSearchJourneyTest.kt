@@ -85,6 +85,9 @@ class UnifiedMapSearchJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH_PLACES_HEADER), 5_000L)
             composeRule.onNodeWithTag(OpenHikesTestTags.mapPlaceSuggestion(0)).assertIsDisplayed()
 
+            // The full-screen search hides the whole map.
+            assertThat(renderer.isMapCovered()).isTrue()
+
             // 2. Typing "Lattenberg" while still on My Hikes tab finds the OSM waymarked trail
             //    and opens its preview with its full route, leaving the query intact on back.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Lattenberg")
@@ -114,6 +117,7 @@ class UnifiedMapSearchJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_RESULTS).assertDoesNotExist()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), 5_000L)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_PLACE_MARKER), 5_000L)
+            assertThat(renderer.isMapCovered()).isFalse()
         }
     }
 
@@ -144,6 +148,8 @@ class UnifiedMapSearchJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), 5_000L)
             val beforeCount = renderer.handledCommands.value.size
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Budapest")
+            // Searching in the side panel leaves the map beside it in sight.
+            assertThat(renderer.isMapCovered()).isFalse()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performImeAction()
 
             composeRule.waitUntilMainLooperShows {

@@ -1,9 +1,12 @@
 package app.openhikes.shell
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.map.AddPlaceRequestRelay
@@ -131,6 +134,23 @@ class MapShellTemporaryLibraryTest {
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
     }
 
+    /** Nor are the Commons photos a dead process staged, and a second window leaves the first's alone. */
+    @Test
+    fun aTemporaryLibraryStillSweepsCommonsPhotosADeadProcessLeft() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val leftover = CommunityStagingManager(context, mainDispatcherRule.testDispatcher).createVisitDirectory("area")
+        val staging = CommunityStagingManager(context, mainDispatcherRule.testDispatcher)
+
+        shellViewModel(FakeHikeRepository(), communityStagingManager = staging) { LibraryStorageState.TEMPORARY }
+        advanceUntilIdle()
+        assertThat(leftover.exists()).isFalse()
+
+        val inUse = staging.createVisitDirectory("area")
+        shellViewModel(FakeHikeRepository(), communityStagingManager = staging) { LibraryStorageState.TEMPORARY }
+        advanceUntilIdle()
+        assertThat(inUse.exists()).isTrue()
+    }
+
     @Test
     fun aTemporaryLibraryNeverMakesTheHikerANewOne() = runTest {
         val tips = FakeFirstRunTipsRepository(initialEnabled = true)
@@ -191,6 +211,7 @@ class MapShellTemporaryLibraryTest {
         firstRunTips: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
         recording: FakeRecordingController = FakeRecordingController(),
         stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
+        communityStagingManager: CommunityStagingManager? = null,
         libraryBackupRepository: FakeLibraryBackupRepository? = null,
         libraryStorage: LibraryStorage
     ) = MapShellViewModel(
@@ -221,6 +242,7 @@ class MapShellTemporaryLibraryTest {
         appReviewPrompt = FakeAppReviewPrompt(),
         libraryStorage = libraryStorage,
         libraryBackupRepository = libraryBackupRepository,
-        stagedPlacePhotoStore = stagedPlacePhotoStore
+        stagedPlacePhotoStore = stagedPlacePhotoStore,
+        communityStagingManager = communityStagingManager
     )
 }

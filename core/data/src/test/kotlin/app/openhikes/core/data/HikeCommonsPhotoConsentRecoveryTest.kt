@@ -212,7 +212,7 @@ class HikeCommonsPhotoConsentRecoveryTest {
                 clock = clock,
                 ioDispatcher = dispatcher
             ),
-            stagingManager = CommunityStagingManager(context, clock, dispatcher),
+            stagingManager = CommunityStagingManager(context, dispatcher),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             consent = StoredCommonsPhotosConsent(repo),
             ioDispatcher = dispatcher,
