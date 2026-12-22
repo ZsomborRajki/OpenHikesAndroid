@@ -49,10 +49,11 @@ object AppRecordingNotification {
  */
 object AppMapLook {
     /**
-     * The default map style's background layer (the OpenHikes map's water), as `0xRRGGBB`. With no
-     * signal and no downloaded country, MapLibre draws this and the app's own layers, nothing else.
+     * The default map style's background layer (the OpenHikes map's color for ground it has no map
+     * of), as `0xRRGGBB`. With no signal, no downloaded country and nothing browsed before, MapLibre
+     * draws this and the app's own layers, nothing else.
      */
-    const val DEFAULT_STYLE_BACKGROUND_RGB = 0xAAD3DF
+    const val DEFAULT_STYLE_BACKGROUND_RGB = 0xD5D6D8
 
     /**
      * The default map style's land (its `earth` layer), as `0xRRGGBB`: what MapLibre draws where a

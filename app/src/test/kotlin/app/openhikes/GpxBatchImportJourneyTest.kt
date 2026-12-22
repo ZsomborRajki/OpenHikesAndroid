@@ -27,7 +27,6 @@ import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -175,19 +174,15 @@ class GpxBatchImportJourneyTest {
         registerFile(CROWDED_URI, CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 0))
     )
 
-    private fun registerFile(uriString: String, bytes: ByteArray): Uri {
-        val uri = Uri.parse(uriString)
-        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
-        return uri
-    }
+    private fun registerFile(uriString: String, bytes: ByteArray): Uri = serveDocument(uriString) { bytes }
 
     /** A file whose provider answers only once the latch is let go, like a slow cloud drive. */
     private fun holdFile(uriString: String, bytes: ByteArray): CountDownLatch {
         val release = CountDownLatch(1)
         heldFiles += release
-        shadowOf(context.contentResolver).registerInputStreamSupplier(Uri.parse(uriString)) {
+        serveDocument(uriString) {
             check(release.await(WAIT_MILLIS, TimeUnit.MILLISECONDS)) { "The held file was never let go" }
-            ByteArrayInputStream(bytes)
+            bytes
         }
         return release
     }

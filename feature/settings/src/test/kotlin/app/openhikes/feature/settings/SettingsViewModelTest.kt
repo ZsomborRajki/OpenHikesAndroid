@@ -540,25 +540,28 @@ class SettingsViewModelTest {
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
         viewModel.uiState.test {
-            val idle = awaitState { it.isLoaded && it.hasHikes }
-            assertThat(idle.libraryBackup).isEqualTo(LibraryBackupState.Idle)
+            awaitState { it.isLoaded && it.hasHikes }
+            cancelAndIgnoreRemainingEvents()
+        }
+        viewModel.libraryBackup.test {
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Idle)
 
             viewModel.onBackupDestinationPicked(null)
             assertThat(backup.backupUris).isEmpty()
             viewModel.onBackupDestinationPicked("content://picked/backup.zip")
             assertThat(backup.backupUris).containsExactly("content://picked/backup.zip")
-            awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.BACK_UP) }
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Running(LibraryBackupOperation.BACK_UP))
             backup.report(completedHikes = 1, totalHikes = 1)
-            awaitState { (it.libraryBackup as? LibraryBackupState.Running)?.fraction == 1f }
+            assertThat((awaitItem() as LibraryBackupState.Running).fraction).isEqualTo(1f)
             backup.finish(LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 0))
-            awaitState { it.libraryBackup is LibraryBackupState.Finished }
+            assertThat(awaitItem()).isInstanceOf(LibraryBackupState.Finished::class.java)
 
             viewModel.onDismissLibraryBackupOutcome()
-            awaitState { it.libraryBackup == LibraryBackupState.Idle }
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Idle)
             viewModel.onRestoreSourcePicked(null)
             viewModel.onRestoreSourcePicked("content://picked/backup.zip")
             assertThat(backup.restoreUris).containsExactly("content://picked/backup.zip")
-            awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.RESTORE) }
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Running(LibraryBackupOperation.RESTORE))
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -577,17 +580,19 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             awaitState { it.isLoaded && it.hasHikes }
+            cancelAndIgnoreRemainingEvents()
+        }
+        viewModel.libraryBackup.test {
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Idle)
             viewModel.onBackupDestinationPicked("content://picked/backup.zip")
-            awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.BACK_UP) }
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Running(LibraryBackupOperation.BACK_UP))
 
             val failure = LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
             backup.finish(failure)
-            assertThat(awaitState { it.libraryBackup is LibraryBackupState.Finished }.libraryBackup)
-                .isEqualTo(LibraryBackupState.Finished(failure))
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Finished(failure))
 
             viewModel.onDismissLibraryBackupOutcome()
-            assertThat(awaitState { it.libraryBackup == LibraryBackupState.Idle }.libraryBackup)
-                .isEqualTo(LibraryBackupState.Idle)
+            assertThat(awaitItem()).isEqualTo(LibraryBackupState.Idle)
             cancelAndIgnoreRemainingEvents()
         }
     }

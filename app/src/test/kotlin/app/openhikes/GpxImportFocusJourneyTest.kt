@@ -30,7 +30,6 @@ import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -296,18 +295,14 @@ class GpxImportFocusJourneyTest {
     private fun holdFile(uriString: String, bytes: ByteArray): CountDownLatch {
         val release = CountDownLatch(1)
         heldFiles += release
-        shadowOf(context.contentResolver).registerInputStreamSupplier(Uri.parse(uriString)) {
+        serveDocument(uriString) {
             check(release.await(WAIT_MILLIS, TimeUnit.MILLISECONDS)) { "The held file was never let go" }
-            ByteArrayInputStream(bytes)
+            bytes
         }
         return release
     }
 
-    private fun registerFile(uriString: String, bytes: ByteArray): Uri {
-        val uri = Uri.parse(uriString)
-        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
-        return uri
-    }
+    private fun registerFile(uriString: String, bytes: ByteArray): Uri = serveDocument(uriString) { bytes }
 
     private fun openFromFiles(uriString: String): Intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(Uri.parse(uriString), "application/gpx+xml")
