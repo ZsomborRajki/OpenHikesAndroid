@@ -55,30 +55,42 @@ interface BundledGpxFixtureSource {
     suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>?
 }
 
+/**
+ * Reads documents through the platform's [android.content.ContentResolver], each in a
+ * [DocumentCall], so an import the hiker stopped lets go of a provider that never answers.
+ */
 internal class AndroidGpxFileSource @Inject constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : GpxFileSource {
-    override suspend fun read(uriString: String): GpxFilePayload? = withContext(ioDispatcher) {
-        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@withContext null
-        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment
-        val bytes = readBoundedBytes(uri, GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES + 1)
-            ?: return@withContext null
+    override suspend fun read(uriString: String): GpxFilePayload? = documentCall(ioDispatcher) { call ->
+        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@documentCall null
+        val displayName = queryDisplayName(uri, call) ?: uri.lastPathSegment
+        val bytes = readBoundedBytes(uri, GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES + 1, call)
+            ?: return@documentCall null
         GpxFilePayload(fileName = displayName, bytes = bytes)
     }
 
-    override suspend fun displayName(uriString: String): String? = withContext(ioDispatcher) {
-        runCatching { uriString.toUri() }.getOrNull()?.let(::queryDisplayName)
+    override suspend fun displayName(uriString: String): String? = documentCall(ioDispatcher) { call ->
+        runCatching { uriString.toUri() }.getOrNull()?.let { queryDisplayName(it, call) }
     }
 
-    override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? = withContext(ioDispatcher) {
-        val uri = runCatching { uriString.toUri() }.getOrNull()
-        val input = uri?.let { runCatching { context.contentResolver.openInputStream(it) }.getOrNull() }
-        input?.use(consume)
+    override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? =
+        documentCall(ioDispatcher) { call ->
+            runCatching { uriString.toUri() }.getOrNull()?.let { streamDocument(it, call, consume) }
+        }
+
+    /** Opens [uri] as `ContentResolver.openInputStream` does, which takes no signal. */
+    private fun <T> streamDocument(uri: Uri, call: DocumentCall, consume: (InputStream) -> T): T? {
+        val input = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r", call.signal)?.createInputStream()
+        }.getOrNull()
+        return input?.let { call.reading(it, consume) }
     }
 
-    private fun queryDisplayName(uri: Uri): String? = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+    private fun queryDisplayName(uri: Uri, call: DocumentCall): String? = runCatching {
+        val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
+        context.contentResolver.query(uri, projection, null, null, null, call.signal)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0) cursor.getString(index) else null
@@ -88,8 +100,8 @@ internal class AndroidGpxFileSource @Inject constructor(
         }
     }.getOrNull()
 
-    private fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
+    private fun readBoundedBytes(uri: Uri, maxBytes: Int, call: DocumentCall): ByteArray? = runCatching {
+        streamDocument(uri, call) { stream ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(STREAM_BUFFER_SIZE)
             var total = 0

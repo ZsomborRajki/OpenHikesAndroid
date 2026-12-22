@@ -70,10 +70,11 @@ class IncomingGpxImportViewModelTest {
 
         viewModel.onIncomingGpx(TRAVERSE_URI, requireGpxFileName = true)
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.failure).isEqualTo(GpxImportFailure.UNREADABLE)
+        val failure = checkNotNull(viewModel.uiState.value.failure)
+        assertThat(failure.reason).isEqualTo(GpxImportFailure.UNREADABLE)
         assertThat(repo.hikes.first()).isEmpty()
 
-        viewModel.onDismissFailure()
+        viewModel.onDismissFailure(failure.token)
         advanceUntilIdle()
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
         viewModel.onIncomingGpx(LOOP_URI, requireGpxFileName = true)
@@ -110,11 +111,13 @@ class IncomingGpxImportViewModelTest {
         viewModel.onIncomingGpx(BROKEN_URI)
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.failure).isEqualTo(GpxImportFailure.UNREADABLE)
+        val failure = checkNotNull(viewModel.uiState.value.failure)
+        assertThat(failure.reason).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(failure.fileName).isEqualTo("Broken.gpx")
         assertThat(viewModel.uiState.value.hikeToOpen).isNull()
         assertThat(repo.hikes.first()).isEmpty()
 
-        viewModel.onDismissFailure()
+        viewModel.onDismissFailure(failure.token)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.failure).isNull()
     }

@@ -271,6 +271,34 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    fun anImportStoppedWhileItsFileWasReadKeepsNothingOfAnArchiveOrAGpx() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        source.repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(5),
+            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
+            coordinate = null
+        ).getOrThrow()
+        val gpx = GpxFilePayload("Thumsee.gpx", TestFixtures.thumseeLoopPlacesGpxBytes())
+        val documents = mapOf(ARCHIVE_URI to source.exportArchive(hikeId), GPX_URI to gpx)
+        val device = newDevice(dispatcher, documents = documents)
+
+        for (uri in documents.keys) {
+            // The hiker pressed Stop, and only then did the provider let go of the whole file.
+            val stopped = GpxImportCommitGate().apply { assertThat(close()).isTrue() }
+            val import = launch(stopped) { device.repo.importGpxUri(uri) }
+            import.join()
+            assertThat(import.isCancelled).isTrue()
+        }
+
+        assertThat(device.portableDb.hikeDao().getHikeCount()).isEqualTo(0)
+        assertThat(device.photosDir.walk().filter(File::isFile).toList()).isEmpty()
+        assertThat(device.stagingLeftovers()).isEmpty()
+    }
+
+    @Test
     fun archiveListingMorePlacesThanTheArchiveBoundIsRefusedRatherThanCut() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newDevice(dispatcher)
@@ -773,6 +801,7 @@ class HikeArchiveImportStoreTest {
     }
 
     private companion object {
+        const val GPX_URI = "content://downloads/thumsee.gpx"
         const val ARCHIVE_URI = "content://downloads/thumsee-loop.zip"
         const val EXPORT_URI = "content://exports/thumsee-loop.zip"
         const val FIXTURE_START_MILLIS = 1_767_225_600_000L

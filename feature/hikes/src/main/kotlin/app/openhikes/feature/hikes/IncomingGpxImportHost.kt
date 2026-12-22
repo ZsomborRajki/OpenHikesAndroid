@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -36,6 +37,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,11 +57,12 @@ private val NoticeMargin = 12.dp
  * first imported hike opens through [onOpenHike] if the hiker chose nothing else while the file was
  * read, and is otherwise said in a notice with an Open action, leaving what they chose in front of
  * them. A file holding several tracks first asks which to keep in the library’s track choice sheet,
- * and a file that couldn’t become a hike explains why in a dialog, using the library’s import
- * messages. A file kept without everything it marked says what it left out in a second dialog once
- * any failure is dismissed, in the library’s words. Several files shared together say what failed
- * or was left out in one dialog for all of them. Dialogs rather than the library’s banner,
- * because the hiker may be on any screen when the file arrives.
+ * and a file that couldn’t become a hike explains why in a dialog of its own, using the library’s
+ * import messages. A file that takes longer than a moment to read says so in a notice with Stop, as
+ * several files do from the start. A file kept without everything it marked says what it left out in
+ * a second dialog once any failure is dismissed, in the library’s words. Several files shared
+ * together say what failed or was left out in one dialog for all of them. Dialogs rather than the
+ * library’s banner, because the hiker may be on any screen when the file arrives.
  */
 @Composable
 fun IncomingGpxImportHost(
@@ -106,7 +111,14 @@ fun IncomingGpxImportHost(
     val report = uiState.importReport
     val summary = uiState.importSummary
     when {
-        failure != null -> GpxImportFailureDialog(failure = failure, onDismiss = viewModel::onDismissFailure)
+        // A dialog of its own for each, so the next is seen, and read out, as a new one.
+        failure != null -> key(failure.token) {
+            GpxImportFailureDialog(
+                failure = failure.reason,
+                fileName = failure.fileName,
+                onDismiss = { viewModel.onDismissFailure(failure.token) }
+            )
+        }
         report != null -> GpxImportReportDialog(
             report = report.report,
             onDismiss = { viewModel.onDismissImportReport(report.token) }
@@ -196,10 +208,10 @@ private fun Context.isTouchExplorationEnabled(): Boolean =
     getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
 
 /**
- * Says which of several files shared together is being read, in a Material 3 snackbar at the foot
- * of the window with Stop, which keeps the files already imported. It stays while the files are
- * read, so a share of many slow cloud files never leaves the hiker with nothing on the screen. It
- * is not a live region: a hundred files would be a hundred announcements.
+ * Says that a file is being read, or which of several shared together, in a Material 3 snackbar at
+ * the foot of the window with Stop, which keeps the files already imported. It stays while they
+ * are read, so slow cloud files never leave the hiker with nothing on the screen. TalkBack reads it
+ * out for a single file only: a hundred files would be a hundred announcements.
  */
 @Composable
 private fun ImportProgressNotice(progress: GpxImportProgress, onStop: () -> Unit) {
@@ -207,6 +219,7 @@ private fun ImportProgressNotice(progress: GpxImportProgress, onStop: () -> Unit
         modifier = Modifier
             .widthIn(max = NoticeMaxWidth)
             .padding(NoticeMargin)
+            .semantics { if (progress.total == 1) liveRegion = LiveRegionMode.Polite }
             .testTag(OpenHikesTestTags.GPX_IMPORT_PROGRESS_NOTICE),
         action = {
             TextButton(
@@ -219,7 +232,13 @@ private fun ImportProgressNotice(progress: GpxImportProgress, onStop: () -> Unit
             }
         }
     ) {
-        Text(text = stringResource(R.string.hikes_importing_file_of, progress.position, progress.total))
+        Text(
+            text = if (progress.total == 1) {
+                stringResource(R.string.hikes_importing)
+            } else {
+                stringResource(R.string.hikes_importing_file_of, progress.position, progress.total)
+            }
+        )
     }
 }
 
@@ -284,15 +303,18 @@ fun GpxImportSummaryDialog(summary: GpxImportBatchSummary, onDismiss: () -> Unit
 }
 
 /**
- * Material 3 alert explaining why a GPX file handed to OpenHikes couldn’t be imported.
+ * Material 3 alert explaining why a GPX file handed to OpenHikes couldn’t be imported, naming it by
+ * [fileName] when its provider gives one: two files can fail for the same reason, and the hiker
+ * should see that the second alert is not the first one again.
  */
 @Composable
-fun GpxImportFailureDialog(failure: GpxImportFailure, onDismiss: () -> Unit) {
+fun GpxImportFailureDialog(failure: GpxImportFailure, fileName: String?, onDismiss: () -> Unit) {
+    val reason = importErrorText(failure)
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_FAILURE_DIALOG),
         title = { Text(text = stringResource(R.string.hikes_open_gpx_failed_title)) },
-        text = { Text(text = importErrorText(failure)) },
+        text = { Text(text = namedFileLine(fileName, reason) ?: reason) },
         confirmButton = {
             TextButton(
                 onClick = onDismiss,

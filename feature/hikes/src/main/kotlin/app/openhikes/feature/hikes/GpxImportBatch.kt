@@ -100,10 +100,10 @@ private val GpxImportFileResult.hikes: List<HikeSummary>
     get() = (result as? GpxImportResult.Success)?.importedHikes.orEmpty()
 
 /**
- * Imports the files of one pick or share one after another, so only one file is ever held in
- * memory, each through the single-file import with its limits and track choice. A file that fails
- * never stops the others, and the same document picked twice (or named twice by one share) is read
- * once. Files past [maxFiles] are left unread and counted.
+ * Imports the files of one pick or share, or the one file another app opened, one after another, so
+ * only one file is ever held in memory, each through the single-file import with its limits and
+ * track choice. A file that fails never stops the others, and the same document picked twice (or
+ * named twice by one share) is read once. Files past [maxFiles] are left unread and counted.
  *
  * [stop] ends the batch at once, keeping every file already imported: the file being read is
  * abandoned, even a cloud file whose provider never answers, and the rest are left unread. Its

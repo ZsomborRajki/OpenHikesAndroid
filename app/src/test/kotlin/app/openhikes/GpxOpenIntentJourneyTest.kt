@@ -36,7 +36,6 @@ import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.time.Duration
 import javax.inject.Inject
@@ -49,7 +48,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -368,11 +366,7 @@ class GpxOpenIntentJourneyTest {
         }
     }
 
-    private fun registerFile(uriString: String, bytes: ByteArray): Uri {
-        val uri = Uri.parse(uriString)
-        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
-        return uri
-    }
+    private fun registerFile(uriString: String, bytes: ByteArray): Uri = serveDocument(uriString) { bytes }
 
     /** Resolves [intent] the way the system does, proving the manifest offers OpenHikes for it. */
     private fun resolvedToMainActivity(intent: Intent): Intent {
