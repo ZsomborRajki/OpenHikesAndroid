@@ -31,8 +31,8 @@ import kotlinx.coroutines.launch
  * already running: whatever the hiker answers, nothing waited for it. A start Android can still
  * refuse is not a running hike yet, so the question never comes in front of one that fails. One that
  * waits because Location is off on the phone is under way: Android took it, it goes on by itself,
- * and its notification is how a hiker who left the app learns why it stands still. A hike that began with the app closed is seen when the
- * app next opens.
+ * and its notification is how a hiker who left the app learns why it stands still. A hike that
+ * began with the app closed is seen when the app next opens.
  *
  * A hiker who turned the question down is not asked at the next start. Android remembers a refusal,
  * but not a question closed without an answer, which it would put up again at every start; so

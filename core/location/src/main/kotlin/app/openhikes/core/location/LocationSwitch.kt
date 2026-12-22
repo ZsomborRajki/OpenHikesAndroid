@@ -71,7 +71,9 @@ internal class LocationSwitchReceiver(private val context: Context, private val 
     private var isRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = onSwitched()
+        override fun onReceive(context: Context, intent: Intent) {
+            onSwitched()
+        }
     }
 
     fun start() {
