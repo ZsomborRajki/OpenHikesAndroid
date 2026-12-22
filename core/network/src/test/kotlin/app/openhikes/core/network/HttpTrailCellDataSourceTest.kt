@@ -273,30 +273,43 @@ class HttpTrailCellDataSourceTest {
         harness.scope.cancel()
     }
 
+    /** The missing cell is answered before the retired one has the manifest read again. */
     @Test
-    fun aCellTheServerSaysIsMissingIsNotTakenForGroundWithNoTrailsAndTheOthersAreKept() = runTest {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
-        val missing = TrailCell(row = cell.row, column = cell.column + 1)
+    fun aBatchThatMeetsARetiredArchiveHalfwayIsCompletedFromTheNewOne() = runTest {
+        val missing = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val retired = TrailCell(row = missing.row, column = missing.column + 1)
         val payload = sampleTrailCellBytes()
+        val requested = mutableListOf<String>()
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.target.endsWith("/${cell.column}/${cell.row}.bin")) {
-                    MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
-                } else {
-                    MockResponse.Builder().code(404).build()
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requested += request.target
+                return when {
+                    request.target.startsWith("/trails-20261122-00/") ->
+                        MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
+                    request.target.endsWith("/${missing.column}/${missing.row}.bin") ->
+                        MockResponse.Builder().code(404).build()
+                    else -> MockResponse.Builder().code(410).build()
                 }
+            }
         }
-        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val manifestFetches = AtomicInteger(0)
+        val harness = createDataSource(
+            allowsNetwork = true,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            manifestProvider = {
+                if (manifestFetches.incrementAndGet() == 1) {
+                    manifestWithTrails("trails-20261120-00", revision = 11)
+                } else {
+                    manifestWithTrails("trails-20261122-00", revision = 12)
+                }
+            }
+        )
 
-        val answer = harness.dataSource.readCells(listOf(cell, missing)) as TrailCellsBatchAnswer.Partial
+        val answer = harness.dataSource.readCells(listOf(missing, retired))
 
-        assertThat(answer.outage).isEqualTo(CuratedTrailOutage.UNAVAILABLE)
-        assertThat(answer.cells.keys).containsExactly(cell)
-        assertThat(keptNames()).containsExactly(keptFileName(cell))
-        harness.clock.advanceBy(Duration.ofSeconds(61L))
-        serveCell(payload)
-        assertThat(harness.dataSource.readCells(listOf(cell, missing)))
-            .isInstanceOf(TrailCellsBatchAnswer.Complete::class.java)
+        assertThat((answer as TrailCellsBatchAnswer.Complete).cells.keys).containsExactly(missing, retired)
+        assertThat(requested).hasSize(4)
+        assertThat(requested).containsNoDuplicates()
         harness.scope.cancel()
     }
 

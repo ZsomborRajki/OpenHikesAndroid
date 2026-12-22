@@ -68,6 +68,7 @@ interface HikingRouteSquareDataSource {
  * - **Kept on disk** in the app's cache directory, which Android may clear: everything here is
  *   OpenStreetMap's and comes back with the next fetch. A kept square older than
  *   [STALE_AFTER_MILLIS] is fetched again when the network allows, and drawn as it is when it does not.
+ *   So is an empty one an older version kept ([SquareFormat.isUnconfirmedEmpty]).
  * - **No suite reaches the server.** Under a UI-testing launch every square is empty, as the iOS
  *   app draws no layer under test.
  */
@@ -165,16 +166,15 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     private fun readStored(name: String): StoredSquare? {
         directory.open()
         val target = storedFile(name)?.takeIf { it.isFile } ?: return null
-        return runCatching { RouteSquareFile.decode(target.readBytes()) }.getOrNull()?.let { file ->
-            val keptAt = target.lastModified()
-            val age = clock.nowEpochMillis() - keptAt
-            StoredSquare(
-                file = file,
-                isStale = age !in 0L..STALE_AFTER_MILLIS,
-                staleAtEpochMillis =
-                keptAt + STALE_AFTER_MILLIS
-            )
-        }
+        val bytes = runCatching { target.readBytes() }.getOrNull() ?: return null
+        val file = FORMAT.read(bytes) ?: return null
+        val staleAt = target.lastModified() + STALE_AFTER_MILLIS
+        val isAged = clock.nowEpochMillis() - target.lastModified() !in 0L..STALE_AFTER_MILLIS
+        return StoredSquare(
+            file,
+            isStale = isAged || FORMAT.isUnconfirmedEmpty(file, bytes),
+            staleAtEpochMillis = staleAt
+        )
     }
 
     /**
@@ -238,10 +238,6 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
         private const val FILE_EXTENSION = ".ohrs"
         private const val ARRIVAL_BUFFER = 64
-        private val FORMAT = SquareFormat(
-            empty = RouteSquareFile.EMPTY,
-            emptyBytes = RouteSquareFile.EMPTY.encode(),
-            decode = RouteSquareFile::decode
-        )
+        private val FORMAT = SquareFormat(empty = RouteSquareFile.EMPTY, decode = RouteSquareFile::decode)
     }
 }

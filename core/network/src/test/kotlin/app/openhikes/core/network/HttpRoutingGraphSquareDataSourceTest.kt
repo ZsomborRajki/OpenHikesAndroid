@@ -244,6 +244,7 @@ class HttpRoutingGraphSquareDataSourceTest {
         assertThat(harness.dataSource.readRegion(cachedRegion)).isInstanceOf(RoutingSquareReadResult.Graph::class.java)
         assertThat(harness.dataSource.readRegion(emptyRegion))
             .isEqualTo(RoutingSquareReadResult.Graph(TrailGraph.Empty))
+        assertThat(harness.dataSource.readCachedRegion(emptyRegion)).isEqualTo(TrailGraph.Empty)
         assertThat(harness.dataSource.readRegion(limitedRegionA))
             .isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.RATE_LIMITED))
         assertThat(server.requestCount).isEqualTo(3)
@@ -262,24 +263,6 @@ class HttpRoutingGraphSquareDataSourceTest {
         assertThat(harness.dataSource.readRegion(limitedRegionB))
             .isEqualTo(RoutingSquareReadResult.Graph(TrailGraph.Empty))
         assertThat(server.requestCount).isEqualTo(4)
-        harness.scope.cancel()
-    }
-
-    @Test
-    fun aSquareTheServerSaysIsMissingIsNotTakenForGroundWithNoPaths() = runTest {
-        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
-        server.enqueue(MockResponse.Builder().code(404).build())
-        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
-
-        assertThat(harness.dataSource.readRegion(region))
-            .isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE))
-        assertThat(harness.dataSource.readCachedRegion(region)).isNull()
-
-        harness.clock.advanceBy(Duration.ofSeconds(61L))
-        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
-        val back = harness.dataSource.readRegion(region)
-
-        assertThat((back as RoutingSquareReadResult.Graph).graph.edges).hasSize(1)
         harness.scope.cancel()
     }
 

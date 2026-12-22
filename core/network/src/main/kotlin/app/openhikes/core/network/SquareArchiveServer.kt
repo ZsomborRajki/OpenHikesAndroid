@@ -8,6 +8,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
@@ -34,14 +35,24 @@ internal sealed interface SquareAnswer<out T> {
     /** The manifest lists no archive of the set that this build reads. */
     data object Uncovered : SquareAnswer<Nothing>
 
-    data class Failed(val outage: SquareOutage) : SquareAnswer<Nothing>
+    /** No answer for the square at [url], the one it was last asked for, or would have been. */
+    data class Failed(val outage: SquareOutage, val url: String) : SquareAnswer<Nothing>
 }
 
 /**
  * How one set's squares are written: [decode] answers `null` or throws for bytes that are not a square
- * this build reads, and [emptyBytes] is how the [empty] square is kept on disk.
+ * this build reads. The [empty] square is always kept on disk as an empty file.
  */
-internal class SquareFormat<T : Any>(val empty: T, val emptyBytes: ByteArray, val decode: (ByteArray) -> T?)
+internal class SquareFormat<T : Any>(val empty: T, private val decode: (ByteArray) -> T?) {
+    /** The square in [bytes], from the server or from disk, or `null` when this build cannot read it. */
+    fun read(bytes: ByteArray): T? = if (bytes.isEmpty()) empty else runCatching { decode(bytes) }.getOrNull()
+
+    /**
+     * Whether a [square] kept as [bytes] is an empty one written out in full, as versions that took a
+     * 404 for empty ground kept both that and a 204. It is due to be asked for again.
+     */
+    fun isUnconfirmedEmpty(square: T, bytes: ByteArray): Boolean = bytes.isNotEmpty() && square == empty
+}
 
 /**
  * One set of pre-built squares on the tile server: elevation, places, hiking routes, path graph, or
@@ -55,6 +66,7 @@ internal class SquareFormat<T : Any>(val empty: T, val emptyBytes: ByteArray, va
  *   from the whole planet, and the server answers 204 for each place in it that has no square.
  * - **410** is an archive retired since the manifest was read. The manifest is read again (at most once
  *   a minute, [VectorTileArchivesManager.movedFrom]) and the square asked of the archive it names now.
+ *   A square that failed in an archive replaced meanwhile is asked of the new one too, once.
  * - **429**, and a **503** that says for how long, hold every request of the set until its
  *   `Retry-After`, which [RetryAfterParser] bounds.
  * - **Anything else is a square that could not be read**, a 404 included: the server has none for
@@ -87,6 +99,13 @@ internal class SquareArchiveServer(
     private val heldUntilMillis = AtomicLong(Long.MIN_VALUE)
     private val leftAlone = ConcurrentHashMap<String, LeftAlone>()
 
+    /** How long the server is still left alone, as it asked; 0 when it may be asked for squares. */
+    fun pauseRemainingMillis(): Long {
+        val until = heldUntilMillis.get()
+        val now = clock.monotonicMillis()
+        return if (until > now) until - now else 0L
+    }
+
     /**
      * What asking for the square [urlIn] names would be answered now with no request sent, or `null`
      * when one may be sent. Given an archive's own URL, it answers for the set as a whole.
@@ -100,6 +119,9 @@ internal class SquareArchiveServer(
      * The square whose URL in a manifest's archives is [urlIn], from the server. [keep] is handed the
      * bytes to keep on disk, for a square that was read or for empty ground, and is not called for a
      * failure nor once the caller is cancelled.
+     *
+     * An archive replaced while its square was being read is as good as retired, whatever it answered:
+     * a reader that joined this fetch after the change would otherwise be told of the old one's fault.
      */
     suspend fun <T : Any> square(
         format: SquareFormat<T>,
@@ -109,15 +131,34 @@ internal class SquareArchiveServer(
     ): SquareAnswer<T> {
         val source = archivesManager.activeSource.value
         val url = source?.let(urlIn) ?: return SquareAnswer.Uncovered
-        return ask(url, format, purpose, keep) ?: run {
-            val moved = archivesManager.movedFrom(source)
-            val nextUrl = if (moved) archivesManager.activeSource.value?.let(urlIn) else null
-            if (nextUrl == null) {
-                refusal(url, purpose) ?: leaveAlone(url, SquareAnswer.Uncovered)
-            } else {
-                ask(nextUrl, format, purpose, keep) ?: leaveAlone(nextUrl, UNAVAILABLE)
-            }
+        val first = ask(url, format, purpose, keep)
+        if (first is SquareAnswer.Found) return first
+        if (first == null) archivesManager.movedFrom(source)
+        val nextUrl = archivesManager.activeSource.value?.let(urlIn)
+        return if (nextUrl == null || nextUrl == url) {
+            first ?: refusal(url, purpose) ?: leaveAlone(url, SquareAnswer.Uncovered)
+        } else {
+            ask(nextUrl, format, purpose, keep) ?: leaveAlone(nextUrl, unavailable(nextUrl))
         }
+    }
+
+    /**
+     * What the shared fetches that [startFetches] starts or joins answer for each of [squares]. Those
+     * that failed before another of them found the archive replaced are fetched once more, so a batch is
+     * not left short of squares the new archive has; no square is asked of one archive twice.
+     */
+    suspend fun <K, T> readAll(
+        squares: List<K>,
+        urlIn: (VectorTileSource, K) -> String?,
+        startFetches: (Collection<K>) -> Map<K, Deferred<SquareAnswer<T>>>
+    ): Map<K, SquareAnswer<T>> {
+        val answers = startFetches(squares).mapValues { (_, fetch) -> fetch.await() }
+        val source = archivesManager.activeSource.value ?: return answers
+        val behind = answers.filter { (square, answer) ->
+            answer is SquareAnswer.Failed && urlIn(source, square).let { it != null && it != answer.url }
+        }
+        if (behind.isEmpty()) return answers
+        return answers + startFetches(behind.keys).mapValues { (_, fetch) -> fetch.await() }
     }
 
     /** The answer for the square at [url], or `null` when its archive is retired. */
@@ -131,28 +172,28 @@ internal class SquareArchiveServer(
             ?: requestGate.withPermit { refusal(url, purpose)?.let(Reply::Refused) ?: request(url, purpose) }
         currentCoroutineContext().ensureActive()
         return when (reply) {
-            is Reply.Body -> read(reply.bytes, format, keep) ?: leaveAlone(url, UNAVAILABLE)
+            is Reply.Body -> read(reply.bytes, format, keep) ?: leaveAlone(url, unavailable(url))
             Reply.Retired -> null
             is Reply.Refused -> reply.answer
         }
     }
 
-    private fun <T : Any> read(
+    private suspend fun <T : Any> read(
         bytes: ByteArray,
         format: SquareFormat<T>,
         keep: (ByteArray) -> Unit
     ): SquareAnswer.Found<T>? {
-        val square = if (bytes.isEmpty()) format.empty else runCatching { format.decode(bytes) }.getOrNull()
-        return square?.let {
-            keep(if (bytes.isEmpty()) format.emptyBytes else bytes)
-            SquareAnswer.Found(it)
-        }
+        val square = format.read(bytes) ?: return null
+        // Decoding a dense square takes a while, and nothing is kept for a caller that ended meanwhile.
+        currentCoroutineContext().ensureActive()
+        keep(if (square == format.empty) ByteArray(0) else bytes)
+        return SquareAnswer.Found(square)
     }
 
     private fun request(url: String, purpose: TileNetworkPurpose): Reply = try {
         httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { reply(url, it) }
     } catch (_: IOException) {
-        if (tileNetworkPolicy.decide(purpose).isAllowed) failed(url, mayPass = true) else Reply.Refused(OFFLINE)
+        if (tileNetworkPolicy.decide(purpose).isAllowed) failed(url, mayPass = true) else Reply.Refused(offline(url))
     }
 
     private fun reply(url: String, response: Response): Reply = when (response.code) {
@@ -173,14 +214,18 @@ internal class SquareArchiveServer(
         val holdMillis = retryAfter ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS.takeIf { isRateLimited }
         if (holdMillis != null) heldUntilMillis.accumulateAndGet(clock.monotonicMillis() + holdMillis, ::maxOf)
         return if (isRateLimited) {
-            Reply.Refused(RATE_LIMITED)
+            Reply.Refused(SquareAnswer.Failed(SquareOutage.RATE_LIMITED, url))
         } else {
             failed(url, mayPass = response.code >= HttpURLConnection.HTTP_INTERNAL_ERROR)
         }
     }
 
     private fun failed(url: String, mayPass: Boolean): Reply =
-        Reply.Refused(if (mayPass && !leavesEveryFailure) UNAVAILABLE else leaveAlone(url, UNAVAILABLE))
+        Reply.Refused(if (mayPass && !leavesEveryFailure) unavailable(url) else leaveAlone(url, unavailable(url)))
+
+    private fun offline(url: String) = SquareAnswer.Failed(SquareOutage.OFFLINE, url)
+
+    private fun unavailable(url: String) = SquareAnswer.Failed(SquareOutage.UNAVAILABLE, url)
 
     private fun leaveAlone(url: String, answer: SquareAnswer<Nothing>): SquareAnswer<Nothing> {
         val now = clock.monotonicMillis()
@@ -189,13 +234,10 @@ internal class SquareArchiveServer(
         return answer
     }
 
-    private fun refusal(url: String, purpose: TileNetworkPurpose): SquareAnswer<Nothing>? {
-        val now = clock.monotonicMillis()
-        return when {
-            !tileNetworkPolicy.decide(purpose).isAllowed -> OFFLINE
-            now < heldUntilMillis.get() -> RATE_LIMITED
-            else -> leftAlone[url]?.takeIf { now < it.untilMillis }?.answer
-        }
+    private fun refusal(url: String, purpose: TileNetworkPurpose): SquareAnswer<Nothing>? = when {
+        !tileNetworkPolicy.decide(purpose).isAllowed -> offline(url)
+        pauseRemainingMillis() > 0L -> SquareAnswer.Failed(SquareOutage.RATE_LIMITED, url)
+        else -> leftAlone[url]?.takeIf { clock.monotonicMillis() < it.untilMillis }?.answer
     }
 
     /** A square not to be asked for until [untilMillis], and what it is answered with meanwhile. */
@@ -217,8 +259,5 @@ internal class SquareArchiveServer(
         const val MAXIMUM_SQUARE_BYTES = 16L * 1024L * 1024L
         private const val CONCURRENT_REQUESTS = 8
         private const val RETRY_AFTER_HEADER = "Retry-After"
-        private val OFFLINE = SquareAnswer.Failed(SquareOutage.OFFLINE)
-        private val RATE_LIMITED = SquareAnswer.Failed(SquareOutage.RATE_LIMITED)
-        private val UNAVAILABLE = SquareAnswer.Failed(SquareOutage.UNAVAILABLE)
     }
 }

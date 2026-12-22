@@ -1,14 +1,15 @@
 package app.openhikes.core.map
 
+import android.os.SystemClock
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +26,7 @@ internal data class OpenHikesLabelSpec(val language: String, val distanceUnit: D
 
 @Singleton
 internal class OpenHikesLabelTileProviderFactory @Inject constructor(
+    private val tileNetworkPolicy: TileNetworkPolicy,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
     fun create(
@@ -32,13 +34,15 @@ internal class OpenHikesLabelTileProviderFactory @Inject constructor(
         extrasProvider: VectorTileProvider,
         extrasMinZoom: Int,
         extrasMaxZoom: Int,
-        spec: OpenHikesLabelSpec
+        spec: OpenHikesLabelSpec,
+        nowMs: () -> Long = SystemClock::elapsedRealtime
     ): OpenHikesLabelTileProvider = OpenHikesLabelTileProvider(
         basemapProvider = basemapProvider,
         extrasProvider = extrasProvider,
         extrasMinZoom = extrasMinZoom,
         extrasMaxZoom = extrasMaxZoom,
         spec = spec,
+        extrasRetries = ExtrasTileRetryTracker(tileNetworkPolicy, nowMs),
         defaultDispatcher = defaultDispatcher
     )
 }
@@ -49,8 +53,9 @@ internal class OpenHikesLabelTileProviderFactory @Inject constructor(
  * edges, written by [OpenHikesLabelTileComposer] off the render thread.
  *
  * The same source carries Carto point symbols, including unnamed ones. Missing extras leave
- * the basemap's own points and names intact. An unreadable basemap still fails the request
- * so MapLibre can ask again.
+ * the basemap's own points and names intact, and the tile is asked for again once they can be read
+ * ([extrasRetries]). An unreadable basemap fails the request, which MapLibre does not repeat for a
+ * tile in view: the live map's sources ask again ([LiveMapTileRetries]).
  */
 internal class OpenHikesLabelTileProvider(
     private val basemapProvider: VectorTileProvider,
@@ -58,18 +63,20 @@ internal class OpenHikesLabelTileProvider(
     private val extrasMinZoom: Int,
     private val extrasMaxZoom: Int,
     private val spec: OpenHikesLabelSpec,
+    val extrasRetries: ExtrasTileRetryTracker,
     private val defaultDispatcher: CoroutineDispatcher
 ) : VectorTileProvider {
     override suspend fun loadTile(tile: TileCoordinate): ByteArray = coroutineScope {
         val extrasCoord = extrasTileFor(tile)
-        val extrasDeferred = extrasCoord?.let { coord -> async { loadExtras(coord) } }
+        val extrasDeferred = extrasCoord?.let { coord -> async { extrasProvider.loadExtras(coord) } }
         val basemapBytes = basemapProvider.loadTile(tile)
-        val extrasBytes = extrasDeferred?.await()
+        val extras = extrasDeferred?.await()
+        extrasRetries.record(tile, extras)
         val projected = extrasCoord != null && extrasCoord != tile
         withContext(defaultDispatcher) {
             OpenHikesLabelTileComposer.compose(
                 basemapBytes = basemapBytes,
-                extrasBytes = extrasBytes,
+                extrasBytes = extras?.getOrNull(),
                 language = spec.language,
                 heightText = { meters -> HikeMetricsFormatter.formatElevation(meters, spec.distanceUnit, spec.locale) },
                 extrasTile = extrasCoord?.takeIf { projected }?.toTileAddress(),
@@ -77,13 +84,6 @@ internal class OpenHikesLabelTileProvider(
                 tile = tile.toTileAddress()
             )
         }
-    }
-
-    private suspend fun loadExtras(tile: TileCoordinate): ByteArray? {
-        val attempt = runCatching { extrasProvider.loadTile(tile) }
-        val failure = attempt.exceptionOrNull()
-        if (failure is CancellationException) throw failure
-        return attempt.getOrNull()
     }
 
     private fun extrasTileFor(tile: TileCoordinate): TileCoordinate? = when {

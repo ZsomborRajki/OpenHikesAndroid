@@ -160,9 +160,8 @@ class OpenHikesWaterTileProviderTest {
             extrasProvider = extrasProvider,
             extrasMinZoom = 8,
             extrasMaxZoom = 14,
-            tileNetworkPolicy = policy,
-            defaultDispatcher = dispatcher,
-            nowMs = { clock.monotonicMillis() }
+            extrasRetries = ExtrasTileRetryTracker(policy, nowMs = { clock.monotonicMillis() }),
+            defaultDispatcher = dispatcher
         )
 
         val coord = fixtureCoordinate()
@@ -175,15 +174,13 @@ class OpenHikesWaterTileProviderTest {
         assertThat(degradedLines.none { it.boolProp("intermittent") == true }).isTrue()
         assertThat(degradedLines.none { it.boolProp("culvert") == true }).isTrue()
 
-        val invalidatedBeforeCooldown = ArrayList<TileCoordinate>()
-        waterProvider.invalidateDueRetries(isTileVisible = { true }, onInvalidate = invalidatedBeforeCooldown::add)
+        val invalidatedBeforeCooldown = waterProvider.extrasRetries.popDueRetries { true }
         assertThat(invalidatedBeforeCooldown).isEmpty()
 
         extrasHttpCode.set(200)
-        clock.advanceBy(Duration.ofMillis(ExtrasTileRetryTracker.RETRY_INTERVAL_MS + 1_000L))
+        clock.advanceBy(Duration.ofMillis(TileBackoff.FIRST_DELAY_MS + 1_000L))
 
-        val invalidatedAfterCooldown = ArrayList<TileCoordinate>()
-        waterProvider.invalidateDueRetries(isTileVisible = { true }, onInvalidate = invalidatedAfterCooldown::add)
+        val invalidatedAfterCooldown = waterProvider.extrasRetries.popDueRetries { true }
         assertThat(invalidatedAfterCooldown).containsExactly(coord)
 
         val recovered = MapboxVectorTile.decode(waterProvider.loadTile(coord))
@@ -220,9 +217,8 @@ class OpenHikesWaterTileProviderTest {
             extrasProvider = extrasProvider,
             extrasMinZoom = 8,
             extrasMaxZoom = 14,
-            tileNetworkPolicy = policy,
-            defaultDispatcher = dispatcher,
-            nowMs = { clock.monotonicMillis() }
+            extrasRetries = ExtrasTileRetryTracker(policy, nowMs = { clock.monotonicMillis() }),
+            defaultDispatcher = dispatcher
         )
 
         val decoded = MapboxVectorTile.decode(waterProvider.loadTile(fixtureCoordinate()))
@@ -232,8 +228,7 @@ class OpenHikesWaterTileProviderTest {
         assertThat(lines.count { it.textProp("kind") == "river" }).isEqualTo(1)
 
         clock.advanceBy(Duration.ofMinutes(5))
-        val retries = ArrayList<TileCoordinate>()
-        waterProvider.invalidateDueRetries(isTileVisible = { true }, onInvalidate = retries::add)
+        val retries = waterProvider.extrasRetries.popDueRetries { true }
         assertThat(retries).isEmpty()
     }
 
@@ -295,7 +290,8 @@ class OpenHikesWaterTileProviderTest {
                 basemapProvider = basemapProvider,
                 extrasProvider = extrasProvider,
                 extrasMinZoom = 8,
-                extrasMaxZoom = 14
+                extrasMaxZoom = 14,
+                nowMs = clock::monotonicMillis
             )
 
             val coord = fixtureCoordinate()
@@ -310,8 +306,7 @@ class OpenHikesWaterTileProviderTest {
             assertThat(server.requestCount).isEqualTo(0)
 
             policy.setOnline(true)
-            val invalidated = ArrayList<TileCoordinate>()
-            waterProvider.invalidateOnNetworkAvailable(isTileVisible = { true }, onInvalidate = invalidated::add)
+            val invalidated = waterProvider.extrasRetries.popDueRetries { true }
             assertThat(invalidated).containsExactly(coord)
         } finally {
             archives.close()

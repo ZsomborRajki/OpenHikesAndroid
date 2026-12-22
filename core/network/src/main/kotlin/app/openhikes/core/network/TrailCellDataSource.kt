@@ -123,9 +123,9 @@ internal class HttpTrailCellDataSource(
     private suspend fun ask(missing: List<TrailCell>): Map<TrailCell, SquareAnswer<TrailCellFile>> {
         val refusal = server.refusal(TileNetworkPurpose.INTERACTIVE) { it.trails?.archiveUrl }
         if (refusal != null) return missing.associateWith { refusal }
-        val fetches = missing.associateWith(::sharedFetch)
-        trimOnceSettled(fetches.values)
-        return fetches.mapValues { (_, fetch) -> fetch.await() }
+        return server.readAll(missing, urlIn = { source, cell -> source.trails?.squareTileUrl(cell) }) { cells ->
+            cells.associateWith(::sharedFetch).also { trimOnceSettled(it.values) }
+        }
     }
 
     /** The shared fetch of [cell], joined or started; it runs whether or not anyone awaits it. */
@@ -210,16 +210,8 @@ internal class HttpTrailCellDataSource(
         directory.open()
         val file = directory.file(TrailCellGrid.recordName(cell)).takeIf { it.isFile }
         val age = file?.let { clock.nowEpochMillis() - it.lastModified() }
-        val bytes = if (file != null && age != null && age in 0L..CACHE_LIFETIME_MILLIS) {
-            runCatching { file.readBytes() }.getOrNull()
-        } else {
-            null
-        }
-        return when {
-            bytes == null -> null
-            bytes.isEmpty() -> TrailCellFile.EMPTY
-            else -> runCatching { TrailCellFile.decode(bytes) }.getOrNull()
-        }
+        val fresh = file?.takeIf { age != null && age in 0L..CACHE_LIFETIME_MILLIS }
+        return fresh?.let { runCatching { it.readBytes() }.getOrNull() }?.let(FORMAT::read)
     }
 
     companion object {
@@ -228,6 +220,6 @@ internal class HttpTrailCellDataSource(
         private const val FILE_EXTENSION = ".ohtc"
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
         private val FORMAT =
-            SquareFormat(empty = TrailCellFile.EMPTY, emptyBytes = ByteArray(0), decode = TrailCellFile::decode)
+            SquareFormat(empty = TrailCellFile.EMPTY, decode = TrailCellFile::decode)
     }
 }

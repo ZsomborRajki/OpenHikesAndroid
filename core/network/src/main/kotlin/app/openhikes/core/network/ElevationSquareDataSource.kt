@@ -41,6 +41,9 @@ sealed interface ElevationSquaresBatchAnswer {
 interface ElevationSquareDataSource {
     suspend fun readSquares(squares: List<ElevationSquare>): ElevationSquaresBatchAnswer
 
+    /** How long the server is still left alone, as it asked; 0 when it may be asked for squares. */
+    fun pauseRemainingMillis(): Long = 0L
+
     /**
      * Reads only locally cached squares from disk without issuing any network requests.
      */
@@ -86,6 +89,8 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     private val server = SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock)
     private val diskCache = ElevationSquareDiskCache(cacheDir = cacheDir, clock = clock)
 
+    override fun pauseRemainingMillis(): Long = server.pauseRemainingMillis()
+
     override suspend fun readCachedSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
         val unique = squares.distinct()
         if (unique.isEmpty()) return emptyMap()
@@ -128,7 +133,9 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     }
 
     private suspend fun fetchMissing(missing: List<ElevationSquare>): Map<ElevationSquare, SquareAnswer<Ground>> =
-        missing.associateWith(::sharedFetch).mapValues { (_, fetch) -> fetch.await() }
+        server.readAll(missing, urlIn = { source, square -> source.elevation?.squareTileUrl(square) }) { squares ->
+            squares.associateWith(::sharedFetch)
+        }
 
     /** The shared fetch of [square], joined or started; it runs whether or not anyone awaits it. */
     private fun sharedFetch(square: ElevationSquare): Deferred<SquareAnswer<Ground>> =
@@ -151,7 +158,6 @@ internal class HttpElevationSquareDataSource @Inject constructor(
         if (square in onDisk) return SquareAnswer.Found(onDisk[square]?.let(Ground::Land) ?: Ground.Sea)
         val format = SquareFormat(
             empty = Ground.Sea,
-            emptyBytes = ByteArray(0),
             decode = { bytes -> decodeValidated(bytes, square)?.let(Ground::Land) }
         )
         return server.square(

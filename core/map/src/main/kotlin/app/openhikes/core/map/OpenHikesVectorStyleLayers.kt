@@ -268,6 +268,9 @@ internal enum class OpenHikesVectorLayerSlot {
  * generation 2 hiking extras, optional on-device Copernicus DEM shaded relief & contour lines,
  * offline-capable POI symbols and place names directly from local `.pmtiles` or
  * `tiles.openhikes.app`, in [OpenHikesVectorLayerSlot]'s order.
+ *
+ * [retries] ask again for the live map's tiles that failed. A picture of the map, which is drawn
+ * once and has to hear that a tile failed, has none.
  */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -283,6 +286,7 @@ internal fun OpenHikesVectorBaseLayers(
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
+    retries: LiveMapTileRetries?,
     hikingRoutes: HikingRoutesTileProvider? = null,
     hikingRoutesLines: HikingRoutesLinePlan = HikingRoutesRenderPlan.linesOver(mapIsDark = false)
 ) {
@@ -295,33 +299,36 @@ internal fun OpenHikesVectorBaseLayers(
                 minZoom = OPENHIKES_MIN_ZOOM
                 maxZoom = sourceSpec.basemapMaxZoom
             },
-            provider = basemapProvider
+            provider = remember(basemapProvider, retries) { basemapProvider.askedAgainBy(retries) }
         )
         val extrasSource = rememberCustomVectorTileSource(
             options = CustomVectorTileSourceOptions {
                 minZoom = OPENHIKES_EXTRAS_MIN_ZOOM
                 maxZoom = sourceSpec.extrasMaxZoom
             },
-            provider = extrasProvider
+            provider = remember(extrasProvider, retries) { extrasProvider.askedAgainBy(retries) }
         )
         val labelSource = rememberOpenHikesLabelSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
             labelSpec = labelSpec,
-            labelTileProviderFactory = labelTileProviderFactory
+            labelTileProviderFactory = labelTileProviderFactory,
+            retries = retries
         )
         val pathSource = rememberOpenHikesPathSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
-            pathTileProviderFactory = pathTileProviderFactory
+            pathTileProviderFactory = pathTileProviderFactory,
+            retries = retries
         )
-        val waterBinding = rememberOpenHikesWaterSource(
+        val waterSource = rememberOpenHikesWaterSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
-            waterTileProviderFactory = waterTileProviderFactory
+            waterTileProviderFactory = waterTileProviderFactory,
+            retries = retries
         )
         for (slot in OpenHikesVectorLayerSlot.entries) {
             when (slot) {
@@ -344,9 +351,7 @@ internal fun OpenHikesVectorBaseLayers(
                     )
                 }
                 OpenHikesVectorLayerSlot.WATER -> OpenHikesWaterLayers(
-                    waterSource = waterBinding.first,
-                    waterProvider = waterBinding.second,
-                    maxZoom = sourceSpec.basemapMaxZoom,
+                    waterSource = waterSource,
                     palette = palette
                 )
                 OpenHikesVectorLayerSlot.TERRAIN_LINES -> OpenHikesTerrainLineLayers(
@@ -422,8 +427,9 @@ private fun rememberOpenHikesWaterSource(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
-    waterTileProviderFactory: OpenHikesWaterTileProviderFactory
-): Pair<CustomVectorTileSource, OpenHikesWaterTileProvider> {
+    waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
+    retries: LiveMapTileRetries?
+): CustomVectorTileSource {
     val waterExtrasMinZoom = maxOf(OPENHIKES_EXTRAS_MIN_ZOOM, OpenHikesWaterRenderPlan.RIVER_MIN_ZOOM)
     val waterProvider = remember(
         basemapProvider,
@@ -444,9 +450,10 @@ private fun rememberOpenHikesWaterSource(
             minZoom = OPENHIKES_MIN_ZOOM
             maxZoom = sourceSpec.basemapMaxZoom
         },
-        provider = waterProvider
+        provider = remember(waterProvider, retries) { waterProvider.askedAgainBy(retries) }
     )
-    return waterSource to waterProvider
+    ExtrasTileRetryEffect(waterSource, waterProvider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)
+    return waterSource
 }
 
 @Composable

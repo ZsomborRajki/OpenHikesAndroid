@@ -6,6 +6,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileArchiveManifest
+import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -14,12 +15,19 @@ import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
@@ -34,6 +42,8 @@ class SquareArchiveServerTest {
     private val conditions = MutableStateFlow(TileNetworkConditions(isOnline = true))
     private val kept = mutableListOf<String>()
     private var connectionFault: (() -> Unit)? = null
+    private var whileAsking: (() -> Unit)? = null
+    private var whileReadingManifest: (() -> Unit)? = null
     private var manifestReads = 0
 
     @Before
@@ -66,7 +76,10 @@ class SquareArchiveServerTest {
 
         assertThat(archives.read(HERE)).isEqualTo(SquareAnswer.Found(EMPTY_SQUARE))
         assertThat(archives.read(THERE)).isEqualTo(SquareAnswer.Found(EMPTY_SQUARE))
-        assertThat(kept).containsExactly(EMPTY_BYTES, EMPTY_BYTES)
+        // An empty square written out, as older versions kept them, is kept as an empty file too.
+        answerWith(200, body = EMPTY_SQUARE)
+        assertThat(archives.read(HERE)).isEqualTo(SquareAnswer.Found(EMPTY_SQUARE))
+        assertThat(kept).containsExactly("", "", "")
     }
 
     @Test
@@ -227,6 +240,76 @@ class SquareArchiveServerTest {
         assertThat(server.requestCount).isEqualTo(2)
     }
 
+    /** What a reader that joined the read after the archive was replaced gets. */
+    @Test
+    fun aSquareThatFailsInAnArchiveReplacedMeanwhileIsAskedOfTheNewOneOnce() = runTest {
+        val manager = archivesManager()
+        val archives = archives(manager)
+        whileAsking = { runBlocking { manager.adopt(manifest(NEXT_ARCHIVE, revision = 101)) } }
+        answerWith(404)
+        answerWith(200, body = "newer")
+        assertThat(archives.read(HERE)).isEqualTo(SquareAnswer.Found("newer"))
+
+        answerWith(500)
+        assertThat(archives.read(THERE)).isEqualTo(UNAVAILABLE)
+        assertThat(server.requestCount).isEqualTo(3)
+        assertThat(manifestReads).isEqualTo(0)
+    }
+
+    @Test
+    fun aBatchAsksTheNextArchiveOnceForEachSquareTheRetiredOneDidNotAnswer() = runTest {
+        val answers = mapOf(
+            "/$ARCHIVE/$HERE" to 404,
+            "/$ARCHIVE/$THERE" to 410,
+            "/$ARCHIVE/$BEYOND" to 204,
+            "/$NEXT_ARCHIVE/$HERE" to 404,
+            "/$NEXT_ARCHIVE/$THERE" to 500
+        )
+        val requested = answerEach(answers)
+        val archives = archives(archivesManager(refreshed = NEXT_ARCHIVE))
+
+        assertThat(readBatch(archives, BEYOND, HERE, THERE)).containsExactly(
+            BEYOND,
+            SquareAnswer.Found(EMPTY_SQUARE),
+            HERE,
+            UNAVAILABLE,
+            THERE,
+            UNAVAILABLE
+        )
+        assertThat(requested).containsExactlyElementsIn(answers.keys)
+        assertThat(manifestReads).isEqualTo(1)
+    }
+
+    @Test
+    fun aBatchAsksTheNextArchiveNothingTheNetworkPolicyRefusesByThen() = runTest {
+        val requested = answerEach(mapOf("/$ARCHIVE/$HERE" to 404, "/$ARCHIVE/$THERE" to 410))
+        whileReadingManifest = {
+            conditions.value = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
+        }
+
+        assertThat(readBatch(archives(archivesManager(refreshed = NEXT_ARCHIVE)), HERE, THERE).values.toSet())
+            .containsExactly(OFFLINE)
+        assertThat(requested).hasSize(2)
+    }
+
+    @Test
+    fun nothingIsKeptForACallerCancelledWhileItsSquareIsDecoded() = runTest {
+        val archives = archives()
+        answerWith(200, body = "square")
+        launch {
+            val cancelling = SquareFormat(empty = EMPTY_SQUARE) { bytes ->
+                coroutineContext.cancel()
+                bytes.decodeToString()
+            }
+            archives.square(cancelling, TileNetworkPurpose.INTERACTIVE, keep = { kept += it.decodeToString() }) {
+                "${it.trails?.archiveUrl}/$HERE"
+            }
+        }.join()
+
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(kept).isEmpty()
+    }
+
     @Test
     fun bytesThatAreNoSquareOrTooManyAreNeverKeptAndLeftAloneForAMinute() = runTest {
         val archives = archives()
@@ -259,8 +342,33 @@ class SquareArchiveServerTest {
     private suspend fun SquareArchiveServer.read(
         place: String,
         purpose: TileNetworkPurpose = TileNetworkPurpose.INTERACTIVE
-    ): SquareAnswer<String> = square(FORMAT, purpose, keep = { kept += it.decodeToString() }) { source ->
+    ): Any = square(FORMAT, purpose, keep = { kept += it.decodeToString() }) { source ->
         source.trails?.let { "${it.archiveUrl}/$place" }
+    }.outageOrSelf()
+
+    private suspend fun TestScope.readBatch(archives: SquareArchiveServer, vararg places: String): Map<String, Any> {
+        val urlIn = { source: VectorTileSource, place: String -> source.trails?.let { "${it.archiveUrl}/$place" } }
+        return archives.readAll(places.toList(), urlIn) { batch ->
+            batch.associateWith { place ->
+                async(UnconfinedTestDispatcher(testScheduler)) {
+                    archives.square(FORMAT, TileNetworkPurpose.INTERACTIVE, keep = {}) { urlIn(it, place) }
+                }
+            }
+        }.mapValues { (_, answer) -> answer.outageOrSelf() }
+    }
+
+    private fun SquareAnswer<String>.outageOrSelf(): Any = (this as? SquareAnswer.Failed)?.outage ?: this
+
+    /** Answers each path with its status, and lists the paths asked for. */
+    private fun answerEach(statuses: Map<String, Int>): List<String> {
+        val requested = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requested += request.target
+                return MockResponse.Builder().code(statuses.getValue(request.target)).build()
+            }
+        }
+        return requested
     }
 
     private suspend fun archives(
@@ -272,6 +380,7 @@ class SquareArchiveServerTest {
                 fault()
                 throw IOException("dropped")
             }
+            whileAsking?.invoke()
             chain.proceed(chain.request())
         }.build(),
         archivesManager = manager ?: archivesManager(),
@@ -287,6 +396,7 @@ class SquareArchiveServerTest {
         manifestDataSource = object : VectorTileManifestDataSource {
             override suspend fun fetchManifest(): VectorTileArchiveManifest {
                 manifestReads++
+                whileReadingManifest?.invoke()
                 return manifest(refreshed, revision = 101)
             }
         },
@@ -316,16 +426,15 @@ class SquareArchiveServerTest {
         const val NEXT_ARCHIVE = "trails-20261201-11"
         const val HERE = "11/771/550.bin"
         const val THERE = "11/772/550.bin"
+        const val BEYOND = "11/773/550.bin"
         const val EMPTY_SQUARE = "nothing here"
-        const val EMPTY_BYTES = "kept as empty"
         const val UNREADABLE = "?"
-        val OFFLINE = SquareAnswer.Failed(SquareOutage.OFFLINE)
-        val RATE_LIMITED = SquareAnswer.Failed(SquareOutage.RATE_LIMITED)
-        val UNAVAILABLE = SquareAnswer.Failed(SquareOutage.UNAVAILABLE)
+        val OFFLINE = SquareOutage.OFFLINE
+        val RATE_LIMITED = SquareOutage.RATE_LIMITED
+        val UNAVAILABLE = SquareOutage.UNAVAILABLE
 
         val FORMAT = SquareFormat(
             empty = EMPTY_SQUARE,
-            emptyBytes = EMPTY_BYTES.encodeToByteArray(),
             decode = { bytes -> bytes.decodeToString().takeIf { it != UNREADABLE } }
         )
 

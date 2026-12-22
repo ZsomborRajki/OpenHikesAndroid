@@ -180,6 +180,37 @@ class HttpElevationSquareDataSourceTest {
     }
 
     @Test
+    fun aRetryAfterWithA503IsWaitedOutAsWithA429AndA503WithoutOneAsksForNoPause() = runTest {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        var retryAfter: String? = null
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse.Builder().code(503)
+                .apply { retryAfter?.let { addHeader("Retry-After", it) } }.build()
+        }
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(harness.dataSource.fetchAvailableSquares(listOf(square))).isEmpty()
+        assertThat(harness.dataSource.pauseRemainingMillis()).isEqualTo(0L)
+
+        retryAfter = "600"
+        harness.dataSource.fetchAvailableSquares(listOf(square))
+        assertThat(server.requestCount).isEqualTo(2)
+        assertThat(harness.dataSource.pauseRemainingMillis()).isEqualTo(600_000L)
+
+        // The phone's clock set back a day does not make the pause a day longer.
+        harness.clock.set(harness.clock.now().minus(Duration.ofDays(1)))
+        harness.clock.advanceBy(Duration.ofSeconds(599L))
+        harness.dataSource.fetchAvailableSquares(listOf(square))
+        assertThat(server.requestCount).isEqualTo(2)
+        assertThat(harness.dataSource.pauseRemainingMillis()).isEqualTo(1_000L)
+
+        harness.clock.advanceBy(Duration.ofSeconds(1L))
+        harness.dataSource.fetchAvailableSquares(listOf(square))
+        assertThat(server.requestCount).isEqualTo(3)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun cancellingFirstReaderKeepsCoalescedFetchAliveForSecondReader() {
         val square = ElevationSquare(row = 338, column = 1_542)
         serveSquare(square, constantHeight = 777)
@@ -388,20 +419,39 @@ class HttpElevationSquareDataSourceTest {
         }
     }
 
+    /** The missing square is answered before the retired one has the manifest read again. */
     @Test
-    fun aSquareTheServerSaysIsMissingIsNotTakenForTheSea() = runTest {
-        val square = ElevationSquare(row = 338, column = 1_542)
-        server.enqueue(MockResponse.Builder().code(404).build())
-        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+    fun aBatchThatMeetsARetiredArchiveHalfwayIsCompletedFromTheNewOne() = runTest {
+        val missing = ElevationSquare(row = 338, column = 1_542)
+        val retired = ElevationSquare(row = 338, column = 1_543)
+        val requested = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requested += request.target
+                return when {
+                    request.target.startsWith("/elevation-20261126-20/") -> MockResponse.Builder().code(204).build()
+                    request.target.endsWith("/1542/338.bin") -> MockResponse.Builder().code(404).build()
+                    else -> MockResponse.Builder().code(410).build()
+                }
+            }
+        }
+        val manifestFetches = AtomicInteger(0)
+        val harness = createDataSource(
+            allowsNetwork = true,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            manifestProvider = {
+                if (manifestFetches.incrementAndGet() == 1) {
+                    manifestWithElevation("elevation-20261120-00", revision = 20)
+                } else {
+                    manifestWithElevation("elevation-20261126-20", revision = 21)
+                }
+            }
+        )
 
-        assertThat(harness.dataSource.readSquares(listOf(square))).isEqualTo(ElevationSquaresBatchAnswer.Unreachable)
-        assertThat(harness.dataSource.fetchAvailableSquares(listOf(square))).isEmpty()
-        assertThat(keptFile(square).exists()).isFalse()
-        assertThat(server.requestCount).isEqualTo(1)
-
-        harness.clock.advanceBy(Duration.ofSeconds(61L))
-        serveSquare(square, constantHeight = 612)
-        assertThat(harness.dataSource.fetchAvailableSquares(listOf(square))[square]?.heightAt(0)).isEqualTo(612.0)
+        assertThat(harness.dataSource.readSquares(listOf(missing, retired)))
+            .isEqualTo(ElevationSquaresBatchAnswer.Loaded(mapOf(missing to null, retired to null)))
+        assertThat(requested).hasSize(4)
+        assertThat(requested).containsNoDuplicates()
         harness.scope.cancel()
     }
 

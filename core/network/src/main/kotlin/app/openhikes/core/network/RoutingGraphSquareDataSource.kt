@@ -135,7 +135,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         } else {
             null
         }
-        val square = freshFile?.let { f -> runCatching { TrailGraphSquareFile.decode(f.readBytes()) }.getOrNull() }
+        val square = freshFile?.let { f -> runCatching { f.readBytes() }.getOrNull() }?.let(FORMAT::read)
         return square?.toTrailGraphCrossing(region.toGeoBoundingBox())
     }
 
@@ -155,8 +155,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         private const val FILE_EXTENSION = ".ohgs"
         private const val MAX_CACHED_FILES = 32
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private val FORMAT = TrailGraphSquareFile(emptyList()).let { empty ->
-            SquareFormat(empty = empty, emptyBytes = empty.encode(), decode = TrailGraphSquareFile::decode)
-        }
+        private val FORMAT =
+            SquareFormat(empty = TrailGraphSquareFile(emptyList()), decode = TrailGraphSquareFile::decode)
     }
 }

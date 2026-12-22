@@ -16,11 +16,21 @@ import org.maplibre.compose.sources.VectorTileProvider
 private val EMPTY_TILE = ByteArray(0)
 
 /**
- * Thrown by OpenHikes vector tile providers when a tile cannot currently be fetched due to
- * offline state or a transient upstream failure, preventing MapLibre from caching an empty tile
- * and letting MapLibre fall back to lower-zoom tiles until connectivity or upstream health recovers.
+ * Thrown by OpenHikes tile providers when a tile cannot currently be read, for want of a connection
+ * or because its server failed, rather than answering an empty tile: that would be drawn over the
+ * tiles of other zooms MapLibre shows in its place.
+ *
+ * MapLibre does not ask again for a tile that failed while it is in view. [LiveMapTileRetries] does
+ * for the live map, and [MissingMapTiles] once a connection is back.
+ *
+ * @property isOffline whether no request was allowed: no connection, or Data Saver.
+ * @property pausedForMillis how long its server is still left alone, when that is why it was not asked.
  */
-class TileUnavailableException(message: String) : IOException(message)
+class TileUnavailableException(
+    override val message: String,
+    val isOffline: Boolean = false,
+    val pausedForMillis: Long? = null
+) : IOException(message)
 
 /**
  * Resolves OpenHikes Protomaps basemap vector tiles offline-first from installed local country
@@ -88,6 +98,9 @@ class OpenHikesExtrasTileProvider @Inject constructor(
  * ([notingIn]), which asks for it again once there is a connection. A tile kept near a hike is
  * among them: it answers only where nothing fetched in the last week does, so it may be long out of
  * date. So is an older archive's copy, and neither is offered for keeping.
+ *
+ * While the server fails, [LiveMapTileRetries] leaves both alone: the ground is drawn, so asking
+ * every few minutes would cost the hiker data for nothing they would notice.
  */
 private class VectorTileResolver(
     private val source: KeptTileSource,
@@ -117,10 +130,13 @@ private class VectorTileResolver(
 
             VectorTileFetchResult.Missing -> EMPTY_TILE
             VectorTileFetchResult.Offline -> keptTiles.read(keptKey(address)) ?: drawnFromAncestor(address)
-                ?: throw TileUnavailableException("Offline and nothing on this device holds $address")
+                ?: throw TileUnavailableException("Offline and nothing on this device holds $address", isOffline = true)
 
-            VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused -> keptTiles.read(keptKey(address))
-                ?: throw TileUnavailableException("Transient vector tile failure ($fetched) for $address")
+            VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused, is VectorTileFetchResult.Paused ->
+                keptTiles.read(keptKey(address)) ?: throw TileUnavailableException(
+                    message = "Transient vector tile failure ($fetched) for $address",
+                    pausedForMillis = (fetched as? VectorTileFetchResult.Paused)?.remainingMillis
+                )
         }
     }
 

@@ -132,6 +132,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     var sheetTop: () -> Float = { Float.POSITIVE_INFINITY }
         private set
 
+    /** Reads whether the shell says a screen over the map hides all of it right now. */
+    var isMapCovered: () -> Boolean = { false }
+        private set
+
     /** The focus padding each handled camera command was applied with, by command id. */
     val commandFocusPaddings: StateFlow<Map<Long, PaddingValues>> = commandFocusPaddingsFlow.asStateFlow()
 
@@ -388,7 +392,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
         sheetTopProvider: () -> Float,
-        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>,
+        isMapCovered: () -> Boolean
     ) {
         bindCallbacks(
             interactions = interactions,
@@ -402,7 +407,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         val focusPadding = rememberUpdatedState(cameraFocusPadding)
         LaunchedEffect(cameraFocusPadding) { cameraFocusPaddingFlow.value = cameraFocusPadding }
         ObserveProjectionInputs(viewportPadding = viewportPadding, cameraFocusPadding = cameraFocusPadding)
-        SideEffect { sheetTop = sheetTopProvider }
+        SideEffect {
+            sheetTop = sheetTopProvider
+            this.isMapCovered = isMapCovered
+        }
         SideEffect { renderCountFlow.value += 1 }
         ObserveOverlayFlows(
             cameraState = cameraState,
