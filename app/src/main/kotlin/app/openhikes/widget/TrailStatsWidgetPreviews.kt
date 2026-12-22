@@ -14,7 +14,7 @@ import androidx.work.WorkerParameters
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.data.UserSettingsRepository
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.UserSettings
 import dagger.Binds
 import dagger.Module
@@ -78,7 +78,7 @@ class TrailStatsWidgetPreviews @Inject internal constructor(
     private val mutex = Mutex()
 
     @Volatile
-    private var unit: DistanceUnit? = null
+    private var units: RegionalUnits? = null
 
     /** At start: publishes the picture unless the launcher holds this one, and again on a change of unit. */
     fun start() {
@@ -87,10 +87,10 @@ class TrailStatsWidgetPreviews @Inject internal constructor(
         applicationScope.launch(ioDispatcher) {
             userSettingsRepository.userSettings
                 .catch { error -> if (error is IOException) emit(UserSettings()) else throw error }
-                .map { it.distanceUnit }
+                .map { it.units }
                 .distinctUntilChanged()
-                .collect { distanceUnit ->
-                    unit = distanceUnit
+                .collect { current ->
+                    units = current
                     publishIfChanged()
                 }
         }
@@ -106,19 +106,19 @@ class TrailStatsWidgetPreviews @Inject internal constructor(
 
     /** The daily check: publishes the picture again if the launcher has lost it or it is out of date. */
     suspend fun refresh() {
-        if (unit == null) {
-            unit = userSettingsRepository.userSettings
+        if (units == null) {
+            units = userSettingsRepository.userSettings
                 .catch { error -> if (error is IOException) emit(UserSettings()) else throw error }
                 .first()
-                .distanceUnit
+                .units
         }
         publishIfChanged()
     }
 
     private suspend fun publishIfChanged() = mutex.withLock {
-        val distanceUnit = unit ?: return@withLock
+        val current = units ?: return@withLock
         val hasPicture = publisher.launcherHasPicture() ?: return@withLock
-        val key = publisher.pictureKey(distanceUnit)
+        val key = publisher.pictureKey(current)
         if (hasPicture && key == publisher.publishedKey()) return@withLock
         if (publisher.publish()) publisher.savePublishedKey(key)
     }
@@ -128,8 +128,8 @@ class TrailStatsWidgetPreviews @Inject internal constructor(
         /** Whether the launcher holds a picture, or `null` where no launcher knows the widget. */
         fun launcherHasPicture(): Boolean?
 
-        /** What is drawn into the picture: this build, the language, the 12/24-hour clock, and [unit]. */
-        fun pictureKey(unit: DistanceUnit): String
+        /** What is drawn into the picture: this build, the language, the 12/24-hour clock, and [units]. */
+        fun pictureKey(units: RegionalUnits): String
 
         suspend fun publishedKey(): String?
 
@@ -175,14 +175,15 @@ internal class GlancePicturePublisher @Inject constructor(
             ?.let { it.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
     }.getOrNull()
 
-    override fun pictureKey(unit: DistanceUnit): String {
+    override fun pictureKey(units: RegionalUnits): String {
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
         }.getOrDefault(0L)
         return listOf(
             version.toString(),
             context.resources.configuration.locales.toLanguageTags(),
-            unit.name,
+            units.distance.name,
+            units.temperature.name,
             if (DateFormat.is24HourFormat(context)) "24h" else "12h"
         )
             .joinToString(separator = "|")

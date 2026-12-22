@@ -5,6 +5,7 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -107,7 +108,7 @@ class TrailMakerStopNamingViewModelTest {
         assertThat(card.nameForStop).isEmpty()
         assertThat(card.heightMeters).isEqualTo(912.0)
 
-        settings.setDistanceUnit(DistanceUnit.IMPERIAL)
+        settings.changeRegionalUnits(RegionalUnits(distance = DistanceUnit.IMPERIAL))
         advanceUntilIdle()
         assertThat(overlayState.overlay.value?.pins?.get(1)?.label).isEqualTo("Point at 2,992 ft, Stop 1")
     }

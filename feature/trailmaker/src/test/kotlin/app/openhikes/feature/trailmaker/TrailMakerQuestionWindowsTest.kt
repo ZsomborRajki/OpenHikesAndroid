@@ -42,7 +42,7 @@ class TrailMakerQuestionWindowsTest {
 
     @Test
     fun theTrailNameQuestionKeepsFocusInItsWindow() {
-        show(TrailMakerUiState(showNameDialog = true, nameDraft = "Saturday Ridge"))
+        show(TrailMakerUiState(showNameDialog = true), nameDraft = "Saturday Ridge")
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME).assertIsFocused()
         assertKeysStayIn(hasAnyAncestor(isDialog()), keyTarget = OpenHikesTestTags.TRAIL_DRAFT_NAME)
@@ -64,7 +64,7 @@ class TrailMakerQuestionWindowsTest {
 
     @Test
     fun theStopSearchKeepsFocusInItsWindow() {
-        show(TrailMakerUiState(stopSearch = TrailStopSearchUiState(TrailStopSearchTarget.Open(TrailStopRole.Start))))
+        show(stopSearch = TrailStopSearchUiState(TrailStopSearchTarget.Open(TrailStopRole.Start)))
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD).assertIsFocused()
         assertKeysStayIn(hasAnyAncestor(isDialog()), keyTarget = OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD)
@@ -74,7 +74,7 @@ class TrailMakerQuestionWindowsTest {
 
     @Test
     fun theStopSearchClosesOnBackAndOnATapOutside() {
-        show(TrailMakerUiState(stopSearch = TrailStopSearchUiState(TrailStopSearchTarget.Open(TrailStopRole.Start))))
+        show(stopSearch = TrailStopSearchUiState(TrailStopSearchTarget.Open(TrailStopRole.Start)))
 
         Espresso.pressBack()
         composeRule.waitForIdle()
@@ -101,7 +101,11 @@ class TrailMakerQuestionWindowsTest {
         }
     }
 
-    private fun show(uiState: TrailMakerUiState) {
+    private fun show(
+        uiState: TrailMakerUiState = TrailMakerUiState(),
+        nameDraft: String = "",
+        stopSearch: TrailStopSearchUiState? = null
+    ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 TrailMakerScreen(
@@ -113,7 +117,9 @@ class TrailMakerQuestionWindowsTest {
                     onConfirmSave = {},
                     onRetryClose = {},
                     onSharePlace = { _, _ -> },
-                    onAction = { actions.add(it) }
+                    onAction = { actions.add(it) },
+                    nameDraft = { nameDraft },
+                    stopSearch = { stopSearch }
                 )
             }
         }

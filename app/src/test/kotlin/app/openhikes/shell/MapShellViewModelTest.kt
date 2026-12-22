@@ -23,17 +23,20 @@ import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapLaunchCamera
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.RouteTrimHandle
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
@@ -543,7 +546,7 @@ class MapShellViewModelTest {
         val settingsRepo = FakeUserSettingsRepository(
             initialSettings = app.openhikes.core.model.UserSettings(
                 mapStyleId = app.openhikes.core.model.MapStyleId.OPENHIKES_TERRAIN_DARK,
-                distanceUnit = app.openhikes.core.model.DistanceUnit.IMPERIAL,
+                units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.CELSIUS),
                 showsHikingRoutes = false
             )
         )
@@ -559,8 +562,18 @@ class MapShellViewModelTest {
         advanceUntilIdle()
         val overlay = shellVm.chromeUiState.value.overlayState
         assertThat(overlay.mapStyleId).isEqualTo(app.openhikes.core.model.MapStyleId.OPENHIKES_TERRAIN_DARK)
-        assertThat(overlay.distanceUnit).isEqualTo(app.openhikes.core.model.DistanceUnit.IMPERIAL)
+        assertThat(overlay.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        assertThat(shellVm.chromeUiState.value.temperatureUnit).isEqualTo(TemperatureUnit.CELSIUS)
         assertThat(overlay.attribution.compactText).isEqualTo("© OpenStreetMap, ESA WorldCover, Copernicus")
+
+        settingsRepo.changeRegionalUnits(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT))
+        advanceUntilIdle()
+        assertThat(shellVm.chromeUiState.value.temperatureUnit).isEqualTo(TemperatureUnit.FAHRENHEIT)
+        assertThat(shellVm.chromeUiState.value.overlayState.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+
+        settingsRepo.changeRegionalUnits(RegionalUnits())
+        advanceUntilIdle()
+        assertThat(shellVm.chromeUiState.value.overlayState.distanceUnit).isEqualTo(DistanceUnit.METRIC)
         job.cancel()
     }
 

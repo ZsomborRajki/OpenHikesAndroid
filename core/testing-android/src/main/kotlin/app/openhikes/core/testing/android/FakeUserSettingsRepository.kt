@@ -1,8 +1,8 @@
 package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.UserSettingsRepository
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
@@ -40,9 +40,8 @@ class FakeUserSettingsRepository(
         throw failure
     }
 
-    override suspend fun setDistanceUnit(unit: DistanceUnit) {
-        consumeWriteFailureIfPresent()
-        settingsState.update { it.copy(distanceUnit = unit) }
+    fun changeRegionalUnits(units: RegionalUnits) {
+        settingsState.update { it.copy(units = units) }
     }
 
     override suspend fun setShowsHikingRoutes(enabled: Boolean) {

@@ -250,9 +250,7 @@ data class TrailMakerUiState(
     val showNameDialog: Boolean = false,
     /** When the hiker began naming the trail: the time an unnamed one is saved under. */
     val namingStartedAtEpochMillis: Long? = null,
-    val nameDraft: String = "",
     val refusal: TrailDraftRefusal? = null,
-    val stopSearch: TrailStopSearchUiState? = null,
     val placeCard: TrailPlaceCardState? = null,
     val pendingPlaceShare: PendingTrailPlaceShare? = null,
     val showPlaceShareFailure: Boolean = false,

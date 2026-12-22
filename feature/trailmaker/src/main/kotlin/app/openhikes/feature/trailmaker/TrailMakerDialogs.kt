@@ -48,6 +48,7 @@ private val OverlayButtonSpacing = 8.dp
 @Composable
 internal fun TrailMakerDialogs(
     uiState: TrailMakerUiState,
+    nameDraft: () -> String,
     onBack: () -> Unit,
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
@@ -74,7 +75,7 @@ internal fun TrailMakerDialogs(
     }
     if (uiState.showNameDialog) {
         NameTrailOverlay(
-            nameDraft = uiState.nameDraft,
+            nameDraft = nameDraft,
             placeholder = drawnTrailPlaceholder(uiState.namingStartedAtEpochMillis),
             onValueChange = { onAction(TrailMakerAction.UpdateNameDraft(it)) },
             onSave = onConfirmSave,
@@ -242,7 +243,7 @@ private fun CloseTrailConfirmDialog(
  */
 @Composable
 private fun NameTrailOverlay(
-    nameDraft: String,
+    nameDraft: () -> String,
     placeholder: String,
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
@@ -276,7 +277,7 @@ private fun NameTrailOverlay(
 
 @Composable
 private fun NameTrailOverlayContent(
-    nameDraft: String,
+    nameDraft: () -> String,
     placeholder: String,
     nameFocus: FocusRequester,
     onValueChange: (String) -> Unit,
@@ -298,7 +299,7 @@ private fun NameTrailOverlayContent(
             color = AlertDialogDefaults.textContentColor
         )
         OutlinedTextField(
-            value = nameDraft,
+            value = nameDraft(),
             onValueChange = onValueChange,
             singleLine = true,
             label = { Text(text = stringResource(R.string.trail_name_dialog_label)) },

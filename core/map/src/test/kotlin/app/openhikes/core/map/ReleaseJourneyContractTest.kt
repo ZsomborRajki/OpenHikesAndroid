@@ -7,14 +7,13 @@ import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
 import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.location.RecordingNotificationBuilder
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
 import app.openhikes.core.network.VectorTileArchivesManager
-import app.openhikes.core.ui.format.WeatherReadingFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.releasetest.AppMapLook
 import app.openhikes.releasetest.AppRecordingNotification
@@ -151,8 +150,8 @@ class ReleaseJourneyContractTest {
         val snapshot = OpenMeteoResponseDecoder.decode(ServedForecast.json(now))
         // What formatTemperatureNarrow shows on the journey's English device: the rounded figure and
         // a degree sign. Its locale's number format needs Android's ICU, which this JVM test lacks.
-        val readings = DistanceUnit.entries.map { unit ->
-            "${WeatherReadingFormatter.roundedTemperatureDegrees(snapshot.temperatureCelsius, unit)}°"
+        val readings = TemperatureUnit.entries.map { unit ->
+            "${unit.roundedDegrees(snapshot.temperatureCelsius)}°"
         }
 
         assertThat(snapshot.capturedAtEpochMillis).isEqualTo(now * MILLIS_PER_SECOND)
