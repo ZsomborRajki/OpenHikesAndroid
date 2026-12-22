@@ -338,7 +338,9 @@ decision diverges them:
     writes nor reads; a restore reads it first and falls back to either app's
     `Credits.txt` layout (`HikeArchiveCredits`). The library import restores it
     through a bounded, staged reader (`HikeArchiveReader`) that never writes an
-    entry under its own name.
+    entry under its own name. A photo is kept under the format its bytes are
+    in, if Android decodes it (`ImageDataFormat`); any other is left out,
+    counted, and named in the import’s report.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated

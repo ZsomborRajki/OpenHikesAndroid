@@ -100,7 +100,8 @@ enum class PlaceSearchOutage {
 sealed interface TrailPointSearchResult {
     data class Places(val places: List<TrailPoint>) : TrailPointSearchResult
 
-    data class Failed(val outage: PlaceSearchOutage) : TrailPointSearchResult
+    /** [hasTimedOut] when OpenStreetMap's server was asked and the whole wait for it ran out. */
+    data class Failed(val outage: PlaceSearchOutage, val hasTimedOut: Boolean = false) : TrailPointSearchResult
 }
 
 /**
@@ -110,6 +111,13 @@ interface TrailPointSource {
     val isAvailable: Boolean
 
     suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult
+
+    /**
+     * [places] from the pre-built squares alone, for a search whose Overpass request has already
+     * timed out: an area they do not cover is refused at once.
+     */
+    suspend fun placesWithoutOverpass(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult =
+        TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE)
 
     /**
      * What a refused search stands in with: the places this device holds within [area], of the
@@ -401,6 +409,10 @@ object TrailPlaceCorridorSearch {
         }
     }
 
+    /**
+     * Asks about each stretch in turn. Overpass is not asked again once a request to it has timed
+     * out: a silent server would cost that whole wait again for every stretch left.
+     */
     suspend fun search(
         route: List<RouteCoordinate>,
         excluding: List<TrailPoint>,
@@ -410,10 +422,17 @@ object TrailPlaceCorridorSearch {
     ): Outcome {
         val found = ArrayList<TrailPoint>()
         var firstOutage: PlaceSearchOutage? = null
+        var hasTimedOut = false
         for (area in areas(route, reaching)) {
-            when (val result = source.places(area, symbols)) {
+            val result = if (hasTimedOut) {
+                source.placesWithoutOverpass(area, symbols)
+            } else {
+                source.places(area, symbols)
+            }
+            when (result) {
                 is TrailPointSearchResult.Places -> found.addAll(result.places)
                 is TrailPointSearchResult.Failed -> {
+                    hasTimedOut = hasTimedOut || result.hasTimedOut
                     if (firstOutage == null) firstOutage = result.outage
                     found.addAll(source.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS))
                 }

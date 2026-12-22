@@ -4,16 +4,11 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.elevation.ElevationSquareFile
-import app.openhikes.core.model.ElevationArchiveSource
 import app.openhikes.core.model.ElevationSquare
 import app.openhikes.core.model.ElevationSquareGrid
-import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkPurpose
-import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,15 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Result of fetching a batch of pre-built `OHEL` Copernicus DEM elevation squares.
@@ -89,26 +77,19 @@ interface ElevationSquareDataSource {
 @Singleton
 @Suppress("LongParameterList")
 internal class HttpElevationSquareDataSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
-    private val archivesManager: VectorTileArchivesManager,
-    private val tileNetworkPolicy: TileNetworkPolicy,
-    private val clock: OpenHikesClock,
+    @TileOkHttpClient httpClient: OkHttpClient,
+    archivesManager: VectorTileArchivesManager,
+    tileNetworkPolicy: TileNetworkPolicy,
+    clock: OpenHikesClock,
     @ElevationSquaresDir cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : ElevationSquareDataSource {
-    private val inFlight = ConcurrentHashMap<SquareFetchKey, Deferred<SquareAnswer>>()
-
-    /** On the monotonic clock: a wall clock set back would leave the server alone for hours. */
-    private val pausedUntilMillis = AtomicLong(Long.MIN_VALUE)
-    private val requestGate = Semaphore(CONCURRENT_REQUESTS)
+    private val inFlight = ConcurrentHashMap<ElevationSquare, Deferred<SquareAnswer<Ground>>>()
+    private val server = SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock)
     private val diskCache = ElevationSquareDiskCache(cacheDir = cacheDir, clock = clock)
 
-    override fun pauseRemainingMillis(): Long {
-        val until = pausedUntilMillis.get()
-        val now = clock.monotonicMillis()
-        return if (until > now) until - now else 0L
-    }
+    override fun pauseRemainingMillis(): Long = server.pauseRemainingMillis()
 
     override suspend fun readCachedSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
         val unique = squares.distinct()
@@ -121,118 +102,48 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     ): Map<ElevationSquare, ElevationSquareFile?> {
         val unique = squares.distinct()
         if (unique.isEmpty()) return emptyMap()
-        val cached = withContext(ioDispatcher) { diskCache.readSquares(unique) }
-        val missing = unique.filter { it !in cached }
-        val currentSource = archivesManager.activeSource.value
-        val archive = currentSource?.elevation
-        return if (missing.isEmpty() || archive == null || !canIssueNetworkRequest()) {
-            cached
-        } else {
-            val answers = fetchAvailableWithRetirementRetry(missing, currentSource, archive)
-            mergeAvailable(cached, missing, answers)
-        }
+        return read(unique).squares
     }
 
     override suspend fun readSquares(squares: List<ElevationSquare>): ElevationSquaresBatchAnswer {
         val unique = squares.distinct()
         if (unique.isEmpty()) return ElevationSquaresBatchAnswer.Loaded(emptyMap())
-        val cached = withContext(ioDispatcher) { diskCache.readSquares(unique) }
-        val missing = unique.filter { it !in cached }
-        val currentSource = archivesManager.activeSource.value
-        val archive = currentSource?.elevation
+        val read = read(unique)
         return when {
-            missing.isEmpty() -> ElevationSquaresBatchAnswer.Loaded(cached)
-            archive == null -> ElevationSquaresBatchAnswer.Uncovered
-            !canIssueNetworkRequest() -> ElevationSquaresBatchAnswer.Unreachable
-            else -> fetchBatchWithRetirementRetry(
-                cached = cached,
-                missing = missing,
-                currentSource = currentSource,
-                archive = archive
-            )
-        }
-    }
-
-    private suspend fun fetchAvailableWithRetirementRetry(
-        missing: List<ElevationSquare>,
-        currentSource: VectorTileSource,
-        archive: ElevationArchiveSource
-    ): Map<ElevationSquare, SquareAnswer> {
-        val firstRound = fetchMissingFromArchive(missing, archive)
-        val retiredSquares = firstRound.filterValues { it is SquareAnswer.Retired }.keys.toList()
-        if (retiredSquares.isEmpty()) return firstRound
-        val moved = archivesManager.movedFrom(retiredSource = currentSource)
-        val refreshed = if (moved) archivesManager.activeSource.value?.elevation else null
-        return if (refreshed == null || !canIssueNetworkRequest()) {
-            firstRound
-        } else {
-            val secondRound = fetchMissingFromArchive(retiredSquares, refreshed)
-            firstRound + secondRound
+            unique.all { it in read.squares } -> ElevationSquaresBatchAnswer.Loaded(read.squares)
+            read.isUncovered -> ElevationSquaresBatchAnswer.Uncovered
+            else -> ElevationSquaresBatchAnswer.Unreachable
         }
     }
 
     /**
-     * [cached] with every square of [missing] that its fetch answered (land or sea), leaving out
-     * the ones it could not. The fetch has already written each answered square to the disk cache.
+     * Every one of [squares] that is on disk or that its fetch answered (land or sea), leaving out the
+     * ones it could not. The fetch has already written each answered square to the disk cache.
      */
-    private fun mergeAvailable(
-        cached: Map<ElevationSquare, ElevationSquareFile?>,
-        missing: List<ElevationSquare>,
-        answers: Map<ElevationSquare, SquareAnswer>
-    ): Map<ElevationSquare, ElevationSquareFile?> {
-        val result = LinkedHashMap<ElevationSquare, ElevationSquareFile?>(cached.size + missing.size)
-        result.putAll(cached)
-        for (square in missing) {
-            when (val answer = answers[square]) {
-                is SquareAnswer.Land -> result[square] = answer.file
-                SquareAnswer.Sea -> result[square] = null
-                SquareAnswer.Retired,
-                SquareAnswer.Error,
-                null -> Unit
-            }
+    private suspend fun read(squares: List<ElevationSquare>): BatchRead {
+        val found = LinkedHashMap(withContext(ioDispatcher) { diskCache.readSquares(squares) })
+        val missing = squares.filter { it !in found }
+        if (missing.isEmpty()) return BatchRead(found, isUncovered = false)
+        val refusal = server.refusal(TileNetworkPurpose.INTERACTIVE) { it.elevation?.archiveUrl }
+        val answers = if (refusal != null) missing.associateWith { refusal } else fetchMissing(missing)
+        for ((square, answer) in answers) {
+            if (answer is SquareAnswer.Found) found[square] = (answer.square as? Ground.Land)?.file
         }
-        return result
+        return BatchRead(found, isUncovered = answers.values.any { it == SquareAnswer.Uncovered })
     }
 
-    private suspend fun fetchBatchWithRetirementRetry(
-        cached: Map<ElevationSquare, ElevationSquareFile?>,
-        missing: List<ElevationSquare>,
-        currentSource: VectorTileSource,
-        archive: ElevationArchiveSource
-    ): ElevationSquaresBatchAnswer {
-        val firstRound = fetchMissingFromArchive(missing, archive)
-        if (!firstRound.values.any { it is SquareAnswer.Retired }) {
-            return batchAnswer(cached, missing, firstRound)
+    private suspend fun fetchMissing(missing: List<ElevationSquare>): Map<ElevationSquare, SquareAnswer<Ground>> =
+        server.readAll(missing, urlIn = { source, square -> source.elevation?.squareTileUrl(square) }) { squares ->
+            squares.associateWith(::sharedFetch)
         }
-        val moved = archivesManager.movedFrom(retiredSource = currentSource)
-        val refreshed = if (moved) archivesManager.activeSource.value?.elevation else null
-        return when {
-            refreshed == null -> ElevationSquaresBatchAnswer.Uncovered
-            !canIssueNetworkRequest() -> ElevationSquaresBatchAnswer.Unreachable
-            else -> batchAnswer(cached, missing, fetchMissingFromArchive(missing, refreshed))
-        }
-    }
 
-    private suspend fun fetchMissingFromArchive(
-        missing: List<ElevationSquare>,
-        archive: ElevationArchiveSource
-    ): Map<ElevationSquare, SquareAnswer> = coroutineScope {
-        missing.map { square ->
-            async {
-                square to fetchSquareCoalesced(square, archive)
-            }
-        }.awaitAll().toMap()
-    }
-
-    private suspend fun fetchSquareCoalesced(square: ElevationSquare, archive: ElevationArchiveSource): SquareAnswer {
-        if (!canIssueNetworkRequest()) return SquareAnswer.Error
-        val key = SquareFetchKey(archiveName = archive.archiveName, square = square)
-        return inFlight.joinOrStartSharedFetch(key) {
+    /** The shared fetch of [square], joined or started; it runs whether or not anyone awaits it. */
+    private fun sharedFetch(square: ElevationSquare): Deferred<SquareAnswer<Ground>> =
+        inFlight.joinOrStartSharedFetch(square) {
             applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-                fetchAndKeepSquare(square, archive)
+                fetchAndKeepSquare(square)
             }
-        }.await()
-    }
+        }
 
     /**
      * The body of one shared fetch, on [ioDispatcher] in [applicationScope]. It looks at the disk
@@ -242,119 +153,31 @@ internal class HttpElevationSquareDataSource @Inject constructor(
      * data source's scope is cancelled; a write already under way is not interrupted, and lands
      * whole through a temporary file renamed into place, so no reader ever opens half a square.
      */
-    private suspend fun fetchAndKeepSquare(square: ElevationSquare, archive: ElevationArchiveSource): SquareAnswer {
+    private suspend fun fetchAndKeepSquare(square: ElevationSquare): SquareAnswer<Ground> {
         val onDisk = diskCache.readSquares(listOf(square))
-        if (square in onDisk) return onDisk[square]?.let(SquareAnswer::Land) ?: SquareAnswer.Sea
-        val name = ElevationSquareGrid.recordName(square)
-        val downloaded = requestGate.withPermit {
-            if (!canIssueNetworkRequest()) {
-                SquareHttpAnswer.Error
-            } else {
-                fetchSquareHttp(archive.squareTileUrl(square))
-            }
-        }
-        return when (downloaded) {
-            is SquareHttpAnswer.Bytes -> decodeValidated(downloaded.payload, square)
-                ?.also { keep(name, downloaded.payload) }
-                ?.let(SquareAnswer::Land)
-                ?: SquareAnswer.Error
-            SquareHttpAnswer.Sea -> SquareAnswer.Sea.also { keep(name, ByteArray(0)) }
-            SquareHttpAnswer.Retired -> SquareAnswer.Retired
-            SquareHttpAnswer.Error -> SquareAnswer.Error
-        }
+        if (square in onDisk) return SquareAnswer.Found(onDisk[square]?.let(Ground::Land) ?: Ground.Sea)
+        val format = SquareFormat(
+            empty = Ground.Sea,
+            decode = { bytes -> decodeValidated(bytes, square)?.let(Ground::Land) }
+        )
+        return server.square(
+            format = format,
+            purpose = TileNetworkPurpose.INTERACTIVE,
+            keep = { bytes -> diskCache.writeAndTrim(ElevationSquareGrid.recordName(square), bytes) }
+        ) { source -> source.elevation?.squareTileUrl(square) }
     }
 
-    private suspend fun keep(squareName: String, bytes: ByteArray) {
-        currentCoroutineContext().ensureActive()
-        diskCache.writeAndTrim(squareName, bytes)
-    }
+    private class BatchRead(val squares: Map<ElevationSquare, ElevationSquareFile?>, val isUncovered: Boolean)
 
-    /**
-     * [cached] with every square of [missing], or [ElevationSquaresBatchAnswer.Unreachable] when
-     * any of them could not be fetched.
-     */
-    private fun batchAnswer(
-        cached: Map<ElevationSquare, ElevationSquareFile?>,
-        missing: List<ElevationSquare>,
-        answers: Map<ElevationSquare, SquareAnswer>
-    ): ElevationSquaresBatchAnswer {
-        val merged = mergeAvailable(cached, missing, answers)
-        return if (missing.all { it in merged }) {
-            ElevationSquaresBatchAnswer.Loaded(merged)
-        } else {
-            ElevationSquaresBatchAnswer.Unreachable
-        }
-    }
+    private sealed interface Ground {
+        class Land(val file: ElevationSquareFile) : Ground
 
-    private fun fetchSquareHttp(url: String): SquareHttpAnswer = try {
-        val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> {
-                    val bytes = response.body.bytes()
-                    if (bytes.isEmpty()) SquareHttpAnswer.Sea else SquareHttpAnswer.Bytes(bytes)
-                }
-                HTTP_NO_CONTENT -> SquareHttpAnswer.Sea
-                HTTP_GONE -> SquareHttpAnswer.Retired
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS, RetryAfterParser.HTTP_SERVICE_UNAVAILABLE -> {
-                    pauseAsAsked(response.code, response.header(RETRY_AFTER_HEADER))
-                    SquareHttpAnswer.Error
-                }
-                else -> SquareHttpAnswer.Error
-            }
-        }
-    } catch (_: IOException) {
-        SquareHttpAnswer.Error
-    }
-
-    private fun canIssueNetworkRequest(): Boolean =
-        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed && pauseRemainingMillis() == 0L
-
-    /** For as long as `Retry-After` says. Without one, a 429 still asks for a pause and a 503 does not. */
-    private fun pauseAsAsked(statusCode: Int, retryAfterHeader: String?) {
-        val asked = RetryAfterParser.parseDelayMillis(statusCode, retryAfterHeader, clock.nowEpochMillis())
-        val pause = asked
-            ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS.takeIf { statusCode == RetryAfterParser.HTTP_TOO_MANY_REQUESTS }
-            ?: return
-        pausedUntilMillis.accumulateAndGet(clock.monotonicMillis() + pause, ::maxOf)
-    }
-
-    private data class SquareFetchKey(val archiveName: String, val square: ElevationSquare)
-
-    /**
-     * What a shared fetch hands every reader waiting on it: a validated square, or why there is
-     * none. A download that did not decode to a square of the right size is an [Error], as a
-     * failed request is.
-     */
-    private sealed interface SquareAnswer {
-        data class Land(val file: ElevationSquareFile) : SquareAnswer
-
-        data object Sea : SquareAnswer
-
-        data object Retired : SquareAnswer
-
-        data object Error : SquareAnswer
-    }
-
-    private sealed interface SquareHttpAnswer {
-        data class Bytes(val payload: ByteArray) : SquareHttpAnswer
-
-        data object Sea : SquareHttpAnswer
-
-        data object Retired : SquareHttpAnswer
-
-        data object Error : SquareHttpAnswer
+        data object Sea : Ground
     }
 
     companion object {
         const val CACHE_DIR_NAME = "elevation_squares"
         const val MAX_CACHED_FILES = 256
-        private const val CONCURRENT_REQUESTS = 8
-        private const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 60_000L
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_NO_CONTENT = 204
-        private const val HTTP_GONE = 410
 
         internal fun decodeValidated(bytes: ByteArray, square: ElevationSquare): ElevationSquareFile? {
             val file = runCatching { ElevationSquareFile.decode(bytes) }.getOrNull() ?: return null
