@@ -165,6 +165,25 @@ class ReturnToOpenScreenJourneyTest {
     }
 
     @Test
+    fun aWidgetReturnsToTheHikeUnderItsOpenRouteEdit() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            val trailId = saveTrail("Ridge Trail", latitude = 47.700)
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(trailId))
+            waitForHike("Ridge Trail")
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("closing_actions")
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_EDIT_ROUTE).performClick()
+            waitForScreen(OpenHikesTestTags.ROUTE_TRIM_SAVE)
+
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(trailId))
+
+            waitForScreen(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+            waitUntilGone(OpenHikesTestTags.ROUTE_TRIM_SAVE)
+            assertBackLeadsToTheMap(from = OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+        }
+    }
+
+    @Test
     fun aWidgetOpensAnotherHikeOverTheOneOpenAndReturnsToOneAlreadyOpen() {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)

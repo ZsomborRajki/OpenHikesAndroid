@@ -26,11 +26,12 @@ interface HikeScopedRoute : OpenHikesRoute {
 }
 
 /**
- * Marker interface for routes whose screen may put up a question of its own when Back would lose
- * something. Only the screen knows whether it has one to ask, so a request that goes back past it
- * hands it Back rather than closing it; see [OpenHikesNavigator.returnTo].
+ * Marker interface for routes whose screen may hold Back: it puts up a question of its own when Back
+ * would lose something, or waits for a save that would end with the screen. Only the screen knows
+ * whether it has reason to, so a request that goes back past it hands it Back rather than closing it;
+ * see [OpenHikesNavigator.returnTo].
  */
-interface AsksBeforeClosingRoute : OpenHikesRoute
+interface HoldsBackRoute : OpenHikesRoute
 
 /**
  * Root home screen hosted inside the adaptive bottom sheet / docked side panel.
@@ -60,7 +61,9 @@ data class RouteStyleRoute(override val hikeId: HikeId) : HikeScopedRoute
  * Interactive route trimmer and step editor pushed from [HikeDetailRoute].
  */
 @Serializable
-data class RouteEditRoute(override val hikeId: HikeId) : HikeScopedRoute
+data class RouteEditRoute(override val hikeId: HikeId) :
+    HikeScopedRoute,
+    HoldsBackRoute
 
 /**
  * Finished walk summary destination pushed from [HikeDetailRoute] or walk completion.
@@ -88,7 +91,8 @@ data class HikePlaceDetailRoute(override val hikeId: HikeId, val placeId: String
  */
 @Serializable
 data class AddHikePlaceRoute(override val hikeId: HikeId, val initialLatitude: Double, val initialLongitude: Double) :
-    HikeScopedRoute
+    HikeScopedRoute,
+    HoldsBackRoute
 
 /**
  * OpenStreetMap corridor and area search around a saved hike's route.
@@ -160,7 +164,7 @@ data object RecordingRoute : OpenHikesRoute
  * Trail Maker destination pushed from the home map toolbar to draw a new trail on the live map.
  */
 @Serializable
-data object TrailMakerRoute : AsksBeforeClosingRoute
+data object TrailMakerRoute : HoldsBackRoute
 
 /**
  * Map Modes destination pushed from the floating map controls to pick base map style, toggle

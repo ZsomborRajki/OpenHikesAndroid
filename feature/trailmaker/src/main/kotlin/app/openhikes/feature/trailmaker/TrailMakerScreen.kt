@@ -142,9 +142,13 @@ fun TrailMakerScreen(
     stopSearch: () -> TrailStopSearchUiState? = { null }
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        // A drawing on temporary storage is lost when the screen goes, so system Back asks first;
-        // composed before the dialogs and sheets so their own Back still wins while they are open.
-        BackHandler(enabled = uiState.isTemporaryStorage && !uiState.isEmpty, onBack = onBack)
+        // A drawing on temporary storage, or one storage refused, is lost when the screen goes, so
+        // system Back asks or writes it first; composed before the dialogs and sheets so their own
+        // Back still wins while they are open.
+        BackHandler(
+            enabled = (uiState.isTemporaryStorage || uiState.isDrawingUnstored) && !uiState.isEmpty,
+            onBack = onBack
+        )
         Column(modifier = Modifier.fillMaxSize()) {
             TrailMakerTopBar(
                 drawing = uiState.drawing,

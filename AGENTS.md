@@ -265,9 +265,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   launcher shortcut, Quick Settings tile, or `openhikes://` link shows its
   screen through the shell’s `returnToOrOpen`, as the activity capsule does. A
   screen already on the back stack is returned to, never stacked again; what
-  covers it closes as Back would close it, and a screen that asks before Back
-  closes it (`AsksBeforeClosingRoute`) asks. A shared hike’s `openhikes.app`
-  link opens over whatever is open instead.
+  covers it closes as Back would close it. A screen that may hold Back
+  (`HoldsBackRoute`: it asks first, or a save under way would end with it) is
+  handed Back instead, and the request waits for its answer. A shared hike’s
+  `openhikes.app` link opens over whatever is open instead.
 - **Window-size-driven chrome:** Choose bottom sheet vs. docked side panel from
   the **current app window’s `WindowSizeClass`** (including split-screen and
   resizes), not a static `sw >= 600dp` cutoff:

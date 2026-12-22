@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.navigation
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.HikeId
@@ -125,5 +126,50 @@ class OpenHikesNavigatorTest {
         navigator.returnTo(TrailMakerRoute)
         assertThat(navigator.currentRoute).isEqualTo(TrailMakerRoute)
         assertThat(navigator.backRequestedOn).isNull()
+    }
+
+    @Test
+    fun returnToLeavesOneEntryForAScreenThatWasOpenTwice() {
+        val trail = HikeDetailRoute(HikeId("h-1"))
+        val edit = RouteEditRoute(HikeId("h-1"))
+        // A shared hike's link opens over whatever is open, and its saved copy takes its place.
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, trail, edit, SharedHikeRoute("link"))
+        val navigator = OpenHikesNavigator(backStack)
+        navigator.replaceTop(trail)
+
+        navigator.returnTo(trail)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, edit, trail).inOrder()
+        assertThat(navigator.backRequestedOn).isNull()
+
+        backStack.add(1, trail)
+        backStack.add(WeatherDetailRoute)
+        navigator.returnTo(trail)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, edit, trail).inOrder()
+    }
+
+    @Test
+    fun aRequestGoesOnThroughEveryScreenThatHeldIt() {
+        val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
+        val placeRoute = HikePlaceDetailRoute(HikeId("h-1"), "place")
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, RecordingRoute, TrailMakerRoute, form)
+        val returnDepth = mutableIntStateOf(0)
+        OpenHikesNavigator(backStack, returnDepthState = returnDepth).returnTo(RecordingRoute)
+
+        // The activity was recreated meanwhile: a new navigator over the stack and state saved with it.
+        val navigator = OpenHikesNavigator(backStack, returnDepthState = returnDepth)
+        assertThat(navigator.backRequestedOn).isEqualTo(form)
+
+        // The save the form waited for would open the new place, but the request goes first.
+        navigator.replaceTop(placeRoute)
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+        navigator.pop()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+        assertThat(navigator.backRequestedOn).isNull()
+
+        // It is over: a screen opened from here is left alone.
+        navigator.navigate(form)
+        assertThat(navigator.backRequestedOn).isNull()
+        navigator.replaceTop(placeRoute)
+        assertThat(navigator.currentRoute).isEqualTo(placeRoute)
     }
 }
