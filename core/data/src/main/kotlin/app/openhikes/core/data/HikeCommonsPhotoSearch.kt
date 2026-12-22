@@ -13,7 +13,9 @@ import app.openhikes.core.model.RouteCoordinate
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -56,32 +58,33 @@ internal class DefaultHikeCommonsPhotoSearch @Inject constructor(
 
     override suspend fun search(hikeId: HikeId, route: List<RouteCoordinate>, keeps: () -> Boolean): Boolean {
         // Asked before reaching Wikimedia and again as each write commits: the hiker's switch, as
-        // stored, is the say.
+        // stored, is the say. The search must still be active even inside the store's atomic copy.
+        val searchContext = currentCoroutineContext()
         val permits: suspend () -> Boolean = {
-            keeps() && consent.isGranted()
+            searchContext.isActive && keeps() && consent.isGranted() && searchContext.isActive
         }
         if (!permits()) return false
         val lineRevision = withContext(defaultDispatcher) { HikeCommonsPhotos.lineRevision(route) }
-        val directory = withContext(ioDispatcher) { stagingManager.createVisitDirectory(STAGING_PREFIX) }
-        // The Commons pages dealt with so far: a photo is copied once at most, and one the hiker
-        // deletes after it landed is not copied again from the final answer.
-        val handled = HashSet<String>()
-        val add: suspend (CommonsTrailPhoto) -> Unit = { photo ->
-            if (keeps() && handled.add(photo.id)) store.addPhoto(hikeId, lineRevision, photo, permits)
-        }
-        return try {
-            val found = source.photosAlongRoute(route, directory.absolutePath) { progress ->
-                if (progress is CommonsRouteProgress.Landed) add(progress.photo)
+        return withContext(ioDispatcher) {
+            val directory = stagingManager.createVisitDirectory(STAGING_PREFIX)
+            // A photo the hiker deletes after it landed is not copied again from the final answer.
+            val handled = HashSet<String>()
+            val add: suspend (CommonsTrailPhoto) -> Unit = { photo ->
+                if (handled.add(photo.id)) store.addPhoto(hikeId, lineRevision, photo, permits)
             }
-            // Each one again, for a source that reports nothing as it goes.
-            found.forEach { add(it) }
-            // Asked about whole and none found: an answer too.
-            if (found.isEmpty() && keeps()) store.markAnswered(hikeId, lineRevision, permits)
-            true
-        } catch (_: CommonsRouteUnansweredException) {
-            false
-        } finally {
-            withContext(NonCancellable) { stagingManager.deleteDirectory(directory) }
+            try {
+                val found = source.photosAlongRoute(route, directory.absolutePath) { progress ->
+                    if (progress is CommonsRouteProgress.Landed) add(progress.photo)
+                }
+                // A source may return photos without reporting them as they go.
+                found.forEach { add(it) }
+                if (found.isEmpty()) store.markAnswered(hikeId, lineRevision, permits)
+                true
+            } catch (_: CommonsRouteUnansweredException) {
+                false
+            } finally {
+                withContext(NonCancellable) { stagingManager.deleteDirectory(directory) }
+            }
         }
     }
 
