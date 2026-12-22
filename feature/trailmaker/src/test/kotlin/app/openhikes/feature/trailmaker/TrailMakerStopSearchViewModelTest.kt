@@ -30,8 +30,11 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -116,7 +119,7 @@ class TrailMakerStopSearchViewModelTest {
     }
 
     @Test
-    fun aLateAnswerNeverReplacesWhatTheHikerTypedSinceOrReopensTheSearch() = runTest(testDispatcher) {
+    fun aLateAnswerNeverReplacesWhatTheHikerTypedSince() = runTest(testDispatcher) {
         val held = CompletableDeferred<TrailStopSearchAnswer>()
         // Android cannot call a geocoder request back, so its answer may still arrive.
         source.searchAnswer = { query ->
@@ -136,10 +139,26 @@ class TrailMakerStopSearchViewModelTest {
         advanceUntilIdle()
         assertThat(viewModel.stopSearch.value?.results).isEmpty()
         assertThat(viewModel.stopSearch.value?.failure).isEqualTo(MapSearchFailureReason.NO_RESULTS)
+    }
 
+    @Test
+    fun closingTheSheetCancelsTheSearchUnderWayAndItsLateAnswerLeavesItClosed() = runTest(testDispatcher) {
+        val held = CompletableDeferred<TrailStopSearchAnswer>()
+        var underWay: Job? = null
+        source.searchAnswer = {
+            underWay = currentCoroutineContext().job
+            withContext(NonCancellable) { held.await() }
+        }
+        val viewModel = openStopSearch()
         viewModel.onAction(TrailMakerAction.UpdateSearchQuery("Hut"))
         advanceTimeBy(DEBOUNCE_PASSED_MILLIS)
+        val search = requireNotNull(underWay)
+        assertThat(search.isCancelled).isFalse()
+
         viewModel.onAction(TrailMakerAction.CloseStopSearch)
+        assertThat(search.isCancelled).isTrue()
+
+        held.complete(TrailStopSearchAnswer.Found(listOf(hut)))
         advanceUntilIdle()
         assertThat(viewModel.stopSearch.value).isNull()
     }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -119,9 +120,11 @@ private fun TrailStopSearchCard(
         ) {
             TrailStopSearchHeader(title = title, onCancel = onClose)
             OutlinedTextField(
-                value = state.query,
-                onValueChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) },
-                singleLine = true,
+                state = rememberReportingTextState(
+                    initialText = state.query,
+                    onTextChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) }
+                ),
+                lineLimits = TextFieldLineLimits.SingleLine,
                 leadingIcon = {
                     Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null)
                 },

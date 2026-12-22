@@ -491,11 +491,12 @@ leaves *data shared*.
 7. **Search text for the geocoder is not declared.** OpenHikes itself sends typed text nowhere: it
    hands it to Android’s geocoder, a platform service that passes it to its provider (§4). Search
    Maps and Trail Maker’s stop search hand it over as the hiker types, after a pause of a fifth or a
-   quarter of a second (`HomeSearchViewModel`, `TrailMakerViewModel`), to show suggestions, and
-   again when the hiker submits. Both also hand over the bounds of the map on screen, to rank
-   places near it first, and ask once more without them when nothing there matches. Typing into a
-   field that searches for places, and shows the places it finds as the hiker types, is a specific action of the hiker, and looking up what they type
-   is what they expect it to do, so the user-initiated exemption holds for the text and the bounds
+   quarter of a second (`HomeSearchViewModel`, `TrailMakerViewModel`), to show the places found, and
+   Search Maps hands it over again when the hiker submits. Both also hand over the bounds of the map
+   on screen, to rank places there first, and ask once more without them when no place found is
+   there. Typing into a field that searches for places, and shows the places it finds as the hiker
+   types, is a specific action of the hiker, and looking up what they type is what they expect it to
+   do, so the user-initiated exemption holds for the text and the bounds
    alike, whether or not the geocoder counts as another app. Coordinates handed to it (a forecast sheet’s place name, a stop’s label,
    a community area’s heading) follow the hiker opening that sheet, adding that stop or browsing
    that area, and are covered the same way. This is the recommended answer, and the record would

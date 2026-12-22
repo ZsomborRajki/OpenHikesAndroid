@@ -228,7 +228,7 @@ class StopPlaceSearchSourceTest {
     }
 
     @Test
-    fun theAreaAndTheWorldwideLookupShareOneDeadline() = runTest {
+    fun aLateMissInTheAreaLeavesTheWorldwideLookupItsWholeTime() = runTest {
         geocoder.respondsImmediately = false
         val source = sourceWith(TestTileNetworkPolicy())
         val search = async { source.search("Thumsee", aroundThumsee) }
@@ -237,7 +237,23 @@ class StopPlaceSearchSourceTest {
         runCurrent()
         assertThat(geocoder.forwardQueries).hasSize(2)
 
-        advanceTimeBy(1)
+        advanceTimeBy(GEOCODER_REQUEST_TIMEOUT_MILLIS - 1)
+        assertThat(search.isCompleted).isFalse()
+        geocoder.forwardListeners.last().onGeocode(mutableListOf(thumseeAddress()))
+
+        assertThat(search.await().places().map { it.name }).containsExactly("Thumsee")
+    }
+
+    @Test
+    fun aSilentWorldwideLookupEndsAtItsOwnLimit() = runTest {
+        geocoder.respondsImmediately = false
+        val source = sourceWith(TestTileNetworkPolicy())
+        val search = async { source.search("Thumsee", aroundThumsee) }
+        runCurrent()
+        geocoder.forwardListeners.single().onGeocode(mutableListOf())
+        runCurrent()
+
+        advanceTimeBy(GEOCODER_REQUEST_TIMEOUT_MILLIS)
         runCurrent()
 
         assertThat(search.isCompleted).isTrue()
@@ -264,7 +280,8 @@ class StopPlaceSearchSourceTest {
     fun geocoderErrorsAreToldApartFromAnUnknownName() = runTest {
         geocoder.respondsImmediately = false
         val source = sourceWith(TestTileNetworkPolicy())
-        val reasons = listOf("grpc failed", "HTTP 429 quota exceeded", "Service not Available", null).map { message ->
+        val messages = listOf("HTTP 404 Not Found", "HTTP 429 quota exceeded", "Service not Available", null)
+        val reasons = messages.map { message ->
             val search = async { source.search("Thumsee", aroundThumsee) }
             runCurrent()
             geocoder.forwardListeners.last().onError(message)
@@ -272,7 +289,7 @@ class StopPlaceSearchSourceTest {
         }
 
         assertThat(reasons).containsExactly(
-            failed(MapSearchFailureReason.OFFLINE),
+            failed(MapSearchFailureReason.UNAVAILABLE),
             failed(MapSearchFailureReason.THROTTLED),
             failed(MapSearchFailureReason.UNAVAILABLE),
             failed(MapSearchFailureReason.UNAVAILABLE)

@@ -18,7 +18,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Seam for Trail Maker stop search and reverse geocoding of tapped stops & dropped pins.
@@ -26,7 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 interface StopPlaceSearchSource {
     /**
      * Places that go by [query], looked for in [biasRegion] first (what the map shows, or `null` before
-     * it shows anything) and worldwide only when nothing there does.
+     * it shows anything) and worldwide as well only when none it finds is there.
      */
     suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer
 
@@ -66,25 +65,17 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         geocoderBackend = forwardGeocoder
     )
 
-    /**
-     * One deadline holds for the area and the worldwide lookup together: the sheet shows the same
-     * spinner for both, so an area that comes up empty late must not double the wait.
-     */
     override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer {
         if (launchConfigHolder.current.value.isUiTesting) {
             return TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
         }
-        val answer = withTimeoutOrNull(GEOCODER_REQUEST_TIMEOUT_MILLIS) {
-            placeLookup.find(query, biasRegion, MAX_SEARCH_RESULTS)
-        }
-        return when (answer) {
+        return when (val answer = placeLookup.find(query, biasRegion, MAX_SEARCH_RESULTS)) {
             is ForwardPlaceAnswer.Places -> if (answer.places.isEmpty()) {
                 TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
             } else {
                 TrailStopSearchAnswer.Found(answer.places.map { it.toStopSearchResult() })
             }
             is ForwardPlaceAnswer.Failed -> TrailStopSearchAnswer.Failed(answer.reason)
-            null -> TrailStopSearchAnswer.Failed(MapSearchFailureReason.UNAVAILABLE)
         }
     }
 

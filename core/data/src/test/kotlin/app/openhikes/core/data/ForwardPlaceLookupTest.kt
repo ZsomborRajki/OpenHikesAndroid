@@ -7,6 +7,7 @@ import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapSearchFailureReason
+import app.openhikes.core.model.TileNetworkConditions
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,16 +59,20 @@ class ForwardPlaceLookupTest {
 
     @Test
     fun classifiesGeocoderErrorMessagesAccurately() {
-        assertThat(ForwardPlaceLookup.classifyGeocoderError("No result found"))
-            .isEqualTo(MapSearchFailureReason.NO_RESULTS)
-        assertThat(ForwardPlaceLookup.classifyGeocoderError("grpc failed: network unreachable"))
-            .isEqualTo(MapSearchFailureReason.OFFLINE)
-        assertThat(ForwardPlaceLookup.classifyGeocoderError("Request timed out"))
-            .isEqualTo(MapSearchFailureReason.OFFLINE)
-        assertThat(ForwardPlaceLookup.classifyGeocoderError("HTTP 429 quota exceeded"))
-            .isEqualTo(MapSearchFailureReason.THROTTLED)
-        assertThat(ForwardPlaceLookup.classifyGeocoderError("Unknown internal failure"))
-            .isEqualTo(MapSearchFailureReason.UNAVAILABLE)
+        val expected = mapOf(
+            "No result found" to MapSearchFailureReason.NO_RESULTS,
+            " no results. " to MapSearchFailureReason.NO_RESULTS,
+            "HTTP 429 quota exceeded" to MapSearchFailureReason.THROTTLED,
+            "HTTP 404 Not Found" to MapSearchFailureReason.UNAVAILABLE,
+            "Host not found" to MapSearchFailureReason.UNAVAILABLE,
+            "No result: network unreachable" to MapSearchFailureReason.UNAVAILABLE,
+            "grpc failed" to MapSearchFailureReason.UNAVAILABLE,
+            "Request timed out" to MapSearchFailureReason.UNAVAILABLE,
+            "Failed to generate a reply" to MapSearchFailureReason.UNAVAILABLE,
+            null to MapSearchFailureReason.UNAVAILABLE
+        )
+
+        assertThat(expected.keys.associateWith(ForwardPlaceLookup::classifyGeocoderError)).isEqualTo(expected)
     }
 
     @Test
@@ -131,6 +136,99 @@ class ForwardPlaceLookupTest {
     }
 
     @Test
+    fun placesOnTheMapComeBeforeOthersTheGeocoderGaveForItAndNobodyIsAskedWorldwide() = runTest {
+        geocoder.addresses = listOf(
+            kirchberg("Luxembourg", 49.63, 6.16),
+            kirchberg("Bad Reichenhall", 47.72, 12.86),
+            kirchberg("Tirol", 47.45, 12.31),
+            kirchberg("Piding", 47.76, 12.91)
+        )
+
+        assertThat(lookup().find("Kirchberg", aroundThumsee, maxResults = 8).localities())
+            .containsExactly("Bad Reichenhall", "Piding", "Luxembourg", "Tirol")
+            .inOrder()
+        assertThat(geocoder.forwardQueries).hasSize(1)
+    }
+
+    @Test
+    fun placesOffTheMapAreKeptAndLookedForWorldwideAsWell() = runTest {
+        geocoder.respondsImmediately = false
+        val answer = async { lookup().find("Kirchberg", aroundThumsee, maxResults = 4) }
+        runCurrent()
+
+        geocoder.forwardListeners.single().onGeocode(mutableListOf(kirchberg("Tirol", 47.45, 12.31)))
+        runCurrent()
+        assertThat(geocoder.forwardBounds)
+            .containsExactly(ForwardPlaceLookup.toGeocoderBounds(aroundThumsee), null)
+            .inOrder()
+        geocoder.forwardListeners.last().onGeocode(
+            mutableListOf(
+                kirchberg("Luxembourg", 49.63, 6.16),
+                kirchberg("Tirol", 47.45, 12.31),
+                kirchberg("Bad Reichenhall", 47.72, 12.86),
+                kirchberg("Bern", 47.08, 7.58),
+                kirchberg("Hunsrück", 49.94, 7.41)
+            )
+        )
+
+        assertThat(answer.await().localities())
+            .containsExactly("Bad Reichenhall", "Tirol", "Luxembourg", "Bern")
+            .inOrder()
+    }
+
+    @Test
+    fun rowsOfBothLookupsHaveIdsOfTheirOwn() = runTest {
+        geocoder.respondsImmediately = false
+        val answer = async { lookup().find("Kirchberg", aroundThumsee, maxResults = 8) }
+        runCurrent()
+        geocoder.forwardListeners.single().onGeocode(mutableListOf(kirchberg("Tirol", 47.45, 12.31)))
+        runCurrent()
+        geocoder.forwardListeners.last().onGeocode(mutableListOf(kirchberg("Kitzbühel", 47.45, 12.31)))
+
+        val places = (answer.await() as ForwardPlaceAnswer.Places).places
+        assertThat(places).hasSize(2)
+        assertThat(places.map { it.id }).containsNoDuplicates()
+    }
+
+    @Test
+    fun placesOffTheMapAreShownWhenTheWorldwideLookupFails() = runTest {
+        geocoder.respondsImmediately = false
+        val answer = async { lookup().find("Kirchberg", aroundThumsee, maxResults = 8) }
+        runCurrent()
+        geocoder.forwardListeners.single().onGeocode(mutableListOf(kirchberg("Tirol", 47.45, 12.31)))
+        runCurrent()
+
+        geocoder.forwardListeners.last().onError("Service not Available")
+
+        assertThat(answer.await().localities()).containsExactly("Tirol")
+        assertThat(geocoder.forwardQueries).hasSize(2)
+    }
+
+    @Test
+    fun anErrorIsPutDownToTheConnectionOnlyWhenTheNetworkPolicySaysSo() = runTest {
+        geocoder.respondsImmediately = false
+        val policy = TestTileNetworkPolicy()
+        val reasons = listOf(
+            TileNetworkConditions(),
+            TileNetworkConditions(isOnline = false),
+            TileNetworkConditions(isMetered = true, isDataSaverEnabled = true)
+        ).map { conditionsAtTheError ->
+            policy.setConditions(TileNetworkConditions())
+            val answer = async { lookup(policy).find("Thumsee", aroundThumsee, maxResults = 3) }
+            runCurrent()
+            policy.setConditions(conditionsAtTheError)
+            geocoder.forwardListeners.last().onError("grpc failed")
+            (answer.await() as ForwardPlaceAnswer.Failed).reason
+        }
+
+        assertThat(reasons).containsExactly(
+            MapSearchFailureReason.UNAVAILABLE,
+            MapSearchFailureReason.OFFLINE,
+            MapSearchFailureReason.DATA_SAVER
+        ).inOrder()
+    }
+
+    @Test
     fun aPlaceWithoutAnAddressLineIsDescribedByItsPartsRegionIncluded() {
         val address = Address(Locale.US).apply {
             thoroughfare = "Seestraße"
@@ -142,9 +240,20 @@ class ForwardPlaceLookupTest {
         assertThat(address.fullAddressOrNull()).isEqualTo("Seestraße, Bad Reichenhall, Bavaria, Germany")
     }
 
-    private fun TestScope.lookup(): ForwardPlaceLookup = ForwardPlaceLookup(
+    private fun kirchberg(place: String, latitude: Double, longitude: Double) = Address(Locale.US).apply {
+        featureName = "Kirchberg"
+        locality = place
+        this.latitude = latitude
+        this.longitude = longitude
+    }
+
+    /** Which Kirchbergs these are, in order. */
+    private fun ForwardPlaceAnswer.localities(): List<String> =
+        (this as ForwardPlaceAnswer.Places).places.map { it.subtitle }
+
+    private fun TestScope.lookup(policy: TestTileNetworkPolicy = TestTileNetworkPolicy()) = ForwardPlaceLookup(
         context = ApplicationProvider.getApplicationContext<Context>(),
-        tileNetworkPolicy = TestTileNetworkPolicy(),
+        tileNetworkPolicy = policy,
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         geocoderBackend = geocoder
     )

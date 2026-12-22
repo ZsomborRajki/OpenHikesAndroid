@@ -6,6 +6,7 @@ import android.location.Geocoder
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.GeoBoundingBox
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.TileNetworkDenialReason
@@ -69,10 +70,16 @@ internal sealed interface ForwardPlaceAnswer {
  * ([AndroidStopPlaceSearchSource]) alike, so both look in the same area, follow the same network
  * policy and describe a place the same way.
  *
- * It looks in the area the map shows first and, only when nothing there goes by that name, once more
- * worldwide: the visible map ranks first without fencing out a distant destination, as iOS's
- * `.default` region priority does. Each of the two lookups asks the live network policy again, and
- * canceling the caller cancels whichever is under way.
+ * It looks in the area the map shows first and, only when no place found there is on that map, once
+ * more worldwide: the visible map ranks first without fencing out a distant destination, as iOS's
+ * `.default` region priority does. Android's geocoder takes the area as a hint and may answer from
+ * outside it, so what it found decides by where it is whether the second lookup goes out, and is
+ * never thrown away: a place just past the edge of the map may be the one meant.
+ *
+ * Each of the two lookups asks the live network policy again and has [requestTimeoutMillis] of its
+ * own. The limit is there for a geocoder that has gone silent, and one that has just answered for the
+ * area has not, so a slow first answer must not leave the second no time. Canceling the caller
+ * cancels whichever is under way.
  */
 internal class ForwardPlaceLookup(
     private val context: Context,
@@ -89,25 +96,53 @@ internal class ForwardPlaceLookup(
             denial != null -> ForwardPlaceAnswer.Failed(denial.toSearchFailureReason())
             !geocoderBackend.isPresent() -> ForwardPlaceAnswer.Failed(MapSearchFailureReason.UNAVAILABLE)
             else -> withContext(ioDispatcher) {
-                val near = region?.let(::toGeocoderBounds)?.let { ask(trimmed, it, maxResults) }
-                near?.takeUnless { it == NOTHING_FOUND } ?: ask(trimmed, bounds = null, maxResults = maxResults)
+                findOnMapFirst(trimmed, region?.let(::toGeocoderBounds), maxResults)
             }
         }
     }
+
+    /**
+     * Places on the map come first, then the others the geocoder gave for the area, then the rest of
+     * the world's, each group in the geocoder's own order. A worldwide lookup that fails takes nothing
+     * from what the first one found.
+     */
+    private suspend fun findOnMapFirst(query: String, area: GeoBoundingBox?, maxResults: Int): ForwardPlaceAnswer {
+        if (area == null) return ask(query, bounds = null, maxResults = maxResults)
+        val near = ask(query, area, maxResults)
+        val isNoneOnMap = near is ForwardPlaceAnswer.Places && near.places.none { area.covers(it.coordinate) }
+        val worldwide = if (isNoneOnMap) ask(query, bounds = null, maxResults = maxResults) else null
+        val found = listOfNotNull(near, worldwide)
+            .filterIsInstance<ForwardPlaceAnswer.Places>()
+            .flatMap { it.places }
+            .distinctBy { it.copy(id = "") }
+            .sortedByDescending { area.covers(it.coordinate) }
+            .take(maxResults)
+        return if (found.isEmpty()) worldwide ?: near else ForwardPlaceAnswer.Places(found)
+    }
+
+    private fun GeoBoundingBox.covers(coordinate: GeoCoordinate): Boolean =
+        coordinate.latitude in southLat..northLat && coordinate.longitude in westLon..eastLon
 
     private suspend fun ask(query: String, bounds: GeoBoundingBox?, maxResults: Int): ForwardPlaceAnswer {
         val locale = Locale.getDefault()
         val answer = tileNetworkPolicy.requestGeocoder(requestTimeoutMillis) { listener ->
             geocoderBackend.lookup(context, locale, query, maxResults, bounds, listener)
         }
+        // Both lookups' places can share one list, whose rows need ids of their own.
+        val idPrefix = if (bounds == null) "place" else "near"
         return when (answer) {
             is GeocoderAnswer.Addresses -> ForwardPlaceAnswer.Places(
-                answer.values.mapIndexedNotNull { index, address -> address.toPlaceSuggestionOrNull(index) }
+                answer.values.mapIndexedNotNull { index, address ->
+                    address.toPlaceSuggestionOrNull("$idPrefix-$index")
+                }
             )
             is GeocoderAnswer.Error -> when (val reason = classifyGeocoderError(answer.message)) {
-                // Some geocoders report a name they do not know as an error: they were asked, and answered.
+                // The geocoder was asked, and answered.
                 MapSearchFailureReason.NO_RESULTS -> NOTHING_FOUND
-                else -> ForwardPlaceAnswer.Failed(reason)
+                // The connection may have gone, or Data Saver come on, while the geocoder was asked.
+                else -> ForwardPlaceAnswer.Failed(
+                    tileNetworkPolicy.geocoderDenialReason()?.toSearchFailureReason() ?: reason
+                )
             }
             is GeocoderAnswer.NetworkDenied -> ForwardPlaceAnswer.Failed(answer.reason.toSearchFailureReason())
         }
@@ -120,7 +155,7 @@ internal class ForwardPlaceLookup(
             MapSearchFailureReason.OFFLINE
         }
 
-    private fun Address.toPlaceSuggestionOrNull(index: Int): MapPlaceSuggestion? {
+    private fun Address.toPlaceSuggestionOrNull(idStart: String): MapPlaceSuggestion? {
         val coordinate = coordinateOrNull() ?: return null
         val title = HikeTitle.bounded(featureName)
             ?: HikeTitle.bounded(thoroughfare)
@@ -132,7 +167,7 @@ internal class ForwardPlaceLookup(
             val fullLine = fullAddressOrNull().orEmpty()
             val subtitle = if (fullLine.equals(resolvedTitle, ignoreCase = true)) "" else fullLine
             MapPlaceSuggestion(
-                id = "place-$index-${coordinate.latitude}-${coordinate.longitude}",
+                id = "$idStart-${coordinate.latitude}-${coordinate.longitude}",
                 title = resolvedTitle,
                 subtitle = subtitle,
                 coordinate = coordinate,
@@ -162,18 +197,8 @@ internal class ForwardPlaceLookup(
         private const val WHOLE_WORLD_DEGREES = 360.0
         private const val HALF = 2.0
 
-        private val NO_RESULTS_KEYWORDS = listOf("not found", "no result")
-        private val OFFLINE_KEYWORDS = listOf(
-            "offline",
-            "network",
-            "timed out",
-            "timeout",
-            "unreachable",
-            "unknown host",
-            "no address",
-            "grpc"
-        )
-        private val THROTTLED_KEYWORDS = listOf("throttle", "quota", "rate", "429", "busy")
+        private val NO_RESULTS_MESSAGES = setOf("no result", "no results", "no result found", "no results found")
+        private val THROTTLED_KEYWORDS = listOf("throttl", "quota", "rate limit", "too many requests", "429", "busy")
 
         /**
          * The box to look in first, or `null` when no box can say what [region] shows: across the
@@ -212,11 +237,15 @@ internal class ForwardPlaceLookup(
             }
         }
 
+        /**
+         * What a geocoder's error text says. Android promises neither a text nor its form, so only one
+         * that says nothing else counts as an unknown name ("404 Not Found" is a broken service), and
+         * none counts as offline: the network policy knows that, the words do not.
+         */
         internal fun classifyGeocoderError(errorMessage: String?): MapSearchFailureReason {
-            val normalized = errorMessage?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val normalized = errorMessage?.trim()?.trimEnd('.')?.lowercase(Locale.ROOT).orEmpty()
             return when {
-                NO_RESULTS_KEYWORDS.any { it in normalized } -> MapSearchFailureReason.NO_RESULTS
-                OFFLINE_KEYWORDS.any { it in normalized } -> MapSearchFailureReason.OFFLINE
+                normalized in NO_RESULTS_MESSAGES -> MapSearchFailureReason.NO_RESULTS
                 THROTTLED_KEYWORDS.any { it in normalized } -> MapSearchFailureReason.THROTTLED
                 else -> MapSearchFailureReason.UNAVAILABLE
             }
