@@ -40,3 +40,10 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// AndroidHikeTitleWordsTest exercises every locale the app declares.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("app/src/main/res/xml/locales_config.xml"))
+        .withPropertyName("localesConfig")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

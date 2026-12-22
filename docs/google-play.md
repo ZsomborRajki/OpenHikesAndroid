@@ -114,7 +114,7 @@ sensitive-permission declarations are missing.
 **Before production.**
 
 12. **Listing translation** (section 9). Recommendation: English (United States) only for testing,
-    and the sixteen app languages before production.
+    and every language the app ships before production.
 
 ### 2.2 Steps
 
@@ -792,13 +792,13 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
 - **Feature graphic:** 1024 × 500. The OpenHikes map of an Alpine valley with a followed trail, and
   no added text.
 - **Translation:** for internal and closed testing, write the listing in English (United States)
-  only. Play shows other languages a machine translation. Before production, translate it into the
-  sixteen languages the app and the privacy policy are translated into. Keep the screenshots in English.
+  only. Play shows other languages a machine translation. Before production, translate it into every
+  language the app and the privacy policy are translated into. Keep the screenshots in English.
   The limits hold in every language: the full description is kept near 3,000 characters so a
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (3,023 of 4,000 characters, leaving room for languages that run longer
+**Full description** (2,805 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
@@ -835,7 +835,7 @@ Wear OS
 And more
 • Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.
 • Back up your library to one file and restore it on a new phone.
-• Widgets, a Quick Settings tile, and translations into sixteen languages.
+• Widgets, a Quick Settings tile, and translations into seventeen languages.
 
 Private by design
 Free, with nothing to buy. No account, no ads, no tracking. Your hikes are left out of Android’s cloud backup. The privacy policy says what each feature sends, and to whom: https://openhikes.app/privacy/

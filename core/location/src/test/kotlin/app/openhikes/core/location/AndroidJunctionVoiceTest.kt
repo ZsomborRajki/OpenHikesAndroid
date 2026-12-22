@@ -202,13 +202,33 @@ class AndroidJunctionVoiceTest {
     }
 
     @Test
+    fun swedishUsesSwedishSpeechWithAMatchingInstalledVoice() {
+        val swedishVoice = installedVoice("sv-se", Locale.forLanguageTag("sv-SE"))
+        factory.voicesProvider = { setOf(installedVoice("en-us", Locale.US), swedishVoice) }
+        factory.autoInitStatuses = ArrayDeque(listOf(TextToSpeech.SUCCESS))
+        preferredLocales = listOf(Locale.forLanguageTag("sv-FI"))
+        voice.prepare()
+
+        assertThat(voice.speechStatus.value).isEqualTo(JunctionSpeechStatus.READY)
+        voice.speak(
+            JunctionSpeechPrompt.Cue(
+                cue = JunctionCue(0, JunctionManeuver.TURN_RIGHT, metersAhead = 100.0),
+                distanceUnit = DistanceUnit.METRIC
+            )
+        )
+        val spoken = factory.allSpokenCalls.single()
+        assertThat(spoken.voice).isEqualTo(swedishVoice)
+        assertThat(spoken.text).isEqualTo("Om 100 meter: sväng höger i korsningen")
+    }
+
+    @Test
     fun unsupportedDeviceLocaleFallsBackToEnglishSentenceUnitsAndVoiceTogether() {
         val jaVoice = installedVoice("ja-jp", Locale.JAPAN)
         val gbVoice = installedVoice("en-gb", Locale.UK)
         factory.voicesProvider = { setOf(jaVoice, gbVoice) }
         factory.autoInitStatuses = ArrayDeque(listOf(TextToSpeech.SUCCESS))
 
-        // Japanese isn't in OpenHikes's 17 catalog locales -> falls back to English catalog, units, and English voice.
+        // Japanese isn't in OpenHikes's catalog locales -> falls back to English catalog, units, and English voice.
         preferredLocales = listOf(Locale.JAPAN)
         voice.prepare()
         assertThat(voice.speechStatus.value).isEqualTo(JunctionSpeechStatus.READY)
