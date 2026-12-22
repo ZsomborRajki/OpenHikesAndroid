@@ -44,7 +44,7 @@ internal data class ProceedToRecordingRequest(val token: Long, val seed: Recordi
  * recording to go back to, or a kept hike. [launchLook] brings those back, begun by whoever needs
  * it first; a tap before it is done waits for it ([isRecordWaiting]) and then does what a tap after
  * it does. An answer given while the recorder looks at its journal again waits in the same way
- * ([onceRecorderHasLooked]).
+ * ([onceItHasLooked]).
  */
 internal class WalkSwitchRecordingCoordinator(
     private val recordingController: RecordingController,
@@ -78,19 +78,22 @@ internal class WalkSwitchRecordingCoordinator(
     }
 
     fun onRecordTapped() {
-        if (recordWaitingState.value) return
-        if (launchLook.isCompleted) {
-            openRecordingOrAsk()
-            return
-        }
-        recordWaitingState.value = true
-        scope.launch {
-            try {
-                launchLook.join()
-            } finally {
-                recordWaitingState.value = false
+        when {
+            recordWaitingState.value -> Unit
+
+            launchLook.isCompleted -> openRecordingOrAsk()
+
+            else -> {
+                recordWaitingState.value = true
+                scope.launch {
+                    try {
+                        launchLook.join()
+                    } finally {
+                        recordWaitingState.value = false
+                    }
+                    openRecordingOrAsk()
+                }
             }
-            openRecordingOrAsk()
         }
     }
 
@@ -108,7 +111,7 @@ internal class WalkSwitchRecordingCoordinator(
         val activeWalk = session.activeWalkKey
         when {
             recordingController.state.value.holdsRecording -> Unit
-            holdsKeptRecording() -> dispatchProceed(seed = null, onProceedToRecording = null)
+            recordingController.holdsKeptRecording -> dispatchProceed(seed = null, onProceedToRecording = null)
             activeWalk != null -> endWalkPromptState.update { it.openAsk(activeWalk, session.walkedHikeTitle) }
         }
     }
@@ -120,7 +123,7 @@ internal class WalkSwitchRecordingCoordinator(
     fun onConfirmEndWalkForRecording(
         expectedWalk: AskedWalkKey? = null,
         onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
-    ) = onceRecorderHasLooked { endWalkForRecording(expectedWalk, onProceedToRecording) }
+    ) = recordingController.onceItHasLooked(scope) { endWalkForRecording(expectedWalk, onProceedToRecording) }
 
     private fun endWalkForRecording(expectedWalk: AskedWalkKey?, onProceedToRecording: ((RecordingSeed?) -> Unit)?) {
         val recording = recordingController.state.value
@@ -144,7 +147,7 @@ internal class WalkSwitchRecordingCoordinator(
             transition = { TrailWalkHandOff(end = trailWalkController.endWalk(targetWalk), seed = null) },
             onProceedToRecording = onProceedToRecording,
             onSettled = { end ->
-                if (end is TrailWalkEnd.Refused && isStillActiveForSwitch(targetWalk)) {
+                if (end is TrailWalkEnd.Refused && trailWalkController.stillFollows(targetWalk, recordingController)) {
                     endWalkPromptState.update { it.showRefused(targetWalk, confirmedTitle) }
                 } else {
                     endWalkPromptState.update { it.finishInFlight(targetWalk) }
@@ -167,7 +170,7 @@ internal class WalkSwitchRecordingCoordinator(
     fun onRecordInsteadFromOffTrail(
         expectedWalk: AskedWalkKey? = null,
         onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
-    ) = onceRecorderHasLooked { recordInsteadOfWalk(expectedWalk, onProceedToRecording) }
+    ) = recordingController.onceItHasLooked(scope) { recordInsteadOfWalk(expectedWalk, onProceedToRecording) }
 
     private fun recordInsteadOfWalk(expectedWalk: AskedWalkKey?, onProceedToRecording: ((RecordingSeed?) -> Unit)?) {
         val session = trailWalkController.sessionState.value
@@ -176,7 +179,7 @@ internal class WalkSwitchRecordingCoordinator(
             recordingActive = recordingController.state.value.isActive,
             switchState = offTrailSwitchState.value
         )?.takeIf { expectedWalk == null || it.walkKey == expectedWalk } ?: return
-        if (holdsKeptRecording()) {
+        if (recordingController.holdsKeptRecording) {
             dispatchProceed(seed = null, onProceedToRecording = onProceedToRecording)
             return
         }
@@ -188,7 +191,7 @@ internal class WalkSwitchRecordingCoordinator(
             transition = { trailWalkController.handOffToRecording(targetWalk) },
             onProceedToRecording = onProceedToRecording,
             onSettled = { end ->
-                if (end is TrailWalkEnd.Refused && isStillActiveForSwitch(targetWalk)) {
+                if (end is TrailWalkEnd.Refused && trailWalkController.stillFollows(targetWalk, recordingController)) {
                     offTrailSwitchState.update { it.showRefused(targetWalk, question.trailTitle) }
                 } else {
                     offTrailSwitchState.update { it.clearFor(targetWalk) }
@@ -199,21 +202,6 @@ internal class WalkSwitchRecordingCoordinator(
                 )
             }
         )
-    }
-
-    /**
-     * Runs [action] at once, or once a look for an unfinished recording has ended: until then it is
-     * not known whether a recording may start, and the question stays up for the answer to hold.
-     */
-    private fun onceRecorderHasLooked(action: () -> Unit) {
-        if (recordingController.state.value.phase != RecordingPhase.RECOVERING) {
-            action()
-            return
-        }
-        scope.launch {
-            recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
-            action()
-        }
     }
 
     fun consumeProceedToRecordingRequest(token: Long) {
@@ -259,13 +247,6 @@ internal class WalkSwitchRecordingCoordinator(
         }
     }
 
-    /** A stopped hike waits unsaved, and no recording can start until it is saved or discarded. */
-    private fun holdsKeptRecording(): Boolean = recordingController.state.value.keptRecording != null
-
-    private fun isStillActiveForSwitch(targetWalk: AskedWalkKey): Boolean =
-        !recordingController.state.value.holdsRecording &&
-            trailWalkController.sessionState.value.activeWalkKey == targetWalk
-
     private fun syncFromControllers(walkSession: TrailWalkSessionState, recordingActive: Boolean) {
         val activeWalk = if (recordingActive) null else walkSession.activeWalkKey
         endWalkPromptState.update { state ->
@@ -295,5 +276,27 @@ internal class WalkSwitchRecordingCoordinator(
             )
             else -> walkSession.offTrailQuestion?.takeIf { it.walkKey == activeWalk }
         }
+    }
+}
+
+/** A stopped hike waits unsaved, and no recording can start until it is saved or discarded. */
+private val RecordingController.holdsKeptRecording: Boolean
+    get() = state.value.keptRecording != null
+
+private fun TrailWalkController.stillFollows(walk: AskedWalkKey, recordingController: RecordingController): Boolean =
+    !recordingController.state.value.holdsRecording && sessionState.value.activeWalkKey == walk
+
+/**
+ * Runs [action] at once, or once a look for an unfinished recording has ended: until then it is not
+ * known whether a recording may start, and the question stays up for the answer to hold.
+ */
+private fun RecordingController.onceItHasLooked(scope: CoroutineScope, action: () -> Unit) {
+    if (state.value.phase != RecordingPhase.RECOVERING) {
+        action()
+        return
+    }
+    scope.launch {
+        state.first { it.phase != RecordingPhase.RECOVERING }
+        action()
     }
 }

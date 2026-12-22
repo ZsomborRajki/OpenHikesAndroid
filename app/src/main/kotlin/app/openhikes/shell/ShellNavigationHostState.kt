@@ -291,8 +291,7 @@ internal fun rememberShellNavigationHost(
     defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
     latestRecordingCoordinateProvider: () -> GeoCoordinate?,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
-    onRecordTapped: () -> Unit,
-    onRequestEndWalkForRecording: () -> Unit,
+    walkDialogs: ShellWalkDialogCallbacks,
     onSyncBackStack: (List<Any>) -> Unit,
     mapFocusGate: MapFocusGate,
     currentSearchQuery: () -> String,
@@ -305,7 +304,7 @@ internal fun rememberShellNavigationHost(
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet, shellLayout)
     val endWalkRequestCount = externalRequests.openWalkConflictRequestCount
     LaunchedEffect(endWalkRequestCount) {
-        if (endWalkRequestCount > 0 && isWalkActive && !isRecordingActive) onRequestEndWalkForRecording()
+        if (endWalkRequestCount > 0 && isWalkActive && !isRecordingActive) walkDialogs.onRequestEndWalkForRecording()
     }
     val actions = rememberShellNavActions(
         controllers = controllers,
@@ -315,7 +314,7 @@ internal fun rememberShellNavigationHost(
         defaultAddPlaceCoordinateProvider = defaultAddPlaceCoordinateProvider,
         latestRecordingCoordinateProvider = latestRecordingCoordinateProvider,
         onRequestAutoStartRecording = onRequestAutoStartRecording,
-        onRecordTapped = onRecordTapped,
+        onRecordTapped = walkDialogs.onRecordTapped,
         onClearSearch = onClearSearch
     )
     OpenScreensOnRequest(externalRequests, actions.onOpenTrailMaker, actions.onOpenForecast)
