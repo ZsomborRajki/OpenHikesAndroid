@@ -55,7 +55,7 @@ class MapModesViewModel @Inject constructor(
         coordinate = TilePreviewFrame.FALLBACK_COORDINATE
     )
 
-    private val saveErrorState = MutableStateFlow(false)
+    private val saveErrorState = MutableStateFlow(SaveErrorState())
     private val previewsState = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
 
     val previews: StateFlow<Map<String, ImageBitmap>> = previewsState.asStateFlow()
@@ -84,7 +84,7 @@ class MapModesViewModel @Inject constructor(
             initialValue = buildMapModesUiState(
                 settings = UserSettings(),
                 offlineState = offlineCountryRepository.state.value,
-                saveError = false,
+                saveError = SaveErrorState(),
                 showOfflineMapsTip = firstRunTipsRepository.state.value.isDue(FirstRunTip.OFFLINE_MAPS)
             )
         )
@@ -98,9 +98,9 @@ class MapModesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 userSettingsRepository.setMapStyleId(candidate.id)
-                saveErrorState.value = false
+                clearSaveError()
             } catch (_: IOException) {
-                saveErrorState.value = true
+                showSaveError()
             }
         }
     }
@@ -109,15 +109,23 @@ class MapModesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 userSettingsRepository.setShowsHikingRoutes(enabled)
-                saveErrorState.value = false
+                clearSaveError()
             } catch (_: IOException) {
-                saveErrorState.value = true
+                showSaveError()
             }
         }
     }
 
     fun onDismissSaveError() {
-        saveErrorState.value = false
+        clearSaveError()
+    }
+
+    private fun showSaveError() {
+        saveErrorState.update { SaveErrorState(isShown = true, failureCount = it.failureCount + 1) }
+    }
+
+    private fun clearSaveError() {
+        saveErrorState.update { it.copy(isShown = false) }
     }
 
     fun onOfflineMapsOpened() {
@@ -143,10 +151,12 @@ class MapModesViewModel @Inject constructor(
     }
 }
 
+private data class SaveErrorState(val isShown: Boolean = false, val failureCount: Int = 0)
+
 private fun buildMapModesUiState(
     settings: UserSettings,
     offlineState: OfflineCountriesState,
-    saveError: Boolean,
+    saveError: SaveErrorState,
     showOfflineMapsTip: Boolean,
     basemap: MapBasemapDecision? = null
 ): MapModesUiState {
@@ -166,7 +176,8 @@ private fun buildMapModesUiState(
             selected = selectedStyle,
             showsHikingRoutes = settings.showsHikingRoutes
         ),
-        saveError = saveError,
+        saveError = saveError.isShown,
+        saveFailureCount = saveError.failureCount,
         showOfflineMapsTip = showOfflineMapsTip,
         showsDownloadedMapInstead = standsIn
     )

@@ -3,7 +3,6 @@ package app.openhikes.wear.ui
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
-import android.icu.text.BreakIterator
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -14,8 +13,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -170,12 +167,6 @@ class WatchRecordingNoteFitTest {
     private fun stopButton(): Rect =
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
 
-    private fun layoutOf(text: SemanticsNodeInteraction): TextLayoutResult {
-        val layouts = mutableListOf<TextLayoutResult>()
-        text.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        return layouts.single()
-    }
-
     /** Whether every line is inside the round screen while the note stands in its middle. */
     private fun fitsTheRoundScreen(layout: TextLayoutResult): Boolean {
         val radius = context.resources.displayMetrics.run { minOf(widthPixels, heightPixels) } / 2f
@@ -186,12 +177,6 @@ class WatchRecordingNoteFitTest {
             val reachY = maxOf(middleY - layout.getLineTop(line), layout.getLineBottom(line) - middleY)
             hypot(reachX, reachY) <= radius
         }
-    }
-
-    /** Whether a line ends where the language disallows a break. */
-    private fun splitsAWord(layout: TextLayoutResult, locale: Locale): Boolean {
-        val boundaries = BreakIterator.getLineInstance(locale).apply { setText(layout.layoutInput.text.text) }
-        return (0 until layout.lineCount - 1).any { line -> !boundaries.isBoundary(layout.getLineEnd(line)) }
     }
 
     private fun configured(shown: Shown): Context {
