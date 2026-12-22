@@ -14,6 +14,7 @@ import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
+import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
@@ -49,28 +50,28 @@ internal class LibraryArchiveExporter(
      * Why the library cannot be backed up within [limits], or `null` when it fits: the same
      * accounting [export] does, sizing originals from disk instead of reading them, writing nothing.
      */
-    suspend fun preflight(): LibraryBackupFailure? {
+    suspend fun preflight(): LibraryBackupOutcome.Failed? {
         val activeLimits = limits()
         val hikeIds = hikeDao.getAllFinishedHikes().map { it.id }
         val writer = LibraryArchiveWriter.measuring(activeLimits)
-        var failure = writer.writeManifest(manifest(hikeIds.size))
+        var failure = writer.writeManifest(manifest(hikeIds.size))?.let(::failed)
         for (hikeId in hikeIds) {
             if (failure != null) break
             currentCoroutineContext().ensureActive()
             val snapshot = readSnapshot(hikeId)
             if (snapshot != null) {
                 failure = when (val prepared = prepareHike(snapshot, activeLimits.maxPhotoBytes)) {
-                    is PreparedHikeResult.Failure -> prepared.reason
+                    is PreparedHikeResult.Failure -> prepared.outcome
                     is PreparedHikeResult.Ready -> {
                         val result = writer.measureHike(prepared.hike.archived) { photo ->
                             photo.file?.let(prepared.hike.originals::get)?.length()
                         }
-                        (result as? LibraryArchiveHikeWriteResult.Failure)?.reason
+                        (result as? LibraryArchiveHikeWriteResult.Failure)?.reason?.let(::failed)
                     }
                 }
             }
         }
-        return failure ?: (writer.writeCompletion() as? LibraryArchiveWriteResult.Failure)?.reason
+        return failure ?: (writer.writeCompletion() as? LibraryArchiveWriteResult.Failure)?.reason?.let(::failed)
     }
 
     /** Streams the library into [output], which must be called on an I/O thread, and closes it. */
@@ -89,7 +90,7 @@ internal class LibraryArchiveExporter(
         activeLimits: LibraryArchiveLimits,
         onProgress: (completed: Int, total: Int) -> Unit
     ): LibraryBackupOutcome {
-        var failure = writer.writeManifest(manifest(hikeIds.size))
+        var failure = writer.writeManifest(manifest(hikeIds.size))?.let(::failed)
         val totals = ExportTotals()
         for ((index, hikeId) in hikeIds.withIndex()) {
             if (failure != null) break
@@ -97,24 +98,22 @@ internal class LibraryArchiveExporter(
             val snapshot = readSnapshot(hikeId)
             if (snapshot != null) {
                 when (val prepared = prepareHike(snapshot, activeLimits.maxPhotoBytes)) {
-                    is PreparedHikeResult.Failure -> failure = prepared.reason
+                    is PreparedHikeResult.Failure -> failure = prepared.outcome
                     is PreparedHikeResult.Ready -> {
                         val result = writer.writeHike(prepared.hike.archived) { photo ->
                             photo.file?.let(prepared.hike.originals::get)?.let(::openStreamOrNull)
                         }
                         when (result) {
                             is LibraryArchiveHikeWriteResult.Written -> totals.add(prepared.hike, result)
-                            is LibraryArchiveHikeWriteResult.Failure -> failure = result.reason
+                            is LibraryArchiveHikeWriteResult.Failure -> failure = failed(result.reason)
                         }
                     }
                 }
             }
             if (failure == null) onProgress(index + 1, hikeIds.size)
         }
-        val completion = failure?.let(LibraryArchiveWriteResult::Failure) ?: writer.writeCompletion()
-        return when (completion) {
-            is LibraryArchiveWriteResult.Failure ->
-                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, completion.reason)
+        return failure ?: when (val completion = writer.writeCompletion()) {
+            is LibraryArchiveWriteResult.Failure -> failed(completion.reason)
             // The completion record also counts truncated entries; the hiker hears about whole originals.
             is LibraryArchiveWriteResult.Completed -> LibraryBackupOutcome.BackedUp(
                 hikeCount = totals.hikeCount,
@@ -124,6 +123,9 @@ internal class LibraryArchiveExporter(
             )
         }
     }
+
+    private fun failed(reason: LibraryBackupFailure, hikeTitle: String? = null) =
+        LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, reason, hikeTitle)
 
     private fun manifest(hikeCount: Int) =
         LibraryArchiveManifest(createdAtEpochMillis = clock.nowEpochMillis(), hikeCount = hikeCount)
@@ -158,7 +160,7 @@ internal class LibraryArchiveExporter(
     private sealed interface PreparedHikeResult {
         class Ready(val hike: PreparedHike) : PreparedHikeResult
 
-        data class Failure(val reason: LibraryBackupFailure) : PreparedHikeResult
+        class Failure(val outcome: LibraryBackupOutcome.Failed) : PreparedHikeResult
     }
 
     private suspend fun prepareHike(snapshot: LibraryHikeSnapshot, maxPhotoBytes: Long): PreparedHikeResult {
@@ -181,7 +183,9 @@ internal class LibraryArchiveExporter(
             }
         }
         val archived = withContext(defaultDispatcher) { snapshot.toArchivedHikeOrNull(paths) }
-            ?: return PreparedHikeResult.Failure(LibraryBackupFailure.UNREADABLE_ROUTE)
+            ?: return PreparedHikeResult.Failure(
+                failed(LibraryBackupFailure.UNREADABLE_ROUTE, hikeTitle = snapshot.hike.displayTitle())
+            )
         return PreparedHikeResult.Ready(PreparedHike(archived, originals, oversized, unavailable))
     }
 
@@ -207,3 +211,6 @@ internal class LibraryArchiveExporter(
         null
     }
 }
+
+/** The name the hiker sees on the hike, as [app.openhikes.core.model.HikeSummary.displayTitle]. */
+private fun HikeEntity.displayTitle(): String = customName?.takeIf { it.isNotEmpty() } ?: title
