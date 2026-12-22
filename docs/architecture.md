@@ -1058,10 +1058,11 @@ own crash-safe journal and hands it to the phone's library.
   above a `surface` sheet. Floating chips, small map buttons, and the secondary
   toolbar get a 1dp dark edge where shadows would blend into the map. Selected
   states and Record keep their accents.
-- **Accents:** One teal palette (HCT hue 212) in every scheme. The dark filled
-  and tonal pairs are Google Maps’s own values; the light ones are the light
-  tones of the same palette. `dynamicColorScheme` puts them over the
-  wallpaper’s surfaces, so a button looks the same on every phone.
+- **Accents and light cards:** One teal palette (HCT hue 212) in every scheme.
+  The filled and tonal pairs of both themes, the neutral fill, and the light
+  theme’s cards are Google Maps’s own values. `dynamicColorScheme` puts them over
+  the wallpaper’s colors, so a button looks the same on every phone. All light
+  cards are one shade, so a surface nested in a card takes `mapSheetSurface`.
 - **Fallback palette:** High-contrast, outdoor-legible stone surfaces and a warm
   trail-blaze tertiary under the same teal accents, used when Dynamic Color is
   off and pinned in screenshot tests. The watch keeps the pine accents

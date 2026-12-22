@@ -92,7 +92,10 @@ private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, 
                     onClick = { onAction(RecordingAction.DismissFailure) },
                     modifier = Modifier.defaultMinSize(minHeight = TouchTargetMin)
                 ) {
-                    Text(stringResource(R.string.recording_action_dismiss))
+                    Text(
+                        text = stringResource(R.string.recording_action_dismiss),
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
                 }
             }
         }

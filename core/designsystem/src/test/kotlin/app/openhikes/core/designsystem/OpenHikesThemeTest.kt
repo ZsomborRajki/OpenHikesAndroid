@@ -19,6 +19,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.designsystem.theme.mapSheetSurface
+import app.openhikes.core.designsystem.theme.neutralFillOn
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Rule
@@ -68,6 +69,28 @@ class OpenHikesThemeTest {
         assertThat(OpenHikesDarkColorScheme.onSecondaryContainer).isEqualTo(Color(0xFF9FEFFF))
     }
 
+    /** Measured the same way in the light theme, with the card and the neutral fill beside them. */
+    @Test
+    fun lightButtonsAndCardsTakeGoogleMapsColors() {
+        assertThat(OpenHikesLightColorScheme.primary).isEqualTo(Color(0xFF007B8B))
+        assertThat(OpenHikesLightColorScheme.onPrimary).isEqualTo(Color.White)
+        assertThat(OpenHikesLightColorScheme.secondaryContainer).isEqualTo(Color(0xFFD3F7FF))
+        assertThat(OpenHikesLightColorScheme.onSecondaryContainer).isEqualTo(Color(0xFF014F5A))
+        assertThat(OpenHikesLightColorScheme.surfaceContainerHigh).isEqualTo(Color(0xFFEFF5F6))
+        assertThat(OpenHikesLightColorScheme.neutralFillOn(Color.White)).isEqualTo(Color(0xFFE3E9EA))
+    }
+
+    @Test
+    fun tealTextStaysLegibleOnTheSheetAndOnEveryCard() {
+        for (scheme in listOf(OpenHikesLightColorScheme, OpenHikesDarkColorScheme)) {
+            for (ground in listOf(scheme.mapSheetSurface) + cards(scheme)) {
+                assertWithMessage("primary on $ground")
+                    .that(contrast(scheme.primary, ground))
+                    .isAtLeast(WCAG_AA_TEXT_CONTRAST)
+            }
+        }
+    }
+
     @Test
     fun everyAccentLabelStaysLegibleOnItsFill() {
         for (scheme in listOf(OpenHikesLightColorScheme, OpenHikesDarkColorScheme)) {
@@ -78,7 +101,7 @@ class OpenHikesThemeTest {
     }
 
     @Test
-    fun wallpaperColorsTintTheSurfacesAndLeaveTheAccentsAlone() {
+    fun wallpaperColorsTintDarkSurfacesAndLeaveAccentsAndLightCardsAlone() {
         lateinit var light: ColorScheme
         lateinit var dark: ColorScheme
         lateinit var wallpaperDark: ColorScheme
@@ -94,6 +117,8 @@ class OpenHikesThemeTest {
 
         assertThat(accentPairs(light)).isEqualTo(accentPairs(OpenHikesLightColorScheme))
         assertThat(accentPairs(dark)).isEqualTo(accentPairs(OpenHikesDarkColorScheme))
+        assertThat(cards(light)).isEqualTo(cards(OpenHikesLightColorScheme))
+        assertThat(cards(dark)).isEqualTo(cards(wallpaperDark))
         assertThat(dark.surface).isEqualTo(wallpaperDark.surface)
         assertThat(dark.surface).isNotEqualTo(OpenHikesDarkColorScheme.surface)
         assertThat(dark.tertiary).isEqualTo(wallpaperDark.tertiary)
@@ -119,6 +144,9 @@ class OpenHikesThemeTest {
         assertThat(dark.mapSheetSurface).isEqualTo(OpenHikesDarkColorScheme.surface)
         assertThat(dark.mapControlBorder).isEqualTo(BorderStroke(1.dp, OpenHikesDarkColorScheme.surface))
     }
+
+    private fun cards(scheme: ColorScheme): List<Color> =
+        listOf(scheme.surfaceContainerLow, scheme.surfaceContainer, scheme.surfaceContainerHigh)
 
     private fun accentPairs(scheme: ColorScheme): List<Pair<Color, Color>> = listOf(
         scheme.onPrimary to scheme.primary,

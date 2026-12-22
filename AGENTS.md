@@ -453,15 +453,17 @@ contracts across every slice:
 
 - Wrap the app in `MaterialExpressiveTheme` (`material3` `1.5+`) with
   `MotionScheme.expressive()`, supporting light and dark themes from day one.
-- Enable Dynamic Color for surfaces, with a high-contrast, outdoor-legible
+- Enable Dynamic Color for dark surfaces, with a high-contrast, outdoor-legible
   OpenHikes fallback palette (pinned in screenshot tests for determinism). The
-  accent roles (`primary`, `secondary`, and their containers) are one teal on
-  every phone, whatever its wallpaper.
+  accent roles (`primary`, `secondary`, and their containers) and the light
+  theme’s cards are Google Maps’s teal and near-white on every phone, whatever
+  its wallpaper. Teal text reads on a sheet or a card only: on a colored banner,
+  an action takes the banner’s own `on…Container` color.
 - **Buttons look like Google Maps’s:** a filled `Button` for a screen’s main
   action, `FilledTonalButton` for the others, and `NeutralButton` (`:core:ui`)
   where Material would draw an outline. Take their colors from the theme, and
   give a `NeutralButton` on a card or in a dialog that surface’s color as its
-  `ground`, or it fades into it in the light theme. In a sheet, panel, or dialog
+  `ground`, so that it stands out there too. In a sheet, panel, or dialog
   they are 40dp pills inside Material’s own 48dp touch target: never force one
   taller with a `48dp` minimum size. One that floats straight over the map is
   painted at the full 48dp instead, or is a `MapControlButton`, because the map

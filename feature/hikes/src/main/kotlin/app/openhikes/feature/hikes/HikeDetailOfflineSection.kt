@@ -306,10 +306,7 @@ private fun ActiveDownloadDialogActions(
         ground = AlertDialogDefaults.containerColor,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = stringResource(R.string.hike_detail_offline_cancel_download),
-            color = MaterialTheme.colorScheme.error
-        )
+        Text(text = stringResource(R.string.hike_detail_offline_cancel_download))
     }
 }
 

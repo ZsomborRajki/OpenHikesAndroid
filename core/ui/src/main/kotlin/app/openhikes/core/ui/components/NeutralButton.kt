@@ -7,11 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import app.openhikes.core.designsystem.theme.mapSheetSurface
-
-/** How far the fill leans from its ground to the text color: what Google Maps's dark one measures. */
-private const val NEUTRAL_FILL_ALPHA = 0.14f
+import app.openhikes.core.designsystem.theme.neutralFillOn
 
 /**
  * The quietest painted button, for the action beside or below a filled or tonal one: a neutral fill
@@ -19,8 +16,7 @@ private const val NEUTRAL_FILL_ALPHA = 0.14f
  * is a 40dp pill in a 48dp touch target, so callers set no minimum height of their own.
  *
  * The fill is mixed from [ground], the color the button stands on, because no one container role
- * shows on both a sheet and a card in the light theme. A caller on a card or in a dialog passes its
- * color. The mix is opaque, so it draws the same wherever it is rendered.
+ * shows well on a sheet, a card, and a colored banner. A caller on any but the sheet passes its color.
  */
 @Composable
 fun NeutralButton(
@@ -30,14 +26,13 @@ fun NeutralButton(
     ground: Color = MaterialTheme.colorScheme.mapSheetSurface,
     content: @Composable RowScope.() -> Unit
 ) {
-    val contentColor = MaterialTheme.colorScheme.onSurface
     Button(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
-            containerColor = contentColor.copy(alpha = NEUTRAL_FILL_ALPHA).compositeOver(ground),
-            contentColor = contentColor
+            containerColor = MaterialTheme.colorScheme.neutralFillOn(ground),
+            contentColor = MaterialTheme.colorScheme.onSurface
         ),
         content = content
     )

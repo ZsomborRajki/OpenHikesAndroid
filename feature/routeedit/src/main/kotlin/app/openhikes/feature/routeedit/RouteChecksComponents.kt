@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.ui.format.HikeMetricsFormatter
@@ -203,7 +204,7 @@ private fun RouteCheckChoiceRow(copy: ChoiceCopy, isSelected: Boolean, enabled: 
     val containerColor = if (isSelected) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+        MaterialTheme.colorScheme.mapSheetSurface
     }
     val contentColor = if (isSelected) {
         MaterialTheme.colorScheme.onPrimaryContainer

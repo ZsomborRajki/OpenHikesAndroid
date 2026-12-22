@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceAroundEntry
@@ -66,7 +67,7 @@ internal fun PlaceAroundCardOverlay(
     val subtitle = placeAroundCardSubtitle(row = row, isOnHike = isOnHike, distanceUnit = distanceUnit)
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.mapSheetSurface,
         modifier = modifier
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PLACES_AROUND_CARD)

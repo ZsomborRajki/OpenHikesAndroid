@@ -262,7 +262,10 @@ private fun ResumedRecoveryCard(onDismiss: () -> Unit) {
                 onClick = onDismiss,
                 modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_RECOVERY_DISMISS)
             ) {
-                Text(stringResource(R.string.recording_action_dismiss))
+                Text(
+                    text = stringResource(R.string.recording_action_dismiss),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
             }
         }
     }

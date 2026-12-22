@@ -6,18 +6,18 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 // One teal, the color Google Maps gives its buttons, over outdoor-legible stone neutrals and a
-// trail-blaze amber tertiary. The dark filled (primary) and tonal (secondaryContainer) pairs are
-// Google Maps's own dark values: tones 70 on 10 and 20 on 90 of one palette (HCT hue 212). The
-// light pairs are the light tones of that same palette. Every accent role comes from it, with
-// wallpaper colors too (see OpenHikesTheme), so a button never stands beside a second accent.
-private val TealLightPrimary = Color(0xFF006875)
+// trail-blaze amber tertiary. The filled (primary) and tonal (secondaryContainer) pairs, and the
+// light cards and neutral fill (surfaceContainerHigh and Highest), are measured on Google Maps; the
+// other accent roles are tones of the same palette (HCT hue 212). Every accent role comes from here,
+// with wallpaper colors too (see OpenHikesTheme), so a button never stands beside a second accent.
+private val TealLightPrimary = Color(0xFF007B8B)
 private val TealLightOnPrimary = Color(0xFFFFFFFF)
 private val TealLightPrimaryContainer = Color(0xFF9FEFFF)
 private val TealLightOnPrimaryContainer = Color(0xFF002025)
-private val TealLightSecondary = Color(0xFF4A6267)
+private val TealLightSecondary = Color(0xFF376269)
 private val TealLightOnSecondary = Color(0xFFFFFFFF)
-private val TealLightSecondaryContainer = Color(0xFFBCEBF4)
-private val TealLightOnSecondaryContainer = Color(0xFF00363E)
+private val TealLightSecondaryContainer = Color(0xFFD3F7FF)
+private val TealLightOnSecondaryContainer = Color(0xFF014F5A)
 
 private val BlazeLightTertiary = Color(0xFF9C4410)
 private val BlazeLightOnTertiary = Color(0xFFFFFFFF)
@@ -33,10 +33,11 @@ private val StoneLightOnSurfaceVariant = Color(0xFF404942)
 private val StoneLightOutline = Color(0xFF707971)
 private val StoneLightOutlineVariant = Color(0xFFC0C9C0)
 private val StoneLightSurfaceContainerLowest = Color(0xFFFFFFFF)
-private val StoneLightSurfaceContainerLow = Color(0xFFF0F5EE)
-private val StoneLightSurfaceContainer = Color(0xFFEAEFE8)
-private val StoneLightSurfaceContainerHigh = Color(0xFFE5EAE3)
-private val StoneLightSurfaceContainerHighest = Color(0xFFDFE4DD)
+
+// Cards are one near-white, as Google Maps draws them: its teal is not legible as small text on a
+// darker one. A surface that nests in a card takes mapSheetSurface to stay apart from it.
+private val MapsLightCard = Color(0xFFEFF5F6)
+private val MapsLightNeutral = Color(0xFFE3E9EA)
 
 private val TealDarkPrimary = Color(0xFF58B9CA)
 private val TealDarkOnPrimary = Color(0xFF002025)
@@ -94,10 +95,10 @@ val OpenHikesLightColorScheme: ColorScheme = lightColorScheme(
     outline = StoneLightOutline,
     outlineVariant = StoneLightOutlineVariant,
     surfaceContainerLowest = StoneLightSurfaceContainerLowest,
-    surfaceContainerLow = StoneLightSurfaceContainerLow,
-    surfaceContainer = StoneLightSurfaceContainer,
-    surfaceContainerHigh = StoneLightSurfaceContainerHigh,
-    surfaceContainerHighest = StoneLightSurfaceContainerHighest
+    surfaceContainerLow = MapsLightCard,
+    surfaceContainer = MapsLightCard,
+    surfaceContainerHigh = MapsLightCard,
+    surfaceContainerHighest = MapsLightNeutral
 )
 
 val OpenHikesDarkColorScheme: ColorScheme = darkColorScheme(

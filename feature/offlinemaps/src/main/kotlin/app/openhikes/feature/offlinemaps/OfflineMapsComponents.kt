@@ -373,7 +373,7 @@ private fun UseOpenHikesMapBanner(activeMapStyleId: String, onClick: () -> Unit)
                 Text(
                     text = stringResource(R.string.offline_maps_use_openhikes_map),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
             }
         }
