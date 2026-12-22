@@ -77,6 +77,7 @@ class WatchRecorderUnwrittenPauseTest {
                 backgroundScope
             ),
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { true },
             clock = hikeClock,
             ioDispatcher = disk,
             scope = backgroundScope

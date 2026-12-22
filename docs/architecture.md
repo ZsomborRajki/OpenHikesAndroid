@@ -780,7 +780,9 @@ own crash-safe journal and hands it to the phone's library.
   refreshed `trail` or `trail/gone`, and the walk transfer (encoded by
   `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
   `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
-  offer what it keeps).
+  offer what it keeps). `settings` tells the watch whether the phone's
+  Auto-Pause switch is on (`WatchSettingsLink`): as the phone app starts, when
+  the switch is turned, and with each `recording/request`.
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
@@ -846,7 +848,16 @@ own crash-safe journal and hands it to the phone's library.
   whoever asks for it, stops the clock at once, before the disk has answered, and
   no later fix counts; one the full storage would not take is tried again until
   it is written, and Resume writes it first, so no fix follows an unwritten
-  pause. Stop always asks,
+  pause. A walk whose hiker stands still pauses itself and resumes when they walk
+  on, by the phone's `AutoPauseWatch` over positions alone (`WatchAutoPause`), so
+  a rest breaks the same walk at the same places on either device
+  (`AutoPauseWalkFixture` holds both recorders to it). That pause alone keeps the
+  fixes coming, at the recording's pace, and is its own journal entry, dated from
+  the stop: the points kept since are taken back. It becomes the hiker's, which
+  only Resume ends, when they press Pause, when the service or Location goes, and
+  when the switch is turned off. The switch is the phone's
+  (`PhoneAutoPauseSwitch`), on until the phone has said otherwise, as with a phone
+  app from before it did. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
   and only then lets the journal go. The sender never offers a walk the
   recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none

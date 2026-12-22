@@ -72,6 +72,17 @@ class WatchLinkCodecTest {
     }
 
     @Test
+    fun theAutoPauseSwitchRoundTripsAndAMessageThatDoesNotSayItIsIgnored() {
+        assertThat(WatchLinkCodec.decodeAutoPauseSetting(WatchLinkCodec.encodeAutoPauseSetting(true))).isTrue()
+        assertThat(WatchLinkCodec.decodeAutoPauseSetting(WatchLinkCodec.encodeAutoPauseSetting(false))).isFalse()
+        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarnings":true}"""
+        assertThat(WatchLinkCodec.decodeAutoPauseSetting(later.encodeToByteArray())).isFalse()
+        listOf("""{"schemaVersion":1}""", """{"schemaVersion":2,"autoPauseEnabled":false}""", "nope").forEach {
+            assertThat(WatchLinkCodec.decodeAutoPauseSetting(it.encodeToByteArray())).isNull()
+        }
+    }
+
+    @Test
     fun mismatchedVersionsAndUnknownValuesAreIgnored() {
         val valid = WatchLinkCodec.encodeRecording(recording).decodeToString()
 

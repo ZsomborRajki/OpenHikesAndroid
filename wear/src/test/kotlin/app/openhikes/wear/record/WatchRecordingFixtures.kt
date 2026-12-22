@@ -26,18 +26,20 @@ object WatchRecordingFixtures {
         isPaused: Boolean = false,
         trailName: String? = null,
         activeMillis: Long = 754_000L,
-        hasFix: Boolean = true
+        hasFix: Boolean = true,
+        isAutoPaused: Boolean = false
     ) = WatchRecordingState.Active(
         walkId = walkId,
         clock = WatchWalkClock(
             activeMillisAtAnchor = activeMillis,
             anchorEpochMillis = START_MILLIS,
-            isRunning = !isPaused
+            isRunning = !isPaused && !isAutoPaused
         ),
         distanceMeters = distanceMeters,
         distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
-        hasFix = hasFix
+        hasFix = hasFix,
+        isAutoPaused = isAutoPaused
     )
 
     /** A walk of [points] fixes ten meters apart, five seconds apart. */

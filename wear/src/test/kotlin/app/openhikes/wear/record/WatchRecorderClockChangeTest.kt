@@ -240,6 +240,7 @@ class WatchRecorderClockChangeTest {
             ),
             sender = WatchWalkSender(link, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, io, scope),
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { true },
             clock = hikeClock,
             ioDispatcher = io,
             scope = scope

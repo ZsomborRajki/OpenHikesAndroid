@@ -26,7 +26,19 @@ sealed interface WatchJournalEntry {
      */
     data class Point(val point: RecordingPoint, val clockMark: HikeClockMark? = null) : WatchJournalEntry
 
+    /**
+     * The hiker paused, or the walk lost its service or its location. During an automatic pause it
+     * makes that pause theirs, which only a [Resumed] they asked for ends; the walk has still stood
+     * where it was since the stop began.
+     */
     data class Paused(val atEpochMillis: Long) : WatchJournalEntry
+
+    /**
+     * The walk paused itself: the hiker has stood still since [sinceEpochMillis] ([WatchAutoPause]).
+     * Written once the stop is long enough to be one, so the points kept meanwhile, which only GPS
+     * scatter moved, are taken back.
+     */
+    data class AutoPaused(val sinceEpochMillis: Long) : WatchJournalEntry
 
     /** [clockMark] as in [Began]: a walk carried on after a reboot has a clock measured in the new one. */
     data class Resumed(val atEpochMillis: Long, val clockMark: HikeClockMark? = null) : WatchJournalEntry
@@ -45,7 +57,8 @@ sealed interface WatchJournalEntry {
  * point, takes its height from [AltitudePolicy] and its course from [LocationFixPolicy], and is
  * summed by [RecordingDistanceAccumulator]. A pause closes the window; the first point after it
  * carries [RecordingPointFlags.RESUMED] and is gated against nothing, so the ground covered while
- * paused is a break in the line and never distance, as on the phone.
+ * paused is a break in the line and never distance, as on the phone. An automatic pause is the same
+ * break from the moment the hiker stopped, and only it [isAutoPaused] may end by itself.
  *
  * Nothing here touches a file or a clock. The watch asks [admit] whether a fix becomes a point,
  * writes the point to its journal, and only then [apply]s it, so what the session holds is never
@@ -60,10 +73,11 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
 
     private val recorded = ArrayList<RecordingPoint>()
     private val pauses = ArrayList<RecordingPauseInterval>()
-    private val accumulator = RecordingDistanceAccumulator()
+    private var accumulator = RecordingDistanceAccumulator()
     private val window = RecordingFixWindow(startedAtEpochMillis)
     private var lastKept: RecordingPoint? = null
     private var resumesAfterPause = false
+    private var pausedItself = false
 
     /** A record before the next point could not be read: the point may not follow the last one. */
     private var gapPending = false
@@ -72,12 +86,19 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
     var clockMark: HikeClockMark? = began.clockMark
         private set
 
-    /** When the journal last recorded anything: a point, a pause or a resume, or the start. */
+    /**
+     * When the journal last recorded anything of the walk: a point, a pause or a resume, or the
+     * start. Of a walk that paused itself, when it stopped, also once the hiker made the pause theirs.
+     */
     var lastRecordedAtEpochMillis: Long = startedAtEpochMillis
         private set
 
     val isPaused: Boolean
         get() = pauses.lastOrNull()?.endedAtEpochMillis == null && pauses.isNotEmpty()
+
+    /** Paused by the walk itself, which resumes when the hiker walks on; `false` in any other pause. */
+    val isAutoPaused: Boolean
+        get() = isPaused && pausedItself
 
     val distanceMeters: Double
         get() = accumulator.distanceMeters
@@ -103,13 +124,15 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         return (end - startedAtEpochMillis - paused).coerceAtLeast(0L)
     }
 
+    /** Whether [fix] is of the ground being recorded now: not paused, nor from before it began or resumed. */
+    fun isRecording(fix: LocationFix): Boolean = !isPaused && window.admits(fix.timestampEpochMillis)
+
     /**
      * The point [fix] becomes if the recording rules keep it at [nowEpochMillis], or `null`.
      * Changes nothing: the caller journals the point, then [apply]s it.
      */
     fun admit(fix: LocationFix, nowEpochMillis: Long): RecordingPoint? {
-        val kept = !isPaused &&
-            window.admits(fix.timestampEpochMillis) &&
+        val kept = isRecording(fix) &&
             RecordingFixPolicy.accepts(
                 fix = fix,
                 afterPrevious = lastKept,
@@ -144,9 +167,22 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         known == null || abs(it.wallAheadMillis - known.wallAheadMillis) >= CLOCK_CHANGE_MILLIS
     }
 
-    /** The entry that pauses the walk at [atEpochMillis], or `null` when it is already paused. */
-    fun pauseEntry(atEpochMillis: Long): WatchJournalEntry.Paused? =
-        if (isPaused) null else WatchJournalEntry.Paused(maxOf(atEpochMillis, lastRecordedAtEpochMillis))
+    /**
+     * The entry that pauses the walk at [atEpochMillis], or takes over the pause it made itself;
+     * `null` when it is already paused any other way.
+     */
+    fun pauseEntry(atEpochMillis: Long): WatchJournalEntry.Paused? = if (isPaused && !isAutoPaused) {
+        null
+    } else {
+        WatchJournalEntry.Paused(maxOf(atEpochMillis, lastRecordedAtEpochMillis))
+    }
+
+    /**
+     * The entry that pauses the walk by itself, standing still since [sinceEpochMillis]; `null` when
+     * it is paused already, or began or resumed only after that.
+     */
+    fun autoPauseEntry(sinceEpochMillis: Long): WatchJournalEntry.AutoPaused? =
+        WatchJournalEntry.AutoPaused(sinceEpochMillis).takeIf { !isPaused && window.admits(sinceEpochMillis) }
 
     /** The entry that resumes the walk at [atEpochMillis], or `null` when it is not paused. */
     fun resumeEntry(atEpochMillis: Long, clockMark: HikeClockMark? = null): WatchJournalEntry.Resumed? =
@@ -155,17 +191,17 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
     /**
      * What carries a walk on after the process died at [nowEpochMillis]: the time since the journal
      * last recorded anything becomes a pause, so the ground covered meanwhile is a break and the
-     * clock does not count it. A walk that was paused stays paused.
+     * clock does not count it. A walk the hiker paused stays paused. One that had paused itself
+     * resumes: it would have by now had they walked on, and if they sit there still it pauses again.
      */
-    fun continueEntries(nowEpochMillis: Long, clockMark: HikeClockMark? = null): List<WatchJournalEntry> =
-        if (isPaused) {
-            emptyList()
-        } else {
-            listOf(
-                WatchJournalEntry.Paused(lastRecordedAtEpochMillis),
-                WatchJournalEntry.Resumed(maxOf(nowEpochMillis, lastRecordedAtEpochMillis), clockMark)
-            )
+    fun continueEntries(nowEpochMillis: Long, clockMark: HikeClockMark? = null): List<WatchJournalEntry> {
+        val resumed = WatchJournalEntry.Resumed(maxOf(nowEpochMillis, lastRecordedAtEpochMillis), clockMark)
+        return when {
+            isAutoPaused -> listOf(resumed)
+            isPaused -> emptyList()
+            else -> listOf(WatchJournalEntry.Paused(lastRecordedAtEpochMillis), resumed)
         }
+    }
 
     /**
      * Applies an entry the journal holds. Answers `false`, changing nothing, for one that does not
@@ -182,13 +218,9 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         is WatchJournalEntry.Point -> applyPoint(entry.point).also { applied ->
             if (applied) clockMark = entry.clockMark ?: clockMark
         }
-        is WatchJournalEntry.Paused -> if (isPaused || entry.atEpochMillis < lastRecordedAtEpochMillis) {
-            false
-        } else {
-            pauses += RecordingPauseInterval(startedAtEpochMillis = entry.atEpochMillis)
-            lastRecordedAtEpochMillis = entry.atEpochMillis
-            true
-        }
+        is WatchJournalEntry.Paused -> applyPaused(entry.atEpochMillis)
+        is WatchJournalEntry.AutoPaused ->
+            autoPauseEntry(entry.sinceEpochMillis) != null && pause(entry.sinceEpochMillis, byItself = true)
         is WatchJournalEntry.Resumed -> applyResumed(entry.atEpochMillis).also { applied ->
             if (applied) clockMark = entry.clockMark ?: clockMark
         }
@@ -196,6 +228,27 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             gapPending = true
             true
         }
+    }
+
+    /** The hiker's pause, or their taking over the one the walk made itself, which goes on from its stop. */
+    private fun applyPaused(atEpochMillis: Long): Boolean = when {
+        atEpochMillis < lastRecordedAtEpochMillis -> false
+        isAutoPaused -> {
+            pausedItself = false
+            true
+        }
+        else -> !isPaused && pause(atEpochMillis, byItself = false)
+    }
+
+    /** Opens a pause at [atEpochMillis]. Only one the walk made [byItself] has points after it, and takes them back. */
+    private fun pause(atEpochMillis: Long, byItself: Boolean): Boolean {
+        if (recorded.removeAll { it.timestampEpochMillis > atEpochMillis }) {
+            accumulator = RecordingDistanceAccumulator().apply { recorded.forEach(::append) }
+        }
+        pauses += RecordingPauseInterval(startedAtEpochMillis = atEpochMillis)
+        pausedItself = byItself
+        lastRecordedAtEpochMillis = atEpochMillis
+        return true
     }
 
     private fun applyResumed(atEpochMillis: Long): Boolean {
@@ -208,6 +261,7 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             false
         } else {
             pauses[pauses.lastIndex] = open.copy(endedAtEpochMillis = atEpochMillis)
+            pausedItself = false
             window.reopen(atEpochMillis)
             lastKept = null
             resumesAfterPause = true

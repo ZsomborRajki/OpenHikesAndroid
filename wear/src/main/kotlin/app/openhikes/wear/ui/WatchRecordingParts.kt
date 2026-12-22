@@ -24,8 +24,8 @@ import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TextButton
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStartRefusal
@@ -51,9 +51,17 @@ internal fun RecordNote(text: String, tag: String? = null, live: Boolean = false
  */
 @Composable
 internal fun RecordDismissibleNote(textRes: Int, onDismiss: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         RecordNote(text = stringResource(textRes), tag = WatchTestTags.RECORD_REFUSAL, live = true)
-        TextButton(onClick = onDismiss) { Text(stringResource(R.string.refusal_dismiss)) }
+        // The width of the list: a text button is a small circle, which split the word in two.
+        OutlinedButton(
+            onClick = onDismiss,
+            label = { Text(stringResource(R.string.refusal_dismiss)) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

@@ -140,7 +140,7 @@ class WatchRecordingService : Service() {
     }
 
     private fun notificationKey(active: WatchRecordingState.Active): Any =
-        listOf(active.walkId, active.isPaused, distance(active))
+        listOf(active.walkId, active.isPaused, active.isAutoPaused, distance(active))
 
     private fun distance(active: WatchRecordingState.Active): String =
         WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit)
@@ -165,7 +165,7 @@ class WatchRecordingService : Service() {
             Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_RECORD, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val title = getString(if (active.isPaused) R.string.watch_paused_title else R.string.watch_recording_title)
+        val title = getString(active.title)
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_hiking_24)
             .setContentTitle(title)

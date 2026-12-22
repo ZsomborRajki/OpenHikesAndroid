@@ -113,6 +113,7 @@ class WatchRecordingRouteTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { true },
             clock = hikeClock,
             ioDispatcher = dispatcher,
             scope = scope

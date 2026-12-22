@@ -9,6 +9,7 @@ import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.coveringWalkId
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.WatchAutoPause
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchQueueHold
@@ -69,12 +70,12 @@ interface RecordingServiceStarter {
  * waits until they choose. A journal that cannot be read is not taken for none.
  *
  * A pause alone does not wait for the disk, whoever asks for it (the hiker, a lost service, a
- * location feed that ended): the clock stops at the tap, even while a fix is still being written
- * ([stopShownClock]), and no later fix counts ([pauseNow]). One the full storage would not take is
- * written as soon as there is space, and no fix is taken before it is, so the journal never joins
- * the line across it. A process that dies first leaves a journal that ends at its last fix, and the
- * walk is carried on or saved from there. Resume and Stop do wait: neither can say that the walk
- * goes on, or is kept, before the disk has answered.
+ * location feed that ended, or the walk itself): the clock stops at the tap, even while a fix is
+ * still being written ([stopShownClock]), and no later fix counts ([pauseNow]). One the full
+ * storage would not take is written as soon as there is space, and no fix is taken before it is, so
+ * the journal never joins the line across it. A process that dies first leaves a journal that ends
+ * at its last fix, and the walk is carried on or saved from there. Resume and Stop do wait: neither
+ * can say that the walk goes on, or is kept, before the disk has answered.
  *
  * Stop writes the walk to [WatchWalkOutbox] whole, then lets the journal go; a walk that cannot be
  * written keeps its journal and says so ([WatchRecordingState.Unsaved]). A walk with no leg to
@@ -94,15 +95,26 @@ interface RecordingServiceStarter {
  * says why ([WatchRecordingState.Active.serviceRefused]), so no surface ever shows a walk recording
  * that gets no fixes. Resume, from the app on screen, tries again.
  *
+ * ## Pausing by itself
+ *
+ * A hiker who stands still for five minutes has stopped, and the walk pauses by the phone's rule
+ * ([WatchAutoPause]), from the moment they stopped; it goes on from their first steps away. Only
+ * this pause ends by itself, so only it goes on asking for fixes, as often as while recording: the
+ * rule is sure of a departure some way out, and the ground up to there must not be lost. A pause is
+ * otherwise the hiker's to end, and an automatic one becomes theirs ([WatchJournalEntry.Paused])
+ * when they press Pause during it, when Location or the service goes, and when the phone's
+ * Auto-Pause switch is turned off ([WatchAutoPauseSwitch]). Resume ends it at once, and so does
+ * Continue after the process died during one: both are the hiker saying they walk on.
+ *
  * ## Location
  *
  * Fixes come from the same source and cadence as following a trail ([WatchLocationSource]), are
- * asked for only while recording, not while paused or stopped, and are kept by the phone's own
- * recording rules ([WatchRecordingSession]). When the location feed ends on its own (Location
- * switched off, no provider, or permission gone), the walk is paused and says why
- * ([WatchRecordingState.Active.locationUnavailable]) rather than leaving a running clock with no
- * fixes coming. It stays paused when Location is back, however soon: only the hiker resumes, as
- * after every other pause. Start, Continue and Resume with Location off begin nothing and say so
+ * asked for only while recording or paused by itself, not in any other pause or once stopped, and
+ * are kept by the phone's own recording rules ([WatchRecordingSession]). When the location feed
+ * ends on its own (Location switched off, no provider, or permission gone), the walk is paused and
+ * says why ([WatchRecordingState.Active.locationUnavailable]) rather than leaving a running clock
+ * with no fixes coming. It stays paused when Location is back, however soon: only the hiker
+ * resumes. Start, Continue and Resume with Location off begin nothing and say so
  * ([WatchStartRefusal.LOCATION_OFF]). A walk begun while following a trail is named after it.
  *
  * ## Time
@@ -124,6 +136,7 @@ class WatchRecorder @Inject constructor(
     private val follow: TrailFollowController,
     private val sender: WatchWalkSender,
     private val units: WatchDistanceUnitSource,
+    private val autoPauseSwitch: WatchAutoPauseSwitch,
     private val clock: HikeClock,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val scope: CoroutineScope
@@ -162,12 +175,22 @@ class WatchRecorder @Inject constructor(
     /** The walk was paused because its location feed ended; under [mutex]. */
     private var pausedForLocation = false
 
+    /** When the hiker stopped, and when they walk on; under [mutex]. */
+    private val autoPause = WatchAutoPause()
+
+    /** Asks [autoPause] once more when a stop would be long enough, should GPS go quiet; under [mutex]. */
+    private var stopCheck: Job? = null
+
     /**
-     * The pause the journal could not take; under [mutex]. The walk is paused all the same
-     * ([pauseNow]) and the journal keeps what it had, until [retryUnwrittenPause] writes this pause,
-     * or Resume does before its own entry.
+     * The pauses the journal could not take, in their order; under [mutex]. The walk is paused all
+     * the same ([record]) and the journal keeps what it had, until [retryUnwrittenPauses] writes
+     * them, or whatever ends the pause does before its own entry. Two only when an automatic pause
+     * became the hiker's meanwhile.
      */
-    private var unwrittenPause: WatchJournalEntry.Paused? = null
+    private val unwrittenPauses = ArrayDeque<WatchJournalEntry>()
+
+    /** Tries [unwrittenPauses] again now and then, while there are any; under [mutex]. */
+    private var pauseRetry: Job? = null
 
     /** The last entry could not be written to the journal, so a fix was not counted; under [mutex]. */
     private var storageFull = false
@@ -203,7 +226,7 @@ class WatchRecorder @Inject constructor(
         session = walk
         pausedForService = false
         pausedForLocation = false
-        unwrittenPause = null
+        unwrittenPauses.clear()
         storageFull = false
         carryOn(walk)
     }
@@ -213,8 +236,8 @@ class WatchRecorder @Inject constructor(
         stopShownClock(tappedAt)
         return act {
             val walk = session ?: return@act
-            // A second Pause changes nothing, nor why the walk is paused.
-            if (!walk.isPaused) pauseNow(walk, tappedAt)
+            // A second Pause changes nothing, nor why the walk is paused. The walk's own is taken over.
+            if (!walk.isPaused || walk.isAutoPaused) pauseNow(walk, tappedAt)
         }
     }
 
@@ -223,29 +246,24 @@ class WatchRecorder @Inject constructor(
         val mark = clock.mark()
         val entry = walk.resumeEntry(mark.epochMillis, mark) ?: return@act
         if (locationRefusal() != null) {
-            pausedForLocation = true
-            pausedForService = false
-            publish()
+            pauseNow(walk, mark.epochMillis, forLocation = true)
             return@act
         }
         // The service may have been lost while paused: started again on the tap, from the screen.
         if (startService() != null) {
-            pausedForService = true
-            pausedForLocation = false
-            publish()
+            pauseNow(walk, mark.epochMillis, forService = true)
             return@act
         }
         // Location and the service are there again: neither is why the walk is paused any more.
         pausedForService = false
         pausedForLocation = false
-        if (!writeUnwrittenPause()) {
+        if (!writeUnwrittenPauses()) {
             publish()
             return@act
         }
         // Location may have gone off while the disk took that pause.
         if (locationRefusal() != null) {
-            pausedForLocation = true
-            publish()
+            pauseNow(walk, mark.epochMillis, forLocation = true)
             return@act
         }
         if (!append(entry)) {
@@ -272,8 +290,11 @@ class WatchRecorder @Inject constructor(
     fun stop(): Job = act {
         val walk = session ?: return@act
         stopFixes()
+        // The journal should end as the walk does: if it outlives this Stop, that is how the next
+        // launch knows its walk for the one kept.
+        writeUnwrittenPauses()
         session = null
-        unwrittenPause = null
+        unwrittenPauses.clear()
         keep(walk.finish(clock.nowEpochMillis()), walk.distanceMeters)
         val outcome = (state.value as? WatchRecordingState.Stopped)?.outcome
         // A successful save already asks to send. A short or unsaved Stop can still release
@@ -308,7 +329,7 @@ class WatchRecorder @Inject constructor(
         session = walk
         pausedForService = false
         pausedForLocation = false
-        unwrittenPause = null
+        unwrittenPauses.clear()
         carryOn(walk)
     }
 
@@ -524,10 +545,9 @@ class WatchRecorder @Inject constructor(
     }
 
     /**
-     * The one way a walk is paused, whoever asks: the hiker, the service it lost ([forService]), or
-     * the location feed that ended ([forLocation]). The clock and the fixes stop before the disk is
-     * asked, however long it takes, and also when it will not take the pause, which is then written
-     * as soon as it does.
+     * The one way a walk is paused until the hiker resumes it, whoever asks: the hiker, the service
+     * it lost ([forService]), or the location feed that ended ([forLocation]). A walk paused by
+     * itself is taken over; one paused already any other way only learns why it cannot resume.
      */
     private suspend fun pauseNow(
         walk: WatchRecordingSession,
@@ -536,43 +556,60 @@ class WatchRecorder @Inject constructor(
         forLocation: Boolean = false
     ) {
         stopFixes()
-        val entry = walk.pauseEntry(atEpochMillis)
-        if (entry != null) {
-            walk.apply(entry)
-            unwrittenPause = entry
-        }
         pausedForService = forService
         pausedForLocation = forLocation
-        publish()
-        if (entry != null) {
-            if (!writeUnwrittenPause()) retryUnwrittenPause(entry)
-            publish()
-        }
+        val entry = walk.pauseEntry(atEpochMillis)
+        if (entry != null) record(walk, entry) else publish()
     }
 
     /**
-     * Tries [pause] again until the disk takes it, so the break is on disk without a Resume. Ends
-     * once it is written, here or by Resume, and when the walk stops.
+     * Pauses a walk whose hiker stopped at [stoppedAtEpochMillis], and goes on listening for them to
+     * walk on.
      */
-    private fun retryUnwrittenPause(pause: WatchJournalEntry.Paused) {
-        scope.launch {
+    private suspend fun pauseByItself(walk: WatchRecordingSession, stoppedAtEpochMillis: Long) {
+        stopCheck?.cancel()
+        stopCheck = null
+        walk.autoPauseEntry(stoppedAtEpochMillis)?.let { record(walk, it) }
+    }
+
+    /**
+     * Pauses [walk] with [entry]. The clock stops before the disk is asked, however long it takes,
+     * and also when it will not take the pause, which is then written as soon as it does.
+     */
+    private suspend fun record(walk: WatchRecordingSession, entry: WatchJournalEntry) {
+        walk.apply(entry)
+        unwrittenPauses += entry
+        publish()
+        if (!writeUnwrittenPauses()) retryUnwrittenPauses()
+        publish()
+    }
+
+    /**
+     * Tries the pauses again until the disk takes them, so the break is on disk without a Resume.
+     * Ends once they are written, here or by whatever ends the pause, and when the walk stops.
+     */
+    private fun retryUnwrittenPauses() {
+        if (pauseRetry != null) return
+        pauseRetry = scope.launch {
             var isWaiting = true
             while (isWaiting) {
                 delay(PAUSE_RETRY_MILLIS)
                 mutex.withLock {
-                    if (unwrittenPause === pause && writeUnwrittenPause()) publish()
-                    isWaiting = unwrittenPause === pause
+                    if (unwrittenPauses.isNotEmpty() && writeUnwrittenPauses()) publish()
+                    isWaiting = unwrittenPauses.isNotEmpty()
+                    if (!isWaiting) pauseRetry = null
                 }
             }
         }
     }
 
-    /** Writes the pause the disk would not take, if there is one; `false` while it still will not. */
-    private suspend fun writeUnwrittenPause(): Boolean {
-        val pause = unwrittenPause ?: return true
-        val written = append(pause)
-        if (written) unwrittenPause = null
-        return written
+    /** Writes the pauses the disk would not take, if any, in order; `false` while it still will not. */
+    private suspend fun writeUnwrittenPauses(): Boolean {
+        while (unwrittenPauses.isNotEmpty()) {
+            if (!append(unwrittenPauses.first())) return false
+            unwrittenPauses.removeFirst()
+        }
+        return true
     }
 
     /** Writes [entry] to the journal and notes whether there was space; `false` when there was not. */
@@ -583,9 +620,9 @@ class WatchRecorder @Inject constructor(
     }
 
     private fun startFixes() {
-        fixes?.cancel()
+        stopFixes()
         val walk = session ?: return
-        val generation = ++fixesGeneration
+        val generation = fixesGeneration
         fixes = scope.launch {
             location.fixes().collect { fix -> onFix(walk, generation, fix) }
             onLocationEnded(walk, generation)
@@ -596,21 +633,91 @@ class WatchRecorder @Inject constructor(
         fixesGeneration += 1
         fixes?.cancel()
         fixes = null
+        stopCheck?.cancel()
+        stopCheck = null
+        autoPause.reset()
     }
 
     private suspend fun onFix(walk: WatchRecordingSession, generation: Long, fix: LocationFix) {
         mutex.withLock {
             if (session !== walk || fixesGeneration != generation) return
-            val point = walk.admit(clock.placed(fix), clock.nowEpochMillis()) ?: return
-            val entry = WatchJournalEntry.Point(point, clockMark = walk.newsOfClock(clock.mark()))
-            // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
-            // one on disk, and the screen says so until a fix is written again. The next fix is
-            // gated against the last one that was; the journal's tail is left as it was.
-            val written = write { journal.append(entry) }
-            if (written) walk.apply(entry)
-            if (written || !storageFull) {
-                storageFull = !written
-                publish()
+            take(walk, clock.placed(fix), clock.nowEpochMillis())
+        }
+    }
+
+    /** What a fix received at [receivedAt] does to the walk; under [mutex]. */
+    private suspend fun take(walk: WatchRecordingSession, fix: LocationFix, receivedAt: Long) {
+        if (walk.isAutoPaused) {
+            waitForDeparture(walk, fix, receivedAt)
+            return
+        }
+        // Every fix counts for whether the hiker stopped, also one the walk does not keep.
+        val stoppedAt = when {
+            !walk.isRecording(fix) -> null
+            autoPauseSwitch.isOn() -> autoPause.observe(fix, receivedAt)
+            else -> {
+                autoPause.reset()
+                null
+            }
+        }
+        if (stoppedAt != null) {
+            pauseByItself(walk, stoppedAt)
+        } else {
+            scheduleStopCheck(walk)
+            keepFix(walk, fix, receivedAt)
+        }
+    }
+
+    private suspend fun keepFix(walk: WatchRecordingSession, fix: LocationFix, receivedAt: Long) {
+        val point = walk.admit(fix, receivedAt) ?: return
+        val entry = WatchJournalEntry.Point(point, clockMark = walk.newsOfClock(clock.mark()))
+        // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
+        // one on disk, and the screen says so until a fix is written again. The next fix is
+        // gated against the last one that was; the journal's tail is left as it was.
+        val written = write { journal.append(entry) }
+        if (written) walk.apply(entry)
+        if (written || !storageFull) {
+            storageFull = !written
+            publish()
+        }
+    }
+
+    /**
+     * A fix while the walk is paused by itself: held, until the hiker has walked on. The walk then
+     * resumes from their first step away and takes in the ground since. A resume the disk will not
+     * take is tried again at the next fix, with that ground still held.
+     */
+    private suspend fun waitForDeparture(walk: WatchRecordingSession, fix: LocationFix, receivedAt: Long) {
+        if (!autoPauseSwitch.isOn()) {
+            // In a turn of its own: it stops the fixes, and with them the collector this runs in.
+            act { if (session === walk && walk.isAutoPaused) pauseNow(walk, receivedAt) }
+            return
+        }
+        val departure = autoPause.hold(fix, receivedAt) ?: return
+        val entry = walk.resumeEntry(departure.sinceEpochMillis, clock.mark())
+        if (entry != null && writeUnwrittenPauses() && append(entry)) {
+            walk.apply(entry)
+            autoPause.reset()
+            departure.walkedAway.forEach { take(walk, it.fix, it.receivedAtEpochMillis) }
+        }
+        publish()
+    }
+
+    /**
+     * Asks about a stop once more when it would be long enough to be one: under a cliff or indoors
+     * no further fix may come to ask with.
+     */
+    private fun scheduleStopCheck(walk: WatchRecordingSession) {
+        val dueInMillis = (autoPause.decisionEpochMillis ?: return) - clock.nowEpochMillis()
+        if (stopCheck != null || dueInMillis <= 0L) return
+        val generation = fixesGeneration
+        stopCheck = scope.launch {
+            delay(dueInMillis)
+            mutex.withLock {
+                if (session !== walk || fixesGeneration != generation) return@withLock
+                stopCheck = null
+                val stoppedAt = if (autoPauseSwitch.isOn()) autoPause.tick(clock.nowEpochMillis()) else null
+                if (stoppedAt != null) pauseByItself(walk, stoppedAt) else scheduleStopCheck(walk)
             }
         }
     }
@@ -642,6 +749,7 @@ class WatchRecorder @Inject constructor(
             distanceUnit = units.current(),
             trailName = walk.trailName,
             hasFix = walk.hasFixSinceResume,
+            isAutoPaused = walk.isAutoPaused,
             serviceRefused = pausedForService,
             locationUnavailable = pausedForLocation,
             storageFull = storageFull

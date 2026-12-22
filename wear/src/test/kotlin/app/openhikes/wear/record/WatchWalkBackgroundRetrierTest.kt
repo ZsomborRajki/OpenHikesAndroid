@@ -142,6 +142,7 @@ class WatchWalkBackgroundRetrierTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { true },
             clock = hikeClock,
             ioDispatcher = io,
             scope = scope

@@ -186,6 +186,87 @@ class WatchRecordingSessionTest {
         assertThat(session.isPaused).isTrue()
     }
 
+    /** A walk of two fixes that then stood still: three more, scattered, before it paused itself. */
+    private fun pausedByItself(): WatchRecordingSession = WatchRecordingSession.begin(began).apply {
+        record(fix(5, 0.0))
+        record(fix(10, 10.0))
+        listOf(fix(20, 16.0), fix(30, 9.0), fix(40, 17.0)).forEach { record(it) }
+        assertThat(pointCount).isEqualTo(5)
+        assertThat(apply(checkNotNull(autoPauseEntry(startMillis + 10_000L)))).isTrue()
+    }
+
+    @Test
+    fun aWalkThatPausesItselfBreaksWhereTheHikerStoppedAndTakesBackTheScatterSince() {
+        val session = pausedByItself()
+
+        assertThat(session.isPaused).isTrue()
+        assertThat(session.isAutoPaused).isTrue()
+        assertThat(session.pointCount).isEqualTo(2)
+        assertThat(session.distanceMeters).isWithin(0.5).of(10.0)
+        assertThat(session.activeMillisAt(startMillis + 400_000L)).isEqualTo(10_000L)
+
+        session.apply(session.resumeEntry(startMillis + 500_000L)!!)
+        assertThat(session.isAutoPaused).isFalse()
+        val resumed = session.record(fix(505, 30.0))!!
+        assertThat(resumed.point.hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+        assertThat(session.distanceMeters).isWithin(0.5).of(10.0)
+    }
+
+    @Test
+    fun aPauseByHandTakesOverTheWalksOwnAndStillCountsFromTheStop() {
+        val session = pausedByItself()
+
+        assertThat(session.apply(session.pauseEntry(startMillis + 60_000L)!!)).isTrue()
+
+        assertThat(session.isPaused).isTrue()
+        assertThat(session.isAutoPaused).isFalse()
+        assertThat(session.pauseEntry(startMillis + 61_000L)).isNull()
+        assertThat(session.activeMillisAt(startMillis + 400_000L)).isEqualTo(10_000L)
+        assertThat(session.lastRecordedAtEpochMillis).isEqualTo(startMillis + 10_000L)
+    }
+
+    @Test
+    fun onlyAWalkThatPausedItselfResumesWhenContinued() {
+        val byItself = pausedByItself()
+        val takenOver = pausedByItself().apply { apply(pauseEntry(startMillis + 60_000L)!!) }
+
+        assertThat(byItself.continueEntries(startMillis + 900_000L))
+            .containsExactly(WatchJournalEntry.Resumed(startMillis + 900_000L))
+        assertThat(takenOver.continueEntries(startMillis + 900_000L)).isEmpty()
+    }
+
+    @Test
+    fun aWalkPausesItselfOnlyWhileRecordingAndNotFromBeforeItResumed() {
+        val session = WatchRecordingSession.begin(began)
+        assertThat(session.autoPauseEntry(startMillis - 1L)).isNull()
+        session.record(fix(5, 0.0))
+        session.apply(session.pauseEntry(startMillis + 6_000L)!!)
+        assertThat(session.autoPauseEntry(startMillis + 7_000L)).isNull()
+        assertThat(session.apply(WatchJournalEntry.AutoPaused(startMillis + 7_000L))).isFalse()
+        assertThat(session.isAutoPaused).isFalse()
+
+        session.apply(session.resumeEntry(startMillis + 60_000L)!!)
+        assertThat(session.autoPauseEntry(startMillis + 30_000L)).isNull()
+        assertThat(session.autoPauseEntry(startMillis + 60_000L)).isNotNull()
+    }
+
+    @Test
+    fun aReplayedJournalKnowsThatTheWalkHadPausedItself() {
+        val live = WatchRecordingSession.begin(began)
+        val journal = mutableListOf<WatchJournalEntry>(began)
+        listOf(fix(5, 0.0), fix(10, 10.0), fix(20, 16.0), fix(30, 9.0)).forEach { journal += live.record(it)!! }
+        live.autoPauseEntry(startMillis + 10_000L)!!.also { live.apply(it) }.also { journal += it }
+
+        val replayed = WatchRecordingSession.replay(journal)!!
+
+        assertThat(replayed.isAutoPaused).isTrue()
+        assertThat(replayed.distanceMeters).isEqualTo(live.distanceMeters)
+        assertThat(replayed.finish(replayed.lastRecordedAtEpochMillis))
+            .isEqualTo(live.finish(live.lastRecordedAtEpochMillis))
+        assertThat(replayed.finish(replayed.lastRecordedAtEpochMillis).endedAtEpochMillis)
+            .isEqualTo(startMillis + 10_000L)
+    }
+
     @Test
     fun aWalkEndsNoEarlierThanItsJournal() {
         val session = WatchRecordingSession.begin(began)

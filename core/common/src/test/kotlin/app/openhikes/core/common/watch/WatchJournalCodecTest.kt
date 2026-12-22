@@ -38,7 +38,13 @@ class WatchJournalCodecTest {
 
     @Test
     fun everyEntryReadsBackAsItWasWritten() {
-        val entries = listOf(began, point, WatchJournalEntry.Paused(7_000L), WatchJournalEntry.Resumed(9_000L))
+        val entries = listOf(
+            began,
+            point,
+            WatchJournalEntry.Paused(7_000L),
+            WatchJournalEntry.Resumed(9_000L),
+            WatchJournalEntry.AutoPaused(9_500L)
+        )
         val bytes = journal(*entries.toTypedArray())
 
         val read = entriesOf(bytes)
