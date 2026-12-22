@@ -41,6 +41,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
+import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.File
 
@@ -56,6 +57,8 @@ fun AddHikePlaceRoute(
     onAdded: (String) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    isBackRequested: Boolean = false,
+    onBackRequestTaken: () -> Unit = {},
     viewModel: AddHikePlaceViewModel = hiltViewModel<AddHikePlaceViewModel, AddHikePlaceViewModel.Factory>(
         key = "${hikeId.value}:$initialLatitude:$initialLongitude"
     ) { factory ->
@@ -79,6 +82,16 @@ fun AddHikePlaceRoute(
         viewModel.consumeAddedNavigation()
         onAdded(createdId)
     }
+
+    // The photos of a place being added are attached one by one, and a camera photo may exist
+    // nowhere else: leaving before the last one would lose it.
+    HoldBackWhileBusy(
+        isBusy = uiState.isSaving || uiState.addedPlaceId != null,
+        hasQuestion = uiState.showSaveRefusal || uiState.photoAttachFailureCount > 0,
+        isBackRequested = isBackRequested,
+        onBack = onCancel,
+        onBackRequestTaken = onBackRequestTaken
+    )
 
     AddHikePlaceScreen(
         uiState = uiState,

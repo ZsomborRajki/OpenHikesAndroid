@@ -18,10 +18,12 @@ object TrailMakerNavigationModule {
     @Provides
     @IntoSet
     fun provideTrailMakerEntryProvider(): EntryProviderInstaller = { navigator ->
-        entry<TrailMakerRoute> {
+        entry<TrailMakerRoute> { route ->
             TrailMakerRoute(
                 onBack = { navigator.pop() },
-                onSaved = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) }
+                onSaved = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) },
+                isBackRequested = navigator.backRequestedOn == route,
+                onBackRequestTaken = navigator::onBackRequestTaken
             )
         }
     }
