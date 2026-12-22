@@ -19,8 +19,7 @@ object LegalLinks {
 
     /**
      * The languages the site publishes the three documents in. A language the app ships has to have
-     * one, and `LegalLinksTest` fails on a locale in `locales_config.xml` that does not. Swedish is
-     * published ahead of the app's Swedish strings, so it opens once the app shows them.
+     * one, and `LegalLinksTest` fails on a locale in `locales_config.xml` that does not.
      */
     enum class PageLanguage(val tag: String) {
         ENGLISH("en"),
@@ -32,6 +31,7 @@ object LegalLinks {
         CROATIAN("hr"),
         HUNGARIAN("hu"),
         ITALIAN("it"),
+        JAPANESE("ja"),
         DUTCH("nl"),
         POLISH("pl"),
         PORTUGUESE_BRAZIL("pt-BR"),

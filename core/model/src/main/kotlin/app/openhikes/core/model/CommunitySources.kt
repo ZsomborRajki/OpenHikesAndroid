@@ -3,11 +3,12 @@ package app.openhikes.core.model
 import java.io.IOException
 
 /**
- * Incremental arrival updates emitted while Wikimedia Commons thumbnails download along a curated
- * trail preview so tiles and map pins appear in walking order as they land.
+ * Incremental arrival updates delivered serially while Wikimedia Commons thumbnails download.
+ * [Picked] reports the IDs of all photos about to be tried, in walking order. [Landed] reports each
+ * successfully staged one of them in completion order; one that fails is not reported.
  */
 sealed interface CommonsRouteProgress {
-    data class Picked(val count: Int) : CommonsRouteProgress
+    data class Picked(val photoIds: List<String>) : CommonsRouteProgress
 
     data class Landed(val photo: CommonsTrailPhoto) : CommonsRouteProgress
 }
@@ -40,12 +41,13 @@ class CommonsRouteUnansweredException : IOException("Wikimedia Commons could not
  */
 interface CommonsPhotoSource {
     /**
-     * Photos along [route], downloaded into [stagingDirectoryPath], in walking order. An empty list
-     * is an answer only when Commons was asked about the whole route: otherwise this throws
-     * [CommonsRouteUnansweredException].
+     * Photos along [route], downloaded into [stagingDirectoryPath], in walking order. The directory
+     * is created as needed. An empty list is an answer only when Commons was asked about the whole
+     * route: otherwise this throws [CommonsRouteUnansweredException].
      */
     suspend fun photosAlongRoute(route: List<RouteCoordinate>, stagingDirectoryPath: String): List<CommonsTrailPhoto>
 
+    /** Like [photosAlongRoute], optionally reporting [CommonsRouteProgress] during downloads. */
     suspend fun photosAlongRoute(
         route: List<RouteCoordinate>,
         stagingDirectoryPath: String,

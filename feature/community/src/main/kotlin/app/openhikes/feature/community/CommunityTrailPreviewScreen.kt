@@ -211,7 +211,7 @@ private fun CommunityPreviewLoadedSections(
     )
     CommunityPreviewPhotosSection(
         photos = uiState.photos,
-        placeholderCount = uiState.photoPlaceholderCount,
+        pickedPhotoIds = uiState.pickedPhotoIds,
         isSearching = uiState.isSearchingPhotos,
         onOpenPhoto = onOpenPhoto
     )

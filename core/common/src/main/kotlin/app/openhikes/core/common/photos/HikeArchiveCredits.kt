@@ -276,11 +276,11 @@ private val LICENSE_HOSTS = setOf("creativecommons.org", "www.creativecommons.or
  */
 private val IOS_AUTHOR_PREFIXES = listOf(
     "Photo by ", "Autor fotky: ", "Foto von ", "Φωτογραφία: ", "Foto: ", "Photo par ", "Fotó: ",
-    "Foto van ", "Autor zdjęcia: ", "Fotografia: ", "Poză de ", "Автор фото: ", "Bild av ", "Fotoğraf: "
+    "Foto van ", "Autor zdjęcia: ", "Fotografia: ", "Poză de ", "Автор фото: ", "Bild av ", "Fotoğraf: ", "写真: "
 )
 
 /** How iOS words a credit line that names no author (`Photo · %@`), before the separator. */
 private val IOS_NO_AUTHOR_WORDS = setOf(
     "Photo", "Fotka", "Foto", "Φωτογραφία", "Fotografija", "Fotó", "Zdjęcie", "Fotografia", "Poză", "Фото",
-    "Bild", "Fotoğraf"
+    "Bild", "Fotoğraf", "写真"
 )
