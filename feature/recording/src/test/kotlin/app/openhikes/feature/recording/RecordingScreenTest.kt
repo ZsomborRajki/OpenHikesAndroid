@@ -190,6 +190,31 @@ class RecordingScreenTest {
     }
 
     @Test
+    fun aPhoneOutOfStorageSaysWhatTheHikerCanDoAboutIt() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = RecordingUiState(
+                        session = RecordingSessionState(
+                            phase = RecordingPhase.FAILED,
+                            sessionId = "rec-full",
+                            failure = RecordingFailure.Storage("write failed: ENOSPC", isPhoneFull = true)
+                        )
+                    ),
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("This phone is out of storage. Free up some space, then try again.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON).assertIsDisplayed()
+    }
+
+    @Test
     fun aResumeAndroidRefusedSaysTheHikeIsStillPausedAboveItsControls() {
         val uiState = RecordingUiState(
             session = RecordingSessionState(

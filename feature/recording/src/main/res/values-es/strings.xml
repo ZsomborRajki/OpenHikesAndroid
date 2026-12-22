@@ -73,4 +73,5 @@
     <string name="recording_current_trail_spoken_named">En %1$s</string>
     <string name="recording_failure_discard">No se pudo terminar de descartar esta grabación. Vuelve a intentarlo para quitarla del dispositivo.</string>
     <string name="recording_failure_storage">La grabación no se ha podido escribir de forma segura.</string>
+    <string name="recording_failure_storage_full">Este teléfono no tiene espacio. Libera espacio e inténtalo de nuevo.</string>
 </resources>

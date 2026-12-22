@@ -39,6 +39,36 @@ import kotlinx.coroutines.launch
  * `location` type to a service started in the background while location is allowed only while
  * using the app. The service then stops itself, and whoever asked for it hears so
  * ([RecordingServicePromotionGate]).
+ *
+ * ## When Android ends the process
+ *
+ * A hike must not end unnoticed because memory ran out, the app crashed, or a permission was taken
+ * away. While it is in the foreground the service is [Service.START_STICKY]: Android starts it again
+ * within seconds, later under memory pressure, with no intent. It then **carries the hike on**, the
+ * way opening the app does and by the same rules ([RecordingController.recoverOpenSession],
+ * [TrailWalkController.restoreAtLaunch]): a recording that was running and was written to in the last
+ * five minutes, or a followed trail. The ongoing notification is back with it, so nothing is
+ * recorded that the hiker did not start and cannot see, and the unrecorded gap is a break in the
+ * track, never distance.
+ *
+ * What cannot go on by itself is **told, never dropped**: [InterruptedHikeNotice] posts that the hike
+ * stopped and why, the service stops, and the hike waits on disk for the hiker to open the app. That
+ * is a hike whose location permission is gone (taking it away ends the process), a recording that
+ * was paused or had written nothing for longer, and any restart Android refuses the foreground.
+ *
+ * Android allows the restart in the background with location allowed only while using the app: it
+ * keeps the service's record, and with it the leave the service got when it was started from the
+ * app's screen, until the service leaves the foreground or is stopped (`ActiveServices`
+ * `resetFgsRestrictionLocked`, the same in the sources of Android 15 to 17). That is how it behaves,
+ * not something the documentation promises, so a refusal is always expected.
+ *
+ * Android does not start the service again:
+ * - after a restart of the phone or an update of the app, which [InterruptedHikeCheckReceiver] tells
+ *   the hiker of;
+ * - when the hiker stopped the app themselves, by *Force stop* or *Stop* in the list of active apps:
+ *   nothing of it may run then, and the hike is brought back when they open it;
+ * - when the app keeps crashing, or a phone maker's battery saver forbids it. The next restart of the
+ *   phone, update, or launch is then the next chance to tell.
  */
 @AndroidEntryPoint
 class RecordingForegroundService : Service() {
@@ -61,6 +91,12 @@ class RecordingForegroundService : Service() {
     lateinit var promotionGate: RecordingServicePromotionGate
 
     @Inject
+    lateinit var cutOffHikes: CutOffHikeCheck
+
+    @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
@@ -79,25 +115,61 @@ class RecordingForegroundService : Service() {
         latestStartId = startId
         val action = intent?.action
         when {
+            intent == null -> carryOnAfterRestart(startId)
             NotificationActionDispatch.isTargetedAction(action) ->
-                handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(checkNotNull(intent)))
+                handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(intent))
             action == ACTION_STOP_SERVICE -> stopForegroundService()
             else -> handleStart(startId)
         }
-        return START_NOT_STICKY
+        // The latest answer counts for the whole service, so a notification action must not take back
+        // what the start before it asked for, nor a restart that is still looking at what it left.
+        return if (isRunningForeground || intent == null) START_STICKY else START_NOT_STICKY
     }
 
-    private fun handleTargetedAction(action: String?, startId: Int, target: LiveUpdateActionTarget?) {
+    private fun handleTargetedAction(action: String?, startId: Int, target: LiveUpdateActionTarget?) = launchAction {
+        NotificationActionDispatch.perform(action, target, recordingController, trailWalkController)
+        stopAfterAction(startId)
+    }
+
+    private fun launchAction(action: suspend () -> Unit) {
         val scope = serviceScope ?: return
         actionsInFlight.incrementAndGet()
         scope.launch {
             try {
-                NotificationActionDispatch.perform(action, target, recordingController, trailWalkController)
-                stopAfterAction(startId)
+                action()
             } finally {
                 actionsInFlight.decrementAndGet()
             }
         }
+    }
+
+    /**
+     * Android started the service again after ending its process. It enters the foreground before the
+     * hike is brought back, so that the start the engines then ask for comes from an app that has a
+     * foreground service. The app may have been opened meanwhile and be doing the same: each brings a
+     * hike back only once, and whatever is going on by then keeps the service.
+     */
+    private fun carryOnAfterRestart(startId: Int) = launchAction {
+        val cutOff = cutOffHikes.find()
+        val entered = cutOff?.canGoOn == true && !isRunningForeground && enterForeground(startNotification()) == null
+        if (entered) {
+            recordingController.recoverOpenSession()
+            trailWalkController.restoreAtLaunch()
+        }
+        if (isAnyActivityGoingOn()) {
+            if (isRunningForeground) observeSessionCompletion()
+        } else {
+            cutOff?.let { interruptedHikeNotice.tellCutOff(it.hike) }
+            if (entered) stopForegroundService()
+        }
+        if (!isRunningForeground) stopSelf(startId)
+    }
+
+    /** Running, or waiting only for Location to come back on; not waiting for the hiker. */
+    private fun isAnyActivityGoingOn(): Boolean {
+        val recording = recordingController.state.value
+        return (recording.isActive && recording.controlPhase.isCapturingFixes) ||
+            trailWalkController.sessionState.value.isGoingOn
     }
 
     private fun isAnyActivityActive(): Boolean {
@@ -136,11 +208,11 @@ class RecordingForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun handleStart(startId: Int) {
+    private fun startNotification(): Notification {
         val state = recordingController.state.value
         val walkSession = trailWalkController.sessionState.value
         val arriving = walkSession.arrivingTrail
-        val notification = if (!state.isActive && !walkSession.isWalkActive && arriving != null) {
+        return if (!state.isActive && !walkSession.isWalkActive && arriving != null) {
             nearTrailNotification(arriving)
         } else if (!state.isActive && walkSession.isWalkActive) {
             followingNotification(walkSession)
@@ -173,7 +245,10 @@ class RecordingForegroundService : Service() {
                 fallbackPayload = fallbackPayload
             )
         }
-        val refusal = enterForeground(notification)
+    }
+
+    private fun handleStart(startId: Int) {
+        val refusal = enterForeground(startNotification())
         val isStopDue = if (refusal == null) promotionGate.promoted() else promotionGate.refused(refusal)
         when {
             // By the refused start's ID, which never cancels one queued since: Android ends the app

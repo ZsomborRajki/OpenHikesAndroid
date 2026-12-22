@@ -71,4 +71,5 @@
     <string name="recording_current_trail_spoken_named">Auf %1$s</string>
     <string name="recording_failure_discard">Die Aufzeichnung konnte nicht vollständig verworfen werden. Versuche es erneut, um sie von diesem Gerät zu entfernen.</string>
     <string name="recording_failure_storage">Die Aufzeichnung konnte nicht sicher geschrieben werden.</string>
+    <string name="recording_failure_storage_full">Der Speicher dieses Telefons ist voll. Gib etwas Speicherplatz frei und versuche es dann erneut.</string>
 </resources>

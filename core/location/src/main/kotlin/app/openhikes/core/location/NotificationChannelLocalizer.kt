@@ -20,7 +20,8 @@ import javax.inject.Singleton
 class NotificationChannelLocalizer @Inject constructor(@ApplicationContext private val context: Context) {
     fun refreshExistingChannels() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        (listOf(recordingChannel(context), WeatherAlertChannel.create(context)) + reminderChannels(context))
+        listOf(recordingChannel(context), interruptedHikeChannel(context), WeatherAlertChannel.create(context))
+            .plus(reminderChannels(context))
             .filter { manager.getNotificationChannel(it.id) != null }
             .forEach(manager::createNotificationChannel)
     }

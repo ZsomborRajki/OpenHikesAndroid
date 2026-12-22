@@ -291,6 +291,16 @@ class TrackJournal(
         withContext(ioDispatcher) { holdsUnsavedSessionInternal() }
     }
 
+    /**
+     * What is known of the recording that was under way when its process ended: not stopped, saved,
+     * or discarded. `null` without one, and for a journal that cannot be read, of which nothing can be said.
+     */
+    internal suspend fun cutOffSession(): TrackJournalMetadata? = mutex.withLock {
+        withContext(ioDispatcher) {
+            if (holdsUnsavedSessionInternal()) readMetadataOrNull()?.takeIf { it.endedAtEpochMillis == null } else null
+        }
+    }
+
     private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching {
         json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
     }.getOrNull()

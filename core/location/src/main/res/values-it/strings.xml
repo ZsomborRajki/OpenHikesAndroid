@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Non ti muovi da %1$s. Metti in pausa la registrazione per escludere la sosta dal tempo in movimento.</string>
     <string name="trail_arrival_title">Hai raggiunto %1$s</string>
     <string name="trail_arrival_body">Apri OpenHikes per iniziare a seguire il sentiero.</string>
+    <string name="interrupted_hike_channel_name">Escursioni interrotte</string>
+    <string name="interrupted_hike_channel_description">Ti avvisa quando una registrazione o un percorso seguito si interrompe da solo.</string>
+    <string name="interrupted_recording_title">Registrazione interrotta</string>
+    <string name="interrupted_walk_title">Percorso non più seguito</string>
+    <string name="interrupted_hike_storage_full">Lo spazio su questo telefono è esaurito. Tutto ciò che precede resta conservato.</string>
+    <string name="interrupted_hike_not_written">Impossibile scrivere la registrazione in modo sicuro. Tutto ciò che precede resta conservato.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes non può più usare la tua posizione esatta. Tutto ciò che precede resta conservato.</string>
+    <string name="interrupted_hike_no_location">In questo momento Android non fornisce la tua posizione a OpenHikes. Tutto ciò che precede resta conservato.</string>
+    <string name="interrupted_hike_not_saved">Non è stato ancora possibile salvare questa escursione. Tutto ciò che precede resta conservato.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes è stata chiusa. Tutto ciò che precede resta conservato.</string>
     <string name="junction_warnings_enabled_announcement">Avvisi agli incroci attivati</string>
     <string name="junction_cue_keep_left_at_fork">Al bivio, tieni la sinistra</string>
     <string name="junction_cue_keep_left_at_fork_in">Tra %1$s, al bivio tieni la sinistra</string>

@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Stoisz w miejscu od %1$s. Wstrzymaj nagrywanie, aby postój nie wliczał się do czasu w ruchu.</string>
     <string name="trail_arrival_title">Jesteś przy szlaku %1$s</string>
     <string name="trail_arrival_body">Otwórz OpenHikes, aby zacząć iść tym szlakiem.</string>
+    <string name="interrupted_hike_channel_name">Przerwane wędrówki</string>
+    <string name="interrupted_hike_channel_description">Informuje, gdy nagrywanie lub podążanie trasą samo się zatrzyma.</string>
+    <string name="interrupted_recording_title">Nagrywanie się zatrzymało</string>
+    <string name="interrupted_walk_title">Podążanie trasą się zatrzymało</string>
+    <string name="interrupted_hike_storage_full">Na tym telefonie zabrakło miejsca. Wszystko do tej pory zostaje zachowane.</string>
+    <string name="interrupted_hike_not_written">Nie udało się bezpiecznie zapisać nagrania. Wszystko do tej pory zostaje zachowane.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes nie może już używać Twojego dokładnego położenia. Wszystko do tej pory zostaje zachowane.</string>
+    <string name="interrupted_hike_no_location">Android nie podaje teraz Twojego położenia aplikacji OpenHikes. Wszystko do tej pory zostaje zachowane.</string>
+    <string name="interrupted_hike_not_saved">Nie udało się jeszcze zapisać tej wędrówki. Wszystko do tej pory zostaje zachowane.</string>
+    <string name="interrupted_hike_app_closed">Aplikacja OpenHikes została zamknięta. Wszystko do tej pory zostaje zachowane.</string>
     <string name="junction_warnings_enabled_announcement">Wskazówki na skrzyżowaniach włączone</string>
     <string name="junction_cue_keep_left_at_fork">Na rozwidleniu trzymaj się lewej</string>
     <string name="junction_cue_keep_left_at_fork_in">Do rozwidlenia %1$s: trzymaj się lewej</string>

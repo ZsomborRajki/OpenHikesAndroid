@@ -75,4 +75,5 @@
     <string name="recording_current_trail_spoken_named">На стежці «%1$s»</string>
     <string name="recording_failure_discard">Не вдалося скасувати цей запис. Спробуйте ще раз, щоб прибрати його з пристрою.</string>
     <string name="recording_failure_storage">Не вдалося надійно зберегти запис.</string>
+    <string name="recording_failure_storage_full">На телефоні закінчилося місце. Звільніть трохи місця й спробуйте ще раз.</string>
 </resources>

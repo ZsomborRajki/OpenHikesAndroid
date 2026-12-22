@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Je hebt al %1$s niet bewogen. Pauzeer de opname om deze stop buiten je beweegtijd te houden.</string>
     <string name="trail_arrival_title">Je bent bij %1$s</string>
     <string name="trail_arrival_body">Open OpenHikes om het pad te gaan volgen.</string>
+    <string name="interrupted_hike_channel_name">Onderbroken wandelingen</string>
+    <string name="interrupted_hike_channel_description">Laat je weten wanneer een opname of het volgen van een route vanzelf stopt.</string>
+    <string name="interrupted_recording_title">Opname gestopt</string>
+    <string name="interrupted_walk_title">Route volgen gestopt</string>
+    <string name="interrupted_hike_storage_full">De opslag van deze telefoon is vol. Alles tot nu toe blijft bewaard.</string>
+    <string name="interrupted_hike_not_written">De opname kon niet veilig worden weggeschreven. Alles tot nu toe blijft bewaard.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes mag je exacte locatie niet meer gebruiken. Alles tot nu toe blijft bewaard.</string>
+    <string name="interrupted_hike_no_location">Android geeft je locatie nu niet door aan OpenHikes. Alles tot nu toe blijft bewaard.</string>
+    <string name="interrupted_hike_not_saved">Deze wandeling kon nog niet worden bewaard. Alles tot nu toe blijft bewaard.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes is gesloten. Alles tot nu toe blijft bewaard.</string>
     <string name="junction_warnings_enabled_announcement">Kruisingswaarschuwingen aan</string>
     <string name="junction_cue_keep_left_at_fork">Houd bij de splitsing links aan</string>
     <string name="junction_cue_keep_left_at_fork_in">Houd over %1$s bij de splitsing links aan</string>

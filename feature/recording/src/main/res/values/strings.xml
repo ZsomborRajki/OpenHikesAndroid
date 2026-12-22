@@ -80,4 +80,5 @@
     <string name="recording_current_trail_spoken_named">On %1$s</string>
     <string name="recording_current_trail_spoken_with_details" translatable="false">%1$s. %2$s</string>
     <string name="recording_failure_storage">The recording could not be written safely.</string>
+    <string name="recording_failure_storage_full">This phone is out of storage. Free up some space, then try again.</string>
 </resources>

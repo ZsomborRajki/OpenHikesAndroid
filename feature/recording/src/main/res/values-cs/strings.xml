@@ -75,4 +75,5 @@
     <string name="recording_current_trail_spoken_named">Na trase „%1$s“</string>
     <string name="recording_failure_discard">Záznam se nepodařilo zahodit. Zkuste to znovu a odstraňte ho z tohoto zařízení.</string>
     <string name="recording_failure_storage">Záznam se nepodařilo bezpečně zapsat.</string>
+    <string name="recording_failure_storage_full">V tomto telefonu došlo úložiště. Uvolněte trochu místa a zkuste to znovu.</string>
 </resources>

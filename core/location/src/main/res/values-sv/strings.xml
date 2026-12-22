@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Du har inte rört dig på %1$s. Pausa inspelningen så att stoppet inte räknas in i din tid i rörelse.</string>
     <string name="trail_arrival_title">Du är vid %1$s</string>
     <string name="trail_arrival_body">Öppna OpenHikes för att börja följa leden.</string>
+    <string name="interrupted_hike_channel_name">Avbrutna vandringar</string>
+    <string name="interrupted_hike_channel_description">Berättar när en inspelning eller en led du följer stoppas av sig själv.</string>
+    <string name="interrupted_recording_title">Inspelningen stoppades</string>
+    <string name="interrupted_walk_title">Ledföljningen stoppades</string>
+    <string name="interrupted_hike_storage_full">Telefonens lagring är full. Allt hittills finns kvar.</string>
+    <string name="interrupted_hike_not_written">Inspelningen kunde inte skrivas på ett säkert sätt. Allt hittills finns kvar.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes får inte längre använda din exakta plats. Allt hittills finns kvar.</string>
+    <string name="interrupted_hike_no_location">Android ger inte OpenHikes din plats just nu. Allt hittills finns kvar.</string>
+    <string name="interrupted_hike_not_saved">Det gick inte att spara vandringen ännu. Allt hittills finns kvar.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes stängdes. Allt hittills finns kvar.</string>
     <string name="junction_warnings_enabled_announcement">Korsningsvarningar på</string>
     <string name="junction_cue_keep_left_at_fork">Håll vänster i vägskälet</string>
     <string name="junction_cue_keep_left_at_fork_in">Om %1$s: håll vänster i vägskälet</string>

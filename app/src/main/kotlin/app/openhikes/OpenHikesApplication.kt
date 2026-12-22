@@ -6,6 +6,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import app.openhikes.core.datastore.RetiredDataStoreFiles
 import app.openhikes.core.location.BackgroundTrailTracker
+import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
@@ -21,8 +22,8 @@ import javax.inject.Inject
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
  * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
  * *Background Trail Tracking*, which a process started by a background location delivery or a
- * reboot needs running first, and the deletion of stores earlier versions left behind
- * ([RetiredDataStoreFiles]). The watch's hikes wait in their own coroutine for the library to say
+ * reboot needs running first, the notice of a hike that stopped by itself, and the deletion of
+ * stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait in their own coroutine for the library to say
  * whether it opened ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these
  * starts does not matter.
  */
@@ -58,6 +59,9 @@ class OpenHikesApplication :
     lateinit var backgroundTrailTracker: BackgroundTrailTracker
 
     @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
+
+    @Inject
     lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
 
     @Inject
@@ -72,6 +76,7 @@ class OpenHikesApplication :
         watchTrailLink.start()
         watchWalkReceiver.start()
         backgroundTrailTracker.start()
+        interruptedHikeNotice.start()
         trailStatsWidgetPreviews.start()
         retiredDataStoreFiles.start()
     }

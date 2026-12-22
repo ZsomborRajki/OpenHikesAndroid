@@ -150,7 +150,8 @@ sealed interface RecordingFailure {
 
     data object StorageUnavailable : RecordingFailure
 
-    data class Storage(val detail: String) : RecordingFailure
+    /** The recording could not be written; [isPhoneFull] when that is because no storage is left. */
+    data class Storage(val detail: String, val isPhoneFull: Boolean = false) : RecordingFailure
 
     data class Save(val detail: String) : RecordingFailure
 

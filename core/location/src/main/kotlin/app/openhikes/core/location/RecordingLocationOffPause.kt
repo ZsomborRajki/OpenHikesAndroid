@@ -1,6 +1,5 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import kotlinx.coroutines.CancellationException
@@ -64,7 +63,7 @@ internal class RecordingLocationOffPause(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: TrackJournalException) {
-                runtime.fail(RecordingFailure.Storage(error.message ?: "Pause failed"))
+                runtime.fail(error.toStorageFailure("Pause failed"))
             }
         }
     }

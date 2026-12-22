@@ -722,6 +722,10 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     /** Android refuses each resume the location service, while set. */
     var refusesResume: Boolean = false
 
+    fun publish(state: RecordingSessionState) {
+        stateFlow.value = state
+    }
+
     override fun letGoOfUnclaimedWalk() {
         letGoOfUnclaimedWalkCount += 1
     }

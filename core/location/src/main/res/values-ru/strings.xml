@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Вы не двигаетесь уже %1$s. Приостановите запись, чтобы остановка не засчитывалась как время в движении.</string>
     <string name="trail_arrival_title">Вы у тропы %1$s</string>
     <string name="trail_arrival_body">Откройте OpenHikes, чтобы начать идти по тропе.</string>
+    <string name="interrupted_hike_channel_name">Прерванные походы</string>
+    <string name="interrupted_hike_channel_description">Сообщает, когда запись или следование маршруту останавливается само по себе.</string>
+    <string name="interrupted_recording_title">Запись остановилась</string>
+    <string name="interrupted_walk_title">Следование маршруту остановилось</string>
+    <string name="interrupted_hike_storage_full">На телефоне закончилось место. Все, что уже записано, сохраняется.</string>
+    <string name="interrupted_hike_not_written">Не удалось надежно сохранить запись. Все, что уже записано, сохраняется.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes больше не может использовать вашу точную геопозицию. Все, что уже записано, сохраняется.</string>
+    <string name="interrupted_hike_no_location">Android сейчас не передает OpenHikes вашу геопозицию. Все, что уже записано, сохраняется.</string>
+    <string name="interrupted_hike_not_saved">Пока не удалось сохранить этот поход. Все, что уже записано, сохраняется.</string>
+    <string name="interrupted_hike_app_closed">Приложение OpenHikes было закрыто. Все, что уже записано, сохраняется.</string>
     <string name="junction_warnings_enabled_announcement">Подсказки на перекрестках включены</string>
     <string name="junction_cue_keep_left_at_fork">На развилке держитесь левее</string>
     <string name="junction_cue_keep_left_at_fork_in">До развилки %1$s: держитесь левее</string>

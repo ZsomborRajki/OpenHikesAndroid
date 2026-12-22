@@ -108,10 +108,7 @@ internal class RecordingLifecycleSupport(
 
     private fun failActivationIfWanted(activationId: String, error: Throwable) {
         if (isActivationStillWanted(activationId)) {
-            runtime.fail(
-                RecordingFailure.Storage(error.message ?: "Unable to start recording"),
-                endLocationUpdates = false
-            )
+            runtime.fail(error.toStorageFailure("Unable to start recording"), endLocationUpdates = false)
         }
     }
 
@@ -261,7 +258,7 @@ internal class RecordingLifecycleSupport(
                     journal.reopenForAppending()
                     clock.now().toEpochMilli().also { journal.resume(it) }
                 } catch (error: TrackJournalException) {
-                    runtime.fail(RecordingFailure.Storage(error.message ?: "Resume failed"))
+                    runtime.fail(error.toStorageFailure("Resume failed"))
                     null
                 }
                 if (resumedAtMillis != null) activateResumedSession(resumedAtMillis)
@@ -402,7 +399,7 @@ internal class RecordingLifecycleSupport(
                 customName = resolvedCustomName
             )
         } catch (error: TrackJournalException) {
-            runtime.fail(RecordingFailure.Storage(error.message ?: "Stop failed"), endLocationUpdates = false)
+            runtime.fail(error.toStorageFailure("Stop failed"), endLocationUpdates = false)
             Result.failure(error)
         }
     }
@@ -713,7 +710,7 @@ internal class RecordingLifecycleSupport(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: TrackJournalException) {
-                runtime.fail(RecordingFailure.Storage(error.message ?: "Failed to journal track point"))
+                runtime.fail(error.toStorageFailure("Failed to journal track point"))
             }
         }
         if (!applyEnergyProfileChange(isAutoPaused = false)) return

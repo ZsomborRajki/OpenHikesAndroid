@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Bez pohybu: %1$s. Pozastavte záznam, aby se zastávka nezapočítala do času v pohybu.</string>
     <string name="trail_arrival_title">Dorazili jste k trase %1$s</string>
     <string name="trail_arrival_body">Otevřete OpenHikes a začněte jít po trase.</string>
+    <string name="interrupted_hike_channel_name">Přerušené túry</string>
+    <string name="interrupted_hike_channel_description">Dá vám vědět, když se záznam nebo sledování trasy samo zastaví.</string>
+    <string name="interrupted_recording_title">Záznam se zastavil</string>
+    <string name="interrupted_walk_title">Sledování trasy se zastavilo</string>
+    <string name="interrupted_hike_storage_full">V tomto telefonu došlo úložiště. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_not_written">Záznam se nepodařilo bezpečně zapsat. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes už nesmí používat vaši přesnou polohu. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_no_location">Android teď OpenHikes neposkytuje vaši polohu. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_not_saved">Tuto túru se zatím nepodařilo uložit. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_app_closed">Aplikace OpenHikes byla ukončena. Vše dosavadní zůstává zachováno.</string>
     <string name="junction_warnings_enabled_announcement">Upozornění na rozcestí zapnuta</string>
     <string name="junction_cue_keep_left_at_fork">Na rozdvojení se držte vlevo</string>
     <string name="junction_cue_keep_left_at_fork_in">Za %1$s se na rozdvojení držte vlevo</string>

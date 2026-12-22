@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Nu v-ați mișcat de %1$s. Suspendați înregistrarea pentru ca popasul să nu intre în timpul în mișcare.</string>
     <string name="trail_arrival_title">Ați ajuns la %1$s</string>
     <string name="trail_arrival_body">Deschideți OpenHikes pentru a începe să urmați traseul.</string>
+    <string name="interrupted_hike_channel_name">Drumeții întrerupte</string>
+    <string name="interrupted_hike_channel_description">Vă anunță când o înregistrare sau urmărirea unui traseu se oprește de la sine.</string>
+    <string name="interrupted_recording_title">Înregistrarea s-a oprit</string>
+    <string name="interrupted_walk_title">Urmărirea traseului s-a oprit</string>
+    <string name="interrupted_hike_storage_full">Spațiul de stocare al acestui telefon este plin. Tot ce s-a înregistrat până acum se păstrează.</string>
+    <string name="interrupted_hike_not_written">Nu s-a putut scrie înregistrarea în siguranță. Tot ce s-a înregistrat până acum se păstrează.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes nu mai are voie să folosească localizarea dvs. exactă. Tot ce s-a înregistrat până acum se păstrează.</string>
+    <string name="interrupted_hike_no_location">Android nu oferă acum localizarea dvs. către OpenHikes. Tot ce s-a înregistrat până acum se păstrează.</string>
+    <string name="interrupted_hike_not_saved">Această drumeție nu a putut fi salvată încă. Tot ce s-a înregistrat până acum se păstrează.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes a fost închis. Tot ce s-a înregistrat până acum se păstrează.</string>
     <string name="junction_warnings_enabled_announcement">Avertizări la intersecții activate</string>
     <string name="junction_cue_keep_left_at_fork">La bifurcație, țineți stânga</string>
     <string name="junction_cue_keep_left_at_fork_in">Peste %1$s, țineți stânga la bifurcație</string>
