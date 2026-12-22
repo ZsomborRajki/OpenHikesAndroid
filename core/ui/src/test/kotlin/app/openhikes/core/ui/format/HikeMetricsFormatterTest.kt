@@ -72,6 +72,33 @@ class HikeMetricsFormatterTest {
     }
 
     @Test
+    fun aHeightThatRoundsToZeroHasNoMinusSignInAnyUnitOrLanguage() {
+        val metric = DistanceUnit.METRIC
+        val imperial = DistanceUnit.IMPERIAL
+        val locale = Locale.US
+        for (meters in listOf(-0.49, -0.4, -0.1, -0.0, 0.0, 0.4)) {
+            assertThat(HikeMetricsFormatter.formatElevation(meters, metric, locale)).isEqualTo("0 m")
+            assertThat(HikeMetricsFormatter.formatSpokenElevation(meters, metric, locale)).isEqualTo("0 meters")
+        }
+        // A foot is shorter than a meter, so fewer heights round to none.
+        for (meters in listOf(-0.15, -0.1, -0.0, 0.0, 0.15)) {
+            assertThat(HikeMetricsFormatter.formatElevation(meters, imperial, locale)).isEqualTo("0 ft")
+            assertThat(HikeMetricsFormatter.formatSpokenElevation(meters, imperial, locale)).isEqualTo("0 feet")
+        }
+        // Finnish and Arabic are not shipped: English words, with the figure in the phone's own digits.
+        val arabic = Locale.forLanguageTag("ar-EG")
+        assertThat(HikeMetricsFormatter.formatElevation(-0.4, metric, Locale.GERMANY)).isEqualTo("0 m")
+        assertThat(HikeMetricsFormatter.formatElevation(-0.4, metric, Locale.forLanguageTag("fi-FI"))).isEqualTo("0 m")
+        assertThat(HikeMetricsFormatter.formatElevation(-0.4, metric, arabic))
+            .isEqualTo(HikeMetricsFormatter.formatElevation(0.0, metric, arabic))
+
+        // Below sea level by a meter or more, the sign is the height.
+        assertThat(HikeMetricsFormatter.formatElevation(-0.6, metric, locale)).isEqualTo("-1 m")
+        assertThat(HikeMetricsFormatter.formatElevation(-0.4, imperial, locale)).isEqualTo("-1 ft")
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(-430.0, metric, locale)).isEqualTo("-430 meters")
+    }
+
+    @Test
     fun unitsAndDurationsAreInTheHikersLanguageWithThePluralTheNumberTakes() {
         val russian = Locale.forLanguageTag("ru")
         assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, russian)).isEqualTo("5,4 км")

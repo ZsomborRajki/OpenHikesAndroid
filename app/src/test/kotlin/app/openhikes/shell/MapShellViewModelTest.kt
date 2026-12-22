@@ -251,8 +251,10 @@ class MapShellViewModelTest {
 
         // Tapping near first trail requests opening it.
         shellVm.onCameraChanged(MapCameraState(center = firstA, zoom = 14.0))
+        val searchedBefore = shellVm.mapFocusGate.claim(underWay = null)
         shellVm.onMapTap(GeoCoordinate(47.7025, 12.8025))
         assertThat(shellVm.openHikeFromMapRequest.value?.second).isEqualTo(firstId)
+        assertThat(shellVm.mapFocusGate.holds(searchedBefore, underWay = null)).isFalse()
 
         // Selecting first trail promotes it to routes and removes it from libraryLines.
         val detailRoute = HikeDetailRoute(firstId)

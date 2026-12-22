@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
@@ -26,8 +27,11 @@ import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.di.DatabaseModule
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
@@ -36,9 +40,11 @@ import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandActivity
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.testing.JourneyApplication_Application
@@ -82,6 +88,9 @@ import org.robolectric.annotation.Config
  * The second is a cold launch that opens the library, reached through the *Record a hike* shortcut
  * with the kept hike's journal on disk: the hike is saved once, with its name and its pause and
  * without a rating question, before the shortcut's recording starts.
+ *
+ * A trail drawn on such a launch is kept nowhere either, so the recording notification asks about
+ * it, as Back does, before it goes back past Trail Maker to the recording.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -109,6 +118,9 @@ class RecordingWithoutLibraryJourneyTest {
 
     @Inject
     lateinit var reviewPrompt: FakeAppReviewPrompt
+
+    @Inject
+    lateinit var trailMapRenderer: TrailMapRenderer
 
     @Inject
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
@@ -222,6 +234,61 @@ class RecordingWithoutLibraryJourneyTest {
         }
     }
 
+    @Test
+    fun theRecordingNotificationAsksAboutATrailThatWouldBeLostBeforeGoingBackToTheRecording() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS).performClick()
+            startRecordingFromToolbar()
+            quickSettingsCommandRelay.post(QuickSettingsCommand.OPEN_TRAIL_MAKER)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_TEMPORARY_STORAGE_NOTICE),
+                WAIT_TIMEOUT_MILLIS
+            )
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(GeoCoordinate(47.71842, 12.83177)) }
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET), WAIT_TIMEOUT_MILLIS)
+
+            // The hiker may stay: the drawing is as it was, and the recording goes on underneath.
+            scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            Espresso.pressBack()
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).performScrollTo().assertIsDisplayed()
+            assertThat(recordingController.state.value.isActive).isTrue()
+
+            // Or let it go, which leads to the recording itself, with the map one Back away.
+            scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_DISCARD),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DISCARD).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), WAIT_TIMEOUT_MILLIS)
+            Espresso.pressBack()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+        }
+    }
+
     /**
      * The journal a Stop on a launch that could not open the library leaves: a walk with a pause,
      * ended, named by the hiker, and named by the Stop. Written before this test's app opens it.
@@ -296,6 +363,9 @@ class RecordingWithoutLibraryJourneyTest {
     }
 
     private fun launchIntent(): Intent = Intent(context, MainActivity::class.java).withJourneyLaunchConfig()
+
+    private fun recordingNotificationIntent(): Intent = Intent(context, MainActivity::class.java)
+        .putExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, true)
 
     private fun Intent.withJourneyLaunchConfig(): Intent = apply {
         putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")

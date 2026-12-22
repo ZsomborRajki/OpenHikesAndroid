@@ -66,6 +66,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,6 +154,10 @@ class TrailMakerViewModel @Inject constructor(
      */
     private var claimedPlanDestination: PendingTrailPlanDestination? = null
     private var isTemporaryStorage: Boolean = false
+
+    /** The latest write of the drawing was refused: what is stored is older than what is on screen. */
+    private var isDrawingUnstored: Boolean = false
+    private var latestDraftWrite: Deferred<Result<Unit>>? = null
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
@@ -516,15 +521,20 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     /**
-     * Back from the header arrow or the system. A kept drawing leaves as it always has, but one on
-     * temporary storage would be gone without a word, so it asks the same question as Close.
+     * Back from the header arrow, the system, or a request that goes back past Trail Maker. A kept
+     * drawing leaves as it always has. One on temporary storage would be gone without a word, so it
+     * asks the same question as Close, and one whose last change was refused by storage leaves as
+     * Keep for Later does, once it is written.
      */
     fun onBackRequested(onBack: () -> Unit) {
-        if (!isTemporaryStorage || engine.isEmpty) {
-            onBack()
-        } else if (canMutateDraft) {
-            showCloseDialog = true
-            publishUiState()
+        when {
+            engine.isEmpty || !(isTemporaryStorage || isDrawingUnstored) -> onBack()
+            !canMutateDraft -> Unit
+            isTemporaryStorage -> {
+                showCloseDialog = true
+                publishUiState()
+            }
+            else -> leave(TrailMakerExit.KeepForLater, onClose = onBack, onSaved = {})
         }
     }
 
@@ -1381,7 +1391,15 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun persistDraft() {
         if (restoreFailure != null || isTemporaryStorage) return
-        draftWriteCoordinator.enqueueWrite(trailDraftRepository, engine.toStoredDraft())
+        val write = draftWriteCoordinator.enqueueWrite(trailDraftRepository, engine.toStoredDraft())
+        latestDraftWrite = write
+        viewModelScope.launch {
+            val isRefused = write.await().isFailure
+            if (latestDraftWrite === write && isDrawingUnstored != isRefused) {
+                isDrawingUnstored = isRefused
+                publishUiState()
+            }
+        }
     }
 
     private fun resolveLegs(retryingRefusals: Boolean) {
@@ -1549,6 +1567,7 @@ class TrailMakerViewModel @Inject constructor(
                 restoreFailure = restoreFailure,
                 startFreshFailed = startFreshFailed,
                 isTemporaryStorage = isTemporaryStorage,
+                isDrawingUnstored = isDrawingUnstored,
                 isSaving = isSaving,
                 isClosing = isClosing,
                 closeFailure = when (val exit = failedExit) {

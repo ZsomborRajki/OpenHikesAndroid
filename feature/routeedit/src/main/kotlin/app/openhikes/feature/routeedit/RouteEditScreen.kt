@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,8 @@ fun RouteEditRoute(
     onBack: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    isBackRequested: Boolean = false,
+    onBackRequestTaken: () -> Unit = {},
     viewModel: RouteEditViewModel = hiltViewModel<RouteEditViewModel, RouteEditViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -41,6 +44,15 @@ fun RouteEditRoute(
     }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // A save ends with the screen, and the edits it was writing with it.
+    HoldBackWhileBusy(
+        isBusy = uiState.isSaving,
+        hasQuestion = uiState.refusal != null && uiState.hasChanges,
+        isBackRequested = isBackRequested,
+        onBack = onBack,
+        onBackRequestTaken = onBackRequestTaken
+    )
 
     RouteEditScreen(
         uiState = uiState,
@@ -70,7 +82,7 @@ fun RouteEditScreen(
     rangeStateFlow: StateFlow<RouteTrimRangeState> = EmptyRangeFlow
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        RouteEditTopBar(canSave = uiState.canSave, onBack = onBack, onSave = onSave)
+        RouteEditTopBar(canSave = uiState.canSave, canLeave = !uiState.isSaving, onBack = onBack, onSave = onSave)
         // Pinned under Save rather than listed below the steps: a pull on the map can add a
         // straight connector while the list is scrolled anywhere, and it must be seen before saving.
         if (uiState.hasUnmappedConnectors && !uiState.isSelectingStretch) {

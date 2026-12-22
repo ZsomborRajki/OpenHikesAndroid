@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -207,6 +208,45 @@ class CommunityScreensTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_ATTRIBUTION).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
         assertThat(imported).isTrue()
+    }
+
+    @Test
+    fun aFailedSaveCountsAsSeenOnlyOnceItsWordsAreOnScreen() {
+        val listing = CommunityTestFixtures.almbachklammTrail().toListing()
+        var seenCount = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                // The page's other Save button is at its top, and the words are at its end.
+                Surface {
+                    CommunityTrailPreviewScreen(
+                        uiState = CommunityTrailPreviewUiState(
+                            listingId = listing.id,
+                            phase = CommunityPreviewPhase.LOADED,
+                            listing = listing,
+                            route = listing.route,
+                            photos = CommunityTestFixtures.sampleCommonsPhotos(),
+                            importError = true
+                        ),
+                        scrubDistanceProvider = { 0.0 },
+                        onBack = {},
+                        onRetry = {},
+                        onScrubDistance = {},
+                        onImport = {},
+                        onRetryFailedPhotos = {},
+                        onOpenPhoto = {},
+                        onOpenUrl = {},
+                        onSaveResultSeen = { seenCount += 1 }
+                    )
+                }
+            }
+        }
+        val words = composeRule.onNodeWithText("Couldn’t save this hike to your library.")
+        words.assertIsNotDisplayed()
+        assertThat(seenCount).isEqualTo(0)
+
+        words.performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+        assertThat(seenCount).isEqualTo(1)
     }
 
     @Test
