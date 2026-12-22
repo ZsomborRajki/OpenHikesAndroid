@@ -84,7 +84,6 @@ data class HikeDetailUiState(
     val showEndWalkDialog: Boolean = false,
     val showEndWalkRefusedDialog: Boolean = false,
     val showStartWalkRefusedDialog: Boolean = false,
-    val requestLocationPermission: Boolean = false,
     val isLoaded: Boolean = false,
     val isRenaming: Boolean = false,
     val titleDraft: String = "",

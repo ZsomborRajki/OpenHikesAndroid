@@ -109,9 +109,12 @@ class WatchSurfacesSync(
         scope.launch {
             // The tile draws its own first frame, so only changes after that need a redraw. The
             // watch's walk redraws it when it starts, pauses, resumes, or ends, not on every fix,
-            // and when one waiting on the hiker (interrupted, unreadable, unsaved) comes or goes.
+            // when a paused one can be resumed from the tile or no longer can, and when one waiting
+            // on the hiker (interrupted, unreadable, unsaved) comes or goes.
             combine(repository.state, watchRecording) { phone, watch ->
-                val walk = (watch as? WatchRecordingState.Active)?.let { it.walkId to it.isPaused }
+                val walk = (watch as? WatchRecordingState.Active)?.let {
+                    Triple(it.walkId, it.isPaused, it.resumesInApp)
+                }
                 val waiting = watch.takeIf { it.needsHiker }?.let { it::class }
                 Triple(phone.display, phone.wait.refusal, walk to waiting)
             }
