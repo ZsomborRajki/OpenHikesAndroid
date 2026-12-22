@@ -321,8 +321,7 @@ internal class RecordingRecoverySupport(
  * paused, and what it last wrote is no older than a break they would not have noticed.
  */
 internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean {
-    val lastPause = pausedIntervals.lastOrNull()
-    val wasPaused = lastPause != null && lastPause.endedAtEpochMillis == null
+    val wasPaused = pausedIntervals.lastOrNull()?.isOpen == true
     return !wasPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
 }
 

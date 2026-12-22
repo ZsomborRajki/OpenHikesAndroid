@@ -112,6 +112,13 @@ class HikeClock(private val device: OpenHikesClock) : OpenHikesClock {
         heldEpochAtBootMillis = maxOf(epochAtBoot, notBeforeEpochMillis - elapsed)
     }
 
+    /**
+     * What this clock reads now, or would once [hold] carried it on from [mark]: how long ago a hike an
+     * ended process left stored something, asked without holding the clock for it.
+     */
+    fun epochMillisCarriedOnFrom(mark: HikeClockMark?): Long =
+        if (heldEpochAtBootMillis == null && mark != null) carriedOn(mark) else nowEpochMillis()
+
     /** Lets go of [hold]; the clock follows the device's wall clock again once nothing holds it. */
     @Synchronized
     fun release(use: HikeClockUse) {

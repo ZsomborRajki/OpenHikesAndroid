@@ -174,7 +174,7 @@ class RecordingServiceRefusalTest {
 
         val refused = controller.state.value
         assertThat(refused.phase).isEqualTo(RecordingPhase.PAUSED)
-        assertThat(refused.failure).isEqualTo(RecordingFailure.ResumeRefused)
+        assertThat(refused.failure).isEqualTo(RecordingFailure.TakeOverRefused)
         assertThat(refused.isStoppable).isTrue()
         assertThat(refused.hapticCue?.haptic).isEqualTo(ActivityHaptic.FAILED)
         assertThat(locationFeed.activeProfile.value).isNull()

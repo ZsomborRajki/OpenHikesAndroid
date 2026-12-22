@@ -170,12 +170,18 @@ private const val SCREEN_READ_MILLIS = 3_000L
  * recording now: a notification of the same is over then, and none is owed.
  */
 @Composable
-private fun RecordingScreenSeenEffect(session: RecordingSessionState, onSeen: () -> Unit) {
+private fun RecordingScreenSeenEffect(session: RecordingSessionState, onSeen: (RecordingSessionState) -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(session.phase, session.failure, session.recoveryState) {
+    LaunchedEffect(
+        session.sessionId,
+        session.phase,
+        session.failure,
+        session.recoveryState,
+        session.keptRecording
+    ) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             delay(SCREEN_READ_MILLIS)
-            onSeen()
+            onSeen(session)
         }
     }
 }

@@ -41,12 +41,12 @@
     <string name="interrupted_hike_channel_description">Vous prévient quand un enregistrement ou le suivi d’un itinéraire s’arrête de lui-même.</string>
     <string name="interrupted_recording_title">Enregistrement arrêté</string>
     <string name="interrupted_walk_title">Suivi arrêté</string>
-    <string name="interrupted_hike_storage_full">Le stockage de ce téléphone est saturé. Tout ce qui précède est conservé.</string>
-    <string name="interrupted_hike_not_written">L’enregistrement n’a pas pu être écrit en toute sécurité. Tout ce qui précède est conservé.</string>
-    <string name="interrupted_hike_location_not_allowed">OpenHikes ne peut plus utiliser votre position exacte. Tout ce qui précède est conservé.</string>
-    <string name="interrupted_hike_no_location">Android ne donne pas votre position à OpenHikes pour le moment. Tout ce qui précède est conservé.</string>
+    <string name="interrupted_hike_storage_full">Le stockage de ce téléphone est saturé. Ce qui était déjà sauvegardé est conservé.</string>
+    <string name="interrupted_hike_not_written">L’enregistrement n’a pas pu être écrit en toute sécurité. Ce qui était déjà sauvegardé est conservé.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes ne peut plus utiliser votre position exacte. Ce qui était déjà sauvegardé est conservé.</string>
+    <string name="interrupted_hike_no_location">Android ne donne pas votre position à OpenHikes pour le moment. Ce qui était déjà sauvegardé est conservé.</string>
     <string name="interrupted_hike_not_saved">Impossible d’enregistrer cette randonnée pour l’instant. Tout ce qui précède est conservé.</string>
-    <string name="interrupted_hike_app_closed">OpenHikes a été fermé. Tout ce qui précède est conservé.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes a été fermé. Ce qui était déjà sauvegardé est conservé.</string>
     <string name="junction_warnings_enabled_announcement">Alertes d’intersection activées</string>
     <string name="junction_cue_keep_left_at_fork">À la bifurcation, restez à gauche</string>
     <string name="junction_cue_keep_left_at_fork_in">Dans %1$s, restez à gauche à la bifurcation</string>

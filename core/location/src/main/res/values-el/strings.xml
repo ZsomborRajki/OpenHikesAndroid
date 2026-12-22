@@ -41,12 +41,12 @@
     <string name="interrupted_hike_channel_description">Σας ενημερώνει όταν μια εγγραφή ή η ακολούθηση μιας διαδρομής σταματά από μόνη της.</string>
     <string name="interrupted_recording_title">Η εγγραφή διακόπηκε</string>
     <string name="interrupted_walk_title">Η ακολούθηση διακόπηκε</string>
-    <string name="interrupted_hike_storage_full">Ο χώρος αποθήκευσης αυτού του τηλεφώνου εξαντλήθηκε. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
-    <string name="interrupted_hike_not_written">Δεν ήταν δυνατή η ασφαλής εγγραφή της καταγραφής. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
-    <string name="interrupted_hike_location_not_allowed">Το OpenHikes δεν επιτρέπεται πλέον να χρησιμοποιεί την ακριβή τοποθεσία σας. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
-    <string name="interrupted_hike_no_location">Το Android δεν δίνει στο OpenHikes την τοποθεσία σας αυτήν τη στιγμή. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
+    <string name="interrupted_hike_storage_full">Ο χώρος αποθήκευσης αυτού του τηλεφώνου εξαντλήθηκε. Ό,τι είχε ήδη αποθηκευτεί διατηρείται.</string>
+    <string name="interrupted_hike_not_written">Δεν ήταν δυνατή η ασφαλής εγγραφή της καταγραφής. Ό,τι είχε ήδη αποθηκευτεί διατηρείται.</string>
+    <string name="interrupted_hike_location_not_allowed">Το OpenHikes δεν επιτρέπεται πλέον να χρησιμοποιεί την ακριβή τοποθεσία σας. Ό,τι είχε ήδη αποθηκευτεί διατηρείται.</string>
+    <string name="interrupted_hike_no_location">Το Android δεν δίνει στο OpenHikes την τοποθεσία σας αυτήν τη στιγμή. Ό,τι είχε ήδη αποθηκευτεί διατηρείται.</string>
     <string name="interrupted_hike_not_saved">Αυτή η πεζοπορία δεν αποθηκεύτηκε ακόμη. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
-    <string name="interrupted_hike_app_closed">Το OpenHikes έκλεισε. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
+    <string name="interrupted_hike_app_closed">Το OpenHikes έκλεισε. Ό,τι είχε ήδη αποθηκευτεί διατηρείται.</string>
     <string name="junction_warnings_enabled_announcement">Προειδοποιήσεις διασταυρώσεων ενεργές</string>
     <string name="junction_cue_keep_left_at_fork">Κρατήστε αριστερά στη διακλάδωση</string>
     <string name="junction_cue_keep_left_at_fork_in">Κρατήστε αριστερά στη διακλάδωση σε %1$s</string>

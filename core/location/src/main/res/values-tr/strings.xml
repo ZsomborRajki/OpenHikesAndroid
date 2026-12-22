@@ -41,12 +41,12 @@
     <string name="interrupted_hike_channel_description">Bir kayıt veya takip edilen bir rota kendiliğinden durduğunda size haber verir.</string>
     <string name="interrupted_recording_title">Kayıt durdu</string>
     <string name="interrupted_walk_title">Rota takibi durdu</string>
-    <string name="interrupted_hike_storage_full">Bu telefonun saklama alanı doldu. Şimdiye kadarki her şey korunur.</string>
-    <string name="interrupted_hike_not_written">Kayıt güvenli biçimde yazılamadı. Şimdiye kadarki her şey korunur.</string>
-    <string name="interrupted_hike_location_not_allowed">OpenHikes artık hassas konumunuzu kullanamıyor. Şimdiye kadarki her şey korunur.</string>
-    <string name="interrupted_hike_no_location">Android şu anda konumunuzu OpenHikes’a vermiyor. Şimdiye kadarki her şey korunur.</string>
+    <string name="interrupted_hike_storage_full">Bu telefonun saklama alanı doldu. Daha önce kaydedilmiş olanlar korunur.</string>
+    <string name="interrupted_hike_not_written">Kayıt güvenli biçimde yazılamadı. Daha önce kaydedilmiş olanlar korunur.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes artık hassas konumunuzu kullanamıyor. Daha önce kaydedilmiş olanlar korunur.</string>
+    <string name="interrupted_hike_no_location">Android şu anda konumunuzu OpenHikes’a vermiyor. Daha önce kaydedilmiş olanlar korunur.</string>
     <string name="interrupted_hike_not_saved">Bu yürüyüş henüz kaydedilemedi. Şimdiye kadarki her şey korunur.</string>
-    <string name="interrupted_hike_app_closed">OpenHikes kapandı. Şimdiye kadarki her şey korunur.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes kapandı. Daha önce kaydedilmiş olanlar korunur.</string>
     <string name="junction_warnings_enabled_announcement">Kavşak uyarıları açık</string>
     <string name="junction_cue_keep_left_at_fork">Çatalda soldan gidin</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s sonra çatalda soldan gidin</string>

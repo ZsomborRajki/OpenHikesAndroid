@@ -52,6 +52,42 @@ class CutOffHikeCheckTest {
     }
 
     @Test
+    fun aRecordingTheHikerPausedLostNothingAndIsNotTold() = runTest {
+        val journal = startRecording()
+        library.walks = listOf(walkLeftFollowing("trail", clock))
+        // Paused by itself first, and then for the hiker to end.
+        journal.pause(clock.now().toEpochMilli())
+        assertThat(find()).isNotNull()
+        journal.pause(clock.now().toEpochMilli(), byHiker = true)
+        journal.close()
+
+        assertThat(find()).isNull()
+    }
+
+    @Test
+    fun aRecordingSeenWaitingIsNotToldAgainUntilItWentOn() = runTest {
+        val journal = startRecording()
+        check().markRecordingSeen()
+        assertThat(find()).isNull()
+
+        clock.advanceBy(Duration.ofSeconds(1))
+        journal.pause(clock.now().toEpochMilli())
+        journal.close()
+        assertThat(find()).isNotNull()
+    }
+
+    @Test
+    fun howLongAgoIsCountedPastAChangeOfThePhonesClock() = runTest {
+        startRecording().close()
+        clock.set(clock.now().plus(Duration.ofHours(8)))
+        assertThat(find()?.canGoOn).isTrue()
+
+        clock.set(clock.now().minus(Duration.ofHours(9)))
+        clock.advanceBy(Duration.ofMinutes(6))
+        assertThat(find()?.canGoOn).isFalse()
+    }
+
+    @Test
     fun aHikeWhoseLocationWasTakenAwayWaitsAndSaysSo() = runTest {
         startRecording().close()
         for (status in LocationPermissionStatus.entries - LocationPermissionStatus.GRANTED_FINE) {
@@ -105,7 +141,7 @@ class CutOffHikeCheckTest {
         assertThat(find()).isNull()
 
         library.walks = listOf(following)
-        clock.advanceBy(Duration.ofMillis(TrailWalkPolicy.STALE_AT_LAUNCH_AFTER_MILLIS + 1))
+        clock.advanceBy(Duration.ofMillis(TrailWalkPolicy.ABANDON_AFTER_MILLIS + 1))
         assertThat(find()).isNull()
     }
 
@@ -118,8 +154,9 @@ class CutOffHikeCheckTest {
     }
 
     /** Reads as the next process does, with a journal object of its own. */
-    private suspend fun TestScope.find(): CutOffHike? =
-        CutOffHikeCheck(journal(), library, locationFeed, HikeClock(clock)).find()
+    private suspend fun TestScope.find(): CutOffHike? = check().find()
+
+    private fun TestScope.check() = CutOffHikeCheck(journal(), library, locationFeed, HikeClock(clock))
 
     private suspend fun TestScope.startRecording(): TrackJournal = journal().also {
         it.start(sessionId = "session-1", startedAtEpochMillis = clock.now().toEpochMilli(), title = "Morning Hike")

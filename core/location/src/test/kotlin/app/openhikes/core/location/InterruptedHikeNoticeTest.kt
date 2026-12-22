@@ -59,6 +59,43 @@ class InterruptedHikeNoticeTest {
     }
 
     @Test
+    fun aRecordingRefusedAsItTookOverFromATrailIsToldAndGoesOnceResumed() = runTest {
+        startedNotice()
+
+        publish(RUNNING.copy(phase = RecordingPhase.PAUSED, failure = RecordingFailure.TakeOverRefused))
+        assertThat(shade.recording).isEqualTo(HikeInterruption.NOT_TAKEN_OVER)
+
+        publish(RUNNING)
+        assertThat(shade.recording).isNull()
+    }
+
+    @Test
+    fun aScreenThatHasNotShownTheEndYetDoesNotCountAsSeen() = runTest {
+        val notice = startedNotice()
+        publish(RUNNING)
+        val shown = recording.state.value
+        publish(failed(STORAGE_FULL))
+
+        notice.onRecordingScreenSeen(shown)
+
+        assertThat(shade.recording).isEqualTo(HikeInterruption.STORAGE_FULL)
+    }
+
+    @Test
+    fun anEndSeenOnTheRecordingScreenIsNotToldAfterARebootEither() = runTest {
+        leaveARecordingUnderWay()
+        val notice = startedNotice()
+        publish(failed(STORAGE_FULL))
+        notice.onRecordingScreenSeen(recording.state.value)
+        runCurrent()
+
+        recording.publish(RecordingSessionState())
+        startedNotice().tellIfCutOff()
+
+        assertThat(shade.recording).isNull()
+    }
+
+    @Test
     fun aStartRefusedAsTheAppLeftTheScreenIsToldThoughNoRecordingCameOfIt() = runTest {
         startedNotice()
 
@@ -109,7 +146,7 @@ class InterruptedHikeNoticeTest {
         notice.onAppForegrounded()
         publish(failed(STORAGE_FULL))
 
-        notice.onRecordingScreenSeen()
+        notice.onRecordingScreenSeen(recording.state.value)
         notice.onAppBackgrounded()
 
         assertThat(shade.told).isEmpty()
@@ -123,7 +160,7 @@ class InterruptedHikeNoticeTest {
         notice.onAppForegrounded()
         assertThat(shade.recording).isEqualTo(HikeInterruption.STORAGE_FULL)
 
-        notice.onRecordingScreenSeen()
+        notice.onRecordingScreenSeen(recording.state.value)
         assertThat(shade.recording).isNull()
         notice.onAppBackgrounded()
         assertThat(shade.told).hasSize(1)

@@ -41,12 +41,12 @@
     <string name="interrupted_hike_channel_description">Szól, ha egy rögzítés vagy egy útvonal követése magától leáll.</string>
     <string name="interrupted_recording_title">A rögzítés leállt</string>
     <string name="interrupted_walk_title">A követés leállt</string>
-    <string name="interrupted_hike_storage_full">A telefon tárhelye megtelt. Minden eddigi megmarad.</string>
-    <string name="interrupted_hike_not_written">A rögzítést nem sikerült biztonságosan kiírni. Minden eddigi megmarad.</string>
-    <string name="interrupted_hike_location_not_allowed">Az OpenHikes már nem használhatja a pontos tartózkodási helyét. Minden eddigi megmarad.</string>
-    <string name="interrupted_hike_no_location">Az Android most nem adja meg a tartózkodási helyét az OpenHikes alkalmazásnak. Minden eddigi megmarad.</string>
+    <string name="interrupted_hike_storage_full">A telefon tárhelye megtelt. Ami már mentve volt, megmarad.</string>
+    <string name="interrupted_hike_not_written">A rögzítést nem sikerült biztonságosan kiírni. Ami már mentve volt, megmarad.</string>
+    <string name="interrupted_hike_location_not_allowed">Az OpenHikes már nem használhatja a pontos tartózkodási helyét. Ami már mentve volt, megmarad.</string>
+    <string name="interrupted_hike_no_location">Az Android most nem adja meg a tartózkodási helyét az OpenHikes alkalmazásnak. Ami már mentve volt, megmarad.</string>
     <string name="interrupted_hike_not_saved">Ezt a túrát még nem sikerült menteni. Minden eddigi megmarad.</string>
-    <string name="interrupted_hike_app_closed">Az OpenHikes bezárult. Minden eddigi megmarad.</string>
+    <string name="interrupted_hike_app_closed">Az OpenHikes bezárult. Ami már mentve volt, megmarad.</string>
     <string name="junction_warnings_enabled_announcement">Elágazási figyelmeztetések bekapcsolva</string>
     <string name="junction_cue_keep_left_at_fork">Az elágazásnál tartson balra</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s múlva az elágazásnál tartson balra</string>

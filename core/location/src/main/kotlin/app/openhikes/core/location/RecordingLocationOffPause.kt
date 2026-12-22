@@ -61,11 +61,11 @@ internal class RecordingLocationOffPause(
      * Opens the journal's pause at [atMillis]; one that is open already goes on. A recording just
      * recovered [reopens] its journal first, which recovery only reads.
      */
-    fun pauseJournal(atMillis: Long, reopens: Boolean = false) {
+    fun pauseJournal(atMillis: Long, reopens: Boolean = false, byHiker: Boolean = false) {
         journalQueue.enqueue {
             try {
                 if (reopens) journal.reopenForAppending()
-                journal.pause(atMillis)
+                journal.pause(atMillis, byHiker)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: TrackJournalException) {

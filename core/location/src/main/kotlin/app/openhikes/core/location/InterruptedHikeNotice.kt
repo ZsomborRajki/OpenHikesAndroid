@@ -15,8 +15,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Tells the hiker, with one notification they can dismiss, that a hike stopped by itself while
- * OpenHikes was not on screen: that it stopped, why, and that everything so far is kept. Without it
- * the ongoing notification only disappears, and the hiker walks on unrecorded.
+ * OpenHikes was not on screen: that it stopped, why, and that what was already saved is kept.
+ * "Everything" is said only of a hike the hiker had stopped, which is on disk whole: a write that
+ * failed leaves the last points in memory, and a process that ended took its last seconds with it.
+ * Without the notice the ongoing notification only disappears, and the hiker walks on unrecorded.
  *
  * ## A recording that fails
  *
@@ -29,7 +31,8 @@ import kotlinx.coroutines.launch
  * into where they pressed it ([RecordingFailure.TooShort], [RecordingFailure.Discard]) is no
  * interruption, and neither is a refused Resume, which leaves the pause as it was. A Start that
  * Android refused is told of although no recording came of it: it refuses one only when the app left
- * the screen right after the tap, with a hiker who takes the hike for recorded.
+ * the screen right after the tap, with a hiker who takes the hike for recorded. So is a recording that
+ * was to take over from a followed trail ([RecordingFailure.TakeOverRefused]), where neither goes on.
  *
  * ## A process that ended
  *
@@ -81,9 +84,16 @@ class InterruptedHikeNotice @Inject constructor(
         settle()
     }
 
-    override fun onRecordingScreenSeen() = synchronized(lock) {
-        told = recordingController.state.value.standing() as? Standing.Interrupted
-        notifier.withdrawRecording()
+    override fun onRecordingScreenSeen(shown: RecordingSessionState) = synchronized(lock) {
+        val seen = shown.standing()
+        if (seen == recordingController.state.value.standing()) {
+            told = seen as? Standing.Interrupted
+            notifier.withdrawRecording()
+            // After a restart of the phone, only the journal knows.
+            if (told != null || shown.recoveryState is RecordingRecoveryState.NeedsDecision) {
+                applicationScope.launch { cutOffHikes.markRecordingSeen() }
+            }
+        }
     }
 
     /** Looks for a hike an ended process left under way, and tells of it. */
@@ -128,7 +138,8 @@ class InterruptedHikeNotice @Inject constructor(
 
     private fun RecordingSessionState.standing(): Standing {
         val session = sessionId
-        val interruption = if (phase == RecordingPhase.FAILED) failure?.interruption() else null
+        val hasEnded = phase == RecordingPhase.FAILED || failure == RecordingFailure.TakeOverRefused
+        val interruption = if (hasEnded) failure?.interruption() else null
         val waits = recoveryState is RecordingRecoveryState.NeedsDecision ||
             keptRecording != null ||
             phase == RecordingPhase.RECOVERING ||
@@ -146,6 +157,7 @@ class InterruptedHikeNotice @Inject constructor(
         RecordingFailure.PreciseLocationRequired -> HikeInterruption.LOCATION_NOT_ALLOWED
         RecordingFailure.LocationUnavailable -> HikeInterruption.NO_LOCATION
         RecordingFailure.StartRefused -> HikeInterruption.NOT_STARTED
+        RecordingFailure.TakeOverRefused -> HikeInterruption.NOT_TAKEN_OVER
         is RecordingFailure.Storage ->
             if (isPhoneFull) HikeInterruption.STORAGE_FULL else HikeInterruption.NOT_WRITTEN
         RecordingFailure.StorageUnavailable -> HikeInterruption.NOT_WRITTEN

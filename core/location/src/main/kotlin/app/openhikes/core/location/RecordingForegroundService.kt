@@ -15,10 +15,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Location [Service] keeping active GPS trail recording and background trail following alive
@@ -45,7 +47,12 @@ import kotlinx.coroutines.launch
  * What cannot go on by itself is **told, never dropped**: [InterruptedHikeNotice] posts that the hike
  * stopped and why, the service stops, and the hike waits on disk for the hiker to open the app. That
  * is a hike whose location permission is gone (taking it away ends the process), a recording that
- * was paused or had written nothing for longer, and any restart Android refuses the foreground.
+ * had paused by itself or had written nothing for longer, and any restart Android refuses the
+ * foreground. What the hiker had paused lost nothing, so nothing is said of it.
+ *
+ * A process that keeps ending is not kept alive for ever: Android waits longer before each restart
+ * of a service that did not run for a minute, and gives it up when it keeps crashing; a recording goes on
+ * only within those five minutes of its last write, and a walk only until it counts as abandoned.
  *
  * Android allows the restart in the background with location allowed only while using the app: it
  * keeps the service's record, and with it the leave the service got when it was started from the
@@ -135,8 +142,15 @@ class RecordingForegroundService : Service() {
      * hike is brought back, so that the start the engines then ask for comes from an app that has a
      * foreground service. The app may have been opened meanwhile and be doing the same: each brings a
      * hike back only once, and whatever is going on by then keeps the service.
+     *
+     * To its end though the service is gone: an engine that Android gives no location stops it, and
+     * the hiker is still to be told.
      */
     private fun carryOnAfterRestart(startId: Int) = launchAction {
+        withContext(NonCancellable) { carryOnOrTell(startId) }
+    }
+
+    private suspend fun carryOnOrTell(startId: Int) {
         val cutOff = cutOffHikes.find()
         val mayEnter = cutOff?.canGoOn == true && !isRunningForeground
         val entered = mayEnter && enterForeground(startNotification.build()) == null

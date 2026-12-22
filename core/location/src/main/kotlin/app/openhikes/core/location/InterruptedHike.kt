@@ -25,6 +25,9 @@ enum class HikeInterruption {
     /** Android refused the service to a recording that had only just begun: there is none, and nothing to keep. */
     NOT_STARTED,
 
+    /** Android refused the service to a recording that took over from a followed trail: it waits, paused, with its line. */
+    NOT_TAKEN_OVER,
+
     /** The hike was stopped and could not be saved into the library. */
     NOT_SAVED,
 
@@ -43,5 +46,6 @@ interface InterruptedHikeNotifier {
 
 /** What the recording screen says to [InterruptedHikeNotice] once the hiker has had the time to read it. */
 fun interface RecordingScreenSeen {
-    fun onRecordingScreenSeen()
+    /** The screen has shown [shown] that long, which the recording may have moved on from by now. */
+    fun onRecordingScreenSeen(shown: RecordingSessionState)
 }

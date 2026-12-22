@@ -54,13 +54,13 @@ internal class TrailWalkRecoverySupport(
                     now = now
                 )
                 !newest.isAlong(hike.route) -> finishRestoredWalkLocked(
-                    record = newest,
+                    record = newest.carriedOnAt(now),
                     hike = hike,
                     profile = profile,
                     reason = TrailWalkEndReason.ROUTE_CHANGED,
                     now = now
                 )
-                else -> restoreLiveWalkLocked(newest, hike, profile, now)
+                else -> restoreLiveWalkLocked(newest.carriedOnAt(now), hike, profile, now)
             }
             publishFlows(now)
         }

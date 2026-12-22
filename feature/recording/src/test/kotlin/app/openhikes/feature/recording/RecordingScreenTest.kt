@@ -215,13 +215,16 @@ class RecordingScreenTest {
     }
 
     @Test
-    fun aResumeAndroidRefusedSaysTheHikeIsStillPausedAboveItsControls() {
+    fun aResumeAndroidRefusedSaysTheHikeIsStillPausedAboveItsControls() =
+        assertSaysTheHikeIsStillPaused(RecordingFailure.ResumeRefused)
+
+    @Test
+    fun aRecordingRefusedAsItTookOverFromATrailSaysTheSame() =
+        assertSaysTheHikeIsStillPaused(RecordingFailure.TakeOverRefused)
+
+    private fun assertSaysTheHikeIsStillPaused(failure: RecordingFailure) {
         val uiState = RecordingUiState(
-            session = RecordingSessionState(
-                phase = RecordingPhase.PAUSED,
-                sessionId = "rec-refused",
-                failure = RecordingFailure.ResumeRefused
-            )
+            session = RecordingSessionState(phase = RecordingPhase.PAUSED, sessionId = "rec-refused", failure = failure)
         )
 
         composeRule.setContent {

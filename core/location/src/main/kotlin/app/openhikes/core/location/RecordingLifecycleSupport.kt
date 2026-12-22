@@ -191,10 +191,14 @@ internal class RecordingLifecycleSupport(
     fun pause() {
         val current = runtime.stateFlow.value
         when {
-            autoPauseSupport.isAutoPaused -> autoPauseSupport.takeOverAsManualPause()
+            autoPauseSupport.isAutoPaused -> {
+                autoPauseSupport.takeOverAsManualPause()
+                val takenOverAtMillis = clock.now().toEpochMilli()
+                journalQueue.enqueue { journal.pauseSafely(takenOverAtMillis, byHiker = true) }
+            }
             current.isCapturingFixes || current.isLocationOff -> pauseCapture(current)
             current.phase == RecordingPhase.PAUSED && current.recoveryState is RecordingRecoveryState.NeedsDecision ->
-                locationOffPause.pauseJournal(clock.now().toEpochMilli(), reopens = true)
+                locationOffPause.pauseJournal(clock.now().toEpochMilli(), reopens = true, byHiker = true)
         }
     }
 
@@ -211,7 +215,7 @@ internal class RecordingLifecycleSupport(
         runtime.stateFlow.value = current.movedTo(RecordingPhase.PAUSED)
         parkPausedSensors()
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
-        locationOffPause.pauseJournal(pausedAtMillis)
+        locationOffPause.pauseJournal(pausedAtMillis, byHiker = true)
     }
 
     /** Location is back on: a recording that waited for it goes on, in the service still running for it. */
@@ -797,7 +801,7 @@ private class RecordingRegistrationGuard(
                 liveTrailMatcher.cancelPrefetches()
                 journal.pauseSafely(clock.now().toEpochMilli())
                 runtime.stateFlow.value = runtime.stateFlow.value.movedTo(RecordingPhase.PAUSED)
-                    .copy(failure = RecordingFailure.ResumeRefused)
+                    .copy(failure = RecordingFailure.TakeOverRefused)
                 runtime.publishSnapshots()
             } else if (discard()) {
                 runtime.fail(RecordingFailure.StartRefused)
@@ -831,9 +835,9 @@ private class RecordingRegistrationGuard(
     }
 }
 
-private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long) {
+private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long, byHiker: Boolean = false) {
     try {
-        pause(atEpochMillis)
+        pause(atEpochMillis, byHiker)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: TrackJournalException) {

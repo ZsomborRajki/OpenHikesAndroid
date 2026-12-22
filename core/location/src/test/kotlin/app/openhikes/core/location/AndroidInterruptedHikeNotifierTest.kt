@@ -45,7 +45,7 @@ class AndroidInterruptedHikeNotifierTest {
         val shown = shown().single()
         assertThat(shown.text(NotificationCompat.EXTRA_TITLE)).isEqualTo("Recording stopped")
         assertThat(shown.text(NotificationCompat.EXTRA_BIG_TEXT))
-            .isEqualTo("This phone is out of storage. Everything so far is kept.")
+            .isEqualTo("This phone is out of storage. What was already saved is kept.")
         assertThat(shown.flags and Notification.FLAG_AUTO_CANCEL).isNotEqualTo(0)
         assertThat(shown.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR)).isEqualTo(0)
         assertThat(NotificationCompat.getActionCount(shown)).isEqualTo(0)
@@ -74,12 +74,14 @@ class AndroidInterruptedHikeNotifierTest {
     }
 
     @Test
-    fun everyReasonHasASentenceOfItsOwnAndEachSaysTheHikeIsKept() {
-        val stopped = HikeInterruption.entries - HikeInterruption.NOT_STARTED
+    fun everyReasonHasASentenceOfItsOwnAndEachSaysWhatIsKept() {
+        val stopped = HikeInterruption.entries - HikeInterruption.NOT_STARTED - HikeInterruption.NOT_TAKEN_OVER
         val sentences = stopped.map { why ->
             notifier.tell(InterruptedHike(why))
             shown().single().text(NotificationCompat.EXTRA_BIG_TEXT).also {
-                assertWithMessage("$why").that(it).endsWith("Everything so far is kept.")
+                // Only a hike that was stopped is on disk to its last point.
+                val kept = if (why == HikeInterruption.NOT_SAVED) "Everything so far" else "What was already saved"
+                assertWithMessage("$why").that(it).endsWith("$kept is kept.")
             }
         }
         assertThat(sentences.toSet()).hasSize(stopped.size)
@@ -92,6 +94,15 @@ class AndroidInterruptedHikeNotifierTest {
         assertThat(shown().single().text(NotificationCompat.EXTRA_TITLE)).isEqualTo("Couldn’t start hike")
         assertThat(shown().single().text(NotificationCompat.EXTRA_BIG_TEXT))
             .isEqualTo("Your hike hasn’t started. Try starting it again in a moment.")
+    }
+
+    @Test
+    fun aRecordingThatCouldNotTakeOverIsSaidToWaitPaused() {
+        notifier.tell(InterruptedHike(HikeInterruption.NOT_TAKEN_OVER))
+
+        assertThat(shown().single().text(NotificationCompat.EXTRA_TITLE)).isEqualTo("Couldn’t resume hike")
+        assertThat(shown().single().text(NotificationCompat.EXTRA_BIG_TEXT))
+            .isEqualTo("Your hike is still paused. Try resuming it again in a moment.")
     }
 
     @Test

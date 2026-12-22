@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.LocationPermissionStatus
+import app.openhikes.core.location.LocationRegistrationResult
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.RecordingNotificationBuilder
@@ -105,6 +106,7 @@ class RecordingServiceRestartTest {
 
     @After
     fun tearDown() = runBlocking {
+        serviceBridge.onStopService = null
         restarted.destroy()
         trailWalkController.endWalk()
         recordingController.discard()
@@ -197,7 +199,9 @@ class RecordingServiceRestartTest {
 
         restart()
 
-        assertThat(shade()).containsExactly("Recording stopped" to APP_CLOSED)
+        // Nothing of it was lost, and they know that it is not running.
+        assertThat(shade()).isEmpty()
+        assertThat(shadowOf(restarted.get()).isStoppedBySelf).isTrue()
         assertThat(shadowOf(restarted.get()).lastForegroundNotification).isNull()
         assertThat(locationFeed.activeProfile.value).isNull()
         assertThat(recordingController.state.value.sessionId).isNull()
@@ -246,6 +250,19 @@ class RecordingServiceRestartTest {
         assertThat(shadowOf(restarted.get()).isStoppedBySelf).isTrue()
     }
 
+    /** No location provider: the engine stops the service itself, before the walk is saved as paused. */
+    @Test
+    fun aFollowedTrailWhoseServiceIsGoneBeforeItIsToldIsToldAllTheSame() = runBlocking {
+        leaveATrailBeingFollowed()
+        locationFeed.nextRegistrationResult = LocationRegistrationResult.ProviderUnavailable("No provider")
+        serviceBridge.onStopService = { restarted.get().onDestroy() }
+
+        restart()
+
+        assertThat(shade()).containsExactly("Following stopped" to APP_CLOSED)
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+    }
+
     private var startId = 0
 
     private fun createService() {
@@ -276,7 +293,7 @@ class RecordingServiceRestartTest {
             )
             clock.advanceBy(Duration.ofSeconds(10))
         }
-        if (paused) journal.pause(clock.now().toEpochMilli())
+        if (paused) journal.pause(clock.now().toEpochMilli(), byHiker = true)
         journal.close()
     }
 
@@ -319,9 +336,9 @@ class RecordingServiceRestartTest {
 
     private companion object {
         const val SESSION = "11111111-2222-4333-8444-555555555555"
-        const val APP_CLOSED = "OpenHikes was closed. Everything so far is kept."
+        const val APP_CLOSED = "OpenHikes was closed. What was already saved is kept."
         const val LOCATION_NOT_ALLOWED =
-            "OpenHikes may no longer use your precise location. Everything so far is kept."
+            "OpenHikes may no longer use your precise location. What was already saved is kept."
         const val WAIT_NANOS = 10_000_000_000L
         const val POLL_INTERVAL_MILLIS = 15L
         val REFUSAL = SecurityException("Starting FGS with type location requires permissions")

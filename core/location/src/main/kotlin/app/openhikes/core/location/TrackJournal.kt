@@ -50,6 +50,7 @@ class TrackJournal(
 ) : RecordingDraftPlacesJournal {
     val journalFile: File = File(directory, JOURNAL_FILE_NAME)
     val metadataFile: File = File(directory, METADATA_FILE_NAME)
+    private val seenFile: File = File(directory, SEEN_FILE_NAME)
 
     private val placesFile = RecordingJournalPlaces(directory)
     private val mutex = Mutex()
@@ -177,9 +178,10 @@ class TrackJournal(
         }
     }
 
-    suspend fun pause(atEpochMillis: Long) = mutex.withLock {
+    /** Pauses, or with a pause already open leaves it as it is, [byHiker] from now on if so asked. */
+    suspend fun pause(atEpochMillis: Long, byHiker: Boolean = false) = mutex.withLock {
         withContext(ioDispatcher) {
-            runIo { pauseInternal(atEpochMillis) }
+            runIo { pauseInternal(atEpochMillis, byHiker) }
         }
     }
 
@@ -297,6 +299,20 @@ class TrackJournal(
             readMetadataOrNull()?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }
         }
     }
+
+    /** Notes that the hiker saw the [openSession] standing still on the recording screen, as it is now. */
+    internal suspend fun markOpenSessionSeen() {
+        val session = openSession() ?: return
+        withContext(ioDispatcher) { runCatching { seenFile.writeText(session.seenMark) } }
+    }
+
+    /** Whether the hiker saw [session] standing still, and nothing was written to it since. */
+    internal suspend fun wasSeen(session: TrackJournalMetadata): Boolean = withContext(ioDispatcher) {
+        runCatching { seenFile.readText() }.getOrNull() == session.seenMark
+    }
+
+    private val TrackJournalMetadata.seenMark: String
+        get() = "$sessionId $lastUpdatedAtEpochMillis"
 
     private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching {
         json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
@@ -464,12 +480,14 @@ class TrackJournal(
         }
     }
 
-    private fun pauseInternal(atEpochMillis: Long) {
+    private fun pauseInternal(atEpochMillis: Long, byHiker: Boolean = false) {
         flushInternal()
         val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
         val intervals = current.pausedIntervals.toMutableList()
         if (intervals.isEmpty() || intervals.last().endedAtEpochMillis != null) {
-            intervals.add(RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, endedAtEpochMillis = null))
+            intervals.add(RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, isByHiker = byHiker))
+        } else if (byHiker) {
+            intervals += intervals.removeAt(intervals.lastIndex).copy(isByHiker = true)
         }
         val updated = current.copy(pausedIntervals = intervals).updatedNow()
         metadata = updated
@@ -655,6 +673,7 @@ class TrackJournal(
             throw TrackJournalException.Io("Failed to delete track journal file")
         }
         placesFile.clear()
+        runCatching { deleteIfPresent(seenFile) }
         if (!deleteIfPresent(metadataFile)) {
             throw TrackJournalException.Io("Failed to delete journal metadata file")
         }
@@ -722,6 +741,7 @@ class TrackJournal(
     companion object {
         const val JOURNAL_FILE_NAME = "recording.otrk"
         const val METADATA_FILE_NAME = "recording.json"
+        private const val SEEN_FILE_NAME = "recording.seen"
         const val BATCH_SIZE = 10
         const val MAX_FLUSH_INTERVAL_MILLIS = 5_000L
         const val MAX_FLUSH_RETRY_ATTEMPTS = 3

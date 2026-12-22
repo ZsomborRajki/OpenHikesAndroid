@@ -41,12 +41,12 @@
     <string name="interrupted_hike_channel_description">Dá vám vědět, když se záznam nebo sledování trasy samo zastaví.</string>
     <string name="interrupted_recording_title">Záznam se zastavil</string>
     <string name="interrupted_walk_title">Sledování trasy se zastavilo</string>
-    <string name="interrupted_hike_storage_full">V tomto telefonu došlo úložiště. Vše dosavadní zůstává zachováno.</string>
-    <string name="interrupted_hike_not_written">Záznam se nepodařilo bezpečně zapsat. Vše dosavadní zůstává zachováno.</string>
-    <string name="interrupted_hike_location_not_allowed">OpenHikes už nesmí používat vaši přesnou polohu. Vše dosavadní zůstává zachováno.</string>
-    <string name="interrupted_hike_no_location">Android teď OpenHikes neposkytuje vaši polohu. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_storage_full">V tomto telefonu došlo úložiště. Co už bylo uloženo, zůstává zachováno.</string>
+    <string name="interrupted_hike_not_written">Záznam se nepodařilo bezpečně zapsat. Co už bylo uloženo, zůstává zachováno.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes už nesmí používat vaši přesnou polohu. Co už bylo uloženo, zůstává zachováno.</string>
+    <string name="interrupted_hike_no_location">Android teď OpenHikes neposkytuje vaši polohu. Co už bylo uloženo, zůstává zachováno.</string>
     <string name="interrupted_hike_not_saved">Tuto túru se zatím nepodařilo uložit. Vše dosavadní zůstává zachováno.</string>
-    <string name="interrupted_hike_app_closed">Aplikace OpenHikes byla ukončena. Vše dosavadní zůstává zachováno.</string>
+    <string name="interrupted_hike_app_closed">Aplikace OpenHikes byla ukončena. Co už bylo uloženo, zůstává zachováno.</string>
     <string name="junction_warnings_enabled_announcement">Upozornění na rozcestí zapnuta</string>
     <string name="junction_cue_keep_left_at_fork">Na rozdvojení se držte vlevo</string>
     <string name="junction_cue_keep_left_at_fork_in">Za %1$s se na rozdvojení držte vlevo</string>

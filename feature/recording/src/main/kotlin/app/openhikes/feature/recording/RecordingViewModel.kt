@@ -290,8 +290,8 @@ class RecordingViewModel @Inject constructor(
         mapClaimCoordinator.releaseClaim(RecordingRoute)
     }
 
-    /** The screen has been in front long enough to be read. */
-    fun onScreenSeen() = screenSeen.onRecordingScreenSeen()
+    /** The screen has been in front with [shown] on it for long enough to be read. */
+    fun onScreenSeen(shown: RecordingSessionState) = screenSeen.onRecordingScreenSeen(shown)
 
     /** The route's report of the reader's 12/24-hour clock, so the photo pins announce times on it. */
     fun onClockPreferenceChanged(is24Hour: Boolean) {
