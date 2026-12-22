@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
@@ -332,6 +333,45 @@ class CommunityImportStoreTest {
         repo.deleteHike(hikeId).getOrThrow()
 
         assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
+    }
+
+    /**
+     * A photo that is on the hike and still owed (its row landed by other means) only needs its debt
+     * cleared, a write of its own that a full disk can refuse.
+     */
+    @Test
+    fun aRefusedWriteWhileCopyingPhotosIsAnsweredAndThePhotosStayOwed() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val photos = CommunityTestFixtures.sampleCommonsPhotos(
+            localFilePath = File(stagingDir, "never-landed.jpg").absolutePath
+        )
+        val hikeId = repo.importCommunityTrail(trail.toListing(), trail.route, photos).getOrThrow().hikeId
+        for (photo in photos) {
+            portableDb.hikePhotoDao().insert(
+                CommonsPhotoCopy.entity(
+                    photo = photo,
+                    photoId = CommonsPhotoCopy.stablePhotoId(hikeId, photo.id),
+                    hikeId = hikeId,
+                    extension = "jpg",
+                    listingId = trail.listingId,
+                    nowEpochMillis = 0L
+                )
+            )
+        }
+        refuseWrites(portableDb)
+
+        assertThat(repo.retryCommunityPhotoImport(hikeId).exceptionOrNull()).isInstanceOf(SQLException::class.java)
+        // The hike itself is in the library, so saving it again is no failure: its photos are owed.
+        val savedAgain = repo.importCommunityTrail(trail.toListing(), trail.route, photos).getOrThrow()
+
+        assertThat(savedAgain.hikeId).isEqualTo(hikeId)
+        assertThat(savedAgain.missingPhotoCount).isEqualTo(2)
+        assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(2)
+
+        allowWrites(portableDb)
+        assertThat(repo.retryCommunityPhotoImport(hikeId).getOrThrow().missingCount).isEqualTo(0)
+        assertThat(repo.observeHike(hikeId).first()!!.photos).hasSize(2)
     }
 
     private fun repairStagingDirectories(): List<File> {

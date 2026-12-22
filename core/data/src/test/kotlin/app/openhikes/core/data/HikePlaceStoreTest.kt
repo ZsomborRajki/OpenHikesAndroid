@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
@@ -183,6 +184,42 @@ class HikePlaceStoreTest {
 
         assertThat(result.isFailure).isTrue()
         assertThat(repo.observeHike(hikeId).first()!!.places.single { it.id == bench.id }.name).isEqualTo("Bench")
+    }
+
+    /** The recording's copy of its places, for a share, is set aside while one is written. */
+    @Test
+    fun aRefusedPlaceDuringARecordingPutsTheRecordingsCopyOfItsPlacesBack() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val draftId = HikeId("draft")
+        createRepository(dispatcher).createOrClaimRecordingDraft(draftId, 0L, "Morning hike").getOrThrow()
+        var journaled: List<String>? = null
+        val store = HikePlaceStore(
+            database = portableDb,
+            hikeDao = portableDb.hikeDao(),
+            trailPointDao = portableDb.trailPointDao(),
+            hikePhotoDao = portableDb.hikePhotoDao(),
+            clock = TestClock(),
+            shouldFailFirstSave = { false },
+            ioDispatcher = dispatcher,
+            recordingJournal = { _, places ->
+                journaled = places?.map { it.name.orEmpty() }
+                Result.success(true)
+            },
+            libraryStorage = LibraryStorage.Durable
+        )
+        val bench = TrailPoint(
+            id = "bench-3",
+            hikeId = draftId,
+            coordinate = GeoCoordinate(47.7190, 12.8310),
+            name = "Bench",
+            symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
+        )
+        store.addPlace(draftId, bench).getOrThrow()
+        refuseWrites(portableDb)
+
+        assertThat(store.addPlace(draftId, bench.copy(id = "hut", name = "Hut")).isFailure).isTrue()
+
+        assertThat(journaled).containsExactly("Bench")
     }
 
     private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {

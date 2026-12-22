@@ -7,6 +7,7 @@ import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.LeftOutPhotos
@@ -137,6 +138,22 @@ class HikeArchivePhotoRestoreTest {
                 assertThat(portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
             }
         }
+    }
+
+    @Test
+    fun aRestoreTheLibraryRefusesSaysItWasNotSavedAndLeavesNoOriginalBehind() = runTest {
+        val source = archive(UNSET_CLOCK_MARKER, SeededPhotoGenerator.generateJpeg(1))
+        val store = store()
+        refuseWrites(portableDb)
+
+        val refused = store.restore(source, ARCHIVE_URI)
+
+        assertThat(refused).isEqualTo(GpxImportResult.Failure(GpxImportFailure.NOT_SAVED))
+        assertThat(originals()).isEmpty()
+
+        allowWrites(portableDb)
+        assertThat(restored(source, store).second).hasSize(1)
+        assertThat(originals()).hasSize(1)
     }
 
     @Test

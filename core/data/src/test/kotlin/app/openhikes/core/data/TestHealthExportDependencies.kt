@@ -69,12 +69,12 @@ internal suspend fun recordTestHike(
     return route
 }
 
-internal fun trimmedEdit(route: List<RouteCoordinate>): EditedLine {
+internal fun trimmedEdit(route: List<RouteCoordinate>, endIndex: Int = 3): EditedLine {
     val distances = RouteTrim.distances(route)
     return EditedLine.build(
         whole = route,
         distances = distances,
-        cuts = EditedLine.Cuts(range = 0.0..distances[3]),
+        cuts = EditedLine.Cuts(range = 0.0..distances[endIndex]),
         replacing = route
     )!!
 }

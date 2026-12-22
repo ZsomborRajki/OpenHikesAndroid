@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.photos.ImageDataFormat
@@ -102,12 +103,17 @@ internal class CommunityImportStore(
         }
         // Saving an already saved trail again finishes what an earlier save missed, from this
         // visit's downloads only: the import button should not wait on Commons.
-        val photoCopy = copyPendingPhotos(
-            hikeId = hikeId,
-            listingId = listing.id,
-            stagedPhotos = commonsPhotos,
-            downloadsMissing = false
-        )
+        val photoCopy = try {
+            copyPendingPhotos(
+                hikeId = hikeId,
+                listingId = listing.id,
+                stagedPhotos = commonsPhotos,
+                downloadsMissing = false
+            )
+        } catch (_: SQLException) {
+            // The hike is in the library, so its photos are still owed rather than its save refused.
+            CommunityPhotoCopyResult(importedCount = 0, missingCount = prepared.pendingPhotos.size)
+        }
         Result.success(
             CommunityImportOutcome(
                 hikeId = hikeId,
@@ -125,14 +131,25 @@ internal class CommunityImportStore(
         hikeId: HikeId,
         stagedPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityPhotoCopyResult> = withContext(ioDispatcher) {
+        try {
+            retryOwedPhotos(hikeId, stagedPhotos)
+        } catch (refused: SQLException) {
+            Result.failure(refused)
+        }
+    }
+
+    private suspend fun retryOwedPhotos(
+        hikeId: HikeId,
+        stagedPhotos: List<CommonsTrailPhoto>
+    ): Result<CommunityPhotoCopyResult> {
         val existingHike = hikeDao.getHikeById(hikeId.value)
-            ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         if (existingHike.isRecording) {
-            return@withContext Result.failure(IllegalStateException("Cannot attach community photos to a recording"))
+            return Result.failure(IllegalStateException("Cannot attach community photos to a recording"))
         }
         val listingId = existingHike.importedFromListingId
-            ?: return@withContext Result.success(CommunityPhotoCopyResult(importedCount = 0))
-        Result.success(
+            ?: return Result.success(CommunityPhotoCopyResult(importedCount = 0))
+        return Result.success(
             copyPendingPhotos(
                 hikeId = hikeId,
                 listingId = listingId,

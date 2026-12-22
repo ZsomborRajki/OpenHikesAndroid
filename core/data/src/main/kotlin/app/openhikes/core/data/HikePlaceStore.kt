@@ -147,7 +147,7 @@ internal class HikePlaceStore(
                     val refresh = recordingJournal.replace(hikeId, null).getOrElse { error ->
                         return@withLock Result.failure(error)
                     }
-                    val result = write()
+                    val result = storageResult { write() }
                     if (refresh) refreshJournal(hikeId)
                     result
                 }

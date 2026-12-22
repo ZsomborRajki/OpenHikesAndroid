@@ -85,10 +85,16 @@ internal class RecordingDraftStore(
                     routePointCount = 0,
                     rawRoutePointCount = 0
                 )
-                database.withTransaction {
-                    hikeDao.insertHike(entity)
-                }
+                // Claimed first: a draft this device does not own is one no sweep ever deletes.
                 claimLocalDraft(hikeId.value)
+                try {
+                    database.withTransaction {
+                        hikeDao.insertHike(entity)
+                    }
+                } catch (refused: SQLException) {
+                    localStateRepairer.deleteBestEffort(hikeId.value)
+                    throw refused
+                }
                 Result.success(entity.toDomain(emptyList(), emptyList()))
             }
         }
