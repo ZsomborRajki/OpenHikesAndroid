@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -125,7 +126,15 @@ internal fun HomeSheetHost(
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
     val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
-    LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(searchQuery) }
+    // The effect runs a moment after the query it was started for, which may have moved on by then.
+    LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(scope.currentSearchQuery()) }
+    TakePlaceSearchAnswer(
+        answerFlow = searchViewModel.placeSearchAnswer,
+        onAnswered = {
+            searchViewModel.onQueryChanged(scope.currentSearchQuery())
+            searchViewModel.onPlaceSearchAnswered(scope.onOpenPlace)
+        }
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
         if (scope.showsInlineSearch) {
@@ -189,8 +198,30 @@ private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusReques
     return searchFocusRequester
 }
 
+/**
+ * Takes a submitted search's answer once it is there. The home screen does it for both layouts, as
+ * it shows the failure dialog for both, so the place opens in the shell on screen when the answer
+ * came rather than the one that was there when the hiker pressed Search. [onAnswered] brings the
+ * query up to date first, so a letter typed in the same frame still counts as typing on.
+ */
+@Composable
+private fun TakePlaceSearchAnswer(answerFlow: StateFlow<PlaceSearchAnswer?>, onAnswered: () -> Unit) {
+    val currentOnAnswered by rememberUpdatedState(onAnswered)
+    val answer by answerFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(answer) {
+        if (answer != null) currentOnAnswered()
+    }
+}
+
+/**
+ * Submits what the field holds now. The search is marked open first: the full-screen bar says so only
+ * once it has begun to open, and a search opening then would count as newer than its own submission.
+ */
 internal fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
-    onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onOpenPlace)
+    val query = scope.currentSearchQuery()
+    if (query.isBlank()) return
+    scope.onTopSearchExpandedChange(true)
+    onSubmitQuery(query)
 }
 
 internal fun HomeSearchViewModel.clearSearch(scope: ShellHomeScope) {
