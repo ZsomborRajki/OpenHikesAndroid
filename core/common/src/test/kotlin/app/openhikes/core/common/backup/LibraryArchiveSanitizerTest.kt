@@ -170,6 +170,16 @@ class LibraryArchiveSanitizerTest {
     }
 
     @Test
+    fun aPhotoKeepsTheExtensionOfEachFormatThePhotoStoreHolds() {
+        for (extension in listOf("jpeg", "png", "webp", "heic", "avif", "gif", "bmp", "dng")) {
+            val photo = ArchivedPhoto(id = "a", capturedAtEpochMillis = 0L, pathExtension = extension)
+
+            assertThat(sanitize(baseHike().copy(photos = listOf(photo)), limits)!!.photos.single().pathExtension)
+                .isEqualTo(extension)
+        }
+    }
+
+    @Test
     fun keepsWalksWithFiniteFiguresAndAKnownEndReason() {
         val walk = ArchivedWalk(
             id = "w",
