@@ -50,7 +50,6 @@ import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
-import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -188,16 +187,11 @@ fun OpenHikesApp(
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
 ) {
     val state = collectShellAppState(shellViewModel)
-    val chrome = rememberShellViewModelChrome(
-        shellViewModel = shellViewModel,
-        communitySearchPill = state.communitySearchPill,
-        temperatureUnit = state.chromeUiState.temperatureUnit,
-        walkSession = state.walkSession
-    )
+    val tipChrome = shellViewModel.createTipChrome()
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
-    val resolvedHomeContent = homeContent ?: rememberDefaultHomeContent(chrome.tip, checkNotNull(searchViewModel))
+    val resolvedHomeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
 
     ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
     PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
@@ -222,12 +216,12 @@ fun OpenHikesApp(
         isRecordingActive = state.isRecordingActive,
         mapOverlays = shellViewModel.mapOverlays,
         placesRuntime = shellViewModel.createPlacesRuntime(state.searchAreaPill, state.activeRecordingHikeId),
-        communityChrome = chrome.community,
-        weatherChrome = chrome.weather,
-        basemapChrome = chrome.basemap,
-        activityChrome = chrome.activity,
-        tipChrome = chrome.tip,
-        myLocationChrome = chrome.myLocation,
+        communityChrome = rememberCommunityChrome(shellViewModel, state.communitySearchPill),
+        weatherChrome = shellViewModel.createWeatherChrome(state.chromeUiState.temperatureUnit),
+        basemapChrome = shellViewModel.createBasemapChrome(),
+        activityChrome = shellViewModel.createActivityChrome(state.walkSession),
+        tipChrome = tipChrome,
+        myLocationChrome = shellViewModel.createMyLocationChrome(),
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
@@ -248,55 +242,29 @@ fun OpenHikesApp(
         onMapFocusChanged = onMapFocusChanged,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
         onClearSearch = shellViewModel::onClearSearch,
-        cameraChrome = chrome.camera,
-        cameraActions = chrome.cameraActions,
-        attributionActions = chrome.attributionActions,
+        cameraChrome = shellViewModel.createCameraChrome(),
+        cameraActions = shellViewModel.createCameraActions(),
+        attributionActions = rememberAttributionActions(shellViewModel),
         modifier = modifier,
         homeContent = resolvedHomeContent
     )
 }
 
-/** The map chrome's state and callbacks that come from the ViewModel. */
-@Immutable
-private data class ShellViewModelChrome(
-    val community: MapCommunityChromeState,
-    val weather: MapWeatherChromeState,
-    val basemap: MapBasemapChromeState,
-    val activity: MapActivityChromeState,
-    val tip: MapTipChromeState,
-    val myLocation: MapMyLocationChromeState,
-    val camera: MapCameraChromeState,
-    val cameraActions: ShellMapCameraActions,
-    val attributionActions: ShellAttributionActions
-)
-
 /**
- * Each part is made once and kept until what it is made from changes. Made on each pass, its
- * callbacks would be new objects, and all the map chrome would run again whenever the shell does.
+ * Kept until the pill changes, as [rememberAttributionActions] is kept for good: these two hold
+ * lambdas of their own, which made on each pass would run the chrome that gets them again. The
+ * other chrome holds only references to the ViewModel's functions, which are equal on each pass.
  */
 @Composable
-private fun rememberShellViewModelChrome(
+private fun rememberCommunityChrome(
     shellViewModel: MapShellViewModel,
-    communitySearchPill: MapCommunitySearchPillState?,
-    temperatureUnit: TemperatureUnit,
-    walkSession: TrailWalkSessionState
-): ShellViewModelChrome {
+    pill: MapCommunitySearchPillState?
+): MapCommunityChromeState = remember(shellViewModel, pill) { shellViewModel.createCommunityChrome(pill) }
+
+@Composable
+private fun rememberAttributionActions(shellViewModel: MapShellViewModel): ShellAttributionActions {
     val uriHandler = LocalUriHandler.current
-    return ShellViewModelChrome(
-        community = remember(shellViewModel, communitySearchPill) {
-            shellViewModel.createCommunityChrome(communitySearchPill)
-        },
-        weather = remember(shellViewModel, temperatureUnit) { shellViewModel.createWeatherChrome(temperatureUnit) },
-        basemap = remember(shellViewModel) { shellViewModel.createBasemapChrome() },
-        activity = remember(shellViewModel, walkSession) { shellViewModel.createActivityChrome(walkSession) },
-        tip = remember(shellViewModel) { shellViewModel.createTipChrome() },
-        myLocation = remember(shellViewModel) { shellViewModel.createMyLocationChrome() },
-        camera = remember(shellViewModel) { shellViewModel.createCameraChrome() },
-        cameraActions = remember(shellViewModel) { shellViewModel.createCameraActions() },
-        attributionActions = remember(shellViewModel, uriHandler) {
-            shellViewModel.createAttributionActions(uriHandler::openUri)
-        }
-    )
+    return remember(shellViewModel, uriHandler) { shellViewModel.createAttributionActions(uriHandler::openUri) }
 }
 
 /**

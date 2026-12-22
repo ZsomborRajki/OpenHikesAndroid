@@ -113,36 +113,6 @@ class WeatherBadgeTest {
     }
 
     @Test
-    fun theSpokenAgeOfAStaleReadingMovesOnWhileNothingElseChanges() {
-        val capturedAt = WeatherTestFixtures.DEFAULT_NOW_MILLIS
-        var now = capturedAt + 45L * MINUTE_MILLIS
-        val state = WeatherBadgeState.Reading(
-            WeatherTestFixtures.snapshot(nowEpochMillis = now, capturedAtEpochMillis = capturedAt),
-            WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
-        )
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                WeatherBadge(
-                    state = state,
-                    temperatureUnit = TemperatureUnit.CELSIUS,
-                    onClick = {},
-                    nowEpochMillisProvider = { now }
-                )
-            }
-        }
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).assert(speaksLastUpdated("45 minutes ago"))
-
-        now += 2L * MINUTE_MILLIS
-        composeRule.mainClock.advanceTimeBy(2L * MINUTE_MILLIS)
-
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).assert(speaksLastUpdated("47 minutes ago"))
-    }
-
-    private fun speaksLastUpdated(age: String) = SemanticsMatcher("speaks last updated $age") { node ->
-        "last updated $age" in node.config.getOrElse(SemanticsProperties.StateDescription) { "" }
-    }
-
-    @Test
     fun unavailableBadgeDisplaysAndSpeaksNotAvailable() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -230,9 +200,5 @@ class WeatherBadgeTest {
                     "18 degrees Celsius, Clear"
                 )
             )
-    }
-
-    private companion object {
-        const val MINUTE_MILLIS = 60_000L
     }
 }

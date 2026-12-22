@@ -14,10 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,10 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.model.TemperatureUnit
@@ -55,9 +50,6 @@ private val BadgeProgressSize = 18.dp
 private val BadgeProgressStroke = 2.dp
 private val BadgeMinHeight = 40.dp
 private const val STALE_CONTENT_ALPHA = 0.45f
-
-/** The spoken age counts in minutes. */
-private const val SPOKEN_AGE_INTERVAL_MILLIS = 60_000L
 
 /**
  * Leaf slot observing [badgeStateFlow] so weather refreshes and staleness deadlines never trigger
@@ -115,8 +107,7 @@ fun WeatherBadge(
         MaterialTheme.colorScheme.onSurface
     }
     val accessibilityLabel = badgeAccessibilityLabel(state.subject)
-    val spokenAt = rememberSpokenAgeClock(state, isStale, nowEpochMillisProvider)
-    val accessibilityValue = badgeSpokenValue(state, temperatureUnit, isStale, spokenAt)
+    val accessibilityValue = badgeSpokenValue(state, temperatureUnit, isStale, nowEpochMillisProvider)
     val clickHint = stringResource(R.string.weather_badge_click_label)
 
     MapControlButton(
@@ -172,32 +163,6 @@ private fun rememberWeatherStaleness(
         }
     }
     return isStale
-}
-
-/**
- * The time a stale reading's age is spoken from. Nothing else runs the badge while the forecast
- * stays the same, so without this TalkBack would keep saying how old the reading once was.
- */
-@Composable
-private fun rememberSpokenAgeClock(
-    state: WeatherBadgeState,
-    isStale: Boolean,
-    nowEpochMillisProvider: () -> Long
-): Long {
-    val capturedAt = state.snapshot?.capturedAtEpochMillis
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val currentNow by rememberUpdatedState(nowEpochMillisProvider)
-    var now by remember(capturedAt, isStale) { mutableLongStateOf(nowEpochMillisProvider()) }
-    LaunchedEffect(capturedAt, isStale, lifecycleOwner) {
-        if (!isStale) return@LaunchedEffect
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                now = currentNow()
-                delay(SPOKEN_AGE_INTERVAL_MILLIS)
-            }
-        }
-    }
-    return now
 }
 
 @Composable
@@ -257,7 +222,7 @@ private fun badgeSpokenValue(
     state: WeatherBadgeState,
     temperatureUnit: TemperatureUnit,
     isStale: Boolean,
-    nowEpochMillis: Long
+    nowEpochMillisProvider: () -> Long
 ): String = when (state) {
     WeatherBadgeState.Idle -> ""
     is WeatherBadgeState.Loading -> stringResource(R.string.weather_badge_loading)
@@ -269,7 +234,7 @@ private fun badgeSpokenValue(
         )
         val condition = stringResource(WeatherPresentationMapper.conditionStringRes(state.snapshot.conditionCode))
         if (isStale) {
-            val age = WeatherReadingFormatter.formatAge(state.snapshot.ageSeconds(nowEpochMillis))
+            val age = WeatherReadingFormatter.formatAge(state.snapshot.ageSeconds(nowEpochMillisProvider()))
             stringResource(R.string.weather_badge_stale_value, temp, condition, age)
         } else {
             stringResource(R.string.weather_badge_fresh_value, temp, condition)
