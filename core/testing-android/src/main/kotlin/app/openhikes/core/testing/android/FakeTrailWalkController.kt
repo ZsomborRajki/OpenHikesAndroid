@@ -105,7 +105,8 @@ class FakeTrailWalkController(
                 phase = TrailWalkPhase.FOLLOWING,
                 walkStartedAtEpochMillis = startedAt,
                 startNotice = TrailWalkStartNotice(hikeId, title),
-                isJunctionWarningsOffered = true
+                isJunctionWarningsOffered = true,
+                isLocationConfirmed = true
             )
         }
     }
@@ -154,7 +155,8 @@ class FakeTrailWalkController(
                 phase = TrailWalkPhase.FOLLOWING,
                 walkStartedAtEpochMillis = startedAt,
                 startNotice = null,
-                isJunctionWarningsOffered = true
+                isJunctionWarningsOffered = true,
+                isLocationConfirmed = true
             )
         }
         progressFlow.update { it.copy(hikeId = hikeId) }
@@ -186,7 +188,7 @@ class FakeTrailWalkController(
         val override = nextResumeResult?.also { nextResumeResult = null }
         val canResume = override != false && sessionFlow.value.phase == TrailWalkPhase.PAUSED
         if (canResume) {
-            sessionFlow.update { it.copy(phase = TrailWalkPhase.FOLLOWING) }
+            sessionFlow.update { it.copy(phase = TrailWalkPhase.FOLLOWING, isLocationConfirmed = true) }
         }
         return canResume
     }

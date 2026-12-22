@@ -62,7 +62,22 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.commonsPhotosEnabled).isTrue()
         assertThat(settings.motionAccessAsked).isFalse()
         assertThat(settings.motionDisclosureAcceptedVersion).isEqualTo(0)
+        assertThat(settings.notificationsDeclined).isFalse()
         assertThat(settings.backgroundTrailTrackingEnabled).isFalse()
+    }
+
+    @Test
+    fun aNotificationQuestionTurnedDownIsStillKnownInTheNextProcess() = runTest {
+        val file = tempFolder.newFile("prefs_notifications.pb")
+        val writerScope = CoroutineScope(coroutineContext + Job())
+        OpenHikesPreferencesDataSource(createDataStore(writerScope, file)).setNotificationsDeclined(true)
+        writerScope.cancel()
+
+        val reloaded = OpenHikesPreferencesDataSource(createDataStore(backgroundScope, file))
+        assertThat(reloaded.userSettings.first().notificationsDeclined).isTrue()
+
+        reloaded.setNotificationsDeclined(false)
+        assertThat(reloaded.userSettings.first().notificationsDeclined).isFalse()
     }
 
     @Test

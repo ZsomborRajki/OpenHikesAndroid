@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
+import app.openhikes.core.ui.testing.NotificationsOffTestTags
 
 private val StatusHorizontalPadding = 16.dp
 private val StatusBottomPadding = 12.dp
@@ -107,8 +108,28 @@ private fun StatusLine(text: String) {
     )
 }
 
+/**
+ * Why a hike shows no notification, or not all of them, and the way to Android's page that turns
+ * them on. It opens that page rather than asking again: Android puts up no question once it was
+ * refused twice.
+ */
 @Composable
-private fun AccessWarning(text: String, onOpenAppSettings: () -> Unit) {
+internal fun NotificationsOffWarning(onOpenNotificationSettings: () -> Unit) {
+    AccessWarning(
+        text = stringResource(R.string.settings_notifications_off),
+        onOpenAppSettings = onOpenNotificationSettings,
+        textTag = NotificationsOffTestTags.WARNING,
+        openSettingsTag = NotificationsOffTestTags.OPEN_SETTINGS
+    )
+}
+
+@Composable
+private fun AccessWarning(
+    text: String,
+    onOpenAppSettings: () -> Unit,
+    textTag: String = BackgroundTrailTrackingTestTags.STATUS,
+    openSettingsTag: String = BackgroundTrailTrackingTestTags.OPEN_SETTINGS
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -129,14 +150,14 @@ private fun AccessWarning(text: String, onOpenAppSettings: () -> Unit) {
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag(BackgroundTrailTrackingTestTags.STATUS)
+                modifier = Modifier.testTag(textTag)
             )
         }
         TextButton(
             onClick = onOpenAppSettings,
             modifier = Modifier
                 .defaultMinSize(minHeight = StatusTouchTargetMinSize)
-                .testTag(BackgroundTrailTrackingTestTags.OPEN_SETTINGS)
+                .testTag(openSettingsTag)
         ) {
             Text(text = stringResource(R.string.settings_background_tracking_open_settings))
         }

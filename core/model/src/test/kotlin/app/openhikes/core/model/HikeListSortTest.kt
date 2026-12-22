@@ -54,6 +54,54 @@ class HikeListSortTest {
     }
 
     @Test
+    fun alphabeticalComparesNumbersInNamesByValue() {
+        assertThat(alphabetical("Stage 10", "Stage 2", "Stage 1", "Stage 11 b", "Stage 11 a", "Stage", "Stage two"))
+            .containsExactly("Stage", "Stage 1", "Stage 2", "Stage 10", "Stage 11 a", "Stage 11 b", "Stage two")
+            .inOrder()
+        assertThat(alphabetical("2026-10-09", "2026-9-30", "2026-10-1"))
+            .containsExactly("2026-9-30", "2026-10-1", "2026-10-09").inOrder()
+
+        val longer = "Stage 1" + "0".repeat(100)
+        assertThat(alphabetical(longer, "Stage ٣", "Stage 2", "Stage ${Long.MAX_VALUE}", "Stage ١٠"))
+            .containsExactly("Stage 2", "Stage ٣", "Stage ١٠", "Stage ${Long.MAX_VALUE}", longer).inOrder()
+    }
+
+    @Test
+    fun equalNumbersWithLeadingZerosFallBackToTheNewestAndThenTheId() {
+        fun track(id: String, title: String, date: Long) =
+            HikeSummary(id = HikeId(id), title = title, distanceMeters = 1_000.0, dateEpochMillis = date)
+
+        val hikes = listOf(
+            track(id = "a", title = "Track 2", date = baseEpoch - dayMillis),
+            track(id = "c", title = "Track 2", date = baseEpoch),
+            track(id = "b", title = "Track 002", date = baseEpoch),
+            track(id = "d", title = "Track 02", date = baseEpoch + dayMillis),
+            track(id = "e", title = "Track 1", date = baseEpoch - 2 * dayMillis)
+        )
+        for (order in listOf(hikes, hikes.reversed())) {
+            assertThat(
+                HikeListOrder.arrange(order, activeHikeId = null, sort = HikeListSort.ALPHABETICAL).map { it.id.value }
+            ).containsExactly("e", "d", "b", "c", "a").inOrder()
+        }
+    }
+
+    @Test
+    fun alphabeticalKeepsItsOrderForNamesWithoutDigits() {
+        assertThat(alphabetical("Zebra", "écrins", "Ecrins Loop", "alpine-way", "Alpine Way", "Жигули", "高尾山", "Öster"))
+            .containsExactly("Alpine Way", "alpine-way", "écrins", "Ecrins Loop", "Öster", "Zebra", "Жигули", "高尾山")
+            .inOrder()
+    }
+
+    private fun alphabetical(vararg titles: String): List<String> = HikeListOrder.arrange(
+        hikes = titles.map { title ->
+            HikeSummary(id = HikeId(title), title = title, distanceMeters = 1_000.0, dateEpochMillis = baseEpoch)
+        },
+        activeHikeId = null,
+        sort = HikeListSort.ALPHABETICAL,
+        locale = Locale.US
+    ).map { it.title }
+
+    @Test
     fun hilliestSortsUnmeasuredAndHalfMeasuredLastWithDateTieBreak() {
         val hikes = sampleHikes().map { hike ->
             when (hike.id.value) {
