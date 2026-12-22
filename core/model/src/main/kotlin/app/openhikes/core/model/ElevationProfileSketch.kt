@@ -73,16 +73,11 @@ data class ElevationProfileSketch(val meters: List<Double>, val pauseIndices: Li
          * never decrease.
          */
         private fun nearest(distance: Double, run: IntRange, samples: List<ElevationSample>): Int {
-            var low = run.first
-            var high = run.last
-            while (low < high) {
-                val middle = (low + high) / 2
-                if (samples[middle].distanceMeters < distance) low = middle + 1 else high = middle
-            }
-            if (low <= run.first) return low
-            val before = distance - samples[low - 1].distanceMeters
-            val after = samples[low].distanceMeters - distance
-            return if (before <= after) low - 1 else low
+            val next = samples.partitionPoint(run.first, run.last) { it.distanceMeters < distance }
+            if (next <= run.first) return next
+            val before = distance - samples[next - 1].distanceMeters
+            val after = samples[next].distanceMeters - distance
+            return if (before <= after) next - 1 else next
         }
     }
 }

@@ -75,14 +75,9 @@ class StepCountTrace internal constructor(private val runs: List<Run>) {
 
     /** Lowest and highest cumulative count the counter can have had at [epochMillis]. */
     private fun Run.countAt(epochMillis: Long): Pair<Long, Long> {
-        var low = 0
-        var high = samples.size - 1
-        while (low < high) {
-            val mid = (low + high + 1) / 2
-            if (samples[mid].epochMillis <= epochMillis) low = mid else high = mid - 1
-        }
-        val before = samples[low]
-        val after = samples.getOrNull(low + 1)
+        val next = samples.partitionPoint { it.epochMillis <= epochMillis }.coerceAtLeast(1)
+        val before = samples[next - 1]
+        val after = samples.getOrNull(next)
         return when {
             before.epochMillis == epochMillis || after == null -> before.cumulativeSteps to before.cumulativeSteps
             else -> before.cumulativeSteps to after.cumulativeSteps

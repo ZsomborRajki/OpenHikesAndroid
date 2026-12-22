@@ -3,6 +3,7 @@ package app.openhikes.core.common.hikingroutes
 import app.openhikes.core.model.HikingRoutesStyle
 import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.WaymarkRule
+import app.openhikes.core.model.partitionPoint
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -182,17 +183,12 @@ internal class WaymarkPlacer(private val square: DrawnRouteSquare, zoom: Int, me
         fun y(distance: Double): Double = at(distance, ys)
 
         private fun at(distance: Double, values: DoubleArray): Double {
-            // The first point at least [distance] along.
-            var low = 0
-            var high = distances.size - 1
-            while (low < high) {
-                val middle = (low + high) ushr 1
-                if (distances[middle] >= distance) high = middle else low = middle + 1
-            }
-            if (low == 0) return values[0]
-            val span = distances[low] - distances[low - 1]
-            val share = if (span > 0) (distance - distances[low - 1]) / span else 0.0
-            return values[low - 1] + (values[low] - values[low - 1]) * min(1.0, share)
+            // The first point at least [distance] along, or the last one.
+            val next = distances.partitionPoint(toIndex = distances.size - 1) { it < distance }
+            if (next == 0) return values[0]
+            val span = distances[next] - distances[next - 1]
+            val share = if (span > 0) (distance - distances[next - 1]) / span else 0.0
+            return values[next - 1] + (values[next] - values[next - 1]) * min(1.0, share)
         }
     }
 

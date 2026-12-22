@@ -173,7 +173,7 @@ object RouteTrim {
         isCut: Boolean
     ): StartCut {
         if (!isCut) return StartCut(made = null, firstWhole = 0)
-        val upper = min(upperBound(distances, start), route.lastIndex)
+        val upper = min(distances.partitionPoint { it <= start }, route.lastIndex)
         val lower = max(upper - 1, 0)
         return when {
             start - distances[lower] <= SNAP_METERS -> StartCut(made = null, firstWhole = lower)
@@ -187,7 +187,7 @@ object RouteTrim {
 
     private fun endCut(route: List<RouteCoordinate>, distances: List<Double>, end: Double, isCut: Boolean): EndCut {
         if (!isCut) return EndCut(lastWhole = route.lastIndex, made = null)
-        val upper = min(lowerBound(distances, end), route.lastIndex)
+        val upper = min(distances.partitionPoint { it < end }, route.lastIndex)
         val lower = max(upper - 1, 0)
         return when {
             distances[upper] - end <= SNAP_METERS -> EndCut(lastWhole = upper, made = null)
@@ -227,28 +227,6 @@ object RouteTrim {
             motion = to.motion,
             provenance = to.provenance
         )
-    }
-
-    /** First index whose value is strictly greater than [target]. */
-    internal fun upperBound(sorted: List<Double>, target: Double): Int {
-        var low = 0
-        var high = sorted.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (sorted[mid] <= target) low = mid + 1 else high = mid
-        }
-        return low
-    }
-
-    /** First index whose value is greater than or equal to [target]. */
-    internal fun lowerBound(sorted: List<Double>, target: Double): Int {
-        var low = 0
-        var high = sorted.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (sorted[mid] < target) low = mid + 1 else high = mid
-        }
-        return low
     }
 
     private data class StartCut(val made: RouteCoordinate?, val firstWhole: Int)
