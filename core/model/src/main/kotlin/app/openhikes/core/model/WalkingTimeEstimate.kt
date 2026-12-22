@@ -61,6 +61,43 @@ fun RouteProfile.climb(coverage: TrailWalkCoverage): RouteClimb? {
 }
 
 /**
+ * How far from a point, along the route, a stretch that begins or ends on that point may read: the
+ * last digits of a sum of legs, and no distance on the ground.
+ */
+private const val ON_THE_POINT_METERS = 0.001
+
+/**
+ * The greatest height on the points [stretches] cover, or `null` when none of those points has one.
+ * [route] is the route this profile was built from, and its heights are the ones
+ * [RouteProfile.elevation] is read from, so a walk of a whole trail reached the highest point its
+ * graph names.
+ *
+ * A point's height, never one between two points: a record is a height the walk passed. And a height
+ * on the side of a pause that was walked: the point the line stopped on and the one it resumed on
+ * stand at one distance, so a stretch reaches the points of a run ([TrailRuns.walkedRuns]) only when
+ * it covers some of that run. A lone point between two pauses is on no run: nothing is matched to or
+ * from it, so a walk across its join never reached its height.
+ */
+fun RouteProfile.highestMeters(
+    route: List<RouteCoordinate>,
+    stretches: List<ClosedFloatingPointRange<Double>>
+): Double? = trailRuns.walkedRuns.asSequence()
+    .flatMap { run -> stretches.asSequence().flatMap { stretch -> pointsReached(run, stretch) } }
+    .mapNotNull { index -> route[index].elevationMeters?.takeIf { it.isFinite() } }
+    .maxOrNull()
+
+private fun RouteProfile.pointsReached(run: IntRange, stretch: ClosedFloatingPointRange<Double>): IntRange {
+    val start = max(stretch.start, distances[run.first])
+    val end = min(stretch.endInclusive, distances[run.last])
+    if (end - start <= ON_THE_POINT_METERS) return IntRange.EMPTY
+    return firstPointPast(start - ON_THE_POINT_METERS, run) until firstPointPast(end + ON_THE_POINT_METERS, run)
+}
+
+/** The first of [run]'s points that lies past [meters], or the index after its last when none does. */
+private fun RouteProfile.firstPointPast(meters: Double, run: IntRange): Int =
+    distances.binarySearch(fromIndex = run.first, toIndex = run.last + 1) { if (it > meters) 1 else -1 }.inv()
+
+/**
  * Extracts polyline coordinate runs covering [ranges] along the route, splitting cleanly
  * across pause boundaries so highlighted covered stretches never bridge pauses.
  */

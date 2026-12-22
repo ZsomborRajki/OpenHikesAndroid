@@ -72,6 +72,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
+import app.openhikes.core.model.highestMeters
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestPhotoCreditWording
@@ -1786,6 +1787,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 walkedMeters = coverage.walkedMeters,
                 activeSeconds = walk.activeSeconds,
                 climbMeters = climb,
+                highestMeters = route?.let { profile?.highestMeters(it, coverage.ranges) },
                 isRecordingsOwn = isRecordingsOwn,
                 trailHasChanged = trailHasChanged,
                 footprint = footprint,
