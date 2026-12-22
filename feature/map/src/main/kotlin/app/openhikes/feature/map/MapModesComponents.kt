@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,12 +84,8 @@ internal fun MapStylePickerSection(
     onSelectStyle: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        if (selectedIndex > 0) {
-            listState.scrollToItem(selectedIndex)
-        }
-    }
+    // Where the row opens; a scroll after it would show the first maps for a frame.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
 
     Column(
         modifier = modifier.fillMaxWidth(),

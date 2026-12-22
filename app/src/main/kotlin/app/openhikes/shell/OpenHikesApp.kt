@@ -122,6 +122,7 @@ internal data class ShellPlacesRuntime(
 internal data class ShellWalkDialogCallbacks(
     val endWalkForRecordingPrompt: EndWalkForRecordingPromptState = EndWalkForRecordingPromptState(),
     val offTrailQuestion: OffTrailQuestion? = null,
+    val onRecordTapped: () -> Unit = {},
     val onRequestEndWalkForRecording: () -> Unit = {},
     val onConfirmEndWalkForRecording: (AskedWalkKey) -> Unit = {},
     val onCancelEndWalkForRecording: () -> Unit = {},
@@ -395,7 +396,7 @@ internal fun OpenHikesShellContent(
         defaultAddPlaceCoordinateProvider = placesRuntime.defaultAddPlaceCoordinateProvider,
         latestRecordingCoordinateProvider = placesRuntime.latestRecordingCoordinateProvider,
         onRequestAutoStartRecording = onRequestAutoStartRecording,
-        onRequestEndWalkForRecording = walkDialogs.onRequestEndWalkForRecording,
+        walkDialogs = walkDialogs,
         onSyncBackStack = onSyncBackStack,
         mapFocusGate = mapFocusGate,
         currentSearchQuery = topSearch.currentQuery,
