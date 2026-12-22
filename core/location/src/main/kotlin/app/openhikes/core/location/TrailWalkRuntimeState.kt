@@ -66,6 +66,9 @@ internal class TrailWalkRuntimeState(
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
 
+    /** See [TrailWalkSessionState.isLocationConfirmed]. */
+    var isLocationConfirmed: Boolean = false
+
     /**
      * Where the last fix matched along the line being followed. It belongs to the walk under way, or
      * before one to the [pendingStart] or [arrivalConfirmation] progress that may become it, and
@@ -171,7 +174,8 @@ internal class TrailWalkRuntimeState(
             hapticCue = hapticCue,
             arrivingTrail = arrivingHike?.let {
                 ArrivingTrail(hikeId = it.id, title = it.displayTitle, arrivalId = arrivalId.orEmpty())
-            }
+            },
+            isLocationConfirmed = isLocationConfirmed
         )
     }
 
@@ -300,6 +304,7 @@ internal class TrailWalkRuntimeState(
             ?: record.lastFollowedDistanceMeters?.let(FollowAnchor::restored)
         endedHikeIds.remove(hike.id)
         pendingStart = null
+        isLocationConfirmed = false
         lastEndedWalk = null
         offTrailQuestion = null
         lastJunctionCue = null
@@ -396,6 +401,7 @@ internal class TrailWalkRuntimeState(
 
     fun clearActiveWalkState() {
         activeRecord = null
+        isLocationConfirmed = false
         walkedHike = null
         walkedProfile = null
         followAnchor = null

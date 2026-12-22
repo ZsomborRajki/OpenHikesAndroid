@@ -269,7 +269,8 @@ internal class RecordingLifecycleSupport(
             phase = nextPhase,
             isAutoPaused = false,
             recoveryState = RecordingRecoveryState.Absent,
-            failure = null
+            failure = null,
+            isLocationConfirmed = false
         )
         if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
         runtime.elevationFilter.restart(elevationMeters = carriedElevation)

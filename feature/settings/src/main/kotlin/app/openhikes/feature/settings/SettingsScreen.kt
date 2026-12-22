@@ -362,6 +362,9 @@ private fun SettingsNotificationsSection(
             onCheckedChange = onHikeRemindersChange,
             testTag = OpenHikesTestTags.HIKE_REMINDERS_TOGGLE
         )
+        if (!uiState.backgroundTracking.notificationsAllowed) {
+            NotificationsOffWarning(onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings)
+        }
         SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_live_updates_title),

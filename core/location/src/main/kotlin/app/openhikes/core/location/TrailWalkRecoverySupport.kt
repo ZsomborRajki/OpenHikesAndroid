@@ -86,6 +86,7 @@ internal class TrailWalkRecoverySupport(
                 val serviceStarted = runtime.location.tryEnsureServiceStarted()
                 val registration = if (serviceStarted) runtime.syncLocationFeed() else null
                 if (serviceStarted && registration is LocationRegistrationResult.Registered) {
+                    runtime.isLocationConfirmed = true
                     syncJunctionGuide()
                 } else {
                     runtime.location.recordPermissionIssueFrom(registration)

@@ -79,6 +79,44 @@ class RecordingLocationRegistrationFailureTest {
     }
 
     @Test
+    fun aRecordingRunsOnlyOnceItsLocationRequestIsTaken() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = createHarness(dispatcher)
+        try {
+            val runningWhileAsked = mutableListOf<Boolean>()
+            var answer: LocationRegistrationResult = LocationRegistrationResult.ProviderUnavailable("Location is off")
+            harness.locationFeed.startRegistrationResult = {
+                assertThat(harness.controller.state.value.isCapturingFixes).isTrue()
+                runningWhileAsked += harness.controller.state.value.isRunning
+                answer
+            }
+
+            harness.controller.start()
+            testScheduler.runCurrent()
+            assertThat(harness.controller.state.value.isRunning).isFalse()
+
+            answer = LocationRegistrationResult.Registered
+            harness.controller.dismissFailure()
+            harness.controller.resume()
+            testScheduler.runCurrent()
+            assertThat(harness.controller.state.value.isRunning).isTrue()
+
+            harness.controller.pause()
+            testScheduler.runCurrent()
+            assertThat(harness.controller.state.value.isRunning).isFalse()
+
+            answer = LocationRegistrationResult.ProviderUnavailable("Location is off")
+            harness.locationFeed.stopUpdates()
+            harness.controller.resume()
+            testScheduler.runCurrent()
+            assertThat(harness.controller.state.value.isRunning).isFalse()
+            assertThat(runningWhileAsked).containsExactly(false, false, false)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
     fun startPermissionRevokedAtRegistrationSurfacesLocationDenied() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val harness = createHarness(dispatcher)

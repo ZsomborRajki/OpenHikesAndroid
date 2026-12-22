@@ -112,8 +112,14 @@ enum class BackgroundTrailTrackingStatus {
  * @property batteryUnrestricted the hiker has not restricted OpenHikes's battery use. Restricted,
  *   Android may deliver no location in the background and refuse the foreground service; nothing
  *   is stopped for it, but Settings says so rather than claiming to watch.
+ * @property safetyAlerts the channel of the alerts for leaving the trail and finishing after dark
+ *   is not blocked. A walk is seen and starts without them, so only Settings says when they are off.
  */
-data class BackgroundAllowances(val notifications: Boolean, val batteryUnrestricted: Boolean) {
+data class BackgroundAllowances(
+    val notifications: Boolean,
+    val batteryUnrestricted: Boolean,
+    val safetyAlerts: Boolean = true
+) {
     companion object {
         val ALL = BackgroundAllowances(notifications = true, batteryUnrestricted = true)
     }

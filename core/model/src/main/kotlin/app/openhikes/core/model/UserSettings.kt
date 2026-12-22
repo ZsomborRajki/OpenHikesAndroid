@@ -51,7 +51,14 @@ data class UserSettings(
      * The version of the Motion Sensors explanation the hiker last chose Continue on, `0` for
      * none: what they agreed OpenHikes may use the step counter for ([MotionSensorsDisclosure]).
      */
-    val motionDisclosureAcceptedVersion: Int = 0
+    val motionDisclosureAcceptedVersion: Int = 0,
+    /**
+     * Whether the hiker turned down, or closed, Android's notification question when a hike started
+     * without them: OpenHikes asks no more, and Settings says why no notification shows. Forgotten
+     * once notifications are allowed, so a hiker whose grant Android itself takes back from an app
+     * unused all winter is asked again.
+     */
+    val notificationsDeclined: Boolean = false
 ) {
     val distanceUnit: DistanceUnit
         get() = units.distance

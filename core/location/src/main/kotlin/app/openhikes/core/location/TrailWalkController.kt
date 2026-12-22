@@ -142,7 +142,12 @@ data class TrailWalkSessionState(
      */
     val hapticCue: ActivityHapticCue? = null,
     /** An arrival at the armed trail waiting for the hiker to set off; never set while a walk is. */
-    val arrivingTrail: ArrivingTrail? = null
+    val arrivingTrail: ArrivingTrail? = null,
+    /**
+     * Whether Android took the request for fixes since the walk last started or went on. A
+     * following [phase] is published a moment earlier, while the start can still be refused.
+     */
+    val isLocationConfirmed: Boolean = false
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null
@@ -153,6 +158,10 @@ data class TrailWalkSessionState(
 
     val isFollowing: Boolean
         get() = walkedHikeId != null && phase == TrailWalkPhase.FOLLOWING
+
+    /** Following, with the service and location behind it: no longer a start that may yet fail. */
+    val isRunning: Boolean
+        get() = isFollowing && isLocationConfirmed
 
     val isPaused: Boolean
         get() = walkedHikeId != null && phase == TrailWalkPhase.PAUSED

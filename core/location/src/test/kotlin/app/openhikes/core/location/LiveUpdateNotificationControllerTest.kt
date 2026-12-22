@@ -1,6 +1,9 @@
 package app.openhikes.core.location
 
+import android.Manifest
+import android.app.Application
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -87,6 +90,149 @@ class LiveUpdateNotificationControllerTest {
         controller.onFollowingUpdate(walking)
         assertControls("Pause", ticking = true)
     }
+
+    @Test
+    fun allowingNotificationsPartwayPostsTheHikeAgainAndNothingWithoutOne() {
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).isEmpty()
+
+        poster.allowsNotifications = false
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        poster.allowsNotifications = true
+        // A hiker at rest: the same update again posts nothing by itself.
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        assertThat(poster.posted).isEmpty()
+
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted.single().first).isEqualTo(RecordingNotificationBuilder.NOTIFICATION_ID)
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).hasSize(1)
+
+        controller.endRecording()
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).hasSize(1)
+        assertThat(poster.shown).isNull()
+    }
+
+    @Test
+    fun inAndroidsOwnShadeTheHikeShowsOnceNotificationsAreAllowed() {
+        val app = shadowOf(context as Application)
+        val shade = context.getSystemService(NotificationManager::class.java)
+        app.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        controller = LiveUpdateNotificationController(
+            builder = RecordingNotificationBuilder(context),
+            poster = AndroidNotificationPoster(context),
+            clock = clock
+        )
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        assertThat(shade.activeNotifications).isEmpty()
+
+        app.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        controller.onNotificationsAllowed()
+        assertThat(shade.activeNotifications.single().id).isEqualTo(RecordingNotificationBuilder.NOTIFICATION_ID)
+
+        controller.endRecording()
+        assertThat(shade.activeNotifications).isEmpty()
+    }
+
+    @Test
+    fun aNotificationAndroidTookDownWhileTheyWereOffComesBackOnceAllowed() {
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        poster.shown = null
+
+        controller.onNotificationsAllowed()
+
+        assertThat(titleShown()).isEqualTo("Ridge")
+    }
+
+    @Test
+    fun aWalkThatEndsWhileItsNotificationIsPostedAgainLeavesNoneBehind() {
+        poster.allowsNotifications = false
+        controller.onFollowingUpdate(THUMSEE_WALK)
+        poster.allowsNotifications = true
+        val ending = Thread { controller.endFollowing() }
+        poster.beforePost = {
+            poster.beforePost = {}
+            ending.start()
+            // The ending has either run in full or is held back by the posting under way.
+            while (ending.isAlive && ending.state != Thread.State.BLOCKED) Thread.onSpinWait()
+        }
+
+        controller.onNotificationsAllowed()
+        ending.join()
+
+        assertThat(poster.shown).isNull()
+        assertThat(poster.cancelCount).isEqualTo(1)
+        controller.onNotificationsAllowed()
+        assertThat(poster.shown).isNull()
+    }
+
+    @Test
+    fun ofARecordingAndATrailTheRecordingIsPostedAgainAlsoAfterTheTrailEnds() {
+        poster.allowsNotifications = false
+        controller.onFollowingUpdate(THUMSEE_WALK)
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        poster.allowsNotifications = true
+
+        controller.onNotificationsAllowed()
+        assertThat(titleShown()).isEqualTo("Ridge")
+
+        controller.endFollowing()
+        assertThat(titleShown()).isEqualTo("Ridge")
+        poster.shown = null
+        controller.onNotificationsAllowed()
+        assertThat(titleShown()).isEqualTo("Ridge")
+    }
+
+    @Test
+    fun aWalkHandedToARecordingIsNeverPostedAgain() {
+        poster.allowsNotifications = false
+        controller.onFollowingUpdate(THUMSEE_WALK)
+        controller.endFollowing()
+        poster.allowsNotifications = true
+
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).isEmpty()
+
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        poster.shown = null
+        controller.onNotificationsAllowed()
+        assertThat(titleShown()).isEqualTo("Ridge")
+        controller.endRecording()
+        assertThat(poster.shown).isNull()
+    }
+
+    @Test
+    fun theServiceComingUpAfterItsOutingEndedBringsNothingBack() {
+        // A start refused before the service came up: it has to show something as it stops.
+        controller.buildInitialForegroundNotification(title = "Starting Hike")
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).isEmpty()
+
+        controller.onFollowingUpdate(THUMSEE_WALK)
+        assertThat(titleShown()).isEqualTo("Thumsee Loop")
+        controller.endFollowing()
+        controller.buildInitialFollowingForegroundNotification(THUMSEE_WALK)
+        controller.onNotificationsAllowed()
+        assertThat(poster.shown).isNull()
+
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        controller.endRecording()
+        assertThat(poster.shown).isNull()
+    }
+
+    @Test
+    fun aRecordingTriedAgainAfterItFailedShowsItsNotificationAgain() {
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+        controller.endRecording()
+
+        controller.buildInitialForegroundNotification("Ridge", RIDGE_RECORDING.sessionId, RIDGE_RECORDING)
+        controller.onRecordingUpdate(RIDGE_RECORDING)
+
+        assertThat(titleShown()).isEqualTo("Ridge")
+    }
+
+    private fun titleShown(): String? = poster.shown?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
     private fun assertControls(action: String, ticking: Boolean) {
         val notification = poster.posted.last().second
@@ -397,17 +543,40 @@ class LiveUpdateNotificationControllerTest {
 
     private class RecordingTestPoster : NotificationPoster {
         val posted = mutableListOf<Pair<Int, Notification>>()
+        var shown: Notification? = null
         var cancelCount = 0
         var canPostPromoted: Boolean = true
+        var allowsNotifications: Boolean = true
+        var beforePost: () -> Unit = {}
 
         override fun canPostPromotedNotifications(): Boolean = canPostPromoted
 
         override fun post(notificationId: Int, notification: Notification) {
+            beforePost()
+            if (!allowsNotifications) return
             posted.add(notificationId to notification)
+            shown = notification
         }
 
         override fun cancel(notificationId: Int) {
             cancelCount += 1
+            shown = null
         }
+
+        override fun isShowing(notificationId: Int): Boolean = shown != null
+    }
+
+    private companion object {
+        val RIDGE_RECORDING =
+            LiveUpdatePayload(LiveUpdateKind.RECORDING, "rec", "Ridge", LiveUpdateRunState.RECORDING, 100.0)
+        val THUMSEE_WALK = LiveUpdatePayload(
+            LiveUpdateKind.FOLLOWING,
+            "walk",
+            "Thumsee Loop",
+            LiveUpdateRunState.FOLLOWING,
+            450.0,
+            progressPercent = 90,
+            actionTarget = LiveUpdateActionTarget.Walk(HikeId("thumsee"), 1_000L, "walk")
+        )
     }
 }
