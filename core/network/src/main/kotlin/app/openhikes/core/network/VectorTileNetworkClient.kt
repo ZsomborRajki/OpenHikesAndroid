@@ -60,6 +60,9 @@ private fun VectorTileSource.requestFor(address: TileAddress, isExtras: Boolean)
     }
 }
 
+private fun VectorTileFetchResult?.bytesOrNull(): ByteArray? =
+    (this as? VectorTileFetchResult.Tile)?.bytes?.takeIf { it.isNotEmpty() }
+
 private fun VectorTileSource.uses(archiveUrl: String): Boolean =
     archiveUrl == basemapUrl || archiveUrl == extras?.archiveUrl
 
@@ -97,10 +100,10 @@ class VectorTileNetworkClient @Inject constructor(
         fetchTile(address = address, isExtras = true)
 
     /** The basemap tile at [address] as last browsed, asking the server nothing; `null` without one. */
-    suspend fun heldBasemapTile(address: TileAddress): ByteArray? = heldBytes(address, isExtras = false)
+    suspend fun heldBasemapTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = false).bytesOrNull()
 
     /** The extras tile at [address] as last browsed, asking the server nothing; `null` without one. */
-    suspend fun heldExtrasTile(address: TileAddress): ByteArray? = heldBytes(address, isExtras = true)
+    suspend fun heldExtrasTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = true).bytesOrNull()
 
     fun isArchivePaused(archiveUrl: String): Boolean {
         val until = pausedUntilByArchive[archiveUrl] ?: return false
@@ -124,15 +127,17 @@ class VectorTileNetworkClient @Inject constructor(
         }
     }
 
-    private suspend fun heldBytes(address: TileAddress, isExtras: Boolean): ByteArray? =
-        (heldTile(address, isExtras) as? VectorTileFetchResult.Tile)?.bytes?.takeIf { it.isNotEmpty() }
-
     /** The copy of a tile on this device, of the archive in use or else of an older one, or `null` without one. */
     private suspend fun heldTile(address: TileAddress, isExtras: Boolean): VectorTileFetchResult? {
         val request = archivesManager.activeSource.value?.requestFor(address, isExtras) ?: return null
-        browsedTiles.inMemory(request.url)?.let { return outcomeOf(it).toResult() }
-        val stored = withContext(ioDispatcher) { browsedTiles.read(request.storedName) }
+        val inMemory = browsedTiles.inMemory(request.url)
+        val stored = if (inMemory == null) {
+            withContext(ioDispatcher) { browsedTiles.read(request.storedName) }
+        } else {
+            null
+        }
         return when {
+            inMemory != null -> outcomeOf(inMemory).toResult()
             stored == null -> null
             stored.archiveName == request.archiveName -> outcomeOf(stored.bytes).toResult()
             else -> VectorTileFetchResult.Tile(stored.bytes, isOutdated = true)

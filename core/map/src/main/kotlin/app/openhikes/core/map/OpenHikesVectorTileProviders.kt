@@ -96,17 +96,17 @@ private class VectorTileResolver(
     private val readBrowsed: suspend (TileAddress) -> ByteArray?,
     private val keptTiles: KeptVectorTiles
 ) {
-    fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = object : VectorTileProvider {
-        override suspend fun loadTile(tile: TileCoordinate): ByteArray {
-            val asked = missingTiles.asked()
-            return resolve(tile, onMissing = { missingTiles.note(asked) })
-        }
+    fun notingIn(missingTiles: MissingMapTiles) = VectorTileProvider { tile ->
+        val asked = missingTiles.asked()
+        resolve(tile, onMissing = { missingTiles.note(asked) })
     }
 
     suspend fun resolve(tile: TileCoordinate, onMissing: () -> Unit = {}): ByteArray {
         val address = TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt())
-        if (!address.isValid) return EMPTY_TILE
-        readCountry(address)?.let { return it }
+        return if (address.isValid) readCountry(address) ?: resolveUndownloaded(address, onMissing) else EMPTY_TILE
+    }
+
+    private suspend fun resolveUndownloaded(address: TileAddress, onMissing: () -> Unit): ByteArray {
         val fetched = fetch(address)
         val isCurrent = fetched == VectorTileFetchResult.Missing ||
             (fetched is VectorTileFetchResult.Tile && !fetched.isOutdated)
