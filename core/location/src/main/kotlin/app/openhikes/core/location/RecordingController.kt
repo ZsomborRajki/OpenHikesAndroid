@@ -88,6 +88,10 @@ data class RecordingSessionState(
      */
     val controlPhase: RecordingPhase
         get() = if (isLocationOff) RecordingPhase.RECORDING else phase
+
+    /** This session in [next], with no pause of the engine's own under way. */
+    internal fun movedTo(next: RecordingPhase): RecordingSessionState =
+        copy(phase = next, isAutoPaused = false, isLocationOff = false)
 }
 
 /**

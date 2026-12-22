@@ -143,10 +143,22 @@ internal class DefaultRecordingController @Inject constructor(
         },
         onLiveRebuilt = { points -> liveTrailMatcher.rebuildFromNormalized(points) }
     )
+    private val locationOffPause = RecordingLocationOffPause(
+        runtime = runtime,
+        autoPauseSupport = autoPauseSupport,
+        liveTrailMatcher = liveTrailMatcher,
+        hikeReminderController = hikeReminderController,
+        locationFeed = locationFeed,
+        motionFeed = startedMotionFeed,
+        barometerFeed = barometerFeed,
+        journal = journal,
+        journalQueue = journalQueue
+    )
     private val lifecycleSupport: RecordingLifecycleSupport = RecordingLifecycleSupport(
         runtime = runtime,
         autoPauseSupport = autoPauseSupport,
         liveTrailMatcher = liveTrailMatcher,
+        locationOffPause = locationOffPause,
         startTownNamer = startTownNamer,
         titleWords = titleWords,
         clock = clock,
@@ -188,7 +200,7 @@ internal class DefaultRecordingController @Inject constructor(
         hikeReminderController = hikeReminderController,
         libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
-        onLocationOff = { since -> lifecycleSupport.locationWentOff(since) },
+        locationOffPause = locationOffPause,
         finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) },
         summarize = { session, title -> keptSupport.summary(session, title) }
     )
@@ -196,7 +208,7 @@ internal class DefaultRecordingController @Inject constructor(
     private val locationOffWatch = LocationOffWatch(
         locationFeed = locationFeed,
         clock = clock,
-        onWentOff = { since -> engineMutex.withLock { lifecycleSupport.locationWentOff(since) } },
+        onWentOff = { since -> engineMutex.withLock { locationOffPause.begin(since) } },
         onCameBack = { engineMutex.withLock { lifecycleSupport.locationCameBack() } }
     )
 

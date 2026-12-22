@@ -66,7 +66,8 @@ class RecordingLocationOffTest {
         walkTo(47.73000)
         assertThat(controller.stats.value.distanceMeters).isEqualTo(walked)
         val session = journal.loadSession()!!
-        assertThat(session.points.map { it.hasFlag(RecordingPointFlags.RESUMED) }).containsExactly(false, false, false, true).inOrder()
+        val afterBreak = session.points.map { it.hasFlag(RecordingPointFlags.RESUMED) }
+        assertThat(afterBreak).containsExactly(false, false, false, true).inOrder()
         val gap = session.metadata.pausedIntervals.single()
         assertThat(gap.endedAtEpochMillis!! - gap.startedAtEpochMillis)
             .isEqualTo(Duration.ofMinutes(20).plusSeconds(4).toMillis())

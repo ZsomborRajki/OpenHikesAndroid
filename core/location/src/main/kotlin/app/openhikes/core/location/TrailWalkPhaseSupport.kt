@@ -68,9 +68,11 @@ internal class TrailWalkPhaseSupport(
         publishFlows(now)
     }
 
-    suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean {
-        // It goes on by itself the moment there is anything to go on with.
-        if (runtime.isLocationOff && runtime.location.isLocationOff) return true
+    /** A walk that already waits for Location goes on by itself, the moment there is anything to go on with. */
+    suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean =
+        (runtime.isLocationOff && runtime.location.isLocationOff) || goOnLocked(current, now)
+
+    private suspend fun goOnLocked(current: TrailWalkRecord, now: Long): Boolean {
         val resumed = current.resumedAt(now)
         if (!runtime.persistMilestone(resumed, now)) return refusedLocked(now)
         runtime.activeRecord = resumed
