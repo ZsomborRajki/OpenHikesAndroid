@@ -160,6 +160,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
     private val missingReliefTiles: MissingReliefTiles,
+    private val tileRetries: LiveMapTileRetries,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -195,7 +196,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
         sheetTopProvider: () -> Float,
-        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>,
+        isMapCovered: () -> Boolean
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val walkTimeLeft = remember(walkTimeLeftState) {
@@ -213,6 +215,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
                 ConnectivityMode.ForceOffline
             }
         }
+        TileRetriesWhileMapIsSeenEffect(tileRetries, isMapCovered)
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
@@ -241,6 +244,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             pathTileProviderFactory = pathTileProviderFactory,
             hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = liveSources.spec,
+            tileRetries = tileRetries,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
             walkCoverageOverlayState = walkCoverageOverlayState,
@@ -474,6 +478,7 @@ private fun rememberTrailMapState(
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
+    tileRetries: LiveMapTileRetries,
     highlightState: StateFlow<MapRouteHighlight?>,
     liveRecordingOverlayState: StateFlow<MapRouteOverlay?>,
     walkCoverageOverlayState: StateFlow<MapWalkCoverageOverlay?>,
@@ -502,6 +507,7 @@ private fun rememberTrailMapState(
             labelTileProviderFactory = labelTileProviderFactory,
             pathTileProviderFactory = pathTileProviderFactory,
             sourceSpec = sourceSpec,
+            retries = tileRetries,
             hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes },
             hikingRoutesLines = hikingRoutesLines
         )

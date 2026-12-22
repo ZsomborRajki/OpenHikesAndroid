@@ -401,7 +401,8 @@ class OfflineCountryRemovalFailureTest {
 
         override suspend fun enqueue(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
 
-        override suspend fun enqueueContinuation(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
+        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long, tryAtEpochMillis: Long?) =
+            OfflineDownloadEnqueueResult.ENQUEUED
 
         override suspend fun workState(countryId: String) = OfflineDownloadWorkState.MISSING
 

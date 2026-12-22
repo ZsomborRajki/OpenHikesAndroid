@@ -317,7 +317,7 @@ class HikeCommonsPhotoSearchTest {
                 clock = clock,
                 ioDispatcher = dispatcher
             ),
-            stagingManager = CommunityStagingManager(context, clock, dispatcher),
+            stagingManager = CommunityStagingManager(context, dispatcher),
             launchConfigHolder = LaunchConfigHolder(config),
             consent = { consentAnswers() },
             ioDispatcher = dispatcher,

@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.model.OfflineBounds
+import app.openhikes.core.model.OfflineConnectionRetry
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineCountryFile
@@ -207,12 +208,14 @@ class OfflineCountryDownloadExecutorTest {
             attemptId: Long,
             targetPhase: OfflineDownloadPhase,
             writtenBytes: Long?,
-            stagedRoles: Set<OfflineFileRole>?
+            stagedRoles: Set<OfflineFileRole>?,
+            connectionRetry: OfflineConnectionRetry?
         ): OfflineCountryDownloadExecutor.PendingTransitionResult {
             download = download.copy(
                 phase = targetPhase,
                 writtenBytes = writtenBytes ?: download.writtenBytes,
-                stagedRoles = stagedRoles ?: download.stagedRoles
+                stagedRoles = stagedRoles ?: download.stagedRoles,
+                connectionRetry = connectionRetry ?: download.connectionRetry
             )
             return OfflineCountryDownloadExecutor.PendingTransitionResult.Committed(download)
         }

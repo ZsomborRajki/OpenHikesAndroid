@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -44,6 +43,7 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.ui.components.OfflineDownloadProgress
 import app.openhikes.core.ui.components.OfflineDownloadProgressIndicator
 import app.openhikes.core.ui.components.offlineDownloadProgress
+import app.openhikes.core.ui.components.offlineDownloadState
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -444,7 +444,7 @@ private fun ActiveDownloadCancelButton(countryId: String, progress: OfflineDownl
             .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .semantics {
                 contentDescription = cancelLabel
-                stateDescription = progress.label
+                offlineDownloadState(progress)
             }
             .testTag(OpenHikesTestTags.offlineCountryAction(countryId))
     ) {

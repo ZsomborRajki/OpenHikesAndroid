@@ -55,6 +55,8 @@ import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -201,6 +203,38 @@ class CommunityJourneyTest {
 
             verifyTrailPhotoViewerFlow(renderer, loopId)
             verifyClusterAndSingleAreaPhotoFlows(renderer)
+        }
+    }
+
+    @Test
+    fun photosAnEarlierProcessLeftGoAtLaunchAndAPreviewsOwnGoOnceItCloses() {
+        val staging = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "community_staging")
+        val leftBehind = listOf("area", "preview", "maker").map { prefix ->
+            File(staging, "${prefix}_${UUID.randomUUID()}").apply {
+                mkdirs()
+                File(this, "commons_9001.jpg").writeText("x")
+            }
+        }
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = CommunityScenarios.COMMONS)).use { _ ->
+            composeRule.waitUntilMainLooperShows { leftBehind.none(File::exists) }
+
+            val loopId = CommunityIdentity.curated(4_811_001L)
+            openCommunityTab()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)),
+                JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.communityPhotoTile(0)),
+                JOURNEY_WAIT_MILLIS
+            )
+            val shown = communitySessionStore.photosForOwner(loopId).map { File(checkNotNull(it.localFilePath)) }
+            assertThat(shown).hasSize(3)
+            assertThat(shown.all(File::isFile)).isTrue()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
+            composeRule.waitUntilMainLooperShows { shown.none(File::exists) }
         }
     }
 
