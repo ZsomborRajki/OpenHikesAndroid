@@ -102,7 +102,7 @@ internal class TrailWalkPhaseSupport(
      * would otherwise leave it shown as followed.
      *
      * The service is asked for first. When Android refuses it, the walk stays in the pause it is in,
-     * on disk too, with its reminder still up.
+     * on disk too. Its reminder goes away only once the walk goes on, so that it can be tapped again.
      */
     suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean =
         (runtime.isLocationOff && runtime.location.isLocationOff) ||
@@ -116,7 +116,6 @@ internal class TrailWalkPhaseSupport(
         runtime.activeRecord = resumed
         runtime.isLocationOff = false
         runtime.isLocationConfirmed = false
-        runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
         publishFlows(now)
         runtime.publishLiveUpdate(now)
         // Felt only once the location feed is running: the phase above is published first, and taken
@@ -124,6 +123,7 @@ internal class TrailWalkPhaseSupport(
         val registration = runtime.syncLocationFeed()
         return if (registration?.isTaken == true) {
             runtime.isLocationConfirmed = true
+            runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
             syncJunctionGuide()
             runtime.signal(ActivityHaptic.RESUMED)
             publishFlows(now)

@@ -45,7 +45,7 @@ enum class HikeReminderUrgency {
 }
 
 /**
- * Background action button offered directly on eligible reminder notifications.
+ * Action button offered directly on eligible reminder notifications.
  */
 enum class HikeReminderAction(val wireValue: String) {
     PAUSE("pause"),
@@ -57,7 +57,7 @@ enum class HikeReminderAction(val wireValue: String) {
 }
 
 /**
- * Stable identifiers, urgency tiers, and background actions for hike reminders.
+ * Stable identifiers, urgency tiers, and action buttons for hike reminders.
  *
  * Each kind owns a fixed [notificationId] so posting a repeat reminder replaces the prior
  * notification of the same kind rather than stacking duplicates.
@@ -143,5 +143,11 @@ sealed interface HikeReminderPayload {
 
 /**
  * One hike reminder ready for notification delivery (optionally delayed for [HikeReminderKind.LONG_AUTO_PAUSE]).
+ * Its button acts on [target] alone: the recording or walk the reminder is about.
  */
-data class HikeReminder(val kind: HikeReminderKind, val payload: HikeReminderPayload, val delayMillis: Long? = null)
+data class HikeReminder(
+    val kind: HikeReminderKind,
+    val payload: HikeReminderPayload,
+    val delayMillis: Long? = null,
+    val target: LiveUpdateActionTarget? = null
+)

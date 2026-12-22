@@ -157,7 +157,7 @@ class WatchRecordingMirror @Inject constructor(
         WatchRecordingAction.RESUME -> {
             val refused = state.phase == RecordingPhase.PAUSED &&
                 recordingController.resume(expectedSessionId = sessionId) != null
-            // With the app closed Android can refuse it; opened on the phone, the hike goes on there.
+            // Its reason, and what to do about it, are on the phone's recording screen.
             WatchCommandRefusal.FINISH_ON_PHONE.takeIf { refused }
         }
         WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording(expectedSessionId = sessionId).refusal()

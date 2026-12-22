@@ -6,6 +6,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.HikeReminderKind
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingPhase
@@ -58,6 +59,8 @@ class RecordingRemindersIntegrationTest {
             harness.locationFeed.emitFix(fixAt(47.72550, harness.clock))
             harness.reminderController.settle()
             assertThat(harness.reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_RECORDING)
+            assertThat(harness.reminderNotifier.postedReminders.single().target)
+                .isEqualTo(LiveUpdateActionTarget.Recording(checkNotNull(harness.controller.state.value.sessionId)))
 
             harness.controller.resume()
             harness.reminderController.settle()
@@ -86,6 +89,8 @@ class RecordingRemindersIntegrationTest {
             }
             harness.reminderController.settle()
             assertThat(harness.reminderNotifier.postedKinds).containsExactly(HikeReminderKind.PAUSE_RECORDING)
+            assertThat(harness.reminderNotifier.postedReminders.single().target)
+                .isEqualTo(LiveUpdateActionTarget.Recording(checkNotNull(harness.controller.state.value.sessionId)))
 
             // Enable Auto-Pause and walk then stop -> schedules LONG_AUTO_PAUSE and withdraws when walking away.
             harness.settings.setAutoPauseEnabled(true)

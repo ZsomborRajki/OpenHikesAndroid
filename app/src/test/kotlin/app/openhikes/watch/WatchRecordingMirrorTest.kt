@@ -345,7 +345,7 @@ class WatchRecordingMirrorTest {
     }
 
     @Test
-    fun aResumeAndroidRefusesSendsTheHikerToThePhoneAndTheNextOneIsStillTaken() = runTest {
+    fun aResumeThatIsRefusedSendsTheHikerToThePhoneAndTheNextOneIsStillTaken() = runTest {
         startMirror()
         recording.start()
         walk(500.0)

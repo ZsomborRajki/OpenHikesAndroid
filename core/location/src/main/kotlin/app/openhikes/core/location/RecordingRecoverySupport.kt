@@ -307,7 +307,7 @@ internal class RecordingRecoverySupport(
                 pausedAtEpochMillis = clock.now().toEpochMilli()
             )
             if (hikeReminderController.isWatchingPausedRecording && !tryEnsureServiceStarted()) {
-                hikeReminderController.recordingDidEnd()
+                hikeReminderController.recordingCannotBeWatched()
             }
         }
         onParkPausedSensors()

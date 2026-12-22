@@ -291,6 +291,13 @@ class TrackJournal(
         withContext(ioDispatcher) { holdsUnsavedSessionInternal() }
     }
 
+    /** The session on disk that is neither stopped nor settled, or `null` without one that can be read. */
+    suspend fun openSessionId(): String? = mutex.withLock {
+        withContext(ioDispatcher) {
+            readMetadataOrNull()?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }?.sessionId
+        }
+    }
+
     private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching {
         json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
     }.getOrNull()

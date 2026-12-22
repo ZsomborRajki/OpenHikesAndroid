@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
  * a wrong one.
  *
  * A save that a recovery finishes (a Stop the process died during) is part of that recovery and is
- * silent, as the recovery is; a failure out of it is still felt. So is a Resume that Android
- * refused, though the recording stays in the pause it was in.
+ * silent, as the recovery is; a failure out of it is still felt. So is a Resume that was refused,
+ * though the recording stays in the pause it was in.
  */
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
 internal class RecordingStateFlow private constructor(private val backing: MutableStateFlow<RecordingSessionState>) :

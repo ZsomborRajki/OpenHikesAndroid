@@ -11,6 +11,7 @@ import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeReminderPayload
 import app.openhikes.core.model.HikeReminderPolicy
 import app.openhikes.core.model.HikeWarningState
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.PausedMovementWatch
 import app.openhikes.core.model.RouteGeometry
@@ -35,6 +36,9 @@ interface HikeReminderController {
     val isWatchingPausedWalk: Boolean
 
     var hasActiveRecording: () -> Boolean
+
+    /** The recording under way, which a reminder about it names so its button acts on no other. */
+    var activeRecordingId: () -> String?
     var onPausedRecordingWatchEnded: () -> Unit
     var onPausedWalkWatchEnded: () -> Unit
     var onOffTrailQuestionChanged: (Boolean) -> Unit
@@ -49,15 +53,33 @@ interface HikeReminderController {
 
     fun recordingDidEnd()
 
+    /**
+     * Nothing can watch the recording for movement or stillness now, though it is not over: it broke
+     * off, or Android refused the service. A reminder to resume it that is already up stays.
+     */
+    fun recordingCannotBeWatched()
+
     fun recordingDidAutoPause(stoppedAtEpochMillis: Long)
 
     fun recordingAutoPauseDidEnd()
 
-    fun walkDidPause(hikeId: HikeId?, trailTitle: String, anchorDistanceMeters: Double, pausedAtEpochMillis: Long)
+    fun walkDidPause(
+        hikeId: HikeId?,
+        trailTitle: String,
+        anchorDistanceMeters: Double,
+        pausedAtEpochMillis: Long,
+        walk: LiveUpdateActionTarget.Walk? = null
+    )
 
     fun walkObservedPausedProgress(distanceAlongRouteMeters: Double, atEpochMillis: Long)
 
     fun walkDidResumeOrEnd()
+
+    /**
+     * Nothing can watch the paused walk for movement now, though it is not over: Android refused the
+     * service, or location. A reminder to resume it that is already up stays.
+     */
+    fun walkCannotBeWatched()
 
     /** The walk waits for Location to be switched on: warnings not posted yet are no longer owed. */
     fun walkDidLoseLocation()
@@ -95,6 +117,7 @@ internal class DefaultHikeReminderController @Inject constructor(
 ) : HikeReminderController {
     private data class PausedRecording(
         val id: String = UUID.randomUUID().toString(),
+        val sessionId: String?,
         val anchor: GeoCoordinate,
         val pausedAtEpochMillis: Long,
         val watch: PausedMovementWatch = PausedMovementWatch()
@@ -106,6 +129,7 @@ internal class DefaultHikeReminderController @Inject constructor(
         val trailTitle: String,
         val anchorDistanceMeters: Double,
         val pausedAtEpochMillis: Long,
+        val walk: LiveUpdateActionTarget.Walk?,
         val watch: PausedMovementWatch = PausedMovementWatch()
     )
 
@@ -131,6 +155,9 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     @Volatile
     override var hasActiveRecording: () -> Boolean = { false }
+
+    @Volatile
+    override var activeRecordingId: () -> String? = { null }
 
     @Volatile
     override var onPausedRecordingWatchEnded: () -> Unit = {}
@@ -185,7 +212,11 @@ internal class DefaultHikeReminderController @Inject constructor(
                 false
             } else {
                 if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
-                pausedRecording = PausedRecording(anchor = anchor, pausedAtEpochMillis = pausedAtEpochMillis)
+                pausedRecording = PausedRecording(
+                    sessionId = activeRecordingId(),
+                    anchor = anchor,
+                    pausedAtEpochMillis = pausedAtEpochMillis
+                )
                 true
             }
         }
@@ -235,10 +266,16 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     override fun recordingDidEnd() {
         synchronized(stateLock) {
+            recordingCannotBeWatched()
+            enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
+        }
+    }
+
+    override fun recordingCannotBeWatched() {
+        synchronized(stateLock) {
             pausedRecording = null
             autoPausedRecordingId = null
             warnings.resetRecording()
-            enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
             enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
             enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
         }
@@ -284,7 +321,8 @@ internal class DefaultHikeReminderController @Inject constructor(
         hikeId: HikeId?,
         trailTitle: String,
         anchorDistanceMeters: Double,
-        pausedAtEpochMillis: Long
+        pausedAtEpochMillis: Long,
+        walk: LiveUpdateActionTarget.Walk?
     ) {
         val armed = synchronized(stateLock) {
             warnings.cancelWalkWarnings()
@@ -297,7 +335,8 @@ internal class DefaultHikeReminderController @Inject constructor(
                     hikeId = hikeId,
                     trailTitle = trailTitle,
                     anchorDistanceMeters = anchorDistanceMeters,
-                    pausedAtEpochMillis = pausedAtEpochMillis
+                    pausedAtEpochMillis = pausedAtEpochMillis,
+                    walk = walk
                 )
                 true
             }
@@ -335,6 +374,10 @@ internal class DefaultHikeReminderController @Inject constructor(
             pausedWalk = null
             enqueueWithdraw(HikeReminderKind.RESUME_WALK)
         }
+    }
+
+    override fun walkCannotBeWatched() {
+        synchronized(stateLock) { pausedWalk = null }
     }
 
     override fun walkDidLoseLocation() {
@@ -514,7 +557,12 @@ internal class DefaultHikeReminderController @Inject constructor(
             } else {
                 warnings.take(kind, id, now)?.let { reminder ->
                     postingWarning = kind to id
-                    Triple(reminder, distanceUnit, lastWalkTimeZoneId)
+                    val named = if (kind == HikeReminderKind.PAUSE_RECORDING) {
+                        reminder.copy(target = activeRecordingId()?.let(LiveUpdateActionTarget::Recording))
+                    } else {
+                        reminder
+                    }
+                    Triple(named, distanceUnit, lastWalkTimeZoneId)
                 }
             }
         } ?: return
@@ -622,7 +670,8 @@ internal class DefaultHikeReminderController @Inject constructor(
                         payload = HikeReminderPayload.ResumeRecording(
                             movedMeters = receipt.meters,
                             pausedForMillis = (now - paused.pausedAtEpochMillis).coerceAtLeast(0L)
-                        )
+                        ),
+                        target = paused.sessionId?.let(LiveUpdateActionTarget::Recording)
                     )
                     TakenResume(reminder, receipt)
                 }
@@ -637,7 +686,8 @@ internal class DefaultHikeReminderController @Inject constructor(
                             hikeId = paused.hikeId,
                             trailTitle = paused.trailTitle,
                             movedMeters = receipt.meters
-                        )
+                        ),
+                        target = paused.walk
                     )
                     TakenResume(reminder, receipt)
                 }

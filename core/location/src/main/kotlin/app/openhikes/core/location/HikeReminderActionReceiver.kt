@@ -12,8 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Internal receiver handling background Pause and Resume buttons tapped directly on hike reminder
- * notifications without bringing the activity to the foreground.
+ * Internal receiver for the Pause button of a hike reminder, which acts without bringing the app to
+ * the foreground. Resume opens the app instead: see [HikeReminderResumeScreen].
  */
 @AndroidEntryPoint
 class HikeReminderActionReceiver : BroadcastReceiver() {
@@ -25,21 +25,19 @@ class HikeReminderActionReceiver : BroadcastReceiver() {
     lateinit var applicationScope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
-        val parsed = parseAction(intent) ?: return
-        val pendingResult: PendingResult? = goAsync()
+        deliver(intent, goAsync())
+    }
+
+    /** Android may end the process once [pendingResult] is finished, so that waits for the button's work. */
+    internal fun deliver(intent: Intent, pendingResult: PendingResult?) {
         applicationScope.launch {
             try {
-                actionHandler.perform(parsed.second, parsed.first)
+                parseAction(intent)?.let { (kind, action) ->
+                    actionHandler.perform(action, kind, NotificationActionDispatch.readTarget(intent))
+                }
             } finally {
                 pendingResult?.finish()
             }
-        }
-    }
-
-    internal fun dispatchIntentForTest(intent: Intent) {
-        val (kind, action) = parseAction(intent) ?: return
-        applicationScope.launch {
-            actionHandler.perform(action, kind)
         }
     }
 

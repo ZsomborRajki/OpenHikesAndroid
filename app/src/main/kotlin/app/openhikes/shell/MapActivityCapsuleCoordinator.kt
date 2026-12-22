@@ -16,7 +16,7 @@ import app.openhikes.core.model.CapsulePauseControl
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapActivityCapsuleControls
-import app.openhikes.core.model.RecordingFailure
+import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrailWalkPhase
@@ -142,6 +142,11 @@ internal class MapActivityCapsuleCoordinator(
         walkPromptState.update { it.dismissEndRefused() }
     }
 
+    /** A Resume did not go through, here or on a reminder: the outing is still paused. */
+    fun onResumeRefused() {
+        walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.FOLLOWING) }
+    }
+
     fun onDismissWalkPhaseRefused() {
         walkPromptState.update { it.dismissRefusedPhase() }
     }
@@ -195,10 +200,12 @@ internal class MapActivityCapsuleCoordinator(
         scope.launch {
             when (pauseControl) {
                 CapsulePauseControl.PAUSE -> recordingController.pause(expectedSessionId)
-                CapsulePauseControl.RESUME ->
-                    if (recordingController.resume(expectedSessionId) == RecordingFailure.ResumeRefused) {
-                        walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.FOLLOWING) }
+                CapsulePauseControl.RESUME -> {
+                    val refusal = recordingController.resume(expectedSessionId)
+                    if (refusal != null && recordingController.state.value.phase == RecordingPhase.PAUSED) {
+                        onResumeRefused()
                     }
+                }
             }
         }
     }
@@ -225,7 +232,7 @@ internal class MapActivityCapsuleCoordinator(
                         walkPermissionIssueState.value = trailWalkController.sessionState.value.permissionIssue
                     }
                     TrailWalkPhaseChange.REFUSED -> {
-                        walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.FOLLOWING) }
+                        onResumeRefused()
                     }
                 }
             }

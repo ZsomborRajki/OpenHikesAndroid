@@ -250,6 +250,13 @@ interface RecordingController {
     suspend fun recoverOpenSession(automaticallyResume: Boolean = true)
 
     /**
+     * The recording an earlier process left under way or paused, as long as this one has not brought
+     * it back: read from the journal and left as it is, so that a button about one hike can tell
+     * first whose recording [recoverOpenSession] would bring back.
+     */
+    suspend fun unrecoveredSessionId(): String? = null
+
+    /**
      * The kept hike’s track and available places ([RecordingSessionState.keptRecording]) as GPX,
      * built from its journal without the library. Fails when no readable hike is kept or nothing is
      * idle. Changes nothing: sharing a kept hike does not discard it.

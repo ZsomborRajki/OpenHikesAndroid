@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ContextWrapper
+import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
@@ -17,6 +18,7 @@ import app.openhikes.core.model.HikeReminder
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeReminderPayload
 import app.openhikes.core.model.HikeReminderPolicy
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
@@ -42,6 +44,7 @@ import org.robolectric.annotation.Config
 class AndroidHikeReminderNotifierTest {
     private lateinit var context: Application
     private lateinit var notificationManager: NotificationManager
+    private val resumeScreen = HikeReminderResumeScreen { Intent().setClassName("app.openhikes", "ResumeScreen") }
 
     @Before
     fun setUp() {
@@ -132,6 +135,7 @@ class AndroidHikeReminderNotifierTest {
         val notifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            resumeScreen = resumeScreen,
             applicationScope = backgroundScope
         )
         assertThat(notifier.canPost()).isTrue()
@@ -151,9 +155,11 @@ class AndroidHikeReminderNotifierTest {
         assertThat(openWalkIntent.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID))
             .isEqualTo("walk-1")
 
+        val reminded = LiveUpdateActionTarget.Recording("rec-1")
         val resumeReminder = HikeReminder(
             kind = HikeReminderKind.RESUME_RECORDING,
-            payload = HikeReminderPayload.ResumeRecording(movedMeters = 620.0, pausedForMillis = 600_000L)
+            payload = HikeReminderPayload.ResumeRecording(movedMeters = 620.0, pausedForMillis = 600_000L),
+            target = reminded
         )
         assertThat(notifier.post(resumeReminder, DistanceUnit.METRIC)).isTrue()
 
@@ -163,11 +169,12 @@ class AndroidHikeReminderNotifierTest {
         assertThat(NotificationCompat.getActionCount(resumeNotification)).isEqualTo(1)
         val action = NotificationCompat.getAction(resumeNotification, 0)
         assertThat(action?.title?.toString()).isEqualTo("Resume")
-        val actionIntent = shadowOf(action?.actionIntent).savedIntent
-        assertThat(actionIntent.action).isEqualTo(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
-        assertThat(actionIntent.getStringExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND))
-            .isEqualTo(HikeReminderKind.RESUME_RECORDING.storageKey)
-        assertThat(actionIntent.getStringExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION)).isEqualTo("resume")
+        // Resume opens the app, which alone can say why an outing does not go on.
+        val resumeIntent = shadowOf(action?.actionIntent)
+        assertThat(resumeIntent.isActivity).isTrue()
+        assertThat(resumeIntent.isImmutable).isTrue()
+        assertThat(resumeIntent.savedIntent.component).isEqualTo(resumeScreen.activity().component)
+        assertThat(HikeReminderResumeScreen.targetOf(resumeIntent.savedIntent)).isEqualTo(reminded)
 
         notifier.withdraw(HikeReminderKind.RESUME_RECORDING)
         assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.RESUME_RECORDING.notificationId))
@@ -175,10 +182,38 @@ class AndroidHikeReminderNotifierTest {
     }
 
     @Test
+    fun pauseIsABroadcastThatNamesItsRecording() = runTest {
+        val notifier = AndroidHikeReminderNotifier(
+            context = context,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            resumeScreen = resumeScreen,
+            applicationScope = backgroundScope
+        )
+        val reminded = LiveUpdateActionTarget.Recording("rec-1")
+        val reminder = HikeReminder(
+            kind = HikeReminderKind.PAUSE_RECORDING,
+            payload = HikeReminderPayload.PauseRecording(HikeReminderPolicy.STILL_FOR_MILLIS),
+            target = reminded
+        )
+        assertThat(notifier.post(reminder, DistanceUnit.METRIC)).isTrue()
+
+        val posted = shadowOf(notificationManager).getNotification(HikeReminderKind.PAUSE_RECORDING.notificationId)
+        val pauseIntent = shadowOf(NotificationCompat.getAction(posted, 0)?.actionIntent)
+        assertThat(pauseIntent.isBroadcast).isTrue()
+        assertThat(pauseIntent.savedIntent.action).isEqualTo(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
+        assertThat(pauseIntent.savedIntent.getStringExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND))
+            .isEqualTo(HikeReminderKind.PAUSE_RECORDING.storageKey)
+        assertThat(pauseIntent.savedIntent.getStringExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION))
+            .isEqualTo("pause")
+        assertThat(NotificationActionDispatch.readTarget(pauseIntent.savedIntent)).isEqualTo(reminded)
+    }
+
+    @Test
     fun delayedLongAutoPauseWaitsForDelayCancelsOnWithdrawAndPostsImmediatelyWhenOverdue() = runTest {
         val notifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            resumeScreen = resumeScreen,
             applicationScope = backgroundScope
         )
         val reminder = HikeReminder(
@@ -220,6 +255,7 @@ class AndroidHikeReminderNotifierTest {
         val uiTestNotifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true)),
+            resumeScreen = resumeScreen,
             applicationScope = backgroundScope
         )
         assertThat(uiTestNotifier.canPost()).isFalse()
@@ -228,6 +264,7 @@ class AndroidHikeReminderNotifierTest {
         val prodNotifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            resumeScreen = resumeScreen,
             applicationScope = backgroundScope
         )
         assertThat(prodNotifier.canPost()).isFalse()
@@ -254,6 +291,7 @@ class AndroidHikeReminderNotifierTest {
         val notifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            resumeScreen = resumeScreen,
             applicationScope = backgroundScope
         )
         val startMillis = Instant.parse("2026-10-15T16:00:00Z").toEpochMilli()
@@ -323,6 +361,7 @@ class AndroidHikeReminderNotifierTest {
         notifier = AndroidHikeReminderNotifier(
             context = interceptingContext,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            resumeScreen = resumeScreen,
             applicationScope = backgroundScope
         )
         val reminder = HikeReminder(
