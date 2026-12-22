@@ -6,6 +6,9 @@ import app.openhikes.core.common.watch.WearableMessage
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -33,20 +36,34 @@ class PhoneAutoPauseSwitchTest {
 
     @Test
     fun itIsOnUntilThePhoneSaysOtherwise() = runTest {
-        assertThat(switch().isOn()).isTrue()
+        assertThat(switch().isOn().first()).isTrue()
     }
 
     @Test
     fun whatThePhoneSaidIsKeptForTheNextRun() = runTest {
         val switch = switch()
         told(switch, isOn = false)
-        assertThat(switch.isOn()).isFalse()
-        assertThat(switch().isOn()).isFalse()
+        assertThat(switch.isOn().first()).isFalse()
+        assertThat(switch().isOn().first()).isFalse()
 
         told(switch, isOn = true)
-        assertThat(switch.isOn()).isTrue()
-        assertThat(switch().isOn()).isTrue()
+        assertThat(switch.isOn().first()).isTrue()
+        assertThat(switch().isOn().first()).isTrue()
         assertThat(marker.exists()).isFalse()
+    }
+
+    @Test
+    fun itIsHeardEachTimeItIsTurned() = runTest {
+        val switch = switch()
+        val heard = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { switch.isOn().toList(heard) }
+        runCurrent()
+
+        told(switch, isOn = false)
+        told(switch, isOn = false)
+        told(switch, isOn = true)
+
+        assertThat(heard).containsExactly(true, false, true).inOrder()
     }
 
     @Test
@@ -55,7 +72,7 @@ class PhoneAutoPauseSwitchTest {
 
         told(switch, isOn = false)
 
-        assertThat(switch.isOn()).isFalse()
+        assertThat(switch.isOn().first()).isFalse()
     }
 
     @Test
@@ -69,7 +86,7 @@ class PhoneAutoPauseSwitchTest {
         )
         runCurrent()
 
-        assertThat(switch.isOn()).isFalse()
+        assertThat(switch.isOn().first()).isFalse()
         assertThat(marker.exists()).isTrue()
     }
 }

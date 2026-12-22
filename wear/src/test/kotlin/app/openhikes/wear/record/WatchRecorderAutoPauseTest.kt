@@ -20,6 +20,7 @@ import app.openhikes.wear.record.WatchRecordingFixtures.fixAt
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.WatchTrailRepository
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,7 +52,7 @@ class WatchRecorderAutoPauseTest {
     private val outbox = InMemoryWatchWalkOutbox()
     private val location = EndingLocationSource()
     private val service = FakeRecordingServiceStarter()
-    private var isSwitchOn = true
+    private val isSwitchOn = MutableStateFlow(true)
 
     /** The watch's location, whose fixes end for good while [hasEnded], as when Location goes off. */
     private class EndingLocationSource(val fake: FakeWatchLocationSource = FakeWatchLocationSource()) :
@@ -132,7 +133,7 @@ class WatchRecorderAutoPauseTest {
         repeat(REST_FIXES) { count -> fix(5, 60.0 + count % 3 * 4.0) }
     }
 
-    /** Six fixes on foot, straight away from the rest: the fourth is far enough to be sure of. */
+    /** Six fixes on foot, straight away from the rest: the third is far enough to be sure of. */
     private fun TestScope.walkOn() = repeat(6) { count -> fix(5, 75.0 + count * 10.0) }
 
     private fun seconds(epochMillis: Long): Long = (epochMillis - START_MILLIS) / 1_000L
@@ -431,9 +432,112 @@ class WatchRecorderAutoPauseTest {
         assertThat(process.active.isPaused).isTrue()
     }
 
+    /** Every write from the pause on, one by one: the pause itself, its end, and each fix after it. */
+    @Test
+    fun aWriteThatFailsAnywhereInAPauseAndItsEndLosesNoneOfTheWayOut() = runTest {
+        val process = started()
+        for (failing in 1..9) {
+            fix(5, 0.0)
+            fix(30, 60.0)
+            repeat(REST_FIXES - 1) { fix(5, 60.0) }
+            journal.failAppendIn = failing
+            fix(5, 60.0)
+            assertThat(process.active.isAutoPaused).isTrue()
+            val restedUntil = nowSecond()
+
+            walkOn()
+            fix(5, 135.0)
+            assertThat(process.active.isPaused).isFalse()
+            process.recorder.stop()
+            runCurrent()
+
+            // The rule was sure by the third fix. A later one is recorded alone, or said not to be.
+            assertWithMessage("write $failing").that(keptSeconds())
+                .containsAtLeastElementsIn((1..3).map { restedUntil + it * 5 })
+            outbox.remove(outbox.walkIds.single())
+            process.recorder.acknowledge()
+            process.recorder.start()
+            advanceTimeBy(Duration.ofSeconds(10).toMillis())
+        }
+    }
+
+    @Test
+    fun groundWalkedWithTheStorageFullJoinsTheHikeHoweverTheWaitForSpaceEnds() = runTest {
+        val process = started()
+        val endings = mapOf<String, () -> Unit>(
+            "stop" to { process.recorder.stop() },
+            "pause" to { process.recorder.pause() },
+            "service lost" to { process.recorder.onServiceRefused() },
+            "location ended" to { location.hasEnded.value = true },
+            "switch off" to { isSwitchOn.value = false },
+            "resume" to {
+                journal.failWrites = false
+                process.recorder.resume()
+            }
+        )
+        endings.forEach { (name, end) ->
+            walkAndRest()
+            val restedUntil = nowSecond()
+            journal.failWrites = true
+            walkOn()
+            assertThat(process.active.isAutoPaused).isTrue()
+            assertThat(process.active.storageFull).isTrue()
+
+            end()
+            runCurrent()
+            journal.failWrites = false
+            advanceTimeBy(Duration.ofMinutes(1).toMillis())
+            assertThat((process.recorder.state.value as? WatchRecordingState.Active)?.isAutoPaused).isNotEqualTo(true)
+            process.recorder.stop()
+            runCurrent()
+
+            assertWithMessage(name).that(keptSeconds())
+                .containsAtLeastElementsIn((1..6).map { restedUntil + it * 5 })
+            location.hasEnded.value = false
+            isSwitchOn.value = true
+            outbox.remove(outbox.walkIds.single())
+            process.recorder.acknowledge()
+            process.recorder.start()
+            advanceTimeBy(Duration.ofSeconds(10).toMillis())
+        }
+    }
+
+    /** The journal still has the scatter of the rest that the kept hike left out. */
+    @Test
+    fun aHikeStoppedWithItsPauseUnwrittenIsNotOfferedAgainWhenItsJournalOutlivesTheStop() = runTest {
+        for (walksOn in listOf(false, true)) {
+            val process = started()
+            advanceTimeBy(Duration.ofSeconds(10).toMillis())
+            fix(5, 0.0)
+            fix(30, 60.0)
+            val stoppedAt = nowSecond()
+            repeat(REST_FIXES - 1) { count -> fix(5, 60.0 + count % 3 * 4.0) }
+            journal.failWrites = true
+            journal.failRemove = true
+            fix(5, 60.0)
+            assertThat(process.active.isAutoPaused).isTrue()
+            if (walksOn) walkOn()
+
+            process.recorder.stop()
+            runCurrent()
+            process.die()
+            val journaled = journal.entries.filterIsInstance<WatchJournalEntry.Point>()
+            assertThat(seconds(journaled.last().point.timestampEpochMillis)).isGreaterThan(stoppedAt)
+            journal.failWrites = false
+            journal.failRemove = false
+            val next = Process(this)
+            runCurrent()
+
+            assertThat(next.recorder.state.value).isEqualTo(WatchRecordingState.Idle())
+            assertThat(journal.bytes).isNull()
+            outbox.remove(outbox.walkIds.single())
+            next.die()
+        }
+    }
+
     @Test
     fun withThePhonesSwitchOffARestIsPartOfTheWalk() = runTest {
-        isSwitchOn = false
+        isSwitchOn.value = false
         val process = started()
         walkAndRest()
 
@@ -441,7 +545,7 @@ class WatchRecorderAutoPauseTest {
         assertThat(process.activeSeconds()).isEqualTo(nowSecond())
 
         // Turned on, it counts from then.
-        isSwitchOn = true
+        isSwitchOn.value = true
         val turnedOnAt = nowSecond()
         repeat(REST_FIXES + 1) { fix(5, 60.0) }
         assertThat(process.active.isAutoPaused).isTrue()
@@ -453,8 +557,10 @@ class WatchRecorderAutoPauseTest {
         val process = started()
         walkAndRest()
 
-        isSwitchOn = false
-        fix(5, 60.0)
+        // Indoors, where no position may come to notice it with.
+        clock.advanceBy(Duration.ofMinutes(1))
+        isSwitchOn.value = false
+        runCurrent()
 
         assertThat(process.active.isPaused).isTrue()
         assertThat(process.active.isAutoPaused).isFalse()

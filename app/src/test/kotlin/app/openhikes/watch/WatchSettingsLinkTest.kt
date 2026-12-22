@@ -61,6 +61,20 @@ class WatchSettingsLinkTest {
         assertThat(told()).containsExactly(WATCH to false)
     }
 
+    /** The one message Play services starts the phone app for: a start tells every nearby watch too. */
+    @Test
+    fun aWatchThatOffersAHikeHearsTheSwitchToo() = runTest {
+        startLink()
+        settings.setAutoPauseEnabled(false)
+        runCurrent()
+        link.clearSent()
+
+        link.deliver(WATCH, WatchLinkPaths.WALK_OFFER, ByteArray(0))
+        runCurrent()
+
+        assertThat(told()).containsExactly(WATCH to false)
+    }
+
     @Test
     fun aNodeThatIsNotNearbyIsNotAnswered() = runTest {
         startLink()

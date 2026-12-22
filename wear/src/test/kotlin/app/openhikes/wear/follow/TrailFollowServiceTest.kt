@@ -108,7 +108,7 @@ class TrailFollowServiceTest {
             follow = controller,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            autoPauseSwitch = { true },
+            autoPauseSwitch = { flowOf(true) },
             clock = HikeClock(clock),
             ioDispatcher = io,
             scope = backgroundScope

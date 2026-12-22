@@ -131,30 +131,8 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
      * The point [fix] becomes if the recording rules keep it at [nowEpochMillis], or `null`.
      * Changes nothing: the caller journals the point, then [apply]s it.
      */
-    fun admit(fix: LocationFix, nowEpochMillis: Long): RecordingPoint? {
-        val kept = isRecording(fix) &&
-            RecordingFixPolicy.accepts(
-                fix = fix,
-                afterPrevious = lastKept,
-                motionState = RecordingMotionState.UNKNOWN,
-                nowEpochMillis = nowEpochMillis
-            )
-        return if (!kept) {
-            null
-        } else {
-            // Kept only when it reads back by the journal's and the phone's own rule.
-            RecordingPoint(
-                latitude = fix.latitude,
-                longitude = fix.longitude,
-                timestampEpochMillis = fix.timestampEpochMillis,
-                horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
-                elevationMeters = AltitudePolicy.trustedAltitude(fix.elevationMeters, fix.verticalAccuracyMeters),
-                courseDegrees = LocationFixPolicy.course(fix),
-                speedMps = fix.speedMps?.takeIf { it.isFinite() && it >= 0.0 },
-                flags = if (resumesAfterPause) RecordingPointFlags.RESUMED else RecordingPointFlags.NONE
-            ).takeIf(WatchWalk::isValidPoint)
-        }
-    }
+    fun admit(fix: LocationFix, nowEpochMillis: Long): RecordingPoint? =
+        if (isRecording(fix)) pointOf(fix, lastKept, resumesAfterPause, nowEpochMillis) else null
 
     /**
      * [now] when the journal has to be told of it: the watch's wall clock was changed since the last
@@ -331,5 +309,55 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             for (index in 1 until entries.size) session.apply(entries[index])
             return session
         }
+    }
+}
+
+/**
+ * What takes the walk on from the pause it made itself, now that [departure] ends it: the resume,
+ * and the ground walked since by the rules of [WatchRecordingSession.admit]. Like that, it changes
+ * nothing: the caller journals them as one, so none of that ground is left out, and then applies each.
+ */
+fun WatchRecordingSession.walkOnEntries(
+    departure: WatchAutoPause.Departure,
+    clockMark: HikeClockMark? = null
+): List<WatchJournalEntry> {
+    val resumed = resumeEntry(departure.sinceEpochMillis, clockMark) ?: return emptyList()
+    var previous: RecordingPoint? = null
+    val ground = departure.walkedAway
+        .filter { it.fix.timestampEpochMillis >= resumed.atEpochMillis }
+        .mapNotNull { held ->
+            pointOf(held.fix, previous, resumes = previous == null, held.receivedAtEpochMillis)
+                ?.also { previous = it }
+        }
+    return listOf(resumed) + ground.map { WatchJournalEntry.Point(it) }
+}
+
+/** The point [fix] becomes after [previous] if the recording rules keep it at [nowEpochMillis], or `null`. */
+private fun pointOf(
+    fix: LocationFix,
+    previous: RecordingPoint?,
+    resumes: Boolean,
+    nowEpochMillis: Long
+): RecordingPoint? {
+    val kept = RecordingFixPolicy.accepts(
+        fix = fix,
+        afterPrevious = previous,
+        motionState = RecordingMotionState.UNKNOWN,
+        nowEpochMillis = nowEpochMillis
+    )
+    return if (!kept) {
+        null
+    } else {
+        // Kept only when it reads back by the journal's and the phone's own rule.
+        RecordingPoint(
+            latitude = fix.latitude,
+            longitude = fix.longitude,
+            timestampEpochMillis = fix.timestampEpochMillis,
+            horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
+            elevationMeters = AltitudePolicy.trustedAltitude(fix.elevationMeters, fix.verticalAccuracyMeters),
+            courseDegrees = LocationFixPolicy.course(fix),
+            speedMps = fix.speedMps?.takeIf { it.isFinite() && it >= 0.0 },
+            flags = if (resumes) RecordingPointFlags.RESUMED else RecordingPointFlags.NONE
+        ).takeIf(WatchWalk::isValidPoint)
     }
 }

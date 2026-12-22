@@ -29,17 +29,18 @@ class FileWatchJournalStoreTest {
     @Test
     fun entriesReadBackInTheOrderWritten() {
         store.begin(began)
-        store.append(point)
-        store.append(WatchJournalEntry.Paused(7_000L))
+        store.append(listOf(point))
+        store.append(listOf(WatchJournalEntry.Paused(7_000L), WatchJournalEntry.Resumed(9_000L)))
 
         assertThat(entries(FileWatchJournalStore(directory).read()))
-            .containsExactly(began, point, WatchJournalEntry.Paused(7_000L)).inOrder()
+            .containsExactly(began, point, WatchJournalEntry.Paused(7_000L), WatchJournalEntry.Resumed(9_000L))
+            .inOrder()
     }
 
     @Test
     fun beginningANewWalkReplacesTheLastJournalWhole() {
         store.begin(began)
-        store.append(point)
+        store.append(listOf(point))
 
         val next = WatchJournalEntry.Began("walk-2", 9_000L, "Ridge Loop")
         store.begin(next)
@@ -51,12 +52,12 @@ class FileWatchJournalStoreTest {
     @Test
     fun aTornLastLineIsLeftOutAndTheNextEntryStillReads() {
         store.begin(began)
-        store.append(point)
+        store.append(listOf(point))
         val file = File(directory, "journal.jsonl")
         file.appendBytes(WatchJournalCodec.encodeLine(WatchJournalEntry.Paused(7_000L)).copyOf(6))
 
         assertThat(entries(store.read())).containsExactly(began, point).inOrder()
-        store.append(WatchJournalEntry.Paused(8_000L))
+        store.append(listOf(WatchJournalEntry.Paused(8_000L)))
 
         assertThat(entries(store.read()))
             .containsExactly(began, point, WatchJournalEntry.Unreadable, WatchJournalEntry.Paused(8_000L)).inOrder()
@@ -65,11 +66,11 @@ class FileWatchJournalStoreTest {
     @Test
     fun readingNeverChangesTheFileAndKeepsEveryRecordAfterOneThatDoesNotRead() {
         store.begin(began)
-        store.append(point)
+        store.append(listOf(point))
         val file = File(directory, "journal.jsonl")
         file.appendBytes("{\"e\":\"lap\",\"at\":6500}\n".encodeToByteArray())
         val later = WatchJournalEntry.Point(RecordingPoint(47.0001, 19.0, 11_000L, 5.0))
-        store.append(later)
+        store.append(listOf(later))
         file.appendBytes("{\"e\":\"pau".encodeToByteArray())
         val before = file.readBytes()
 

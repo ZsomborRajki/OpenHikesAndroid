@@ -91,7 +91,7 @@ class WatchRecordingServiceTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            autoPauseSwitch = { true },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope

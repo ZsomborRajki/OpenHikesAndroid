@@ -30,6 +30,16 @@ class WatchAutoPause(policy: AutoPausePolicy = AutoPausePolicy.Standard) {
     val decisionEpochMillis: Long?
         get() = rule.decisionEpochMillis
 
+    /**
+     * The departure the rule has called, with the ground held since, until [reset]: `null` before it
+     * is called, and while recording.
+     */
+    val departure: Departure?
+        get() = departedAtEpochMillis?.let { departedAt ->
+            val walkedAway = held.filter { it.fix.timestampEpochMillis >= departedAt }
+            Departure(maxOf(departedAt, held.first().fix.timestampEpochMillis), walkedAway)
+        }
+
     /** Shows the rule a fix of a walk recording: when the hiker stopped, once they have, or `null`. */
     fun observe(fix: LocationFix, nowEpochMillis: Long): Long? =
         if (isCurrent(fix, nowEpochMillis)) stoppedSince(rule.observe(fix.forRule())) else null
@@ -39,7 +49,7 @@ class WatchAutoPause(policy: AutoPausePolicy = AutoPausePolicy.Standard) {
         stoppedSince(rule.tick(nowEpochMillis, motion = AutoPauseWatch.Motion.UNKNOWN))
 
     /**
-     * Holds a fix of a walk paused by itself, and answers with the departure once the rule calls it.
+     * Holds a fix of a walk paused by itself, and answers with the [departure] once the rule calls it.
      * Answers again with every later fix until [reset], for a resume the disk would not take yet.
      */
     fun hold(fix: LocationFix, receivedAtEpochMillis: Long): Departure? {
@@ -49,10 +59,7 @@ class WatchAutoPause(policy: AutoPausePolicy = AutoPausePolicy.Standard) {
         if (departedAtEpochMillis == null) {
             departedAtEpochMillis = (rule.observe(fix.forRule()) as? AutoPauseWatch.Event.Departed)?.sinceEpochMillis
         }
-        return departedAtEpochMillis?.let { departedAt ->
-            val walkedAway = held.filter { it.fix.timestampEpochMillis >= departedAt }
-            Departure(maxOf(departedAt, held.first().fix.timestampEpochMillis), walkedAway)
-        }
+        return departure
     }
 
     /** Forgets the stop and the fixes held: the walk began, resumed, or was paused another way. */

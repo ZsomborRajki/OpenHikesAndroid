@@ -35,8 +35,8 @@ import kotlinx.serialization.json.Json
  *   [WALK_CHUNK] even while OpenHikes is not running: its manifest listens for those two paths
  *   alone.
  * - [SETTINGS] is the phone telling the watch which of its switches count there too: Auto-Pause.
- *   Sent as the phone app starts, when the switch changes, and with every [RECORDING_REQUEST], so
- *   one missed out of reach is made up for. A path of its own rather than a field of [RECORDING],
+ *   Sent as the phone app starts, when the switch changes, and at every [RECORDING_REQUEST] and
+ *   [WALK_OFFER], so one missed out of reach is made up for. A path of its own rather than a field of [RECORDING],
  *   because a reading also starts and ends the phone's hike on the watch.
  */
 object WatchLinkPaths {
