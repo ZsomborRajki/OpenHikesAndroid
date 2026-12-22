@@ -94,9 +94,27 @@ class TrailPhotosOverlayState @Inject constructor() {
 
     fun setClaim(claim: TrailPhotosClaim) {
         synchronized(lock) {
-            claimsByRoute[claim.routeKey] = claim
-            claimsFlow.value = HashMap(claimsByRoute)
+            publishClaim(claim)
         }
+    }
+
+    /** Keeps an open callout if its photo is still present, even when the group's ID changes. */
+    fun setPins(routeKey: Any, pins: List<MapPhotoPinItem>, handler: TrailPhotosMapInteractionHandler) {
+        synchronized(lock) {
+            val previous = claimsByRoute[routeKey]?.overlay
+            val selected = previous?.selectedPinId?.let { id -> pins.firstOrNull { it.contains(id) } }
+            val overlay = MapTrailPhotosOverlay(
+                pins = pins,
+                selectedPinId = selected?.id,
+                selectionToken = previous?.selectionToken ?: 0L
+            )
+            publishClaim(TrailPhotosClaim(routeKey, overlay, handler))
+        }
+    }
+
+    private fun publishClaim(claim: TrailPhotosClaim) {
+        claimsByRoute[claim.routeKey] = claim
+        claimsFlow.value = HashMap(claimsByRoute)
     }
 
     fun clearClaim(routeKey: Any) {

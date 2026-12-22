@@ -100,7 +100,7 @@ internal class HikeCommonsPhotoStore @Inject constructor(
             database.withTransaction {
                 // The switch turned off since the question went out: nothing more lands, and the
                 // hike is not written down as answered.
-                if (!permits() || !holdsLine(hikeId, lineRevision)) {
+                if (!holdsLine(hikeId, lineRevision) || !permits()) {
                     false
                 } else {
                     if (hikePhotoDao.getById(photoId) == null) hikePhotoDao.insert(entity)

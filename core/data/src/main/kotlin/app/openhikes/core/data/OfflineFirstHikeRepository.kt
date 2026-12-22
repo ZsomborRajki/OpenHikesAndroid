@@ -163,6 +163,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             stagingRoot = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME),
             gpxImportStore = gpxImportStore,
             photoStore = photoStore,
+            clock = clock,
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher,
             archiveLimits = { singleHikeArchiveLimits }
