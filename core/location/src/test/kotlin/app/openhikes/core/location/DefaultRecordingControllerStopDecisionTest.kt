@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.EmptySessionDiscardResult
@@ -103,13 +104,14 @@ class DefaultRecordingControllerStopDecisionTest {
 
     private fun createHarness(dispatcher: CoroutineDispatcher): StopDecisionHarness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val journal = TrackJournal(tempFolder.newFolder(), clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(tempFolder.newFolder(), hikeClock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
         val hikeRepository = LocalFakeHikeRepository()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),
@@ -128,7 +130,7 @@ class DefaultRecordingControllerStopDecisionTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = userSettingsRepository,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),

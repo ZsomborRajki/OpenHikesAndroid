@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.app.ForegroundServiceStartNotAllowedException
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.EmptySessionDiscardResult
@@ -653,10 +654,11 @@ class DefaultRecordingControllerTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false)
     ): Harness {
         val clock = TestClock()
+        val hikeClock = HikeClock(clock)
         val baseContext: CoroutineContext = exceptionHandler?.let { SupervisorJob() + dispatcher + it }
             ?: (SupervisorJob() + dispatcher)
         val scope = CoroutineScope(baseContext)
-        val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
         val barometerFeed = LocalFakeBarometerFeed()
         val powerMonitor = LocalFakeDevicePowerMonitor()
@@ -664,14 +666,15 @@ class DefaultRecordingControllerTest {
         val hikeRepository = LocalFakeHikeRepository()
         val serviceBridge = LocalFakeServiceBridge()
         val reminderNotifier = LocalFakeHikeReminderNotifier()
-        val reminderController = DefaultHikeReminderController(reminderNotifier, userSettingsRepository, clock, scope)
+        val reminderController =
+            DefaultHikeReminderController(reminderNotifier, userSettingsRepository, hikeClock, scope)
         val notificationController = LiveUpdateNotificationController(
             builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
             poster = LocalFakeNotificationPoster(),
             clock = clock
         )
         val controller = DefaultRecordingController(
-            clock = clock,
+            clock = hikeClock,
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = barometerFeed,

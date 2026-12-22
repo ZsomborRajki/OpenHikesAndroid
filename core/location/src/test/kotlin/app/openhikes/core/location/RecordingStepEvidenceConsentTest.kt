@@ -4,6 +4,7 @@ import android.app.Application
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.location.StepEvidenceRecording.Companion.AGREED
@@ -61,7 +62,7 @@ class RecordingStepEvidenceConsentTest {
             val access = AndroidMotionSensorAccess(app)
             val shipped = recordTheLongFork(
                 access = access,
-                counter = { clock -> AndroidStepCountSensor(app, clock) },
+                counter = { clock -> AndroidStepCountSensor(app, HikeClock(clock)) },
                 onRecording = { assertThat(sensorManager.listeners).isEmpty() }
             )
 

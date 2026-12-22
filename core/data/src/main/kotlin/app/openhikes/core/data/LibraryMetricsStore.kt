@@ -26,6 +26,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
+import app.openhikes.core.model.highestMeters
 import java.io.IOException
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -298,6 +299,7 @@ internal class LibraryMetricsStore(
             val currentRevision = revisions[entity.hikeId]
             val trailHasChanged = currentRevision != null && !domain.isAlong(currentRevision)
             var climbMeters = 0.0
+            var highestMeters: Double? = null
             var footprint: LibraryFootprint? = null
             if (!isRecordingsOwn && !trailHasChanged) {
                 val route = routes[entity.hikeId]
@@ -307,7 +309,9 @@ internal class LibraryMetricsStore(
                         profile to LibraryFootprint.Line(profile)
                     }
                     climbMeters = profile.climb(coverage)?.gainMeters ?: 0.0
-                    footprint = groundLine.footprint(coverage.ranges)
+                    val stretches = coverage.ranges
+                    highestMeters = profile.highestMeters(route, stretches)
+                    footprint = groundLine.footprint(stretches)
                 }
             }
             LibraryWalkFacts(
@@ -318,6 +322,7 @@ internal class LibraryMetricsStore(
                 walkedMeters = coverage.walkedMeters,
                 activeSeconds = domain.activeSeconds,
                 climbMeters = climbMeters,
+                highestMeters = highestMeters,
                 isRecordingsOwn = isRecordingsOwn,
                 trailHasChanged = trailHasChanged,
                 footprint = footprint,

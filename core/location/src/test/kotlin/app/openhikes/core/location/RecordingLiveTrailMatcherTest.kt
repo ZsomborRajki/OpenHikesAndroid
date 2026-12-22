@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
@@ -30,7 +31,7 @@ class RecordingLiveTrailMatcherTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val runtime = RecordingSessionRuntime(
-            clock = TestClock(),
+            clock = HikeClock(TestClock()),
             locationFeed = LocalFakeLocationFeed(),
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),
@@ -84,7 +85,7 @@ class RecordingLiveTrailMatcherTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val runtime = RecordingSessionRuntime(
-            clock = TestClock(),
+            clock = HikeClock(TestClock()),
             locationFeed = LocalFakeLocationFeed(),
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),

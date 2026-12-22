@@ -71,12 +71,14 @@ internal class TrailWalkLocationSupport(
     private fun desiredLocationProfile(walk: TrailWalkRuntimeState): RecordingEnergyProfile? {
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
         val wantsPrecise = walk.activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
-            walk.arrivalConfirmation != null ||
             (walk.isAppInForeground && walk.foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
         val wantsPausedWatch = walk.activeRecord?.phase == TrailWalkPhase.PAUSED &&
             hikeReminderController.isWatchingPausedWalk
+        val arrival = walk.arrivalConfirmation
         return when {
             wantsPrecise -> RecordingEnergyProfile.Precise
+            // An arrival's GPS ends by itself when its time is up, even while the phone sleeps.
+            arrival != null -> RecordingEnergyProfile.Precise.copy(endsAtElapsedMillis = arrival.givesUpAtElapsedMillis)
             wantsPausedWatch -> RecordingEnergyProfile.PausedWatch
             else -> null
         }

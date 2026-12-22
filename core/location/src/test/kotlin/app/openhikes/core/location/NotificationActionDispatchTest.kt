@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.storage.LibraryStorage
@@ -259,6 +260,7 @@ class NotificationActionDispatchTest {
     }
 
     private fun TestScope.launchProcess(): Process {
+        val hikeClock = HikeClock(clock)
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val recording =
             launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, recordingRepository)
@@ -266,7 +268,7 @@ class NotificationActionDispatchTest {
         val settings = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = true))
         val poster = LocalFakeNotificationPoster()
         val walk = DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = walkRepository,
             userSettingsRepository = settings,
             weatherRepository = LocalFakeWeatherRepository(),
@@ -281,7 +283,7 @@ class NotificationActionDispatchTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settings,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ),
             junctionProvider = NoJunctions,

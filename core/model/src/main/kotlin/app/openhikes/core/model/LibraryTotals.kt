@@ -22,6 +22,12 @@ data class LibraryOuting(
     val walkedMeters: Double,
     /** `null` when a walk's trail was redrawn since it was walked. */
     val climbMeters: Double?,
+    /**
+     * The highest it reached, which Highest is chosen by: a clocked hike's highest point, and the
+     * highest on the stretches a walk covered, never its trail's. `null` where that is not known: no
+     * height there, or a trail redrawn since it was walked.
+     */
+    val highestMeters: Double?,
     val movingSeconds: Double,
     val isWalk: Boolean,
     /**
@@ -152,7 +158,13 @@ data class LibraryWalkFacts(
      * How much of its trail the walk covered, from 0 to 1, by the trail's length at the time
      * ([HikeWalk.coveredFraction]). Read by the History's rows and by no figure.
      */
-    val coveredFraction: Double = 0.0
+    val coveredFraction: Double = 0.0,
+    /**
+     * The highest height on the stretches the walk covered, along the line its trail draws now
+     * ([RouteProfile.highestMeters]); `null`, which is never the highest, when no point on them has
+     * one, and not read when [trailHasChanged], as [climbMeters] is not.
+     */
+    val highestMeters: Double? = null
 )
 
 /**
@@ -365,6 +377,7 @@ data class LibraryTotals(
                     distanceMeters = hike.distanceMeters,
                     walkedMeters = hike.distanceMeters,
                     climbMeters = hike.climbMeters ?: 0.0,
+                    highestMeters = hike.highestMeters,
                     movingSeconds = hike.movingSeconds ?: 0.0,
                     isWalk = false
                 )
@@ -379,6 +392,8 @@ data class LibraryTotals(
                     distanceMeters = walk.coveredMeters * share,
                     walkedMeters = walk.walkedMeters * share,
                     climbMeters = if (walk.trailHasChanged) null else walk.climbMeters * share,
+                    // Reached or not, whatever share of its hours a clock took.
+                    highestMeters = if (walk.trailHasChanged) null else walk.highestMeters,
                     movingSeconds = walk.activeSeconds * share,
                     isWalk = true,
                     walkId = walk.walkId
@@ -438,7 +453,7 @@ data class LibraryTotals(
                     distanceMeters = outing.distanceMeters,
                     walkedMeters = outing.walkedMeters,
                     climbMeters = if (hike.climbMeters == null) null else outing.climbMeters,
-                    highestMeters = if (outing.climbMeters == null) null else hike.highestMeters
+                    highestMeters = outing.highestMeters
                 )
             }
         }

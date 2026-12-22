@@ -7,8 +7,8 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.ServiceCompat
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.MainDispatcher
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.model.LiveUpdateActionTarget
@@ -47,7 +47,7 @@ class RecordingForegroundService : Service() {
     lateinit var notificationController: LiveUpdateNotificationController
 
     @Inject
-    lateinit var clock: OpenHikesClock
+    lateinit var clock: HikeClock
 
     @Inject
     lateinit var titleWords: RecordingTitleWords
@@ -157,7 +157,7 @@ class RecordingForegroundService : Service() {
                         distanceMeters = stats.distanceMeters,
                         elevationGainMeters = stats.elevationGainMeters,
                         averageSpeedMps = stats.averageSpeedMps,
-                        timerStartEpochMillis = state.sessionStartedAtEpochMillis,
+                        timerStartEpochMillis = state.sessionStartedAtEpochMillis?.let(clock::toWallClock),
                         actionTarget = LiveUpdateActionTarget.Recording(activeSessionId)
                     )
                 }

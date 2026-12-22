@@ -2,7 +2,11 @@ package app.openhikes.core.location
 
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
+import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
@@ -117,4 +121,33 @@ internal class SyncMinuteTicks : MinuteTicks {
     fun tick() {
         minutes.tryEmit(Unit)
     }
+}
+
+/** A [TrailWalkController] whose walk a test sets by hand. */
+@Suppress("TooManyFunctions")
+internal class SyncWalkStub(
+    override val sessionState: MutableStateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState()),
+    override val progressState: MutableStateFlow<TrailWalkProgressState> =
+        MutableStateFlow(TrailWalkProgressState())
+) : TrailWalkController {
+    override fun activeSeconds(): Double = 600.0
+    override suspend fun restoreAtLaunch() = Unit
+    override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
+    override fun detachForegroundHike(hikeId: HikeId) = Unit
+    override suspend fun startByHand(hikeId: HikeId): Boolean = false
+    override suspend fun pause(): Boolean = false
+    override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
+    override suspend fun resume(): Boolean = false
+    override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
+    override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = TrailWalkEnd.Discarded
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = true
+    override fun onHikeDeleted(hikeId: HikeId) = Unit
+    override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit
+    override fun dismissStartNotice() = Unit
+    override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) = Unit
+    override fun consumeLastEndedWalk() = Unit
+    override fun onLocationPermissionDenied(hasCoarse: Boolean) = Unit
+    override fun dismissPermissionIssue() = Unit
+    override suspend fun setJunctionWarningsEnabled(enabled: Boolean) = true
+    override fun onAppForegrounded() = Unit
 }
