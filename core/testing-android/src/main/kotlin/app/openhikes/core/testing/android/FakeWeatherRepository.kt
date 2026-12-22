@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flow
 /**
  * Deterministic [WeatherRepository] fake for ViewModel and shell tests.
  */
+@Suppress("TooManyFunctions")
 class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeState.Idle) : WeatherRepository {
     val badgeStateFlow = MutableStateFlow(initialBadgeState)
     val refreshStateFlow = MutableStateFlow(WeatherRefreshState())
@@ -111,14 +112,7 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
         refreshCalls += 1
     }
 
-    /** Warnings opened from their notification, in order. */
-    val openedWarnings = mutableListOf<OpenedWeatherWarning>()
-    var holdsOpenedWarning = true
-
-    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
-        openedWarnings.add(warning)
-        return holdsOpenedWarning
-    }
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
 
     override suspend fun resolvePlaceForCurrentSubject() {
         resolvePlaceCalls += 1

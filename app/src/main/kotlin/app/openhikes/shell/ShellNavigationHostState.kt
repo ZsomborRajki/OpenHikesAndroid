@@ -308,8 +308,7 @@ internal fun rememberShellNavigationHost(
         onRequestEndWalkForRecording = onRequestEndWalkForRecording,
         onClearSearch = onClearSearch
     )
-    OpenOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
-    OpenOnRequest(externalRequests.openForecastRequestCount, actions.onOpenForecast)
+    OpenScreensOnRequest(externalRequests, actions.onOpenTrailMaker, actions.onOpenForecast)
     ReportMapFocusEffect(controllers, searchQueryState, currentSearchQuery, mapFocusGate)
     CoordinateShellNavigation(
         controllers = controllers,

@@ -193,7 +193,6 @@ fun OpenHikesApp(
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
-    val resolvedHomeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
 
     ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
     PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
@@ -249,7 +248,7 @@ fun OpenHikesApp(
         cameraActions = shellViewModel.createCameraActions(),
         attributionActions = rememberAttributionActions(shellViewModel),
         modifier = modifier,
-        homeContent = resolvedHomeContent
+        homeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
     )
 }
 
