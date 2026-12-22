@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">Otevře se v nastavení systému</string>
     <string name="settings_hike_reminders_title">Připomínky během túry</string>
     <string name="settings_hike_reminders_summary">Upozorní vás, když vyrazíte při pozastavené túře, zastavíte se na 15 minut během záznamu nebo na 30 minut při automatickém pozastavení, opustíte sledovanou trasu nebo když hrozí, že dorazíte po setmění.</string>
+    <string name="settings_notifications_off">Android nepovoluje aplikaci OpenHikes zobrazovat všechna oznámení, takže vám může uniknout průběh túry nebo připomínky. Túry běží dál jako obvykle.</string>
     <string name="settings_background_tracking_title">Sledování trasy na pozadí</string>
     <string name="settings_background_tracking_summary">OpenHikes může občas zkontrolovat vaši polohu, i když je aplikace zavřená, aby vás začal vést po trase, kterou jste naposledy otevřeli, jakmile po ní vyrazíte.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes nemá povoleno používat vaši polohu neustále, takže to nemůže fungovat.</string>

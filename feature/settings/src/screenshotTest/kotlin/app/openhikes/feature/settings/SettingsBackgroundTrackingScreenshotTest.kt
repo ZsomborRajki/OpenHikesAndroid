@@ -56,6 +56,17 @@ fun SettingsBackgroundTrackingNeedsNotificationsDarkPreview() {
     )
 }
 
+@PreviewTest
+@Preview(name = "Notifications Off Large Font 200%", showBackground = true, widthDp = 411, fontScale = 2.0f)
+@Composable
+fun SettingsNotificationsOffLargeFontPreview() {
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            NotificationsOffWarning(onOpenNotificationSettings = {})
+        }
+    }
+}
+
 @Composable
 private fun BackgroundTrackingPreviewSurface(darkTheme: Boolean, setting: BackgroundTrackingSetting) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {

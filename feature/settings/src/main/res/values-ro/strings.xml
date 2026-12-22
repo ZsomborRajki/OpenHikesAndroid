@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">Se deschide în setările sistemului</string>
     <string name="settings_hike_reminders_title">Mementouri pentru drumeții</string>
     <string name="settings_hike_reminders_summary">Vă anunță când vă puneți în mișcare în timp ce o drumeție este suspendată, când vă opriți 15 minute în timpul înregistrării sau 30 de minute cu Suspendare automată, când părăsiți traseul pe care îl urmați sau când s-ar putea să terminați după lăsarea întunericului.</string>
+    <string name="settings_notifications_off">Android nu permite ca OpenHikes să afișeze toate notificările, așa că puteți rata progresul sau mementourile unei drumeții. Drumețiile funcționează în continuare ca de obicei.</string>
     <string name="settings_background_tracking_title">Urmărirea traseului în fundal</string>
     <string name="settings_background_tracking_summary">OpenHikes poate verifica din când în când unde vă aflați cât timp aplicația este închisă, pentru a începe să urmeze ultimul traseu deschis imediat ce porniți pe el.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes nu are permisiunea să vă folosească localizarea tot timpul, deci această funcție nu poate rula.</string>

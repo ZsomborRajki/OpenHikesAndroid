@@ -171,7 +171,8 @@ class FakeRecordingController(
             sessionStartedAtEpochMillis = defaultStartEpochMillis,
             draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords),
             libraryUnavailable = keepsStopsUnsaved,
-            recoverySettled = true
+            recoverySettled = true,
+            isLocationConfirmed = true
         )
         traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
     }
@@ -214,7 +215,8 @@ class FakeRecordingController(
             phase = resumedPhase,
             isAutoPaused = false,
             recoveryState = RecordingRecoveryState.Absent,
-            failure = null
+            failure = null,
+            isLocationConfirmed = true
         )
     }
 

@@ -39,6 +39,12 @@ tasks {
         enableStricterValidation = true
         failOnWarning = true
     }
+    test {
+        // ConventionPluginListTest reads it, so a change to it alone must run the tests again.
+        inputs.file(layout.settingsDirectory.file("../AGENTS.md"))
+            .withPropertyName("agentsFile")
+            .withPathSensitivity(PathSensitivity.NONE)
+    }
 }
 
 gradlePlugin {
