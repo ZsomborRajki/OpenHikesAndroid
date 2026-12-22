@@ -399,7 +399,8 @@ class DefaultRecordingControllerTest {
             assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
             assertThat(harness.controller.state.value.sessionId).isNotNull()
             assertThat(harness.locationFeed.activeProfile.value).isNull()
-            assertThat(harness.locationFeed.stopCount).isAtLeast(1)
+            // Never asked for, so whoever else has it keeps it.
+            assertThat(harness.locationFeed.stopCount).isEqualTo(0)
             assertThat(harness.journal.loadSession()).isNotNull()
 
             harness.controller.dismissFailure()

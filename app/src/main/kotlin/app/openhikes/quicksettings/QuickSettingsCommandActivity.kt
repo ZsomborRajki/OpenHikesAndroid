@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import app.openhikes.MainActivity
+import app.openhikes.core.location.HikeReminderResumeScreen
+import app.openhikes.core.model.LiveUpdateActionTarget
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,10 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Trusted in-process commands issued only by [HikeRecordingTileService] and by the launcher
- * shortcuts in `res/xml/shortcuts.xml`, through the non-exported [QuickSettingsCommandActivity]
- * trampoline, so exported deep links on [MainActivity] can never trigger recording start/stop
- * actions from untrusted apps.
+ * Trusted in-process commands issued only by [HikeRecordingTileService], by the launcher shortcuts
+ * in `res/xml/shortcuts.xml` and by *Resume* on a hike reminder, through the non-exported
+ * [QuickSettingsCommandActivity] trampoline, so exported deep links on [MainActivity] can never
+ * trigger recording start/stop actions from untrusted apps.
  *
  * A launcher starts a shortcut as OpenHikes itself, which is what lets it reach the non-exported
  * trampoline; no other app can. [START_RECORDING] and [OPEN_TRAIL_MAKER] wire values are therefore
@@ -31,31 +33,43 @@ enum class QuickSettingsCommand(val wireValue: String) {
     /** Opens the recording screen, which says a stopped recording was kept rather than saved. */
     SHOW_KEPT_RECORDING("show_kept_recording"),
     WALK_END_CONFLICT("walk_end_conflict"),
-    OPEN_TRAIL_MAKER("open_trail_maker");
+    OPEN_TRAIL_MAKER("open_trail_maker"),
+
+    /** Resumes the recording or walk a hike reminder was about, and shows it: see [HikeReminderResumeScreen]. */
+    RESUME_REMINDED("resume_reminded");
 
     companion object {
         fun fromWireValue(value: String?): QuickSettingsCommand? = entries.firstOrNull { it.wireValue == value }
     }
 }
 
+/** A command on its way to [MainActivity], with the outing it is about when it names one. */
+data class PendingQuickSettingsCommand(
+    val sequence: Long,
+    val command: QuickSettingsCommand,
+    val target: LiveUpdateActionTarget? = null
+)
+
 /**
  * In-memory trusted handoff between [QuickSettingsCommandActivity] and [MainActivity].
  */
 @Singleton
 class QuickSettingsCommandRelay @Inject constructor() {
-    private val pendingState = MutableStateFlow<Pair<Long, QuickSettingsCommand>?>(null)
+    private val pendingState = MutableStateFlow<PendingQuickSettingsCommand?>(null)
 
-    val pendingCommand: StateFlow<Pair<Long, QuickSettingsCommand>?> = pendingState.asStateFlow()
+    val pendingCommand: StateFlow<PendingQuickSettingsCommand?> = pendingState.asStateFlow()
 
-    fun post(command: QuickSettingsCommand) {
-        pendingState.update { current -> ((current?.first ?: 0L) + 1L) to command }
+    fun post(command: QuickSettingsCommand, target: LiveUpdateActionTarget? = null) {
+        pendingState.update { current ->
+            PendingQuickSettingsCommand(sequence = (current?.sequence ?: 0L) + 1L, command = command, target = target)
+        }
     }
 
-    fun consume(sequence: Long): QuickSettingsCommand? {
+    fun consume(sequence: Long): PendingQuickSettingsCommand? {
         val current = pendingState.value
-        return if (current != null && current.first == sequence) {
+        return if (current != null && current.sequence == sequence) {
             pendingState.value = null
-            current.second
+            current
         } else {
             null
         }
@@ -67,8 +81,8 @@ class QuickSettingsCommandRelay @Inject constructor() {
 }
 
 /**
- * Non-exported trampoline Activity targeted by immutable Quick Settings tile [android.app.PendingIntent]s
- * and by the static launcher shortcuts.
+ * Non-exported trampoline Activity targeted by the immutable [android.app.PendingIntent]s of the Quick
+ * Settings tile and of *Resume* on a hike reminder, and by the static launcher shortcuts.
  *
  * Brings [MainActivity] into the foreground (establishing while-in-use location foreground-service
  * eligibility on Android 16+) and posts the validated [QuickSettingsCommand] into the in-process
@@ -86,7 +100,7 @@ class QuickSettingsCommandActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val command = QuickSettingsCommand.fromWireValue(intent?.getStringExtra(EXTRA_COMMAND))
         if (command != null) {
-            commandRelay.post(command)
+            commandRelay.post(command, target = intent?.let { HikeReminderResumeScreen.targetOf(it) })
             val launchMain = Intent(this, MainActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or

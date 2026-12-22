@@ -156,7 +156,8 @@ class WatchRecordingMirror @Inject constructor(
         }
         WatchRecordingAction.RESUME -> {
             if (state.phase == RecordingPhase.PAUSED) recordingController.resume(expectedSessionId = sessionId)
-            null
+            // Its reason, and what to do about it, are on the phone's recording screen.
+            WatchCommandRefusal.FINISH_ON_PHONE.takeIf { recordingController.state.value.isResumeRefused }
         }
         WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording(expectedSessionId = sessionId).refusal()
     }

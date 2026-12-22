@@ -194,7 +194,12 @@ internal class MapActivityCapsuleCoordinator(
         scope.launch {
             when (pauseControl) {
                 CapsulePauseControl.PAUSE -> recordingController.pause(expectedSessionId)
-                CapsulePauseControl.RESUME -> recordingController.resume(expectedSessionId)
+                CapsulePauseControl.RESUME -> {
+                    recordingController.resume(expectedSessionId)
+                    if (recordingController.state.value.isResumeRefused) {
+                        walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.FOLLOWING) }
+                    }
+                }
             }
         }
     }

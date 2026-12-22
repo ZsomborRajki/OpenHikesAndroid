@@ -186,13 +186,21 @@ internal class RecordingLifecycleSupport(
         }
     }
 
+    /**
+     * A recording cut off with its process comes back paused, which only this process knows: the
+     * hiker's own Pause is what writes it down, or the next launch would go on recording.
+     */
     fun pause() {
-        if (autoPauseSupport.isAutoPaused) {
-            autoPauseSupport.takeOverAsManualPause()
-            return
-        }
         val current = runtime.stateFlow.value
-        if (!current.isCapturingFixes && !current.isLocationOff) return
+        when {
+            autoPauseSupport.isAutoPaused -> autoPauseSupport.takeOverAsManualPause()
+            current.isCapturingFixes || current.isLocationOff -> pauseCapture(current)
+            current.phase == RecordingPhase.PAUSED && current.recoveryState is RecordingRecoveryState.NeedsDecision ->
+                locationOffPause.pauseJournal(clock.now().toEpochMilli(), reopens = true)
+        }
+    }
+
+    private fun pauseCapture(current: RecordingSessionState) {
         autoPauseSupport.reset()
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
         liveTrailMatcher.cancelPrefetches()
@@ -245,13 +253,22 @@ internal class RecordingLifecycleSupport(
     /**
      * Goes on from a pause. With Location off there is nothing to go on with: a recording that
      * already waits for it goes on waiting, and any other begins to.
+     *
+     * Without access to location the hiker's own pause stays as it was, on disk too, and says why
+     * ([RecordingSessionState.failure]). A reminder to resume goes away only once the recording goes
+     * on, so that after a refusal it can be tapped again.
      */
     suspend fun resume(isServiceRunning: Boolean = false) {
         val current = runtime.stateFlow.value
         val waitsAlready = current.isLocationOff && locationFeed.isLocationOff.value
-        if (current.phase == RecordingPhase.PAUSED && !waitsAlready) {
+        val isHikersPause = current.phase == RecordingPhase.PAUSED && !current.isAutoPaused && !current.isLocationOff
+        val refusal = if (isHikersPause) locationFeed.missingAccess() else null
+        if (refusal != null) {
+            // Cleared first, so that a second refusal is felt like the first.
+            runtime.stateFlow.value = current.copy(failure = null)
+            runtime.stateFlow.value = current.copy(failure = refusal)
+        } else if (current.phase == RecordingPhase.PAUSED && !waitsAlready) {
             autoPauseSupport.reset()
-            hikeReminderController.recordingDidResume()
             runtime.hasParkedPausedSensors = false
             if (verifyFineLocationPermission(endOnFail = true)) {
                 val resumedAtMillis = try {
@@ -285,6 +302,7 @@ internal class RecordingLifecycleSupport(
             isLocationConfirmed = false
         )
         if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true, isServiceRunning)) return
+        hikeReminderController.recordingDidResume()
         runtime.elevationFilter.restart(elevationMeters = carriedElevation)
         locationOffPause.startSensorsOrBegin(resumedAtMillis)
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
@@ -565,18 +583,9 @@ internal class RecordingLifecycleSupport(
     }
 
     private fun verifyFineLocationPermission(endOnFail: Boolean = false): Boolean {
-        locationFeed.refreshPermissionStatus()
-        return when (locationFeed.permissionStatus.value) {
-            LocationPermissionStatus.GRANTED_FINE -> true
-            LocationPermissionStatus.GRANTED_COARSE -> {
-                runtime.fail(RecordingFailure.PreciseLocationRequired, endLocationUpdates = endOnFail)
-                false
-            }
-            LocationPermissionStatus.DENIED -> {
-                runtime.fail(RecordingFailure.LocationDenied, endLocationUpdates = endOnFail)
-                false
-            }
-        }
+        val missing = locationFeed.missingAccess() ?: return true
+        runtime.fail(missing, endLocationUpdates = endOnFail)
+        return false
     }
 
     private suspend fun persistPreparedSave(pending: PendingPreparedSave): Result<Hike> {

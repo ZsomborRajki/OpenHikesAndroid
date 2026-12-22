@@ -175,9 +175,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
      * [RecordingStartHandoff.START] by starting; an exported link only opens the recording screen.
      */
     suspend fun foregroundStartHandoff(): RecordingStartHandoff {
-        settleColdRecoveryIfNeeded(automaticallyResume = true)
-        // The shell can already be opening the journal. Only its settled state decides the handoff.
-        val state = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
+        val state = settledRecording(automaticallyResume = true)
         return when {
             // A stopped recording kept for a launch that can save it holds the journal a new one
             // would replace: the recording screen says so.
@@ -185,6 +183,13 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             trailWalkController.sessionState.value.isWalkActive -> RecordingStartHandoff.CONFIRM_WALK_END
             else -> RecordingStartHandoff.START
         }
+    }
+
+    /** The recording, once whatever an earlier process left open is restored, a followed trail included. */
+    internal suspend fun settledRecording(automaticallyResume: Boolean): RecordingSessionState {
+        settleColdRecoveryIfNeeded(automaticallyResume)
+        // The shell can already be opening the journal. Only its settled state decides anything.
+        return recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
     }
 
     private suspend fun settleColdRecoveryIfNeeded(automaticallyResume: Boolean = false) {

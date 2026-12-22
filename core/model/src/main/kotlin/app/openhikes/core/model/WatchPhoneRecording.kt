@@ -138,7 +138,11 @@ data class HeldPhoneRecording(
      * talking mid-hike (its app was killed, or it walked off with someone else) must not leave a
      * stopwatch running on the wrist.
      */
-    fun isExpiredAt(nowMonotonicMillis: Long): Boolean = nowMonotonicMillis - receivedAtMonotonicMillis >= EXPIRY_MILLIS
+    fun isExpiredAt(nowMonotonicMillis: Long): Boolean = millisUntilExpiryAt(nowMonotonicMillis) <= 0L
+
+    /** How much longer this reading is believed, for a surface that has to say so ahead of time. */
+    fun millisUntilExpiryAt(nowMonotonicMillis: Long): Long =
+        receivedAtMonotonicMillis + EXPIRY_MILLIS - nowMonotonicMillis
 
     companion object {
         private const val MILLIS_PER_SECOND = 1000.0

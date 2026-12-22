@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,13 +105,15 @@ internal class DefaultRecordingController @Inject constructor(
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val journalQueue = SerialTaskQueue(applicationScope)
     private val startedMotionFeed = StartedMotionFeed(motionFeed)
+    private val takenLocationFeed = RecordingLocationFeed(locationFeed)
+    private val takenService = RecordingService(serviceBridge)
     private val runtime = RecordingSessionRuntime(
         clock = clock,
-        locationFeed = locationFeed,
+        locationFeed = takenLocationFeed,
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         notificationController = notificationController,
-        serviceBridge = serviceBridge
+        serviceBridge = takenService
     )
     private val liveTrailMatcher = RecordingLiveTrailMatcher(
         runtime = runtime,
@@ -148,7 +151,7 @@ internal class DefaultRecordingController @Inject constructor(
         autoPauseSupport = autoPauseSupport,
         liveTrailMatcher = liveTrailMatcher,
         hikeReminderController = hikeReminderController,
-        locationFeed = locationFeed,
+        locationFeed = takenLocationFeed,
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
@@ -163,12 +166,12 @@ internal class DefaultRecordingController @Inject constructor(
         titleWords = titleWords,
         clock = clock,
         hikeRepository = hikeRepository,
-        locationFeed = locationFeed,
+        locationFeed = takenLocationFeed,
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
         journalQueue = journalQueue,
-        serviceBridge = serviceBridge,
+        serviceBridge = takenService,
         hikeReminderController = hikeReminderController,
         defaultDispatcher = defaultDispatcher,
         libraryStorage = libraryStorage,
@@ -192,11 +195,11 @@ internal class DefaultRecordingController @Inject constructor(
         titleWords = titleWords,
         clock = clock,
         hikeRepository = hikeRepository,
-        locationFeed = locationFeed,
+        locationFeed = takenLocationFeed,
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
-        serviceBridge = serviceBridge,
+        serviceBridge = takenService,
         hikeReminderController = hikeReminderController,
         libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
@@ -226,7 +229,9 @@ internal class DefaultRecordingController @Inject constructor(
             startTownNamer.forget()
         }
         runtime.onRecordingEnded = { hikeReminderController.recordingDidEnd() }
+        runtime.onRecordingFailed = { hikeReminderController.recordingCannotBeWatched() }
         hikeReminderController.hasActiveRecording = { runtime.stateFlow.value.isActive }
+        hikeReminderController.activeRecordingId = { runtime.stateFlow.value.sessionId }
         hikeReminderController.onPausedRecordingWatchEnded = {
             applicationScope.launch {
                 engineMutex.withLock {
@@ -478,7 +483,7 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
-        if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        if ((current.phase != RecordingPhase.FAILED && !current.isResumeRefused) || current.canRetrySave) return
         // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
@@ -497,10 +502,33 @@ internal class DefaultRecordingController @Inject constructor(
 
     override suspend fun hasUnsettledRecording(): Boolean = state.value.isActive || journal.holdsUnsavedSession()
 
-    override suspend fun recoverOpenSession(automaticallyResume: Boolean) = withContext(engineContext) {
+    /**
+     * Once settled, asking again changes nothing, as every tap on the tile or a reminder does, but
+     * only with the journal proven empty: a recording saved or discarded whose files are still on
+     * disk is one whose deletion failed, and is deleted now.
+     *
+     * Carried through though whoever asked is gone, a screen closed or rotated meanwhile: cut off
+     * halfway it would stay [RecordingPhase.RECOVERING], which everyone else waits out.
+     */
+    override suspend fun recoverOpenSession(automaticallyResume: Boolean) =
+        withContext(engineContext + NonCancellable) {
+            engineMutex.withLock {
+                publishLibraryStorageLocked()
+                val current = runtime.stateFlow.value
+                val isIdle = current.phase == RecordingPhase.IDLE && current.keptRecording == null
+                if (!runtime.recoverySettled || !isIdle || journal.hasSession()) {
+                    recoverySupport.recoverOpenSession(automaticallyResume)
+                }
+            }
+        }
+
+    override suspend fun unrecoveredSessionId(): String? = withContext(engineContext) {
         engineMutex.withLock {
-            publishLibraryStorageLocked()
-            recoverySupport.recoverOpenSession(automaticallyResume)
+            val current = runtime.stateFlow.value
+            val awaitsRecovery = !runtime.recoverySettled &&
+                current.phase == RecordingPhase.IDLE &&
+                current.sessionId == null
+            if (awaitsRecovery) journal.openSessionId() else null
         }
     }
 
