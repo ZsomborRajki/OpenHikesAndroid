@@ -24,18 +24,21 @@ import okio.BufferedSink
 internal enum class OverpassFailure {
     OFFLINE,
     RATE_LIMITED,
+
+    /** Time ran out before the whole answer was here; told to the hiker as [UNAVAILABLE] is. */
+    TIMED_OUT,
     UNAVAILABLE;
 
     fun toCuratedTrailOutage(): CuratedTrailOutage = when (this) {
         OFFLINE -> CuratedTrailOutage.OFFLINE
         RATE_LIMITED -> CuratedTrailOutage.RATE_LIMITED
-        UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
+        TIMED_OUT, UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
     }
 
     fun toPlaceSearchOutage(): PlaceSearchOutage = when (this) {
         OFFLINE -> PlaceSearchOutage.OFFLINE
         RATE_LIMITED -> PlaceSearchOutage.RATE_LIMITED
-        UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
+        TIMED_OUT, UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
     }
 }
 
@@ -62,9 +65,9 @@ internal sealed interface OverpassOutcome<out T> {
  * Overpass sends nothing at all until a query is done, so the silence a request sits through is the
  * wait for a slot plus the whole query. Each request is therefore given a read timeout made from its
  * own query's limit, by iOS's sum (`OverpassRequest.idleTimeout`), and one limit over all of it, see
- * [readTimeoutSeconds] and [overallTimeoutSeconds]. A request that went out and still ran out of
- * time holds the next ones back like a busy answer does: a search along a trail asks up to a dozen
- * times in a row, and would otherwise sit out that wait again for every stretch.
+ * [readTimeoutSeconds] and [overallTimeoutSeconds]. Running out of that time is no answer, so it
+ * holds no other request back; it is told apart as [OverpassFailure.TIMED_OUT] for a caller that
+ * would otherwise sit out the same wait again.
  */
 @Singleton
 internal class OverpassClient @Inject constructor(
@@ -96,19 +99,14 @@ internal class OverpassClient @Inject constructor(
         } catch (refused: OverpassSendRefusedException) {
             OverpassOutcome.Failed(refused.failure)
         } catch (_: InterruptedIOException) {
-            if (body.isSent) retryDeadline.recordBusy()
-            OverpassOutcome.Failed(failureWithoutAnswer())
+            OverpassOutcome.Failed(failureWithoutAnswer(OverpassFailure.TIMED_OUT))
         } catch (_: IOException) {
-            OverpassOutcome.Failed(failureWithoutAnswer())
+            OverpassOutcome.Failed(failureWithoutAnswer(OverpassFailure.UNAVAILABLE))
         }
     }
 
-    private fun failureWithoutAnswer(): OverpassFailure =
-        if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
-            OverpassFailure.UNAVAILABLE
-        } else {
-            OverpassFailure.OFFLINE
-        }
+    private fun failureWithoutAnswer(whileOnline: OverpassFailure): OverpassFailure =
+        if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) whileOnline else OverpassFailure.OFFLINE
 
     /** [overpassHttpClient] with a query's own timeouts, on the same connections and dispatcher. */
     private fun clientWaitingFor(serverTimeoutSeconds: Int): OkHttpClient = overpassHttpClient.newBuilder()
@@ -174,19 +172,11 @@ internal class OverpassClient @Inject constructor(
         IOException("Overpass request refused before sending: $failure")
 
     private class OneShotRequestBody(private val delegate: RequestBody) : RequestBody() {
-        /** Whether the request went out, as opposed to never reaching the server. */
-        @Volatile
-        var isSent = false
-            private set
-
         override fun contentType(): MediaType? = delegate.contentType()
 
         override fun contentLength(): Long = delegate.contentLength()
 
-        override fun writeTo(sink: BufferedSink) {
-            delegate.writeTo(sink)
-            isSent = true
-        }
+        override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
 
         override fun isOneShot(): Boolean = true
     }

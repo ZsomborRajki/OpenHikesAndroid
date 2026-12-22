@@ -59,11 +59,16 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
             null -> if (config.keepsPlacesDormant) {
                 TrailPointSearchResult.Places(emptyList())
             } else {
-                queryLive(area, symbols)
+                queryLive(area, symbols, asksOverpass = true)
             }
             else -> TrailPointSearchResult.Places(emptyList())
         }
     }
+
+    override suspend fun placesWithoutOverpass(
+        area: PlaceSearchArea,
+        symbols: Set<TrailPlaceSymbol>
+    ): TrailPointSearchResult = queryLive(area, symbols, asksOverpass = false)
 
     override suspend fun cachedPlaces(
         area: PlaceSearchArea,
@@ -80,7 +85,11 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
         return CachedPlaceStandIn.merged(kept, stored, area.center, symbols, limit)
     }
 
-    private suspend fun queryLive(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
+    private suspend fun queryLive(
+        area: PlaceSearchArea,
+        symbols: Set<TrailPlaceSymbol>,
+        asksOverpass: Boolean
+    ): TrailPointSearchResult {
         val boxes = TrailPointQuery.searchBoxes(area)
         if (boxes.isEmpty() || symbols.isEmpty()) {
             return TrailPointSearchResult.Places(emptyList())
@@ -88,7 +97,11 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
         return when (val squareAnswer = placeSquareDataSource.placesInBoxes(boxes, symbols)) {
             is PlaceSquaresAnswer.Places -> TrailPointSearchResult.Places(squareAnswer.places)
             PlaceSquaresAnswer.Uncovered,
-            is PlaceSquaresAnswer.Unreachable -> overpassPlaceDataSource.queryPlaces(boxes, symbols)
+            is PlaceSquaresAnswer.Unreachable -> if (asksOverpass) {
+                overpassPlaceDataSource.queryPlaces(boxes, symbols)
+            } else {
+                TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE)
+            }
         }
     }
 

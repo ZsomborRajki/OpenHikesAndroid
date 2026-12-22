@@ -64,6 +64,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class PlacesAroundPhase {
@@ -139,6 +141,9 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private var askingSymbols: Set<TrailPlaceSymbol> = emptySet()
     private var searchJob: Job? = null
     private var areaSearchJob: Job? = null
+
+    /** Held while either search asks: a kind switched on can start both, and only one may be out. */
+    private val asking = Mutex()
     private var lastAreaAsked: PlaceSearchArea? = null
     private var lastAreaSymbols: Set<TrailPlaceSymbol> = emptySet()
     private var hasAutoFitted = false
@@ -304,7 +309,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
         lastAreaSymbols = symbols
         searchState.update { it.copy(isSearchingArea = true) }
         areaSearchJob = viewModelScope.launch {
-            val result = trailPointSource.places(area, symbols)
+            val result = asking.withLock { trailPointSource.places(area, symbols) }
             val route = latestHike?.route.orEmpty()
             val (found, outage) = when (result) {
                 is TrailPointSearchResult.Places -> result.places to null
@@ -320,10 +325,19 @@ class PlacesAroundViewModel @AssistedInject constructor(
 
     /** Asks the last searched area again when a kind it was not asked for is switched on. */
     private fun widenAreaSearch(shown: Set<TrailPlaceSymbol>) {
+        if (shown.isEmpty()) cancelAreaSearch()
         val area = lastAreaAsked ?: return
         if (shown.isNotEmpty() && !shown.all(lastAreaSymbols::contains)) {
             askArea(area, shown)
         }
+    }
+
+    /** Withdraws an area search still out, which the next kind switched on asks for again. */
+    private fun cancelAreaSearch() {
+        if (areaSearchJob?.isActive != true) return
+        areaSearchJob?.cancel()
+        lastAreaSymbols = emptySet()
+        searchState.update { it.copy(isSearchingArea = false) }
     }
 
     fun onAddPlace(placeId: String) {
@@ -479,14 +493,16 @@ class PlacesAroundViewModel @AssistedInject constructor(
         askingSymbols = symbols
         searchState.update { it.copy(phase = PlacesAroundPhase.SEARCHING) }
         searchJob = viewModelScope.launch {
-            val outcome = withContext(defaultDispatcher) {
-                TrailPlaceCorridorSearch.search(
-                    route = hike.route,
-                    excluding = emptyList(),
-                    source = trailPointSource,
-                    symbols = symbols,
-                    reaching = askedReach
-                )
+            val outcome = asking.withLock {
+                withContext(defaultDispatcher) {
+                    TrailPlaceCorridorSearch.search(
+                        route = hike.route,
+                        excluding = emptyList(),
+                        source = trailPointSource,
+                        symbols = symbols,
+                        reaching = askedReach
+                    )
+                }
             }
             askingReachMeters = null
             askingSymbols = emptySet()
@@ -519,10 +535,11 @@ class PlacesAroundViewModel @AssistedInject constructor(
                     askedIds.add(matchedId)
                 }
             }
-            val nextPhase = if (outage != null && merged.isEmpty()) {
-                PlacesAroundPhase.FAILED
-            } else {
-                PlacesAroundPhase.FOUND
+            val nextPhase = when {
+                // An area's answer, with the trail itself still to be asked about.
+                askingReachMeters != null -> PlacesAroundPhase.SEARCHING
+                outage != null && merged.isEmpty() -> PlacesAroundPhase.FAILED
+                else -> PlacesAroundPhase.FOUND
             }
             current.copy(
                 phase = nextPhase,

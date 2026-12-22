@@ -8,7 +8,6 @@ import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.net.InetAddress
-import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -142,7 +141,7 @@ class OverpassClientTransportTest {
     }
 
     @Test
-    fun aServerSilentPastTheWholeWaitIsGivenUpOnAndHoldsTheNextRequestBack() {
+    fun aServerSilentPastTheWholeWaitIsGivenUpOnAndMayBeAskedAgainAtOnce() {
         // Counted here: the silence takes no time, so the client may hang up before the server counts.
         var lookups = 0
         val client = client(
@@ -150,18 +149,9 @@ class OverpassClientTransportTest {
             socketFactory = SilentServerSocketFactory(PAST_THE_WAIT_SECONDS)
         )
 
-        assertThat(ask(client)).isEqualTo(OverpassOutcome.Failed(OverpassFailure.UNAVAILABLE))
-        assertThat(ask(client)).isEqualTo(OverpassOutcome.Failed(OverpassFailure.RATE_LIMITED))
-        assertThat(lookups).isEqualTo(1)
-    }
-
-    @Test
-    fun timeRunningOutBeforeAnythingIsSentHoldsNothingBack() {
-        val client = client(onLookup = { throw SocketTimeoutException("Lookup timed out") })
-
-        assertThat(ask(client)).isEqualTo(OverpassOutcome.Failed(OverpassFailure.UNAVAILABLE))
-        assertThat(server.requestCount).isEqualTo(0)
-        assertThat(deadline.isCoolingDown()).isFalse()
+        assertThat(ask(client)).isEqualTo(OverpassOutcome.Failed(OverpassFailure.TIMED_OUT))
+        assertThat(ask(client)).isEqualTo(OverpassOutcome.Failed(OverpassFailure.TIMED_OUT))
+        assertThat(lookups).isEqualTo(2)
     }
 
     @Test

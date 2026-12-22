@@ -29,8 +29,10 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -184,10 +186,19 @@ class HttpOverpassPlaceDataSourceTest {
 
     @Test
     fun aSearchReplacedByAnotherChoiceOfKindsLeavesOnlyTheNewRequestAndItsPlaces() = runBlocking<Unit> {
-        val httpClient = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+        val httpClient = OkHttpClient()
         val boxes = TrailPointQuery.searchBoxes(VALLEY)
-        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
-        server.enqueue(MockResponse.Builder().code(200).body(denseValleyJson()).build())
+        // Answered by what each request asks for, so it does not matter which reaches the server first.
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val query = URLDecoder.decode(request.body?.utf8().orEmpty(), Charsets.UTF_8)
+                return if ("parking" in query) {
+                    MockResponse.Builder().onResponseStart(SocketEffect.Stall).build()
+                } else {
+                    MockResponse.Builder().code(200).body(denseValleyJson()).build()
+                }
+            }
+        }
         StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
             val source = dataSource(TileNetworkConditions(isOnline = true), ioDispatcher, httpClient)
             val replaced = async { source.queryPlaces(boxes, setOf(TrailPlaceSymbol.PARKING)) }

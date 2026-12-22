@@ -59,7 +59,10 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
                 TrailPointDecoding.decodeOverpassPlaces(bytes, symbols)
             }
         ) {
-            is OverpassOutcome.Failed -> TrailPointSearchResult.Failed(outcome.failure.toPlaceSearchOutage())
+            is OverpassOutcome.Failed -> TrailPointSearchResult.Failed(
+                outage = outcome.failure.toPlaceSearchOutage(),
+                hasTimedOut = outcome.failure == OverpassFailure.TIMED_OUT
+            )
             is OverpassOutcome.Success -> {
                 saveToCache(outcome.value)
                 TrailPointSearchResult.Places(outcome.value.map(OverpassPlace::place))
