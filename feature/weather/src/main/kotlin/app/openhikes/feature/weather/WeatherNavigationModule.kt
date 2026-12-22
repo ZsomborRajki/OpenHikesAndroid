@@ -31,6 +31,7 @@ object WeatherNavigationModule {
                     coordinate = GeoCoordinate(latitude = route.latitude, longitude = route.longitude),
                     name = route.name
                 ),
+                warning = route.warning,
                 onClose = { navigator.pop() }
             )
         }

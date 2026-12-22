@@ -276,6 +276,10 @@ object WeatherFocus {
         return next to asked.key
     }
 
+    /** Whether the subject in front moves to a hiker at [coordinate]; without one, it becomes them. */
+    fun followsHiker(current: WeatherFocusState, coordinate: GeoCoordinate): Boolean =
+        subjectFollowing(current, coordinate) != null
+
     private fun subjectFollowing(current: WeatherFocusState, coordinate: GeoCoordinate): WeatherSubject? {
         val subject = current.subject
         if (current.isPinnedToHiker || subject == null) return WeatherSubject.Me(coordinate)

@@ -82,6 +82,29 @@ class RecordingRecoveryBesideWalkTest {
         app.end()
     }
 
+    /** A save whose files could not be deleted is cleared away by the next tap, which is a whole recovery. */
+    @Test
+    fun aSavedRecordingStillOnDiskIsClearedAwayAndLeavesTheWalkFollowed() = runTest {
+        val app = launchFollowingAWalk()
+        app.openShell()
+        val files = listOf(app.engine.journal.journalFile, app.engine.journal.metadataFile)
+        val leftOver = TrackJournal(
+            checkNotNull(files.first().parentFile),
+            app.engine.hikeClock,
+            UnconfinedTestDispatcher(testScheduler)
+        )
+        leftOver.start(sessionId = "saved", startedAtEpochMillis = clock.now().toEpochMilli())
+        leftOver.close()
+        leftOver.markSaved("saved")
+        assertThat(files.all { it.exists() }).isTrue()
+
+        app.coordinator.toggleRecording()
+
+        assertThat(files.any { it.exists() }).isFalse()
+        assertThat(app.isFollowing).isTrue()
+        app.end()
+    }
+
     /** The screen that asked can be rotated away halfway; everyone else waits for the recovery to end. */
     @Test
     fun aRecoveryWhoseCallerIsGoneIsCarriedThrough() = runTest {

@@ -182,6 +182,7 @@ fun OpenHikesApp(
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
+    openWarningRequest: OpenWarningRequest? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -192,7 +193,6 @@ fun OpenHikesApp(
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
-    val resolvedHomeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
 
     ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
     PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
@@ -236,7 +236,8 @@ fun OpenHikesApp(
             openWalkHikeRequest,
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
-            openSharedHikeRequest
+            openSharedHikeRequest,
+            openWarningRequest
         ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
@@ -247,7 +248,7 @@ fun OpenHikesApp(
         cameraActions = shellViewModel.createCameraActions(),
         attributionActions = rememberAttributionActions(shellViewModel),
         modifier = modifier,
-        homeContent = resolvedHomeContent
+        homeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
     )
 }
 
