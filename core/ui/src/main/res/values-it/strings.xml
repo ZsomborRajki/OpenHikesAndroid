@@ -273,6 +273,7 @@
 
     <string name="offline_download_status_waiting_wifi">In attesa del Wi-Fi</string>
     <string name="offline_download_status_paused_conserving">In pausa finché il risparmio energetico non è disattivato e il dispositivo non si raffredda</string>
+    <string name="offline_download_status_retrying">Nuovo tentativo automatico</string>
     <string name="offline_download_status_downloading">%1$s di %2$s</string>
     <string name="offline_download_status_checking">Verifica in corso…</string>
 </resources>
