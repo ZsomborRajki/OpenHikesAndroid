@@ -11,11 +11,16 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.location.HikeReminderActionReceiver
 import app.openhikes.core.location.HikeReminderResumeScreen
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminderAction
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
@@ -23,10 +28,12 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeReminderNotifier
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommandActivity
@@ -38,6 +45,8 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -52,7 +61,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
-/** *Resume* on a hike reminder, from the notification's own intent to the screen the hiker ends on. */
+/**
+ * The buttons on a hike reminder in an app Android has closed: *Resume* from the notification's own
+ * intent to the screen the hiker ends on, *Pause* from its broadcast to the disk.
+ */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -83,6 +95,9 @@ class HikeReminderResumeJourneyTest {
     lateinit var hikeReminderNotifier: FakeHikeReminderNotifier
 
     @Inject
+    lateinit var serviceBridge: FakeRecordingServiceBridge
+
+    @Inject
     lateinit var resumeScreen: HikeReminderResumeScreen
 
     @Inject
@@ -107,6 +122,7 @@ class HikeReminderResumeJourneyTest {
 
     @After
     fun tearDown() = runBlocking {
+        serviceBridge.onEnsureStarted = null
         quickSettingsCommandRelay.clear()
         trailWalkController.endWalk()
         recordingController.discard()
@@ -117,7 +133,7 @@ class HikeReminderResumeJourneyTest {
 
     @Test
     fun aRecordingPausedByAProcessThatIsGoneGoesOnInTheOpenedApp() {
-        val sessionId = writePausedJournal()
+        val sessionId = writeJournal(isPaused = true)
         val mainIntent = tapResume(LiveUpdateActionTarget.Recording(sessionId))
 
         ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use {
@@ -130,9 +146,76 @@ class HikeReminderResumeJourneyTest {
         }
     }
 
+    /** The activity that asked is gone before the recording goes on; the one after it shows it. */
+    @Test
+    fun aRotationWhileTheRecordingComesBackStillEndsOnItsScreen() {
+        val sessionId = writeJournal(isPaused = true)
+        val isResuming = CountDownLatch(1)
+        val isRotated = CountDownLatch(1)
+        serviceBridge.onEnsureStarted = {
+            isResuming.countDown()
+            isRotated.await(WAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+        }
+        val mainIntent = tapResume(LiveUpdateActionTarget.Recording(sessionId))
+
+        ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use { scenario ->
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { isResuming.count == 0L }
+            scenario.recreate()
+            isRotated.countDown()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+            assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
+            assertThat(recordingController.state.value.isRunning).isTrue()
+        }
+    }
+
+    @Test
+    fun aWalkPausedByAProcessThatIsGoneGoesOnAndItsTrailIsShown() {
+        val walk = saveWalkInProgress()
+        val mainIntent = tapResume(
+            LiveUpdateActionTarget.Walk(HikeId(walk.hikeId), walk.startedAtEpochMillis, walk.durableWalkId)
+        )
+
+        ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use {
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                trailWalkController.sessionState.value.phase == TrailWalkPhase.FOLLOWING
+            }
+            assertThat(trailWalkController.sessionState.value.walkedHikeId).isEqualTo(HikeId(walk.hikeId))
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                HikeReminderKind.RESUME_WALK in hikeReminderNotifier.withdrawn
+            }
+            assertThat(serviceBridge.isServiceRunning).isTrue()
+        }
+    }
+
+    @Test
+    fun pauseBringsBackTheRecordingAndLeavesItPausedOnDisk() {
+        val sessionId = writeJournal(isPaused = false)
+
+        context.sendBroadcast(
+            Intent(context, HikeReminderActionReceiver::class.java)
+                .setAction(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
+                .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND, HikeReminderKind.PAUSE_RECORDING.storageKey)
+                .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION, HikeReminderAction.PAUSE.wireValue)
+                .putExtra(RecordingForegroundService.EXTRA_TARGET_KIND, "recording")
+                .putExtra(RecordingForegroundService.EXTRA_RECORDING_SESSION_ID, sessionId)
+        )
+
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+            val onDisk = runBlocking { TrackJournal(journalDir, clock, ioDispatcher).loadSession() }
+            onDisk?.metadata?.pausedIntervals?.lastOrNull()?.let { it.endedAtEpochMillis == null } ?: false
+        }
+        assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+    }
+
     @Test
     fun aReminderThatNamesNoOutingOnlyOpensTheApp() {
-        val sessionId = writePausedJournal()
+        val sessionId = writeJournal(isPaused = true)
         val mainIntent = tapResume(target = null)
 
         ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use {
@@ -196,8 +279,29 @@ class HikeReminderResumeJourneyTest {
         return mainIntent
     }
 
-    /** What a recording paused before Android closed the app leaves on the device. */
-    private fun writePausedJournal(): String = runBlocking {
+    /** What a walk paused before Android closed the app leaves in the library. */
+    private fun saveWalkInProgress(): TrailWalkRecord = runBlocking {
+        val imported = hikeRepository.importGpxBytes(TestFixtures.thumseeLoopFastGpxBytes())
+        val hikeId = (imported as GpxImportResult.Success).importedHikes.single().id
+        val hike = checkNotNull(hikeRepository.observeHike(hikeId).first())
+        val startedAt = clock.now().toEpochMilli()
+        clock.advanceBy(Duration.ofMinutes(10))
+        val pausedAt = clock.now().toEpochMilli()
+        val record = TrailWalkRecord(
+            hikeId = hikeId.value,
+            startedAtEpochMillis = startedAt,
+            lastMatchedAtEpochMillis = pausedAt,
+            lastFollowedDistanceMeters = 100.0,
+            routeDistanceMeters = hike.distanceMeters,
+            routeRevision = TrailWalkRecord.routeRevision(hike.route)
+        ).pausedAt(pausedAt)
+        hikeRepository.saveWalkInProgress(hikeId, record).getOrThrow()
+        clock.advanceBy(Duration.ofMinutes(20))
+        record
+    }
+
+    /** What a recording leaves on the device when Android closes the app. */
+    private fun writeJournal(isPaused: Boolean): String = runBlocking {
         val sessionId = UUID.randomUUID().toString()
         val journal = TrackJournal(journalDir, clock, ioDispatcher)
         journal.start(
@@ -218,7 +322,7 @@ class HikeReminderResumeJourneyTest {
             )
             clock.advanceBy(Duration.ofSeconds(10))
         }
-        journal.pause(atEpochMillis = clock.now().toEpochMilli())
+        if (isPaused) journal.pause(atEpochMillis = clock.now().toEpochMilli())
         journal.close()
         clock.advanceBy(Duration.ofMinutes(20))
         sessionId

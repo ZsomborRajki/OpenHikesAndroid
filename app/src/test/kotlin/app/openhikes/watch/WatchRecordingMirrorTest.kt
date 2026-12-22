@@ -345,6 +345,28 @@ class WatchRecordingMirrorTest {
     }
 
     @Test
+    fun aResumeThatIsRefusedSendsTheHikerToThePhoneAndTheNextOneIsStillTaken() = runTest {
+        startMirror()
+        recording.start()
+        walk(500.0)
+        recording.pause()
+        runCurrent()
+
+        recording.refusesNextResume = true
+        press(WatchRecordingAction.RESUME, id = "r1")
+        runCurrent()
+
+        assertThat(outcomes().single().refusal).isEqualTo(WatchCommandRefusal.FINISH_ON_PHONE)
+        assertThat(outcomes().single().recording.state).isEqualTo(WatchPhoneRecordingState.PAUSED)
+
+        press(WatchRecordingAction.RESUME, id = "r2")
+        runCurrent()
+
+        assertThat(outcomes().last().refusal).isNull()
+        assertThat(outcomes().last().recording.state).isEqualTo(WatchPhoneRecordingState.RECORDING)
+    }
+
+    @Test
     fun stopFromTheWatchSavesAWalkedHikeLikeTheQuickSettingsTile() = runTest {
         startMirror()
         recording.start()

@@ -4,10 +4,12 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.LiveUpdateActionTarget
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CoroutineDispatcher
@@ -85,18 +87,96 @@ class HikeReminderResumeTest {
         }
     }
 
+    /** The recorder finds nothing to recover each time, and must not end what it never started. */
     @Test
-    fun aRecordingThatCannotGoOnIsShownWithTheReason() = runTest {
+    fun aSecondTapLeavesTheWalkItResumedFollowed() = runTest {
+        val walk = PausedWalkFixture(clock)
+
+        inNewProcess(walk) { app ->
+            app.handler.resume(walk.target)
+            assertThat(app.isFollowing).isTrue()
+
+            assertThat(app.handler.resume(walk.target)).isEqualTo(HikeReminderLanding.Hike(walk.hike.id))
+
+            assertThat(app.isFollowing).isTrue()
+        }
+    }
+
+    @Test
+    fun aRecordingWithoutLocationAccessStaysPausedWithItsReminderAndGoesOnOnceAllowed() = runTest {
         val reminded = pausedRecordingOfAClosedApp()
 
         inNewProcess { app ->
             app.engine.locationFeed.setPermission(LocationPermissionStatus.DENIED)
 
+            repeat(2) {
+                assertThat(app.handler.resume(reminded)).isEqualTo(HikeReminderLanding.Recording)
+
+                assertThat(app.recording.state.value.sessionId).isEqualTo(reminded.sessionId)
+                assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+                assertThat(app.recording.state.value.failure).isEqualTo(RecordingFailure.LocationDenied)
+                assertThat(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_RECORDING)
+            }
+
+            app.engine.locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+            app.handler.resume(reminded)
+
+            assertThat(app.recording.state.value.isRunning).isTrue()
+            assertThat(app.recording.state.value.failure).isNull()
+            assertThat(app.withdrawnReminders()).contains(HikeReminderKind.RESUME_RECORDING)
+        }
+    }
+
+    @Test
+    fun aRecordingWhoseServiceIsRefusedKeepsItsPauseAndReminderAndGoesOnAtTheNextTap() = runTest {
+        val reminded = pausedRecordingOfAClosedApp()
+
+        inNewProcess { app ->
+            app.engine.serviceBridge.onEnsureStarted = { throw IllegalStateException("Not allowed") }
+
             assertThat(app.handler.resume(reminded)).isEqualTo(HikeReminderLanding.Recording)
 
-            assertThat(app.recording.state.value.sessionId).isEqualTo(reminded.sessionId)
             assertThat(app.recording.state.value.isCapturingFixes).isFalse()
             assertThat(app.recording.state.value.failure).isNotNull()
+            assertThat(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_RECORDING)
+            assertThat(app.engine.journal.loadSession()?.metadata?.pausedIntervals?.last()?.endedAtEpochMillis)
+                .isNull()
+
+            app.engine.serviceBridge.onEnsureStarted = null
+            app.handler.resume(reminded)
+
+            assertThat(app.recording.state.value.sessionId).isEqualTo(reminded.sessionId)
+            assertThat(app.recording.state.value.isRunning).isTrue()
+            assertThat(app.withdrawnReminders()).contains(HikeReminderKind.RESUME_RECORDING)
+        }
+    }
+
+    @Test
+    fun aWalkThatCannotGoOnIsShownPausedAndGoesOnAtTheNextTap() = runTest {
+        val refusals = mapOf<String, (HikeReminderLaunch) -> Unit>(
+            "service" to { it.engine.serviceBridge.onEnsureStarted = { throw IllegalStateException("Not allowed") } },
+            "permission" to { it.engine.locationFeed.setPermission(LocationPermissionStatus.DENIED) },
+            "provider" to { app ->
+                app.engine.locationFeed.startRegistrationResult =
+                    { LocationRegistrationResult.ProviderUnavailable("No provider") }
+            }
+        )
+        for ((name, refuse) in refusals) {
+            val walk = PausedWalkFixture(clock)
+            inNewProcess(walk) { app ->
+                refuse(app)
+
+                assertThat(app.handler.resume(walk.target)).isEqualTo(HikeReminderLanding.Hike(walk.hike.id))
+
+                assertWithMessage(name).that(app.walk.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+
+                app.engine.serviceBridge.onEnsureStarted = null
+                app.engine.locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+                app.engine.locationFeed.startRegistrationResult = { LocationRegistrationResult.Registered }
+                app.handler.resume(walk.target)
+
+                assertWithMessage(name).that(app.isFollowing).isTrue()
+            }
         }
     }
 
@@ -123,11 +203,36 @@ class HikeReminderResumeTest {
         val other = pausedRecordingOfAClosedApp()
 
         inNewProcess { app ->
+            // Before the app's own start has brought the other one back, and after.
+            repeat(2) {
+                assertThat(app.handler.resume(reminded))
+                    .isEqualTo(HikeReminderLanding.Hike(HikeId(reminded.sessionId)))
+
+                app.openShell()
+                assertThat(app.recording.state.value.sessionId).isEqualTo(other.sessionId)
+                assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            }
+        }
+    }
+
+    /** Cut off while it ran, it goes on when the app opens, reminder or not, and not because of the button. */
+    @Test
+    fun anotherRecordingCutOffWhileItRanIsLeftToTheAppsOwnStart() = runTest {
+        val reminded = inNewProcess { app ->
+            app.startRecording().also { app.recording.stop() }
+        }
+        val other = inNewProcess { app -> app.startRecording() }
+
+        inNewProcess { app ->
             assertThat(app.handler.resume(reminded))
                 .isEqualTo(HikeReminderLanding.Hike(HikeId(reminded.sessionId)))
 
+            assertThat(app.recording.state.value.sessionId).isNull()
+            assertThat(app.engine.serviceBridge.isRunning).isFalse()
+
+            app.openShell()
             assertThat(app.recording.state.value.sessionId).isEqualTo(other.sessionId)
-            assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(app.recording.state.value.isRunning).isTrue()
         }
     }
 
@@ -164,12 +269,16 @@ class HikeReminderResumeTest {
         val walk = PausedWalkFixture(clock)
 
         inNewProcess(walk) { app ->
-            assertThat(app.handler.resume(walk.target)).isEqualTo(HikeReminderLanding.Hike(walk.hike.id))
+            // Before the app's own start has brought the two back, and after.
+            repeat(2) {
+                assertThat(app.handler.resume(walk.target)).isEqualTo(HikeReminderLanding.Hike(walk.hike.id))
 
-            assertThat(app.recording.state.value.sessionId).isEqualTo(recording.sessionId)
-            assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-            assertThat(app.walk.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
-            assertThat(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_WALK)
+                app.openShell()
+                assertThat(app.recording.state.value.sessionId).isEqualTo(recording.sessionId)
+                assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+                assertThat(app.walk.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+                assertThat(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_WALK)
+            }
         }
     }
 

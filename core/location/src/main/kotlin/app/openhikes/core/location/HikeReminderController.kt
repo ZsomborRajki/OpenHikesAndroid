@@ -53,6 +53,12 @@ interface HikeReminderController {
 
     fun recordingDidEnd()
 
+    /**
+     * Nothing can watch the recording for movement or stillness now, though it is not over: it broke
+     * off, or Android refused the service. A reminder to resume it that is already up stays.
+     */
+    fun recordingCannotBeWatched()
+
     fun recordingDidAutoPause(stoppedAtEpochMillis: Long)
 
     fun recordingAutoPauseDidEnd()
@@ -254,10 +260,16 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     override fun recordingDidEnd() {
         synchronized(stateLock) {
+            recordingCannotBeWatched()
+            enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
+        }
+    }
+
+    override fun recordingCannotBeWatched() {
+        synchronized(stateLock) {
             pausedRecording = null
             autoPausedRecordingId = null
             warnings.resetRecording()
-            enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
             enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
             enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
         }

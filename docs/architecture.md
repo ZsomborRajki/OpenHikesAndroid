@@ -731,11 +731,14 @@ decision diverges them:
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.
 - **Hike reminder buttons:** A reminder names the recording or walk it is about,
   and its button acts on that one alone, after restoring what an earlier process
-  left open: a reminder outlives the process that posted it. *Resume* opens
-  `QuickSettingsCommandActivity` (below) rather than sending a broadcast,
-  because Android lets no receiver open a screen after a tap on a notification,
-  and an outing that cannot go on has to be shown (`HikeReminderResumeScreen`).
-  *Pause* never needs a screen and stays a broadcast.
+  left open: a reminder outlives the process that posted it. If what was left
+  open is another recording, the button leaves it to the app's own start.
+  *Resume* opens `QuickSettingsCommandActivity` (below) rather than sending a
+  broadcast, because Android lets no receiver open a screen after a tap on a
+  notification, and an outing that cannot go on has to be shown
+  (`HikeReminderResumeScreen`). A recording without location access stays
+  paused, its reminder still up. *Pause* never needs a screen and stays a
+  broadcast, which ends once the pause is on disk.
 - **Launcher shortcuts & Assistant links:** The static shortcuts in
   `res/xml/shortcuts.xml` (*Record a hike*, *Make a trail*) target the
   non-exported `QuickSettingsCommandActivity` trampoline with

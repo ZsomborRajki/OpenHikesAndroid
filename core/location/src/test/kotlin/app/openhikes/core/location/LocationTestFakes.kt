@@ -206,6 +206,10 @@ internal class LocalFakeServiceBridge @Inject constructor() : RecordingServiceBr
     var nextEnsureStartedError: Throwable? = null
     var onEnsureStarted: (() -> Unit)? = null
 
+    /** Whether the one service both engines share runs, as Android would have it. */
+    var isRunning: Boolean = false
+        private set
+
     override fun ensureStarted() {
         ensureStartedCount += 1
         onEnsureStarted?.invoke()
@@ -213,10 +217,12 @@ internal class LocalFakeServiceBridge @Inject constructor() : RecordingServiceBr
             nextEnsureStartedError = null
             throw error
         }
+        isRunning = true
     }
 
     override fun stopService() {
         stopServiceCount += 1
+        isRunning = false
     }
 }
 
