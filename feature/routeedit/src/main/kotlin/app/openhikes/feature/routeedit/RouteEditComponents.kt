@@ -65,12 +65,19 @@ private const val LARGE_FONT_SCALE_THRESHOLD = 1.5f
 private const val DISABLED_ALPHA = 0.38f
 
 @Composable
-internal fun RouteEditTopBar(canSave: Boolean, onBack: () -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RouteEditTopBar(
+    canSave: Boolean,
+    canLeave: Boolean,
+    onBack: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     SheetHeader(
         title = stringResource(R.string.route_edit_title),
         navigation = SheetHeaderNavigation.BACK,
         onNavigate = onBack,
         navigationTestTag = OpenHikesTestTags.ROUTE_EDIT_BACK,
+        navigationEnabled = canLeave,
         modifier = modifier
     ) {
         FilledTonalButton(

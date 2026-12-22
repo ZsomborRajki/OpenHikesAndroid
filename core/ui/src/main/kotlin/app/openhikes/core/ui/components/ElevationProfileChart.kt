@@ -68,7 +68,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val ChartPlotHeight = 184.dp
@@ -78,6 +77,8 @@ private val PlaceholderIconSize = 32.dp
 private val PlaceholderSpinnerSize = 28.dp
 private val PlaceholderSpinnerStroke = 2.5.dp
 private const val PLACEHOLDER_TINT_ALPHA = 0.12f
+
+/** The room over the plot for the readout, at the least: large text makes the readout taller. */
 private val AxisPaddingTop = 28.dp
 private val AxisPaddingBottom = 8.dp
 private val AxisLabelPaddingHorizontal = 4.dp
@@ -85,10 +86,12 @@ private val ReadoutCornerRadius = 10.dp
 private val ReadoutElevation = 2.dp
 private val ReadoutPaddingHorizontal = 8.dp
 private val ReadoutPaddingVertical = 4.dp
-private const val VERTICAL_EXAGGERATION = 3.0
-private const val MAX_SPAN_MULTIPLIER = 4.0
-private const val DOMAIN_PADDING_FRACTION = 0.15
-private const val FLAT_ELEVATION_MARGIN_METERS = 10.0
+
+/** The least the height axis spans, however little the trail rises. The same figure as iOS. */
+private const val MINIMUM_SPAN_METERS = 100.0
+
+/** How much of the span is left clear above the highest point and below the lowest, as on iOS. */
+private const val DOMAIN_PADDING_FRACTION = 0.1
 private const val AREA_TOP_ALPHA = 0.42f
 private const val AREA_BOTTOM_ALPHA = 0.10f
 private const val PAUSE_RULE_ALPHA = 0.40f
@@ -129,11 +132,12 @@ fun ElevationProfileChart(
 
     val accentColor = parseHexColorOrDefault(tintHex, MaterialTheme.colorScheme.primary)
     var plotWidthPx by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
-    val plotHeightPx = with(density) { ChartPlotHeight.toPx() }
-    val domain = remember(profile, plotWidthPx, plotHeightPx) {
-        computeElevationDomain(profile, plotWidthPx, plotHeightPx)
-    }
+    var readoutHeightPx by remember { mutableIntStateOf(0) }
+    val leastPlotTopPx = with(LocalDensity.current) { AxisPaddingTop.toPx() }
+    // Where the plot starts, for the profile and the marker on it: under the readout, so that it never
+    // covers the marker at the trail's highest point. Read while drawing, once the readout is measured.
+    val plotTopPx = { max(leastPlotTopPx, readoutHeightPx.toFloat()) }
+    val domain = remember(profile) { elevationDomain(profile) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -150,6 +154,7 @@ fun ElevationProfileChart(
                 accentColor = accentColor,
                 domainMin = domain.start,
                 domainMax = domain.endInclusive,
+                plotTopPx = plotTopPx,
                 coverage = coverage,
                 modifier = Modifier.fillMaxSize()
             )
@@ -169,16 +174,13 @@ fun ElevationProfileChart(
                 domainMin = domain.start,
                 domainMax = domain.endInclusive,
                 plotWidthPx = plotWidthPx,
+                plotTopPx = plotTopPx,
+                onReadoutHeight = { readoutHeightPx = it },
                 scrubDistanceProvider = scrubDistanceProvider,
                 modifier = Modifier.fillMaxSize()
             )
         }
-        ElevationAxisLabels(
-            profile = profile,
-            distanceUnit = distanceUnit,
-            domainMin = domain.start,
-            domainMax = domain.endInclusive
-        )
+        ElevationAxisLabels(profile = profile, distanceUnit = distanceUnit)
     }
 }
 
@@ -243,6 +245,7 @@ private fun ElevationProfilePlot(
     accentColor: Color,
     domainMin: Double,
     domainMax: Double,
+    plotTopPx: () -> Float,
     coverage: ElevationChartCoverage?,
     modifier: Modifier = Modifier
 ) {
@@ -253,7 +256,7 @@ private fun ElevationProfilePlot(
     val bands = remember(coverage, profile) { coverage?.bands(profile.totalDistanceMeters) }
 
     Canvas(modifier = modifier) {
-        val topPad = AxisPaddingTop.toPx()
+        val topPad = plotTopPx()
         val bottomPad = AxisPaddingBottom.toPx()
         val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
@@ -513,6 +516,8 @@ private fun ElevationScrubOverlay(
     domainMin: Double,
     domainMax: Double,
     plotWidthPx: Int,
+    plotTopPx: () -> Float,
+    onReadoutHeight: (Int) -> Unit,
     scrubDistanceProvider: () -> Double,
     modifier: Modifier = Modifier
 ) {
@@ -523,7 +528,7 @@ private fun ElevationScrubOverlay(
     // chart's static plot, even when the readout's width changes.
     Box(modifier = modifier.graphicsLayer {}) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val topPad = AxisPaddingTop.toPx()
+            val topPad = plotTopPx()
             val bottomPad = AxisPaddingBottom.toPx()
             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
             val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
@@ -549,7 +554,9 @@ private fun ElevationScrubOverlay(
             distanceUnit = distanceUnit,
             plotWidthPx = plotWidthPx,
             scrubDistanceProvider = scrubDistanceProvider,
-            modifier = Modifier.align(Alignment.TopStart)
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { onReadoutHeight(it.height) }
         )
     }
 }
@@ -600,13 +607,14 @@ private fun ElevationReadoutBadge(
     }
 }
 
+/**
+ * The trail's start and end, and between them the lowest and the highest it reaches: the heights the
+ * statistics and the widgets give, never the ends of the axis, which has a margin beyond them.
+ */
 @Composable
-private fun ElevationAxisLabels(
-    profile: RouteProfile,
-    distanceUnit: DistanceUnit,
-    domainMin: Double,
-    domainMax: Double
-) {
+private fun ElevationAxisLabels(profile: RouteProfile, distanceUnit: DistanceUnit) {
+    val lowest = profile.elevation.lowMeters
+    val highest = profile.elevation.highMeters
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -618,12 +626,14 @@ private fun ElevationAxisLabels(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(
-            text = "${HikeMetricsFormatter.formatElevation(domainMin, distanceUnit)} – " +
-                HikeMetricsFormatter.formatElevation(domainMax, distanceUnit),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (lowest != null && highest != null) {
+            Text(
+                text = "${HikeMetricsFormatter.formatElevation(lowest, distanceUnit)} – " +
+                    HikeMetricsFormatter.formatElevation(highest, distanceUnit),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Text(
             text = HikeMetricsFormatter.formatDistance(profile.totalDistanceMeters, distanceUnit),
             style = MaterialTheme.typography.labelSmall,
@@ -660,29 +670,19 @@ private fun distanceForOffset(xPx: Float, widthPx: Int, totalDistanceMeters: Dou
     return ratio * totalDistanceMeters
 }
 
-private fun computeElevationDomain(
-    profile: RouteProfile,
-    plotWidthPx: Int,
-    plotHeightPx: Float
-): ClosedFloatingPointRange<Double> {
-    val range = profile.elevationRange
-    return when {
-        range == null -> 0.0..1.0
-        range.endInclusive - range.start <= 0.0 ->
-            (range.start - FLAT_ELEVATION_MARGIN_METERS)..(range.endInclusive + FLAT_ELEVATION_MARGIN_METERS)
-        plotWidthPx <= 0 || plotHeightPx <= 0f -> {
-            val padding = (range.endInclusive - range.start) * DOMAIN_PADDING_FRACTION
-            (range.start - padding)..(range.endInclusive + padding)
-        }
-        else -> {
-            val dataSpan = range.endInclusive - range.start
-            val totalDistance = max(profile.totalDistanceMeters, 1.0)
-            val metersPerPxY = (totalDistance / plotWidthPx.toDouble()) / VERTICAL_EXAGGERATION
-            val exaggeratedSpan = min(plotHeightPx.toDouble() * metersPerPxY, dataSpan * MAX_SPAN_MULTIPLIER)
-            val span = max(exaggeratedSpan, dataSpan)
-            val padding = span * DOMAIN_PADDING_FRACTION
-            val mid = (range.start + range.endInclusive) / 2.0
-            (mid - span / 2.0 - padding)..(mid + span / 2.0 + padding)
-        }
-    }
+/**
+ * The heights the plot spans, by the same rule as iOS, so a trail has the same shape in both apps:
+ * the ones the trail reaches and a margin either side, whatever the trail's length and the plot's
+ * width.
+ *
+ * A level trail must not fill the plot: thirty meters of rise drawn to the full height is a mountain
+ * range, most of it noise in the heights. So the span is never less than [MINIMUM_SPAN_METERS],
+ * centered on the trail.
+ */
+internal fun elevationDomain(profile: RouteProfile): ClosedFloatingPointRange<Double> {
+    val range = profile.elevationRange ?: return 0.0..1.0
+    val span = max(range.endInclusive - range.start, MINIMUM_SPAN_METERS)
+    val padding = span * DOMAIN_PADDING_FRACTION
+    val middle = (range.start + range.endInclusive) / 2.0
+    return (middle - span / 2.0 - padding)..(middle + span / 2.0 + padding)
 }
