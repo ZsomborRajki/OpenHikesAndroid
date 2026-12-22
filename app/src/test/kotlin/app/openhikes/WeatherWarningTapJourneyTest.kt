@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -24,9 +25,11 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
@@ -106,12 +109,12 @@ class WeatherWarningTapJourneyTest {
         ActivityScenario.launch<MainActivity>(launchIntent()).use {
             startRecordingAndNameAPlace()
 
-            tapNotificationOf(STANDING_WARNING_ID)
+            tapNotificationOf(standingWarning())
             waitForScreen(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)
             composeRule.onNodeWithText("Severe Thunderstorm Warning").assertIsDisplayed()
 
             // Tapping it again shows the same forecast, not a second one over it.
-            tapNotificationOf(STANDING_WARNING_ID)
+            tapNotificationOf(standingWarning())
             waitUntilTapIsAnswered()
             Espresso.pressBack()
 
@@ -122,12 +125,36 @@ class WeatherWarningTapJourneyTest {
     }
 
     @Test
+    fun aTapSurvivesARotationBeforeItsForecastIsUp() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            startRecordingAndNameAPlace()
+            composeRule.mainClock.autoAdvance = false
+            tapNotificationOf(standingWarning())
+            composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value != null }
+
+            scenario.recreate()
+            composeRule.mainClock.autoAdvance = true
+
+            waitForScreen(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)
+            assertThat(weatherWarningRelay.pending.value).isNull()
+        }
+    }
+
+    @Test
     fun aTapOnAWarningThatIsOverLeavesTheOpenScreenAlone() {
         ActivityScenario.launch<MainActivity>(launchIntent()).use {
             startRecordingAndNameAPlace()
             val waiting = mapFocusGate.claim(underWay = MapActivity.Recording)
 
-            tapNotificationOf("alert-that-is-over")
+            // The same warning, checked two hours ago for a place no forecast is kept for, ended since.
+            val checkedAt = clock.nowEpochMillis() - 2 * HOUR_MILLIS
+            val ended = standingWarning().run {
+                copy(
+                    alert = alert.copy(endsAtEpochMillis = checkedAt + HOUR_MILLIS),
+                    origin = WeatherAlertOrigin(WeatherTestFixtures.VIENNA_COORDINATE, checkedAt)
+                )
+            }
+            tapNotificationOf(ended)
             waitUntilTapIsAnswered()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN).assertDoesNotExist()
@@ -138,8 +165,8 @@ class WeatherWarningTapJourneyTest {
     }
 
     /** Opens the notification's own intent, whose activity hands the warning over and is gone. */
-    private fun tapNotificationOf(warningId: String) {
-        val open = weatherAlertAppLink.openIntent(OpenedWeatherWarning(warningId, WeatherAlertSeverity.EXTREME))
+    private fun tapNotificationOf(warning: OpenedWeatherWarning) {
+        val open = weatherAlertAppLink.openIntent(warning)
         val controller = Robolectric.buildActivity(
             WeatherWarningActivity::class.java,
             shadowOf(open).savedIntent
@@ -150,8 +177,14 @@ class WeatherWarningTapJourneyTest {
         controller.destroy()
     }
 
+    /** The extreme warning in the seeded forecast of [WeatherLaunchScenarios.ALERTS], where the hiker is. */
+    private fun standingWarning() = OpenedWeatherWarning(
+        alert = WeatherTestFixtures.severeAlert("alert-storm-1", severity = WeatherAlertSeverity.EXTREME),
+        origin = WeatherAlertOrigin(WeatherTestFixtures.THUMSEE_COORDINATE, clock.nowEpochMillis())
+    )
+
     private fun waitUntilTapIsAnswered() {
-        composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value == null }
+        composeRule.waitUntilMainLooperShows { Bundle().also(weatherWarningRelay::saveTo).isEmpty }
         composeRule.waitForIdle()
     }
 
@@ -204,7 +237,6 @@ class WeatherWarningTapJourneyTest {
             .putExtra(LaunchConfigReader.EXTRA_WEATHER, WeatherLaunchScenarios.ALERTS)
 
     private companion object {
-        /** The extreme warning in the seeded forecast of [WeatherLaunchScenarios.ALERTS]. */
-        const val STANDING_WARNING_ID = "alert-storm-1"
+        const val HOUR_MILLIS = 3_600_000L
     }
 }

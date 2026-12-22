@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.serialization.Serializable
 
 /**
  * Provider credit and license metadata for Open-Meteo weather forecasts (CC BY 4.0).
@@ -297,6 +298,7 @@ enum class WeatherAlertSeverity(val storageKey: String) {
  * the same grade is not news but an upgrade is (see [WeatherAlertWatch]). [languageTag] is the BCP 47
  * language the authority wrote [summary] in, when known, so a screen reader can voice it correctly.
  */
+@Serializable
 data class WeatherAlertSummary(
     val id: String,
     val summary: String,
@@ -371,6 +373,7 @@ sealed interface WeatherAlerts {
  * across a failed check stay tied to the original check instead of inheriting a newer forecast's
  * location or freshness.
  */
+@Serializable
 data class WeatherAlertOrigin(val coordinate: GeoCoordinate, val checkedAtEpochMillis: Long) {
     /**
      * Whether a warning check at [coordinate] still covers [target]. A materially different point

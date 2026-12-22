@@ -62,7 +62,7 @@ class WeatherAlertWatch {
      */
     fun opened(warning: OpenedWeatherWarning) {
         val own = entries[warning.id]
-        if (own?.settled != null && own.settled.rank >= warning.severity.rank) return
+        if (own?.settled != null && own.settled.rank > warning.severity.rank) return
         entries[warning.id] = Entry(settled = warning.severity, firstSeen = own?.firstSeen ?: observations++)
     }
 
@@ -130,12 +130,6 @@ class WeatherAlertWatch {
         entries.clear()
     }
 }
-
-/**
- * A severe-weather warning the hiker opened from its notification: which one, by the authority's
- * [id], and the [severity] it was announced with.
- */
-data class OpenedWeatherWarning(val id: String, val severity: WeatherAlertSeverity)
 
 /**
  * Whether the hiker is actively out on a trail (recording or following) so severe-weather alerts

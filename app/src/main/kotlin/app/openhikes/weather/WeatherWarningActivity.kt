@@ -12,10 +12,10 @@ import javax.inject.Inject
  * Where a tap on a severe-weather notification lands: hands the warning to [MainActivity] through
  * [WeatherWarningRelay], brings the app to the front, and closes before it is ever drawn.
  *
- * It is not exported, so only OpenHikes's own notification reaches it. That matters because opening
- * a warning also keeps it from being announced again: were it an extra of the exported
- * [MainActivity], any app could silence a storm warning the hiker has never seen. It starts, stops
- * and discards nothing.
+ * It is not exported, so only OpenHikes's own notification reaches it. That matters because the
+ * intent carries the warning the forecast then shows, and opening one keeps it from being announced
+ * again: were it an extra of the exported [MainActivity], any app could make up a storm warning, or
+ * silence one the hiker has never seen. It starts, stops and discards nothing.
  */
 @AndroidEntryPoint
 class WeatherWarningActivity : ComponentActivity() {

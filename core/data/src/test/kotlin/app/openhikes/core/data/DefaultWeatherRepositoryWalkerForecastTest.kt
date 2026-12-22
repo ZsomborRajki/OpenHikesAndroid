@@ -4,6 +4,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherPollingPolicy
@@ -20,6 +21,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -60,6 +62,34 @@ class DefaultWeatherRepositoryWalkerForecastTest {
         assertThat(notifier.postedAlerts.map { (alert, place) -> alert.id to place })
             .containsExactly("storm" to null)
         assertThat(repo.badgeState.value.subject).isEqualTo(WeatherSubject.Place(budapest, "Budapest"))
+        // A tap leads to where and when it was raised, not to the place in front.
+        val raised = checkNotNull(notifier.showing)
+        assertThat(raised.origin)
+            .isEqualTo(WeatherAlertOrigin(north(3_000.0), checkedAtEpochMillis = clock.nowEpochMillis()))
+        assertThat(repo.openWarning(raised)).isTrue()
+        val opened = repo.placeForecast(WeatherSubject.Place(raised.origin.coordinate, "")).first()
+        assertThat(opened.badgeState.snapshot?.holdsWarning(raised, clock.nowEpochMillis())).isTrue()
+    }
+
+    /** One warning is kept, and either forecast may bring an all-clear: only one for its own place counts. */
+    @Test
+    fun anAllClearElsewhereLeavesTheHikersWarningUp() = runTest {
+        warnings.provider = { at -> if (at == trailhead) storm() else WeatherAlerts.Clear }
+        val repo = walkingRepository()
+        val raised = checkNotNull(notifier.showing)
+
+        repo.focusOnPlace(budapest, "Budapest")
+        pass(minutes = 2)
+        repo.hikerMoved(north(3_000.0))
+        runCurrent()
+        assertThat(warnings.requestedCoordinates).containsAtLeast(budapest, north(3_000.0))
+        assertThat(notifier.showing).isEqualTo(raised)
+
+        warnings.answer(WeatherAlerts.Clear)
+        pass(minutes = 2)
+        repo.hikerMoved(trailhead)
+        runCurrent()
+        assertThat(notifier.showing).isNull()
     }
 
     @Test

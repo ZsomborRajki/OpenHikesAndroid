@@ -40,7 +40,7 @@ internal class WalkerForecast {
      * subjects, and of any other forecast that is about where the hiker is.
      */
     fun mayInterrupt(subject: WeatherSubject, session: WeatherAlertSession): Boolean = session.covers(subject) ||
-        (session is WeatherAlertSession.Walking && position?.let(subject::isAround) == true)
+        (session is WeatherAlertSession.Walking && position?.let { subject.isAround(it) } == true)
 
     private fun WeatherSubject.isAround(hiker: GeoCoordinate): Boolean =
         RouteGeometry.distanceMeters(coordinate, hiker) < WeatherFocus.MOVEMENT_THRESHOLD_METERS

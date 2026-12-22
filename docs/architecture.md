@@ -125,9 +125,10 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
   map tiles kept with hikes, first-run tip retirement, the map's last
-  viewpoint, which says roughly where the hiker has been, and the trail
-  Background Trail Tracking is armed for,
-  `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
+  viewpoint, which says roughly where the hiker has been, the trail Background
+  Trail Tracking is armed for, `datastore/armed_trail.pb`, and the last weather
+  reading and the last severe-weather warning a notification was posted for,
+  `weather_last_reading*.json`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
   OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one

@@ -182,7 +182,7 @@ fun OpenHikesApp(
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
-    openForecastRequestCount: Int = 0,
+    openWarningRequest: OpenWarningRequest? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -237,7 +237,7 @@ fun OpenHikesApp(
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
             openSharedHikeRequest,
-            openForecastRequestCount
+            openWarningRequest
         ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,

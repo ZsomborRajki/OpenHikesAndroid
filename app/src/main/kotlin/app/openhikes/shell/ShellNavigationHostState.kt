@@ -32,6 +32,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
@@ -120,7 +121,7 @@ private data class ShellNavActions(
     val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
-    val onOpenForecast: () -> Unit,
+    val onOpenForecast: (OpenedWeatherWarning) -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
 )
@@ -263,7 +264,7 @@ internal data class ShellExternalNavRequests(
     val openWalkConflictRequestCount: Int = 0,
     val openTrailMakerRequestCount: Int = 0,
     val openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
-    val openForecastRequestCount: Int = 0,
+    val openWarningRequest: OpenWarningRequest? = null,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
@@ -495,7 +496,7 @@ private fun rememberShellNavActions(
         onProceedToRecording = proceedToRecording,
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
         onOpenWeather = { controllers.toggleWeatherDetailRoute(exitSearch, clearFocus) },
-        onOpenForecast = { controllers.openForecast(exitSearch, clearFocus) },
+        onOpenForecast = { warning -> controllers.openForecast(warning, exitSearch, clearFocus) },
         onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )

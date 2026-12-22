@@ -8,6 +8,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
+import app.openhikes.core.model.PostedWeatherWarning
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
@@ -112,7 +113,14 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
         refreshCalls += 1
     }
 
-    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
+    /** Warnings opened from their notification, in order, and whether each still stands. */
+    val openedWarnings = mutableListOf<OpenedWeatherWarning>()
+    var openWarningAnswer: suspend (OpenedWeatherWarning) -> Boolean = { true }
+
+    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
+        openedWarnings += warning
+        return openWarningAnswer(warning)
+    }
 
     override suspend fun resolvePlaceForCurrentSubject() {
         resolvePlaceCalls += 1
@@ -166,6 +174,7 @@ private fun questionFor(
 class FakeWeatherReadingStore(var stored: StoredWeatherReading? = null) : WeatherReadingStore {
     var loadCalls = 0
     var saveCalls = 0
+    var storedWarning: PostedWeatherWarning? = null
 
     override suspend fun load(): StoredWeatherReading? {
         loadCalls += 1
@@ -176,6 +185,12 @@ class FakeWeatherReadingStore(var stored: StoredWeatherReading? = null) : Weathe
         saveCalls += 1
         stored = reading
     }
+
+    override suspend fun loadWarning(): PostedWeatherWarning? = storedWarning
+
+    override suspend fun saveWarning(posted: PostedWeatherWarning?) {
+        storedWarning = posted
+    }
 }
 
 /**
@@ -184,18 +199,25 @@ class FakeWeatherReadingStore(var stored: StoredWeatherReading? = null) : Weathe
 class FakeWeatherAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlertNotifier {
     val postedAlerts = mutableListOf<Pair<WeatherAlertSummary, String?>>()
 
+    /** The warning whose notification is up; a test that opens or dismisses it sets `null`. */
+    var showing: OpenedWeatherWarning? = null
+
     /** Runs where the real notifier reads its settings, before it asks whether the warning is still current. */
     var beforePosting: () -> Unit = {}
 
     override suspend fun notifySevereAlert(
-        alert: WeatherAlertSummary,
-        placeName: String?,
+        warning: OpenedWeatherWarning,
         postIfCurrent: suspend (post: () -> Boolean) -> Boolean
     ): Boolean {
         beforePosting()
         return postIfCurrent {
-            postedAlerts.add(alert to placeName)
+            postedAlerts.add(warning.alert to warning.placeName)
+            if (shouldSucceed) showing = warning
             shouldSucceed
         }
+    }
+
+    override fun withdraw() {
+        showing = null
     }
 }
