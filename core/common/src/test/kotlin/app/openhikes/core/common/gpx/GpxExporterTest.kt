@@ -42,6 +42,37 @@ class GpxExporterTest {
         assertThat(reparsed.places.map { it.name }).containsExactly("Spring & Fountain")
     }
 
+    /** Read as an import reads it, with the clock of the day it is read on. */
+    @Test
+    fun aHikesTimesDateAndPauseReadBackAsTheyWereWritten() {
+        // A recording is dated by the tap on Start, a few seconds before its first fix.
+        val firstFix = samplePausedHikeWithSpecialChars().dateEpochMillis
+        val sample = samplePausedHikeWithSpecialChars().copy(dateEpochMillis = firstFix - 8_000L)
+        val photo = HikePhoto(
+            id = "anchored",
+            hikeId = sample.id,
+            capturedAtEpochMillis = 1_767_225_660_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        )
+        // Edit Route leaves points without a time on a timed line, and takes every time off one it turns round.
+        val partlyTimed = sample.route.mapIndexed { index, point ->
+            if (index == 1) point.copy(timestampEpochMillis = null) else point
+        }
+        val untimed = sample.route.map { it.copy(timestampEpochMillis = null) }
+
+        val dates = listOf(sample.route to firstFix, partlyTimed to firstFix, untimed to sample.dateEpochMillis)
+        for ((route, date) in dates) {
+            val hike = sample.copy(route = route, photos = listOf(photo))
+            val bytes = GpxExporter.exportXml(hike).encodeToByteArray()
+            val readAt = hike.dateEpochMillis + 3_600_000L
+            val reopened = (GpxParser.parseSingle(bytes, nowEpochMillis = readAt) as GpxParseResult.Success).value
+
+            assertThat(reopened.route).isEqualTo(route)
+            assertThat(reopened.startTimeEpochMillis).isEqualTo(date)
+            assertThat(reopened.photos.single().capturedAtEpochMillis).isEqualTo(photo.capturedAtEpochMillis)
+        }
+    }
+
     private fun samplePausedHikeWithSpecialChars(): Hike = Hike(
         id = HikeId("h1"),
         title = "Ridge & Valley <Loop> \"West\"",

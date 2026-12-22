@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteTrimHandle
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -29,6 +30,7 @@ import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.time.Instant
 import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
@@ -52,9 +54,14 @@ class RouteEditJourneyTest {
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
 
+    @Inject
+    lateinit var clock: TestClock
+
     @Before
     fun setUp() {
         hiltRule.inject()
+        // The day after the fixture was walked, so an import does not read its times as still to come.
+        clock.set(Instant.parse("2026-07-02T08:00:00Z"))
     }
 
     @Test
