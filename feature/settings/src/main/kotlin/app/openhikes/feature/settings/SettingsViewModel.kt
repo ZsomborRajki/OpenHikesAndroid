@@ -17,6 +17,7 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.navigation.SettingsCategory
@@ -93,12 +94,11 @@ class SettingsViewModel @Inject constructor(
         libraryChanges.collect { photoStorageBytesState.value = hikeRepository.measurePhotoStorageBytes() }
     }
 
-    private val libraryBackupState = combine(
-        libraryBackupRepository.state,
-        hasHikesState,
-        libraryBackupRepository.retainedLibrary,
-        ::Triple
-    )
+    /**
+     * Changes with every hike a backup or restore gets through, so it is no part of [uiState]:
+     * only what shows it runs again.
+     */
+    val libraryBackup: StateFlow<LibraryBackupState> = libraryBackupRepository.state
 
     private val keptTileBytes = combine(keptTileStore.usage, deletingKeptTilesState) { usage, deleting ->
         usage.totalBytes.takeIf { usage.isMeasured && !deleting }
@@ -143,15 +143,14 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(libraryBackupState, extras, ::Pair)
+        combine(hasHikesState, libraryBackupRepository.retainedLibrary, extras, ::Triple)
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (libraryBackupAndHikes, extras)
+            (hasHikes, retainedLibrary, extras)
         ->
-        val (libraryBackup, hasHikes, retainedLibrary) = libraryBackupAndHikes
         SettingsUiState(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
@@ -163,7 +162,6 @@ class SettingsViewModel @Inject constructor(
             keptTilesDeleteFailed = storage.keptTilesDeleteFailed,
             isLoaded = true,
             saveError = saveError,
-            libraryBackup = libraryBackup,
             retainedLibrary = retainedLibrary,
             hasHikes = hasHikes,
             healthConnect = extras.healthConnect,
