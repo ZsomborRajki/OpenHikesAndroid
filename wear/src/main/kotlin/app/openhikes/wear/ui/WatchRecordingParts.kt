@@ -3,6 +3,7 @@ package app.openhikes.wear.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,8 +16,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
@@ -24,6 +27,8 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
 import app.openhikes.wear.R
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchWalkClock
 
 /** A line of small text on the watch's recording screen; [live] lets TalkBack read it as it changes. */
@@ -50,6 +55,103 @@ internal fun RecordDismissibleNote(textRes: Int, onDismiss: () -> Unit) {
         RecordNote(text = stringResource(textRes), tag = WatchTestTags.RECORD_REFUSAL, live = true)
         TextButton(onClick = onDismiss) { Text(stringResource(R.string.refusal_dismiss)) }
     }
+}
+
+/** Location is off in the watch's settings, and what to do; read by TalkBack as it appears. */
+@Composable
+internal fun LocationOffNote() {
+    RecordNote(stringResource(R.string.location_off_note), tag = WatchTestTags.LOCATION_OFF_NOTE, live = true)
+}
+
+/** Opens the watch's own Location setting, which only the hiker can change. */
+@Composable
+internal fun LocationSettingsButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        label = { Text(stringResource(R.string.location_open_settings)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(WatchTestTags.LOCATION_SETTINGS)
+    )
+}
+
+private val WatchStartRefusal.message: Int
+    get() = when (this) {
+        WatchStartRefusal.PHONE_RECORDING -> R.string.record_refusal_phone_recording
+        WatchStartRefusal.CHECKING_PHONE -> R.string.record_refusal_checking_phone
+        WatchStartRefusal.NEEDS_LOCATION -> R.string.record_refusal_needs_location
+        WatchStartRefusal.LOCATION_OFF -> R.string.location_off_note
+        WatchStartRefusal.STORAGE -> R.string.record_refusal_storage
+        WatchStartRefusal.SERVICE -> R.string.record_refusal_service
+    }
+
+/**
+ * Why the last Start or Continue did nothing: [refusal], or that precise location is still not
+ * allowed ([needsPermission]). One that Location stopped says so only while it is off
+ * ([isLocationOff]): `true` then, and the setting takes the place of the button that was tapped,
+ * until Location is on and it can work.
+ */
+internal fun ScalingLazyListScope.startRefusalNotes(
+    refusal: WatchStartRefusal?,
+    needsPermission: Boolean,
+    isLocationOff: Boolean,
+    onDismiss: () -> Unit
+): Boolean {
+    if (needsPermission) {
+        item {
+            RecordNote(
+                stringResource(R.string.record_refusal_needs_location),
+                tag = WatchTestTags.RECORD_PERMISSION_NOTE
+            )
+        }
+    }
+    val offersSettings = refusal == WatchStartRefusal.LOCATION_OFF && isLocationOff && !needsPermission
+    when (refusal) {
+        null -> Unit
+        WatchStartRefusal.LOCATION_OFF -> if (offersSettings) item { LocationOffNote() }
+        WatchStartRefusal.NEEDS_LOCATION -> if (!needsPermission) {
+            item { RecordDismissibleNote(refusal.message, onDismiss) }
+        }
+        else -> item { RecordDismissibleNote(refusal.message, onDismiss) }
+    }
+    return offersSettings
+}
+
+/**
+ * What stands in the way of the hike [state] is of, below its buttons: the storage, the service,
+ * and precise location or Location itself, with the setting while that is off ([waitsForLocation]).
+ * `true` when a note says why the hike is paused.
+ */
+internal fun ScalingLazyListScope.activeProblemNotes(
+    state: WatchRecordingState.Active,
+    needsPermission: Boolean,
+    waitsForLocation: Boolean,
+    onOpenLocationSettings: () -> Unit
+): Boolean {
+    if (state.storageFull) {
+        // Paused, no position is lost: what waits for space is Resume.
+        val note = if (state.isPaused) R.string.record_refusal_storage else R.string.record_storage_full
+        item { RecordNote(stringResource(note), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
+    }
+    if (state.serviceRefused) {
+        item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
+    }
+    // Resume was refused precise location: the walk waits for it, and says how, below Stop.
+    val permissionRefused = state.isPaused && needsPermission
+    if (permissionRefused) {
+        item {
+            RecordNote(
+                stringResource(R.string.record_refusal_needs_location),
+                tag = WatchTestTags.RECORD_PERMISSION_NOTE
+            )
+        }
+    } else if (waitsForLocation) {
+        item { LocationOffNote() }
+        item { LocationSettingsButton(onOpenLocationSettings) }
+    } else if (state.locationUnavailable) {
+        item { RecordNote(stringResource(R.string.record_paused_location), tag = WatchTestTags.RECORD_LOCATION_NOTE) }
+    }
+    return state.serviceRefused || state.locationUnavailable || permissionRefused
 }
 
 /**

@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Autorisez la position exacte pour suivre un itinéraire avec votre montre.</string>
     <string name="follow_permission_allow">Autoriser</string>
     <string name="follow_refusal_service">Cette montre n’a pas pu lancer le suivi de cet itinéraire. Réessayez.</string>
+    <string name="location_off_title">Position désactivée</string>
+    <string name="location_off_note">La position est désactivée sur cette montre. Activez-la dans les paramètres, puis revenez ici.</string>
+    <string name="location_open_settings">Ouvrir les paramètres</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">À la bifurcation, restez à gauche</string>

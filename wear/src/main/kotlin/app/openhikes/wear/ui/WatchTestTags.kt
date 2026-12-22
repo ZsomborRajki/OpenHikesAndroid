@@ -36,6 +36,10 @@ object WatchTestTags {
     const val RECORD_STATUS = "watch_record_status"
     const val RECORD_DONE = "watch_record_done"
 
+    /** On the recording screen and on a trail. */
+    const val LOCATION_OFF_NOTE = "watch_location_off_note"
+    const val LOCATION_SETTINGS = "watch_location_settings"
+
     const val RECORD_HIKE = "watch_home_record_hike"
     const val PHONE_HIKE = "watch_home_phone_hike"
     const val FOLLOWING = "watch_home_following"
