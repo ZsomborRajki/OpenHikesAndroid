@@ -14,6 +14,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.UnopenedPhotos
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -44,7 +45,6 @@ data class ImportedHikeToOpen(val token: Long, val hikeId: HikeId)
  * What one imported file left out that nothing had said before; [token] tells one file's report
  * from the next, so dismissing it never takes down a later one unread.
  */
-@Serializable
 @Immutable
 data class IncomingImportReport(val token: Long, val report: GpxImportReport)
 
@@ -154,7 +154,10 @@ class IncomingGpxImportViewModel @Inject constructor(
     private val state = MutableStateFlow(
         IncomingGpxImportUiState(
             pendingFailures = decodeFailures(savedState.get<String>(PENDING_FAILURES_KEY)),
-            pendingReports = decodeReports(savedState.get<String>(PENDING_REPORTS_KEY)),
+            pendingReports = decodeReports(
+                saved = savedState.get<LongArray>(PENDING_REPORTS_KEY),
+                unopenedPhotos = savedState.get<String>(PENDING_UNOPENED_PHOTOS_KEY)
+            ),
             pendingSummaries = decodeSummaries(savedState.get<String>(PENDING_SUMMARIES_KEY)),
             landedNotice = decodeNotice(savedState.get<Array<String>>(LANDED_NOTICE_KEY))
         )
@@ -423,7 +426,8 @@ class IncomingGpxImportViewModel @Inject constructor(
 
     private fun updateReports(transform: (List<IncomingImportReport>) -> List<IncomingImportReport>) {
         val updated = state.updateAndGet { it.copy(pendingReports = transform(it.pendingReports)) }
-        savedState[PENDING_REPORTS_KEY] = Json.encodeToString(updated.pendingReports)
+        savedState[PENDING_REPORTS_KEY] = encodeReports(updated.pendingReports)
+        savedState[PENDING_UNOPENED_PHOTOS_KEY] = encodeUnopenedPhotos(updated.pendingReports)
     }
 
     private data class IncomingFiles(
@@ -441,21 +445,56 @@ private const val STOP_TIMEOUT_MILLIS = 5_000L
  */
 internal const val SLOW_FILE_MILLIS = 500L
 private const val PENDING_FAILURES_KEY = "incoming_gpx_pending_failures"
-
-/** Not the key an earlier build kept an array of counts under, which this one could not read as text. */
-private const val PENDING_REPORTS_KEY = "incoming_gpx_pending_file_reports"
+private const val PENDING_REPORTS_KEY = "incoming_gpx_pending_reports"
+private const val PENDING_UNOPENED_PHOTOS_KEY = "incoming_gpx_pending_unopened_photos"
 private const val LANDED_NOTICE_KEY = "incoming_gpx_landed_notice"
 private const val PENDING_SUMMARIES_KEY = "incoming_gpx_pending_summaries"
 private const val BATCH_IN_FLIGHT_KEY = "incoming_gpx_batch_in_flight"
+private const val FIELDS_PER_REPORT = 6
 private const val FIELDS_PER_NOTICE = 4
 
 private fun decodeFailures(saved: String?): List<IncomingImportFailure> = saved
     ?.let { runCatching { Json.decodeFromString<List<IncomingImportFailure>>(it) }.getOrNull() }
     .orEmpty()
 
-private fun decodeReports(saved: String?): List<IncomingImportReport> = saved
-    ?.let { runCatching { Json.decodeFromString<List<IncomingImportReport>>(it) }.getOrNull() }
-    .orEmpty()
+/**
+ * The reports as one flat array a saved-state bundle holds: a token, then the report's counts. The
+ * pictures Android could not open have names, so they go beside it ([encodeUnopenedPhotos]).
+ */
+private fun encodeReports(reports: List<IncomingImportReport>): LongArray = reports.flatMap { (token, report) ->
+    listOf(
+        token,
+        report.importedCount.toLong(),
+        report.offeredTrackCount.toLong(),
+        report.placesPastLimit.toLong(),
+        report.photoMarkersPastLimit.toLong(),
+        report.photosLeftOut.toLong()
+    )
+}.toLongArray()
+
+/** Each report's unopened pictures as one JSON string, by the report's token. */
+private fun encodeUnopenedPhotos(reports: List<IncomingImportReport>): String =
+    Json.encodeToString(reports.associate { it.token to it.report.unopenedPhotos })
+
+private fun decodeReports(saved: LongArray?, unopenedPhotos: String?): List<IncomingImportReport> {
+    if (saved == null || saved.size % FIELDS_PER_REPORT != 0) return emptyList()
+    val unopened = unopenedPhotos
+        ?.let { runCatching { Json.decodeFromString<Map<Long, UnopenedPhotos>>(it) }.getOrNull() }
+        .orEmpty()
+    return saved.toList().chunked(FIELDS_PER_REPORT).map { fields ->
+        IncomingImportReport(
+            token = fields[0],
+            report = GpxImportReport(
+                importedCount = fields[1].toInt(),
+                offeredTrackCount = fields[2].toInt(),
+                placesPastLimit = fields[3].toInt(),
+                photoMarkersPastLimit = fields[4].toInt(),
+                photosLeftOut = fields[5].toInt(),
+                unopenedPhotos = unopened[fields[0]] ?: UnopenedPhotos()
+            )
+        )
+    }
+}
 
 /** The notice as the strings a saved-state bundle holds: its token, hike, title and hike count. */
 private fun encodeNotice(notice: ImportedHikeNotice): Array<String> =

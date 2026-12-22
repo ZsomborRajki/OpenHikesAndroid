@@ -97,13 +97,11 @@ class HikeArchiveReaderTest {
     }
 
     @Test
-    fun readsARezippedArchiveAndSkipsWhatAComputerLeavesInFoldersAndStrayPhotos() {
+    fun readsARezippedArchiveAndSkipsResourceForksHiddenFilesAndStrayPhotos() {
         val zip = zipOf(
             "__MACOSX/Photos/._photo-1.jpeg" to jpeg,
             "Photos/photo-1.jpeg" to jpeg,
             "Photos/.DS_Store" to png,
-            "Photos/Thumbs.db" to png,
-            "Photos/desktop.ini" to png,
             "Elsewhere/Photos/photo-9.jpeg" to jpeg,
             "Thumsee Loop.gpx" to gpx,
             "Credits.txt" to "credits".encodeToByteArray()

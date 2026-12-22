@@ -36,8 +36,10 @@ import kotlinx.coroutines.withContext
  *   `Photos/` is an unanchored photo (the `.gpx` cannot mention one). A photo the `.gpx` gives no usable
  *   time is dated by its EXIF capture time, held to the same rule ([PlausibleTimestamp]), else by the
  *   hike's date.
- * - A file Android cannot open as a picture, whatever it is called ([ImageDataFormat]), is left out,
- *   counted and named in [GpxImportResult.Success.unopenedPhotos]; its waypoint stays a place-only marker.
+ * - A file Android cannot open as a picture, whatever it is called ([ImageDataFormat],
+ *   [PhotoBitmapDecoder.canOpen]), is left out, counted and named in
+ *   [GpxImportResult.Success.unopenedPhotos]; its waypoint stays a place-only marker. The files Windows
+ *   leaves in folders of pictures are no photos of the hike, so they go without a word.
  * - A Wikimedia Commons copy keeps the credit the archive gives its file ([HikeArchiveCredits]),
  *   else the one its waypoint gives. A file the archive credits to somebody else but whose credit
  *   cannot be kept is left out rather than restored as the hiker's own picture, and counted in
@@ -52,7 +54,8 @@ internal class HikeArchiveImportStore(
     private val clock: OpenHikesClock,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
-    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
+    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
+    private val canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen
 ) {
     /** Whether the document at [uriString] is a zip; `false` when it cannot be opened at all. */
     suspend fun isArchive(source: GpxFileSource, uriString: String): Boolean = withContext(ioDispatcher) {
@@ -121,7 +124,7 @@ internal class HikeArchiveImportStore(
                     credit == ArchivedPhotoCredit.Unusable -> leftOut += 1
                     else -> restorePhoto(file, null, credit as? ArchivedPhotoCredit.Credited, originals::add)
                         ?.let(written::add)
-                        ?: unopened.add(path)
+                        ?: path.takeUnless(::isWindowsFolderFile)?.let(unopened::add)
                 }
             }
             // The rows own the files from the moment they commit, even if this call is cancelled after.
@@ -161,7 +164,9 @@ internal class HikeArchiveImportStore(
         onStoring: (HikePhoto) -> Unit
     ): GpxImportStore.RestoredPhoto? {
         val bytes = file.readBytes()
-        val extension = ImageDataFormat.detectExtension(bytes) ?: return null
+        val extension = ImageDataFormat.detectExtension(bytes)
+            ?.takeIf { withContext(defaultDispatcher) { canOpen(bytes) } }
+            ?: return null
         val id = UUID.randomUUID().toString()
         onStoring(storedFile(id, extension))
         photoStore.writeOriginal(id, bytes, extension).getOrElse { throw IOException("Unable to store photo", it) }
@@ -180,6 +185,9 @@ internal class HikeArchiveImportStore(
         )
     }
 
+    private fun isWindowsFolderFile(path: String): Boolean =
+        path.substringAfterLast('/').lowercase() in WINDOWS_FOLDER_FILES
+
     /** The credit a waypoint's `<desc>` and Commons `<link>` give, or `null` when it names no license. */
     private fun GpxPhotoWaypoint.credit(): ArchivedPhotoCredit? = licenseName?.let { name ->
         HikeArchiveCredits.credit(author = authorName, licenseName = name, licenseUrl = null, sourceUrl = sourceUrl)
@@ -195,5 +203,6 @@ internal class HikeArchiveImportStore(
 
     companion object {
         const val STAGING_DIR_NAME = "hike_archive_import"
+        private val WINDOWS_FOLDER_FILES = setOf("thumbs.db", "desktop.ini")
     }
 }

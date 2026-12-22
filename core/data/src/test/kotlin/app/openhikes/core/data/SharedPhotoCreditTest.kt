@@ -8,6 +8,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditXmp
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
@@ -109,16 +110,39 @@ class SharedPhotoCreditTest {
         assertThat(File(photosDir, licensed.fileName).readBytes()).isEqualTo(originalBytes)
     }
 
+    @Test
+    fun aCommonsCopyInAFormatThatCannotCarryItsCreditIsSharedAsAJpegThatDoes() = runTest {
+        val repo = createRepository(StandardTestDispatcher(testScheduler))
+        val hikeId = importFixtureHike(repo)
+        val licensed = insertLicensedPhoto(hikeId, "commons-bmp", author = "Ada", extension = "bmp")
+        val original = twoByTwoBmp().also(File(photosDir, licensed.fileName)::writeBytes)
+
+        val share = repo.prepareSharePhotoFile("Thumsee Loop", 1, licensed).getOrThrow()
+        val ownShare = repo.prepareSharePhotoFile("Thumsee Loop", 2, licensed.copy(license = null)).getOrThrow()
+
+        assertThat(share.displayName).isEqualTo("Thumsee Loop-1.jpeg")
+        assertThat(share.mimeType).isEqualTo("image/jpeg")
+        assertThat(ImageDataFormat.detectExtension(share.file.readBytes())).isEqualTo("jpeg")
+        assertThat(ExifInterface(share.file).getAttribute(ExifInterface.TAG_ARTIST)).isEqualTo("Ada")
+        assertThat(share.creditText).contains("Ada")
+        // The hiker's own goes as it is, and so does the original stay.
+        assertThat(ownShare.mimeType).isEqualTo("image/bmp")
+        assertThat(ownShare.file.readBytes()).isEqualTo(original)
+        assertThat(File(photosDir, licensed.fileName).readBytes()).isEqualTo(original)
+    }
+
     private suspend fun insertLicensedPhoto(
         hikeId: HikeId,
         id: String,
         author: String?,
-        licenseUrl: String? = "https://creativecommons.org/licenses/by-sa/4.0/"
+        licenseUrl: String? = "https://creativecommons.org/licenses/by-sa/4.0/",
+        extension: String = "jpeg"
     ): HikePhoto {
         val photo = HikePhoto(
             id = id,
             hikeId = hikeId,
             capturedAtEpochMillis = 1_780_000_180_000L,
+            pathExtension = extension,
             importedAuthorName = author,
             license = HikePhotoLicense(
                 name = "CC BY-SA 4.0",

@@ -11,6 +11,8 @@ import java.nio.ByteOrder
  * the app, and names each as iOS does. iOS also keeps formats Android has no decoder for, among them
  * TIFF, JPEG 2000 and Photoshop files; those, and the raw formats of single camera makers, which start
  * like any TIFF, are not recognized, so an import leaves them out and says so.
+ *
+ * A recognized header is no proof that the file opens: an importer asks the decoder too.
  */
 object ImageDataFormat {
     private const val MIN_HEADER_BYTES = 12

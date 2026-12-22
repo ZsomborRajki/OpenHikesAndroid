@@ -65,7 +65,8 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
     /**
      * The namespace the file's own elements are in: its root's, empty for a file that names none and
      * `null` until the root is read. Taken from the root rather than listed, as on iOS, so `https`, a
-     * trailing slash, or an exporter's own spelling reads as itself.
+     * trailing slash, or an exporter's own spelling reads as itself, and an element of any other
+     * namespace, or of none, is not the file's. Only the [INTERCHANGEABLE_NAMESPACES] may be mixed.
      */
     private var documentNamespace: String? = null
     private val textBuffer = StringBuilder()
@@ -83,11 +84,10 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
             return
         }
         val element = resolveElementName(localName, qName)
-        val rootNamespace = documentNamespace ?: uri.orEmpty().also { documentNamespace = it }
-        val inGpxNamespace = uri.isNullOrEmpty() ||
-            uri == rootNamespace ||
-            uri == GPX_1_1_NAMESPACE ||
-            uri == GPX_1_0_NAMESPACE
+        val namespace = uri.orEmpty()
+        val rootNamespace = documentNamespace ?: namespace.also { documentNamespace = it }
+        val inGpxNamespace = namespace == rootNamespace ||
+            (rootNamespace in INTERCHANGEABLE_NAMESPACES && namespace in INTERCHANGEABLE_NAMESPACES)
         if (!inGpxNamespace || element == ELEM_EXTENSIONS) {
             ignoredSubtreeDepth = 1
             return
@@ -308,6 +308,12 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
     companion object {
         private const val GPX_1_1_NAMESPACE = "http://www.topografix.com/GPX/1/1"
         private const val GPX_1_0_NAMESPACE = "http://www.topografix.com/GPX/1/0"
+
+        /**
+         * GPX's own two spellings and none at all, which files mix: a tool that builds the XML node by
+         * node can leave `<trk xmlns="">` under a proper root. iOS refuses such a file; this one reads it.
+         */
+        private val INTERCHANGEABLE_NAMESPACES = setOf("", GPX_1_0_NAMESPACE, GPX_1_1_NAMESPACE)
         private const val DEPTH_TWO = 2
         private const val DEPTH_THREE = 3
         private const val DEPTH_FOUR = 4

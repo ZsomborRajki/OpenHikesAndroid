@@ -10,7 +10,6 @@ import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UnopenedPhotos
-import kotlinx.serialization.Serializable
 
 /**
  * Coarse UI state for the hike library screen.
@@ -49,7 +48,6 @@ data class HikeLibraryUiState(
  * whose names are made fit to show, are a hike archive's, which never asks either. Each count is one
  * file's, so several files each keep theirs.
  */
-@Serializable
 @Immutable
 data class GpxImportReport(
     val importedCount: Int,

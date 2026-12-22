@@ -311,6 +311,19 @@ class IncomingGpxImportViewModelTest {
     }
 
     @Test
+    fun aReportAnEarlierVersionSavedWithoutNamesIsStillTold() = runTest {
+        // What the version before kept: the token, then the counts.
+        val savedState = SavedStateHandle(mapOf("incoming_gpx_pending_reports" to longArrayOf(7, 1, 1, 0, 0, 2)))
+        val viewModel = incomingViewModel(FakeHikeRepository(), savedState = savedState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.importReport).isEqualTo(
+            IncomingImportReport(token = 7, GpxImportReport(importedCount = 1, offeredTrackCount = 1, photosLeftOut = 2))
+        )
+    }
+
+    @Test
     fun aHikeOpenedWhileTheFileIsReadKeepsTheMapAndTheImportIsSaidWithOpen() = runTest {
         val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")

@@ -295,6 +295,32 @@ class GpxParserTest {
     }
 
     @Test
+    fun aFileWithItsOwnNamespaceReadsNoElementOfAnotherNorOfNone() {
+        for (stray in listOf("", "http://www.topografix.com/GPX/1/1")) {
+            val file = """<gpx version="1.1" xmlns="https://www.topografix.com/GPX/1/1/"><trk>
+                <name>Ridge</name><name xmlns="$stray">Not the name</name>
+                <trkseg><trkpt lat="47.6300" lon="12.8600"/><trkpt xmlns="$stray" lat="47.6305" lon="12.8600"/>
+                <trkpt lat="47.6310" lon="12.8600"/></trkseg></trk></gpx>"""
+
+            val track = parseTracks(file).single()
+
+            assertWithMessage(stray).that(track.name).isEqualTo("Ridge")
+            assertWithMessage(stray).that(track.route.map { it.latitude }).containsExactly(47.6300, 47.6310).inOrder()
+        }
+    }
+
+    @Test
+    fun aTrackLeftWithoutTheNamespaceOfItsStandardRootIsStillRead() {
+        val track = """<trk xmlns=""><name>Ridge</name><trkseg><trkpt lat="47.6300" lon="12.8600"/>
+            <trkpt lat="47.6310" lon="12.8600"/></trkseg></trk>"""
+
+        val read = parseTracks("""<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">$track</gpx>""").single()
+
+        assertThat(read.name).isEqualTo("Ridge")
+        assertThat(read.route).hasSize(2)
+    }
+
+    @Test
     fun parsesOsmLinkHrefOnWaypointsAndLeavesNonOsmLinksHikersOwn() {
         val gpx = """
             <?xml version="1.0" encoding="UTF-8"?>
