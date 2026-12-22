@@ -3,9 +3,18 @@ package app.openhikes.core.map
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.pmtiles.PMTilesWriter
+import app.openhikes.core.common.vectortile.MapboxVectorTile
+import app.openhikes.core.common.vectortile.MvtFeature
+import app.openhikes.core.common.vectortile.MvtGeometryCodec
+import app.openhikes.core.common.vectortile.MvtGeometryType
+import app.openhikes.core.common.vectortile.MvtLayer
+import app.openhikes.core.common.vectortile.MvtPoint
+import app.openhikes.core.common.vectortile.MvtPolygon
+import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
@@ -16,6 +25,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileArchiveManifest
+import app.openhikes.core.network.BrowsedVectorTiles
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
@@ -23,6 +33,7 @@ import app.openhikes.core.network.VectorTileNetworkClient
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,6 +44,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -99,6 +111,121 @@ class OpenHikesVectorTileProvidersTest {
     }
 
     @Test
+    fun groundLoadedOnlineIsStillDrawnOnceTheSignalDropsAndAfterAnOfflineRelaunch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val policy = SwitchedPolicy(isOnline = true)
+            val missingTiles = MissingMapTiles()
+            val provider =
+                createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher).notingIn(missingTiles)
+            val viewed = TileCoordinate(14, 8_587L, 5_548L)
+            assertThat(provider.loadTile(viewed)).isEqualTo(MVT_BYTES)
+
+            policy.setOnline(false)
+
+            assertThat(provider.loadTile(viewed)).isEqualTo(MVT_BYTES)
+            val relaunched =
+                createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher).notingIn(missingTiles)
+            assertThat(relaunched.loadTile(viewed)).isEqualTo(MVT_BYTES)
+            assertThat(server.requestCount).isEqualTo(1)
+            // Nothing was missing, so the map has nothing to load anew when the signal is back.
+            missingTiles.connectionCameBack()
+            assertThat(missingTiles.areDue.value).isFalse()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun withNoConnectionADeeperZoomIsDrawnFromTheTileBrowsedAboveItAndNotedAsMissing() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val policy = SwitchedPolicy(isOnline = true)
+            val provider = createBasemapProvider(
+                offlineSource = stubOfflineSource(),
+                policy = policy,
+                serverBaseUrl = server.url("/").toString().trimEnd('/'),
+                dispatcher = dispatcher
+            )
+            provider.loadTile(TileCoordinate(14, 8_587L, 5_548L))
+            policy.setOnline(false)
+
+            val cutTiles = MissingMapTiles()
+            val cut = MapboxVectorTile.decode(
+                provider.notingIn(cutTiles).loadTile(TileCoordinate(15, 17_174L, 11_096L))
+            )
+
+            assertThat(cut.layers.keys).containsExactly("earth")
+            cutTiles.connectionCameBack()
+            assertThat(cutTiles.areDue.value).isTrue()
+            val blankTiles = MissingMapTiles()
+            val elsewhere = runCatching { provider.notingIn(blankTiles).loadTile(TileCoordinate(15, 5L, 5L)) }
+            assertThat(elsewhere.exceptionOrNull()).isInstanceOf(TileUnavailableException::class.java)
+            blankTiles.connectionCameBack()
+            assertThat(blankTiles.areDue.value).isTrue()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun anOlderArchivesTileIsDrawnWithNoConnectionAndAskedForAgainOnceItIsBack() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val policy = SwitchedPolicy(isOnline = true)
+            val archives = createArchivesManager(policy, server.url("/").toString().trimEnd('/'), dispatcher)
+            val offered = mutableListOf<KeptTileKey>()
+            val provider = createBasemapProvider(stubOfflineSource(), policy, archives, dispatcher, offeringTo(offered))
+            val viewed = TileCoordinate(14, 8_587L, 5_548L)
+            provider.loadTile(viewed)
+            assertThat(offered).hasSize(1)
+
+            archives.adopt(MOVED_MANIFEST)
+            policy.setOnline(false)
+
+            val missingTiles = MissingMapTiles()
+            assertThat(provider.notingIn(missingTiles).loadTile(viewed)).isEqualTo(MVT_BYTES)
+            assertThat(offered).hasSize(1)
+            assertThat(missingTiles.areDue.value).isFalse()
+            missingTiles.connectionCameBack()
+            assertThat(missingTiles.areDue.value).isTrue()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aTileKeptNearAHikeIsDrawnWithNoConnectionAndAskedForAgainOnceItIsBack() = runTest {
+        val kept = object : KeptVectorTiles {
+            override fun offer(key: KeptTileKey, bytes: ByteArray) = Unit
+            override suspend fun read(key: KeptTileKey): ByteArray = MVT_BYTES
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val policy = stubPolicy(isOnline = false)
+        val archives = createArchivesManager(policy, "https://tiles.openhikes.app", dispatcher)
+        val provider = createBasemapProvider(stubOfflineSource(), policy, archives, dispatcher, kept)
+        val missingTiles = MissingMapTiles()
+
+        assertThat(provider.notingIn(missingTiles).loadTile(TileCoordinate(5, 1L, 1L))).isEqualTo(MVT_BYTES)
+
+        missingTiles.connectionCameBack()
+        assertThat(missingTiles.areDue.value).isTrue()
+    }
+
+    @Test
     fun onlineConfirmedMissingReturnsEmptyTileWhileTransient503ThrowsUnavailable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = MockWebServer().apply {
@@ -155,27 +282,54 @@ class OpenHikesVectorTileProvidersTest {
         offlineSource: OfflineTileArchiveSource,
         policy: TileNetworkPolicy,
         serverBaseUrl: String,
-        dispatcher: kotlinx.coroutines.CoroutineDispatcher
+        dispatcher: CoroutineDispatcher
+    ): OpenHikesBasemapTileProvider = createBasemapProvider(
+        offlineSource,
+        policy,
+        createArchivesManager(policy, serverBaseUrl, dispatcher),
+        dispatcher
+    )
+
+    private fun createArchivesManager(
+        policy: TileNetworkPolicy,
+        serverBaseUrl: String,
+        dispatcher: CoroutineDispatcher
+    ) = VectorTileArchivesManager(
+        manifestDataSource = object : VectorTileManifestDataSource {
+            override suspend fun fetchManifest(): VectorTileArchiveManifest = error("Unused in test")
+        },
+        tileNetworkPolicy = policy,
+        clock = TestClock(),
+        serverBaseUrl = serverBaseUrl,
+        stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
+        ioDispatcher = dispatcher
+    )
+
+    private fun offeringTo(offered: MutableList<KeptTileKey>) = object : KeptVectorTiles {
+        override fun offer(key: KeptTileKey, bytes: ByteArray) {
+            offered += key
+        }
+
+        override suspend fun read(key: KeptTileKey): ByteArray? = null
+    }
+
+    private fun TestScope.createBasemapProvider(
+        offlineSource: OfflineTileArchiveSource,
+        policy: TileNetworkPolicy,
+        archivesManager: VectorTileArchivesManager,
+        dispatcher: CoroutineDispatcher,
+        keptTiles: KeptVectorTiles = KeptVectorTiles.None
     ): OpenHikesBasemapTileProvider {
-        val archivesManager = VectorTileArchivesManager(
-            manifestDataSource = object : VectorTileManifestDataSource {
-                override suspend fun fetchManifest(): VectorTileArchiveManifest = error("Unused in test")
-            },
-            tileNetworkPolicy = policy,
-            clock = TestClock(),
-            serverBaseUrl = serverBaseUrl,
-            stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
-            ioDispatcher = dispatcher
-        )
         val networkClient = VectorTileNetworkClient(
             okHttpClient = OkHttpClient(),
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
+            browsedTiles = BrowsedVectorTiles(File(tempFolder.root, "browsed"), TestClock()),
             clock = TestClock(),
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        return OpenHikesBasemapTileProvider(offlineSource, networkClient, policy, KeptVectorTiles.None)
+        return OpenHikesBasemapTileProvider(offlineSource, networkClient, keptTiles)
     }
 
     private fun stubOfflineSource(vararg tiles: Pair<TileAddress, ByteArray>): OfflineTileArchiveSource {
@@ -190,11 +344,58 @@ class OpenHikesVectorTileProvidersTest {
         }
     }
 
-    private fun stubPolicy(isOnline: Boolean): TileNetworkPolicy = object : TileNetworkPolicy {
-        override val conditions: StateFlow<TileNetworkConditions> =
-            MutableStateFlow(TileNetworkConditions(isOnline = isOnline))
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(isOnline)
+    private fun stubPolicy(isOnline: Boolean): TileNetworkPolicy = SwitchedPolicy(isOnline)
+
+    private class SwitchedPolicy(isOnline: Boolean) : TileNetworkPolicy {
+        override val conditions = MutableStateFlow(TileNetworkConditions(isOnline = isOnline))
+        override val allowsInteractiveRequests = MutableStateFlow(isOnline)
+
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
+
+        fun setOnline(isOnline: Boolean) {
+            conditions.value = TileNetworkConditions(isOnline = isOnline)
+            allowsInteractiveRequests.value = isOnline
+        }
+    }
+
+    private companion object {
+        val MOVED_MANIFEST = VectorTileArchiveManifest(
+            version = VectorTileArchiveManifest.CURRENT_VERSION,
+            revision = 1_000,
+            basemaps = listOf(
+                VectorTileArchiveManifest.BasemapArchive("planet-20261220", schema = 4, maximumZoom = 15)
+            ),
+            extras = emptyList()
+        )
+
+        /** A real MVT covering its tile with earth, so a tile cut from it decodes. */
+        val MVT_BYTES: ByteArray = MapboxVectorTile.encode(
+            MapboxVectorTile(
+                mapOf(
+                    "earth" to MvtLayer(
+                        name = "earth",
+                        features = listOf(
+                            MvtFeature(
+                                type = MvtGeometryType.POLYGON,
+                                properties = mapOf("kind" to MvtValue.Text("earth")),
+                                geometry = MvtGeometryCodec.encodePolygons(
+                                    listOf(
+                                        MvtPolygon(
+                                            listOf(
+                                                MvtPoint(0, 0),
+                                                MvtPoint(4_096, 0),
+                                                MvtPoint(4_096, 4_096),
+                                                MvtPoint(0, 4_096)
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
     }
 }

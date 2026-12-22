@@ -9,10 +9,12 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -139,6 +141,27 @@ class GpxImportBatchTest {
     }
 
     @Test
+    fun aProviderThatNeverSaysTheNameHoldsUpNeitherAHikeNorAReason() = runTest {
+        val repo = repoWithFiles()
+        val batch = GpxImportBatch(listOf(LOOP_URI, BROKEN_URI))
+        val never = CompletableDeferred<String?>()
+
+        val running = async {
+            batch.runOn(repo, this@runTest, nameOf = { withContext(NonCancellable) { never.await() } })
+        }
+        advanceUntilIdle()
+        val isDone = running.isCompleted
+        never.complete(null)
+
+        assertThat(isDone).isTrue()
+        assertThat(running.await().summary.importedHikeCount).isEqualTo(1)
+        // Named by its place among the files instead.
+        assertThat(running.await().summary.failures).containsExactly(
+            GpxImportFileNote(position = 2, fileName = null, failure = GpxImportFailure.UNREADABLE)
+        )
+    }
+
+    @Test
     fun aFileNameIsShownOnOneLineWithoutControlsAndCutWhenLong() {
         assertThat(displayableFileName("Day 1\n.gpx")).isEqualTo("Day 1 .gpx")
         assertThat(displayableFileName("\u202Excg.gpx\u0007")).isEqualTo("xcg.gpx")
@@ -168,10 +191,11 @@ class GpxImportBatchTest {
         repo: FakeHikeRepository,
         scope: CoroutineScope,
         onFileStarted: (GpxImportProgress) -> Unit = {},
+        nameOf: suspend (String) -> String? = repo::documentDisplayName,
         chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack
     ): GpxImportBatchOutcome = run(
         scope = scope,
-        nameOf = repo::documentDisplayName,
+        nameOf = nameOf,
         import = { uri -> repo.importGpxUri(uri, chooser) },
         onFileStarted = onFileStarted
     )

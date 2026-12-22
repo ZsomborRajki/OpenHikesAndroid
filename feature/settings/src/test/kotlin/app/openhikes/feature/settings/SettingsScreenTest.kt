@@ -438,9 +438,15 @@ class SettingsScreenTest {
     @Test
     fun backupSectionStartsBothPickersAndLocksThemWhileAnOperationRuns() {
         var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = false))
+        var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
         var backUpClicks = 0
         var restoreClicks = 0
-        setBackupContent(uiState = { uiState }, onBackUp = { backUpClicks += 1 }, onRestore = { restoreClicks += 1 })
+        setBackupContent(
+            uiState = { uiState },
+            libraryBackup = { libraryBackup },
+            onBackUp = { backUpClicks += 1 },
+            onRestore = { restoreClicks += 1 }
+        )
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithText("No hikes to back up yet.").assertIsDisplayed()
@@ -451,12 +457,10 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsEnabled().performClick()
         assertThat(backUpClicks).isEqualTo(1)
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Running(
-                LibraryBackupOperation.BACK_UP,
-                completedHikes = 2,
-                totalHikes = 5
-            )
+        libraryBackup = LibraryBackupState.Running(
+            LibraryBackupOperation.BACK_UP,
+            completedHikes = 2,
+            totalHikes = 5
         )
         composeRule.onNodeWithText("Backing up 2 of 5 hikes…").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_PROGRESS).assertIsDisplayed()
@@ -466,37 +470,29 @@ class SettingsScreenTest {
 
     @Test
     fun backupSectionShowsEachOutcomeUntilDismissed() {
-        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
+        var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
         var dismissed = 0
-        setBackupContent(uiState = { uiState }, onDismiss = { dismissed += 1 })
+        setBackupContent(libraryBackup = { libraryBackup }, onDismiss = { dismissed += 1 })
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 2, unreadableCount = 1)
-            )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 2, unreadableCount = 1)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("Restored 3 hikes. 2 were already on this phone. 1 couldn’t be read.")
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsEnabled()
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 4))
-        )
+        libraryBackup = LibraryBackupState.Finished(LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 4))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("Backed up 1 hike. Includes 4 photos.")
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.NOT_A_BACKUP)
-            )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.NOT_A_BACKUP)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("This file isn’t an OpenHikes library backup.")
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
-            )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals(
@@ -504,13 +500,11 @@ class SettingsScreenTest {
                     "Save individual hikes from their pages or remove hikes you don’t need, then try again."
             )
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Failed(
-                    LibraryBackupOperation.BACK_UP,
-                    LibraryBackupFailure.UNREADABLE_ROUTE,
-                    hikeTitle = "Ridge Loop"
-                )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Failed(
+                LibraryBackupOperation.BACK_UP,
+                LibraryBackupFailure.UNREADABLE_ROUTE,
+                hikeTitle = "Ridge Loop"
             )
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
@@ -520,10 +514,8 @@ class SettingsScreenTest {
                     "remove the damaged hike, then try again."
             )
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.TOO_LARGE)
-            )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.TOO_LARGE)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("This backup is too large to restore. Free up some space, then try again.")
@@ -533,13 +525,11 @@ class SettingsScreenTest {
 
     @Test
     fun backupSectionShowsAccessibleGuidanceForIncompleteBackup() {
-        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
-        setBackupContent(uiState = { uiState })
+        var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
+        setBackupContent(libraryBackup = { libraryBackup })
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 1, unavailablePhotoCount = 1)
-            )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 1, unavailablePhotoCount = 1)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
@@ -551,14 +541,12 @@ class SettingsScreenTest {
                     "keep separate copies of any photos left out."
             )
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.BackedUp(
-                    hikeCount = 2,
-                    photoCount = 1,
-                    oversizedPhotoCount = 2,
-                    unavailablePhotoCount = 1
-                )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.BackedUp(
+                hikeCount = 2,
+                photoCount = 1,
+                oversizedPhotoCount = 2,
+                unavailablePhotoCount = 1
             )
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
@@ -574,17 +562,15 @@ class SettingsScreenTest {
 
     @Test
     fun backupSectionShowsAccessibleGuidanceForMissingOrInvalidRestorePhotos() {
-        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
-        setBackupContent(uiState = { uiState })
+        var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
+        setBackupContent(libraryBackup = { libraryBackup })
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Restored(
-                    restoredHikeCount = 3,
-                    alreadyPresentCount = 0,
-                    unreadableCount = 0,
-                    missingPhotoCount = 1
-                )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Restored(
+                restoredHikeCount = 3,
+                alreadyPresentCount = 0,
+                unreadableCount = 0,
+                missingPhotoCount = 1
             )
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
@@ -597,15 +583,13 @@ class SettingsScreenTest {
                     "restoring again skips hikes already on this phone unless you delete them first."
             )
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Restored(
-                    restoredHikeCount = 2,
-                    alreadyPresentCount = 1,
-                    unreadableCount = 0,
-                    missingPhotoCount = 1,
-                    invalidPhotoCount = 2
-                )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Restored(
+                restoredHikeCount = 2,
+                alreadyPresentCount = 1,
+                unreadableCount = 0,
+                missingPhotoCount = 1,
+                invalidPhotoCount = 2
             )
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
@@ -622,13 +606,11 @@ class SettingsScreenTest {
     @Test
     @Config(qualifiers = "de")
     fun backupSectionFormatsIncompleteOutcomesInGermanLocale() {
-        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
-        setBackupContent(uiState = { uiState })
+        var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
+        setBackupContent(libraryBackup = { libraryBackup })
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 1, unavailablePhotoCount = 1)
-            )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 1, unavailablePhotoCount = 1)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals(
@@ -639,15 +621,13 @@ class SettingsScreenTest {
                     "bewahre separate Kopien aller ausgelassenen Fotos auf."
             )
 
-        uiState = uiState.copy(
-            libraryBackup = LibraryBackupState.Finished(
-                LibraryBackupOutcome.Restored(
-                    restoredHikeCount = 1,
-                    alreadyPresentCount = 0,
-                    unreadableCount = 0,
-                    missingPhotoCount = 1,
-                    invalidPhotoCount = 1
-                )
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Restored(
+                restoredHikeCount = 1,
+                alreadyPresentCount = 0,
+                unreadableCount = 0,
+                missingPhotoCount = 1,
+                invalidPhotoCount = 1
             )
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
@@ -663,7 +643,10 @@ class SettingsScreenTest {
     }
 
     private fun setBackupContent(
-        uiState: () -> SettingsUiState,
+        libraryBackup: () -> LibraryBackupState,
+        uiState: () -> SettingsUiState = {
+            SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true)
+        },
         onBackUp: () -> Unit = {},
         onRestore: () -> Unit = {},
         onDismiss: () -> Unit = {}
@@ -682,7 +665,8 @@ class SettingsScreenTest {
                     onOpenUrl = {},
                     onBackUpLibrary = onBackUp,
                     onRestoreLibrary = onRestore,
-                    onDismissLibraryBackupOutcome = onDismiss
+                    onDismissLibraryBackupOutcome = onDismiss,
+                    libraryBackup = libraryBackup
                 )
             }
         }

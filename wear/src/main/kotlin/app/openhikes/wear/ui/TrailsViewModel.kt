@@ -56,7 +56,7 @@ class TrailsViewModel @Inject constructor(
     fun onShown() {
         trails.load()
         trails.checkWithPhone()
-        follow.resumeAfterGap()
+        follow.onAppForegrounded()
         sender.send()
         surfaces.retryNotification()
     }
