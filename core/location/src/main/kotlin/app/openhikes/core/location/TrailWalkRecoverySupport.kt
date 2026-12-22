@@ -78,6 +78,9 @@ internal class TrailWalkRecoverySupport(
     }
 
     private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+        // Without a screen in this process yet, nothing says that the hiker ever opened the app for
+        // this walk: it goes on from what the phone holds until they do.
+        runtime.junctionsOnPhoneOnly = !runtime.hasBeenOnScreen
         when {
             record.phase != TrailWalkPhase.FOLLOWING -> restorePausedWalkLocked(record, hike, profile, now)
             !runtime.location.verifyFinePermission() -> pauseWalkWithoutServiceLocked(record, hike, profile, now)

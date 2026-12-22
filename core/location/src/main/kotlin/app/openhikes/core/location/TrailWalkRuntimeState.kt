@@ -89,9 +89,9 @@ internal class TrailWalkRuntimeState(
     var arrivalConfirmation: ArrivalConfirmation? = null
 
     /**
-     * The walk was started by an arrival with OpenHikes closed: its junctions are read only from
-     * what the phone holds until the app next comes to the front, so no request leaves the phone
-     * the hiker did not open the app for.
+     * The walk was started by an arrival with OpenHikes closed, or brought back without a screen
+     * after its process ended: its junctions are read only from what the phone holds until the app
+     * next comes to the front, so no request leaves the phone the hiker did not open the app for.
      */
     var junctionsOnPhoneOnly: Boolean = false
 
