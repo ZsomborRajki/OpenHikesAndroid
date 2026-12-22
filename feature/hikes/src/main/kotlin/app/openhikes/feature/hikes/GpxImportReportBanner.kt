@@ -4,8 +4,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
+import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 /**
@@ -28,14 +30,17 @@ internal fun ImportReportBanner(report: GpxImportReport, onDismiss: () -> Unit) 
         onDismiss = onDismiss,
         tag = OpenHikesTestTags.HIKE_IMPORT_REPORT,
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        // File names can be long, and longer still at 200% font.
+        maxMessageHeight = if (report.unopenedPhotos.count > 0) MessageMaxHeight else Dp.Unspecified
     )
 }
 
 /**
  * One sentence for each thing [report] left out, in a fixed order: places past their cap, photo
- * markers past theirs, then an archive's photos whose credit could not be kept. Empty when it left
- * nothing out. The library's banner and the dialog for a file another app handed over both say it.
+ * markers past theirs, then an archive's photos whose credit could not be kept, and those Android
+ * cannot open. Empty when it left nothing out. The library's banner and the dialog for a file
+ * another app handed over both say it.
  */
 @Composable
 internal fun leftOutSentences(report: GpxImportReport): List<String> = buildList {
@@ -66,6 +71,24 @@ internal fun leftOutSentences(report: GpxImportReport): List<String> = buildList
             )
         )
     }
+    val unopened = report.unopenedPhotos
+    if (unopened.count > 0) {
+        add(
+            pluralStringResource(
+                R.plurals.hikes_import_report_photos_unopened,
+                unopened.count,
+                unopened.count,
+                shownFileNames(unopened)
+            )
+        )
+    }
+}
+
+/** The names [photos] keeps, each isolated as [namedFileLine] does, and `…` for the files past them. */
+private fun shownFileNames(photos: UnopenedPhotos): String {
+    val bidi = BidiFormatter.getInstance()
+    val names = photos.fileNames.joinToString { bidi.unicodeWrap(it) }
+    return if (photos.fileNames.size < photos.count) "$names…" else names
 }
 
 /**
@@ -90,11 +113,11 @@ internal fun ImportSummaryBanner(summary: GpxImportBatchSummary, onDismiss: () -
             MaterialTheme.colorScheme.onSecondaryContainer
         },
         // A hundred failed files, or one at 200% font in the side panel, scroll inside the banner.
-        maxMessageHeight = SummaryMaxHeight
+        maxMessageHeight = MessageMaxHeight
     )
 }
 
-private val SummaryMaxHeight = 160.dp
+private val MessageMaxHeight = 160.dp
 
 /**
  * The lines of a [GpxImportBatchSummary], in the order a hiker checks them: how many hikes the files
