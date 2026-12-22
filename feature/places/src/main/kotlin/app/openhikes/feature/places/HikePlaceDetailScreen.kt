@@ -48,6 +48,7 @@ import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberDisplayName
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -485,9 +486,10 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
     } else {
         stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
     }
+    val typed = rememberTypedText(ownerText = nameProvider(), onTextChange = onNameChange)
     OutlinedTextField(
-        value = nameProvider(),
-        onValueChange = onNameChange,
+        value = typed.value,
+        onValueChange = typed::onValueChange,
         label = { Text(text = stringResource(R.string.places_field_name)) },
         placeholder = { Text(text = placeholder) },
         singleLine = true,
@@ -501,9 +503,10 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
 /** Reads the note itself, as [HikePlaceNameField] does the name. */
 @Composable
 private fun HikePlaceNoteField(noteProvider: () -> String, onNoteChange: (String) -> Unit) {
+    val typed = rememberTypedText(ownerText = noteProvider(), onTextChange = onNoteChange)
     OutlinedTextField(
-        value = noteProvider(),
-        onValueChange = onNoteChange,
+        value = typed.value,
+        onValueChange = typed::onValueChange,
         label = { Text(text = stringResource(R.string.places_field_note)) },
         placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
         minLines = 2,

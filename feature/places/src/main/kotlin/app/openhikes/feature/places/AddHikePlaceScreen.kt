@@ -41,6 +41,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.File
@@ -401,10 +402,12 @@ private fun AddPlaceDetailsCard(
     onSymbolChange: (TrailPlaceSymbol?) -> Unit,
     onNoteChange: (String) -> Unit
 ) {
+    val typedName = rememberTypedText(ownerText = uiState.name, onTextChange = onNameChange)
+    val typedNote = rememberTypedText(ownerText = uiState.note, onTextChange = onNoteChange)
     PlaceSectionCard(title = stringResource(R.string.places_section_details)) {
         OutlinedTextField(
-            value = uiState.name,
-            onValueChange = onNameChange,
+            value = typedName.value,
+            onValueChange = typedName::onValueChange,
             label = { Text(text = stringResource(R.string.places_field_name)) },
             placeholder = { Text(text = namePlaceholder) },
             singleLine = true,
@@ -417,8 +420,8 @@ private fun AddPlaceDetailsCard(
         TrailPlaceKindPickerRow(selected = uiState.symbol, onSelect = onSymbolChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         OutlinedTextField(
-            value = uiState.note,
-            onValueChange = onNoteChange,
+            value = typedNote.value,
+            onValueChange = typedNote::onValueChange,
             label = { Text(text = stringResource(R.string.places_field_note)) },
             placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
             minLines = 2,

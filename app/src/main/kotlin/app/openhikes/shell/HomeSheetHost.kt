@@ -62,6 +62,7 @@ import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
@@ -376,7 +377,7 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun DockedSearchField(
+internal fun DockedSearchField(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -385,14 +386,15 @@ private fun DockedSearchField(
     onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
+    val typed = rememberTypedText(ownerText = searchQuery, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.mapControlSurface,
         shape = CircleShape,
         shadowElevation = 2.dp
     ) {
         TextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
+            value = typed.value,
+            onValueChange = typed::onValueChange,
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
@@ -404,8 +406,11 @@ private fun DockedSearchField(
             leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
             trailingIcon = {
                 HomeSearchActions(
-                    showClear = searchQuery.isNotEmpty(),
-                    onClear = onClearSearch,
+                    showClear = typed.value.text.isNotEmpty(),
+                    onClear = {
+                        typed.clear()
+                        onClearSearch()
+                    },
                     onOpenSettings = onOpenSettings
                 )
             },

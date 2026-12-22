@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
@@ -36,6 +35,7 @@ import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.ui.components.QuestionWindow
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -285,7 +285,7 @@ private fun NameTrailOverlayContent(
     onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val nameState = rememberReportingTextState(initialText = nameDraft(), onTextChange = onValueChange)
+    val typedName = rememberTypedText(ownerText = nameDraft(), onTextChange = onValueChange)
     Column(
         modifier = Modifier.padding(OverlayPadding),
         verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)
@@ -301,8 +301,9 @@ private fun NameTrailOverlayContent(
             color = AlertDialogDefaults.textContentColor
         )
         OutlinedTextField(
-            state = nameState,
-            lineLimits = TextFieldLineLimits.SingleLine,
+            value = typedName.value,
+            onValueChange = typedName::onValueChange,
+            singleLine = true,
             label = { Text(text = stringResource(R.string.trail_name_dialog_label)) },
             placeholder = { Text(text = placeholder) },
             modifier = Modifier
@@ -321,10 +322,7 @@ private fun NameTrailOverlayContent(
                 Text(text = stringResource(R.string.trail_name_dialog_cancel))
             }
             Button(
-                onClick = {
-                    onValueChange(nameState.text.toString())
-                    onSave()
-                },
+                onClick = onSave,
                 modifier = Modifier
                     .defaultMinSize(minHeight = DialogTouchTarget)
                     .testTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE)

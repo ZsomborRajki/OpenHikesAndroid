@@ -110,7 +110,7 @@ class TrailMakerTypingTest {
     }
 
     @Test
-    fun savingKeepsLettersTheFieldHasNotReportedYet() = runTest(testDispatcher) {
+    fun savingKeepsLettersTypedInTheSameMoment() = runTest(testDispatcher) {
         val viewModel = trailMakerWithTwoStops()
         host(viewModel)
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
@@ -122,7 +122,7 @@ class TrailMakerTypingTest {
             .fetchSemanticsNode()
             .config[SemanticsActions.OnClick]
 
-        // In one call on the main thread, so the field has no moment to report between the two.
+        // In one call on the main thread, so nothing is recomposed between the two.
         composeRule.runOnUiThread {
             typeText.action?.invoke(AnnotatedString("Ridge"))
             save.action?.invoke()
@@ -143,11 +143,10 @@ class TrailMakerTypingTest {
         return watch.runs
     }
 
-    /** What ran beside the window in [windowFile] and the text its field holds. */
-    private fun List<String>.outside(windowFile: String): List<String> =
-        filterNot { run -> windowFile in run || "ReportingTextState.kt" in run }
+    /** What ran beside the window in [windowFile]. */
+    private fun List<String>.outside(windowFile: String): List<String> = filterNot { run -> windowFile in run }
 
-    /** The field reports its text once Compose is idle, and only then can the search it starts run. */
+    /** The search a letter starts runs on the test's dispatcher, and its results are drawn after that. */
     private fun TestScope.settle() {
         composeRule.waitForIdle()
         advanceUntilIdle()

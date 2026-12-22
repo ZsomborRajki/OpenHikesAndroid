@@ -59,6 +59,7 @@ import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -131,14 +132,15 @@ private fun OfflineMapsSearchField(
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val typed = rememberTypedText(ownerText = searchQuery, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = CircleShape,
         modifier = modifier
     ) {
         TextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
+            value = typed.value,
+            onValueChange = typed::onValueChange,
             singleLine = true,
             placeholder = {
                 Text(
@@ -154,11 +156,12 @@ private fun OfflineMapsSearchField(
                 )
             },
             trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
+                if (typed.value.text.isNotEmpty()) {
                     val focusManager = LocalFocusManager.current
                     IconButton(
                         onClick = {
                             focusManager.clearFocus(force = true)
+                            typed.clear()
                             onClearSearch()
                         },
                         modifier = Modifier

@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +53,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.ui.components.QuestionWindow
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -107,6 +107,10 @@ private fun TrailStopSearchCard(
     onAction: (TrailMakerAction) -> Unit
 ) {
     val showRecents = state.query.isBlank() || state.query == state.prefill
+    val typedQuery = rememberTypedText(
+        ownerText = state.query,
+        onTextChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) }
+    )
     Surface(
         shape = RoundedCornerShape(SheetCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -120,11 +124,9 @@ private fun TrailStopSearchCard(
         ) {
             TrailStopSearchHeader(title = title, onCancel = onClose)
             OutlinedTextField(
-                state = rememberReportingTextState(
-                    initialText = state.query,
-                    onTextChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) }
-                ),
-                lineLimits = TextFieldLineLimits.SingleLine,
+                value = typedQuery.value,
+                onValueChange = typedQuery::onValueChange,
+                singleLine = true,
                 leadingIcon = {
                     Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null)
                 },

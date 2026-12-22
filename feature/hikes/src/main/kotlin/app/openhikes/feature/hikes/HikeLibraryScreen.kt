@@ -70,6 +70,7 @@ import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -597,14 +598,15 @@ private fun SearchPillField(
     onSearchFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val typed = rememberTypedText(ownerText = searchQuery, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = CircleShape,
         modifier = modifier
     ) {
         TextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
+            value = typed.value,
+            onValueChange = typed::onValueChange,
             singleLine = true,
             placeholder = {
                 Text(
@@ -620,9 +622,12 @@ private fun SearchPillField(
                 )
             },
             trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
+                if (typed.value.text.isNotEmpty()) {
                     IconButton(
-                        onClick = onClearSearch,
+                        onClick = {
+                            typed.clear()
+                            onClearSearch()
+                        },
                         modifier = Modifier
                             .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
                             .testTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON)

@@ -54,6 +54,7 @@ import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.components.routeSwatchGround
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.uppercaseForLabel
@@ -162,6 +163,7 @@ private fun RenameTitleEditor(
     onCommit: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val typedTitle = rememberTypedText(ownerText = draft, onTextChange = onDraftChange)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(CardCornerRadius),
@@ -172,8 +174,8 @@ private fun RenameTitleEditor(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
+                value = typedTitle.value,
+                onValueChange = typedTitle::onValueChange,
                 singleLine = true,
                 label = { Text(stringResource(R.string.hike_detail_rename_label)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

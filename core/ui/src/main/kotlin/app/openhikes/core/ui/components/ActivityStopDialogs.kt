@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.TrailWalkPhase
@@ -99,6 +100,7 @@ private fun StopSaveDialogContent(
     onDiscard: () -> Unit,
     onKeepRecording: () -> Unit
 ) {
+    val typedName = rememberTypedText(ownerText = nameDraft, onTextChange = onNameDraftChange)
     Column(
         modifier = Modifier.padding(
             horizontal = StopDialogInnerHorizontalPadding,
@@ -119,15 +121,15 @@ private fun StopSaveDialogContent(
                 color = AlertDialogDefaults.titleContentColor
             )
             OutlinedTextField(
-                value = nameDraft,
-                onValueChange = onNameDraftChange,
+                value = typedName.value,
+                onValueChange = typedName::onValueChange,
                 label = { Text(stringResource(R.string.activity_stop_name_label)) },
                 singleLine = true,
-                trailingIcon = if (nameDraft.isNotEmpty()) {
+                trailingIcon = if (typedName.value.text.isNotEmpty()) {
                     {
                         IconButton(
                             onClick = {
-                                onNameDraftChange("")
+                                typedName.onValueChange(TextFieldValue())
                                 // The button leaves with the text, so the field takes what is typed next.
                                 nameFocus.requestFocus()
                             },
