@@ -10,6 +10,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
+import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
@@ -195,6 +196,7 @@ class MapShellViewModel internal constructor(
     private val basemapCoordinator: MapBasemapCoordinator? = null,
     private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
     private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
+    private val communityStagingManager: CommunityStagingManager? = null,
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate()
 ) : ViewModel() {
@@ -231,6 +233,7 @@ class MapShellViewModel internal constructor(
         libraryBackupRepository: LibraryBackupRepository,
         appReviewPrompt: AppReviewPrompt,
         stagedPlacePhotoStore: StagedPlacePhotoStore,
+        communityStagingManager: CommunityStagingManager,
         mapFocusGate: MapFocusGate,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -266,6 +269,7 @@ class MapShellViewModel internal constructor(
         libraryStorage = libraryStorage,
         libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
+        communityStagingManager = communityStagingManager as CommunityStagingManager?,
         mapFocusGate = mapFocusGate
     )
     private val showAttributionDialog = MutableStateFlow(false)
@@ -518,9 +522,10 @@ class MapShellViewModel internal constructor(
         )
 
     init {
-        // Add Place drafts a dead process left behind hold nothing of the library, so they go
-        // whether or not this launch opens it; the drafts of this process are marked active.
+        // The Add Place drafts and Commons photos a dead process left behind hold nothing of the
+        // library, so they go whether or not this launch opens it; this process's are in use.
         stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
+        communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
             if (!hasCameraMoved) {

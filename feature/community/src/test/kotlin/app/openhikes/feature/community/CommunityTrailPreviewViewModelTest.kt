@@ -26,7 +26,6 @@ import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeLandings
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -378,6 +377,36 @@ class CommunityTrailPreviewViewModelTest {
     }
 
     @Test
+    fun aSweepOfAnEarlierProcesssPhotosLeavesThoseOfAPreviewAndOfASaveGoingOnBehindIt() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val leftBehind = CommunityStagingManager(context, mainDispatcherRule.testDispatcher)
+            .createVisitDirectory("preview")
+        val harness = createHarness(
+            configureCommons = { stagedTrailPhotoBytes = CommunityTestFixtures.TINY_JPEG_BYTES }
+        )
+        advanceUntilIdle()
+        harness.hikeRepo.communityImportGate = CompletableDeferred()
+        val savedFolder = harness.stagedPhotoFolder()
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        harness.leavePreview()
+        advanceUntilIdle()
+        val openFolder = harness.stagingManager.createVisitDirectory("preview")
+
+        harness.stagingManager.sweepAbandoned()
+
+        assertThat(leftBehind.exists()).isFalse()
+        assertThat(openFolder.exists()).isTrue()
+        assertThat(savedFolder.list().orEmpty().toList()).hasSize(2)
+
+        harness.hikeRepo.communityImportGate?.complete(Unit)
+        advanceUntilIdle()
+        val saved = harness.hikeRepo.hikes.first().single()
+        assertThat(harness.hikeRepo.observeHike(saved.id).first()!!.photos).hasSize(2)
+        assertThat(savedFolder.exists()).isFalse()
+    }
+
+    @Test
     fun aSavedHikeDoesNotOpenOnceTheHikerChoseSomethingElseOverThePreview() = runTest {
         val harness = createHarness()
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
@@ -642,7 +671,7 @@ class CommunityTrailPreviewViewModelTest {
             sessionStore.startBrowsing()
             sessionScope.advanceUntilIdle()
         }
-        val stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher)
+        val stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher)
         val viewModel = CommunityTrailPreviewViewModel(
             listingId = trail.listingId,
             context = context,
@@ -698,7 +727,7 @@ class CommunityTrailPreviewViewModelTest {
         curatedTrailSource = curatedSource,
         commonsPhotoSource = commonsSource,
         stopPlaceSearchSource = emptyStopPlaceSearchSource(),
-        stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+        stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
         mapCameraTracker = MapCameraTracker().apply {
             update(MapCameraState(center = trail.pinCoordinate, zoom = 12.5))
         },

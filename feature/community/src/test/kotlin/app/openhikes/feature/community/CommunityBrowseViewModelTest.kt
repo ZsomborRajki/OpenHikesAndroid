@@ -18,7 +18,6 @@ import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -176,7 +175,7 @@ class CommunityBrowseViewModelTest {
             curatedTrailSource = curatedSource,
             commonsPhotoSource = commonsSource,
             stopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
             applicationScope = sessionScope,
@@ -232,7 +231,7 @@ class CommunityBrowseViewModelTest {
             curatedTrailSource = curatedSource,
             commonsPhotoSource = FakeCommonsPhotoSource(),
             stopPlaceSearchSource = stubStopPlaceSearchSource(null),
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
             applicationScope = sessionScope,
@@ -634,7 +633,7 @@ class CommunityBrowseViewModelTest {
         curatedTrailSource = curatedSource,
         commonsPhotoSource = commonsSource,
         stopPlaceSearchSource = names,
-        stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+        stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
         mapCameraTracker = cameraTracker,
         communityOverlayState = overlayState,
         applicationScope = sessionScope,

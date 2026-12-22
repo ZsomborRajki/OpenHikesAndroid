@@ -24,7 +24,6 @@ import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakePhotoShareRepository
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
@@ -228,7 +227,7 @@ class CommunityPhotoViewerViewModelTest {
                 override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
                 override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null
             },
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
             mapCameraTracker = MapCameraTracker(),
             communityOverlayState = CommunityOverlayState(),
             applicationScope = sessionScope.backgroundScope,
