@@ -93,10 +93,15 @@ internal class TrailWalkRuntimeState(
      * Whether OpenHikes is on screen. An open trail screen watches GPS for its walk to start only
      * then: with *Allow all the time* granted for Background Trail Tracking, a screen left open
      * behind Home would otherwise keep GPS on for as long as the process lives.
+     *
+     * This and [hasBeenOnScreen] are set as the screen comes and goes, outside the controller's lock:
+     * [TrailWalkController.keepsPositionOnPhone] must not wait for a lock a fix is holding.
      */
+    @Volatile
     var isAppInForeground: Boolean = true
 
     /** Whether this process has had a screen: one Android started for a background location delivery has not. */
+    @Volatile
     var hasBeenOnScreen: Boolean = false
 
     val isOnScreen: Boolean

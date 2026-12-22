@@ -28,6 +28,10 @@ data class LocationFix(
     val coordinate: GeoCoordinate
         get() = GeoCoordinate(latitude = latitude, longitude = longitude)
 
+    /** [coordinate], or `null` for a fix whose position is no place on earth: the feed passes those on too. */
+    val coordinateOrNull: GeoCoordinate?
+        get() = runCatching { coordinate }.getOrNull()
+
     /**
      * When the fix was taken, only to be compared with another fix of the same boot: by its elapsed
      * realtime, which no change of the wall clock moves, also where nothing holds the hike clock.

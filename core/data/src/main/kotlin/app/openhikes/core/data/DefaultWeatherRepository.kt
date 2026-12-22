@@ -104,6 +104,10 @@ class DefaultWeatherRepository internal constructor(
     private val openedWarnings = OpenedWeatherWarnings()
     private val inFlightSubjects = HashMap<String, WeatherSubject>()
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
+    private val walkerForecast = WalkerForecast()
+
+    @Volatile
+    private var hikeCheck: HikeWeatherCheck? = null
 
     // Bumped on every session change, so an attempt raised before a walk ended never posts for the
     // next one, even on the same trail.
@@ -203,6 +207,15 @@ class DefaultWeatherRepository internal constructor(
         commands.trySend(WeatherCommand.UpdateSession(session))
     }
 
+    override fun checkWith(hike: HikeWeatherCheck) {
+        hikeCheck = hike
+    }
+
+    override fun resumeRequests() {
+        start()
+        commands.trySend(WeatherCommand.ExpiryDue)
+    }
+
     override fun refreshNow() {
         start()
         commands.trySend(WeatherCommand.RefreshNow)
@@ -295,9 +308,17 @@ class DefaultWeatherRepository internal constructor(
                     coordinate = command.coordinate,
                     shownWarningsCheck = focusState.subject?.let { cache[it.key]?.effectiveAlertOrigin }
                 )
+                val walkerMoved = walkerForecast.moved(
+                    to = command.coordinate,
+                    shownWarningsCheck = cache[WeatherSubject.Me.KEY]?.effectiveAlertOrigin
+                )
                 if (changed) {
                     focusState = next
                     evaluateCurrentSubject(WeatherRequestReason.MOVEMENT, loopScope)
+                } else if (walkerMoved) {
+                    askBeside(WeatherRequestReason.MOVEMENT, loopScope)
+                    announceStandingAlerts(loopScope)
+                    rearmDueTimer(loopScope)
                 }
             }
             is WeatherCommand.FocusOnHiker -> {
@@ -317,7 +338,8 @@ class DefaultWeatherRepository internal constructor(
                 if (alertSession != command.session) {
                     alertSession = command.session
                     outingGeneration += 1
-                    announceStandingAlerts(loopScope)
+                    // Announces what stands, and asks for a walk what the badge does not say.
+                    evaluateCurrentSubject(WeatherRequestReason.EXPIRY, loopScope)
                 }
             }
             WeatherCommand.RefreshNow -> handleRefreshNow(loopScope)
@@ -385,24 +407,39 @@ class DefaultWeatherRepository internal constructor(
             dueJob = null
             return
         }
-        val key = subject.key
-        val inFlight = inFlightSubjects[key]
-        val isAsking = inFlight != null
-        val effectiveReason = effectiveRequestReason(reason, subject, inFlight)
-        val willRequest = requestState.shouldRequest(
-            key = key,
-            reason = effectiveReason,
-            nowEpochMillis = clock.nowEpochMillis(),
-            policy = policy,
-            isAsking = isAsking
-        )
-        publishForFocus(subject, willRequest = willRequest || isAsking)
+        val willRequest = shouldAsk(subject, reason)
+        publishForFocus(subject, willRequest = willRequest || subject.key in inFlightSubjects || !mayAsk())
         if (willRequest) {
             launchFetch(subject, loopScope)
         }
+        askBeside(WeatherRequestReason.FOCUS, loopScope)
         syncRefreshStatus()
         announceStandingAlerts(loopScope)
         rearmDueTimer(loopScope)
+    }
+
+    private fun shouldAsk(subject: WeatherSubject, reason: WeatherRequestReason): Boolean {
+        val inFlight = inFlightSubjects[subject.key]
+        return requestState.shouldRequest(
+            key = subject.key,
+            reason = effectiveRequestReason(reason, subject, inFlight),
+            nowEpochMillis = clock.nowEpochMillis(),
+            policy = policy,
+            // One held back stays owed, and goes out with [resumeRequests] or the next change.
+            isAsking = inFlight != null || !mayAsk()
+        )
+    }
+
+    private fun mayAsk(): Boolean = hikeCheck?.mayAsk != false
+
+    private fun besideSubject(): WeatherSubject? = walkerForecast.subjectBeside(focusState, alertSession)
+
+    /** Keeps the hiker's own forecast current beside one about somewhere else; see [WalkerForecast]. */
+    private fun askBeside(reason: WeatherRequestReason, loopScope: CoroutineScope) {
+        val hiker = besideSubject() ?: return
+        // Counts as used, so the places looked at meanwhile never push it out.
+        cache[hiker.key]?.let { rememberReading(it.snapshot, it.subject, keepingInFront = focusState.subject?.key) }
+        if (shouldAsk(hiker, reason)) launchFetch(hiker, loopScope)
     }
 
     /**
@@ -607,22 +644,38 @@ class DefaultWeatherRepository internal constructor(
         placeLookups.remove(command.source)?.complete(Unit)
     }
 
-    private fun announceStandingAlerts(loopScope: CoroutineScope) {
-        val current = badgeStateFlow.value as? WeatherBadgeState.Reading
-        val focused = focusState.subject
+    /**
+     * The forecasts whose warnings may interrupt the hiker now: the badge's, where it is about them,
+     * and their own beside it. None once the hike the weather was told of is over or another.
+     */
+    private fun interruptingReadings(): List<WeatherBadgeState.Reading> {
+        if (hikeCheck?.let { it.session != alertSession } == true) return emptyList()
+        val front = (badgeStateFlow.value as? WeatherBadgeState.Reading)?.takeIf {
+            it.subject == focusState.subject && walkerForecast.mayInterrupt(it.subject, alertSession)
+        }
+        val beside = besideSubject()?.let { hiker ->
+            cache[hiker.key]?.let { WeatherBadgeState.Reading(it.snapshotFor(hiker), hiker) }
+        }
+        return listOfNotNull(front, beside)
+    }
+
+    private fun announceStandingAlerts(loopScope: CoroutineScope) =
+        interruptingReadings().forEach { announceStandingAlerts(it, loopScope) }
+
+    private fun announceStandingAlerts(current: WeatherBadgeState.Reading, loopScope: CoroutineScope) {
         val now = clock.nowEpochMillis()
-        val alerts = current?.snapshot?.standingAlertsAt(now)
-        val origin = current?.snapshot?.alertOrigin
-        val eligible = current != null &&
-            current.subject == focused &&
-            alerts != null &&
+        val alerts = current.snapshot.standingAlertsAt(now)
+        val origin = current.snapshot.alertOrigin
+        val eligible = alerts != null &&
             origin != null &&
-            alertSession.covers(current.subject) &&
             origin.covers(current.subject.coordinate) &&
             !current.snapshot.areAlertsStale(now, policy)
         if (!eligible) return
 
-        val key = current.subject.key
+        // A walk has one memory for its trail and the hiker, so a warning that stands over both
+        // interrupts once, whatever the hiker looks at in between.
+        val key = (alertSession as? WeatherAlertSession.Walking)?.let { "walk:${it.hikeId.value}" }
+            ?: current.subject.key
         val watch = alertWatches.getOrPut(key) { openedWarnings.newWatch() }
         alertWatches.touchWeatherRecency(
             key = key,
@@ -631,7 +684,8 @@ class DefaultWeatherRepository internal constructor(
         )
         val passId = UUID.randomUUID().toString()
         val worst = watch.observed(alerts, passId = passId).firstOrNull() ?: return
-        val placeLabel = placedBadgeFlow.value.cityName ?: current.subject.placeName
+        val placed = placedBadgeFlow.value
+        val placeLabel = placed.cityName?.takeIf { placed.badgeState == current } ?: current.subject.placeName
         val attempt = AlertAttempt(
             key = key,
             alertId = worst.id,
@@ -658,11 +712,9 @@ class DefaultWeatherRepository internal constructor(
      */
     private fun handleDeliverAlert(command: WeatherCommand.DeliverAlert, loopScope: CoroutineScope) {
         val attempt = command.attempt
-        val reading = badgeStateFlow.value as? WeatherBadgeState.Reading
+        val now = clock.nowEpochMillis()
         val current = attempt.outing == outingGeneration &&
-            reading != null &&
-            reading.subject == focusState.subject &&
-            reading.stillWarns(attempt, alertSession, clock.nowEpochMillis(), policy)
+            interruptingReadings().any { it.stillWarns(attempt, now, policy) }
         val delivered = current && postOrRefuse(command.post)
         command.done.complete(delivered)
         if (!delivered) {
@@ -674,8 +726,11 @@ class DefaultWeatherRepository internal constructor(
     private fun rearmDueTimer(loopScope: CoroutineScope) {
         dueJob?.cancel()
         dueJob = null
-        val key = focusState.subject?.key?.takeIf { it !in inFlightSubjects }
-        val dueAt = key?.let { requestState.nextEligibleEpochMillis(it, policy) } ?: return
+        if (!mayAsk()) return
+        val dueAt = listOfNotNull(focusState.subject, besideSubject())
+            .filter { it.key !in inFlightSubjects }
+            .mapNotNull { requestState.nextEligibleEpochMillis(it.key, policy) }
+            .minOrNull() ?: return
         val delayMillis = (dueAt - clock.nowEpochMillis()).coerceAtLeast(0L)
         dueJob = loopScope.launch {
             delay(delayMillis)
@@ -756,7 +811,7 @@ private sealed interface WeatherCommand {
     ) : WeatherCommand
 }
 
-/** One announcement of [alertId] for [key], raised during the outing numbered [outing]. */
+/** One announcement of [alertId], remembered by the watch of [key] and raised during the outing numbered [outing]. */
 private data class AlertAttempt(
     val key: String,
     val alertId: String,
@@ -785,17 +840,14 @@ private fun postOrRefuse(post: () -> Boolean): Boolean = try {
     false
 }
 
-/** Whether this fresh reading, covered by [session], still carries [attempt]'s severe warning. */
+/** Whether this reading, while fresh, still carries [attempt]'s severe warning. */
 private fun WeatherBadgeState.Reading.stillWarns(
     attempt: AlertAttempt,
-    session: WeatherAlertSession,
     now: Long,
     policy: WeatherPollingPolicy
 ): Boolean {
     val origin = snapshot.alertOrigin
-    val eligible = subject.key == attempt.key &&
-        session.covers(subject) &&
-        origin != null &&
+    val eligible = origin != null &&
         origin == attempt.origin &&
         origin.covers(subject.coordinate) &&
         !snapshot.areAlertsStale(now, policy)

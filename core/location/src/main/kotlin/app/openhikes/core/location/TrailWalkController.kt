@@ -339,6 +339,14 @@ interface TrailWalkController {
     fun onAppForegrounded()
 
     /**
+     * Whether trail following keeps where the hiker is on the phone right now: OpenHikes is not on
+     * screen, and no walk is under way that they have had it open for. Unlike
+     * [TrailWalkSessionState.usesPhoneDataOnly], which is as old as the last published state, this
+     * knows at once that the screen went.
+     */
+    fun keepsPositionOnPhone(): Boolean = sessionState.value.usesPhoneDataOnly
+
+    /**
      * OpenHikes left the screen: an open trail screen stops watching GPS for its walk to start.
      * A walk under way, or an arrival being confirmed, keeps its location in the service.
      */

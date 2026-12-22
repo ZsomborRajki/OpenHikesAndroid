@@ -184,12 +184,18 @@ class FakeWeatherReadingStore(var stored: StoredWeatherReading? = null) : Weathe
 class FakeWeatherAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlertNotifier {
     val postedAlerts = mutableListOf<Pair<WeatherAlertSummary, String?>>()
 
+    /** Runs where the real notifier reads its settings, before it asks whether the warning is still current. */
+    var beforePosting: () -> Unit = {}
+
     override suspend fun notifySevereAlert(
         alert: WeatherAlertSummary,
         placeName: String?,
         postIfCurrent: suspend (post: () -> Boolean) -> Boolean
-    ): Boolean = postIfCurrent {
-        postedAlerts.add(alert to placeName)
-        shouldSucceed
+    ): Boolean {
+        beforePosting()
+        return postIfCurrent {
+            postedAlerts.add(alert to placeName)
+            shouldSucceed
+        }
     }
 }

@@ -316,6 +316,20 @@ internal class LocalFakeWeatherRepository : WeatherRepository {
         sessions += session
     }
 
+    /** What the real repository asks before each request and each warning. */
+    var check: app.openhikes.core.data.HikeWeatherCheck? = null
+        private set
+    var resumeCalls = 0
+        private set
+
+    override fun checkWith(hike: app.openhikes.core.data.HikeWeatherCheck) {
+        check = hike
+    }
+
+    override fun resumeRequests() {
+        resumeCalls += 1
+    }
+
     override fun refreshNow() = Unit
     override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
     override suspend fun resolvePlaceForCurrentSubject() = Unit

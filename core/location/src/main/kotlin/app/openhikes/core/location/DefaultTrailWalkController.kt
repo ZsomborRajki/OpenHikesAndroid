@@ -720,7 +720,12 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
+    override fun keepsPositionOnPhone(): Boolean =
+        !runtime.isOnScreen && sessionState.value.let { !it.isWalkActive || it.usesPhoneDataOnly }
+
     override fun onAppForegrounded() {
+        runtime.isAppInForeground = true
+        runtime.hasBeenOnScreen = true
         applicationScope.launch {
             mutex.withLock {
                 val now = clock.now().toEpochMilli()
@@ -733,9 +738,8 @@ internal class DefaultTrailWalkController @Inject constructor(
                     runtime.isJunctionFeedParked = false
                 }
                 // The hiker opened the app: a walk an arrival started may now read its junctions in full.
-                runtime.junctionsOnPhoneOnly = false
-                runtime.isAppInForeground = true
-                runtime.hasBeenOnScreen = true
+                // Unless they have closed it again since, before that walk began.
+                if (runtime.isOnScreen) runtime.junctionsOnPhoneOnly = false
                 junctionSupport.onForegroundedLocked()
                 runtime.syncLocationFeed()
                 publishFlowsLocked(now)
@@ -744,9 +748,9 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     override fun onAppBackgrounded() {
+        runtime.isAppInForeground = false
         applicationScope.launch {
             mutex.withLock {
-                runtime.isAppInForeground = false
                 runtime.syncLocationFeed()
                 publishFlowsLocked(clock.now().toEpochMilli())
             }

@@ -6,6 +6,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -21,10 +22,15 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -43,7 +49,7 @@ class HikeWeatherSyncArrivalTest {
     private val clock = TestClock(Instant.ofEpochMilli(START_TIME_MILLIS))
     private val hike = thumseeLoop()
     private val profile = RouteProfile.from(hike.route)
-    private val hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike))
+    private val library = SlowLibrary(DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)))
     private val recordingController = LocalFakeRecordingController()
     private val locationFeed = LocalFakeLocationFeed()
     private val weather = LocalFakeWeatherRepository()
@@ -118,6 +124,42 @@ class HikeWeatherSyncArrivalTest {
         assertThat(weather.sessions).containsExactly(WeatherAlertSession.Walking(hike.id))
     }
 
+    /** The screen goes while a slow read holds the trail engine, which cannot say so until it is done. */
+    @Test
+    fun noPositionLeavesOnceTheScreenIsGoneEvenWhileTheEngineIsBusy() = runTest {
+        val controller = launchProcess()
+        controller.onAppForegrounded()
+        controller.confirmArrival(hike)
+        for (meters in listOf(300.0, 400.0)) walkTo(meters)
+        val asked = checkNotNull(weather.check)
+        assertThat(asked.mayAsk).isTrue()
+        val sent = weather.moves.size
+        val slowRead = CompletableDeferred<Unit>().also { library.slowRead = it }
+        val busy = backgroundScope.launch { controller.startByHand(HikeId("another")) }
+        testScheduler.runCurrent()
+
+        controller.onAppBackgrounded()
+        assertThat(controller.sessionState.value.usesPhoneDataOnly).isFalse()
+        walkTo(500.0)
+        walkTo(600.0)
+        assertThat(asked.mayAsk).isFalse()
+        assertThat(weather.moves).hasSize(sent)
+
+        // The walk they set off on begins with the app closed, so nothing is asked for it either.
+        slowRead.complete(Unit)
+        busy.join()
+        for (meters in listOf(700.0, 800.0, 900.0, 1_000.0)) walkTo(meters)
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+        assertThat(asked.mayAsk).isFalse()
+        assertThat(asked.session).isEqualTo(WeatherAlertSession.Browsing)
+        assertThat(weather.moves).hasSize(sent)
+        assertThat(weather.sessions).isEmpty()
+
+        controller.onAppForegrounded()
+        assertThat(asked.mayAsk).isTrue()
+        assertThat(asked.session).isEqualTo(WeatherAlertSession.Walking(hike.id))
+    }
+
     /** A trail engine with no screen yet, and the weather following it. */
     private fun TestScope.launchProcess(): DefaultTrailWalkController {
         val hikeClock = HikeClock(clock)
@@ -125,7 +167,7 @@ class HikeWeatherSyncArrivalTest {
         val settings = LocalFakeUserSettingsRepository()
         val controller = DefaultTrailWalkController(
             clock = hikeClock,
-            hikeRepository = hikeRepository,
+            hikeRepository = library,
             userSettingsRepository = settings,
             weatherRepository = weather,
             locationFeed = locationFeed,
@@ -177,6 +219,16 @@ class HikeWeatherSyncArrivalTest {
             )
         )
         testScheduler.runCurrent()
+    }
+
+    /** Reading a hike waits for [slowRead], as a busy database would make it. */
+    private class SlowLibrary(private val library: HikeRepository) : HikeRepository by library {
+        var slowRead: CompletableDeferred<Unit>? = null
+
+        override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+            slowRead?.await()
+            emitAll(library.observeHike(hikeId))
+        }
     }
 
     private object NoJunctions : TrailJunctionProvider {

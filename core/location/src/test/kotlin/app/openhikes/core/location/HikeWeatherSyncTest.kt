@@ -15,8 +15,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -126,6 +129,33 @@ class HikeWeatherSyncTest {
         assertThat(weather.sessions).isEmpty()
     }
 
+    /** The feed passes on whatever the phone reports, and this collector starts once per process. */
+    @Test
+    fun aPositionThatIsNoPlaceOnEarthDoesNotEndTheFollowing() = runTest {
+        startSync()
+        recording.moveTo(RecordingPhase.RECORDING)
+
+        locationFeed.emitFix(fixAt(TRAILHEAD).copy(latitude = 91.0))
+        locationFeed.emitFix(fixAt(TRAILHEAD).copy(longitude = Double.NaN))
+        locationFeed.emitFix(fixAt(RIDGE))
+
+        assertThat(weather.moves).containsExactly(RIDGE)
+    }
+
+    @Test
+    fun theHikeIsKnownToBeOverBeforeTheWeatherIsTold() = runTest {
+        startSync(dispatcher = StandardTestDispatcher(testScheduler))
+        recording.moveTo(RecordingPhase.RECORDING)
+        runCurrent()
+        val hike = checkNotNull(weather.check)
+        assertThat(hike.session).isEqualTo(WeatherAlertSession.Recording)
+
+        recording.moveTo(RecordingPhase.SAVING)
+
+        assertThat(hike.session).isEqualTo(WeatherAlertSession.Browsing)
+        assertThat(weather.sessions).containsExactly(WeatherAlertSession.Recording)
+    }
+
     @Test
     fun whatTrailFollowingKeepsOnThePhoneIsNeverHandedToTheWeather() = runTest {
         startSync()
@@ -159,16 +189,17 @@ class HikeWeatherSyncTest {
         assertThat(weather.sessions).containsExactly(WeatherAlertSession.Recording)
     }
 
-    private fun TestScope.startSync(config: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)) {
+    private fun TestScope.startSync(
+        config: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        dispatcher: TestDispatcher = UnconfinedTestDispatcher(testScheduler)
+    ) {
         HikeWeatherSync(
             recordingController = recording,
             trailWalkController = walk,
             locationFeed = locationFeed,
             weatherRepository = weather,
             launchConfigHolder = config,
-            applicationScope = CoroutineScope(
-                backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)
-            )
+            applicationScope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
         ).start()
     }
 
