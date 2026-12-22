@@ -295,7 +295,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val picked = if (failure != null) {
             GpxParseResult.Failure(failure)
         } else {
-            when (val parse = GpxParser.parseContentsForImport(bytes)) {
+            when (val parse = GpxParser.parseContentsForImport(bytes, IMPORT_NOW_EPOCH_MILLIS)) {
                 is GpxParseResult.Failure -> parse
                 is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser, EnglishHikeTitleWords)
             }
@@ -368,7 +368,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 HikePhoto(
                     id = "${id.value}-photo-$idx",
                     hikeId = id,
-                    capturedAtEpochMillis = photoWpt.capturedAtEpochMillis,
+                    capturedAtEpochMillis = photoWpt.capturedAtEpochMillis ?: track.startTimeEpochMillis ?: 0L,
                     coordinate = photoWpt.coordinate,
                     importedAuthorName = photoWpt.authorName,
                     isPlaceOnly = true
@@ -1948,5 +1948,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val (fileName, bytes) = seededFixtureBytes ?: return null
         val result = importGpxBytes(bytes, fileName)
         return (result as? GpxImportResult.Success)?.importedHikes?.firstOrNull()?.id
+    }
+
+    private companion object {
+        /** 2027-01-01T00:00:00Z, after every bundled fixture was walked, so an import keeps their times. */
+        const val IMPORT_NOW_EPOCH_MILLIS = 1_798_761_600_000L
     }
 }
