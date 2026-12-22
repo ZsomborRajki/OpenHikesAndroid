@@ -5,6 +5,7 @@ import app.openhikes.core.model.HikeId
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -22,6 +23,9 @@ class FakeTrailWidgetPins @Inject constructor() : TrailWidgetPins {
     var failSaves: Boolean = false
     var failRedraws: Boolean = false
 
+    /** While set, every save waits for it, as on a slow disk. */
+    var saveGate: CompletableDeferred<Unit>? = null
+
     /** Makes every save fail once a redraw has failed, as when the widget state store goes away. */
     var failSavesAfterFailedRedraw: Boolean = false
 
@@ -30,10 +34,13 @@ class FakeTrailWidgetPins @Inject constructor() : TrailWidgetPins {
         Result.success(pins[appWidgetId])
     }
 
-    override suspend fun savePinnedHikeId(appWidgetId: Int, hikeId: HikeId?): Result<Unit> = mutex.withLock {
-        if (failSaves) return@withLock Result.failure(IOException("Simulated widget state write failure"))
-        if (hikeId != null) pins[appWidgetId] = hikeId else pins.remove(appWidgetId)
-        Result.success(Unit)
+    override suspend fun savePinnedHikeId(appWidgetId: Int, hikeId: HikeId?): Result<Unit> {
+        saveGate?.await()
+        return mutex.withLock {
+            if (failSaves) return@withLock Result.failure(IOException("Simulated widget state write failure"))
+            if (hikeId != null) pins[appWidgetId] = hikeId else pins.remove(appWidgetId)
+            Result.success(Unit)
+        }
     }
 
     override suspend fun redraw(appWidgetId: Int): Result<Unit> = mutex.withLock {

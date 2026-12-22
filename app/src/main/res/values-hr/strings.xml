@@ -97,7 +97,6 @@
     <string name="trail_widget_config_selected_title">Odabrana staza</string>
     <string name="trail_widget_config_selected_summary">Prati turu koja je otvorena u aplikaciji OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Prikvači određenu turu</string>
-    <string name="trail_widget_config_selected_badge">Odabrano</string>
     <string name="qs_tile_start_hike">Započni turu</string>
     <string name="qs_tile_stop_hike">Zaustavi turu</string>
     <string name="qs_tile_finishing">Završavanje…</string>

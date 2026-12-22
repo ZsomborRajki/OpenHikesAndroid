@@ -54,7 +54,9 @@ data class RouteStyleUiState(
      */
     val mapChrome: MapChrome = MapChrome.LIGHT,
     val isLoaded: Boolean = false,
-    val hasSaveError: Boolean = false
+    val hasSaveError: Boolean = false,
+    /** How many changes made here have failed to save: tells the same error twice apart. */
+    val saveFailureCount: Int = 0
 )
 
 /**
@@ -75,7 +77,7 @@ class RouteStyleViewModel @AssistedInject constructor(
 
     val hikeId: HikeId = HikeId(rawHikeId)
     private val routeKey = RouteStyleRoute(hikeId)
-    private val saveErrorState = MutableStateFlow(false)
+    private val saveErrorState = MutableStateFlow(SaveErrorState())
     private val styleEditState = MutableStateFlow(StyleEditState())
     private val observedStyle = AtomicReference<RouteStyleUpdate?>(null)
     private val styleMutex = Mutex()
@@ -113,14 +115,15 @@ class RouteStyleViewModel @AssistedInject constructor(
         styleEditState,
         sharedSettingsFlow,
         saveErrorState
-    ) { hike, edits, shared, hasError ->
+    ) { hike, edits, shared, saveError ->
         if (hike == null) {
             RouteStyleUiState(
                 hikeId = hikeId,
                 routeColoring = shared.routeColoring,
                 mapChrome = shared.mapChrome,
                 isLoaded = true,
-                hasSaveError = hasError
+                hasSaveError = saveError.isShown,
+                saveFailureCount = saveError.failureCount
             )
         } else {
             val active = edits.queuedStyle ?: edits.lastSavedStyle ?: hike.toStyleUpdate()
@@ -134,7 +137,8 @@ class RouteStyleViewModel @AssistedInject constructor(
                 routeColoring = shared.routeColoring,
                 mapChrome = shared.mapChrome,
                 isLoaded = true,
-                hasSaveError = hasError
+                hasSaveError = saveError.isShown,
+                saveFailureCount = saveError.failureCount
             )
         }
     }.stateIn(
@@ -177,15 +181,23 @@ class RouteStyleViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 userSettingsRepository.setRouteColoring(coloring)
-                saveErrorState.value = false
+                clearSaveError()
             } catch (_: IOException) {
-                saveErrorState.value = true
+                showSaveError()
             }
         }
     }
 
     fun onDismissError() {
-        saveErrorState.value = false
+        clearSaveError()
+    }
+
+    private fun showSaveError() {
+        saveErrorState.update { SaveErrorState(isShown = true, failureCount = it.failureCount + 1) }
+    }
+
+    private fun clearSaveError() {
+        saveErrorState.update { it.copy(isShown = false) }
     }
 
     private fun persistStyle(transform: (RouteStyleUpdate) -> RouteStyleUpdate) {
@@ -217,7 +229,7 @@ class RouteStyleViewModel @AssistedInject constructor(
                 val target = snapshot.queuedStyle ?: return@withLock
                 val targetRevision = snapshot.queuedRevision
                 val result = hikeRepository.updateRouteStyle(hikeId, target)
-                saveErrorState.value = result.isFailure
+                if (result.isFailure) showSaveError() else clearSaveError()
                 val shouldContinue = if (result.isSuccess) {
                     applyWriteSuccess(target, targetRevision)
                 } else {
@@ -261,6 +273,8 @@ class RouteStyleViewModel @AssistedInject constructor(
 
     /** What this screen shows from the settings every hike shares. */
     private data class SharedStyleSettings(val routeColoring: RouteColoring, val mapChrome: MapChrome)
+
+    private data class SaveErrorState(val isShown: Boolean = false, val failureCount: Int = 0)
 
     private data class StyleEditState(
         val queuedStyle: RouteStyleUpdate? = null,
