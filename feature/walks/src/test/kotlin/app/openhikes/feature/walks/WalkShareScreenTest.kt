@@ -485,10 +485,10 @@ class WalkShareScreenTest {
         fun spoken() = composeRule.onNodeWithTag(stats).fetchSemanticsNode().config
             .getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()
 
-        assertThat(spoken()).startsWith("Hike Figures, Jun 15, 2025, Distance 2.7 km")
+        assertThat(spoken()).startsWith("Hike Figures, Thumsee Loop, Jun 15, 2025, Distance 2.7 km")
         state = state.copy(layout = state.layout.copy(showsDate = false))
         composeRule.waitForIdle()
-        assertThat(spoken()).startsWith("Hike Figures, Distance 2.7 km")
+        assertThat(spoken()).startsWith("Hike Figures, Thumsee Loop, Distance 2.7 km")
         bitmap.recycle()
     }
 
@@ -512,6 +512,7 @@ class WalkShareScreenTest {
             figures = state.figures!!,
             layout = state.layout,
             unit = state.distanceUnit,
+            untitledHike = context.getString(R.string.walk_share_fallback_hike_title),
             captionFor = { stat -> context.getString(WalkShareFormatting.captionRes(stat)) },
             fullNameFor = { stat -> context.getString(WalkShareFormatting.fullNameRes(stat)) },
             locale = java.util.Locale.US,

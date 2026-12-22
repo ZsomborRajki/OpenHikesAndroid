@@ -79,6 +79,11 @@
     <string name="follow_permission_allow">Allow</string>
     <string name="follow_refusal_service">This watch couldn’t start following this trail. Try again.</string>
 
+    <!-- Location switched off in the watch’s settings, said of a followed trail and of a hike alike. -->
+    <string name="location_off_title">Location is off</string>
+    <string name="location_off_note">Location is off on this watch. Turn it on in Settings, then come back here.</string>
+    <string name="location_open_settings">Open Settings</string>
+
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Keep left at the fork</string>
     <string name="junction_cue_keep_left_at_fork_in">Keep left at the fork in %1$s</string>

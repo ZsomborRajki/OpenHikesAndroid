@@ -33,6 +33,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -55,6 +56,10 @@ class WatchRecordingServiceTest {
 
     private class ScriptedLocation(var nextFlow: () -> Flow<LocationFix>) : WatchLocationSource {
         override fun hasPreciseLocation(): Boolean = true
+
+        override fun isLocationOn(): Boolean = true
+
+        override fun locationOn(): Flow<Boolean> = flowOf(true)
 
         override fun fixes(): Flow<LocationFix> = nextFlow()
     }

@@ -1482,7 +1482,7 @@ class TrailMakerViewModel @Inject constructor(
                 id = place.id,
                 coordinate = place.coordinate,
                 symbol = place.symbolKind,
-                title = place.name.ifBlank { stopWords.placeKind(place.symbolKind) },
+                name = place.name,
                 isCandidate = true
             )
         }
