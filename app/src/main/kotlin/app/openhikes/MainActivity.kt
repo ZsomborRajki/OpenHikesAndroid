@@ -18,7 +18,9 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
+import app.openhikes.core.location.HikeReminderActionHandler
 import app.openhikes.core.location.HikeReminderController
+import app.openhikes.core.location.HikeReminderLanding
 import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -28,6 +30,7 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.TrailWidgetDeepLink
@@ -38,6 +41,7 @@ import app.openhikes.feature.community.CommunityTrailSaver
 import app.openhikes.feature.hikes.IncomingGpxImportHost
 import app.openhikes.feature.hikes.IncomingGpxImportViewModel
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.PendingQuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.review.ScreenInFront
@@ -98,6 +102,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var recordingCommandCoordinator: QuickSettingsRecordingCoordinator
+
+    @Inject
+    lateinit var hikeReminderActionHandler: HikeReminderActionHandler
 
     @Inject
     lateinit var recentHikeShortcutPublisher: RecentHikeShortcutPublisher
@@ -201,9 +208,9 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 quickSettingsCommandRelay.pendingCommand.collect { entry ->
                     if (entry != null) {
-                        val command = quickSettingsCommandRelay.consume(entry.first)
-                        if (command != null) {
-                            handleTrustedQuickSettingsCommand(command)
+                        val pending = quickSettingsCommandRelay.consume(entry.sequence)
+                        if (pending != null) {
+                            handleTrustedQuickSettingsCommand(pending)
                         }
                     }
                 }
@@ -211,9 +218,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleTrustedQuickSettingsCommand(command: QuickSettingsCommand) {
+    private fun handleTrustedQuickSettingsCommand(pending: PendingQuickSettingsCommand) {
         mapFocusGate.noteChoice()
-        when (command) {
+        when (pending.command) {
             QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
                 recordingEntryCoordinator.requestStopPrompt()
@@ -225,6 +232,7 @@ class MainActivity : ComponentActivity() {
             QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequestCount += 1
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
             QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
+            QuickSettingsCommand.RESUME_REMINDED -> pending.target?.let(::resumeReminded)
         }
     }
 
@@ -302,6 +310,17 @@ class MainActivity : ComponentActivity() {
                 }
                 RecordingStartHandoff.SHOW_RECORDING -> openRecordingRequestCount += 1
                 RecordingStartHandoff.CONFIRM_WALK_END -> openWalkConflictRequestCount += 1
+            }
+        }
+    }
+
+    /** Resumes what a hike reminder was about, if it can go on, and shows it either way. */
+    private fun resumeReminded(target: LiveUpdateActionTarget) {
+        lifecycleScope.launch {
+            when (val landing = hikeReminderActionHandler.resume(target)) {
+                HikeReminderLanding.Recording -> openRecordingRequestCount += 1
+                is HikeReminderLanding.Hike -> requestOpenHike(landing.hikeId)
+                null -> Unit
             }
         }
     }

@@ -10,6 +10,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeReminderPayload
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.RecordingEnergyProfile
@@ -140,6 +141,9 @@ class TrailWalkRemindersIntegrationTest {
         emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
         reminderController.settle()
         assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+        assertThat(reminderNotifier.postedReminders.single().target).isEqualTo(
+            LiveUpdateActionTarget.Walk(hike.id, pausedRecord.startedAtEpochMillis, pausedRecord.durableWalkId)
+        )
 
         // Refusing foreground service start disarms the paused walk watch without spinning GPS.
         val refusedServiceBridge = LocalFakeServiceBridge().apply {

@@ -15,13 +15,12 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.WeatherLaunchScenarios
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WeatherRepository
-import app.openhikes.core.location.HikeReminderActionReceiver
 import app.openhikes.core.location.HikeReminderController
+import app.openhikes.core.location.HikeReminderResumeScreen
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeReminderAction
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
@@ -33,6 +32,8 @@ import app.openhikes.core.testing.android.FakeHikeReminderNotifier
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.QuickSettingsCommandActivity
+import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -49,6 +50,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -88,6 +90,12 @@ class HikeRemindersJourneyTest {
     lateinit var hikeReminderNotifier: FakeHikeReminderNotifier
 
     @Inject
+    lateinit var resumeScreen: HikeReminderResumeScreen
+
+    @Inject
+    lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -99,6 +107,7 @@ class HikeRemindersJourneyTest {
 
     @After
     fun tearDown() = runBlocking {
+        quickSettingsCommandRelay.clear()
         trailWalkController.endWalk()
         recordingController.discard()
         hikeReminderNotifier.reset()
@@ -107,7 +116,7 @@ class HikeRemindersJourneyTest {
     }
 
     @Test
-    fun pausedRecordingMovementPostsResumeReminderAndBackgroundActionResumesIt() {
+    fun pausedRecordingMovementPostsResumeReminderAndItsActionResumesIt() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             startRecordingFromToolbar()
 
@@ -131,12 +140,12 @@ class HikeRemindersJourneyTest {
                 HikeReminderKind.RESUME_RECORDING in hikeReminderNotifier.postedKinds
             }
 
-            // Tapping the notification's background Resume action broadcasts to HikeReminderActionReceiver.
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val actionIntent = Intent(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
-                .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND, HikeReminderKind.RESUME_RECORDING.storageKey)
-                .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION, HikeReminderAction.RESUME.wireValue)
-            HikeReminderActionReceiver().onReceive(context, actionIntent)
+            // Resume opens the app the way the Quick Settings tile does, with the recording it is about.
+            val reminded = hikeReminderNotifier.postedReminders
+                .last { reminder -> reminder.kind == HikeReminderKind.RESUME_RECORDING }
+            Robolectric.buildActivity(QuickSettingsCommandActivity::class.java, resumeScreen.intentFor(reminded.target))
+                .create()
+                .destroy()
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_PAUSE_BUTTON),

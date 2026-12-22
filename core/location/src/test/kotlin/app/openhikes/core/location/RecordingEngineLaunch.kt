@@ -47,6 +47,13 @@ internal fun launchRecordingEngine(
     val locationFeed = LocalFakeLocationFeed(clock)
     val notificationPoster = LocalFakeNotificationPoster()
     val powerMonitor = LocalFakeDevicePowerMonitor()
+    val reminderNotifier = LocalFakeHikeReminderNotifier()
+    val reminderController = DefaultHikeReminderController(
+        notifier = reminderNotifier,
+        userSettingsRepository = userSettingsRepository,
+        clock = hikeClock,
+        applicationScope = scope
+    )
     val journal = TrackJournal(
         directory = journalDir,
         clock = hikeClock,
@@ -72,12 +79,7 @@ internal fun launchRecordingEngine(
             clock = clock
         ),
         serviceBridge = serviceBridge,
-        hikeReminderController = DefaultHikeReminderController(
-            notifier = LocalFakeHikeReminderNotifier(),
-            userSettingsRepository = userSettingsRepository,
-            clock = hikeClock,
-            applicationScope = scope
-        ),
+        hikeReminderController = reminderController,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         titleWords = EnglishRecordingTitleWords,
         startTownSource = town,
@@ -95,6 +97,8 @@ internal fun launchRecordingEngine(
         notificationPoster = notificationPoster,
         locationFeed = locationFeed,
         powerMonitor = powerMonitor,
+        reminderNotifier = reminderNotifier,
+        reminderController = reminderController,
         controller = controller
     )
 }
@@ -110,6 +114,8 @@ internal class RecordingEngineLaunch(
     val notificationPoster: LocalFakeNotificationPoster,
     val locationFeed: LocalFakeLocationFeed,
     val powerMonitor: LocalFakeDevicePowerMonitor,
+    val reminderNotifier: LocalFakeHikeReminderNotifier,
+    val reminderController: DefaultHikeReminderController,
     val controller: DefaultRecordingController
 ) {
     suspend fun emitFix(latitude: Double, accuracyMeters: Double = 4.0) {
