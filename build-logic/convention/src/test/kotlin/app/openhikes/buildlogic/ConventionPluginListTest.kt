@@ -15,14 +15,21 @@ class ConventionPluginListTest {
 
     /**
      * The ids each bullet under the list's heading starts with. An id named later in a bullet, in the
-     * description of another plugin, does not count as listed.
+     * description of another plugin, does not count as listed. A list this cannot read fails the test.
      */
-    private fun listedIds(): List<String> = File("../../AGENTS.md").readLines()
-        .dropWhile { LIST_HEADING !in it }
-        .drop(1)
-        .takeWhile { it.startsWith(LIST_INDENT) }
-        .mapNotNull { LEADING_IDS.find(it)?.value }
-        .flatMap { ids -> QUOTED.findAll(ids).map { it.groupValues[1] } }
+    private fun listedIds(): List<String> {
+        val lines = File("../../AGENTS.md").readLines()
+        val heading = lines.indexOfFirst { LIST_HEADING in it }
+        check(heading >= 0) { "AGENTS.md has no line with \"$LIST_HEADING\"" }
+        val bullets = lines.drop(heading + 1)
+            .takeWhile { it.isBlank() || it.startsWith(LIST_INDENT) }
+            .filter { BULLET.containsMatchIn(it) }
+        check(bullets.isNotEmpty()) { "AGENTS.md has no bullets under \"$LIST_HEADING\"" }
+        return bullets.flatMap { bullet ->
+            val ids = checkNotNull(LEADING_IDS.find(bullet)) { "This bullet does not start with a plugin id: $bullet" }
+            QUOTED.findAll(ids.value).map { it.groupValues[1] }
+        }
+    }
 
     /** The ids of the plugin descriptors Gradle generates from `gradlePlugin { plugins { … } }`. */
     private fun registeredIds(): List<String> = javaClass.classLoader.getResources("META-INF/gradle-plugins").toList()
@@ -34,7 +41,8 @@ class ConventionPluginListTest {
     private companion object {
         const val LIST_HEADING = "**`build-logic/` composite build** convention plugins:"
         const val LIST_INDENT = "    "
-        val LEADING_IDS = Regex("""^ {4}- `[^`]+`(?: / `[^`]+`)*""")
+        val BULLET = Regex("""^\s*[-*+]\s""")
+        val LEADING_IDS = Regex("""^\s*[-*+]\s+`[^`]+`(?:\s*/\s*`[^`]+`)*""")
         val QUOTED = Regex("`([^`]+)`")
     }
 }

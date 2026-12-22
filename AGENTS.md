@@ -198,7 +198,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    returning `Flow` and `suspend` functions.
 4. `:feature:*` modules depend only on `:core:designsystem`, `:core:ui`,
    `:core:model`, `:core:common`, `:core:data` (interfaces), `:core:location`
-   (interfaces), `:core:map` (interfaces), and Nav3 runtime/UI — never on another
+   (interfaces), `:core:map` (interfaces), and Nav3 runtime/UI, plus
+   `:core:testing` and `:core:testing-android` in tests — never on another
    `:feature:*`, Room DAOs, OkHttp, MapLibre SDK types, or `:app`.
 5. `:app` is the phone's sole composition root wiring Hilt bindings, the
    adaptive shell, and Nav3 `EntryProvider` multibindings.
