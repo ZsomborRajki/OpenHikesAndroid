@@ -594,7 +594,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
                 id = row.id,
                 coordinate = row.place.coordinate,
                 symbol = row.place.symbolKind,
-                title = row.place.name.ifBlank { row.place.symbol ?: DEFAULT_PIN_TITLE }
+                name = row.place.name
             )
         }
         val candidatePins = candidates.map { row ->
@@ -602,7 +602,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
                 id = row.id,
                 coordinate = row.place.coordinate,
                 symbol = row.place.symbolKind,
-                title = row.place.name.ifBlank { row.place.symbol ?: DEFAULT_PIN_TITLE },
+                name = row.place.name,
                 isCandidate = true
             )
         }
@@ -657,6 +657,5 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val INITIAL_CLAIM_DEPTH = 2
-        const val DEFAULT_PIN_TITLE = "Place"
     }
 }

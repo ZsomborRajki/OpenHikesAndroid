@@ -87,10 +87,10 @@ class TrailMakerPlacesJourneyTest {
                 OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
             ).performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitUntilMainLooperShows {
-                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.title == "Thumsee Kopf" } == true
+                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.name == "Thumsee Kopf" } == true
             }
             val kopf = requireNotNull(
-                renderer.lastTrailPlacesOverlay.value?.candidates?.single { it.title == "Thumsee Kopf" }
+                renderer.lastTrailPlacesOverlay.value?.candidates?.single { it.name == "Thumsee Kopf" }
             )
             // Every pin has a row in the sheet that TalkBack can reach.
             composeRule.onNodeWithTag(OpenHikesTestTags.trailMakerFoundPlace(kopf.id))
@@ -113,7 +113,7 @@ class TrailMakerPlacesJourneyTest {
             assertThat(renderer.lastTrailDraftOverlay.value?.returnsToStart).isTrue()
             assertThat(renderer.lastTrailDraftOverlay.value?.legs?.last()?.ends?.end).isEqualTo(trailhead)
             // The stop takes the pin's place; the other places stay.
-            assertThat(renderer.lastTrailPlacesOverlay.value?.candidates?.map { it.title })
+            assertThat(renderer.lastTrailPlacesOverlay.value?.candidates?.map { it.name })
                 .doesNotContain("Thumsee Kopf")
             assertThat(renderer.lastTrailPlacesOverlay.value?.candidates).isNotEmpty()
 

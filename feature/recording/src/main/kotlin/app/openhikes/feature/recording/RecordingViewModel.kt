@@ -422,7 +422,7 @@ class RecordingViewModel @Inject constructor(
                         id = place.id,
                         coordinate = place.coordinate,
                         symbol = place.symbolKind,
-                        title = place.name.ifBlank { place.symbol ?: DEFAULT_PIN_TITLE }
+                        name = place.name
                     )
                 }
                 trailPlacesOverlayState.setClaim(
@@ -728,7 +728,6 @@ class RecordingViewModel @Inject constructor(
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val DEFAULT_CLAIM_DEPTH = 1
         const val FOLLOW_ZOOM = 15.5
-        const val DEFAULT_PIN_TITLE = "Place"
         const val START_ACTION = "START"
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -97,28 +98,21 @@ fun AddHikePlaceRoute(
         onBackRequestTaken = onBackRequestTaken
     )
 
+    val kindLabel = uiState.symbol?.let { stringResource(it.labelRes()) }.orEmpty()
+    // The field asks between compositions too, when the kind may already be another than [kindLabel]'s.
+    val currentKindLabel = { form().symbol?.let { resources.getString(it.labelRes()) }.orEmpty() }
     AddHikePlaceScreen(
-        uiState = uiState,
+        uiState = remember(uiState, kindLabel) { uiState.withKindName(kindLabel) },
         coordinateProvider = { coordinate.value },
-        nameProvider = { form().name },
+        nameProvider = { form().withKindName(currentKindLabel()).name },
         noteProvider = { form().note },
-        onNameChange = viewModel::onNameChange,
-        onSymbolChange = { next ->
-            val prevLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
-            val nextLabel = next?.let { resources.getString(it.labelRes()) }.orEmpty()
-            viewModel.onSymbolChange(next, prevLabel, nextLabel)
-        },
+        onNameChange = { viewModel.onNameChange(it, currentKindLabel()) },
+        onSymbolChange = viewModel::onSymbolChange,
         onNoteChange = viewModel::onNoteChange,
-        onAdd = {
-            val currentLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
-            viewModel.onConfirmAdd(currentLabel)
-        },
+        onAdd = viewModel::onConfirmAdd,
         onCancel = onCancel,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
-        onRetryFailedPhotos = {
-            val currentLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
-            viewModel.onConfirmAdd(currentLabel)
-        },
+        onRetryFailedPhotos = viewModel::onConfirmAdd,
         onContinueWithoutFailedPhotos = viewModel::onContinueWithoutFailedPhotos,
         onDismissPhotoAttachError = viewModel::onDismissPhotoAttachError,
         onTakePhoto = photoLaunchers.onTakePhoto,

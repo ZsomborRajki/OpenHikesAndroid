@@ -1,13 +1,22 @@
 package app.openhikes.feature.places
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraTracker
@@ -45,6 +54,7 @@ class PlaceFieldsTypingTest {
     val tempFolder = TemporaryFolder()
 
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var newPlace: AddHikePlaceViewModel
     private var name by mutableStateOf("")
     private var note by mutableStateOf("")
 
@@ -122,27 +132,84 @@ class PlaceFieldsTypingTest {
 
     @Test
     fun theNameFollowsTheKindUntilTheHikerTypesTheirOwn() {
-        val viewModel = showNewPlace()
-        val nameField = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME)
+        showNewPlace()
 
-        choose(viewModel, TrailPlaceSymbol.WATER, from = "Viewpoint", to = "Water")
-        nameField.assertTextContains("Water")
-        choose(viewModel, TrailPlaceSymbol.SHELTER, from = "Water", to = "Shelter")
-        nameField.assertTextContains("Shelter")
+        assertNameShows("Viewpoint")
+        choose(TrailPlaceSymbol.WATER)
+        assertNameShows("Water")
+        choose(TrailPlaceSymbol.SHELTER)
+        assertNameShows("Shelter")
 
-        nameField.performTextInput(" by the lake")
-        choose(viewModel, TrailPlaceSymbol.WATER, from = "Shelter", to = "Water")
+        " by the lake".forEach { letter -> newName().performTextInput(letter.toString()) }
+        choose(TrailPlaceSymbol.WATER)
 
-        nameField.assertTextContains("Shelter by the lake")
-        assertThat(viewModel.uiState.value.name).isEqualTo("Shelter by the lake")
+        assertNameShows("Shelter by the lake")
+        assertThat(newPlace.uiState.value.name).isEqualTo("Shelter by the lake")
+        assertThat(newPlace.uiState.value.isNameTyped).isTrue()
     }
 
-    private fun choose(viewModel: AddHikePlaceViewModel, kind: TrailPlaceSymbol, from: String, to: String) {
-        composeRule.runOnIdle { viewModel.onSymbolChange(kind, previousKindLabel = from, nextKindLabel = to) }
+    @Test
+    fun anEditMadeBeforeTheNewKindIsDrawnIsKept() {
+        showNewPlace()
+        val typeText = newName().fetchSemanticsNode().config[SemanticsActions.SetText]
+
+        composeRule.runOnUiThread {
+            newPlace.onSymbolChange(TrailPlaceSymbol.WATER)
+            typeText.action?.invoke(AnnotatedString("Viewpoin"))
+            typeText.action?.invoke(AnnotatedString("Viewpoint"))
+        }
+
+        // The word of the kind before is the hiker's own once they have chosen another kind.
+        assertNameShows("Viewpoint")
+        choose(TrailPlaceSymbol.SHELTER)
+        assertNameShows("Viewpoint")
+    }
+
+    @Test
+    fun aTypedNameIsShownAgainAfterTheProcessEnded() {
+        val restoration = StateRestorationTester(composeRule)
+        showNewPlace(restoration::setContent)
+        newName().performTextInput(" by the lake")
+        choose(TrailPlaceSymbol.WATER)
+        val before = newPlace
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        assertThat(newPlace).isNotSameInstanceAs(before)
+        assertNameShows("Viewpoint by the lake")
+        assertThat(newPlace.uiState.value.name).isEqualTo("Viewpoint by the lake")
+    }
+
+    @Test
+    fun aNameTheKindGaveIsShownAgainAfterTheProcessEndedAndStillFollowsTheKind() {
+        val restoration = StateRestorationTester(composeRule)
+        showNewPlace(restoration::setContent)
+        choose(TrailPlaceSymbol.WATER)
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        assertNameShows("Water")
+        choose(TrailPlaceSymbol.SHELTER)
+        assertNameShows("Shelter")
+    }
+
+    private fun newName() = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME)
+
+    private fun assertNameShows(text: String) {
+        newName().assert(
+            SemanticsMatcher("holds \"$text\"") { node ->
+                node.config.getOrNull(SemanticsProperties.EditableText)?.text == text
+            }
+        )
+    }
+
+    private fun choose(kind: TrailPlaceSymbol) {
+        composeRule.runOnIdle { newPlace.onSymbolChange(kind) }
         composeRule.waitForIdle()
     }
 
-    private fun showNewPlace(): AddHikePlaceViewModel {
+    /** Each view model, a new one after the process ended, starts from the same saved state. */
+    private fun showNewPlace(setContent: (@Composable () -> Unit) -> Unit = composeRule::setContent) {
         val store = DiskStagedPlacePhotoStore(
             rootDir = tempFolder.newFolder("staged_place_photos"),
             photoFileIo = FakePhotoFileIo(),
@@ -150,10 +217,10 @@ class PlaceFieldsTypingTest {
             ioDispatcher = Dispatchers.Main,
             defaultDispatcher = Dispatchers.Main
         )
-        lateinit var shown: AddHikePlaceViewModel
-        composeRule.setContent {
+        val savedState = SavedStateHandle()
+        setContent {
             OpenHikesTheme(dynamicColor = false) {
-                shown = viewModel {
+                newPlace = remember {
                     AddHikePlaceViewModel(
                         rawHikeId = "h1",
                         initialLatitude = COORDINATE.latitude,
@@ -164,7 +231,8 @@ class PlaceFieldsTypingTest {
                         mapCameraTracker = MapCameraTracker(),
                         trailPlacesOverlayState = TrailPlacesOverlayState(),
                         photoCaptureController = PhotoCaptureController(),
-                        stagedPlacePhotoStore = store
+                        stagedPlacePhotoStore = store,
+                        savedState = savedState
                     )
                 }
                 AddHikePlaceRoute(
@@ -173,12 +241,11 @@ class PlaceFieldsTypingTest {
                     initialLongitude = COORDINATE.longitude,
                     onAdded = {},
                     onCancel = {},
-                    viewModel = shown
+                    viewModel = newPlace
                 )
             }
         }
         composeRule.waitForIdle()
-        return shown
     }
 
     private fun assertKeepsEveryLetter(fieldTag: String, text: String) {

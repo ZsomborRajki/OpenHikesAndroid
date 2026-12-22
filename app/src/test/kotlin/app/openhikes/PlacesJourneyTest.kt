@@ -97,7 +97,7 @@ class PlacesJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACES))
-            assertThat(renderer.lastTrailPlacesOverlay.value?.pins?.map { it.title })
+            assertThat(renderer.lastTrailPlacesOverlay.value?.pins?.map { it.name })
                 .containsAtLeast("Boathouse", "Thumsee Spring")
 
             // Switching to History tab keeps place pins visible on the map.
@@ -216,7 +216,7 @@ class PlacesJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilMainLooperShows {
-                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.title == "Thumsee Kopf" } == true
+                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.name == "Thumsee Kopf" } == true
             }
             composeRule.waitForIdle()
             composeRule.onNode(hasScrollToKeyAction()).performScrollToKey("nearby")
@@ -237,7 +237,7 @@ class PlacesJourneyTest {
 
             // Tapping the pale candidate pin for Thumsee Kopf opens the card with Wikipedia summary.
             val summitPinId = requireNotNull(
-                renderer.lastTrailPlacesOverlay.value?.candidates?.firstOrNull { it.title == "Thumsee Kopf" }?.id
+                renderer.lastTrailPlacesOverlay.value?.candidates?.firstOrNull { it.name == "Thumsee Kopf" }?.id
             )
             composeRule.runOnIdle { renderer.simulateCandidatePinTap(summitPinId) }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PLACES_AROUND_CARD))

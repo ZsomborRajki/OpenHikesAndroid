@@ -105,10 +105,12 @@ object WalkShareFormatting {
     }
 
     /**
-     * TalkBack summary of the stats box: the date when the box prints it, then each printed figure
-     * in order by its full name (e.g. "Average Speed"), omitting any unavailable figures.
+     * TalkBack summary of the stats box: [title] and the date when the box prints it, then each
+     * printed figure in order by its full name (e.g. "Average Speed"), omitting any unavailable
+     * figures.
      */
     fun spokenSummary(
+        title: String,
         figures: WalkShareFigures,
         shown: List<WalkShareStat>,
         showsDate: Boolean,
@@ -117,28 +119,44 @@ object WalkShareFormatting {
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String {
-        val lead = if (showsDate) listOf(dateText(figures, locale, zoneId)) else emptyList()
+        val lead = listOfNotNull(title, if (showsDate) dateText(figures, locale, zoneId) else null)
         val rows = printedRows(figures, shown, unit, locale).map { (stat, value) -> "${fullNameFor(stat)} $value" }
         return (lead + rows).joinToString(separator = ", ")
     }
 
-    /** What the figures box of [layout] says about [figures], in [locale] and [unit]. */
+    /**
+     * What the figures box of [layout] says about [figures], in [locale] and [unit]. A hike with no
+     * title of its own goes by [untitledHike], the reader's word for a hike.
+     */
     internal fun statsContent(
         figures: WalkShareFigures,
         layout: WalkShareLayout,
         unit: DistanceUnit,
+        untitledHike: String,
         captionFor: (WalkShareStat) -> String,
         fullNameFor: (WalkShareStat) -> String,
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault()
-    ): WalkShareStatsContent = WalkShareStatsContent(
-        title = figures.title,
-        date = if (layout.showsDate) dateText(figures, locale, zoneId) else null,
-        figures = printedRows(figures, layout.shownStats, unit, locale).map { (stat, value) ->
-            WalkShareFigureCell(caption = captionFor(stat).uppercaseForLabel(locale), value = value)
-        },
-        spoken = spokenSummary(figures, layout.shownStats, layout.showsDate, unit, fullNameFor, locale, zoneId)
-    )
+    ): WalkShareStatsContent {
+        val title = figures.title.ifBlank { untitledHike }
+        return WalkShareStatsContent(
+            title = title,
+            date = if (layout.showsDate) dateText(figures, locale, zoneId) else null,
+            figures = printedRows(figures, layout.shownStats, unit, locale).map { (stat, value) ->
+                WalkShareFigureCell(caption = captionFor(stat).uppercaseForLabel(locale), value = value)
+            },
+            spoken = spokenSummary(
+                title = title,
+                figures = figures,
+                shown = layout.shownStats,
+                showsDate = layout.showsDate,
+                unit = unit,
+                fullNameFor = fullNameFor,
+                locale = locale,
+                zoneId = zoneId
+            )
+        )
+    }
 
     fun captionMap(context: Context): Map<WalkShareStat, String> =
         WalkShareStat.menuOrder.associateWith { stat -> context.getString(captionRes(stat)) }
