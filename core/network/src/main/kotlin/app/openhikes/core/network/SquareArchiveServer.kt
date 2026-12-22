@@ -44,8 +44,18 @@ internal sealed interface SquareAnswer<out T> {
  * this build reads. The [empty] square is always kept on disk as an empty file.
  */
 internal class SquareFormat<T : Any>(val empty: T, private val decode: (ByteArray) -> T?) {
-    /** The square in [bytes], from the server or from disk, or `null` when this build cannot read it. */
-    fun read(bytes: ByteArray): T? = if (bytes.isEmpty()) empty else runCatching { decode(bytes) }.getOrNull()
+    /**
+     * The square in [bytes], from the server or from disk, or `null` when this build cannot read it.
+     * Running out of memory says nothing about the square, so an [Error] is not taken for that.
+     */
+    fun read(bytes: ByteArray): T? = when {
+        bytes.isEmpty() -> empty
+        else -> try {
+            decode(bytes)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /**
      * Whether a [square] kept as [bytes] is an empty one written out in full, as versions that took a
@@ -82,7 +92,8 @@ internal class SquareFormat<T : Any>(val empty: T, private val decode: (ByteArra
  * again with no tap. A square is left alone under its URL, so a new archive is asked for it at once.
  *
  * [TileNetworkPolicy] is asked right before each request, the one after a 410 included, and at most
- * [CONCURRENT_REQUESTS] are out at once; those waiting are dropped when a 429 lands.
+ * [CONCURRENT_REQUESTS] are out at once; those waiting are dropped when a 429 lands. A request counts
+ * until its square is decoded and kept, so no more downloaded squares than that ever wait in memory.
  *
  * Requests block: call [square] on the IO dispatcher. A square is decoded with a permit of [decodeGate],
  * with which a set whose squares are large bounds how many are at once.
@@ -174,13 +185,15 @@ internal class SquareArchiveServer(
         purpose: TileNetworkPurpose,
         keep: (ByteArray) -> Unit
     ): SquareAnswer<T>? {
-        val reply = refusal(url, purpose)?.let(Reply::Refused)
-            ?: requestGate.withPermit { refusal(url, purpose)?.let(Reply::Refused) ?: request(url, purpose) }
-        currentCoroutineContext().ensureActive()
-        return when (reply) {
-            is Reply.Body -> read(reply.bytes, format, keep) ?: leaveAlone(url, unavailable(url))
-            Reply.Retired -> null
-            is Reply.Refused -> reply.answer
+        refusal(url, purpose)?.let { return it }
+        return requestGate.withPermit {
+            val reply = refusal(url, purpose)?.let(Reply::Refused) ?: request(url, purpose)
+            currentCoroutineContext().ensureActive()
+            when (reply) {
+                is Reply.Body -> read(reply.bytes, format, keep) ?: leaveAlone(url, unavailable(url))
+                Reply.Retired -> null
+                is Reply.Refused -> reply.answer
+            }
         }
     }
 
@@ -263,7 +276,7 @@ internal class SquareArchiveServer(
 
         /** The largest square measured, a path square over Paris, is 1.7 MB. */
         const val MAXIMUM_SQUARE_BYTES = 16L * 1024L * 1024L
-        private const val CONCURRENT_REQUESTS = 8
+        const val CONCURRENT_REQUESTS = 8
         private const val RETRY_AFTER_HEADER = "Retry-After"
     }
 }

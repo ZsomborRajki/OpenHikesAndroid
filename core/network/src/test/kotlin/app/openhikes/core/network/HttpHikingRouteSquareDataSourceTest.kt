@@ -19,15 +19,11 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
 import java.time.Duration
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -301,26 +297,99 @@ class HttpHikingRouteSquareDataSourceTest {
         assertThat(server.requestCount).isEqualTo(0)
     }
 
-    /** Zooming out over a country asks for a dozen crowded squares at once, too many to decode together. */
+    /**
+     * Zooming out over a country asks for a dozen crowded squares at once: two are decoded at a time,
+     * and the rest are not all downloaded meanwhile, to wait for that in memory.
+     */
     @Test
-    fun squaresAskedForTogetherAreDecodedTwoAtATime() = runBlocking {
-        val asked = overviewSquares(count = 6)
+    fun squaresAskedForTogetherAreDecodedTwoAtATimeAndNoMoreAreDownloadedThanMayWait() = runBlocking {
+        val asked = overviewSquares(count = SquareArchiveServer.CONCURRENT_REQUESTS + 2)
         repeat(asked.size) { server.enqueue(square(thumsee)) }
-        val third = CyclicBarrier(HttpHikingRouteSquareDataSource.MAXIMUM_DECODED_AT_ONCE + 1)
-        val metThree = AtomicBoolean()
-        val threads = Executors.newFixedThreadPool(asked.size).asCoroutineDispatcher()
 
-        val answer = threads.use { dispatcher ->
-            val source = newHarness(dispatcher = dispatcher) { bytes ->
-                // Passes only once three squares are being decoded together, and gives up otherwise.
-                runCatching { third.await(BARRIER_MILLIS, TimeUnit.MILLISECONDS) }.onSuccess { metThree.set(true) }
+        // Looked at only once all are let go, so that a wrong count fails the test rather than hang it.
+        HoldingThreads(count = asked.size + 1).use { threads ->
+            val source = newHarness(dispatcher = threads) { bytes ->
+                threads.hold()
                 RouteSquareFile.decode(bytes)
             }.source
-            source.squares(asked, allowNetwork = true)
+            val reading = async(threads) { source.squares(asked, allowNetwork = true) }
+            val decodedTogether = threads.awaitNothingLeftToRun()
+            val downloaded = server.requestCount
+            threads.release()
+            val answer = reading.await()
+
+            assertThat(decodedTogether).isEqualTo(2)
+            assertThat(downloaded).isEqualTo(SquareArchiveServer.CONCURRENT_REQUESTS)
+            assertThat((answer as HikingRouteSquaresAnswer.Squares).squares).hasSize(asked.size)
+            assertThat(server.requestCount).isEqualTo(asked.size)
+        }
+    }
+
+    /** Joining both would take twice the memory for one square drawn. */
+    @Test
+    fun aKeptSquarePastItsMonthIsDecodedOnlyWhenNoNewerOneComes() = runTest {
+        server.enqueue(square(thumsee))
+        val clock = newHarness().also { it.source.squares(listOf(detail), allowNetwork = true) }.clock
+        clock.advanceBy(Duration.ofDays(31))
+        var decoded = 0
+        val countDecoded: (ByteArray) -> RouteSquareFile = { bytes ->
+            decoded += 1
+            RouteSquareFile.decode(bytes)
         }
 
-        assertThat((answer as HikingRouteSquaresAnswer.Squares).squares).hasSize(asked.size)
-        assertThat(metThree.get()).isFalse()
+        server.enqueue(MockResponse.Builder().code(503).build())
+        val failing = newHarness(clock = clock, readFile = countDecoded).source
+        val kept = failing.squares(listOf(detail), allowNetwork = true)
+        assertThat((kept as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
+        assertThat(decoded).isEqualTo(1)
+
+        server.enqueue(square(thumsee))
+        newHarness(clock = clock, readFile = countDecoded).source.squares(listOf(detail), allowNetwork = true)
+        assertThat(server.requestCount).isEqualTo(3)
+        assertThat(decoded).isEqualTo(2)
+    }
+
+    /** A square that could not be read is left alone for a minute; one there was no memory for can be read. */
+    @Test
+    fun runningOutOfMemoryIsNotTakenForASquareThatCannotBeRead() = runTest {
+        repeat(2) { server.enqueue(square(thumsee)) }
+        var isShortOfMemory = true
+        val source = newHarness { bytes ->
+            if (isShortOfMemory) throw OutOfMemoryError("as a decoder short of memory does")
+            RouteSquareFile.decode(bytes)
+        }.source
+
+        val failure = runCatching { source.squares(listOf(detail), allowNetwork = true) }.exceptionOrNull()
+        isShortOfMemory = false
+        val answer = source.squares(listOf(detail), allowNetwork = true)
+
+        assertThat(failure).isInstanceOf(OutOfMemoryError::class.java)
+        assertThat((answer as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
+    }
+
+    @Test
+    fun onlySquaresNotOnThePhoneAreFetchedAheadAndDrawingThemThenAsksNothingMore() = runTest {
+        var decoded = 0
+        val countDecoded: (ByteArray) -> RouteSquareFile = { bytes ->
+            decoded += 1
+            RouteSquareFile.decode(bytes)
+        }
+        val harness = newHarness(readFile = countDecoded)
+        harness.source.fetchMissing(listOf(detail), allowNetwork = false)
+        assertThat(server.requestCount).isEqualTo(0)
+
+        server.enqueue(square(thumsee))
+        harness.source.fetchMissing(listOf(detail), allowNetwork = true)
+        harness.source.squares(listOf(detail), allowNetwork = true)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(decoded).isEqualTo(1)
+
+        val relaunched = newHarness(clock = harness.clock, readFile = countDecoded).source
+        relaunched.fetchMissing(listOf(detail), allowNetwork = true)
+        assertThat(decoded).isEqualTo(1)
+        relaunched.squares(listOf(detail), allowNetwork = true)
+        assertThat(decoded).isEqualTo(2)
+        assertThat(server.requestCount).isEqualTo(1)
     }
 
     @Test
@@ -415,7 +484,6 @@ class HttpHikingRouteSquareDataSourceTest {
 
     private companion object {
         const val START_EPOCH_MILLIS = 1_780_000_000_000L
-        const val BARRIER_MILLIS = 300L
 
         val detail: RouteSquare = RouteSquareGrid.square(RouteSquareLevel.DETAIL, latitude = 47.72, longitude = 12.84)
 

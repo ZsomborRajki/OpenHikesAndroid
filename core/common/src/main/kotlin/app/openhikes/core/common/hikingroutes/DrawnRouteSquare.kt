@@ -41,11 +41,12 @@ class DrawnRouteSquare private constructor(
     private val placements = WaymarkPlacements()
 
     /**
-     * About how many bytes the lines take to hold. Points alone say too little: zoomed out, a line
-     * is a handful of points, and costs more than they do.
+     * About how many bytes the square takes to hold: its lines, and the signs placed so far, which
+     * for a square drawn up to the deepest zoom come to half as much again. Points alone say too
+     * little: zoomed out, a line is a handful of points, and costs more than they do.
      */
     val byteCount: Long
-        get() = lines.size * BYTES_PER_LINE + pointCount * BYTES_PER_POINT
+        get() = lines.size * BYTES_PER_LINE + pointCount * BYTES_PER_POINT + placements.byteCount
 
     /**
      * Where the square's signs stand at slippy [zoom] ([WaymarkPlacer]), each [measure]d as the
