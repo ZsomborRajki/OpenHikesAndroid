@@ -11,6 +11,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
@@ -558,13 +559,7 @@ class CommunityTrailPreviewViewModelTest {
             trailsOutcome = CuratedTrailOutcome.Trails(listOf(trail)),
             byRelationId = mapOf(trail.relationId to trail)
         )
-        val stagedPhoto = File.createTempFile("commons-preview-test-", ".jpg").apply {
-            writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
-            deleteOnExit()
-        }
-        val commonsSource = FakeCommonsPhotoSource(
-            trailPhotos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
-        ).apply(configureCommons)
+        val commonsSource = FakeCommonsPhotoSource(trailPhotos = samplePhotosOnDisk()).apply(configureCommons)
         val highlightState = RouteHighlightState()
         val photosOverlayState = TrailPhotosOverlayState()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
@@ -614,6 +609,14 @@ class CommunityTrailPreviewViewModelTest {
             trailSaver,
             viewModel
         )
+    }
+
+    private fun samplePhotosOnDisk(): List<CommonsTrailPhoto> {
+        val stagedPhoto = File.createTempFile("commons-preview-test-", ".jpg").apply {
+            writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
+            deleteOnExit()
+        }
+        return CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
     }
 
     private fun createSessionStore(

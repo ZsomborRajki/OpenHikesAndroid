@@ -390,9 +390,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         val pending = importState.value.pendingOpenHike ?: return false
         importState.update { it.copy(pendingOpenHike = null) }
         val focus = pending.focus
-        if (focus == null || trailSaver.holds(focus)) return true
-        trailSaver.land(pending.hikeId, focus)
-        return false
+        val mayOpen = focus == null || trailSaver.holds(focus)
+        if (focus != null && !mayOpen) trailSaver.land(pending.hikeId, focus)
+        return mayOpen
     }
 
     fun onConsumePendingOpenPhoto() {

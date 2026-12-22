@@ -99,13 +99,14 @@ class CommunityTrailSaver @Inject constructor(
         photoSearch: Job?,
         trail: () -> CommunityTrailToSave
     ): CommunityTrailSave? {
-        if (listingId in savingFlow.getAndUpdate { it + listingId }) return null
+        val alreadySaving = savingFlow.getAndUpdate { saving -> saving + listingId }
+        if (listingId in alreadySaving) return null
         val focus = landings.claim()
         val result = applicationScope.async {
             photoSearch?.join()
             write(trail())
         }
-        result.invokeOnCompletion { savingFlow.update { it - listingId } }
+        result.invokeOnCompletion { savingFlow.update { saving -> saving - listingId } }
         return CommunityTrailSave(title, focus, result)
     }
 
@@ -127,7 +128,7 @@ class CommunityTrailSaver @Inject constructor(
             onSuccess = { saved -> land(saved.hikeId, save.focus) },
             onFailure = {
                 val failure = CommunitySaveFailure(nextFailureToken.incrementAndGet(), save.title)
-                failuresFlow.update { it + failure }
+                failuresFlow.update { failures -> failures + failure }
             }
         )
     }

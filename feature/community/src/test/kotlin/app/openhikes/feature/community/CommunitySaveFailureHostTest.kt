@@ -13,13 +13,15 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class CommunitySaveFailureHostTest {
     @get:Rule
@@ -29,7 +31,7 @@ class CommunitySaveFailureHostTest {
     private val saver = CommunityTrailSaver(
         hikeRepository = repository,
         landings = FakeHikeLandings(),
-        applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        applicationScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
     )
 
     @Test
