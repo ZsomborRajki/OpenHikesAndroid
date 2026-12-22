@@ -12,16 +12,14 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.tile.PhoneRecordingTileContent
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import java.io.File
 import java.util.Locale
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.w3c.dom.Element
 
 /**
  * The languages the watch app is packaged with, and what a watch set to several languages reads.
@@ -38,7 +36,7 @@ class WatchLanguageTest {
 
     @Test
     fun theAppCarriesTheShippedLanguagesAndNoOthers() {
-        val declared = declaredLocales()
+        val declared = declaredAppLocaleTags().map(Locale::forLanguageTag)
         val translations = declared.filterNot { it.language == ENGLISH }
         val packaged = context.assets.packagedLocales().map(Locale::forLanguageTag)
 
@@ -57,6 +55,7 @@ class WatchLanguageTest {
         val lists = mapOf(
             listOf("fi-FI", "de-DE") to "de-DE",
             listOf("da-DK", "fr-CH") to "fr-CH",
+            listOf("fi-FI", "sv-FI", "fr-CH") to "sv-FI",
             listOf("zh-CN", "ko-KR", "it-IT") to "it-IT",
             listOf("ar-EG", "pt-BR") to "pt-BR",
             listOf("ko-KR") to "en-KR"
@@ -73,6 +72,12 @@ class WatchLanguageTest {
         }
         assertThat(tile(resources("fi-FI", "de-DE")).spoken)
             .isEqualTo("Aufzeichnung auf deinem Telefon, 1 Stunde, 2 Minuten, 5,2 Kilometer, Thumsee Loop")
+
+        val swedish = tile(resources("sv-SE", "en-US"))
+        assertThat(swedish.headline).isEqualTo("1\u00A0tim 02\u00A0min")
+        assertThat(swedish.detail).isEqualTo("5,2\u00A0km")
+        assertThat(swedish.spoken)
+            .isEqualTo("Spelar in på telefonen, 1 timme 2 minuter, 5,2 kilometer, Thumsee Loop")
     }
 
     private fun tile(resources: Resources): PhoneRecordingTileContent = PhoneRecordingTileContent.from(
@@ -104,17 +109,6 @@ class WatchLanguageTest {
     @Suppress("UNCHECKED_CAST")
     private fun AssetManager.packagedLocales(): List<String> =
         (javaClass.getMethod("getNonSystemLocales").invoke(this) as Array<String>).toList()
-
-    /** The locales `app/src/main/res/xml/locales_config.xml` ships. */
-    private fun declaredLocales(): List<Locale> {
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
-            .first { File(it, "settings.gradle.kts").isFile && File(it, "app").isDirectory }
-        val config = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File(root, "app/src/main/res/xml/locales_config.xml"))
-        val nodes = config.getElementsByTagName("locale")
-        return (0 until nodes.length)
-            .map { Locale.forLanguageTag((nodes.item(it) as Element).getAttribute("android:name")) }
-    }
 
     private companion object {
         const val ENGLISH = "en"
