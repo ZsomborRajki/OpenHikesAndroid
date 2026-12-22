@@ -12,6 +12,7 @@ import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ElevationFetchResult
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeTrailBreakdowns
@@ -23,6 +24,7 @@ import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RoutePath
 import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
 import app.openhikes.core.model.RouteTrim
@@ -42,6 +44,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -406,13 +409,95 @@ class RouteEditStoreTest {
         val second = trimmed(original, 0.0..length * 0.5, replacing = first.route)
         val saved = repo.applyRouteEdit(hikeId, expectedCurrentRoute = first.route, edited = second)
 
-        // It is cut from the original, which has no heights, so the page is left to read them for all of it.
-        assertThat(saved).isEqualTo(RouteEditOutcome.Saved(second.route))
-        assertThat(repo.observeHike(hikeId).first()!!.route).isEqualTo(second.route)
-        fillHeights(repo, hikeId, second.route)
+        // It is cut from the original, which has no heights: the points it keeps bring theirs along.
+        val route = (saved as RouteEditOutcome.Saved).route
+        assertThat(route.map { it.coordinate }).isEqualTo(second.route.map { it.coordinate })
+        assertThat(route.all { it.elevationMeters != null }).isTrue()
+        assertThat(repo.observeHike(hikeId).first()!!.route).isEqualTo(route)
+
+        // Ground the first edit cut off was never read, so the page is left to read all of it again.
+        val wider = saveEdit(repo, hikeId, range = 0.0..length * 0.9)
+        assertThat(wider.all { it.elevationMeters == null }).isTrue()
+        fillHeights(repo, hikeId, wider)
         assertThat(repo.observeHike(hikeId).first()!!.route.all { it.elevationMeters != null }).isTrue()
-        assertThat(repo.revertRouteEdit(hikeId, expectedCurrentRoute = second.route))
+        assertThat(repo.revertRouteEdit(hikeId, expectedCurrentRoute = wider))
             .isEqualTo(RouteEditOutcome.Saved(original))
+    }
+
+    @Test
+    fun heightsReadForAReroutedStretchStayWhenTheHikeIsEditedAgain() = runTest {
+        val repo = createRepository(LaunchConfig(), UnconfinedTestDispatcher(testScheduler))
+        val hikeId = HikeId("rerouted-then-trimmed")
+        rerouteWhileHeightsArrive(repo, hikeId)
+        val stored = repo.observeHike(hikeId).first()!!.route
+        assertThat(stored.all { it.elevationMeters != null }).isTrue()
+
+        val saved = saveEdit(repo, hikeId, reroute, range = 0.0..RouteGeometry.routeLengthMeters(stored) - 50.0)
+
+        assertThat(saved.all { it.elevationMeters != null }).isTrue()
+        val drawn = stored.indices.filter { stored[it].coordinate in detour }
+        assertThat(drawn).hasSize(detour.size)
+        assertThat(drawn.map { saved[it] }).isEqualTo(drawn.map { stored[it] })
+        assertThat(repo.observeHike(hikeId).first()!!.route).isEqualTo(saved)
+        assertThat(repo.observeLocalState(hikeId).first()!!.elevationRouteRevision)
+            .isEqualTo(RouteElevationRevision.of(saved))
+    }
+
+    @Test
+    fun undoingTheRerouteOrRevertingItInTheNextVisitKeepsEveryHeight() = runTest {
+        val repo = createRepository(LaunchConfig(), UnconfinedTestDispatcher(testScheduler))
+        val undone = HikeId("reroute-undone")
+        val filled = rerouteWhileHeightsArrive(repo, undone)
+        val length = RouteGeometry.routeLengthMeters(filled)
+
+        val saved = saveEdit(repo, undone, range = 0.0..length - 50.0)
+        assertThat(saved).isEqualTo(trimmed(filled, 0.0..length - 50.0).route)
+        assertThat(saved.all { it.elevationMeters != null }).isTrue()
+
+        val reverted = HikeId("reroute-reverted")
+        val original = rerouteWhileHeightsArrive(repo, reverted)
+        val stored = repo.observeHike(reverted).first()!!.route
+        assertThat(repo.revertRouteEdit(reverted, stored)).isEqualTo(RouteEditOutcome.Saved(original))
+        assertThat(original.all { it.elevationMeters != null }).isTrue()
+    }
+
+    @Test
+    fun aSecondRerouteLeavesTheWholeLineToBeReadAgain() = runTest {
+        val repo = createRepository(LaunchConfig(), UnconfinedTestDispatcher(testScheduler))
+        val hikeId = HikeId("rerouted-twice")
+        rerouteWhileHeightsArrive(repo, hikeId)
+        val along = RouteTrim.distances(repo.observeHike(hikeId).first()!!.route)
+        val another = RouteStep.Replace(
+            startMeters = along[8],
+            endMeters = along[10],
+            path = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.7262, 12.8431)))
+        )
+
+        val saved = saveEdit(repo, hikeId, reroute + another)
+
+        assertThat(saved.all { it.elevationMeters == null }).isTrue()
+        fillHeights(repo, hikeId, saved)
+        assertThat(repo.observeHike(hikeId).first()!!.route.all { it.elevationMeters != null }).isTrue()
+    }
+
+    @Test
+    fun heightsAHikeWasRecordedWithAreNeverTakenAway() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val hikeId = HikeId("recorded-with-heights")
+        val recorded = sampleWalkThenDriveRoute(1_780_000_000_000L)
+        val length = RouteGeometry.routeLengthMeters(recorded)
+        seedRecordedHikeWithExtraWalk(repo, hikeId, recorded, length, dispatcher)
+        val measured = recorded.associate { it.coordinate to it.elevationMeters }
+
+        val rerouted = saveEdit(repo, hikeId, reroute)
+        val saved = saveEdit(repo, hikeId, reroute, range = 0.0..RouteTrim.distances(rerouted)[8])
+
+        // The stretch drawn along another path has none, and nothing says where the others came from.
+        for (point in rerouted + saved) {
+            assertThat(point.elevationMeters).isEqualTo(measured[point.coordinate])
+        }
+        assertThat(saved.count { it.elevationMeters == null }).isEqualTo(detour.size)
     }
 
     @Test
@@ -489,6 +574,50 @@ class RouteEditStoreTest {
         cuts = EditedLine.Cuts(range = range),
         replacing = replacing
     )!!
+
+    /** Another way from the third point of the sample walk to its fifth. */
+    private val detour = listOf(GeoCoordinate(47.7206, 12.8325), GeoCoordinate(47.7215, 12.8326))
+    private val reroute = RouteTrim.distances(sampleWalkThenDriveRoute(1_780_000_000_000L)).let { along ->
+        listOf(RouteStep.Replace(along[2], along[4], RoutePath.fromCoordinates(detour)))
+    }
+
+    /** Saves [steps] and [range] as another visit to the editor would, and returns the line that was stored. */
+    private suspend fun saveEdit(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId,
+        steps: List<RouteStep> = emptyList(),
+        range: ClosedFloatingPointRange<Double>? = null,
+        beforeSaving: suspend () -> Unit = {}
+    ): List<RouteCoordinate> {
+        val sources = repo.loadRouteEditSources(hikeId)!!
+        val applied = RouteSteps.applying(steps, sources.whole().route)
+        val edited = EditedLine.build(
+            whole = applied.route,
+            distances = RouteTrim.distances(applied.route),
+            cuts = EditedLine.Cuts(range = range),
+            replacing = sources.current,
+            steps = EditedLine.Steps(made = steps, recordedSeconds = applied.recordedSeconds)
+        )!!
+        beforeSaving()
+        return (repo.applyRouteEdit(hikeId, sources.current, edited) as RouteEditOutcome.Saved).route
+    }
+
+    /**
+     * A hike without heights whose first ones come while a [reroute] is made: that is saved without any,
+     * and the page reads them again. Returns the original kept with the edit, which has its own.
+     */
+    private suspend fun TestScope.rerouteWhileHeightsArrive(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId
+    ): List<RouteCoordinate> {
+        val opened = sampleWalkThenDriveRoute(1_780_000_000_000L).map { it.copy(elevationMeters = null) }
+        val length = RouteGeometry.routeLengthMeters(opened)
+        seedRecordedHikeWithExtraWalk(repo, hikeId, opened, length, UnconfinedTestDispatcher(testScheduler))
+        val saved = saveEdit(repo, hikeId, reroute, beforeSaving = { fillHeights(repo, hikeId, opened) })
+        assertThat(saved.all { it.elevationMeters == null }).isTrue()
+        fillHeights(repo, hikeId, saved)
+        return repo.loadRouteEditSources(hikeId)!!.saved
+    }
 
     /** Fills in heights the way the hike's page does, from readings that climb along [route]. */
     private suspend fun fillHeights(repo: OfflineFirstHikeRepository, hikeId: HikeId, route: List<RouteCoordinate>) {
