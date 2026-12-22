@@ -28,9 +28,9 @@ data class WatchJunctionAhead(val maneuver: JunctionManeuver, val metersAhead: D
  * state the phone's trail walk holds, for a walk that records nothing.
  *
  * What counts as a gap is the phone's rule too, read from the fixes alone and never from the app
- * being opened: after a lost signal the ground between two matches is covered up to
- * [TrailWalkPolicy.GAP_BOUND_METERS] along the line, since the hiker probably walked it, and not
- * beyond; a fix off the trail always leaves a gap.
+ * being opened: after a lost signal, or location switched off for a while, the ground between two
+ * matches is covered up to [TrailWalkPolicy.GAP_BOUND_METERS] along the line, since the hiker
+ * probably walked it, and not beyond; a fix off the trail always leaves a gap.
  *
  * Distances are measured along the line the watch was sent and reported on the hike's scale.
  * Fed from one thread.

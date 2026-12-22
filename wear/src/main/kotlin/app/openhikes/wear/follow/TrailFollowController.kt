@@ -176,8 +176,8 @@ class TrailFollowController @Inject constructor(
     }
 
     /**
-     * The app came to the front. The fixes kept coming in the service, so this is no gap in the
-     * walk: only junction warnings parked far off the trail start again, as on the phone.
+     * The app came to the front. Fixes reach the follow with the app open or closed, so this is no
+     * gap in the walk: only junction warnings parked far off the trail start again, as on the phone.
      */
     fun onAppForegrounded() {
         synchronized(lock) { session?.follower?.listenForJunctionsAgain() }
