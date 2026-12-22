@@ -1,9 +1,14 @@
 package app.openhikes.core.common.gpx
 
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
+import app.openhikes.core.model.GpxTrack
+import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.time.Instant
 import org.junit.Test
 
 class GpxParserTest {
@@ -374,7 +379,165 @@ class GpxParserTest {
         assertThat(plain.licenseName).isNull()
     }
 
+    /** A New Year's Eve walk in a file written in June, alone and beside another track. */
+    @Test
+    fun aTimedTrackIsDatedByItsOwnFirstTimeAndNotByTheFilesTime() {
+        val walk = track(point(0), point(1, "2025-12-31T10:00:00Z"), point(2, "2025-12-31T11:00:00Z"))
+        val alone = parseTracks(gpx(fileTime = "2026-06-15T09:00:00Z", walk)).single()
+        val besideAnother = parseTracks(
+            gpx(
+                fileTime = "2026-06-15T09:00:00Z",
+                walk + track(point(10, "2026-01-01T10:00:00Z"), point(11, "2026-01-01T11:00:00Z"))
+            )
+        )
+
+        assertThat(alone.startTimeEpochMillis).isEqualTo(millis("2025-12-31T10:00:00Z"))
+        assertThat(besideAnother.map { it.startTimeEpochMillis })
+            .containsExactly(millis("2025-12-31T10:00:00Z"), millis("2026-01-01T10:00:00Z")).inOrder()
+    }
+
+    @Test
+    fun aTrackOrRouteWithNoTimeOfItsOwnIsDatedByTheFilesTime() {
+        val route = "<rte>" + point(0).replace("trkpt", "rtept") + point(1).replace("trkpt", "rtept") + "</rte>"
+        for (line in listOf(track(point(0), point(1)), route)) {
+            val parsed = parseTracks(gpx(fileTime = "2026-06-01T10:00:00.250+02:00", line)).single()
+
+            assertThat(parsed.route.map { it.timestampEpochMillis }).containsExactly(null, null)
+            assertThat(parsed.startTimeEpochMillis).isEqualTo(millis("2026-06-01T08:00:00.250Z"))
+        }
+    }
+
+    @Test
+    fun aPlaceholderFirstOrLastIsReadAsMissingAndItsPointIsKept() {
+        for (placeholder in PLACEHOLDERS) {
+            val parsed = parseTracks(
+                gpx(
+                    fileTime = placeholder,
+                    track(
+                        point(0, placeholder),
+                        point(1, "2026-06-01T08:06:00Z"),
+                        point(2, "2026-06-01T08:07:00Z"),
+                        point(3, placeholder)
+                    )
+                )
+            ).single()
+
+            assertWithMessage(placeholder).that(parsed.route.map { it.timestampEpochMillis })
+                .containsExactly(null, millis("2026-06-01T08:06:00Z"), millis("2026-06-01T08:07:00Z"), null).inOrder()
+            assertWithMessage(placeholder).that(parsed.startTimeEpochMillis).isEqualTo(millis("2026-06-01T08:06:00Z"))
+            val stats = HikeRouteStatistics.from(parsed.distanceMeters, parsed.route)
+            assertWithMessage(placeholder).that(stats.startEpochMillis).isEqualTo(parsed.startTimeEpochMillis)
+            assertWithMessage(placeholder).that(stats.durationSeconds).isEqualTo(60.0)
+        }
+    }
+
+    @Test
+    fun aFileOfNothingButPlaceholdersHasNoDate() {
+        for (placeholder in PLACEHOLDERS) {
+            val line = track(point(0, placeholder), point(1, placeholder))
+            val parsed = parseTracks(gpx(fileTime = placeholder, line)).single()
+
+            assertThat(parsed.route).hasSize(2)
+            assertThat(parsed.startTimeEpochMillis).isNull()
+            assertThat(HikeRouteStatistics.from(parsed.distanceMeters, parsed.route).durationSeconds).isNull()
+        }
+    }
+
+    /** Ten minutes at a steady pace with a five-minute pause in the middle. */
+    @Test
+    fun placeholdersAmongTheTimesMakeNoJumpAndNoFalseSpeed() {
+        val start = Instant.parse("2026-06-01T08:00:00Z")
+        fun line(placeholder: String?): String {
+            fun segment(indices: IntRange, pausedSeconds: Long) = indices.map { index ->
+                val time = start.plusSeconds(index * SECONDS_PER_POINT + pausedSeconds).toString()
+                point(index, if (index in LOST_TIMES && placeholder != null) placeholder else time)
+            }.toTypedArray()
+            return "<trk>${segment(*segment(0..30, 0L))}${segment(*segment(31..60, 300L))}</trk>"
+        }
+
+        val whole = parseTracks(gpx(fileTime = null, line(placeholder = null))).single()
+        val expected = HikeRouteStatistics.from(whole.distanceMeters, whole.route)
+        for (placeholder in PLACEHOLDERS) {
+            val parsed = parseTracks(gpx(fileTime = null, line(placeholder))).single()
+            val stats = HikeRouteStatistics.from(parsed.distanceMeters, parsed.route)
+
+            assertThat(parsed.route.count { it.timestampEpochMillis == null }).isEqualTo(LOST_TIMES.size)
+            assertThat(parsed.route.indices.filter { parsed.route[it].isPauseBoundary }).containsExactly(31)
+            assertThat(parsed.startTimeEpochMillis).isEqualTo(start.toEpochMilli())
+            assertThat(stats.durationSeconds).isEqualTo(900.0)
+            // Nothing says how long the last leg before the pause and the first after it took.
+            assertThat(stats.movingDurationSeconds)
+                .isEqualTo(expected.movingDurationSeconds!! - 2 * SECONDS_PER_POINT)
+            assertThat(stats.averageSpeedMps).isWithin(0.01).of(expected.averageSpeedMps!!)
+            assertThat(stats.maxSpeedMps).isWithin(0.01).of(expected.maxSpeedMps!!)
+        }
+    }
+
+    @Test
+    fun aTimeIsStillToComeByTheCallersClock() {
+        val now = Instant.ofEpochMilli(NOW)
+        val lastAccepted = now.plusSeconds(86_400)
+        val line = track(point(0, lastAccepted.toString()), point(1, lastAccepted.plusMillis(1).toString()))
+        val parsed = parseTracks(gpx(fileTime = null, line)).single()
+
+        assertThat(parsed.route.map { it.timestampEpochMillis })
+            .containsExactly(lastAccepted.toEpochMilli(), null).inOrder()
+    }
+
+    /** A place never used its time. A photo keeps where it was taken, and only its false time goes. */
+    @Test
+    fun aWaypointWithAPlaceholderTimeIsKeptWithoutIt() {
+        for (placeholder in PLACEHOLDERS) {
+            val time = "<time>$placeholder</time>"
+            val waypoints = """
+                <wpt lat="47.6310" lon="12.8600">$time<name>Hut</name></wpt>
+                <wpt lat="47.6311" lon="12.8600">$time<name>Photo</name><sym>Water</sym></wpt>
+                <wpt lat="47.6312" lon="12.8600">
+                  $time<name>Photo</name><desc>Photo by Bavarian Hiker · CC BY-SA 4.0</desc>
+                  <link href="Photos/photo-1.jpeg"/><sym>Photo</sym>
+                </wpt>
+            """.trimIndent()
+            val line = track(point(0, "2026-06-01T08:06:00Z"), point(5, "2026-06-01T08:07:00Z"))
+            val parsed = parseTracks(gpx(fileTime = null, waypoints + line)).single()
+
+            assertThat(parsed.places.map { it.name }).containsExactly("Hut", "Photo").inOrder()
+            val photo = parsed.photos.single()
+            assertThat(photo.capturedAtEpochMillis).isNull()
+            assertThat(photo.coordinate).isEqualTo(GeoCoordinate(47.6312, 12.8600))
+            assertThat(photo.authorName to photo.licenseName).isEqualTo("Bavarian Hiker" to "CC BY-SA 4.0")
+            assertThat(photo.archiveHref).isEqualTo("Photos/photo-1.jpeg")
+        }
+    }
+
+    private fun parseTracks(gpx: String): List<GpxTrack> =
+        (GpxParser.parseAll(gpx.encodeToByteArray(), nowEpochMillis = NOW) as GpxParseResult.Success).value
+
+    private fun gpx(fileTime: String?, body: String): String {
+        val metadata = fileTime?.let { "<metadata><time>$it</time></metadata>" }.orEmpty()
+        return """<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">$metadata$body</gpx>"""
+    }
+
+    private fun track(vararg points: String): String = "<trk>${segment(*points)}</trk>"
+
+    private fun segment(vararg points: String): String = "<trkseg>${points.joinToString("")}</trkseg>"
+
+    /** The [index]th point of a line due north, about 11 m from the one before it. */
+    private fun point(index: Int, time: String? = null): String {
+        val written = time?.let { "<time>$it</time>" }.orEmpty()
+        return """<trkpt lat="${47.6300 + index * 0.0001}" lon="12.8600">$written</trkpt>"""
+    }
+
+    private fun millis(time: String): Long = Instant.parse(time).toEpochMilli()
+
     private companion object {
+        val NOW: Long = Instant.parse("2026-12-01T12:00:00Z").toEpochMilli()
+        const val SECONDS_PER_POINT = 10L
+
+        /** A lone one, a run, the last before the pause, and the first after it. */
+        val LOST_TIMES = setOf(4, 15, 16, 17, 30, 31)
+        val PLACEHOLDERS =
+            listOf("0001-01-01T00:00:00Z", "1970-01-01T00:00:00Z", "1989-12-31T00:00:00Z", "9999-01-01T00:00:00Z")
+
         /** Three days of a trip, a track each; the second is unnamed. A hut and a spring lie on days one and three. */
         val THREE_DAY_TRIP = """
             <?xml version="1.0" encoding="UTF-8"?>
