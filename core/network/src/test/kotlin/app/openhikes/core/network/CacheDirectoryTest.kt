@@ -51,6 +51,19 @@ class CacheDirectoryTest {
     }
 
     @Test
+    fun aTrimWithAnAgeLimitRemovesWhatIsOlderAndLeavesTheRest() {
+        val directory = CacheDirectory(tempDir, EXTENSION, clock)
+        directory.write("old", byteArrayOf(1))
+        clock.advanceBy(Duration.ofMillis(1))
+        directory.write("young", byteArrayOf(2))
+        clock.advanceBy(Duration.ofMillis(OVER_AN_HOUR - 1))
+
+        directory.trim(maxFiles = 10, maxAgeMillis = OVER_AN_HOUR - 1)
+
+        assertThat(names()).containsExactly("young.ohtc")
+    }
+
+    @Test
     fun aTemporaryFileNoOlderThanAnHourIsLeftForTheWriteThatMayStillOwnIt() {
         val young = temporaryFile(
             "a.ohtc.0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.tmp",

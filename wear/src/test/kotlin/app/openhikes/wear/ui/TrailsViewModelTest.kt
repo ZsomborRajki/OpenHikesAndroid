@@ -7,6 +7,8 @@ import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -30,6 +32,7 @@ import app.openhikes.wear.surfaces.FakeInterruptedHikeSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.WatchSurfacesSync
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
+import app.openhikes.wear.trail.METERS_PER_DEGREE
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
@@ -60,6 +63,8 @@ class TrailsViewModelTest {
     private val interrupted = FakeInterruptedHikeSurface()
     private val phone = PhoneDouble()
     private val trailStore = InMemoryWatchTrailStore()
+    private val location = FakeWatchLocationSource()
+    private val taps = mutableListOf<JunctionCue>()
     private lateinit var sender: WatchWalkSender
     private lateinit var mirror: PhoneRecordingRepository
     private lateinit var recorder: WatchRecorder
@@ -99,12 +104,11 @@ class TrailsViewModelTest {
             io,
             backgroundScope
         )
-        val location = FakeWatchLocationSource()
         val trails = WatchTrailRepository(phone, trailStore, clock, backgroundScope)
         val follow = TrailFollowController(
             trails = trails,
             location = location,
-            tapper = {},
+            tapper = { taps += it },
             service = object : FollowServiceStarter {
                 override fun start(sessionId: Long) = true
 
@@ -203,6 +207,47 @@ class TrailsViewModelTest {
         runCurrent()
 
         assertThat(outbox.walkIds).isEmpty()
+    }
+
+    /** One fix of a hiker walking north, [north] and [east] of the trailhead in meters. */
+    private fun TestScope.walkTo(north: Int, east: Int = 0) {
+        clock.set(clock.now().plusMillis(7_000L))
+        location.fixes.tryEmit(
+            LocationFix(
+                latitude = 46.0 + north / METERS_PER_DEGREE,
+                longitude = 8.0 + east / METERS_PER_DEGREE,
+                timestampEpochMillis = clock.now().toEpochMilli(),
+                horizontalAccuracyMeters = 5.0,
+                courseDegrees = 0.0,
+                speedMps = 1.4
+            )
+        )
+        runCurrent()
+    }
+
+    /** More than 1 km off the trail its junction warnings stop, until the hiker opens the app. */
+    @Test
+    fun openingTheAppBackOnTheTrailStartsItsJunctionWarningsAgainWithoutAskingForLocationTwice() = runTest {
+        trailStore.stored = WatchTrailShelf(trails = listOf(watchTrail()))
+        val viewModel = process()
+        viewModel.onShown()
+        runCurrent()
+
+        fun warningsPastTheJunction(isOpened: Boolean): List<Boolean> {
+            taps.clear()
+            assertThat(viewModel.follow("hike-1")).isTrue()
+            runCurrent()
+            for (north in 0..500 step 10) walkTo(north)
+            walkTo(north = 500, east = 2_000)
+            for (north in 500..700 step 10) walkTo(north)
+            if (isOpened) viewModel.onShown()
+            for (north in 710..1_100 step 10) walkTo(north)
+            assertThat(location.listeners).isEqualTo(1)
+            return taps.map { it.isImminent }
+        }
+
+        assertThat(warningsPastTheJunction(isOpened = false)).isEmpty()
+        assertThat(warningsPastTheJunction(isOpened = true)).containsExactly(false, true).inOrder()
     }
 
     @Test

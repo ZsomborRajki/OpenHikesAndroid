@@ -500,7 +500,7 @@ private fun BoxScope.MapBottomChrome(
             MapScaleBarSlot(
                 readingFlow = scaleFlow,
                 distanceUnit = overlayState.distanceUnit,
-                modifier = Modifier.floatAbove(gap = BottomStartStackSpacing)
+                modifier = ScaleBarAboveStack
             )
         }
     }
@@ -539,6 +539,9 @@ private fun Modifier.floatAbove(gap: Dp): Modifier = layout { measurable, constr
         placeable.placeRelative(x = 0, y = -placeable.height - gap.roundToPx())
     }
 }
+
+/** One object, so the scale bar's slot is left alone when the chrome around it changes. */
+private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpacing)
 
 /**
  * My Location above the primary Record button at the trailing edge, resting on the sheet's top

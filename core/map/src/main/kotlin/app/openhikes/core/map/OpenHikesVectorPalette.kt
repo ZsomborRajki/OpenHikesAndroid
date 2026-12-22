@@ -14,6 +14,8 @@ import app.openhikes.core.ui.theme.OpenHikesMapLand
  */
 internal data class OpenHikesVectorPalette(
     val isDark: Boolean,
+    /** Where no tile has drawn anything: no color of the map's own, so it is never read as a lake or as land. */
+    val empty: Color,
     val water: Color,
     val waterGlow: Color,
     val waterTunnelFill: Color,
@@ -135,6 +137,7 @@ internal data class OpenHikesVectorPalette(
  */
 internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     isDark = false,
+    empty = Color(0xFFD5D6D8),
     water = Color(0xFFAAD3DF),
     waterGlow = Color(0xFFFFFFFF),
     waterTunnelFill = Color(0xFFF3F7F7),
@@ -272,6 +275,7 @@ internal val OpenHikesTerrainLightPalette = OpenHikesCartoLightPalette.copy(
  */
 internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     isDark = true,
+    empty = Color(0xFF323539),
     water = Color(0xFF215275),
     waterGlow = Color(0xFF0F1113),
     waterTunnelFill = Color(0xFF14181B),

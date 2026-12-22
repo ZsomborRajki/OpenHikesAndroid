@@ -24,11 +24,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * A downloaded area answers on the device, with nothing sent. Where no download covers the start,
  * the same tiles are fetched from `tiles.openhikes.app`, the server the map itself draws from,
  * through [VectorTileNetworkClient], which asks nothing when the interactive network policy refuses
- * (offline, or a metered network under Data Saver) and answers a tile the map already loaded from
- * memory. The whole lookup is given [LOOKUP_TIMEOUT_MILLIS]: a trailhead with a signal too weak to
- * finish in that time has no town, rather than a question that stays out for the whole walk. What
- * reaches the server is a request for four tiles, each about 20 km across, the same
- * kind of request the map makes to draw the area: no coordinate, no name, no identifier.
+ * (offline, or a metered network under Data Saver) and answers a tile fetched in the last week from
+ * the copy it kept, whatever the network. The whole lookup is given [LOOKUP_TIMEOUT_MILLIS]: a
+ * trailhead with a signal too weak to finish in that time has no town, rather than a question that
+ * stays out for the whole walk. What reaches the server is a request for four tiles, each about
+ * 20 km across, the same kind of request the map makes to draw the area: no coordinate, no name, no
+ * identifier.
  *
  * UI tests leave it dormant, so their walks keep their time-of-day names.
  */

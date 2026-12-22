@@ -6,6 +6,8 @@ import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.model.WikidataPlaceSource
 import app.openhikes.core.network.AndroidTileNetworkPolicy
+import app.openhikes.core.network.BrowsedVectorTiles
+import app.openhikes.core.network.BrowsedVectorTilesDir
 import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.DownloadOkHttpClient
 import app.openhikes.core.network.ElevationSquareDataSource
@@ -175,6 +177,12 @@ object NetworkProvidesModule {
     @HikingRouteSquaresDir
     fun provideHikingRouteSquaresDir(@ApplicationContext context: Context): File =
         File(context.cacheDir, HttpHikingRouteSquareDataSource.CACHE_DIR_NAME)
+
+    @Provides
+    @Singleton
+    @BrowsedVectorTilesDir
+    fun provideBrowsedVectorTilesDir(@ApplicationContext context: Context): File =
+        File(context.cacheDir, BrowsedVectorTiles.CACHE_DIR_NAME)
 
     @Provides
     @Singleton
