@@ -23,9 +23,10 @@ import javax.inject.Inject
  * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
  * *Background Trail Tracking*, which a process started by a background location delivery or a
  * reboot needs running first, the notice of a hike that stopped by itself, and the deletion of
- * stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait in their own coroutine for the library to say
- * whether it opened ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these
- * starts does not matter.
+ * stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait in their
+ * own coroutine for the library to say whether it opened
+ * ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these starts does not
+ * matter.
  */
 @HiltAndroidApp
 class OpenHikesApplication :

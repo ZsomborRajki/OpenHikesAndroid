@@ -7,20 +7,11 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.ServiceCompat
-import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.MainDispatcher
-import app.openhikes.core.common.RecordingTitle
-import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.model.LiveUpdateActionTarget
-import app.openhikes.core.model.LiveUpdateKind
-import app.openhikes.core.model.LiveUpdatePayload
-import app.openhikes.core.model.LiveUpdateRunState
-import app.openhikes.core.model.RecordingPhase
-import app.openhikes.core.model.TrailWalkPhase
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -79,13 +70,7 @@ class RecordingForegroundService : Service() {
     lateinit var trailWalkController: TrailWalkController
 
     @Inject
-    lateinit var notificationController: LiveUpdateNotificationController
-
-    @Inject
-    lateinit var clock: HikeClock
-
-    @Inject
-    lateinit var titleWords: RecordingTitleWords
+    lateinit var startNotification: ServiceStartNotification
 
     @Inject
     lateinit var promotionGate: RecordingServicePromotionGate
@@ -151,7 +136,8 @@ class RecordingForegroundService : Service() {
      */
     private fun carryOnAfterRestart(startId: Int) = launchAction {
         val cutOff = cutOffHikes.find()
-        val entered = cutOff?.canGoOn == true && !isRunningForeground && enterForeground(startNotification()) == null
+        val mayEnter = cutOff?.canGoOn == true && !isRunningForeground
+        val entered = mayEnter && enterForeground(startNotification.build()) == null
         if (entered) {
             recordingController.recoverOpenSession()
             trailWalkController.restoreAtLaunch()
@@ -208,47 +194,8 @@ class RecordingForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun startNotification(): Notification {
-        val state = recordingController.state.value
-        val walkSession = trailWalkController.sessionState.value
-        val arriving = walkSession.arrivingTrail
-        return if (!state.isActive && !walkSession.isWalkActive && arriving != null) {
-            nearTrailNotification(arriving)
-        } else if (!state.isActive && walkSession.isWalkActive) {
-            followingNotification(walkSession)
-        } else {
-            val stats = recordingController.stats.value
-            val title = state.draftTitle
-                ?: RecordingTitle.defaultTitle(
-                    state.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
-                    titleWords
-                )
-            val sessionId = state.sessionId ?: LiveUpdatePayload.PENDING_SESSION_ID
-            val fallbackPayload = state.sessionId?.let { activeSessionId ->
-                toFallbackRunState(state)?.let { runState ->
-                    LiveUpdatePayload(
-                        kind = LiveUpdateKind.RECORDING,
-                        sessionId = activeSessionId,
-                        title = title,
-                        runState = runState,
-                        distanceMeters = stats.distanceMeters,
-                        elevationGainMeters = stats.elevationGainMeters,
-                        averageSpeedMps = stats.averageSpeedMps,
-                        timerStartEpochMillis = state.sessionStartedAtEpochMillis?.let(clock::toWallClock),
-                        actionTarget = LiveUpdateActionTarget.Recording(activeSessionId)
-                    )
-                }
-            }
-            notificationController.buildInitialForegroundNotification(
-                title = title,
-                sessionId = sessionId,
-                fallbackPayload = fallbackPayload
-            )
-        }
-    }
-
     private fun handleStart(startId: Int) {
-        val refusal = enterForeground(startNotification())
+        val refusal = enterForeground(startNotification.build())
         val isStopDue = if (refusal == null) promotionGate.promoted() else promotionGate.refused(refusal)
         when {
             // By the refused start's ID, which never cancels one queued since: Android ends the app
@@ -280,65 +227,6 @@ class RecordingForegroundService : Service() {
         refused
     }
 
-    private fun followingNotification(walkSession: TrailWalkSessionState): Notification {
-        val walkProgress = trailWalkController.progressState.value
-        val hikeId = walkSession.walkedHikeId?.value
-        val walkKey = walkSession.activeWalkKey
-        val walkId = walkSession.walkId
-        return notificationController.buildInitialFollowingForegroundNotification(
-            LiveUpdatePayload(
-                kind = LiveUpdateKind.FOLLOWING,
-                sessionId = walkId ?: "walk-${hikeId.orEmpty()}",
-                title = walkSession.walkedHikeTitle,
-                runState = when {
-                    walkSession.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
-                    walkSession.phase == TrailWalkPhase.PAUSED -> LiveUpdateRunState.PAUSED
-                    else -> LiveUpdateRunState.FOLLOWING
-                },
-                distanceMeters = walkProgress.metersLeft,
-                isOnRoute = walkProgress.isOnRoute,
-                progressPercent = (walkProgress.coveredFraction * PERCENT_SCALE).roundToInt(),
-                remainingSeconds = walkProgress.secondsLeft,
-                hikeId = hikeId,
-                actionTarget = if (walkKey != null && walkId != null) {
-                    LiveUpdateActionTarget.Walk(walkKey.hikeId, walkKey.startedAtEpochMillis, walkId)
-                } else {
-                    null
-                }
-            )
-        )
-    }
-
-    /** An arrival noticed with the app closed: near the trail, following starts when the hiker sets off. */
-    private fun nearTrailNotification(arriving: ArrivingTrail): Notification =
-        notificationController.buildInitialFollowingForegroundNotification(
-            LiveUpdatePayload(
-                kind = LiveUpdateKind.FOLLOWING,
-                sessionId = "arrival-${arriving.hikeId.value}-${arriving.arrivalId}",
-                title = arriving.title,
-                runState = LiveUpdateRunState.NEAR_TRAIL,
-                distanceMeters = 0.0,
-                hikeId = arriving.hikeId.value,
-                actionTarget = arriving.arrivalId.takeIf { it.isNotBlank() }?.let {
-                    LiveUpdateActionTarget.Arrival(arriving.hikeId, it)
-                }
-            )
-        )
-
-    private fun toFallbackRunState(state: RecordingSessionState): LiveUpdateRunState? = when (state.phase) {
-        RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS
-        RecordingPhase.RECORDING -> LiveUpdateRunState.RECORDING
-        RecordingPhase.PAUSED -> when {
-            state.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
-            state.isAutoPaused -> LiveUpdateRunState.AUTO_PAUSED
-            else -> LiveUpdateRunState.PAUSED
-        }
-        RecordingPhase.SAVING -> LiveUpdateRunState.SAVING
-        RecordingPhase.IDLE,
-        RecordingPhase.RECOVERING,
-        RecordingPhase.FAILED -> null
-    }
-
     private fun observeSessionCompletion() {
         if (stateObservationJob?.isActive == true) return
         stateObservationJob = serviceScope?.launch {
@@ -362,7 +250,6 @@ class RecordingForegroundService : Service() {
     }
 
     companion object {
-        private const val PERCENT_SCALE = 100.0
         const val ACTION_START = "app.openhikes.location.action.START_RECORDING"
         const val ACTION_PAUSE = "app.openhikes.location.action.PAUSE_RECORDING"
         const val ACTION_RESUME = "app.openhikes.location.action.RESUME_RECORDING"

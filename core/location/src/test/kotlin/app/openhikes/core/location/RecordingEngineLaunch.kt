@@ -73,11 +73,7 @@ internal fun launchRecordingEngine(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
         journal = journal,
-        notificationController = LiveUpdateNotificationController(
-            builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-            poster = notificationPoster,
-            clock = clock
-        ),
+        notificationController = notificationController(notificationPoster, clock),
         serviceBridge = serviceBridge,
         hikeReminderController = reminderController,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
@@ -102,6 +98,12 @@ internal fun launchRecordingEngine(
         controller = controller
     )
 }
+
+private fun notificationController(poster: NotificationPoster, clock: TestClock) = LiveUpdateNotificationController(
+    builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
+    poster = poster,
+    clock = clock
+)
 
 @Suppress("LongParameterList")
 internal class RecordingEngineLaunch(
