@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +92,7 @@ internal fun TrailStopSearchOverlay(stopSearch: () -> TrailStopSearchUiState?, o
         TrailStopSearchCard(
             title = sheetTitle,
             state = state,
+            query = { stopSearch()?.query.orEmpty() },
             queryFocus = queryFocus,
             onClose = onClose,
             onAction = onAction
@@ -102,13 +104,14 @@ internal fun TrailStopSearchOverlay(stopSearch: () -> TrailStopSearchUiState?, o
 private fun TrailStopSearchCard(
     title: String,
     state: TrailStopSearchUiState,
+    query: () -> String,
     queryFocus: FocusRequester,
     onClose: () -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
     val showRecents = state.query.isBlank() || state.query == state.prefill
     val typedQuery = rememberTypedText(
-        ownerText = state.query,
+        ownerText = query,
         onTextChange = { onAction(TrailMakerAction.UpdateSearchQuery(it)) }
     )
     Surface(
@@ -124,9 +127,9 @@ private fun TrailStopSearchCard(
         ) {
             TrailStopSearchHeader(title = title, onCancel = onClose)
             OutlinedTextField(
-                value = typedQuery.value,
-                onValueChange = typedQuery::onValueChange,
-                singleLine = true,
+                state = typedQuery.state,
+                inputTransformation = typedQuery.report,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 leadingIcon = {
                     Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null)
                 },

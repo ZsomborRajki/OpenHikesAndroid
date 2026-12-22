@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -114,7 +114,7 @@ internal fun HikeDetailHeader(
     hike: Hike,
     lineSketch: HikeLineSketch?,
     isRenaming: Boolean,
-    titleDraft: String,
+    titleDraft: () -> String,
     onTitleDraftChange: (String) -> Unit,
     onCommitRename: () -> Unit,
     onCancelRename: () -> Unit
@@ -158,7 +158,7 @@ internal fun HikeDetailHeader(
 
 @Composable
 private fun RenameTitleEditor(
-    draft: String,
+    draft: () -> String,
     onDraftChange: (String) -> Unit,
     onCommit: () -> Unit,
     onCancel: () -> Unit
@@ -174,12 +174,12 @@ private fun RenameTitleEditor(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
-                value = typedTitle.value,
-                onValueChange = typedTitle::onValueChange,
-                singleLine = true,
+                state = typedTitle.state,
+                inputTransformation = typedTitle.report,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 label = { Text(stringResource(R.string.hike_detail_rename_label)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onCommit() }),
+                onKeyboardAction = { onCommit() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(OpenHikesTestTags.HIKE_TITLE_FIELD)

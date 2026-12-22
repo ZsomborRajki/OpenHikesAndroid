@@ -1,5 +1,8 @@
 package app.openhikes.core.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,27 +23,54 @@ class RecordingStopSaveDialogTypingTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val names = mutableListOf(OFFERED)
+    private var answer by mutableStateOf(OFFERED)
+
     @Test
     fun aNameTypedFasterThanItComesBackKeepsEveryLetter() {
-        val names = mutableListOf<String>()
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                RecordingStopSaveDialog(
-                    nameDraft = "Morning Hike",
-                    onNameDraftChange = { names += it },
-                    onSave = {},
-                    onDiscard = {},
-                    onKeepRecording = {}
-                )
-            }
+        showQuestion()
+
+        composeRule.onNodeWithContentDescription("Clear hike name").performClick()
+        assertThat(names.last()).isEmpty()
+        "Thumsee".forEachIndexed { index, letter ->
+            nameField().performTextInput(letter.toString())
+            answer = "Thumsee".take(index)
+            composeRule.waitForIdle()
         }
 
-        val field = composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
-        composeRule.onNodeWithContentDescription("Clear hike name").performClick()
-        "Thumsee".forEach { letter -> field.performTextInput(letter.toString()) }
-
-        field.assertTextContains("Thumsee")
-        assertThat(names.first()).isEmpty()
+        nameField().assertTextContains("Thumsee")
         assertThat(names.last()).isEqualTo("Thumsee")
+    }
+
+    @Test
+    fun askingAgainOverTheOpenQuestionOffersTheTitleAnew() {
+        showQuestion()
+        nameField().performTextInput(" on foot")
+
+        // As a second Stop from the Quick Settings tile does.
+        composeRule.runOnIdle {
+            names += "Evening Hike"
+            answer = "Evening Hike"
+        }
+
+        nameField().assertTextContains("Evening Hike")
+    }
+
+    private fun nameField() = composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
+
+    private fun showQuestion() = composeRule.setContent {
+        OpenHikesTheme(dynamicColor = false) {
+            RecordingStopSaveDialog(
+                nameDraft = { answer.let { names.last() } },
+                onNameDraftChange = { names += it },
+                onSave = {},
+                onDiscard = {},
+                onKeepRecording = {}
+            )
+        }
+    }
+
+    private companion object {
+        const val OFFERED = "Morning Hike"
     }
 }

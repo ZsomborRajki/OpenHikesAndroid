@@ -168,6 +168,9 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val isRenamingState = MutableStateFlow(false)
     private val titleDraftState = MutableStateFlow("")
+
+    /** The title as it is typed. [uiState] repeats it once the whole page is built. */
+    val titleDraft: StateFlow<String> = titleDraftState.asStateFlow()
     private val showDeleteDialogState = MutableStateFlow(false)
     private val actionErrorState = MutableStateFlow<HikeDetailError?>(null)
     private val saveRequests = HikeSaveRequests(hikeId, savedState)

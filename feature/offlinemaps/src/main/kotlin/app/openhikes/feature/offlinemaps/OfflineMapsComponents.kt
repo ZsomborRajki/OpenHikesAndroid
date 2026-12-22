@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -88,6 +89,7 @@ internal fun OfflineMapsTopBar(onBack: () -> Unit, navigation: SheetHeaderNaviga
 @Composable
 internal fun OfflineMapsSearchAndSortBar(
     searchQuery: String,
+    searchText: () -> String,
     sort: OfflineCountrySort,
     availableSorts: List<OfflineCountrySort>,
     onSearchQueryChange: (String) -> Unit,
@@ -105,7 +107,7 @@ internal fun OfflineMapsSearchAndSortBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         OfflineMapsSearchField(
-            searchQuery = searchQuery,
+            searchText = searchText,
             onSearchQueryChange = onSearchQueryChange,
             onClearSearch = onClearSearch,
             onFocusChanged = { focused ->
@@ -126,22 +128,22 @@ internal fun OfflineMapsSearchAndSortBar(
 
 @Composable
 private fun OfflineMapsSearchField(
-    searchQuery: String,
+    searchText: () -> String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val typed = rememberTypedText(ownerText = searchQuery, onTextChange = onSearchQueryChange)
+    val typed = rememberTypedText(ownerText = searchText, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = CircleShape,
         modifier = modifier
     ) {
         TextField(
-            value = typed.value,
-            onValueChange = typed::onValueChange,
-            singleLine = true,
+            state = typed.state,
+            inputTransformation = typed.report,
+            lineLimits = TextFieldLineLimits.SingleLine,
             placeholder = {
                 Text(
                     text = stringResource(R.string.offline_maps_search_placeholder),
@@ -156,7 +158,7 @@ private fun OfflineMapsSearchField(
                 )
             },
             trailingIcon = {
-                if (typed.value.text.isNotEmpty()) {
+                if (!typed.isEmpty) {
                     val focusManager = LocalFocusManager.current
                     IconButton(
                         onClick = {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +41,7 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
@@ -68,6 +70,7 @@ fun AddHikePlaceRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coordinate = viewModel.coordinate.collectAsStateWithLifecycle()
+    val form = viewModel.uiState.collectAsCurrentValue()
     val resources = LocalResources.current
     val photoLaunchers = rememberPlacePhotoStagingLaunchers(
         ownerKey = "${hikeId.value}:$initialLatitude:$initialLongitude",
@@ -97,6 +100,8 @@ fun AddHikePlaceRoute(
     AddHikePlaceScreen(
         uiState = uiState,
         coordinateProvider = { coordinate.value },
+        nameProvider = { form().name },
+        noteProvider = { form().note },
         onNameChange = viewModel::onNameChange,
         onSymbolChange = { next ->
             val prevLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
@@ -212,6 +217,8 @@ fun AddHikePlaceScreen(
     onCancel: () -> Unit,
     onDismissSaveRefusal: () -> Unit,
     modifier: Modifier = Modifier,
+    nameProvider: () -> String = { uiState.name },
+    noteProvider: () -> String = { uiState.note },
     onRetryFailedPhotos: () -> Unit = {},
     onContinueWithoutFailedPhotos: () -> Unit = {},
     onDismissPhotoAttachError: () -> Unit = {},
@@ -237,6 +244,8 @@ fun AddHikePlaceScreen(
         )
         AddPlaceFormContent(
             uiState = uiState,
+            nameProvider = nameProvider,
+            noteProvider = noteProvider,
             coordinateProvider = coordinateProvider,
             headerTitle = headerTitle,
             namePlaceholder = namePlaceholder,
@@ -305,6 +314,8 @@ private fun PlacePhotoAttachFailureDialog(
 @Composable
 private fun AddPlaceFormContent(
     uiState: AddHikePlaceUiState,
+    nameProvider: () -> String,
+    noteProvider: () -> String,
     coordinateProvider: () -> GeoCoordinate,
     headerTitle: String,
     namePlaceholder: String,
@@ -336,7 +347,9 @@ private fun AddPlaceFormContent(
             modifier = Modifier.testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_HINT)
         )
         AddPlaceDetailsCard(
-            uiState = uiState,
+            symbol = uiState.symbol,
+            nameProvider = nameProvider,
+            noteProvider = noteProvider,
             namePlaceholder = namePlaceholder,
             onNameChange = onNameChange,
             onSymbolChange = onSymbolChange,
@@ -396,36 +409,37 @@ private fun AddPlaceTopBar(canAdd: Boolean, isSaving: Boolean, onCancel: () -> U
 
 @Composable
 private fun AddPlaceDetailsCard(
-    uiState: AddHikePlaceUiState,
+    symbol: TrailPlaceSymbol?,
+    nameProvider: () -> String,
+    noteProvider: () -> String,
     namePlaceholder: String,
     onNameChange: (String) -> Unit,
     onSymbolChange: (TrailPlaceSymbol?) -> Unit,
     onNoteChange: (String) -> Unit
 ) {
-    val typedName = rememberTypedText(ownerText = uiState.name, onTextChange = onNameChange)
-    val typedNote = rememberTypedText(ownerText = uiState.note, onTextChange = onNoteChange)
+    val typedName = rememberTypedText(ownerText = nameProvider, onTextChange = onNameChange)
+    val typedNote = rememberTypedText(ownerText = noteProvider, onTextChange = onNoteChange)
     PlaceSectionCard(title = stringResource(R.string.places_section_details)) {
         OutlinedTextField(
-            value = typedName.value,
-            onValueChange = typedName::onValueChange,
+            state = typedName.state,
+            inputTransformation = typedName.report,
             label = { Text(text = stringResource(R.string.places_field_name)) },
             placeholder = { Text(text = namePlaceholder) },
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME)
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        TrailPlaceKindPickerRow(selected = uiState.symbol, onSelect = onSymbolChange)
+        TrailPlaceKindPickerRow(selected = symbol, onSelect = onSymbolChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         OutlinedTextField(
-            value = typedNote.value,
-            onValueChange = typedNote::onValueChange,
+            state = typedNote.state,
+            inputTransformation = typedNote.report,
             label = { Text(text = stringResource(R.string.places_field_note)) },
             placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
-            minLines = 2,
-            maxLines = 5,
+            lineLimits = PlaceNoteLineLimits,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)

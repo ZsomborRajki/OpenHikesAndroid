@@ -1,5 +1,8 @@
 package app.openhikes.feature.hikes
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,7 +25,8 @@ class HikeRenameTypingTest {
 
     @Test
     fun aTitleTypedFasterThanItComesBackKeepsEveryLetter() {
-        val titles = mutableListOf<String>()
+        var answer by mutableStateOf(HIKE.title)
+        var held = HIKE.title
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 HikeDetailScreen(
@@ -30,8 +34,10 @@ class HikeRenameTypingTest {
                         hikeId = HIKE.id,
                         hike = HIKE,
                         isLoaded = true,
-                        isRenaming = true
+                        isRenaming = true,
+                        titleDraft = answer
                     ),
+                    titleDraft = { answer.let { held } },
                     scrubDistanceProvider = { 0.0 },
                     onScrubDistance = {},
                     onBack = {},
@@ -39,7 +45,7 @@ class HikeRenameTypingTest {
                     onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
-                    onTitleDraftChange = { titles += it },
+                    onTitleDraftChange = { held = it },
                     onCommitRename = {},
                     onCancelRename = {},
                     onRequestDelete = {},
@@ -51,10 +57,14 @@ class HikeRenameTypingTest {
         }
 
         val field = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_TITLE_FIELD)
-        "Thumsee".forEach { letter -> field.performTextInput(letter.toString()) }
+        " at Thumsee".forEachIndexed { index, letter ->
+            field.performTextInput(letter.toString())
+            answer = HIKE.title + " at Thumsee".take(index)
+            composeRule.waitForIdle()
+        }
 
-        field.assertTextContains("Thumsee")
-        assertThat(titles.last()).isEqualTo("Thumsee")
+        field.assertTextContains("Morning Hike at Thumsee")
+        assertThat(held).isEqualTo("Morning Hike at Thumsee")
     }
 
     private companion object {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
@@ -285,7 +286,7 @@ private fun NameTrailOverlayContent(
     onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val typedName = rememberTypedText(ownerText = nameDraft(), onTextChange = onValueChange)
+    val typedName = rememberTypedText(ownerText = nameDraft, onTextChange = onValueChange)
     Column(
         modifier = Modifier.padding(OverlayPadding),
         verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)
@@ -301,9 +302,9 @@ private fun NameTrailOverlayContent(
             color = AlertDialogDefaults.textContentColor
         )
         OutlinedTextField(
-            value = typedName.value,
-            onValueChange = typedName::onValueChange,
-            singleLine = true,
+            state = typedName.state,
+            inputTransformation = typedName.report,
+            lineLimits = TextFieldLineLimits.SingleLine,
             label = { Text(text = stringResource(R.string.trail_name_dialog_label)) },
             placeholder = { Text(text = placeholder) },
             modifier = Modifier

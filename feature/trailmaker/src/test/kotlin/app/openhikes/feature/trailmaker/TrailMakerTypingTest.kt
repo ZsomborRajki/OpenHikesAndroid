@@ -125,6 +125,7 @@ class TrailMakerTypingTest {
         // In one call on the main thread, so nothing is recomposed between the two.
         composeRule.runOnUiThread {
             typeText.action?.invoke(AnnotatedString("Ridge"))
+            assertThat(viewModel.nameDraft.value).isEqualTo("Ridge")
             save.action?.invoke()
         }
         settle()

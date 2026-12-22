@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -276,7 +276,7 @@ internal fun HomeDockedHeader(
             .padding(horizontal = HomeHorizontalPadding)
     ) {
         DockedSearchField(
-            searchQuery = scope.searchQueryState.value,
+            searchText = { scope.searchQueryState.value.let { scope.currentSearchQuery() } },
             onSearchQueryChange = scope.onSearchQueryChange,
             onClearSearch = onClearSearch,
             onSubmitSearch = onSubmitSearch,
@@ -377,8 +377,8 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
 }
 
 @Composable
-internal fun DockedSearchField(
-    searchQuery: String,
+private fun DockedSearchField(
+    searchText: () -> String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
@@ -386,27 +386,27 @@ internal fun DockedSearchField(
     onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
-    val typed = rememberTypedText(ownerText = searchQuery, onTextChange = onSearchQueryChange)
+    val typed = rememberTypedText(ownerText = searchText, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.mapControlSurface,
         shape = CircleShape,
         shadowElevation = 2.dp
     ) {
         TextField(
-            value = typed.value,
-            onValueChange = typed::onValueChange,
-            singleLine = true,
+            state = typed.state,
+            inputTransformation = typed.report,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Search
             ),
-            keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
+            onKeyboardAction = { onSubmitSearch() },
             placeholder = { SearchPlaceholder() },
             leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
             trailingIcon = {
                 HomeSearchActions(
-                    showClear = typed.value.text.isNotEmpty(),
+                    showClear = !typed.isEmpty,
                     onClear = {
                         typed.clear()
                         onClearSearch()
