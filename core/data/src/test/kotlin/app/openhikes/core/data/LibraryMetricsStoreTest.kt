@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
@@ -14,6 +15,7 @@ import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteStyleUpdate
@@ -245,6 +247,55 @@ class LibraryMetricsStoreTest {
         assertThat(totals.thisYear.climbMeters).isWithin(2.0).of(500.0)
         assertThat(totals.thisYear.distanceMeters).isWithin(5.0).of(halfDist + totalDist + totalDist + recDist)
         assertThat(repo.hikes.first().first { it.id == drawn.id }.walkCount).isEqualTo(3)
+    }
+
+    @Test
+    fun highestIsWhatTheWalksReachedAndFollowsHeightsThatArriveLater() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig.Production, dispatcher)
+        val bare = climbingRoute().map { it.copy(elevationMeters = null) }
+        val profile = RouteProfile.from(bare)
+        val walkStart = ZonedDateTime.of(2026, 5, 10, 10, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val asOf = ZonedDateTime.of(2026, 6, 1, 0, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val revision = TrailWalkRecord.routeRevision(bare)
+        val ridge = repo.saveDrawnTrail("Ridge", profile.totalDistanceMeters, bare, walkStart - 86_400_000L)
+            .getOrThrow()
+        seedZurichRecording(repo, walkStart)
+        suspend fun highest() = repo.computeLibraryTotals(asOfEpochMillis = asOf, zoneId = utc).getOrThrow().highest
+        suspend fun walked(walkId: String, startedAtMillis: Long, vararg intervals: Double) = finishSampleWalk(
+            repo = repo,
+            hikeId = ridge.id.value,
+            walkId = walkId,
+            startedAtMillis = startedAtMillis,
+            coverage = TrailWalkCoverage.fromStored(intervals.toList(), 0.0),
+            routeDistanceMeters = profile.totalDistanceMeters,
+            routeRevision = revision
+        )
+
+        // Turned back at the fifth point of a trail that climbs to its twentieth and has no heights yet.
+        walked("foot", walkStart + 86_400_000L, 0.0, profile.distances[5])
+        assertThat(highest()?.title).isEqualTo("Zurich Walk")
+        assertThat(highest()?.highestMeters).isEqualTo(510.0)
+
+        val heights = RouteHeightSamples(
+            routePointCount = bare.size,
+            indexes = bare.indices.toList(),
+            coordinates = bare,
+            heights = climbingRoute().map { checkNotNull(it.elevationMeters) },
+            routeRevision = revision
+        )
+        repo.totalsInvalidation.test {
+            awaitItem()
+            assertThat(repo.fillHikeElevation(ridge.id, heights).getOrThrow()).isTrue()
+            awaitItem()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(highest()?.hikeId).isEqualTo(ridge.id)
+        assertThat(highest()?.highestMeters).isEqualTo(1_100.0)
+
+        // A later walk, back down over the end of the climb, reached the top.
+        walked("top", walkStart + 2 * 86_400_000L, profile.distances[25], profile.distances[15])
+        assertThat(highest()?.highestMeters).isEqualTo(1_400.0)
     }
 
     @Test
