@@ -265,6 +265,8 @@ class OpenHikesVectorTileProvidersTest {
             .isEqualTo(15 to 15)
 
         assertThat(OpenHikesPoiStyle.PRIMARY_KINDS).containsAtLeast("drinking_water", "toilets", "alpine_hut")
+        // Toilets keep this zoom until the archive says which of them are open to everyone (#588).
+        assertThat(PRIMARY_POIS_MIN_ZOOM).isEqualTo(14f)
     }
 
     @Test
