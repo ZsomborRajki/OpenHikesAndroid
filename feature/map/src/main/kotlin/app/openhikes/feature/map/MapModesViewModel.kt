@@ -81,12 +81,7 @@ class MapModesViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = buildMapModesUiState(
-                settings = UserSettings(),
-                offlineState = offlineCountryRepository.state.value,
-                saveError = SaveErrorState(),
-                showOfflineMapsTip = firstRunTipsRepository.state.value.isDue(FirstRunTip.OFFLINE_MAPS)
-            )
+            initialValue = MapModesUiState(isLoaded = false)
         )
 
     init {
@@ -158,10 +153,10 @@ private fun buildMapModesUiState(
     offlineState: OfflineCountriesState,
     saveError: SaveErrorState,
     showOfflineMapsTip: Boolean,
-    basemap: MapBasemapDecision? = null
+    basemap: MapBasemapDecision
 ): MapModesUiState {
     val selectedStyle = MapStyleCatalog.style(settings.mapStyleId)
-    val standsIn = basemap?.takeIf { it.chosenStyleId == selectedStyle.id }?.showsDownloadedMapInstead == true
+    val standsIn = basemap.chosenStyleId == selectedStyle.id && basemap.showsDownloadedMapInstead
     val locale = Locale.getDefault()
     val installedNames = offlineState.installed.values
         .map { record -> record.country.localizedName(locale) }

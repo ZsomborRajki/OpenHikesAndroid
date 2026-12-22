@@ -15,6 +15,7 @@ import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidHikeReminderNotifier
 import app.openhikes.core.location.AndroidHikerPositionFeed
+import app.openhikes.core.location.AndroidInterruptedHikeNotifier
 import app.openhikes.core.location.AndroidJunctionVoice
 import app.openhikes.core.location.AndroidLocationFeed
 import app.openhikes.core.location.AndroidMotionSensorAccess
@@ -33,6 +34,8 @@ import app.openhikes.core.location.DevicePowerMonitor
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
+import app.openhikes.core.location.InterruptedHikeNotice
+import app.openhikes.core.location.InterruptedHikeNotifier
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MinuteTicks
@@ -40,6 +43,7 @@ import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingDistanceEvidenceSource
+import app.openhikes.core.location.RecordingScreenSeen
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.SensorMotionFeed
 import app.openhikes.core.location.StepCounterDistanceEvidenceSource
@@ -84,6 +88,12 @@ abstract class LocationBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeReminderController(impl: DefaultHikeReminderController): HikeReminderController
+
+    @Binds
+    internal abstract fun bindInterruptedHikeNotifier(impl: AndroidInterruptedHikeNotifier): InterruptedHikeNotifier
+
+    @Binds
+    abstract fun bindRecordingScreenSeen(impl: InterruptedHikeNotice): RecordingScreenSeen
 
     @Binds
     internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm

@@ -34,6 +34,9 @@ sealed interface HikeReminderLanding {
     /** The recording screen: the recording goes on, or the screen says why it does not. */
     data object Recording : HikeReminderLanding
 
-    /** The page of the followed trail, or of the hike the recording was saved as. */
-    data class Hike(val hikeId: HikeId) : HikeReminderLanding
+    /**
+     * The page of the followed trail, or of the hike the recording was saved as. With
+     * [isResumeRefused] the walk is still paused for a reason the page itself does not tell.
+     */
+    data class Hike(val hikeId: HikeId, val isResumeRefused: Boolean = false) : HikeReminderLanding
 }

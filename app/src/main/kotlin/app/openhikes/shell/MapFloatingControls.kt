@@ -518,6 +518,7 @@ private fun BoxScope.MapBottomChrome(
         MapTrailingActions(
             dock = dock,
             showRecordButton = !isRecordingActive,
+            isRecordWaitingFlow = activityChrome.isRecordWaitingFlow,
             myLocationChrome = myLocationChrome,
             onOpenRecording = onOpenRecording,
             modifier = Modifier
@@ -558,6 +559,7 @@ private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpaci
 private fun MapTrailingActions(
     dock: MapBottomDock,
     showRecordButton: Boolean,
+    isRecordWaitingFlow: StateFlow<Boolean>,
     myLocationChrome: MapMyLocationChromeState,
     onOpenRecording: () -> Unit,
     modifier: Modifier = Modifier
@@ -570,7 +572,11 @@ private fun MapTrailingActions(
         content = {
             MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
             if (showRecordButton) {
-                RecordFloatingButton(onOpenRecording = onOpenRecording, modifier = Modifier.mapMarkerObstruction())
+                RecordFloatingButton(
+                    isWaitingFlow = isRecordWaitingFlow,
+                    onOpenRecording = onOpenRecording,
+                    modifier = Modifier.mapMarkerObstruction()
+                )
             }
         },
         modifier = modifier

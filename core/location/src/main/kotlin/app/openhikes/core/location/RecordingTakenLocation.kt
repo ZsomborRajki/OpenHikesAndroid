@@ -35,7 +35,7 @@ internal class RecordingService(private val bridge: RecordingServiceBridge) : Re
     @Volatile
     private var isTaken = false
 
-    override fun ensureStarted() {
+    override suspend fun ensureStarted() {
         isTaken = true
         bridge.ensureStarted()
     }

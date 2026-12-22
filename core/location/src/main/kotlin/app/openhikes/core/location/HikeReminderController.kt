@@ -75,6 +75,12 @@ interface HikeReminderController {
 
     fun walkDidResumeOrEnd()
 
+    /**
+     * Nothing can watch the paused walk for movement now, though it is not over: Android refused the
+     * service, or location. A reminder to resume it that is already up stays.
+     */
+    fun walkCannotBeWatched()
+
     /** The walk waits for Location to be switched on: warnings not posted yet are no longer owed. */
     fun walkDidLoseLocation()
 
@@ -368,6 +374,10 @@ internal class DefaultHikeReminderController @Inject constructor(
             pausedWalk = null
             enqueueWithdraw(HikeReminderKind.RESUME_WALK)
         }
+    }
+
+    override fun walkCannotBeWatched() {
+        synchronized(stateLock) { pausedWalk = null }
     }
 
     override fun walkDidLoseLocation() {

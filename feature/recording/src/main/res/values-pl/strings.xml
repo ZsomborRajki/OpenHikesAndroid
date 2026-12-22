@@ -73,4 +73,5 @@
     <string name="recording_current_trail_spoken_named">Na szlaku „%1$s”</string>
     <string name="recording_failure_discard">Nie udało się odrzucić tego nagrania. Spróbuj ponownie, aby usunąć je z urządzenia.</string>
     <string name="recording_failure_storage">Nie udało się bezpiecznie zapisać nagrania.</string>
+    <string name="recording_failure_storage_full">Na tym telefonie zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie.</string>
 </resources>

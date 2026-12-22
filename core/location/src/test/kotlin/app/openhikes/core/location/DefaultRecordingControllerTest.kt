@@ -388,7 +388,7 @@ class DefaultRecordingControllerTest {
     }
 
     @Test
-    fun foregroundServiceStartRejectionStopsFeedsAndKeepsDraftRecoverable() = runTest {
+    fun foregroundServiceStartRejectionStopsFeedsAndLeavesNoRecording() = runTest {
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
         try {
             harness.serviceBridge.nextEnsureStartedError =
@@ -396,17 +396,17 @@ class DefaultRecordingControllerTest {
 
             harness.controller.start()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
-            assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
-            assertThat(harness.controller.state.value.sessionId).isNotNull()
+            assertThat(harness.controller.state.value.failure).isEqualTo(RecordingFailure.StartRefused)
+            assertThat(harness.controller.state.value.sessionId).isNull()
             assertThat(harness.locationFeed.activeProfile.value).isNull()
             // Never asked for, so whoever else has it keeps it.
             assertThat(harness.locationFeed.stopCount).isEqualTo(0)
-            assertThat(harness.journal.loadSession()).isNotNull()
+            assertThat(harness.journal.loadSession()).isNull()
 
             harness.controller.dismissFailure()
-            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
 
-            harness.controller.resume()
+            harness.controller.start()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
             assertThat(harness.locationFeed.activeProfile.value).isNotNull()
         } finally {

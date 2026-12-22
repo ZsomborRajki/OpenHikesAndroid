@@ -69,6 +69,9 @@ class FakeTrailWalkController(
 
     /** The walk saved before the process ended, which [restoreAtLaunch] brings back. */
     var sessionRestoredAtLaunch: TrailWalkSessionState? = null
+
+    /** Holds [restoreAtLaunch] before the walk is back. */
+    var restoreGate: CompletableDeferred<Unit>? = null
     var restoreCalls: Int = 0
         private set
     var retryJunctionSpeechCalls: Int = 0
@@ -139,6 +142,7 @@ class FakeTrailWalkController(
 
     override suspend fun restoreAtLaunch() {
         restoreCalls += 1
+        restoreGate?.await()
         sessionRestoredAtLaunch?.let { sessionFlow.value = it }
         sessionRestoredAtLaunch = null
     }

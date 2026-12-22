@@ -592,9 +592,18 @@ decision diverges them:
 - **Foreground Service (`foregroundServiceType="location"`):** Owns active
   recording and background trail following independently of UI lifecycle.
 - **Crash-safe `TrackJournal`:** Append fixes, pauses, and resumes atomically on
-  disk during recording; write the final `Hike` route at Stop (or recover on
-  next launch after process death). Only a draft with positive local ownership
-  is eligible for orphan cleanup.
+  disk during recording; write the final `Hike` route at Stop (or recover
+  after process death). Only a draft with positive local ownership is eligible
+  for orphan cleanup.
+- **A hike that ends by itself:** The service is sticky while it is in the
+  foreground, so after a kill for memory or a crash Android starts it again and
+  the hike goes on by the rules of a launch. Whatever cannot go on, and a
+  recording that fails in a living process, is told in one dismissible
+  notification while the app is off screen (`InterruptedHikeNotice`), except
+  what the hiker had paused or has seen waiting on the recording screen. After a
+  reboot or an app update, which restart no service,
+  `InterruptedHikeCheckReceiver` only tells. `RecordingForegroundService`’s KDoc
+  says what Android allows and why.
 - **Location switched off on the phone:** Android keeps the request for fixes and
   delivers again once Location is on, so `LocationFeed` reports the switch
   (`isLocationOff`) rather than a failed registration. It relies on no single
@@ -740,9 +749,9 @@ decision diverges them:
   *Resume* opens `QuickSettingsCommandActivity` (below) rather than sending a
   broadcast, because Android lets no receiver open a screen after a tap on a
   notification, and an outing that cannot go on has to be shown
-  (`HikeReminderResumeScreen`). A recording without location access stays
-  paused, its reminder still up. *Pause* never needs a screen and stays a
-  broadcast, which ends once the pause is on disk.
+  (`HikeReminderResumeScreen`). An outing without location access, or whose
+  service Android refuses, stays paused, its reminder still up. *Pause* never
+  needs a screen and stays a broadcast, which ends once the pause is on disk.
 - **Launcher shortcuts & Assistant links:** The static shortcuts in
   `res/xml/shortcuts.xml` (*Record a hike*, *Make a trail*) target the
   non-exported `QuickSettingsCommandActivity` trampoline with
@@ -823,8 +832,10 @@ own crash-safe journal and hands it to the phone's library.
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
   `QuickSettingsRecordingCoordinator.stopActiveRecording`, so a short hike with
-  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. There is no
-  Start: a `location` foreground service cannot start from the background.
+  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. A Resume that
+  Android refuses, as it can with the app closed, is answered the same way and
+  leaves the recording paused. There is no Start: a `location` foreground service
+  cannot start from the background.
 - **When the phone sends (`WatchMirrorPublication`):** state changes at once;
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every

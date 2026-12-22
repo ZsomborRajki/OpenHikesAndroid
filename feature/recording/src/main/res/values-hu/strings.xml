@@ -69,4 +69,5 @@
     <string name="recording_current_trail_spoken_named">Útvonal: %1$s</string>
     <string name="recording_failure_discard">Nem sikerült elvetni a rögzítést. Próbálja újra, hogy eltávolítsa a készülékről.</string>
     <string name="recording_failure_storage">A rögzítést nem sikerült biztonságosan kiírni.</string>
+    <string name="recording_failure_storage_full">A telefon tárhelye megtelt. Szabadítson fel helyet, majd próbálja újra.</string>
 </resources>

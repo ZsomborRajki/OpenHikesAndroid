@@ -136,8 +136,8 @@ class HikeReminderResumeTest {
 
             assertThat(app.handler.resume(reminded)).isEqualTo(HikeReminderLanding.Recording)
 
-            assertThat(app.recording.state.value.isCapturingFixes).isFalse()
-            assertThat(app.recording.state.value.failure).isNotNull()
+            assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(app.recording.state.value.failure).isEqualTo(RecordingFailure.ResumeRefused)
             assertThat(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_RECORDING)
             assertThat(app.engine.journal.loadSession()?.metadata?.pausedIntervals?.last()?.endedAtEpochMillis)
                 .isNull()
@@ -152,7 +152,7 @@ class HikeReminderResumeTest {
     }
 
     @Test
-    fun aWalkThatCannotGoOnIsShownPausedAndGoesOnAtTheNextTap() = runTest {
+    fun aWalkThatCannotGoOnIsShownPausedWithItsReminderAndGoesOnAtTheNextTap() = runTest {
         val refusals = mapOf<String, (HikeReminderLaunch) -> Unit>(
             "service" to { it.engine.serviceBridge.onEnsureStarted = { throw IllegalStateException("Not allowed") } },
             "permission" to { it.engine.locationFeed.setPermission(LocationPermissionStatus.DENIED) },
@@ -166,9 +166,12 @@ class HikeReminderResumeTest {
             inNewProcess(walk) { app ->
                 refuse(app)
 
-                assertThat(app.handler.resume(walk.target)).isEqualTo(HikeReminderLanding.Hike(walk.hike.id))
+                // The page tells of missing location access itself, and of nothing else.
+                assertWithMessage(name).that(app.handler.resume(walk.target))
+                    .isEqualTo(HikeReminderLanding.Hike(walk.hike.id, isResumeRefused = name == "service"))
 
                 assertWithMessage(name).that(app.walk.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+                assertWithMessage(name).that(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_WALK)
 
                 app.engine.serviceBridge.onEnsureStarted = null
                 app.engine.locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
@@ -176,6 +179,7 @@ class HikeReminderResumeTest {
                 app.handler.resume(walk.target)
 
                 assertWithMessage(name).that(app.isFollowing).isTrue()
+                assertWithMessage(name).that(app.withdrawnReminders()).contains(HikeReminderKind.RESUME_WALK)
             }
         }
     }

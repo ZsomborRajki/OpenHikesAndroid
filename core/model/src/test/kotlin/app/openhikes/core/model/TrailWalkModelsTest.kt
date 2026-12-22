@@ -135,6 +135,34 @@ class TrailWalkModelsTest {
     }
 
     @Test
+    fun aWalkCarriedOnByAnotherProcessCountsNeitherTheTimeNorTheGroundBetween() {
+        val t0 = 1_000_000L
+        val left = TrailWalkRecord(
+            hikeId = "h1",
+            startedAtEpochMillis = t0,
+            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(100.0),
+            lastMatchedAtEpochMillis = t0 + 50_000L,
+            routeDistanceMeters = 1_000.0,
+            clockMark = HikeClockMark(
+                epochMillis = t0 + 60_000L,
+                elapsedRealtimeMillis = 0L,
+                wallEpochMillis = t0 + 60_000L,
+                bootCount = 1
+            )
+        )
+
+        val carriedOn = left.carriedOnAt(t0 + 3_600_000L)
+
+        assertThat(carriedOn.activeSeconds(t0 + 3_600_000L)).isWithin(0.01).of(60.0)
+        assertThat(carriedOn.activeSeconds(t0 + 3_610_000L)).isWithin(0.01).of(70.0)
+        assertThat(carriedOn.coverage.withRecordedMatch(300.0).walkedMeters).isWithin(1.0).of(100.0)
+        // Brought back again and again without a match, it is abandoned all the same.
+        assertThat(carriedOn.isAbandoned(t0 + 50_000L + TrailWalkPolicy.ABANDON_AFTER_MILLIS + 1L)).isTrue()
+        val paused = left.pausedAt(t0 + 60_000L)
+        assertThat(paused.carriedOnAt(t0 + 3_600_000L)).isEqualTo(paused)
+    }
+
+    @Test
     fun reachesEndWorksInBothDirections() {
         val coverage = TrailWalkCoverage()
             .withRecordedMatch(0.0)

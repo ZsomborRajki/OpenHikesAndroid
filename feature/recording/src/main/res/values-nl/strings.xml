@@ -69,4 +69,5 @@
     <string name="recording_current_trail_spoken_named">Op %1$s</string>
     <string name="recording_failure_discard">Kan deze opname niet volledig weggooien. Probeer het opnieuw om haar van dit apparaat te verwijderen.</string>
     <string name="recording_failure_storage">De opname kon niet veilig worden weggeschreven.</string>
+    <string name="recording_failure_storage_full">De opslag van deze telefoon is vol. Maak wat ruimte vrij en probeer het opnieuw.</string>
 </resources>

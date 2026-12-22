@@ -19,9 +19,10 @@ import kotlinx.coroutines.sync.withLock
  * when the downloaded areas change, and, if a square could not be fetched, when the app comes back
  * to the front. Each read replaces the junctions while keeping what has been said on the walk
  * ([JunctionAnnouncer.replacingJunctions]), so a late download never repeats a warning. A read
- * covering the whole line is not repeated. A walk an arrival started while OpenHikes was closed
- * ([TrailWalkRuntimeState.junctionsOnPhoneOnly]) reads only what the phone holds, with no network
- * request, until the app comes to the front and reads it in full. All state is guarded by [mutex].
+ * covering the whole line is not repeated. A walk an arrival started, or Android's restart of the
+ * service brought back, while OpenHikes was closed ([TrailWalkRuntimeState.junctionsOnPhoneOnly])
+ * reads only what the phone holds, with no network request, until the app comes to the front and
+ * reads it in full. All state is guarded by [mutex].
  */
 internal class TrailWalkJunctionSupport(
     private val runtime: TrailWalkRuntimeState,

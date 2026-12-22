@@ -71,4 +71,5 @@
     <string name="recording_current_trail_spoken_named">Pe %1$s</string>
     <string name="recording_failure_discard">Înregistrarea nu a putut fi eliminată complet. Încearcă din nou ca s-o ștergi de pe dispozitiv.</string>
     <string name="recording_failure_storage">Nu s-a putut scrie înregistrarea în siguranță.</string>
+    <string name="recording_failure_storage_full">Spațiul de stocare al acestui telefon este plin. Eliberați spațiu, apoi reîncercați.</string>
 </resources>

@@ -37,6 +37,16 @@
     <string name="reminder_pause_recording_body">Niste se pomaknuli već %1$s. Pauzirajte snimanje kako se stanka ne bi uračunala u vrijeme kretanja.</string>
     <string name="trail_arrival_title">Stigli ste do staze %1$s</string>
     <string name="trail_arrival_body">Otvorite OpenHikes i počnite pratiti stazu.</string>
+    <string name="interrupted_hike_channel_name">Prekinute ture</string>
+    <string name="interrupted_hike_channel_description">Javlja vam kad se snimanje ili praćenje rute samo zaustavi.</string>
+    <string name="interrupted_recording_title">Snimanje je zaustavljeno</string>
+    <string name="interrupted_walk_title">Praćenje je zaustavljeno</string>
+    <string name="interrupted_hike_storage_full">Ovaj telefon nema više memorije. Ono što je već bilo spremljeno ostaje sačuvano.</string>
+    <string name="interrupted_hike_not_written">Snimka se nije mogla sigurno zapisati. Ono što je već bilo spremljeno ostaje sačuvano.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes više ne smije koristiti vašu preciznu lokaciju. Ono što je već bilo spremljeno ostaje sačuvano.</string>
+    <string name="interrupted_hike_no_location">Android trenutačno ne daje vašu lokaciju aplikaciji OpenHikes. Ono što je već bilo spremljeno ostaje sačuvano.</string>
+    <string name="interrupted_hike_not_saved">Ovu turu još nije moguće spremiti. Sve dosad ostaje sačuvano.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes je zatvoren. Ono što je već bilo spremljeno ostaje sačuvano.</string>
     <string name="junction_warnings_enabled_announcement">Upozorenja na raskrižjima uključena</string>
     <string name="junction_cue_keep_left_at_fork">Na račvanju držite se lijevo</string>
     <string name="junction_cue_keep_left_at_fork_in">Za %1$s na račvanju držite se lijevo</string>

@@ -22,6 +22,7 @@ import app.openhikes.core.location.HikeReminderActionHandler
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderLanding
 import app.openhikes.core.location.HikeWeatherSync
+import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
@@ -46,6 +47,7 @@ import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
+import app.openhikes.shell.MapShellViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shell.OpenWarningRequest
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
@@ -89,6 +91,9 @@ class MainActivity : ComponentActivity() {
     lateinit var hikeReminderController: HikeReminderController
 
     @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
+
+    @Inject
     lateinit var vectorTileArchivesManager: VectorTileArchivesManager
 
     @Inject
@@ -98,6 +103,9 @@ class MainActivity : ComponentActivity() {
     lateinit var weatherWarningRelay: WeatherWarningRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+
+    /** The one [OpenHikesApp] draws. */
+    private val shellViewModel: MapShellViewModel by viewModels()
 
     private val hikeNotifications: HikeNotificationsViewModel by viewModels()
 
@@ -195,6 +203,7 @@ class MainActivity : ComponentActivity() {
         trailWalkController.onAppForegrounded()
         hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
+        interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
@@ -206,7 +215,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) trailWalkController.onAppBackgrounded()
+        if (!isChangingConfigurations) {
+            trailWalkController.onAppBackgrounded()
+            interruptedHikeNotice.onAppBackgrounded()
+        }
         lifecycleScope.launch {
             recordingController.flushJournal()
         }
@@ -329,7 +341,10 @@ class MainActivity : ComponentActivity() {
         hikeReminderActionHandler.landing.collect {
             when (val landing = hikeReminderActionHandler.consumeLanding()) {
                 HikeReminderLanding.Recording -> openRecordingRequestCount += 1
-                is HikeReminderLanding.Hike -> requestOpenHike(landing.hikeId)
+                is HikeReminderLanding.Hike -> {
+                    requestOpenHike(landing.hikeId)
+                    if (landing.isResumeRefused) shellViewModel.onReminderResumeRefused()
+                }
                 null -> Unit
             }
         }

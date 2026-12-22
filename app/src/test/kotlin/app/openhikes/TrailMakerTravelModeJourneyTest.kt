@@ -6,7 +6,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -148,6 +150,11 @@ class TrailMakerTravelModeJourneyTest {
     private fun assertModeSelected(mode: TrailTravelMode) {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), JOURNEY_WAIT_MILLIS)
         scrollToModes()
+        // The kept drawing is read as the screen opens, and no mode is chosen until it is.
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_MODE) and hasAnyDescendant(isSelected()),
+            JOURNEY_WAIT_MILLIS
+        )
         for (each in TrailTravelMode.entries) {
             val node = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode(each.id))
             when {

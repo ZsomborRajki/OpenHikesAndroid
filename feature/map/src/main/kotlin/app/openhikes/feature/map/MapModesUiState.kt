@@ -35,7 +35,9 @@ data class MapModesUiState(
     val saveFailureCount: Int = 0,
     val showOfflineMapsTip: Boolean = false,
     /** The selected style cannot draw now, and the downloaded map is drawn in its place. */
-    val showsDownloadedMapInstead: Boolean = false
+    val showsDownloadedMapInstead: Boolean = false,
+    /** False until the stored choice is read: before that, what is selected here is no one's choice. */
+    val isLoaded: Boolean = true
 ) {
     val selectedStyleIndex: Int
         get() = styles.indexOfFirst { it.isSelected }.coerceAtLeast(0)

@@ -298,8 +298,11 @@ class TrailWalkClockChangeTest {
         assertThat(walk.startedAtEpochMillis).isEqualTo(START.toEpochMilli())
         assertThat(walk.endedAtEpochMillis)
             .isEqualTo(START.plusSeconds(3 * STEP_SECONDS + secondsAway + 4 * STEP_SECONDS).toEpochMilli())
-        // More than the first process walked, so the fixes after the relaunch were kept.
+        // More than the first process walked, so the fixes after the relaunch were kept, and without
+        // the 40 m between the two that nobody saw walked.
         assertThat(walk.coverage.walkedMeters).isGreaterThan(150.0)
+        assertThat(walk.coverage.walkedMeters).isLessThan(205.0)
+        assertThat(walk.durationSeconds).isWithin(1.0).of(7.0 * STEP_SECONDS)
     }
 
     private class Process(

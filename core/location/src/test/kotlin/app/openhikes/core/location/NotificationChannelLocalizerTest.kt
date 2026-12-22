@@ -40,7 +40,7 @@ class NotificationChannelLocalizerTest {
     }
 
     @Test
-    fun theReminderAndWeatherChannelsAreRenamedOnceTheyExist() {
+    fun theOtherChannelsAreRenamedOnceTheyExist() {
         manager.createNotificationChannel(
             NotificationChannel(
                 AndroidHikeReminderNotifier.CHANNEL_SAFETY_ID,
@@ -51,6 +51,13 @@ class NotificationChannelLocalizerTest {
         manager.createNotificationChannel(
             NotificationChannel(WeatherAlertChannel.ID, "Weather warnings", NotificationManager.IMPORTANCE_HIGH)
         )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                AndroidInterruptedHikeNotifier.CHANNEL_ID,
+                "Interrupted Hikes",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
 
         NotificationChannelLocalizer(context).refreshExistingChannels()
 
@@ -58,5 +65,7 @@ class NotificationChannelLocalizerTest {
             .isEqualTo("Sicherheitshinweise unterwegs")
         assertThat(manager.getNotificationChannel(WeatherAlertChannel.ID).name.toString())
             .isEqualTo("Wetterwarnungen")
+        assertThat(manager.getNotificationChannel(AndroidInterruptedHikeNotifier.CHANNEL_ID).name.toString())
+            .isEqualTo("Unterbrochene Wanderungen")
     }
 }

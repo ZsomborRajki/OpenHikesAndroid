@@ -402,6 +402,21 @@ data class TrailWalkRecord(
         )
     }
 
+    /**
+     * This walk going on at [nowEpochMillis] in another process than the one that followed it. Nobody
+     * saw the hiker since it was last stored, so neither the time nor the ground in between is walked.
+     * Its last match stays as old as it is: being brought back keeps no walk from being abandoned.
+     */
+    fun carriedOnAt(nowEpochMillis: Long): TrailWalkRecord {
+        if (phase != TrailWalkPhase.FOLLOWING) return this
+        val lastSeenEpochMillis = max(lastStoredAtEpochMillis, clockMark?.epochMillis ?: 0L)
+        return copy(
+            bankedActiveSeconds = activeSeconds(lastSeenEpochMillis),
+            phaseChangedAtEpochMillis = max(nowEpochMillis, lastSeenEpochMillis),
+            coverage = coverage.withBrokenContinuity()
+        )
+    }
+
     fun reachesEnd(atMatchDistanceMeters: Double): Boolean {
         val distanceToNearestEnd = max(0.0, min(atMatchDistanceMeters, routeDistanceMeters - atMatchDistanceMeters))
         return TrailWalkPolicy.hasReachedEnd(
