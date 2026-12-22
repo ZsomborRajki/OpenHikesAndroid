@@ -31,6 +31,8 @@ data class MapModesUiState(
         showsHikingRoutes = UserSettings.DEFAULT_SHOWS_HIKING_ROUTES
     ),
     val saveError: Boolean = false,
+    /** How many choices made here have failed to save: tells the same error twice apart. */
+    val saveFailureCount: Int = 0,
     val showOfflineMapsTip: Boolean = false,
     /** The selected style cannot draw now, and the downloaded map is drawn in its place. */
     val showsDownloadedMapInstead: Boolean = false

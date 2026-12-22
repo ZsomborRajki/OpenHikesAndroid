@@ -103,7 +103,6 @@
     <string name="trail_widget_config_selected_title">開いているトレイル</string>
     <string name="trail_widget_config_selected_summary">OpenHikesで開いているハイキングを表示します</string>
     <string name="trail_widget_config_pin_heading">特定のハイキングを固定</string>
-    <string name="trail_widget_config_selected_badge">選択済み</string>
     <string name="trail_widget_config_save_error">選択内容を保存できなかったため、ウィジェットは変更されていません。もう一度お試しください。</string>
     <string name="trail_widget_config_try_again">やり直す</string>
     <string name="qs_tile_start_hike">ハイキングを開始</string>
