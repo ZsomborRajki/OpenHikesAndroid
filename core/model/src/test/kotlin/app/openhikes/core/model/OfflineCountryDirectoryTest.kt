@@ -104,6 +104,46 @@ class OfflineCountryDirectoryTest {
         assertThat(OfflineCountryDirectoryBuilder.search(state, "Atlantis", Locale.US)).isEmpty()
     }
 
+    @Test
+    fun numbersInNamesSortByValueInTheNameOrderAndTheSearch() {
+        fun area(id: String, name: String, group: String? = null) = makeCountry(
+            id = id,
+            group = group,
+            names = mapOf("en" to name),
+            bytes = 1_000L,
+            west = 0.0,
+            south = 0.0,
+            east = 1.0,
+            north = 1.0
+        )
+        val state = OfflineCountriesState(
+            offered = listOf(
+                area(id = "AT", name = "Zone 10"),
+                area(id = "DE", name = "Zone 2"),
+                area(id = "FR", name = "Zóne 1"),
+                area(id = "US-CO", name = "District 10", group = "US"),
+                area(id = "US-WA", name = "District 9", group = "US")
+            )
+        )
+
+        for (sort in listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST)) {
+            val items = OfflineCountryDirectoryBuilder.build(state = state, sort = sort, locale = Locale.US)
+                .sections.flatMap { it.items }
+            val zones = items.filterIsInstance<OfflineDirectoryItem.CountryItem>().map { it.entry.displayName }
+            assertThat(zones.filter { it.startsWith("Z") }).containsExactly("Zóne 1", "Zone 2", "Zone 10").inOrder()
+        }
+        val regions = OfflineCountryDirectoryBuilder.build(
+            state = state,
+            sort = OfflineCountrySort.NAME,
+            locale = Locale.US
+        )
+            .sections.flatMap { it.items }.filterIsInstance<OfflineDirectoryItem.GroupItem>().single().regions
+        assertThat(regions.map { it.displayName }).containsExactly("District 9", "District 10").inOrder()
+
+        assertThat(OfflineCountryDirectoryBuilder.search(state, "zone", Locale.US).map { it.displayName })
+            .containsExactly("Zóne 1", "Zone 2", "Zone 10").inOrder()
+    }
+
     private fun makeCountry(
         id: String,
         bytes: Long,
