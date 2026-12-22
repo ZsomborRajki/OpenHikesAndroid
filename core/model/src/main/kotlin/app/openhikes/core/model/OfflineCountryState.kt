@@ -28,13 +28,18 @@ data class InstalledCountryRecord(
  * [failure] remembers a transfer that already ended in failure, so a relaunch shows that failure
  * and keeps its partial files, and a WorkManager request re-run after the process was reclaimed
  * transfers nothing until the hiker retries.
+ *
+ * [retrying] remembers a download waiting to try again after a connection error, so a relaunch
+ * during that wait still says so, and [connectionRetry] how many tries it has had.
  */
 @Serializable
 data class PendingCountryDownload(
     val country: OfflineCountry,
     val roles: List<OfflineFileRole>,
     val pausedConserving: Boolean = false,
-    val failure: OfflineDownloadFailure? = null
+    val failure: OfflineDownloadFailure? = null,
+    val retrying: Boolean = false,
+    val connectionRetry: OfflineConnectionRetry? = null
 ) {
     val files: List<OfflineCountryFile>
         get() = country.files.filter { it.role in roles }
@@ -52,6 +57,12 @@ enum class OfflineDownloadPhase {
      * conserving, so it is not a failure the hiker has to retry.
      */
     PAUSED_CONSERVING,
+
+    /**
+     * Waiting to try again by itself after a connection error or a `5xx` answer, with its staged
+     * and partial bytes kept and the try already scheduled (see [OfflineConnectionRetry]).
+     */
+    RETRYING,
     DOWNLOADING,
     CHECKING,
     FAILED
@@ -79,7 +90,8 @@ data class OfflineCountryDownload(
     val totalBytes: Long = country.files.filter { it.role in roles }.sumOf { it.byteCount },
     val stagedRoles: Set<OfflineFileRole> = emptySet(),
     val inFlightRoles: Set<OfflineFileRole> = emptySet(),
-    val attemptId: Long = 0L
+    val attemptId: Long = 0L,
+    val connectionRetry: OfflineConnectionRetry? = null
 ) {
     val files: List<OfflineCountryFile>
         get() = country.files.filter { it.role in roles }

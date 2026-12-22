@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.offline.OfflineCountryStore
+import app.openhikes.core.model.OfflineConnectionRetry
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
@@ -705,13 +706,15 @@ private fun OfflineCountryDownload.withPhaseSnapshot(
     phase: OfflineDownloadPhase,
     failure: OfflineDownloadFailure?,
     writtenBytes: Long?,
-    stagedRoles: Set<OfflineFileRole>?
+    stagedRoles: Set<OfflineFileRole>?,
+    connectionRetry: OfflineConnectionRetry? = null
 ): OfflineCountryDownload = copy(
     phase = phase,
     failure = failure,
     writtenBytes = writtenBytes ?: this.writtenBytes,
     stagedRoles = stagedRoles ?: this.stagedRoles,
-    inFlightRoles = emptySet()
+    inFlightRoles = emptySet(),
+    connectionRetry = connectionRetry ?: this.connectionRetry
 )
 
 private fun OfflineCountriesState.hasReadHoldings(rereadUnreadable: Boolean): Boolean = when (holdings) {
@@ -773,7 +776,8 @@ private class RepositoryExecutorCallbacks(
         attemptId: Long,
         targetPhase: OfflineDownloadPhase,
         writtenBytes: Long?,
-        stagedRoles: Set<OfflineFileRole>?
+        stagedRoles: Set<OfflineFileRole>?,
+        connectionRetry: OfflineConnectionRetry?
     ): OfflineCountryDownloadExecutor.PendingTransitionResult = mutationMutex.withLock {
         withContext(NonCancellable) {
             val current = stateFlow.value
@@ -781,10 +785,9 @@ private class RepositoryExecutorCallbacks(
             if (existing == null || existing.attemptId != attemptId) {
                 return@withContext OfflineCountryDownloadExecutor.PendingTransitionResult.Cancelled
             }
-            val wasConserving = existing.phase == OfflineDownloadPhase.PAUSED_CONSERVING
-            val willConserve = targetPhase == OfflineDownloadPhase.PAUSED_CONSERVING
-            val nextDownload = existing.withPhaseSnapshot(targetPhase, failure = null, writtenBytes, stagedRoles)
-            if (wasConserving != willConserve) {
+            val nextDownload = existing
+                .withPhaseSnapshot(targetPhase, failure = null, writtenBytes, stagedRoles, connectionRetry)
+            if (existing.toPending() != nextDownload.toPending()) {
                 val pending = (current.downloads + (countryId to nextDownload))
                     .persistedEntries(unpersistedDownloadIds, countryId)
                 if (!reconciler.persistPending(pending)) {
@@ -802,7 +805,8 @@ private class RepositoryExecutorCallbacks(
             }
             var committed = nextDownload
             updateDownloadForAttempt(countryId, attemptId) { live ->
-                live.withPhaseSnapshot(targetPhase, failure = null, writtenBytes, stagedRoles).also { committed = it }
+                live.withPhaseSnapshot(targetPhase, failure = null, writtenBytes, stagedRoles, connectionRetry)
+                    .also { committed = it }
             }
             OfflineCountryDownloadExecutor.PendingTransitionResult.Committed(committed)
         }

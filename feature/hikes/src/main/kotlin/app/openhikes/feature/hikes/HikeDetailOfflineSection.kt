@@ -42,6 +42,7 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineRouteSaving
 import app.openhikes.core.ui.components.OfflineDownloadProgressIndicator
 import app.openhikes.core.ui.components.offlineDownloadProgress
+import app.openhikes.core.ui.components.offlineDownloadState
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -80,7 +81,7 @@ private fun HikeOfflineCountryActionButton(
 ) {
     val activeDownload = coverage.activeDownload
     val progress = offlineDownloadProgress(activeDownload)
-    val stateText = progress?.label ?: resolveStateDescription(coverage)
+    val savedStateText = resolveStateDescription(coverage)
     val accessibilityLabel = stringResource(R.string.hike_detail_offline_content_description)
 
     OutlinedButton(
@@ -90,7 +91,7 @@ private fun HikeOfflineCountryActionButton(
             .defaultMinSize(minHeight = TouchTargetMinSize)
             .semantics {
                 contentDescription = accessibilityLabel
-                stateDescription = stateText
+                if (progress != null) offlineDownloadState(progress) else stateDescription = savedStateText
             }
             .testTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON)
     ) {

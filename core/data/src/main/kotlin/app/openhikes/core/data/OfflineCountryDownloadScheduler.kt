@@ -54,7 +54,8 @@ enum class OfflineDownloadWorkState {
 interface OfflineCountryDownloadScheduler {
     suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult
 
-    suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult
+    /** Queues [countryId]'s next run behind the one under way, [delayMillis] after that one ends. */
+    suspend fun enqueueContinuation(countryId: String, delayMillis: Long = 0L): OfflineDownloadEnqueueResult
 
     suspend fun workState(countryId: String): OfflineDownloadWorkState
 
@@ -69,6 +70,11 @@ interface OfflineCountryDownloadScheduler {
  * retry. Retries back off linearly: each wait grows by [RETRY_BACKOFF] instead of doubling, so a
  * pause lasting an evening is retried every 20 minutes or so rather than drifting toward
  * WorkManager's five-hour cap and resuming hours after the device stopped conserving.
+ *
+ * The next try after a connection error is a new request instead, with the wait as its initial
+ * delay: a retry's backoff counts every run, the policy's own included, and cannot follow a server's
+ * `Retry-After`. WorkManager keeps the request and what is left of its delay across process death, a
+ * restart and an app update, and the unmetered constraint holds after the delay as before it.
  */
 @Singleton
 internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
@@ -79,10 +85,12 @@ internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
         policy = ExistingWorkPolicy.REPLACE
     )
 
-    override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult = enqueueUnique(
-        countryId = countryId,
-        policy = ExistingWorkPolicy.APPEND_OR_REPLACE
-    )
+    override suspend fun enqueueContinuation(countryId: String, delayMillis: Long): OfflineDownloadEnqueueResult =
+        enqueueUnique(
+            countryId = countryId,
+            policy = ExistingWorkPolicy.APPEND_OR_REPLACE,
+            delayMillis = delayMillis
+        )
 
     override suspend fun workState(countryId: String): OfflineDownloadWorkState = try {
         WorkManager.getInstance(context)
@@ -107,18 +115,21 @@ internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
         }
     }
 
-    private suspend fun enqueueUnique(countryId: String, policy: ExistingWorkPolicy): OfflineDownloadEnqueueResult =
-        try {
-            val request = buildWorkRequest(countryId)
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(uniqueWorkName(countryId), policy, request)
-                .await()
-            OfflineDownloadEnqueueResult.ENQUEUED
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
-            OfflineDownloadEnqueueResult.FAILED
-        }
+    private suspend fun enqueueUnique(
+        countryId: String,
+        policy: ExistingWorkPolicy,
+        delayMillis: Long = 0L
+    ): OfflineDownloadEnqueueResult = try {
+        val request = buildWorkRequest(countryId, delayMillis)
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(uniqueWorkName(countryId), policy, request)
+            .await()
+        OfflineDownloadEnqueueResult.ENQUEUED
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+        OfflineDownloadEnqueueResult.FAILED
+    }
 
     companion object {
         const val WORK_TAG = "offline-country-download"
@@ -126,13 +137,14 @@ internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
 
         fun uniqueWorkName(countryId: String): String = "offline-country-$countryId"
 
-        fun buildWorkRequest(countryId: String): OneTimeWorkRequest {
+        fun buildWorkRequest(countryId: String, delayMillis: Long = 0L): OneTimeWorkRequest {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.UNMETERED)
                 .setRequiresBatteryNotLow(true)
                 .build()
             return OneTimeWorkRequestBuilder<OfflineCountryDownloadWorker>()
                 .setConstraints(constraints)
+                .setInitialDelay(Duration.ofMillis(delayMillis))
                 .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF)
                 .setInputData(workDataOf(OfflineCountryDownloadWorker.KEY_COUNTRY_ID to countryId))
                 .addTag(WORK_TAG)

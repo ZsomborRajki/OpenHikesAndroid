@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -33,6 +34,18 @@ enum class OfflineFileTransferStatus {
 }
 
 /**
+ * A transfer that ended for a reason that can pass by itself, so the same request is worth sending
+ * again: no answer came, the connection broke off, or the server answered `5xx`. [retryAfter] is
+ * that answer's `Retry-After` header. What was written before it stays in the partial file.
+ *
+ * Every other [IOException] from [OfflineCountryServer.downloadFile] is final, because the same
+ * request would end the same way: a refusal, an ignored or wrong range, a body that ended without
+ * adding a byte, or a disk that takes no more.
+ */
+class OfflineConnectionException(message: String, cause: IOException? = null, val retryAfter: String? = null) :
+    IOException(message, cause)
+
+/**
  * Network seam for fetching `countries/manifest.json` and downloading country `.pmtiles` archives
  * with HTTP `Range` resume support.
  */
@@ -44,7 +57,8 @@ interface OfflineCountryServer {
     /**
      * Streams [file] into [destinationFile], resuming from [partialFile] when present, honoring
      * optional [maxBytesToTransfer] slice bounds and [shouldContinue] cooperative stop checks, and
-     * reporting cumulative bytes written via [onProgress].
+     * reporting cumulative bytes written via [onProgress]. Throws [OfflineConnectionException] where
+     * trying again can help, and any other [IOException] where it cannot.
      */
     suspend fun downloadFile(
         file: OfflineCountryFile,
@@ -120,7 +134,7 @@ internal class HttpOfflineCountryServer @Inject constructor(
 
         val request = buildDownloadRequest(url, resumeOffset, sliceBytes)
         val call = downloadClient.newCall(request)
-        call.executeCancellably { response ->
+        call.executeOrConnectionError { response ->
             var keepConnection = false
             try {
                 val plan = resolveOfflineTransferPlan(response, transferRequest)
@@ -174,10 +188,11 @@ internal class HttpOfflineCountryServer @Inject constructor(
         val outcome = copyStreamToPartial(ctx)
         val status = when {
             outcome.interrupted -> OfflineFileTransferStatus.INTERRUPTED
-            outcome.bytesThisCall < ctx.plan.bytesLimit -> throw IOException(
-                "Unexpected EOF after ${outcome.bytesThisCall} of ${ctx.plan.bytesLimit} bytes " +
+            outcome.bytesThisCall < ctx.plan.bytesLimit -> {
+                val message = "Unexpected EOF after ${outcome.bytesThisCall} of ${ctx.plan.bytesLimit} bytes " +
                     "for ${ctx.file.fileName}"
-            )
+                throw if (outcome.bytesThisCall > 0L) OfflineConnectionException(message) else IOException(message)
+            }
 
             outcome.totalWritten == ctx.file.byteCount -> OfflineFileTransferStatus.COMPLETE
             else -> OfflineFileTransferStatus.PARTIAL_SLICE
@@ -235,7 +250,7 @@ internal class HttpOfflineCountryServer @Inject constructor(
             } else {
                 val remaining = ctx.plan.bytesLimit - bytesThisCall
                 val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-                val read = input.read(buffer, 0, toRead)
+                val read = input.readOrConnectionError(buffer, toRead)
                 if (read <= 0) {
                     reachedEof = true
                 } else {
@@ -270,6 +285,26 @@ internal class HttpOfflineCountryServer @Inject constructor(
         const val HEADER_RANGE = "Range"
         const val STREAM_BUFFER_BYTES = 64 * 1024
     }
+}
+
+/** Runs [block] on the answer to this call, or throws [OfflineConnectionException] when none came. */
+private suspend fun <T> Call.executeOrConnectionError(block: suspend (Response) -> T): T {
+    var answered = false
+    return try {
+        executeCancellably { response ->
+            answered = true
+            block(response)
+        }
+    } catch (ex: IOException) {
+        throw if (answered) ex else OfflineConnectionException("No answer from the server", ex)
+    }
+}
+
+/** Reads from the connection. Kept apart from the write to disk, whose failure is final. */
+private fun InputStream.readOrConnectionError(buffer: ByteArray, length: Int): Int = try {
+    read(buffer, 0, length)
+} catch (ex: IOException) {
+    throw OfflineConnectionException("The connection broke off", ex)
 }
 
 /**

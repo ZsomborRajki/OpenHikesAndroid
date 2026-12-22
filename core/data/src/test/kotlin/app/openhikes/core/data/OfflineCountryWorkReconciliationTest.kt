@@ -668,7 +668,7 @@ class OfflineCountryWorkReconciliationTest {
             return result
         }
 
-        override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult {
+        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long): OfflineDownloadEnqueueResult {
             operations.add("continue $countryId")
             workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
             return OfflineDownloadEnqueueResult.ENQUEUED

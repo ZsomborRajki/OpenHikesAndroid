@@ -36,6 +36,7 @@ import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkShareLayout
+import app.openhikes.core.network.OfflineConnectionException
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
 import app.openhikes.core.network.TileNetworkPolicy
@@ -74,6 +75,12 @@ class OfflineCountryDownloadWorkerTest {
         assertThat(request.workSpec.constraints.requiredNetworkType).isEqualTo(NetworkType.UNMETERED)
         assertThat(request.workSpec.constraints.requiresBatteryNotLow()).isTrue()
         assertThat(request.workSpec.input.getString(OfflineCountryDownloadWorker.KEY_COUNTRY_ID)).isEqualTo("AT")
+        assertThat(request.workSpec.initialDelay).isEqualTo(0L)
+
+        // The next try waits, and then for unmetered Wi-Fi and a battery that is not low like any other run.
+        val nextTry = WorkManagerOfflineCountryDownloadScheduler.buildWorkRequest("AT", delayMillis = 60_000L)
+        assertThat(nextTry.workSpec.initialDelay).isEqualTo(60_000L)
+        assertThat(nextTry.workSpec.constraints).isEqualTo(request.workSpec.constraints)
     }
 
     @Test
@@ -140,7 +147,7 @@ class OfflineCountryDownloadWorkerTest {
     }
 
     @Test
-    fun workerFailsWithoutContinuationOnRangeOrEofIOExceptionPreservesPrefixAndRecoversOnRetry() = runTest {
+    fun workerFailsAtOnceOnAnAnswerItCannotUsePreservesPrefixAndRecoversOnRetry() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dispatcher = StandardTestDispatcher(testScheduler)
         val tileBytes = "austria-resume-after-failure".encodeToByteArray()
@@ -168,7 +175,8 @@ class OfflineCountryDownloadWorkerTest {
             val partialFile = harness.store.partialFileFor(file)
             assertThat(partialFile.readBytes()).isEqualTo(archive.copyOfRange(0, sliceBudget.toInt()))
 
-            // Slice 2 hits ignored Range / wrong start / premature EOF (IOException): stops without looping.
+            // Slice 2 gets an answer that would be the same again (an ignored Range, a wrong start, a
+            // 4xx) or a full disk: no try follows. Connection errors do get one, see below.
             server.nextBehavior = ScriptedBehavior.THROW_IO_EXCEPTION
             assertThat(buildWorker(context, "AT", harness.repository, harness.scheduler).doWork())
                 .isEqualTo(ListenableWorker.Result.success())
@@ -186,6 +194,95 @@ class OfflineCountryDownloadWorkerTest {
             assertThat(server.recordedStartOffsets.drop(2).first()).isEqualTo(sliceBudget)
             assertThat(harness.repository.state.value.installed["AT"]?.country?.build).isEqualTo("20261117")
             assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(tileBytes)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @Test
+    fun workerRecoversOnTheSecondTryAfterAConnectionErrorFromTheBytesOnDisk() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tileBytes = "austria-second-try".encodeToByteArray()
+        val archive = PMTilesWriter.buildArchive(
+            tiles = listOf(PMTilesWriter.TileSpec(z = 14, x = 8_770, y = 5_710, payload = tileBytes))
+        )
+        val austria = buildCountry("AT", "20261117", archive)
+        val server = ScriptedCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria)),
+            payloads = mapOf(austria.files.single().fileName to archive),
+            ioDispatcher = dispatcher
+        )
+        val harness = createWorkerHarness(server, dispatcher, maxAttemptBytes = 1_000_000L)
+        try {
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+
+            // The connection breaks off after some bytes: the run ends with the next one planned.
+            server.nextBehavior = ScriptedBehavior.BREAK_OFF
+            assertThat(buildWorker(context, "AT", harness.repository, harness.scheduler).doWork())
+                .isEqualTo(ListenableWorker.Result.success())
+            assertThat(harness.scheduler.continuedIds).containsExactly("AT")
+            assertThat(harness.scheduler.continuedDelays).containsExactly(30_000L)
+            val waiting = harness.repository.state.value.downloads.getValue("AT")
+            assertThat(waiting.phase).isEqualTo(OfflineDownloadPhase.RETRYING)
+            assertThat(waiting.failure).isNull()
+            assertThat(waiting.writtenBytes).isEqualTo(BREAK_OFF_BYTES.toLong())
+
+            server.nextBehavior = ScriptedBehavior.NORMAL_SLICE
+            assertThat(driveWorkerUntilIdle(context, "AT", harness)).isEqualTo(1)
+            assertThat(server.recordedStartOffsets).containsExactly(0L, BREAK_OFF_BYTES.toLong()).inOrder()
+            assertThat(harness.repository.state.value.downloads).isEmpty()
+            assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(tileBytes)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @Test
+    fun workerGivesUpAfterTheLastTryAndDoesNotLoop() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = PMTilesWriter.buildArchive(
+            tiles = listOf(
+                PMTilesWriter.TileSpec(z = 14, x = 8_770, y = 5_710, payload = "gives-up".encodeToByteArray())
+            )
+        )
+        val austria = buildCountry("AT", "20261117", archive)
+        val server = ScriptedCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria)),
+            payloads = mapOf(austria.files.single().fileName to archive),
+            ioDispatcher = dispatcher
+        )
+        val harness = createWorkerHarness(server, dispatcher, maxAttemptBytes = 1_000_000L)
+        try {
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+            server.nextBehavior = ScriptedBehavior.BREAK_OFF
+            assertThat(buildWorker(context, "AT", harness.repository, harness.scheduler).doWork())
+                .isEqualTo(ListenableWorker.Result.success())
+
+            // Nothing answers any more. The first error and five tries, each after a longer wait.
+            server.nextBehavior = ScriptedBehavior.NO_ANSWER
+            assertThat(driveWorkerUntilIdle(context, "AT", harness)).isEqualTo(5)
+            assertThat(harness.scheduler.continuedDelays)
+                .containsExactly(30_000L, 60_000L, 120_000L, 240_000L, 480_000L)
+                .inOrder()
+            val failed = harness.repository.state.value.downloads.getValue("AT")
+            assertThat(failed.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+            assertThat(failed.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
+            assertThat(failed.writtenBytes).isEqualTo(BREAK_OFF_BYTES.toLong())
+
+            // A request run again transfers nothing and plans nothing more.
+            assertThat(driveWorkerUntilIdle(context, "AT", harness)).isEqualTo(1)
+            assertThat(server.recordedStartOffsets).hasSize(6)
+
+            // The hiker's own Try Again has its tries before it once more.
+            harness.repository.retryDownload("AT")
+            assertThat(buildWorker(context, "AT", harness.repository, harness.scheduler).doWork())
+                .isEqualTo(ListenableWorker.Result.success())
+            assertThat(harness.scheduler.continuedDelays.last()).isEqualTo(30_000L)
+            assertThat(harness.scheduler.continuedDelays).hasSize(6)
         } finally {
             harness.archives.close()
         }
@@ -563,6 +660,8 @@ class OfflineCountryDownloadWorkerTest {
     private enum class ScriptedBehavior {
         NORMAL_SLICE,
         THROW_IO_EXCEPTION,
+        BREAK_OFF,
+        NO_ANSWER,
         STALL_PARTIAL_SLICE,
         STALL_INTERRUPTED
     }
@@ -596,6 +695,14 @@ class OfflineCountryDownloadWorkerTest {
             when (nextBehavior) {
                 ScriptedBehavior.THROW_IO_EXCEPTION ->
                     throw IOException("Rejected unusable range response for ${file.fileName}")
+
+                ScriptedBehavior.BREAK_OFF -> {
+                    partialFile.appendBytes(bytes.copyOfRange(existing, existing + BREAK_OFF_BYTES))
+                    onProgress((existing + BREAK_OFF_BYTES).toLong())
+                    throw OfflineConnectionException("Connection reset")
+                }
+
+                ScriptedBehavior.NO_ANSWER -> throw OfflineConnectionException("Failed to connect")
 
                 ScriptedBehavior.STALL_PARTIAL_SLICE -> {
                     if (existing > 0) partialFile.writeBytes(bytes.copyOfRange(0, existing))
@@ -643,6 +750,7 @@ class OfflineCountryDownloadWorkerTest {
     private class StubScheduler : OfflineCountryDownloadScheduler {
         val enqueuedIds = mutableListOf<String>()
         val continuedIds = mutableListOf<String>()
+        val continuedDelays = mutableListOf<Long>()
         val cancelledIds = mutableListOf<String>()
         val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
         var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
@@ -658,8 +766,9 @@ class OfflineCountryDownloadWorkerTest {
             return result
         }
 
-        override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult {
+        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long): OfflineDownloadEnqueueResult {
             continuedIds.add(countryId)
+            continuedDelays.add(delayMillis)
             val result = onEnqueueContinuation?.invoke(countryId) ?: nextContinuationResult
             if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
                 workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
@@ -761,5 +870,9 @@ class OfflineCountryDownloadWorkerTest {
         override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
         override suspend fun setWalkShareLayout(layout: WalkShareLayout) =
             state.update { it.copy(walkShareLayout = layout) }
+    }
+
+    private companion object {
+        const val BREAK_OFF_BYTES = 16
     }
 }

@@ -269,6 +269,7 @@
 
     <string name="offline_download_status_waiting_wifi">Wachten op wifi</string>
     <string name="offline_download_status_paused_conserving">Gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld</string>
+    <string name="offline_download_status_retrying">Wordt automatisch opnieuw geprobeerd</string>
     <string name="offline_download_status_downloading">%1$s van %2$s</string>
     <string name="offline_download_status_checking">Controleren…</string>
 </resources>
