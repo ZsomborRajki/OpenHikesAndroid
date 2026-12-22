@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapReliefStyle
-import app.openhikes.core.model.OPENHIKES_KEPT_MAX_ZOOM
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.ReliefHeights
 import kotlin.time.Duration.Companion.milliseconds
@@ -77,7 +76,9 @@ private const val RELIEF_TILE_SIZE = 256
 
 /**
  * Identity key for OpenHikes custom vector tile sources so MapLibre cleanly reloads tiles on
- * offline archive changes, online connectivity recovery, manifest archive moves, or max-zoom shifts.
+ * offline archive changes, manifest archive moves, max-zoom shifts, or a connection that came back
+ * after tiles were missing ([MissingMapTiles]). Losing or regaining a connection alone leaves it as
+ * it is: a new key takes every tile off the screen.
  */
 @Immutable
 internal data class OpenHikesVectorSourceSpec(
@@ -93,27 +94,28 @@ internal data class OpenHikesVectorSourceSpec(
 }
 
 /**
- * Computes canonical `(basemapMaxZoom, extrasMaxZoom)` for OpenHikes custom vector sources so
- * MapLibre overzooms z14 offline basemaps natively when zoom-15 Extra Detail archives are absent.
- *
- * With tiles kept near a hike ([keepsTiles]), the offline sources run as deep as the online ones,
- * to [OPENHIKES_KEPT_MAX_ZOOM]: the hiker kept the tiles they read the trail on, and the providers
- * draw that zoom from a shallower tile wherever only that is held.
+ * The deepest zoom the live map asks the OpenHikes sources for, with a connection or without: the
+ * providers draw it from a shallower tile wherever only that is held.
+ */
+internal fun openHikesVectorMaxZoom(serverMaxZoom: Int?): Int = (serverMaxZoom ?: OPENHIKES_ONLINE_DEFAULT_MAX_ZOOM)
+    .coerceIn(OPENHIKES_EXTRAS_MIN_ZOOM, OPENHIKES_ONLINE_DEFAULT_MAX_ZOOM)
+
+/**
+ * Computes canonical `(basemapMaxZoom, extrasMaxZoom)` for the sources of a picture of the map,
+ * drawn once with the connection as it is: with none, MapLibre overzooms z14 offline basemaps
+ * natively when zoom-15 Extra Detail archives are absent.
  */
 internal fun resolveOpenHikesVectorZooms(
     allowRemoteRequests: Boolean,
     onlineMaxZoom: Int?,
     offlineBasemapMaxZoom: Int,
-    offlineExtrasMaxZoom: Int,
-    keepsTiles: Boolean = false
+    offlineExtrasMaxZoom: Int
 ): Pair<Int, Int> = if (allowRemoteRequests) {
-    val maxOnline = (onlineMaxZoom ?: OPENHIKES_ONLINE_DEFAULT_MAX_ZOOM)
-        .coerceIn(OPENHIKES_EXTRAS_MIN_ZOOM, OPENHIKES_ONLINE_DEFAULT_MAX_ZOOM)
+    val maxOnline = openHikesVectorMaxZoom(onlineMaxZoom)
     maxOnline to maxOnline
 } else {
-    val keptMax = if (keepsTiles) OPENHIKES_KEPT_MAX_ZOOM else 0
-    val basemapMax = maxOf(offlineBasemapMaxZoom.takeIf { it > 0 } ?: OPENHIKES_OFFLINE_DEFAULT_MAX_ZOOM, keptMax)
-    val extrasMax = maxOf(offlineExtrasMaxZoom.takeIf { it > 0 } ?: basemapMax, keptMax)
+    val basemapMax = offlineBasemapMaxZoom.takeIf { it > 0 } ?: OPENHIKES_OFFLINE_DEFAULT_MAX_ZOOM
+    val extrasMax = offlineExtrasMaxZoom.takeIf { it > 0 } ?: basemapMax
     basemapMax to extrasMax.coerceAtLeast(OPENHIKES_EXTRAS_MIN_ZOOM)
 }
 
@@ -188,7 +190,10 @@ private object OpenHikesGroundKinds {
  * these slots and stays on top of them.
  */
 internal enum class OpenHikesVectorLayerSlot {
-    /** The sea, under everything. */
+    /**
+     * What shows where no tile has drawn anything, under everything. Not the sea: that is a water
+     * polygon at every zoom, and ground with no map must not look like a lake.
+     */
     BACKGROUND,
 
     /** Earth, landcover, landuse and parks. */
@@ -321,8 +326,8 @@ internal fun OpenHikesVectorBaseLayers(
         for (slot in OpenHikesVectorLayerSlot.entries) {
             when (slot) {
                 OpenHikesVectorLayerSlot.BACKGROUND -> BackgroundLayer(
-                    id = "openhikes-bg-water",
-                    color = const(palette.water)
+                    id = "openhikes-bg-empty",
+                    color = const(palette.empty)
                 )
                 OpenHikesVectorLayerSlot.GROUND -> OpenHikesGroundLayers(
                     basemapSource = basemapSource,

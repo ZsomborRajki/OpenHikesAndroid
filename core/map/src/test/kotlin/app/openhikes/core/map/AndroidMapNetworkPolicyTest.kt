@@ -13,6 +13,7 @@ import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.network.AndroidTileNetworkPolicy
+import app.openhikes.core.network.BrowsedVectorTiles
 import app.openhikes.core.network.ObservedNetworkCapabilities
 import app.openhikes.core.network.SystemNetworkListener
 import app.openhikes.core.network.SystemNetworkRegistration
@@ -246,11 +247,12 @@ class AndroidMapNetworkPolicyTest {
                 okHttpClient = OkHttpClient(),
                 archivesManager = archivesManager,
                 tileNetworkPolicy = tilePolicy,
+                browsedTiles = BrowsedVectorTiles(tempFolder.newFolder(), TestClock()),
                 clock = TestClock(),
                 ioDispatcher = dispatcher,
                 applicationScope = backgroundScope
             )
-            val provider = OpenHikesBasemapTileProvider(DownloadedTile, networkClient, tilePolicy, KeptVectorTiles.None)
+            val provider = OpenHikesBasemapTileProvider(DownloadedTile, networkClient, KeptVectorTiles.None)
             block(
                 TileFixture(dispatcher, source, tilePolicy, AndroidMapNetworkPolicy(tilePolicy), provider, networkHits)
             )

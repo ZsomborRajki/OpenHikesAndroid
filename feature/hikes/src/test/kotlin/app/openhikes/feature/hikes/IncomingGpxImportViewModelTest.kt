@@ -70,10 +70,11 @@ class IncomingGpxImportViewModelTest {
 
         viewModel.onIncomingGpx(TRAVERSE_URI, requireGpxFileName = true)
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.failure).isEqualTo(GpxImportFailure.UNREADABLE)
+        val failure = checkNotNull(viewModel.uiState.value.failure)
+        assertThat(failure.reason).isEqualTo(GpxImportFailure.UNREADABLE)
         assertThat(repo.hikes.first()).isEmpty()
 
-        viewModel.onDismissFailure()
+        viewModel.onDismissFailure(failure.token)
         advanceUntilIdle()
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
         viewModel.onIncomingGpx(LOOP_URI, requireGpxFileName = true)
@@ -110,11 +111,13 @@ class IncomingGpxImportViewModelTest {
         viewModel.onIncomingGpx(BROKEN_URI)
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.failure).isEqualTo(GpxImportFailure.UNREADABLE)
+        val failure = checkNotNull(viewModel.uiState.value.failure)
+        assertThat(failure.reason).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(failure.fileName).isEqualTo("Broken.gpx")
         assertThat(viewModel.uiState.value.hikeToOpen).isNull()
         assertThat(repo.hikes.first()).isEmpty()
 
-        viewModel.onDismissFailure()
+        viewModel.onDismissFailure(failure.token)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.failure).isNull()
     }
@@ -653,7 +656,8 @@ class IncomingGpxImportViewModelTest {
         viewModel.onIncomingGpxFiles(listOf(LOOP_URI, CROWDED_URI, BROKEN_URI))
         advanceUntilIdle()
         // A slow cloud file: the share says where it is rather than leave nothing on the screen.
-        assertThat(viewModel.uiState.value.importProgress).isEqualTo(GpxImportProgress(position = 2, total = 3))
+        val notice = checkNotNull(viewModel.uiState.value.importProgress)
+        assertThat(notice.progress).isEqualTo(GpxImportProgress(position = 2, total = 3))
 
         // The system ends the app now: the share is not resumed, but said when the hiker returns.
         val restored = incomingViewModel(repo, savedState = savedState.copied())
@@ -663,7 +667,7 @@ class IncomingGpxImportViewModelTest {
         assertThat(interrupted.importedHikeCount).isEqualTo(1)
         assertThat(interrupted.stoppedCount).isEqualTo(2)
 
-        viewModel.onStopImport()
+        viewModel.onStopImport(notice.token)
         advanceUntilIdle()
         val stopped = viewModel.uiState.value
         assertThat(stopped.importProgress).isNull()
