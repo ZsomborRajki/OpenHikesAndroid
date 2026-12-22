@@ -15,7 +15,8 @@ import app.openhikes.core.model.TrailPlaceSymbol
  * **The name decides only beside a time**, for a reader that drops a symbol it has no glyph for or
  * swaps ours for its own but keeps the name and time. A photo needs its time to be kept at all, so a
  * timeless waypoint called *Photo* is a place: far likelier one our exporter wrote than a photo
- * another reader stripped of both its symbol and its time.
+ * another reader stripped of both its symbol and its time. A time that cannot be true still counts
+ * as one here: a camera whose clock was never set took a photo all the same.
  *
  * That fallback only ever applies to a file another app has rewritten, where most timed waypoints
  * are the hiker's own places (Garmin, OsmAnd and others stamp every waypoint with a time). It reads
@@ -28,7 +29,7 @@ internal object GpxWaypointKind {
     private const val PHOTOGRAPH_MARKER = "Photo"
 
     fun isPhotograph(raw: RawGpxPoint): Boolean =
-        isPhotograph(symbol = raw.symbol, name = raw.name, isTimed = raw.timestampEpochMillis != null)
+        isPhotograph(symbol = raw.symbol, name = raw.name, isTimed = raw.isTimed)
 
     fun isPhotograph(symbol: String?, name: String?, isTimed: Boolean): Boolean {
         val trimmedSymbol = symbol?.trim().orEmpty()
