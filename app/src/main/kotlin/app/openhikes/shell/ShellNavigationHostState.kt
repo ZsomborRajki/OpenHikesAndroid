@@ -25,7 +25,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.map.CommunityMapNavigationEvent
-import app.openhikes.core.map.MapFocus
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -272,7 +272,8 @@ internal fun rememberShellNavigationHost(
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     onRequestEndWalkForRecording: () -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
-    onMapFocusChanged: (MapFocus) -> Unit,
+    mapFocusGate: MapFocusGate,
+    currentSearchQuery: () -> String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
@@ -297,7 +298,7 @@ internal fun rememberShellNavigationHost(
         onClearSearch = onClearSearch
     )
     OpenTrailMakerOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
-    ReportMapFocusEffect(controllers, searchQueryState, onMapFocusChanged)
+    ReportMapFocusEffect(controllers, searchQueryState, currentSearchQuery, mapFocusGate)
     CoordinateShellNavigation(
         controllers = controllers,
         showAttributionDialog = showAttributionDialog,
@@ -322,6 +323,7 @@ internal fun rememberShellNavigationHost(
     }
     val homeScope = actions.toHomeScope(
         searchQueryState = searchQueryState,
+        currentSearchQuery = currentSearchQuery,
         isSearchActiveState = controllers.isSearchActiveState,
         isSheetCoveringMapState = isSheetCoveringMapState,
         showsInlineSearch = shellLayout == ShellLayout.SIDE_PANEL,
@@ -341,6 +343,7 @@ internal fun rememberShellNavigationHost(
 
 private fun ShellNavActions.toHomeScope(
     searchQueryState: State<String>,
+    currentSearchQuery: () -> String,
     isSearchActiveState: State<Boolean>,
     isSheetCoveringMapState: State<Boolean>,
     showsInlineSearch: Boolean,
@@ -362,7 +365,8 @@ private fun ShellNavActions.toHomeScope(
     onOpenPlace = onOpenPlace,
     onOpenCommunityPreview = onOpenCommunityPreview,
     onOpenRecording = onOpenRecording,
-    onHikeDeleted = onHikeDeleted
+    onHikeDeleted = onHikeDeleted,
+    currentSearchQuery = currentSearchQuery
 )
 
 private fun buildShellNavigationHostState(

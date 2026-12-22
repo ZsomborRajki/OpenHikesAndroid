@@ -39,6 +39,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -326,6 +328,8 @@ class HomeSearchViewModelTest {
                 val pending = harness.submitAndHold("Watzmann")
 
                 choose(harness)
+                harness.advanceAll(10L)
+                assertWithMessage("$choice stops the lookup").that(harness.isLookupUnderWay()).isFalse()
                 pending.complete(answer)
                 harness.advanceAll(50L)
 
@@ -523,6 +527,10 @@ class HomeSearchViewModelTest {
         /** The places the home screen was handed to open, in order. */
         val openedPlaces = mutableListOf<MapPlaceSuggestion>()
         private var home: Job? = null
+        private var lookup: Job? = null
+
+        /** Whether the last lookup held with [submitAndHold] would still go on to a second request. */
+        fun isLookupUnderWay(): Boolean = checkNotNull(lookup).isActive
 
         /** Stands in for the home screen, which takes a submitted search's answer when it sees one. */
         fun showHome() {
@@ -540,7 +548,10 @@ class HomeSearchViewModelTest {
         /** Submits [query] to a place source that answers when the test says, cancelled or not. */
         fun submitAndHold(query: String): CompletableDeferred<MapSearchResult> {
             val pending = CompletableDeferred<MapSearchResult>()
-            placeSource.resolveProvider = { _, _ -> withContext(NonCancellable) { pending.await() } }
+            placeSource.resolveProvider = { _, _ ->
+                lookup = currentCoroutineContext().job
+                withContext(NonCancellable) { pending.await() }
+            }
             viewModel.onQueryChanged(query)
             viewModel.onSubmitQuery(query)
             advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)

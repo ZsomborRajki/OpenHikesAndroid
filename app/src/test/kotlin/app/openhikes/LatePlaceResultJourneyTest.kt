@@ -2,20 +2,26 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.di.MapPlaceSearchModule
 import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.CommunityIdentity
 import app.openhikes.core.model.GeoCoordinate
@@ -151,6 +157,91 @@ class LatePlaceResultJourneyTest {
         }
     }
 
+    @Test
+    fun aSearchPastedAndSubmittedAtOnceStillOpensItsPlace() = assertPastedSearchOpensItsPlace()
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun aSearchPastedAndSubmittedAtOnceBesideTheMapStillOpensItsPlace() = assertPastedSearchOpensItsPlace()
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun aHikeTappedOnTheMapAsTheAnswerComesStaysOpen() {
+        ActivityScenario.launch<MainActivity>(searchIntent(seedTrails = true)).use { _ ->
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
+                renderer.lastOverlayState.value?.libraryLines.orEmpty().isNotEmpty()
+            }
+            submitSearch("Watzmann")
+            composeRule.runOnIdle {
+                renderer.simulateCameraMove(MapCameraState(center = GOTZENALM, zoom = 14.0))
+                renderer.simulateMapTap(GOTZENALM)
+                lateAnswer.complete(MapSearchResult.Found(WATZMANN))
+            }
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText("Gotzenalm"),
+                WAIT_MILLIS
+            )
+            composeRule.waitForIdle()
+            assertPlaceNeverOpened()
+        }
+    }
+
+    @Test
+    fun typingOnAsTheAnswerComesKeepsTheSearchOpen() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
+            submitSearch("Watzmann")
+            val field = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).fetchSemanticsNode().config
+            composeRule.runOnIdle {
+                lateAnswer.complete(MapSearchResult.Found(WATZMANN))
+                field[SemanticsActions.SetText].action?.invoke(AnnotatedString("Watzmannhaus"))
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("Watzmannhaus")
+            assertPlaceNeverOpened()
+        }
+    }
+
+    @Test
+    fun leavingTheSearchWithBackDropsItsPlace() = assertBackDropsThePlace()
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun leavingTheSearchBesideTheMapWithBackDropsItsPlace() = assertBackDropsThePlace()
+
+    private fun assertBackDropsThePlace() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
+            submitSearch("Watzmann")
+            Espresso.pressBack()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON), WAIT_MILLIS)
+
+            answerLate()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsDisplayed()
+            assertPlaceNeverOpened()
+        }
+    }
+
+    /** Pastes and presses Enter before the app draws again, as a hardware keyboard can. */
+    private fun assertPastedSearchOpensItsPlace() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            val field = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).fetchSemanticsNode().config
+            composeRule.runOnUiThread {
+                field[SemanticsActions.RequestFocus].action?.invoke()
+                field[SemanticsActions.SetText].action?.invoke(AnnotatedString("Watzmann"))
+                field[SemanticsActions.OnImeAction].action?.invoke()
+            }
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) { placeSource.resolveRequests.isNotEmpty() }
+
+            answerLate()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
+            composeRule.onNodeWithText("Watzmann").assertIsDisplayed()
+        }
+    }
+
     private fun submitSearch(text: String) {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement(text)
@@ -172,7 +263,7 @@ class LatePlaceResultJourneyTest {
     private fun movesToThePlace(command: MapCameraCommand): Boolean =
         command is MapCameraCommand.MoveTo && command.center == WATZMANN.coordinate
 
-    private fun searchIntent(communityScenario: String? = null): Intent =
+    private fun searchIntent(communityScenario: String? = null, seedTrails: Boolean = false): Intent =
         Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java).apply {
             putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
             putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
@@ -180,11 +271,13 @@ class LatePlaceResultJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
             if (communityScenario != null) putExtra(LaunchConfigReader.EXTRA_COMMUNITY, communityScenario)
+            if (seedTrails) putExtra(LaunchConfigReader.EXTRA_SEED_NEARBY_TRAILS, "true")
         }
 
     private companion object {
         const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         val PRESSED = GeoCoordinate(latitude = 47.80, longitude = 12.70)
+        val GOTZENALM = GeoCoordinate(latitude = 47.581, longitude = 13.001)
         val WATZMANN = MapPlaceSuggestion(
             id = "watzmann",
             title = "Watzmann",

@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -65,7 +66,8 @@ internal class PlaceSearchAnswer(val query: String, val result: MapSearchResult,
  * A submitted search can be answered long after the hiker has moved on, whether or not it was
  * cancelled. Its answer waits in [placeSearchAnswer] for the home screen, and opens a place or says
  * why there is none only if [MapFocusGate] says nothing newer has happened since; see
- * [onPlaceSearchAnswered].
+ * [onPlaceSearchAnswered]. A lookup the hiker has moved on from is cancelled as soon as the gate
+ * says so, so it never goes on to ask the network a second time.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel
@@ -319,9 +321,16 @@ class HomeSearchViewModel @Inject constructor(
         val region = mapCameraTracker.currentCommunityRegionOrNull()
         isSubmittingPlaceFlow.value = true
         submitJob = viewModelScope.launch {
+            val movedOn = launch {
+                combine(mapFocusGate.revision, recordingController.state, trailWalkController.sessionState) { _, _, _ ->
+                    mapFocusGate.holds(focus, underWay())
+                }.first { holds -> !holds }
+                cancelSubmitTask()
+            }
             val result = try {
                 mapPlaceSearchSource.resolve(query = trimmed, biasRegion = region)
             } finally {
+                movedOn.cancel()
                 if (submitGeneration == token) {
                     isSubmittingPlaceFlow.value = false
                 }

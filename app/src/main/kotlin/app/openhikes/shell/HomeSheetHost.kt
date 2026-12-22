@@ -126,8 +126,9 @@ internal fun HomeSheetHost(
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
     val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
-    LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(searchQuery) }
-    TakePlaceSearchAnswer(searchViewModel, onOpenPlace = scope.onOpenPlace)
+    // The effect runs a moment after the query it was started for, which may have moved on by then.
+    LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(scope.currentSearchQuery()) }
+    TakePlaceSearchAnswer(searchViewModel, scope)
 
     Column(modifier = modifier.fillMaxSize()) {
         if (scope.showsInlineSearch) {
@@ -194,20 +195,30 @@ private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusReques
 /**
  * Takes a submitted search's answer once it is there. The home screen does it for both layouts, as
  * it shows the failure dialog for both, so the place opens in the shell on screen when the answer
- * came rather than the one that was there when the hiker pressed Search. It takes the answer a frame
- * after it came, once the shell has reported everything the hiker did before it.
+ * came rather than the one that was there when the hiker pressed Search. The query is brought up to
+ * date first, so a letter typed in the same frame still counts as typing on.
  */
 @Composable
-private fun TakePlaceSearchAnswer(searchViewModel: HomeSearchViewModel, onOpenPlace: (MapPlaceSuggestion) -> Unit) {
-    val currentOnOpenPlace by rememberUpdatedState(onOpenPlace)
+private fun TakePlaceSearchAnswer(searchViewModel: HomeSearchViewModel, scope: ShellHomeScope) {
+    val currentScope by rememberUpdatedState(scope)
     val answer by searchViewModel.placeSearchAnswer.collectAsStateWithLifecycle()
     LaunchedEffect(answer) {
-        if (answer != null) searchViewModel.onPlaceSearchAnswered { place -> currentOnOpenPlace(place) }
+        if (answer != null) {
+            searchViewModel.onQueryChanged(currentScope.currentSearchQuery())
+            searchViewModel.onPlaceSearchAnswered { place -> currentScope.onOpenPlace(place) }
+        }
     }
 }
 
+/**
+ * Submits what the field holds now. The search is marked open first: the full-screen bar says so only
+ * once it has begun to open, and a search opening then would count as newer than its own submission.
+ */
 internal fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
-    onSubmitQuery(query = scope.searchQueryState.value)
+    val query = scope.currentSearchQuery()
+    if (query.isBlank()) return
+    scope.onTopSearchExpandedChange(true)
+    onSubmitQuery(query)
 }
 
 internal fun HomeSearchViewModel.clearSearch(scope: ShellHomeScope) {

@@ -22,7 +22,7 @@ import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCommunityOverlay
-import app.openhikes.core.map.MapFocus
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapRouteHighlight
@@ -134,7 +134,8 @@ internal data class ShellWalkDialogCallbacks(
  * [showsInlineSearch] tells the home content whether it hosts the search field itself (docked at
  * the top of the side panel on wide windows) or the shell shows it as a pill over the map.
  * [isSearchActiveState] is the shell's record of an open search session, which outlives either
- * field so the session can move between them when the window changes size.
+ * field so the session can move between them when the window changes size. [currentSearchQuery]
+ * reads the query as typed so far: [searchQueryState] can lag a frame behind the field.
  *
  * [chips] are the home shortcut chips. On compact windows the shell floats them over the map under
  * the search pill; on wide windows the home content shows them under its docked search field.
@@ -160,7 +161,8 @@ data class ShellHomeScope(
     val onOpenPlace: (MapPlaceSuggestion) -> Unit = {},
     val onOpenCommunityPreview: (String) -> Unit = {},
     val onOpenRecording: () -> Unit = {},
-    val onHikeDeleted: (HikeId) -> Unit
+    val onHikeDeleted: (HikeId) -> Unit,
+    val currentSearchQuery: () -> String = { searchQueryState.value }
 )
 
 /**
@@ -180,7 +182,6 @@ fun OpenHikesApp(
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
-    onMapFocusChanged: (MapFocus) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
@@ -238,7 +239,7 @@ fun OpenHikesApp(
         ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
-        onMapFocusChanged = onMapFocusChanged,
+        mapFocusGate = shellViewModel.mapFocusGate,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
         onClearSearch = shellViewModel::onClearSearch,
         cameraChrome = shellViewModel.createCameraChrome(),
@@ -350,7 +351,7 @@ internal fun OpenHikesShellContent(
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
-    onMapFocusChanged: (MapFocus) -> Unit = {},
+    mapFocusGate: MapFocusGate = remember { MapFocusGate() },
     homeContent: @Composable (ShellHomeScope) -> Unit
 ) {
     val shellLayout = resolveShellLayout(windowSizeClass)
@@ -369,7 +370,8 @@ internal fun OpenHikesShellContent(
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onRequestEndWalkForRecording = walkDialogs.onRequestEndWalkForRecording,
         onSyncBackStack = onSyncBackStack,
-        onMapFocusChanged = onMapFocusChanged,
+        mapFocusGate = mapFocusGate,
+        currentSearchQuery = topSearch.currentQuery,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,

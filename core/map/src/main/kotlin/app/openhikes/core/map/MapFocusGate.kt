@@ -3,6 +3,9 @@ package app.openhikes.core.map
 import app.openhikes.core.model.MapActivity
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * What the hiker has in front of them, as far as work finishing in the background is concerned:
@@ -27,9 +30,14 @@ data class MapFocusToken(val revision: Long, val underWay: MapActivity?)
  *
  * Every change of [MapFocus] the shell reports is a newer choice: opening another hike, a searched
  * place or a dropped pin, a community trail or Trail Maker, searching, Back. So is each new
- * [claim], which makes a second import newer than the first, and a link opened from outside
- * ([noteChoice]) before the shell has drawn it. A token stays good only while nothing newer has
- * happened, so at most one token is ever current.
+ * [claim], which makes a second import newer than the first, and a choice the shell has yet to act
+ * on ([noteChoice]): a link opened from outside, a trail tapped on the map, a question the hiker
+ * asked for. A token stays good only while nothing newer has happened, so at most one token is ever
+ * current.
+ *
+ * The shell reports a change only once it has drawn it, a frame after the tap. [claim] and [holds]
+ * therefore first ask the shell what it shows at that moment ([follow]), so a tap in that frame is
+ * never missed, and what was on screen before a claim is never counted against it afterwards.
  *
  * A recording or a walk that starts, or one that takes the place of another, is a newer choice
  * too. It is compared from the controllers' own state, which callers pass to [claim] and [holds],
@@ -47,8 +55,12 @@ data class MapFocusToken(val revision: Long, val underWay: MapActivity?)
  */
 @Singleton
 class MapFocusGate @Inject constructor() {
-    private var revision = 0L
+    private val revisionState = MutableStateFlow(0L)
     private var lastFocus: MapFocus? = null
+    private var shell: (() -> MapFocus)? = null
+
+    /** Moves on with every newer choice, for work that should stop once its token no longer holds. */
+    val revision: StateFlow<Long> = revisionState.asStateFlow()
 
     /**
      * A new shell is starting with nothing restored: its first [observe] is where things start,
@@ -59,18 +71,33 @@ class MapFocusGate @Inject constructor() {
         lastFocus = null
     }
 
+    /** The shell on screen answers what it shows right now with [focus], until [unfollow]. */
+    @Synchronized
+    fun follow(focus: () -> MapFocus) {
+        shell = focus
+    }
+
+    /** The shell that answered with [focus] is gone; one that has replaced it stays. */
+    @Synchronized
+    fun unfollow(focus: () -> MapFocus) {
+        if (shell === focus) shell = null
+    }
+
     /** The shell now shows [focus]; any change from the last one reported is a newer choice. */
     @Synchronized
     fun observe(focus: MapFocus) {
         val previous = lastFocus
         lastFocus = focus
-        if (previous != null && previous != focus) revision += 1
+        if (previous != null && previous != focus) advance()
     }
 
-    /** The hiker chose something the shell hasn't drawn yet, such as a link opened from outside. */
+    /**
+     * The hiker chose something the shell hasn't drawn yet, such as a link opened from outside or a
+     * trail tapped on the map, or something [MapFocus] doesn't show, such as a question about Stop.
+     */
     @Synchronized
     fun noteChoice() {
-        revision += 1
+        advance()
     }
 
     /**
@@ -79,8 +106,9 @@ class MapFocusGate @Inject constructor() {
      */
     @Synchronized
     fun claim(underWay: MapActivity?): MapFocusToken {
-        revision += 1
-        return MapFocusToken(revision, underWay)
+        askShell()
+        advance()
+        return MapFocusToken(revisionState.value, underWay)
     }
 
     /**
@@ -89,6 +117,16 @@ class MapFocusGate @Inject constructor() {
      * ended.
      */
     @Synchronized
-    fun holds(token: MapFocusToken, underWay: MapActivity?): Boolean =
-        token.revision == revision && (underWay == null || underWay == token.underWay)
+    fun holds(token: MapFocusToken, underWay: MapActivity?): Boolean {
+        askShell()
+        return token.revision == revisionState.value && (underWay == null || underWay == token.underWay)
+    }
+
+    private fun askShell() {
+        shell?.let { observe(it()) }
+    }
+
+    private fun advance() {
+        revisionState.value += 1
+    }
 }
