@@ -34,6 +34,7 @@ import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
@@ -89,6 +90,9 @@ class TrailWidgetJourneyTest {
 
     @Inject
     lateinit var widgetSnapshotStore: WidgetSnapshotStore
+
+    @Inject
+    lateinit var trailWidgetPins: FakeTrailWidgetPins
 
     @Inject
     lateinit var widgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator
@@ -292,6 +296,7 @@ class TrailWidgetJourneyTest {
                 widgetSnapshotStore.savePinnedTrail(
                     SharedTrailSnapshot.fromHike(savedA, updatedAtEpochMillis = clock.nowEpochMillis())
                 )
+                trailWidgetPins.savePinnedHikeId(PLACED_WIDGET_ID, savedA.id)
                 widgetSnapshotCoordinator.onInstalledWidgetsChanged()
                 savedA to savedB
             }
@@ -407,5 +412,6 @@ class TrailWidgetJourneyTest {
 
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
+        const val PLACED_WIDGET_ID = 7
     }
 }

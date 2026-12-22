@@ -552,6 +552,16 @@ data class TrailStopRecent(
 data class TrailStopSearchResult(val id: String, val name: String, val subtitle: String, val coordinate: GeoCoordinate)
 
 /**
+ * Outcome of a Trail Maker stop search: the places that go by the typed name, or why there are none,
+ * which tells a name nobody knows ([MapSearchFailureReason.NO_RESULTS]) from a search nobody answered.
+ */
+sealed interface TrailStopSearchAnswer {
+    data class Found(val results: List<TrailStopSearchResult>) : TrailStopSearchAnswer
+
+    data class Failed(val reason: MapSearchFailureReason) : TrailStopSearchAnswer
+}
+
+/**
  * Persisted device-local snapshot of an in-progress drawn trail.
  *
  * [travelMode] is stored as it was drawn, so a drawing kept in Cycling or Driving before Trail

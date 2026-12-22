@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Čeka se vaša lokacija</string>
     <string name="trail_search_location_denied">Pristup lokaciji je isključen</string>
     <string name="trail_search_failed">To mjesto nije pronađeno. Pokušajte s drugim pretraživanjem.</string>
+    <string name="trail_search_offline">Nije moguće pretražiti mjesta. Čini se da niste na mreži.</string>
+    <string name="trail_search_data_saver">Štednja podatkovnog prometa je uključena. Isključite je kako biste pretražili mjesta.</string>
+    <string name="trail_search_busy">Nije moguće pretražiti mjesta. Usluga pretraživanja karte je zauzeta. Pokušajte ponovno za trenutak.</string>
+    <string name="trail_search_unavailable">Nije moguće pretražiti mjesta. Pokušajte ponovno za trenutak.</string>
     <string name="trail_search_remove_recent_description">Ukloni nedavno mjesto</string>
     <string name="trail_place_dropped_pin">Spuštena igla</string>
     <string name="trail_place_add_stop">Dodaj zaustavljanje</string>

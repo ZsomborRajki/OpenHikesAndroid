@@ -5,14 +5,15 @@ import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
-import app.openhikes.core.model.GeoBoundingBox
+import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailStopRecent
-import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopTrail
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -84,12 +85,19 @@ class FakeTrailDraftRepository(
  * Deterministic [StopPlaceSearchSource] fake for Trail Maker search & reverse-geocoding tests.
  */
 class FakeStopPlaceSearchSource(
-    var searchResults: (String) -> Result<List<TrailStopSearchResult>> = { Result.success(emptyList()) },
+    var searchAnswer: suspend (String) -> TrailStopSearchAnswer = {
+        TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
+    },
     var reverseNameProvider: (GeoCoordinate) -> String? = { null },
     var reverseAddressProvider: (GeoCoordinate) -> String? = { null }
 ) : StopPlaceSearchSource {
-    override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> =
-        searchResults(query)
+    /** Every search asked for, in order, with the map area it was to look in first. */
+    val searchesAsked = mutableListOf<Pair<String, CommunityMapRegion?>>()
+
+    override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer {
+        searchesAsked += query to biasRegion
+        return searchAnswer(query)
+    }
 
     /** Every coordinate a stop name was asked for, in order. */
     val reverseNamesAsked = mutableListOf<GeoCoordinate>()

@@ -12,14 +12,15 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
-import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.model.MapSearchFailureReason
+import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
@@ -737,8 +738,8 @@ class CommunityTrailPreviewViewModelTest {
     )
 
     private fun emptyStopPlaceSearchSource(): StopPlaceSearchSource = object : StopPlaceSearchSource {
-        override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> =
-            Result.success(emptyList())
+        override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer =
+            TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
 
         override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
         override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null

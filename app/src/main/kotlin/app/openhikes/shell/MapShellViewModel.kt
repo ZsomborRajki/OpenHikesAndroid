@@ -565,8 +565,10 @@ class MapShellViewModel internal constructor(
         viewModelScope.launch {
             mapClaimCoordinator.activeClaim
                 .map { it?.selectedHikeId }
-                .filterNotNull()
+                // Before the nulls go: a hike opened again after its screen closed is opened anew,
+                // so one that was deleted and restored in between is followed again.
                 .distinctUntilChanged()
+                .filterNotNull()
                 .collect { hikeId ->
                     coordinator.onHikeSelected(hikeId)
                 }

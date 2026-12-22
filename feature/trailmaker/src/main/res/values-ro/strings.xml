@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Se așteaptă locația</string>
     <string name="trail_search_location_denied">Accesul la localizare este dezactivat</string>
     <string name="trail_search_failed">Locul respectiv nu a putut fi găsit. Încercați altă căutare.</string>
+    <string name="trail_search_offline">Nu s-au putut căuta locuri. Se pare că sunteți offline.</string>
+    <string name="trail_search_data_saver">Economizorul de date este activat. Dezactivați Economizorul de date pentru a căuta locuri.</string>
+    <string name="trail_search_busy">Nu s-au putut căuta locuri. Serviciul de căutare pe hartă este ocupat. Reîncercați în câteva momente.</string>
+    <string name="trail_search_unavailable">Nu s-au putut căuta locuri. Reîncercați în câteva momente.</string>
     <string name="trail_search_remove_recent_description">Eliminați locul recent</string>
     <string name="trail_place_dropped_pin">Reper plasat</string>
     <string name="trail_place_add_stop">Adăugați o oprire</string>

@@ -131,7 +131,9 @@ class TrailWalkWidgetSync @Inject constructor(
         val wroteSelected = snapshotStore.updateSelectedTrail { selected ->
             snapshot.takeIf { selected == null || selected.hikeId == walkedId }
         }
-        val wrotePinned = snapshotStore.updatePinnedTrail(walkedId) { snapshot }
+        // Which hikes a widget is pinned to is the snapshot coordinator's to know: a walk only
+        // carries its progress onto the snapshot of a pinned hike, never makes one.
+        val wrotePinned = snapshotStore.updatePinnedTrail(walkedId) { pinned -> snapshot.takeIf { pinned != null } }
         val wroteAny = wroteSelected || wrotePinned
         lastWalkedHikeId = walkedId
         lastWalkPhase = phase
@@ -164,7 +166,7 @@ class TrailWalkWidgetSync @Inject constructor(
                 ?.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
         }
         val clearedPinned = snapshotStore.updatePinnedTrail(hikeId) { pinned ->
-            pinned.takeIf { it.hasLiveWalkData() }
+            pinned?.takeIf { it.hasLiveWalkData() }
                 ?.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
         }
         if (clearedSelected || clearedPinned) {

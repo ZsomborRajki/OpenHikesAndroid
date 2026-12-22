@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Очікування геопозиції</string>
     <string name="trail_search_location_denied">Доступ до геопозиції вимкнено</string>
     <string name="trail_search_failed">Не вдалося знайти це місце. Спробуйте інший запит.</string>
+    <string name="trail_search_offline">Не вдалося виконати пошук місць. Схоже, ви не в мережі.</string>
+    <string name="trail_search_data_saver">Увімкнено заощадження трафіку. Вимкніть заощадження трафіку, щоб шукати місця.</string>
+    <string name="trail_search_busy">Не вдалося виконати пошук місць. Сервіс пошуку на карті перевантажений. Спробуйте ще раз трохи згодом.</string>
+    <string name="trail_search_unavailable">Не вдалося виконати пошук місць. Спробуйте ще раз трохи згодом.</string>
     <string name="trail_search_remove_recent_description">Видалити недавнє місце</string>
     <string name="trail_place_dropped_pin">Поставлений маркер</string>
     <string name="trail_place_add_stop">Додати зупинку</string>
