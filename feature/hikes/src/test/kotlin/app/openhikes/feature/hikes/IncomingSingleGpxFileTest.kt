@@ -2,11 +2,13 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -29,7 +31,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 
-/** One file handed over on its own: while it is slow, when it is stopped, and when it fails. */
+/** One file handed over on its own: as the app starts, while it is slow, stopped, and when it fails. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IncomingSingleGpxFileTest {
     @get:Rule
@@ -186,16 +188,40 @@ class IncomingSingleGpxFileTest {
         assertThat(after.uiState.value.failure).isNull()
     }
 
-    private fun incomingViewModel(repo: HikeRepository, savedState: SavedStateHandle = SavedStateHandle()) =
-        IncomingGpxImportViewModel(
-            hikeRepository = repo,
-            userSettingsRepository = FakeUserSettingsRepository(),
-            recordingController = FakeRecordingController(),
-            trailWalkController = FakeTrailWalkController(),
-            mapFocusGate = MapFocusGate(),
-            landings = GpxImportLandings(),
-            savedState = savedState
-        )
+    @Test
+    fun aLaunchLookingForAnUnfinishedRecordingStillGivesTheFileThatOpenedItTheMap() = runTest {
+        val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        val recording = FakeRecordingController()
+        val viewModel = incomingViewModel(repo, recording = recording)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpx(LOOP_URI)
+        advanceUntilIdle()
+        // Every launch passes through this, usually to find that there is no such recording.
+        recording.setSessionState(RecordingSessionState(phase = RecordingPhase.RECOVERING))
+        checkNotNull(repo.importGate).complete(Unit)
+        advanceUntilIdle()
+
+        val request = checkNotNull(viewModel.uiState.value.hikeToOpen)
+        assertThat(viewModel.onOpeningHike(request.token)).isTrue()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.landedNotice).isNull()
+    }
+
+    private fun incomingViewModel(
+        repo: HikeRepository,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        recording: FakeRecordingController = FakeRecordingController()
+    ) = IncomingGpxImportViewModel(
+        hikeRepository = repo,
+        userSettingsRepository = FakeUserSettingsRepository(),
+        recordingController = recording,
+        trailWalkController = FakeTrailWalkController(),
+        mapFocusGate = MapFocusGate(),
+        landings = GpxImportLandings(),
+        savedState = savedState
+    )
 
     private fun SavedStateHandle.copied(): SavedStateHandle = SavedStateHandle(keys().associateWith { get<Any>(it) })
 
