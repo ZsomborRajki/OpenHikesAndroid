@@ -69,7 +69,7 @@ class CommunityPhotoViewerViewModelTest {
         advanceUntilIdle()
 
         // Paging only follows the hiker: the map it covers stays where it is.
-        harness.viewModel.onSelectIndex(1)
+        harness.viewModel.onSelectPhoto(second.id)
         advanceUntilIdle()
         assertThat(harness.viewModel.uiState.value.currentPhoto?.id).isEqualTo(second.id)
         assertThat(harness.coordinator.pendingCameraCommand.value).isNull()
@@ -85,6 +85,26 @@ class CommunityPhotoViewerViewModelTest {
         harness.viewModel.onConsumeCloseOntoMap()
         advanceUntilIdle()
         assertThat(harness.viewModel.uiState.value.closesOntoMap).isFalse()
+        collector.cancel()
+    }
+
+    @Test
+    fun aPhotoTurnedToStaysSelectedWhenEarlierOnesLandAndTheFirstIsSelectedOnceItIsGone() = runTest {
+        val harness = createHarness(startPhotoId = first.id, previewPhotos = listOf(first, second))
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        // The list lands before the viewer has drawn it, while the hiker turns to the second photo.
+        harness.sessionStore.setPreviewPhotos(LISTING_ID, listOf(sameSpotAsSecond, first, second))
+        harness.viewModel.onSelectPhoto(second.id)
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.currentPhoto).isEqualTo(second)
+        assertThat(harness.viewModel.uiState.value.currentIndex).isEqualTo(2)
+
+        harness.sessionStore.setPreviewPhotos(LISTING_ID, listOf(sameSpotAsSecond, first))
+        harness.viewModel.onSelectPhoto(second.id)
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.currentPhoto).isEqualTo(sameSpotAsSecond)
         collector.cancel()
     }
 
@@ -227,6 +247,7 @@ class CommunityPhotoViewerViewModelTest {
             photoShareRepository = shareRepository
         )
         return ViewerHarness(
+            sessionStore = sessionStore,
             shareRepository = shareRepository,
             overlayState = overlayState,
             coordinator = coordinator,
@@ -236,6 +257,7 @@ class CommunityPhotoViewerViewModelTest {
     }
 
     private class ViewerHarness(
+        val sessionStore: CommunitySessionStore,
         val shareRepository: FakePhotoShareRepository,
         val overlayState: TrailPhotosOverlayState,
         val coordinator: MapClaimCoordinator,

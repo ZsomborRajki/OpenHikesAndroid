@@ -147,9 +147,9 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
         )
     }
 
-    fun onSelectIndex(index: Int) {
-        val target = currentPhotos().getOrNull(index) ?: return
-        selectedPhotoIdState.value = target.id
+    /** The hiker turned to [photoId], unless the gallery has lost it since the viewer drew it. */
+    fun onSelectPhoto(photoId: String) {
+        if (currentPhotos().any { it.id == photoId }) selectedPhotoIdState.value = photoId
     }
 
     /**
@@ -237,7 +237,7 @@ fun CommunityPhotoViewerRoute(
 
     CommunityPhotoViewerScreen(
         uiState = uiState,
-        onSelectIndex = viewModel::onSelectIndex,
+        onSelectPhoto = viewModel::onSelectPhoto,
         onShowOnMap = viewModel::onShowOnMap,
         onShare = viewModel::onShare,
         onBack = onBack,
@@ -258,7 +258,7 @@ fun CommunityPhotoViewerRoute(
 @Composable
 fun CommunityPhotoViewerScreen(
     uiState: CommunityPhotoViewerUiState,
-    onSelectIndex: (Int) -> Unit,
+    onSelectPhoto: (photoId: String) -> Unit,
     onShowOnMap: () -> Unit,
     onShare: (CommonsTrailPhoto) -> Unit,
     onBack: () -> Unit,
@@ -272,11 +272,10 @@ fun CommunityPhotoViewerScreen(
 ) {
     val photos = uiState.photos
     val photoIds = remember(photos) { photos.map { it.id } }
-    val pagerState = rememberPhotoPagerState(
-        pageKeys = photoIds,
-        currentPage = uiState.currentIndex,
-        onPageChange = onSelectIndex
-    )
+    // By ID, never by index: the gallery may already hold a list this screen has not drawn yet.
+    val pagerState = rememberPhotoPagerState(pageKeys = photoIds, currentPage = uiState.currentIndex) { page ->
+        photoIds.getOrNull(page)?.let(onSelectPhoto)
+    }
     val captionWords = rememberPhotoCaptionWords()
     val current = uiState.currentPhoto
     val caption = remember(current, captionWords) {

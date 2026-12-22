@@ -71,7 +71,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     private var orderedPhotos: OrderedHikePhotos = OrderedHikePhotos.Empty
     private var lastTintHex: String = DEFAULT_TINT_HEX
     private var hasReceivedFirstHike = false
-    private var deletingPhotoId: String? = null
     private var shareJob: Job? = null
 
     val uiState: StateFlow<HikePhotoViewerUiState> = stateFlow.asStateFlow()
@@ -200,7 +199,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     }
 
     private fun selectPhoto(photoId: String) {
-        if (photoId == deletingPhotoId && stateFlow.value.currentPhotoId != photoId) return
         if (orderedPhotos.indexOf(photoId) == null || stateFlow.value.currentPhotoId == photoId) return
         stateFlow.update { it.copy(currentPhotoId = photoId) }
     }
@@ -342,13 +340,11 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     }
 
     private fun startPhotoDeletion(target: PendingPhotoDeletion) {
-        deletingPhotoId = target.photoId
         stateFlow.update { it.copy(isDeleting = true, errorMessage = null) }
         viewModelScope.launch {
             hikeRepository.removePhoto(hikeId = target.hikeId, photoId = target.photoId).fold(
                 onSuccess = { handleDeleteSucceeded(target.photoId) },
                 onFailure = {
-                    deletingPhotoId = null
                     stateFlow.update { currentState ->
                         currentState.copy(
                             isDeleting = false,
@@ -366,7 +362,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
      * photo keeps the rest in gallery order, so the re-sort below is a linear pass over sorted data.
      */
     private fun handleDeleteSucceeded(deletedPhotoId: String) {
-        deletingPhotoId = null
         val previousPhotos = orderedPhotos
         if (previousPhotos.photo(deletedPhotoId) == null) {
             stateFlow.update { it.copy(isDeleting = false) }
@@ -397,7 +392,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     }
 
     private fun closeViewer(hikeTitle: String) {
-        deletingPhotoId = null
         mapClaimCoordinator.releaseClaim(routeKey)
         stateFlow.update {
             it.copy(
