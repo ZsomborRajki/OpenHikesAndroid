@@ -15,6 +15,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
@@ -79,6 +80,9 @@ class HikeDetailPlacesClaimViewModelTest {
             assertThat(expectMostRecentItem().pendingAddPlaceCoordinate).isEqualTo(dropped)
             val loaded = checkNotNull(placesOverlay.claimFor(routeKey))
             assertThat(loaded.overlay.pins.map { it.id }).containsExactly("spring")
+            // An unnamed place stays unnamed here: the map names it by its kind, in the phone's language.
+            assertThat(loaded.overlay.pins.single().name).isEmpty()
+            assertThat(loaded.overlay.pins.single().symbol).isEqualTo(TrailPlaceSymbol.WATER)
             assertThat(loaded.overlay.allowLongPressDrop).isTrue()
             assertThat(loaded.handler).isSameInstanceAs(early.handler)
 
@@ -151,7 +155,7 @@ class HikeDetailPlacesClaimViewModelTest {
                 RouteCoordinate(47.7200, 12.8320, elevationMeters = 560.0, timestampEpochMillis = 600_000L)
             ),
             places = listOf(
-                TrailPoint(id = "spring", hikeId = id, coordinate = GeoCoordinate(47.7190, 12.8310), name = "Spring")
+                TrailPoint(id = "spring", hikeId = id, coordinate = GeoCoordinate(47.7190, 12.8310), symbol = "Water")
             )
         )
     }
