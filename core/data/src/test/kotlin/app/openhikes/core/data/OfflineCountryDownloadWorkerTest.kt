@@ -638,7 +638,12 @@ class OfflineCountryDownloadWorkerTest {
         repo: OfflineCountryRepository,
         scheduler: OfflineCountryDownloadScheduler
     ): OfflineCountryDownloadWorker = TestListenableWorkerBuilder<OfflineCountryDownloadWorker>(context)
-        .setInputData(workDataOf(OfflineCountryDownloadWorker.KEY_COUNTRY_ID to countryId))
+        .setInputData(
+            workDataOf(
+                OfflineCountryDownloadWorker.KEY_COUNTRY_ID to countryId,
+                OfflineCountryDownloadWorker.KEY_TRY_AT to (scheduler as? StubScheduler)?.nextTryAt
+            )
+        )
         .setWorkerFactory(
             object : WorkerFactory() {
                 override fun createWorker(
@@ -751,6 +756,7 @@ class OfflineCountryDownloadWorkerTest {
         val enqueuedIds = mutableListOf<String>()
         val continuedIds = mutableListOf<String>()
         val continuedDelays = mutableListOf<Long>()
+        var nextTryAt: Long? = null
         val cancelledIds = mutableListOf<String>()
         val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
         var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
@@ -766,9 +772,14 @@ class OfflineCountryDownloadWorkerTest {
             return result
         }
 
-        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long): OfflineDownloadEnqueueResult {
+        override suspend fun enqueueContinuation(
+            countryId: String,
+            delayMillis: Long,
+            tryAtEpochMillis: Long?
+        ): OfflineDownloadEnqueueResult {
             continuedIds.add(countryId)
             continuedDelays.add(delayMillis)
+            nextTryAt = tryAtEpochMillis
             val result = onEnqueueContinuation?.invoke(countryId) ?: nextContinuationResult
             if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
                 workStates[countryId] = OfflineDownloadWorkState.ENQUEUED

@@ -35,15 +35,20 @@ enum class OfflineFileTransferStatus {
 
 /**
  * A transfer that ended for a reason that can pass by itself, so the same request is worth sending
- * again: no answer came, the connection broke off, or the server answered `5xx`. [retryAfter] is
- * that answer's `Retry-After` header. What was written before it stays in the partial file.
+ * again: no answer came, the connection broke off, or the server answered `5xx` ([isServerError]).
+ * [retryAfter] is that answer's `Retry-After` header. What was written before it stays in the
+ * partial file.
  *
  * Every other [IOException] from [OfflineCountryServer.downloadFile] is final, because the same
  * request would end the same way: a refusal, an ignored or wrong range, a body that ended without
  * adding a byte, or a disk that takes no more.
  */
-class OfflineConnectionException(message: String, cause: IOException? = null, val retryAfter: String? = null) :
-    IOException(message, cause)
+class OfflineConnectionException(
+    message: String,
+    cause: IOException? = null,
+    val isServerError: Boolean = false,
+    val retryAfter: String? = null
+) : IOException(message, cause)
 
 /**
  * Network seam for fetching `countries/manifest.json` and downloading country `.pmtiles` archives

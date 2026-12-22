@@ -425,14 +425,17 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult =
         runScheduledDownloadStep(countryId).result
 
-    override suspend fun runScheduledDownloadStep(countryId: String): OfflineDownloadExecutionStep {
+    override suspend fun runScheduledDownloadStep(
+        countryId: String,
+        waitedForTryAt: Long?
+    ): OfflineDownloadExecutionStep {
         prepare(rereadUnreadable = true)
         if (stateFlow.value.holdings != OfflineHoldingsState.READY) {
             return OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.RETRY_LATER, attemptId = null)
         }
         // A worker running for the country is its WorkManager chain, alive.
         work.confirmRunning(countryId)
-        return executor.executeStep(countryId, executorCallbacks)
+        return executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
     }
 
     override suspend fun continueScheduledDownload(
@@ -702,6 +705,7 @@ private fun MutableStateFlow<OfflineCountriesState>.recordFailure(
     }
 }
 
+/** A try planned earlier stays planned in every phase but the one in which it begins. */
 private fun OfflineCountryDownload.withPhaseSnapshot(
     phase: OfflineDownloadPhase,
     failure: OfflineDownloadFailure?,
@@ -714,7 +718,8 @@ private fun OfflineCountryDownload.withPhaseSnapshot(
     writtenBytes = writtenBytes ?: this.writtenBytes,
     stagedRoles = stagedRoles ?: this.stagedRoles,
     inFlightRoles = emptySet(),
-    connectionRetry = connectionRetry ?: this.connectionRetry
+    connectionRetry = connectionRetry
+        ?: if (phase == OfflineDownloadPhase.DOWNLOADING) this.connectionRetry?.begun() else this.connectionRetry
 )
 
 private fun OfflineCountriesState.hasReadHoldings(rereadUnreadable: Boolean): Boolean = when (holdings) {

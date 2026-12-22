@@ -30,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -186,11 +188,14 @@ internal fun HikeOfflineCountryDialog(
     onDismiss: () -> Unit
 ) {
     val active = coverage.activeDownload
+    val progress = offlineDownloadProgress(
+        active,
+        pausedStatusResource = R.string.hike_detail_offline_paused_conserving
+    )
     val message = if (active?.phase == OfflineDownloadPhase.FAILED) {
         failureCopy(active.failure)
     } else {
-        offlineDownloadProgress(active, pausedStatusResource = R.string.hike_detail_offline_paused_conserving)
-            ?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
+        progress?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
     }
 
     AlertDialog(
@@ -214,7 +219,14 @@ internal fun HikeOfflineCountryDialog(
                         .weight(1f, fill = false)
                         .verticalScroll(scrollState)
                 ) {
-                    Text(text = message, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        // Said once, as on the button behind: the label holds still for the whole wait.
+                        modifier = Modifier.semantics {
+                            if (progress?.isRetrying == true) liveRegion = LiveRegionMode.Polite
+                        }
+                    )
                     if (active != null) {
                         ActiveDownloadDialogActions(
                             countryId = active.country.id,

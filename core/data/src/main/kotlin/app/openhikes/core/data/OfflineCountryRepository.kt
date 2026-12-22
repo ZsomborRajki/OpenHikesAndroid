@@ -23,12 +23,14 @@ enum class OfflineDownloadExecutionResult {
 /**
  * Execution outcome paired with the download attempt identity that produced it, so a worker can
  * guard continuation enqueue results against cancellation, retry, or a newer build. A continuation
- * waits [delayMillis] before it runs.
+ * waits [delayMillis] before it runs; where it is the try planned for [tryAtEpochMillis], it says so
+ * when it does (see [OfflineCountryRepository.runScheduledDownloadStep]).
  */
 data class OfflineDownloadExecutionStep(
     val result: OfflineDownloadExecutionResult,
     val attemptId: Long? = null,
-    val delayMillis: Long = 0L
+    val delayMillis: Long = 0L,
+    val tryAtEpochMillis: Long? = null
 )
 
 /**
@@ -123,11 +125,18 @@ interface OfflineCountryRepository {
 
     suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult
 
-    suspend fun runScheduledDownloadStep(countryId: String): OfflineDownloadExecutionStep =
-        OfflineDownloadExecutionStep(
-            result = runScheduledDownload(countryId),
-            attemptId = state.value.downloads[countryId]?.attemptId
-        )
+    /**
+     * Runs [countryId]'s download until its next stop. [waitedForTryAt] names the planned try whose
+     * wait WorkManager has kept. Any other run, while a try is still to come, transfers nothing and
+     * hands over to that try for what is left of its wait.
+     */
+    suspend fun runScheduledDownloadStep(
+        countryId: String,
+        waitedForTryAt: Long? = null
+    ): OfflineDownloadExecutionStep = OfflineDownloadExecutionStep(
+        result = runScheduledDownload(countryId),
+        attemptId = state.value.downloads[countryId]?.attemptId
+    )
 
     /**
      * Submits a worker's continuation (the next slice, or the next try) through [enqueue] only

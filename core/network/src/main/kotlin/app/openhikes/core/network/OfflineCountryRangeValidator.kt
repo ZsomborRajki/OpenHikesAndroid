@@ -32,6 +32,7 @@ internal fun resolveOfflineTransferPlan(response: Response, request: OfflineTran
     if (response.code in SERVER_ERROR_CODES) {
         throw OfflineConnectionException(
             message = "Server error ${response.code} for ${request.fileName}",
+            isServerError = true,
             retryAfter = response.header(HEADER_RETRY_AFTER)
         )
     }

@@ -1,8 +1,10 @@
 package app.openhikes.core.network
 
 import app.openhikes.core.common.offline.OfflineCountryDigest
+import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.network.di.NetworkProvidesModule
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -10,8 +12,10 @@ import java.io.IOException
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import okio.Buffer
@@ -128,11 +132,34 @@ class OfflineCountryConnectionErrorTest {
         assertThat(failure).isNotInstanceOf(OfflineConnectionException::class.java)
     }
 
+    @Test
+    fun aBusyServerIsAskedOnceAndItsRetryAfterReachesTheDownloadAsItWasSent() = runTest {
+        // OkHttp would ask again at once after 0, and throw a NumberFormatException on the one beyond an Int.
+        val client = NetworkProvidesModule.provideDownloadOkHttpClient(AppBuildInfo("1.0", 1))
+        val sent = listOf("0", "2147483648", "7200", "Tue, 17 Nov 2026 08:00:00 GMT", null)
+        val outcomes = sent.map { retryAfter ->
+            val requestsBefore = server.requestCount
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = MockResponse.Builder().code(503)
+                    .apply { retryAfter?.let { addHeader("Retry-After", it) } }
+                    .build()
+            }
+            val failure = downloadFailure(client)
+            val received = (failure as? OfflineConnectionException)?.retryAfter
+            Triple(failure?.javaClass, received, server.requestCount - requestsBefore)
+        }
+
+        assertThat(outcomes)
+            .containsExactlyElementsIn(sent.map { Triple(OfflineConnectionException::class.java, it, 1) })
+            .inOrder()
+    }
+
     private fun rangeAnswer(): MockResponse.Builder =
         MockResponse.Builder().code(206).addHeader("Content-Range", "bytes 16-63/64")
 
-    private suspend fun TestScope.downloadFailure(): Throwable? {
-        val client = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
+    private suspend fun TestScope.downloadFailure(
+        client: OkHttpClient = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
+    ): Throwable? {
         val countryServer = HttpOfflineCountryServer(
             manifestClient = client,
             downloadClient = client,

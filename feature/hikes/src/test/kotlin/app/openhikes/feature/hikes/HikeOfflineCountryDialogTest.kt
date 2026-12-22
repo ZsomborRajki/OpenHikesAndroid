@@ -163,6 +163,42 @@ class HikeOfflineCountryDialogTest {
     }
 
     @Test
+    fun openDialogAnnouncesTheWaitForAnotherTryAndKeepsQuietAboutTheBytes() {
+        val france = country("FR")
+        var download by mutableStateOf(
+            OfflineCountryDownload(
+                country = france,
+                roles = listOf(OfflineFileRole.BASEMAP),
+                phase = OfflineDownloadPhase.DOWNLOADING,
+                writtenBytes = 450L,
+                totalBytes = 1_000L
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeOfflineCountryDialog(
+                    coverage = HikeOfflineCoverageState(crossed = listOf(france), activeDownload = download),
+                    onDownloadCountry = {},
+                    onRetryCountry = {},
+                    onCancelCountry = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        val quiet = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+        composeRule.onNodeWithText("45%", substring = true).assert(quiet)
+
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.RETRYING) }
+        composeRule.onNodeWithText("45% · Trying again automatically")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        composeRule.runOnIdle {
+            download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING, writtenBytes = 700L)
+        }
+        composeRule.onNodeWithText("70%", substring = true).assert(quiet)
+    }
+
+    @Test
     @Config(qualifiers = "tr-w411dp-h891dp-port", fontScale = 2.0f)
     fun showsAndSpeaksLocalizedProgressWithACancelActionThroughVerification() {
         val france = country("FR")

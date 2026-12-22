@@ -374,7 +374,6 @@ internal fun OfflineCountryDownload.toPending(): PendingCountryDownload = Pendin
     roles = roles,
     pausedConserving = phase == OfflineDownloadPhase.PAUSED_CONSERVING,
     failure = if (phase == OfflineDownloadPhase.FAILED) failure ?: OfflineDownloadFailure.CONNECTION else null,
-    retrying = phase == OfflineDownloadPhase.RETRYING,
     connectionRetry = connectionRetry
 )
 
@@ -385,7 +384,9 @@ private fun resolvePendingPhase(
 ): OfflineDownloadPhase = when {
     workState.isConfirmedGone -> OfflineDownloadPhase.FAILED
     item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
-    item.retrying && networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.RETRYING
+    item.connectionRetry?.tryAtEpochMillis != null &&
+        networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.RETRYING
+
     workState == OfflineDownloadWorkState.RUNNING -> OfflineDownloadPhase.DOWNLOADING
     networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.DOWNLOADING
     networkDecision is TileNetworkDecision.Denied &&

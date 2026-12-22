@@ -29,8 +29,9 @@ data class InstalledCountryRecord(
  * and keeps its partial files, and a WorkManager request re-run after the process was reclaimed
  * transfers nothing until the hiker retries.
  *
- * [retrying] remembers a download waiting to try again after a connection error, so a relaunch
- * during that wait still says so, and [connectionRetry] how many tries it has had.
+ * [connectionRetry] remembers how many tries it has had after connection errors, and when the next
+ * one is due, so a relaunch during that wait still says so. A list written before it existed has
+ * none, and its downloads run as soon as they can.
  */
 @Serializable
 data class PendingCountryDownload(
@@ -38,7 +39,6 @@ data class PendingCountryDownload(
     val roles: List<OfflineFileRole>,
     val pausedConserving: Boolean = false,
     val failure: OfflineDownloadFailure? = null,
-    val retrying: Boolean = false,
     val connectionRetry: OfflineConnectionRetry? = null
 ) {
     val files: List<OfflineCountryFile>

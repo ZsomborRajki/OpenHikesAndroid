@@ -172,13 +172,17 @@ class OfflineCountryStoreTest {
         val retrying = PendingCountryDownload(
             country = country,
             roles = listOf(OfflineFileRole.BASEMAP),
-            retrying = true,
-            connectionRetry = OfflineConnectionRetry(count = 3, sinceBytes = 4_000_000_000L, delayMillis = 120_000L)
+            connectionRetry = OfflineConnectionRetry(
+                count = 3,
+                sinceBytes = 4_000_000_000L,
+                delayMillis = 120_000L,
+                tryAtEpochMillis = 1_795_000_000_000L
+            )
         )
         store.writePending(listOf(retrying))
         assertThat(store.readPending()).isEqualTo(OfflineStoreList.Holding(listOf(retrying)))
 
-        // The list of the version before, which knew neither field.
+        // The list of the version before, which knew of no tries: none is waited for.
         store.pendingFile.writeText(
             """
             [{"country":{"id":"AT","names":{},"build":"20261117","schema":4,

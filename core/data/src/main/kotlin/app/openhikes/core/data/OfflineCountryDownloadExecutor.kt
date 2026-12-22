@@ -37,7 +37,9 @@ import kotlinx.coroutines.withContext
  *
  * A connection error or a `5xx` answer never waits here: the run ends with the try it plans
  * ([OfflineConnectionRetry]) on the download, and WorkManager starts the next run once the wait is
- * over and unmetered Wi-Fi is there. Every run asks the network policy before it transfers anything.
+ * over and unmetered Wi-Fi is there. A run that comes sooner, because the process died before
+ * WorkManager heard how the last one ended, hands over to that try. Every run asks the network policy
+ * before it transfers anything.
  */
 @Singleton
 internal class OfflineCountryDownloadExecutor @Inject constructor(
@@ -105,39 +107,26 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
     suspend fun execute(countryId: String, callbacks: Callbacks): OfflineDownloadExecutionResult =
         executeStep(countryId, callbacks).result
 
-    suspend fun executeStep(countryId: String, callbacks: Callbacks): OfflineDownloadExecutionStep {
+    /** One run, as [OfflineCountryRepository.runScheduledDownloadStep] describes it. */
+    suspend fun executeStep(
+        countryId: String,
+        callbacks: Callbacks,
+        waitedForTryAt: Long? = null
+    ): OfflineDownloadExecutionStep {
         val download = callbacks.currentDownload(countryId)
             ?: return OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.CANCELLED, attemptId = null)
-        val result = if (download.phase == OfflineDownloadPhase.FAILED) {
-            OfflineDownloadExecutionResult.FAILED
-        } else {
-            val preflight = checkSpeculativePolicy(countryId, download.attemptId, callbacks)
-            val resumed = if (preflight == null && download.phase in RESUMED_PHASES) {
-                callbacks.commitPendingPhase(
-                    countryId = countryId,
-                    attemptId = download.attemptId,
-                    targetPhase = OfflineDownloadPhase.DOWNLOADING
-                )
-            } else {
-                PendingTransitionResult.Committed(download)
-            }
-            when {
-                preflight != null -> preflight
-                resumed == PendingTransitionResult.Cancelled -> OfflineDownloadExecutionResult.CANCELLED
-                resumed == PendingTransitionResult.FailedPersistence -> OfflineDownloadExecutionResult.FAILED
-                else -> {
-                    val active = (resumed as PendingTransitionResult.Committed).download
-                    if (active.files.isEmpty()) {
-                        if (callbacks.failDownload(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)) {
-                            OfflineDownloadExecutionResult.FAILED
-                        } else {
-                            OfflineDownloadExecutionResult.CANCELLED
-                        }
-                    } else {
-                        executeTransfersAndInstall(countryId, active, callbacks)
-                    }
-                }
-            }
+        val planned = download.connectionRetry
+        val waitsForTry = planned?.tryAtEpochMillis != waitedForTryAt &&
+            (planned?.remainingMillis(clock.nowEpochMillis()) ?: 0L) > 0L
+        val result = when {
+            download.phase == OfflineDownloadPhase.FAILED -> OfflineDownloadExecutionResult.FAILED
+            waitsForTry -> callbacks.commitPendingPhase(
+                countryId = countryId,
+                attemptId = download.attemptId,
+                targetPhase = OfflineDownloadPhase.RETRYING
+            ).asResult(committed = OfflineDownloadExecutionResult.RETRY_CONNECTION)
+
+            else -> resumeDownload(countryId, download, callbacks)
         }
         val retry = callbacks.currentDownload(countryId)
             ?.takeIf { result == OfflineDownloadExecutionResult.RETRY_CONNECTION && it.attemptId == download.attemptId }
@@ -145,8 +134,45 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         return OfflineDownloadExecutionStep(
             result = result,
             attemptId = download.attemptId,
-            delayMillis = retry?.delayMillis ?: 0L
+            delayMillis = retry?.remainingMillis(clock.nowEpochMillis()) ?: 0L,
+            tryAtEpochMillis = retry?.tryAtEpochMillis
         )
+    }
+
+    private suspend fun resumeDownload(
+        countryId: String,
+        download: OfflineCountryDownload,
+        callbacks: Callbacks
+    ): OfflineDownloadExecutionResult {
+        val preflight = checkSpeculativePolicy(countryId, download.attemptId, callbacks)
+        val wasWaiting = download.phase == OfflineDownloadPhase.PAUSED_CONSERVING ||
+            download.connectionRetry?.tryAtEpochMillis != null
+        val resumed = if (preflight == null && wasWaiting) {
+            callbacks.commitPendingPhase(
+                countryId = countryId,
+                attemptId = download.attemptId,
+                targetPhase = OfflineDownloadPhase.DOWNLOADING
+            )
+        } else {
+            PendingTransitionResult.Committed(download)
+        }
+        return when {
+            preflight != null -> preflight
+            resumed == PendingTransitionResult.Cancelled -> OfflineDownloadExecutionResult.CANCELLED
+            resumed == PendingTransitionResult.FailedPersistence -> OfflineDownloadExecutionResult.FAILED
+            else -> {
+                val active = (resumed as PendingTransitionResult.Committed).download
+                if (active.files.isEmpty()) {
+                    if (callbacks.failDownload(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)) {
+                        OfflineDownloadExecutionResult.FAILED
+                    } else {
+                        OfflineDownloadExecutionResult.CANCELLED
+                    }
+                } else {
+                    executeTransfersAndInstall(countryId, active, callbacks)
+                }
+            }
+        }
     }
 
     private suspend fun executeTransfersAndInstall(
@@ -360,13 +386,18 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 OfflineDownloadExecutionResult.CANCELLED
             } else {
                 progress.bytesByRole[file.role] = currentFileBytesOnDisk(file)
-                checkSpeculativePolicy(
-                    countryId = countryId,
-                    attemptId = progress.attemptId,
-                    callbacks = callbacks,
-                    writtenBytes = progress.bytesByRole.values.sum(),
-                    stagedRoles = progress.stagedRoles.toSet()
-                ) ?: retryOrFailConnection(countryId, progress, callbacks, ex as? OfflineConnectionException)
+                val pause = if (ex.canComeFromAPause()) {
+                    checkSpeculativePolicy(
+                        countryId = countryId,
+                        attemptId = progress.attemptId,
+                        callbacks = callbacks,
+                        writtenBytes = progress.bytesByRole.values.sum(),
+                        stagedRoles = progress.stagedRoles.toSet()
+                    )
+                } else {
+                    null
+                }
+                pause ?: retryOrFailConnection(countryId, progress, callbacks, ex as? OfflineConnectionException)
             }
         }
     }
@@ -413,7 +444,9 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                     throw ex
                 }
             } catch (ex: IOException) {
-                if (policyStopped.get() || !tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE).isAllowed) {
+                val isPaused = policyStopped.get() ||
+                    !tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE).isAllowed
+                if (isPaused && ex.canComeFromAPause()) {
                     TransferAttemptOutcome(status = OfflineFileTransferStatus.INTERRUPTED, policyStopped = true)
                 } else {
                     throw ex
@@ -491,6 +524,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             OfflineConnectionRetry.next(
                 previous = callbacks.currentDownload(countryId)?.connectionRetry,
                 writtenBytes = writtenBytes,
+                nowEpochMillis = clock.nowEpochMillis(),
                 serverWaitMillis = RetryAfterParser.parseHeaderDelayMillis(
                     headerValue = it.retryAfter,
                     nowEpochMillis = clock.nowEpochMillis(),
@@ -568,11 +602,14 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         const val PROGRESS_THROTTLE_MILLIS = 500L
         const val DEFAULT_MAX_ATTEMPT_BYTES = 256L * 1024L * 1024L
         const val DEFAULT_MAX_ATTEMPT_DURATION_MILLIS = 8L * 60L * 1_000L
-
-        /** Waiting phases a run leaves for [OfflineDownloadPhase.DOWNLOADING] before it transfers. */
-        private val RESUMED_PHASES = setOf(OfflineDownloadPhase.PAUSED_CONSERVING, OfflineDownloadPhase.RETRYING)
     }
 }
+
+/**
+ * Whether losing Wi-Fi, or the run being stopped for Battery Saver, can be what ended the transfer.
+ * What a server answered, and a disk that takes no more, stand whatever the network does meanwhile.
+ */
+private fun IOException.canComeFromAPause(): Boolean = this is OfflineConnectionException && !isServerError
 
 private fun OfflineCountryDownloadExecutor.PendingTransitionResult.asResult(
     committed: OfflineDownloadExecutionResult

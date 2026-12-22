@@ -835,7 +835,11 @@ class DefaultOfflineCountryRepositoryTest {
             return result
         }
 
-        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long): OfflineDownloadEnqueueResult {
+        override suspend fun enqueueContinuation(
+            countryId: String,
+            delayMillis: Long,
+            tryAtEpochMillis: Long?
+        ): OfflineDownloadEnqueueResult {
             continuedIds.add(countryId)
             workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
             return OfflineDownloadEnqueueResult.ENQUEUED
