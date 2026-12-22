@@ -24,8 +24,13 @@ data class WatchJunctionAhead(val maneuver: JunctionManeuver, val metersAhead: D
  * only and onto the way back once the hiker has turned round ([FollowAnchor]), the same coverage and
  * reached-the-end rule ([TrailWalkCoverage], [TrailWalkRecord.reachesEnd]), and the same junction
  * warnings ([JunctionAnnouncer], parked more than [OffTrailPolicy.PARK_JUNCTION_FEED_METERS] off
- * the line until [resumeAfterGap]). Nothing here is a second set of rules; it only holds the
+ * the line until [listenForJunctionsAgain]). Nothing here is a second set of rules; it only holds the
  * state the phone's trail walk holds, for a walk that records nothing.
+ *
+ * What counts as a gap is the phone's rule too, read from the fixes alone and never from the app
+ * being opened: after a lost signal the ground between two matches is covered up to
+ * [TrailWalkPolicy.GAP_BOUND_METERS] along the line, since the hiker probably walked it, and not
+ * beyond; a fix off the trail always leaves a gap.
  *
  * Distances are measured along the line the watch was sent and reported on the hike's scale.
  * Fed from one thread.
@@ -95,13 +100,12 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     }
 
     /**
-     * The fixes stopped for a while (the app was closed and reopened, or permission came back):
-     * nothing matched where the hiker went, so continuity is broken, and a junction feed parked
-     * far off the line listens again, as the phone's does when its app comes back to the front.
+     * The hiker opened the app: a junction feed parked far off the line listens again, as the
+     * phone's does. Nothing else changes: that the app was opened says nothing of where the hiker
+     * went, so the coverage, the matched leg with its count of fixes against it, and what the
+     * junction warnings know of the way walked all still hold.
      */
-    fun resumeAfterGap() {
-        record = record.copy(coverage = record.coverage.withBrokenContinuity())
-        announcer.forgetPosition()
+    fun listenForJunctionsAgain() {
         isJunctionFeedParked = false
     }
 

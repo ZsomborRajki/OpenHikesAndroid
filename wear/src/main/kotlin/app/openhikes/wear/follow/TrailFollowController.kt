@@ -176,11 +176,11 @@ class TrailFollowController @Inject constructor(
     }
 
     /**
-     * The app came back to the front after its fixes may have stopped: let go of the last
-     * position, as the phone does, so the next fix is matched afresh.
+     * The app came to the front. The fixes kept coming in the service, so this is no gap in the
+     * walk: only junction warnings parked far off the trail start again, as on the phone.
      */
-    fun resumeAfterGap() {
-        synchronized(lock) { session?.follower?.resumeAfterGap() }
+    fun onAppForegrounded() {
+        synchronized(lock) { session?.follower?.listenForJunctionsAgain() }
     }
 
     fun dismissCue(id: Int) {
