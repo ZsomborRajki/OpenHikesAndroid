@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.database.SQLException
+import android.graphics.ImageDecoder
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
@@ -67,6 +68,7 @@ internal class HikePhotoImportStore(
     private val creditWording: PhotoCreditWording,
     private val archiveStagingDir: () -> File,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
+    private val canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen,
     buildSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan = { route, walks ->
         HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true)
     }
@@ -156,6 +158,7 @@ internal class HikePhotoImportStore(
         } else {
             runPhotoCatching {
                 val extension = ImageDataFormat.detectExtension(bytes)
+                    ?.takeIf { withContext(defaultDispatcher) { canOpen(bytes) } }
                     ?: return@runPhotoCatching Result.failure(IOException("Unsupported image format"))
                 val existing = findExistingByAsset(hikeId, assetLocalIdentifier, placeId)
                 if (existing != null) {
@@ -438,7 +441,8 @@ internal class HikePhotoImportStore(
      * Copies [photo]'s original into the share cache as `<hike title>-<position>.<extension>`.
      * A Wikimedia Commons copy gets its credit ([PhotoCreditNotice]) stamped into the copy's
      * metadata, never into the original, and handed back as [PreparedSharePhoto.creditText] for
-     * the share's message; the hiker's own photo goes byte for byte, with no Commons text.
+     * the share's message; one in a format whose metadata Android cannot write goes as a JPEG, which
+     * can carry the credit. The hiker's own photo goes byte for byte, with no Commons text.
      */
     suspend fun prepareSharePhotoFile(
         hikeTitle: String,
@@ -448,20 +452,31 @@ internal class HikePhotoImportStore(
         runPhotoCatching {
             val sourceBytes = photoStore.readOriginalBytes(photo)
                 ?: return@runPhotoCatching Result.failure(IOException("Photo file is not on this device"))
-            val displayName = "${ShareFileNames.stem(hikeTitle)}-$positionOneBased.${photo.pathExtension}"
             val credit = PhotoCreditNotice.of(photo, creditWording)
+            val goesAsJpeg = credit != null && !PhotoMetadataCodec.canStampCredit(photo.pathExtension)
+            val extension = if (goesAsJpeg) HikePhoto.DEFAULT_PATH_EXTENSION else photo.pathExtension
+            val sharedBytes = if (goesAsJpeg) renderShareJpeg(sourceBytes) else sourceBytes
+            val displayName = "${ShareFileNames.stem(hikeTitle)}-$positionOneBased.$extension"
             shareCache.photos.write(
                 fileName = displayName,
-                mimeType = ImageDataFormat.mimeType(photo.pathExtension),
+                mimeType = ImageDataFormat.mimeType(extension),
                 finish = { target ->
                     if (credit != null && !PhotoMetadataCodec.stampCreditMetadata(target, credit)) {
                         throw IOException("Unable to write photo attribution credit")
                     }
                 }
-            ) { output -> output.write(sourceBytes) }
+            ) { output -> output.write(sharedBytes) }
                 .map { prepared -> prepared.toSharePhoto().copy(creditText = credit?.text) }
         }
     }
+
+    private suspend fun renderShareJpeg(bytes: ByteArray): ByteArray = withContext(defaultDispatcher) {
+        PhotoBitmapEncoder.renderPreviewJpeg(
+            source = ImageDecoder.createSource(bytes),
+            maxEdgePx = SHARED_JPEG_MAX_EDGE_PX,
+            quality = HikePhotoStore.CAMERA_JPEG_QUALITY
+        )
+    } ?: throw IOException("Unable to draw the photo to share")
 
     suspend fun measurePhotoStorageBytes(): Long = photoStore.totalStorageBytes()
 
@@ -695,6 +710,9 @@ internal class HikePhotoImportStore(
     private companion object {
         const val STAGED_ARCHIVE_PREFIX = "hike-archive-"
         const val MAX_SEEDED_PHOTOS = 24
+
+        /** Keeps the one full bitmap a drawn copy needs under 64 MiB. */
+        const val SHARED_JPEG_MAX_EDGE_PX = 4096
         const val SEED_PHOTO_STEP_MILLIS = 60_000L
 
         /** Placements of one picked photo before a route edited faster than it is placed fails it. */

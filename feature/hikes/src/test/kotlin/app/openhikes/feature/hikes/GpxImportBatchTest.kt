@@ -1,7 +1,9 @@
 package app.openhikes.feature.hikes
 
 import app.openhikes.core.model.GpxImportFailure
+import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
+import app.openhikes.core.model.UnopenedPhotos
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -43,6 +45,25 @@ class GpxImportBatchTest {
         assertThat(outcome.landingHikes.map { it.displayTitle })
             .containsExactly(CrowdedTrailFixture.TITLE, TestFixtures.THUMSEE_LOOP_FAST_TITLE)
             .inOrder()
+    }
+
+    @Test
+    fun aZipWithPicturesAndroidCannotOpenIsNamedWithThem() = runTest {
+        val repo = repoWithFiles()
+        val leftOut = UnopenedPhotos(count = 1, fileNames = listOf("photo-2.tiff"))
+
+        val outcome = GpxImportBatch(listOf(LOOP_URI, CROWDED_URI)).run(
+            scope = this,
+            nameOf = repo::documentDisplayName,
+            import = { uri ->
+                val result = repo.importGpxUri(uri) as GpxImportResult.Success
+                if (uri == LOOP_URI) result.copy(unopenedPhotos = leftOut) else result
+            }
+        )
+
+        val note = outcome.summary.leftOut.first()
+        assertThat(note).isEqualTo(GpxImportFileNote(1, "Thumsee.gpx", unopenedPhotos = leftOut))
+        assertThat(note.leftOut.unopenedPhotos).isEqualTo(leftOut)
     }
 
     @Test

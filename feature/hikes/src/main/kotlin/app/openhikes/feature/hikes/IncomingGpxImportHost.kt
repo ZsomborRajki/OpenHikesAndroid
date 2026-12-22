@@ -119,10 +119,9 @@ fun IncomingGpxImportHost(
                 onDismiss = { viewModel.onDismissFailure(failure.token) }
             )
         }
-        report != null -> GpxImportReportDialog(
-            report = report.report,
-            onDismiss = { viewModel.onDismissImportReport(report.token) }
-        )
+        report != null -> key(report.token) {
+            GpxImportReportDialog(report.report, onDismiss = { viewModel.onDismissImportReport(report.token) })
+        }
         summary != null -> GpxImportSummaryDialog(
             summary = summary.summary,
             onDismiss = { viewModel.onDismissImportSummary(summary.token) }
@@ -256,7 +255,9 @@ fun GpxImportReportDialog(report: GpxImportReport, onDismiss: () -> Unit) {
         text = {
             Text(
                 text = leftOutSentences(report).joinToString(separator = " "),
-                modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
             )
         },
         confirmButton = {

@@ -244,6 +244,7 @@ class HttpRoutingGraphSquareDataSourceTest {
         assertThat(harness.dataSource.readRegion(cachedRegion)).isInstanceOf(RoutingSquareReadResult.Graph::class.java)
         assertThat(harness.dataSource.readRegion(emptyRegion))
             .isEqualTo(RoutingSquareReadResult.Graph(TrailGraph.Empty))
+        assertThat(harness.dataSource.readCachedRegion(emptyRegion)).isEqualTo(TrailGraph.Empty)
         assertThat(harness.dataSource.readRegion(limitedRegionA))
             .isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.RATE_LIMITED))
         assertThat(server.requestCount).isEqualTo(3)

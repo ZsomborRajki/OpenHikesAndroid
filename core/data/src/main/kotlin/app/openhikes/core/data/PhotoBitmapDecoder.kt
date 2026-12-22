@@ -10,6 +10,24 @@ import kotlinx.coroutines.CancellationException
  * Decodes upright software bitmaps for viewers, thumbnails, and sharing. Call off the main thread.
  */
 object PhotoBitmapDecoder {
+    /**
+     * Whether Android has a decoder for [bytes] that accepts their header, which is as much as an
+     * import asks of an untrusted file. No pixels are decoded, so it costs neither the memory nor the
+     * time of a large photo and never refuses one for its size; a file cut short or damaged past its
+     * header passes, and shows up as unreadable only where it is drawn.
+     */
+    fun canOpen(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        return try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(bytes)) { _, _, _ -> throw HeaderAccepted() }
+            true
+        } catch (_: HeaderAccepted) {
+            true
+        } catch (_: IOException) {
+            false
+        }
+    }
+
     fun decodeUprightBitmap(bytes: ByteArray, maxEdgePx: Int): Bitmap? {
         if (bytes.isEmpty()) return null
         return decodeUprightBitmap(ImageDecoder.createSource(bytes), maxEdgePx)
@@ -46,4 +64,7 @@ object PhotoBitmapDecoder {
             null
         }
     }
+
+    /** Stops [canOpen]'s decode where the pixels would start. */
+    private class HeaderAccepted : RuntimeException()
 }

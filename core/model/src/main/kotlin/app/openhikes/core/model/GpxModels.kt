@@ -110,6 +110,17 @@ enum class HikeExportFormat(val mimeType: String) {
 }
 
 /**
+ * The files in a hike archive's photo folder that are no picture Android can open: how many, and the
+ * names of the first [MAX_NAMES] as the archive gives them, which are untrusted text.
+ */
+@Serializable
+data class UnopenedPhotos(val count: Int = 0, val fileNames: List<String> = emptyList()) {
+    companion object {
+        const val MAX_NAMES = 3
+    }
+}
+
+/**
  * Outcome of importing one or more hikes from GPX bytes or URI.
  */
 sealed interface GpxImportResult {
@@ -121,10 +132,11 @@ sealed interface GpxImportResult {
      * photo markers on them were left out past [GpxImportLimits.maxPhotos], each counted against
      * its own cap. [photosLeftOut] is how many pictures in a hike archive were somebody else's, by
      * the archive's own credits, but carried a credit that could not be kept, so they were left out
-     * rather than shown as the hiker's own.
+     * rather than shown as the hiker's own. [unopenedPhotos] are the archive's pictures left out
+     * because Android cannot open them; the place such a photo was taken is kept, when the file has it.
      *
      * A waypoint the parse could not place (no usable coordinate) never reaches a track, so it is
-     * in none of these counts; nor is a photo marker kept without its picture, which is not left out.
+     * in none of these counts; nor is a photo marker whose picture the archive does not hold.
      */
     data class Success(
         val importedHikes: List<HikeSummary>,
@@ -132,7 +144,8 @@ sealed interface GpxImportResult {
         val waypointsOffTrack: Int = 0,
         val placesPastLimit: Int = 0,
         val photoMarkersPastLimit: Int = 0,
-        val photosLeftOut: Int = 0
+        val photosLeftOut: Int = 0,
+        val unopenedPhotos: UnopenedPhotos = UnopenedPhotos()
     ) : GpxImportResult
 
     data class Failure(val reason: GpxImportFailure) : GpxImportResult

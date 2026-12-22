@@ -4,17 +4,13 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.routing.TrailGraphSquareFile
-import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegOutage
-import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,7 +20,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Result of reading one z12 routing graph square from cache or `tiles.openhikes.app`.
@@ -38,8 +33,7 @@ sealed interface RoutingSquareReadResult {
 /**
  * Reads pre-built `OHGS` OSM routing squares from a downloaded offline area first, then from its
  * disk cache, then fetches and caches them (`routing-<build>/12/<x>/<y>.bin`) from
- * `tiles.openhikes.app`, handling HTTP `410` archive retirement, shared HTTP `429` backoff, and
- * caller-independent coalescing of in-flight reads.
+ * `tiles.openhikes.app` ([SquareArchiveServer]), with caller-independent coalescing of in-flight reads.
  */
 interface RoutingGraphSquareDataSource {
     suspend fun readRegion(
@@ -57,8 +51,8 @@ interface RoutingGraphSquareDataSource {
 @Singleton
 @Suppress("LongParameterList")
 internal class HttpRoutingGraphSquareDataSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
-    private val archivesManager: VectorTileArchivesManager,
+    @TileOkHttpClient httpClient: OkHttpClient,
+    archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
     @RoutingSquaresDir cacheDir: File,
@@ -67,7 +61,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RoutingGraphSquareDataSource {
     private val inFlight = ConcurrentHashMap<TrailGraphRegion, Deferred<RoutingSquareReadResult>>()
-    private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+    private val server = SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock)
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
 
     override suspend fun readRegion(region: TrailGraphRegion, purpose: TileNetworkPurpose): RoutingSquareReadResult {
@@ -112,98 +106,24 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
 
     private suspend fun loadOrFetch(region: TrailGraphRegion, purpose: TileNetworkPurpose): RoutingSquareReadResult {
         val squareName = TrailGraphSquareGrid.squareName(region)
-        val cached = readCachedGraph(squareName, region)
-        val currentSource = archivesManager.activeSource.value
-        val routingArchive = currentSource?.routing
-        return when {
-            cached != null -> RoutingSquareReadResult.Graph(cached)
-            !tileNetworkPolicy.decide(purpose).isAllowed ->
-                RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
-            isRateLimited() -> RoutingSquareReadResult.Failed(TrailLegOutage.RATE_LIMITED)
-            routingArchive == null -> RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
-            else -> when (val first = fetchSquare(routingArchive.squareTileUrl(region))) {
-                is SquareHttpAnswer.Bytes -> decodeAndCache(squareName, region, first.payload)
-                SquareHttpAnswer.Empty -> cacheEmptyAndReturn(squareName)
-                SquareHttpAnswer.Retired -> retryAfterManifestRefresh(currentSource, squareName, region, purpose)
-                is SquareHttpAnswer.Error -> RoutingSquareReadResult.Failed(first.outage)
-            }
+        readCachedGraph(squareName, region)?.let { return RoutingSquareReadResult.Graph(it) }
+        val answer = server.square(
+            format = FORMAT,
+            purpose = purpose,
+            keep = { bytes -> writeCachedFile(squareName, bytes) }
+        ) { source -> source.routing?.squareTileUrl(region) }
+        return when (answer) {
+            is SquareAnswer.Found ->
+                RoutingSquareReadResult.Graph(answer.square.toTrailGraphCrossing(region.toGeoBoundingBox()))
+            SquareAnswer.Uncovered -> RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
+            is SquareAnswer.Failed -> RoutingSquareReadResult.Failed(answer.outage.toTrailLegOutage())
         }
     }
 
-    /**
-     * Asks the archive that replaced [retiredSource] once. The phone may have left Wi-Fi or entered
-     * Battery Saver since the first request, so [purpose] is checked again before this one is sent.
-     */
-    private suspend fun retryAfterManifestRefresh(
-        retiredSource: VectorTileSource,
-        squareName: String,
-        region: TrailGraphRegion,
-        purpose: TileNetworkPurpose
-    ): RoutingSquareReadResult {
-        val moved = archivesManager.movedFrom(retiredSource)
-        val refreshedRouting = if (moved) archivesManager.activeSource.value?.routing else null
-        return when {
-            refreshedRouting == null -> RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
-            !tileNetworkPolicy.decide(purpose).isAllowed ->
-                RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
-            isRateLimited() -> RoutingSquareReadResult.Failed(TrailLegOutage.RATE_LIMITED)
-            else -> when (val retry = fetchSquare(refreshedRouting.squareTileUrl(region))) {
-                is SquareHttpAnswer.Bytes -> decodeAndCache(squareName, region, retry.payload)
-                SquareHttpAnswer.Empty -> cacheEmptyAndReturn(squareName)
-                SquareHttpAnswer.Retired -> RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
-                is SquareHttpAnswer.Error -> RoutingSquareReadResult.Failed(retry.outage)
-            }
-        }
-    }
-
-    private fun decodeAndCache(
-        squareName: String,
-        region: TrailGraphRegion,
-        payload: ByteArray
-    ): RoutingSquareReadResult {
-        val square = runCatching { TrailGraphSquareFile.decode(payload) }.getOrNull()
-            ?: return RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
-        writeCachedFile(squareName, payload)
-        return RoutingSquareReadResult.Graph(square.toTrailGraphCrossing(region.toGeoBoundingBox()))
-    }
-
-    private fun cacheEmptyAndReturn(squareName: String): RoutingSquareReadResult {
-        writeCachedFile(squareName, TrailGraphSquareFile(emptyList()).encode())
-        return RoutingSquareReadResult.Graph(TrailGraph.Empty)
-    }
-
-    private fun fetchSquare(url: String): SquareHttpAnswer = try {
-        val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> {
-                    val bytes = response.body.bytes()
-                    if (bytes.isEmpty()) SquareHttpAnswer.Empty else SquareHttpAnswer.Bytes(bytes)
-                }
-                HTTP_NO_CONTENT -> SquareHttpAnswer.Empty
-                HTTP_GONE -> SquareHttpAnswer.Retired
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    applyRateLimitCooldown(response.header(RETRY_AFTER_HEADER))
-                    SquareHttpAnswer.Error(TrailLegOutage.RATE_LIMITED)
-                }
-                else -> SquareHttpAnswer.Error(TrailLegOutage.UNAVAILABLE)
-            }
-        }
-    } catch (_: IOException) {
-        SquareHttpAnswer.Error(TrailLegOutage.UNAVAILABLE)
-    }
-
-    private fun isRateLimited(): Boolean = clock.nowEpochMillis() < rateLimitedUntilEpochMillis.get()
-
-    private fun applyRateLimitCooldown(retryAfterHeader: String?) {
-        val now = clock.nowEpochMillis()
-        val parsed = RetryAfterParser.parseDelayMillis(
-            statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
-            headerValue = retryAfterHeader,
-            nowEpochMillis = now
-        )
-        val deadline = now + (parsed ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS)
-        rateLimitedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
+    private fun SquareOutage.toTrailLegOutage(): TrailLegOutage = when (this) {
+        SquareOutage.OFFLINE -> TrailLegOutage.OFFLINE
+        SquareOutage.RATE_LIMITED -> TrailLegOutage.RATE_LIMITED
+        SquareOutage.UNAVAILABLE -> TrailLegOutage.UNAVAILABLE
     }
 
     private fun readCachedGraph(squareName: String, region: TrailGraphRegion): TrailGraph? {
@@ -215,7 +135,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         } else {
             null
         }
-        val square = freshFile?.let { f -> runCatching { TrailGraphSquareFile.decode(f.readBytes()) }.getOrNull() }
+        val square = freshFile?.let { f -> runCatching { f.readBytes() }.getOrNull() }?.let(FORMAT::read)
         return square?.toTrailGraphCrossing(region.toGeoBoundingBox())
     }
 
@@ -230,25 +150,12 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         return directory.file(squareName)
     }
 
-    private sealed interface SquareHttpAnswer {
-        data class Bytes(val payload: ByteArray) : SquareHttpAnswer
-
-        data object Empty : SquareHttpAnswer
-
-        data object Retired : SquareHttpAnswer
-
-        data class Error(val outage: TrailLegOutage) : SquareHttpAnswer
-    }
-
     companion object {
         const val CACHE_DIR_NAME = "routing_graph_squares"
-        const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 60_000L
         private const val FILE_EXTENSION = ".ohgs"
         private const val MAX_CACHED_FILES = 32
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_NO_CONTENT = 204
-        private const val HTTP_GONE = 410
+        private val FORMAT =
+            SquareFormat(empty = TrailGraphSquareFile(emptyList()), decode = TrailGraphSquareFile::decode)
     }
 }
