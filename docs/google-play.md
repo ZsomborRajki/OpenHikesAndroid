@@ -233,7 +233,7 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 | Permission | `android.permission.FOREGROUND_SERVICE` | The watch’s recording and following services. Foreground service declaration. |
 | Permission | `android.permission.FOREGROUND_SERVICE_LOCATION` | Their `location` type. Foreground service declaration. |
 | Permission | `android.permission.POST_NOTIFICATIONS` | The recording and following notifications behind the ongoing activity, and the one that says a hike on the watch was interrupted. No form. |
-| Permission | `android.permission.VIBRATE` | The tap on the wrist before a junction. No form. |
+| Permission | `android.permission.VIBRATE` | The taps on the wrist before a junction, and when a hike recorded on the watch starts, pauses, resumes, or stops. No form. |
 | Permission | `android.permission.WAKE_LOCK` | Added by WorkManager, which tries again in the background to hand the phone a hike the watch recorded (privacy policy §17, *Trying again in the background*). No form. |
 | Permission | `android.permission.ACCESS_NETWORK_STATE` | Added by WorkManager, for work that waits on a network. The watch’s retry asks for none: it reaches the phone only over the Wearable Data Layer. No form. |
 | Permission | `android.permission.RECEIVE_BOOT_COMPLETED` | After a restart (`BOOT_COMPLETED`), `InterruptedHikeCheckReceiver` (not exported) looks for a hike on the watch that the restart interrupted, as it does after an app update (`MY_PACKAGE_REPLACED`), and says so in a notification. It starts no service and uses no location. WorkManager declares it too, to keep a retry that is due across a restart. No form. |

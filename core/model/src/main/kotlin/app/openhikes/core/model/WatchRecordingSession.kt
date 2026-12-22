@@ -103,6 +103,23 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
     val distanceMeters: Double
         get() = accumulator.distanceMeters
 
+    /**
+     * The climb by the phone's rule for a hike being recorded and for a saved one
+     * ([ElevationAccumulator]). `null` until two heights can be trusted, so a watch without altitude
+     * never says that nothing was climbed; a level walk that has them says 0. Heights that are all
+     * exactly zero come from a source without altitude, and are none here as they are none in the
+     * saved hike ([PlausibleElevation.clearingPlaceholderZeros]).
+     */
+    val climbMeters: Double?
+        get() = accumulator.elevationGainMeters.takeUnless { accumulator.hasOnlyZeroHeights }
+
+    /**
+     * The average speed by the phone's rule: the distance over the time recorded, without pauses, as
+     * soon as there is any. `null` while no ground is covered.
+     */
+    val averageSpeedMps: Double?
+        get() = accumulator.averageSpeedMps?.takeIf { it > 0.0 }
+
     val pointCount: Int
         get() = recorded.size
 

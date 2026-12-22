@@ -13,6 +13,8 @@ object WatchTestTags {
 
     const val RECORD_CLOCK = "watch_record_clock"
     const val RECORD_DISTANCE = "watch_record_distance"
+    const val RECORD_CLIMB = "watch_record_climb"
+    const val RECORD_AVERAGE_SPEED = "watch_record_average_speed"
     const val RECORD_PRIMARY = "watch_record_primary"
     const val RECORD_STOP = "watch_record_stop"
     const val RECORD_STOP_CONFIRM = "watch_record_stop_confirm"

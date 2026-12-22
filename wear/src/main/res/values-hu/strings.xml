@@ -104,6 +104,10 @@
     <string name="watch_channel_description">Megmutatja az óra által rögzített túrát, amíg nincs az alkalmazásban.</string>
     <string name="record_home_label">Túra rögzítése</string>
     <string name="record_on_this_watch">Ezen az órán</string>
+    <string name="record_climb">Emelkedés</string>
+    <string name="record_average_speed">Átl. sebesség</string>
+    <string name="record_average_speed_spoken">Átlagsebesség</string>
+    <string name="record_figure_missing_spoken">Nem érhető el</string>
     <string name="record_start">Túra indítása</string>
     <string name="record_starting">Indítás…</string>
     <string name="record_note">Ezen az órán rögzít, telefonnal vagy anélkül. A túra átkerül a telefonra, amikor az ismét hatótávolságon belül van.</string>

@@ -78,6 +78,7 @@ class WatchRecorderTest {
             outbox = outbox,
             location = location,
             service = service,
+            tapper = {},
             phone = phone,
             follow = follow,
             sender = sender,
