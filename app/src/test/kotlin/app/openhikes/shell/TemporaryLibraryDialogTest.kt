@@ -32,7 +32,16 @@ class TemporaryLibraryDialogTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
-    fun saysTheLibraryIsOnTemporaryStorageAndDismissesWithOk() {
+    fun saysTheLibraryIsOnTemporaryStorageAndDismissesWithOk() = verifyNoticeAndDismiss()
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w360dp-h800dp-port")
+    fun japaneseNoticeAndDismissButtonFitAtTwoHundredPercentFontScale() {
+        assertThat(context.getString(R.string.library_storage_temporary_title)).contains("ハイキング")
+        verifyNoticeAndDismiss()
+    }
+
+    private fun verifyNoticeAndDismiss() {
         var dismissals = 0
         composeRule.setContent {
             OpenHikesTheme {

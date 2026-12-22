@@ -1,0 +1,13 @@
+<resources>
+    <string name="trail_map_content_description">トレイルの地図</string>
+    <string name="route_edit_start_handle_description">ルートの始点</string>
+    <string name="route_edit_end_handle_description">ルートの終点</string>
+    <string name="route_edit_stretch_start_handle_description">区間の始点</string>
+    <string name="route_edit_stretch_end_handle_description">区間の終点</string>
+    <string name="route_edit_handle_move_forward">ルートに沿って前方へ移動</string>
+    <string name="route_edit_handle_move_backward">ルートに沿って後方へ移動</string>
+    <string name="trail_draft_dropped_pin_description">ドロップされたピン</string>
+    <string name="trail_draft_stop_pin_open_action">経由地の詳細を表示</string>
+    <string name="trail_place_placeholder_description">新しい場所の位置</string>
+    <string name="map_walk_time_left">残り%1$s</string>
+</resources>
