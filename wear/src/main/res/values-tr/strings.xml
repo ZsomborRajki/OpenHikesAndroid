@@ -9,6 +9,8 @@
     <string name="tile_watch_recording_title">Saatte</string>
     <string name="tile_watch_paused_title">Saat: mola</string>
     <string name="tile_watch_auto_paused_title">Otomatik mola</string>
+    <string name="complication_idle_short">Yürüyüş</string>
+    <string name="complication_idle_long">Yürüyüş kaydetmek için dokunun</string>
     <string name="phone_recording_title">Telefonunuzda</string>
     <string name="phone_paused_title">Telefonda duraklatıldı</string>
     <string name="phone_checking">Telefon kontrol ediliyor…</string>

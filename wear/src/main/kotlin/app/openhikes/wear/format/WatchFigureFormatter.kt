@@ -73,6 +73,7 @@ object WatchFigureFormatter {
     private const val FEET_PER_METER = 3.280839895
     private const val MPS_TO_KMH = 3.6
     private const val MPS_TO_MPH = 2.23693629
+    private const val COMPACT_LENGTH = 7
 
     fun distance(
         resources: Resources,
@@ -81,13 +82,26 @@ object WatchFigureFormatter {
         locale: Locale = resources.figureLocale
     ): String {
         val (value, length, decimals) = DistanceFigure.from(meters, unit)
-        val symbol = when (length) {
-            Length.METERS -> R.string.distance_meters
-            Length.KILOMETERS -> R.string.distance_kilometers
-            Length.FEET -> R.string.distance_feet
-            Length.MILES -> R.string.distance_miles
-        }
-        return resources.getString(symbol, number(value, decimals, locale))
+        return resources.getString(symbol(length), number(value, decimals, locale))
+    }
+
+    /**
+     * [distance] in the seven characters a round slot of a watch face has room for. Nearly always the
+     * same text; a longer one (`54,3 χλμ`) loses its decimal, then all but its digits and unit.
+     */
+    fun compactDistance(resources: Resources, meters: Double, unit: DistanceUnit): String {
+        val full = distance(resources, meters, unit)
+        if (full.length <= COMPACT_LENGTH) return full
+        val (value, length) = DistanceFigure.from(meters, unit)
+        val whole = resources.getString(symbol(length), number(value, 0, resources.figureLocale))
+        return if (whole.length <= COMPACT_LENGTH) whole else whole.filter(Char::isLetterOrDigit)
+    }
+
+    private fun symbol(length: Length): Int = when (length) {
+        Length.METERS -> R.string.distance_meters
+        Length.KILOMETERS -> R.string.distance_kilometers
+        Length.FEET -> R.string.distance_feet
+        Length.MILES -> R.string.distance_miles
     }
 
     /**

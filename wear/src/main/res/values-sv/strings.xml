@@ -9,6 +9,8 @@
     <string name="tile_watch_recording_title">På klockan</string>
     <string name="tile_watch_paused_title">Paus · klocka</string>
     <string name="tile_watch_auto_paused_title">Autopausad</string>
+    <string name="complication_idle_short">Vandra</string>
+    <string name="complication_idle_long">Tryck för att spela in en vandring</string>
     <string name="phone_recording_title">På din telefon</string>
     <string name="phone_paused_title">Pausad på din telefon</string>
     <string name="phone_checking">Kontrollerar telefonen…</string>

@@ -16,6 +16,10 @@ import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.common.watch.WatchWalkRetryScheduler
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WearableLinkReceiver
+import app.openhikes.wear.complication.AlarmElapsedTimer
+import app.openhikes.wear.complication.ComplicationRefresher
+import app.openhikes.wear.complication.ElapsedTimer
+import app.openhikes.wear.complication.SystemComplicationRefresher
 import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.PlatformWatchLocationSource
 import app.openhikes.wear.follow.SystemFollowServiceStarter
@@ -127,6 +131,12 @@ interface WatchSurfacesModule {
 
     @Binds
     fun bindTileRefresher(impl: SystemTileRefresher): TileRefresher
+
+    @Binds
+    fun bindComplicationRefresher(impl: SystemComplicationRefresher): ComplicationRefresher
+
+    @Binds
+    fun bindElapsedTimer(impl: AlarmElapsedTimer): ElapsedTimer
 
     @Binds
     @IntoSet

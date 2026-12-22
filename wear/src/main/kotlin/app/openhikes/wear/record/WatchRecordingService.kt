@@ -43,9 +43,10 @@ import kotlinx.coroutines.launch
  * start it before they wait to hear from the phone, and Resume again), and stopping itself once
  * nothing records or waits to ([needsService]). Every start tells the recorder whether it entered
  * the foreground ([WatchRecorder.onServiceRunning]) or could not ([WatchRecorder.onServiceRefused]),
- * so that it never leaves a walk shown recording without it, nor confirms one on the wrist before. Its notification carries the walk's ongoing activity on the watch face: the watch's own
- * recording outranks the phone's and a followed trail's there, because the watch is the only place
- * to stop it. It is local to the watch, never bridged to the phone.
+ * so that it never leaves a walk shown recording without it, nor confirms one on the wrist before.
+ * Its notification carries the walk's ongoing activity on the watch face: the watch's own recording
+ * outranks the phone's and a followed trail's there, because the watch is the only place to stop it.
+ * It is local to the watch, never bridged to the phone.
  */
 @AndroidEntryPoint
 class WatchRecordingService : Service() {

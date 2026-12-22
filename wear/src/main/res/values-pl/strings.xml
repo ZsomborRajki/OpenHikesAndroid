@@ -9,6 +9,8 @@
     <string name="tile_watch_recording_title">Na zegarku</string>
     <string name="tile_watch_paused_title">Zegarek: pauza</string>
     <string name="tile_watch_auto_paused_title">Autom. przerwa</string>
+    <string name="complication_idle_short">Wędruj</string>
+    <string name="complication_idle_long">Stuknij, aby nagrać wędrówkę</string>
     <string name="phone_recording_title">Na telefonie</string>
     <string name="phone_paused_title">Wstrzymano na telefonie</string>
     <string name="phone_checking">Sprawdzanie telefonu…</string>
