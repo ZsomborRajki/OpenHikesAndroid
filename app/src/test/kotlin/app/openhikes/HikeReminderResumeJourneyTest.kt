@@ -285,11 +285,8 @@ class HikeReminderResumeJourneyTest {
                 checkNotNull(hikeRepository.observeHike(hikeRepository.hikes.first().first().id).first())
             }
             val profile = RouteProfile.from(hike.route)
-            runBlocking { trailWalkController.startByHand(hike.id) }
-            emitFixOnTrail(profile, distanceMeters = 100.0, after = Duration.ofSeconds(15))
-            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
-                trailWalkController.progressState.value.lastMatchedDistanceMeters != null
-            }
+            startFollowing(hike.id)
+            emitFirstFixOnTrail(profile, distanceMeters = 100.0, after = Duration.ofSeconds(15))
             runBlocking { trailWalkController.pause() }
             emitFixOnTrail(profile, distanceMeters = 750.0, after = Duration.ofMinutes(10))
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
@@ -368,6 +365,31 @@ class HikeReminderResumeJourneyTest {
         journal.close()
         clock.advanceBy(Duration.ofMinutes(20))
         sessionId
+    }
+
+    /**
+     * Follows the trail as its page does, once the launch has settled what an earlier process left
+     * open. The page of an imported hike can be there before that, and a start is refused until then.
+     */
+    private fun startFollowing(hikeId: HikeId) = runBlocking {
+        recordingController.recoverOpenSession()
+        trailWalkController.restoreAtLaunch()
+        assertThat(trailWalkController.startByHand(hikeId)).isTrue()
+    }
+
+    /**
+     * Gives the walk its first position, again until it has it, as a phone does: one that comes
+     * before the walk listens is heard by nobody.
+     */
+    private fun emitFirstFixOnTrail(profile: RouteProfile, distanceMeters: Double, after: Duration) {
+        clock.advanceBy(after)
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+            val isMatched = trailWalkController.progressState.value.lastMatchedDistanceMeters != null
+            if (!isMatched && locationFeed.hasHandledEveryFix()) {
+                emitFixOnTrail(profile, distanceMeters, after = Duration.ZERO)
+            }
+            isMatched
+        }
     }
 
     private fun emitFixOnTrail(profile: RouteProfile, distanceMeters: Double, after: Duration) {
