@@ -32,6 +32,7 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
@@ -41,7 +42,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import org.maplibre.compose.camera.CameraAnimation
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
@@ -55,6 +58,7 @@ import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.resource.ConnectivityMode
 import org.maplibre.compose.resource.MapConnectivity
+import org.maplibre.compose.sources.VectorTileProvider
 import org.maplibre.compose.sources.rememberRasterTileSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.compose.util.DpPadding
@@ -155,7 +159,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
-    private val browsedTileKeeper: BrowsedTileKeeper,
+    private val missingReliefTiles: MissingReliefTiles,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -202,28 +206,41 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         var isPanLocked by remember { mutableStateOf(false) }
         var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
 
-        val sourceSpec = rememberOpenHikesVectorSourceSpec(
-            allowRemoteRequests = allowRemoteRequests,
-            offlineTileArchives = offlineTileArchives,
-            vectorTileArchivesManager = vectorTileArchivesManager,
-            keepsTiles = browsedTileKeeper.keepsOpenHikesTiles
-        )
+        LaunchedEffect(allowRemoteRequests) {
+            MapConnectivity.mode = if (allowRemoteRequests) {
+                ConnectivityMode.Automatic
+            } else {
+                ConnectivityMode.ForceOffline
+            }
+        }
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
             loadedRemoteStyleIds = basemapSession.loadedRemoteStyleIds
         )
+        val liveSources = rememberOpenHikesLiveSources(
+            allowRemoteRequests = allowRemoteRequests,
+            offlineTileArchives = offlineTileArchives,
+            activeSource = vectorTileArchivesManager.activeSource,
+            drawsVector = stylePlan.usesOpenHikesVector,
+            reliefStyle = stylePlan.reliefStyle,
+            missingReliefTiles = missingReliefTiles
+        )
         val mapState = rememberTrailMapState(
             stylePlan = stylePlan,
             overlayState = overlayState,
-            basemapProvider = basemapTileProvider,
-            extrasProvider = extrasTileProvider,
+            basemapProvider = remember(liveSources.missingTiles) {
+                basemapTileProvider.notingIn(liveSources.missingTiles)
+            },
+            extrasProvider = remember(liveSources.missingTiles) {
+                extrasTileProvider.notingIn(liveSources.missingTiles)
+            },
             contourTileProviderFactory = contourTileProviderFactory,
             waterTileProviderFactory = waterTileProviderFactory,
             labelTileProviderFactory = labelTileProviderFactory,
             pathTileProviderFactory = pathTileProviderFactory,
             hikingRoutesTileProvider = hikingRoutesTileProvider,
-            sourceSpec = sourceSpec,
+            sourceSpec = liveSources.spec,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
             walkCoverageOverlayState = walkCoverageOverlayState,
@@ -394,56 +411,63 @@ private fun StateFlow<MapTrailDraftOverlay?>.isDrawing(): Boolean {
     return drawing
 }
 
+/** What the live map's OpenHikes sources are made for, and what those drawn now are missing. */
+internal class OpenHikesLiveSources(val spec: OpenHikesVectorSourceSpec, val missingTiles: MissingMapTiles)
+
+/**
+ * The live map's OpenHikes sources. They are made anew when the connection comes back only if they
+ * were missing something without it ([MissingMapTiles]); ground that stayed drawn stays drawn.
+ *
+ * The relief is counted apart ([missingReliefTiles]): choosing a map without it takes its sources
+ * off, and what they were missing with them, and leaves the others on the map.
+ */
 @Composable
-private fun rememberOpenHikesVectorSourceSpec(
+internal fun rememberOpenHikesLiveSources(
     allowRemoteRequests: Boolean,
     offlineTileArchives: OfflineTileArchiveSource,
-    vectorTileArchivesManager: VectorTileArchivesManager,
-    keepsTiles: StateFlow<Boolean>
-): OpenHikesVectorSourceSpec {
-    val keepsOpenHikesTiles by keepsTiles.collectAsStateWithLifecycle()
+    activeSource: StateFlow<VectorTileSource?>,
+    drawsVector: Boolean,
+    reliefStyle: MapReliefStyle?,
+    missingReliefTiles: MissingReliefTiles
+): OpenHikesLiveSources {
     val archiveRevision by offlineTileArchives.archiveRevision.collectAsStateWithLifecycle()
-    val offlineBasemapMaxZoom by offlineTileArchives.maximumBasemapZoom.collectAsStateWithLifecycle()
-    val offlineExtrasMaxZoom by offlineTileArchives.maximumExtrasZoom.collectAsStateWithLifecycle()
-    val activeOnlineSource by vectorTileArchivesManager.activeSource.collectAsStateWithLifecycle()
+    val activeOnlineSource by activeSource.collectAsStateWithLifecycle()
     var previousAllowRemote by remember { mutableStateOf(allowRemoteRequests) }
     var onlineRecoveryGeneration by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(allowRemoteRequests) {
-        if (allowRemoteRequests && !previousAllowRemote) {
-            onlineRecoveryGeneration += 1L
-        }
-        previousAllowRemote = allowRemoteRequests
-        MapConnectivity.mode = if (allowRemoteRequests) {
-            ConnectivityMode.Automatic
-        } else {
-            ConnectivityMode.ForceOffline
-        }
-    }
-
-    val (basemapMaxZoom, extrasMaxZoom) = resolveOpenHikesVectorZooms(
-        allowRemoteRequests = allowRemoteRequests,
-        onlineMaxZoom = activeOnlineSource?.maximumZoom,
-        offlineBasemapMaxZoom = offlineBasemapMaxZoom,
-        offlineExtrasMaxZoom = offlineExtrasMaxZoom,
-        keepsTiles = keepsOpenHikesTiles
-    )
-    return OpenHikesVectorSourceSpec(
+    val maxZoom = openHikesVectorMaxZoom(activeOnlineSource?.maximumZoom)
+    val spec = OpenHikesVectorSourceSpec(
         archiveRevision = archiveRevision,
         onlineRecoveryGeneration = onlineRecoveryGeneration,
         activeBasemapArchive = activeOnlineSource?.basemapArchiveName,
         activeExtrasArchive = activeOnlineSource?.extras?.archiveName,
-        basemapMaxZoom = basemapMaxZoom,
-        extrasMaxZoom = extrasMaxZoom
+        basemapMaxZoom = maxZoom,
+        extrasMaxZoom = maxZoom
     )
+    val missingTiles = remember(spec, drawsVector) { MissingMapTiles() }
+    // Put in place here, not in an effect: the new sources may ask for tiles before one runs.
+    val missingRelief = remember(spec, reliefStyle) { MissingMapTiles().also { missingReliefTiles.live = it } }
+
+    LaunchedEffect(allowRemoteRequests, missingTiles, missingRelief) {
+        if (allowRemoteRequests && !previousAllowRemote) {
+            missingTiles.connectionCameBack()
+            missingRelief.connectionCameBack()
+        }
+        previousAllowRemote = allowRemoteRequests
+        if (allowRemoteRequests) {
+            merge(missingTiles.areDue, missingRelief.areDue).first { it }
+            onlineRecoveryGeneration += 1L
+        }
+    }
+    return OpenHikesLiveSources(spec, missingTiles)
 }
 
 @Composable
 private fun rememberTrailMapState(
     stylePlan: MapStylePlan,
     overlayState: MapOverlayState,
-    basemapProvider: OpenHikesBasemapTileProvider,
-    extrasProvider: OpenHikesExtrasTileProvider,
+    basemapProvider: VectorTileProvider,
+    extrasProvider: VectorTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,

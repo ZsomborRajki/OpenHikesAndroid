@@ -43,11 +43,13 @@ import org.maplibre.spatialk.geojson.Position
 internal class OpenHikesReliefContourTileProviderFactory @Inject constructor(
     private val reliefSquaresSource: ReliefSquaresSource,
     private val tileNetworkPolicy: TileNetworkPolicy,
+    private val missingTiles: MissingReliefTiles,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
     fun create(distanceUnit: DistanceUnit): OpenHikesReliefContourTileProvider = OpenHikesReliefContourTileProvider(
         reliefSquaresSource = reliefSquaresSource,
         tileNetworkPolicy = tileNetworkPolicy,
+        missingTiles = missingTiles,
         unit = ReliefContours.Unit.fromDistanceUnit(distanceUnit),
         defaultDispatcher = defaultDispatcher
     )
@@ -56,6 +58,7 @@ internal class OpenHikesReliefContourTileProviderFactory @Inject constructor(
 internal class OpenHikesReliefContourTileProvider(
     private val reliefSquaresSource: ReliefSquaresSource,
     private val tileNetworkPolicy: TileNetworkPolicy,
+    private val missingTiles: MissingReliefTiles,
     private val unit: ReliefContours.Unit,
     private val defaultDispatcher: CoroutineDispatcher,
     nowMs: () -> Long = SystemClock::elapsedRealtime
@@ -102,6 +105,8 @@ internal class OpenHikesReliefContourTileProvider(
     }
 
     private suspend fun resolveHeights(tile: TileCoordinate, address: TileAddress): ReliefHeights? {
+        val missing = missingTiles.live
+        val asked = missing.asked()
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(address, allowNetwork = allowNetwork)) {
             is ReliefHeightsAnswer.Heights -> {
@@ -109,6 +114,7 @@ internal class OpenHikesReliefContourTileProvider(
                 answer.heights
             }
             is ReliefHeightsAnswer.Unavailable -> {
+                missing.note(asked)
                 if (allowNetwork) {
                     retryTracker.markIncomplete(
                         tile = tile,
