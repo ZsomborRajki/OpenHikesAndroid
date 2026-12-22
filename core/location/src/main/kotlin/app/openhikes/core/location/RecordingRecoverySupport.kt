@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.common.storage.LibraryStorage
@@ -40,7 +41,7 @@ internal class RecordingRecoverySupport(
     private val liveTrailMatcher: RecordingLiveTrailMatcher,
     private val startTownNamer: RecordingStartTownNamer,
     private val titleWords: RecordingTitleWords,
-    private val clock: OpenHikesClock,
+    private val clock: HikeClock,
     private val hikeRepository: HikeRepository,
     private val locationFeed: LocationFeed,
     private val motionFeed: MotionFeed,
@@ -176,7 +177,12 @@ internal class RecordingRecoverySupport(
             session.metadata.pausedIntervals.lastOrNull()?.endedAtEpochMillis
                 ?: session.metadata.startedAtEpochMillis
         )
-        runtime.sessionMonotonicBaseMillis = null
+        // The recording goes on on the clock it was on, whatever the phone's own did meanwhile.
+        clock.hold(
+            HikeClockUse.RECORDING,
+            from = session.metadata.clockMark,
+            notBeforeEpochMillis = session.lastStoredAtEpochMillis
+        )
         runtime.stateFlow.value = runtime.stateFlow.value.copy(
             sessionId = sessionId,
             sessionStartedAtEpochMillis = session.metadata.startedAtEpochMillis,

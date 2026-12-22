@@ -92,6 +92,26 @@ class LiveUpdateNotificationControllerTest {
     }
 
     @Test
+    fun aRouteFlipAfterTheClockIsPutBackWaitsItsTenSecondsAndNoLonger() {
+        val onRoute = THUMSEE_WALK.copy(timerStartEpochMillis = clock.nowEpochMillis())
+        controller.onFollowingUpdate(onRoute)
+        controller.onFollowingUpdate(onRoute.copy(isOnRoute = false))
+        assertThat(poster.posted).hasSize(2)
+
+        clock.set(clock.now().minusSeconds(3_600L))
+        val putRight = onRoute.copy(timerStartEpochMillis = clock.nowEpochMillis())
+        controller.onFollowingUpdate(putRight.copy(isOnRoute = false))
+        assertThat(poster.posted).hasSize(3)
+
+        clock.advanceBy(Duration.ofMillis(9_999L))
+        controller.onFollowingUpdate(putRight)
+        assertThat(poster.posted).hasSize(3)
+        clock.advanceBy(Duration.ofMillis(1L))
+        controller.onFollowingUpdate(putRight)
+        assertThat(poster.posted).hasSize(4)
+    }
+
+    @Test
     fun allowingNotificationsPartwayPostsTheHikeAgainAndNothingWithoutOne() {
         controller.onNotificationsAllowed()
         assertThat(poster.posted).isEmpty()

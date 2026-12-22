@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
@@ -108,7 +109,7 @@ class TraceAllocationProbeTest {
             FakeTrailGraphProvider(isAvailable = false)
         }
         val runtime = RecordingSessionRuntime(
-            clock = clock,
+            clock = HikeClock(clock),
             locationFeed = LocalFakeLocationFeed(),
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),
