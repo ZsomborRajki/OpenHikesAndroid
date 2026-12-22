@@ -173,6 +173,7 @@ private fun rememberBoxContent(
                 figures = figures,
                 layout = layout,
                 unit = uiState.distanceUnit,
+                untitledHike = resources.getString(R.string.walk_share_fallback_hike_title),
                 captionFor = { stat -> resources.getString(WalkShareFormatting.captionRes(stat)) },
                 fullNameFor = { stat -> resources.getString(WalkShareFormatting.fullNameRes(stat)) },
                 locale = locale,

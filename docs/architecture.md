@@ -593,16 +593,22 @@ decision diverges them:
   is eligible for orphan cleanup.
 - **Location switched off on the phone:** Android keeps the request for fixes and
   delivers again once Location is on, so `LocationFeed` reports the switch
-  (`isLocationOff`) rather than a failed registration. `LocationOffWatch` tells
-  both engines once it has stayed off for 3 s (30 s when it had just come back,
-  so a switch that flaps is told once). The recording or walk then waits in a
-  pause it ends by itself when Location is back: a `RouteBoundary`, so the unseen
-  stretch is neither distance, trail, nor time, and *Check Route* has no gap to
-  offer. A Start, Resume, or recovery with Location off waits the same way. The
-  screens and the notification say *Location is off* and open Android’s Location
-  page on a tap; the widgets, the tile, and the watch’s mirror show the paused
-  outing it is. Going on asks for no service start, which Android refuses from
-  the background. After a process death it is an ordinary paused recording or walk.
+  (`isLocationOff`) rather than a failed registration. It relies on no single
+  callback: the listener’s word and Android's mode and provider broadcasts each
+  have the providers read again, as does a request made with Location off, and any
+  new fix says that Location is on (`LocationSwitch`).
+  - *The break:* every fix says when Location last went off before it
+    (`LocationFix.locationOffAtElapsedMillis`). Two fixes that differ in it have a
+    `RouteBoundary` between them, however short the outage, so the unseen stretch
+    is neither distance, trail, nor time, and *Check Route* has no gap to offer.
+  - *The wait:* `LocationOffWatch` tells both engines once Location has stayed off
+    for 3 s (30 s when it had just come back, so a switch that flaps is told once).
+    The recording or walk then waits in a pause it ends by itself when Location is
+    back. A Start, Resume, or recovery with Location off waits the same way. The
+    screens and the notification say *Location is off* and open Android’s Location
+    page on a tap; the widgets, the tile, and the watch’s mirror show the paused
+    outing it is. Going on asks for no service start, which Android refuses from
+    the background. After a process death it is an ordinary paused recording or walk.
 - **The hike clock (`HikeClock`, `:core:common`):** Every time a hike is made of
   (its fixes, pauses, Auto-Pause's wait, step counts, a followed walk's active
   time) is on one clock, on the phone and on the watch. A location fix is
@@ -853,7 +859,11 @@ own crash-safe journal and hands it to the phone's library.
   clock, and stops itself when the walk is no longer active. Start and Continue
   start it on the tap, before waiting for the phone, and Resume again; a start
   Android refuses begins nothing and says so, and a service lost under a walk
-  pauses it and says why, so a walk is never shown recording without it. A pause,
+  pauses it and says why, so a walk is never shown recording without it. With
+  Location off in the watch's settings, Start, Continue, Resume and Follow begin
+  nothing, say so, and offer the setting; switched off under a walk, it ends the
+  fixes, which pauses the walk and ends a follow. Neither goes on by itself when
+  Location is back. A pause,
   whoever asks for it, stops the clock at once, before the disk has answered, and
   no later fix counts; one the full storage would not take is tried again until
   it is written, and Resume writes it first, so no fix follows an unwritten

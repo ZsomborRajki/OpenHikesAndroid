@@ -3,6 +3,7 @@ package app.openhikes.feature.places
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -92,7 +93,8 @@ class AddHikePlacePanTest {
                         },
                         trailPlacesOverlayState = overlayState,
                         photoCaptureController = PhotoCaptureController(),
-                        stagedPlacePhotoStore = stagedPlacePhotoStore
+                        stagedPlacePhotoStore = stagedPlacePhotoStore,
+                        savedState = SavedStateHandle()
                     )
                 }
                 AddHikePlaceRoute(

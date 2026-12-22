@@ -380,12 +380,21 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             settingsFlow.map { it.shownSearchPlaceSymbols }.distinctUntilChanged().collect { shown ->
                 filterSaves.onStored(shown)
                 latestShownSymbols = shown
+                if (shown.isEmpty()) cancelSearch()
                 val area = lastAreaAsked
                 if (area != null && shown.isNotEmpty() && !shown.all(lastSymbolsAsked::contains)) {
                     askArea(area, shown)
                 }
             }
         }
+    }
+
+    /** Withdraws a search still out, which the next kind switched on asks for again. */
+    private fun cancelSearch() {
+        if (searchJob?.isActive != true) return
+        searchJob?.cancel()
+        lastSymbolsAsked = emptySet()
+        searchState.update { it.copy(isSearching = false) }
     }
 
     private fun askArea(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>) {
@@ -476,7 +485,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
                             id = row.id,
                             coordinate = row.place.coordinate,
                             symbol = row.place.symbolKind,
-                            title = row.place.name.ifBlank { row.place.symbol ?: DEFAULT_PIN_TITLE }
+                            name = row.place.name
                         )
                     },
                     candidates = candidates.map { row ->
@@ -484,7 +493,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
                             id = row.id,
                             coordinate = row.place.coordinate,
                             symbol = row.place.symbolKind,
-                            title = row.place.name.ifBlank { row.place.symbol ?: DEFAULT_PIN_TITLE },
+                            name = row.place.name,
                             isCandidate = true
                         )
                     },
@@ -524,6 +533,5 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val INITIAL_CLAIM_DEPTH = 2
-        const val DEFAULT_PIN_TITLE = "Place"
     }
 }

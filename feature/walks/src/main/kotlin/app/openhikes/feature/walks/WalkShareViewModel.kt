@@ -162,11 +162,10 @@ class WalkShareViewModel @AssistedInject constructor(
         } else {
             TrailDrawings()
         }
-        val title = hike?.displayTitle?.takeIf { it.isNotBlank() } ?: FALLBACK_HIKE_TITLE
         val figures = walk?.let {
             WalkShareFigures.from(
                 walk = it,
-                title = title,
+                title = hike?.displayTitle.orEmpty(),
                 profile = if (trailMatches) prepared.profile else null
             )
         }
@@ -632,7 +631,6 @@ class WalkShareViewModel @AssistedInject constructor(
 
         /** How long a real map is waited for at all; the line alone stays on the card after it. */
         const val MAP_LATE_LIMIT_MILLIS = 30_000L
-        private const val FALLBACK_HIKE_TITLE = "Hike"
     }
 }
 

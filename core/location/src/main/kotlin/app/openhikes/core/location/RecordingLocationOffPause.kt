@@ -38,6 +38,8 @@ internal class RecordingLocationOffPause(
     fun begin(sinceEpochMillis: Long) {
         val current = runtime.stateFlow.value
         if (!current.isCapturingFixes && !autoPauseSupport.isAutoPaused) return
+        // Back while this waited for its turn: a fix may be kept already, and there is nothing to wait for.
+        if (!locationFeed.isLocationOff.value) return
         val lastPointAtMillis = runtime.lastAcceptedPoint?.timestampEpochMillis ?: 0L
         autoPauseSupport.reset()
         hikeReminderController.recordingAutoPauseDidEnd()

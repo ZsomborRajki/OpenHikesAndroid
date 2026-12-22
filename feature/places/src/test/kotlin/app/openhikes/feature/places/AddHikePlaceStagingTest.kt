@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.common.photos.PhotoAssetIdentity
 import app.openhikes.core.common.photos.PickedImageLocation
@@ -77,7 +78,7 @@ class AddHikePlaceStagingTest {
         val gate = CompletableDeferred<Unit>()
         repo.photoSaveGate = gate
 
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         viewModel.onRemoveStagedPhoto(second.id)
@@ -129,7 +130,7 @@ class AddHikePlaceStagingTest {
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isStagingPhoto).isTrue()
         assertThat(viewModel.uiState.value.canConfirmAdd).isFalse()
-        viewModel.onNameChange("Lookout")
+        viewModel.onNameChange("Lookout", kindLabel = "Viewpoint")
         assertThat(viewModel.uiState.value.name).isEqualTo("Lookout")
 
         gate.complete(Unit)
@@ -174,7 +175,7 @@ class AddHikePlaceStagingTest {
             .inOrder()
         assertThat(stagingDir.listFiles().orEmpty()).hasLength(2)
 
-        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        viewModel.onConfirmAdd()
         advanceUntilIdle()
 
         val savedPhotos = repo.observeHike(hikeId).first()!!.photos
@@ -209,7 +210,7 @@ class AddHikePlaceStagingTest {
         )
         advanceUntilIdle()
 
-        viewModel.onNameChange("Windy Ridge")
+        viewModel.onNameChange("Windy Ridge", kindLabel = "Viewpoint")
         viewModel.onNoteChange("Shelter behind the cairn")
         requireNotNull(overlayState.claims.value.values.single().handler).onPlacementCoordinateChanged(panned)
 
@@ -279,7 +280,7 @@ class AddHikePlaceStagingTest {
 
         // Partial commit failure keeps the failed file; Continue Without releases it.
         repo.nextPhotoSaveFailure = IOException("Disk full")
-        secondViewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        secondViewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(stagedPhotoStore.fileForId(secondId).exists()).isTrue()
 
@@ -319,7 +320,8 @@ class AddHikePlaceStagingTest {
         mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
         trailPlacesOverlayState = overlayState,
         photoCaptureController = photoController,
-        stagedPlacePhotoStore = store
+        stagedPlacePhotoStore = store,
+        savedState = SavedStateHandle()
     )
 
     private companion object {

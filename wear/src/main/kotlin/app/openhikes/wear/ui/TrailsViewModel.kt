@@ -40,6 +40,10 @@ class TrailsViewModel @Inject constructor(
     val shelf: StateFlow<WatchTrailShelf?> = trails.shelf
     val following: StateFlow<TrailFollowState?> = follow.state
     val followServiceRefusedHikeId: StateFlow<String?> = follow.serviceRefusedHikeId
+    val followLocationLostHikeId: StateFlow<String?> = follow.locationLostHikeId
+
+    /** Whether Location is on in the watch's settings, followed while a screen shows. */
+    val isLocationOn: StateFlow<Boolean> = location.isLocationOnIn(viewModelScope)
     val phone: StateFlow<WatchPhoneLinkState> = phone.state
     val recording: StateFlow<WatchRecordingState> = recorder.state
     val waiting: StateFlow<WaitingWalks> = sender.waiting

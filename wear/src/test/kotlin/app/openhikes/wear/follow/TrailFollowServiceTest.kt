@@ -31,6 +31,7 @@ import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -57,6 +58,10 @@ class TrailFollowServiceTest {
         val fixes = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
 
         override fun hasPreciseLocation(): Boolean = true
+
+        override fun isLocationOn(): Boolean = true
+
+        override fun locationOn(): Flow<Boolean> = flowOf(true)
 
         override fun fixes(): Flow<LocationFix> = fixes
     }

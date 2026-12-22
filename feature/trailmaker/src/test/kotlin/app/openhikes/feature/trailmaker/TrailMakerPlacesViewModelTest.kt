@@ -16,6 +16,7 @@ import app.openhikes.core.model.TrailDraftPlace
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.TrailStopPlacementHint
@@ -94,12 +95,13 @@ class TrailMakerPlacesViewModelTest {
 
     private fun TestScope.openMaker(
         source: TrailPointSource = FakeTrailPointSource(placesList = listOf(hut, spring, summit)),
-        draft: FakeTrailDraftRepository = draftRepository
+        draft: FakeTrailDraftRepository = draftRepository,
+        settings: FakeUserSettingsRepository = FakeUserSettingsRepository()
     ): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = draft,
             hikeRepository = hikeRepository,
-            userSettingsRepository = FakeUserSettingsRepository(),
+            userSettingsRepository = settings,
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = FakeTrailLegRouter(),
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
@@ -146,7 +148,7 @@ class TrailMakerPlacesViewModelTest {
         advanceUntilIdle()
 
         assertThat(source.searchCount).isEqualTo(1)
-        assertThat(claim.overlay.candidates.map { it.title }).containsExactly("Lakeshore Hut", "Water", "Kopf")
+        assertThat(claim.overlay.candidates.map { it.name }).containsExactly("Lakeshore Hut", "", "Kopf")
         assertThat(claim.overlay.candidates.all { it.isCandidate }).isTrue()
         val places = viewModel.uiState.value.places
         assertThat(places.notice).isNull()
@@ -177,6 +179,22 @@ class TrailMakerPlacesViewModelTest {
         assertThat(source.askedAreas).hasSize(1)
         assertThat(claim.searchAreaPill?.isSearching).isFalse()
         assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
+    }
+
+    @Test
+    fun switchingEveryKindOffWithdrawsTheSearchStillOut() = runTest(testDispatcher) {
+        val source = GatedTrailPointSource(answer = listOf(hut))
+        val settings = FakeUserSettingsRepository()
+        val viewModel = openMaker(source, settings = settings)
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(source.running).isEqualTo(1)
+
+        TrailPointQuery.searchableSymbols.forEach { settings.setPlaceSymbolVisible(it, visible = false) }
+        advanceUntilIdle()
+
+        assertThat(source.running).isEqualTo(0)
+        assertThat(viewModel.uiState.value.places.isSearching).isFalse()
     }
 
     @Test
@@ -437,11 +455,18 @@ class TrailMakerPlacesViewModelTest {
     private class GatedTrailPointSource(private val answer: List<TrailPoint>) : TrailPointSource {
         val gate = CompletableDeferred<Unit>()
         val askedAreas = mutableListOf<PlaceSearchArea>()
+        var running = 0
+            private set
         override val isAvailable: Boolean = true
 
         override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
             askedAreas.add(area)
-            gate.await()
+            running += 1
+            try {
+                gate.await()
+            } finally {
+                running -= 1
+            }
             return TrailPointSearchResult.Places(answer)
         }
     }
