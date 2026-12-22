@@ -78,6 +78,10 @@
     <string name="trail_search_waiting_location">現在地を待機中</string>
     <string name="trail_search_location_denied">位置情報へのアクセスがオフです</string>
     <string name="trail_search_failed">その場所は見つかりませんでした。別の検索をお試しください。</string>
+    <string name="trail_search_offline">場所を検索できませんでした。オフラインのようです。</string>
+    <string name="trail_search_data_saver">データセーバーがオンです。場所を検索するには、データセーバーをオフにしてください。</string>
+    <string name="trail_search_busy">場所を検索できませんでした。マップの検索サービスが混み合っています。少ししてからもう一度お試しください。</string>
+    <string name="trail_search_unavailable">場所を検索できませんでした。少ししてからもう一度お試しください。</string>
     <string name="trail_search_remove_recent_description">最近の場所から削除</string>
     <string name="trail_place_dropped_pin">ドロップされたピン</string>
     <string name="trail_place_add_stop">経由地を追加</string>

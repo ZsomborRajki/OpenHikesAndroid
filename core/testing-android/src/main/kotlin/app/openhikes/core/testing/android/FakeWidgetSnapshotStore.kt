@@ -68,10 +68,9 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
 
     override suspend fun updatePinnedTrail(
         hikeId: HikeId,
-        transform: (SharedTrailSnapshot) -> SharedTrailSnapshot?
+        transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
     ): Boolean = mutex.withLock {
-        val current = pinnedTrails[hikeId] ?: return@withLock false
-        val next = transform(current)?.takeIf { it.hikeId == hikeId } ?: return@withLock false
+        val next = transform(pinnedTrails[hikeId])?.takeIf { it.hikeId == hikeId } ?: return@withLock false
         pinnedTrails[hikeId] = next
         snapshotVersionState.update { it + 1L }
         true

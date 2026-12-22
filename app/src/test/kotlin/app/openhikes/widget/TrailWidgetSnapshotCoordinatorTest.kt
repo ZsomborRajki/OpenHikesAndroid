@@ -565,7 +565,7 @@ class TrailWidgetSnapshotCoordinatorTest {
         runCurrent()
 
         // The walk ends and its progress is cleared from the pinned snapshot, then the route changes.
-        harness.snapshotStore.updatePinnedTrail(hikeA.id) { it.copy(walk = null, liveFix = null) }
+        harness.snapshotStore.updatePinnedTrail(hikeA.id) { it?.copy(walk = null, liveFix = null) }
         val editedRouteA = listOf(
             RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
             RouteCoordinate(47.640, 12.875, elevationMeters = 840.0)
