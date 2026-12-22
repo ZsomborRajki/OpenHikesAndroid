@@ -64,6 +64,13 @@ data class IncomingImportFailure(val token: Long, val reason: GpxImportFailure, 
 data class IncomingImportSummary(val token: Long, val summary: GpxImportBatchSummary)
 
 /**
+ * Which file of how many is being read; [token] tells one file's or share's notice from the next,
+ * so a Stop meant for one never stops the next, whose notice may take its place on screen.
+ */
+@Immutable
+data class IncomingImportProgress(val token: Long, val progress: GpxImportProgress)
+
+/**
  * An imported hike that didn't take the map, because the hiker chose something else while its file
  * was being read: said in a notice with an Open action rather than pulled over what they chose.
  * [hikeCount] counts every hike the file became, and those of earlier files whose notice was still
@@ -90,7 +97,7 @@ data class IncomingGpxImportUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingReports: List<IncomingImportReport> = emptyList(),
     val pendingSummaries: List<IncomingImportSummary> = emptyList(),
-    val importProgress: GpxImportProgress? = null
+    val importProgress: IncomingImportProgress? = null
 ) {
     val failure: IncomingImportFailure?
         get() = pendingFailures.firstOrNull()
@@ -223,21 +230,25 @@ class IncomingGpxImportViewModel @Inject constructor(
     }
 
     /**
-     * Stops the file or the share being imported, keeping the files already imported, and lets the
-     * next one waiting start at once. It stops what [IncomingGpxImportUiState.importProgress] says
-     * is being read, so a second tap as the notice goes never stops the file after it unseen.
+     * Stops the file or the share whose notice carries [token], keeping the files already imported,
+     * and lets the next one waiting start at once. A second tap as the notice goes stops nothing:
+     * the file or share after it has a token of its own.
      */
-    fun onStopImport() {
-        if (state.value.importProgress != null) runningBatch?.stop()
+    fun onStopImport(token: Long) {
+        if (state.value.importProgress?.token == token) runningBatch?.stop()
     }
 
     private suspend fun importFiles(files: IncomingFiles) {
         val batch = GpxImportBatch(files.uriStrings)
+        nextToken += 1
+        val token = nextToken
         savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(batch.summaryBeforeStart())
         val outcome = runBatch(
             batch = batch,
             files = files,
-            onFileStarted = { progress -> state.update { it.copy(importProgress = progress) } },
+            onFileStarted = { progress ->
+                state.update { it.copy(importProgress = IncomingImportProgress(token, progress)) }
+            },
             onFileDone = { soFar -> savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar) }
         )
         savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
@@ -250,8 +261,10 @@ class IncomingGpxImportViewModel @Inject constructor(
     }
 
     private suspend fun importFile(files: IncomingFiles) {
+        nextToken += 1
+        val token = nextToken
         val outcome = coroutineScope {
-            val notice = launch { showProgressOnceSlow() }
+            val notice = launch { showProgressOnceSlow(token) }
             runBatch(GpxImportBatch(files.uriStrings), files).also { notice.cancel() }
         }
         // No result once stopped before the file was kept: the hiker knows, so nothing is said.
@@ -279,12 +292,13 @@ class IncomingGpxImportViewModel @Inject constructor(
      * that is quickly read never flashes it. While its track choice is up the hiker is not waiting
      * for the file but the file for them, so the notice is down and the time starts over after it.
      */
-    private suspend fun showProgressOnceSlow() {
+    private suspend fun showProgressOnceSlow(token: Long) {
         trackChoice.state.map { it != null }.distinctUntilChanged().collectLatest { isAsking ->
             state.update { it.copy(importProgress = null) }
             if (!isAsking) {
                 delay(SLOW_FILE_MILLIS)
-                state.update { it.copy(importProgress = GpxImportProgress(position = 1, total = 1)) }
+                val progress = IncomingImportProgress(token, GpxImportProgress(position = 1, total = 1))
+                state.update { it.copy(importProgress = progress) }
             }
         }
     }

@@ -51,10 +51,11 @@ class IncomingSingleGpxFileTest {
         advanceTimeBy(SLOW_FILE_MILLIS)
         assertThat(viewModel.uiState.value.importProgress).isNull()
         runCurrent()
-        assertThat(viewModel.uiState.value.importProgress).isEqualTo(GpxImportProgress(position = 1, total = 1))
+        val notice = checkNotNull(viewModel.uiState.value.importProgress)
+        assertThat(notice.progress).isEqualTo(GpxImportProgress(position = 1, total = 1))
         assertThat(repo.importedUris).isEmpty()
 
-        viewModel.onStopImport()
+        viewModel.onStopImport(notice.token)
         runCurrent()
 
         assertThat(viewModel.uiState.value.importProgress).isNull()
@@ -86,12 +87,13 @@ class IncomingSingleGpxFileTest {
         viewModel.onIncomingGpx(CROWDED_URI)
         viewModel.onIncomingGpx(LOOP_URI)
         advanceTimeBy(SLOW_FILE_MILLIS + 1)
-        viewModel.onStopImport()
+        val tapped = checkNotNull(viewModel.uiState.value.importProgress).token
+        viewModel.onStopImport(tapped)
         runCurrent()
         assertThat(repo.importedUris).containsExactly(CROWDED_URI, LOOP_URI).inOrder()
 
         // The next file is being read, and nothing on screen offers to stop it yet.
-        viewModel.onStopImport()
+        viewModel.onStopImport(tapped)
         loop.complete(Unit)
         advanceUntilIdle()
         assertThat(repo.hikes.first().map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
@@ -110,12 +112,13 @@ class IncomingSingleGpxFileTest {
         viewModel.onIncomingGpx(CROWDED_URI)
         viewModel.onIncomingGpxFiles(listOf(LOOP_URI, BROKEN_URI))
         advanceTimeBy(SLOW_FILE_MILLIS + 1)
-        viewModel.onStopImport()
+        val tapped = checkNotNull(viewModel.uiState.value.importProgress).token
+        viewModel.onStopImport(tapped)
         runCurrent()
 
         // Several files show their notice at once, maybe before the first one's is off the screen.
-        assertThat(checkNotNull(viewModel.uiState.value.importProgress).total).isEqualTo(2)
-        viewModel.onStopImport()
+        assertThat(checkNotNull(viewModel.uiState.value.importProgress).progress.total).isEqualTo(2)
+        viewModel.onStopImport(tapped)
         share.complete(Unit)
         advanceUntilIdle()
         assertThat(repo.hikes.first()).hasSize(2)
@@ -127,7 +130,7 @@ class IncomingSingleGpxFileTest {
         val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
         val viewModel = incomingViewModel(repo)
-        val shown = mutableListOf<GpxImportProgress?>()
+        val shown = mutableListOf<IncomingImportProgress?>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect { shown += it.importProgress }
         }
@@ -146,7 +149,7 @@ class IncomingSingleGpxFileTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(THREE_DAYS_URI, TestFixtures.thumseeThreeDaysGpxBytes(), "Three Days.gpx")
         val viewModel = incomingViewModel(repo)
-        val shown = mutableListOf<GpxImportProgress?>()
+        val shown = mutableListOf<IncomingImportProgress?>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect { shown += it.importProgress }
         }
@@ -170,7 +173,7 @@ class IncomingSingleGpxFileTest {
 
         viewModel.onIncomingGpx(LOOP_URI)
         advanceTimeBy(SLOW_FILE_MILLIS + 1)
-        viewModel.onStopImport()
+        viewModel.onStopImport(checkNotNull(viewModel.uiState.value.importProgress).token)
         checkNotNull(repo.commitHold).complete(Unit)
         advanceUntilIdle()
 
@@ -232,6 +235,25 @@ class IncomingSingleGpxFileTest {
         assertThat(viewModel.onOpeningHike(request.token)).isTrue()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.landedNotice).isNull()
+    }
+
+    @Test
+    fun aRecordingTheLaunchBringsBackKeepsTheMapFromAFileOpenedMeanwhile() = runTest {
+        val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        val recording = FakeRecordingController()
+        recording.setSessionState(RecordingSessionState(phase = RecordingPhase.RECOVERING))
+        val viewModel = incomingViewModel(repo, recording = recording)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpx(LOOP_URI)
+        advanceUntilIdle()
+        recording.setSessionState(RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "kept"))
+        checkNotNull(repo.importGate).complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.hikeToOpen).isNull()
+        assertThat(viewModel.uiState.value.landedNotice).isNotNull()
     }
 
     private fun incomingViewModel(

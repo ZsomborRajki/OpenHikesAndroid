@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import android.os.OperationCanceledException
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.io.InputStream
@@ -8,6 +7,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -33,7 +34,7 @@ class DocumentCallTest {
         val stream = SilentStream()
         var answered = false
         val reading = launch {
-            documentCall(io) { call -> call.reading(stream) { it.read() } }
+            documentCall(calls = io, cleanup = io) { call -> call.reading(stream) { it.read() } }
             answered = true
         }
         assertThat(withContext(io) { stream.isRead.await(WAIT_SECONDS, TimeUnit.SECONDS) }).isTrue()
@@ -47,12 +48,14 @@ class DocumentCallTest {
 
     @Test
     fun aStreamHandedOverAfterGivingUpIsClosedUnread() {
-        val call = DocumentCall()
+        val caller = Job()
+        val call = DocumentCall(caller)
         val stream = SilentStream()
 
+        caller.cancel()
         call.abandon()
 
-        assertThrows(OperationCanceledException::class.java) { call.reading(stream) { it.read() } }
+        assertThrows(CancellationException::class.java) { call.reading(stream) { it.read() } }
         assertThat(stream.isRead.count).isEqualTo(1)
         assertThat(stream.isClosed.count).isEqualTo(0)
     }
@@ -65,7 +68,7 @@ class DocumentCallTest {
         // One thread, which the call holds: whatever giving up starts has to wait for it.
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { busy ->
             val reading = launch {
-                documentCall(busy) { call ->
+                documentCall(calls = busy, cleanup = busy) { call ->
                     asked.countDown()
                     check(answer.await(WAIT_SECONDS, TimeUnit.SECONDS)) { "The provider was never let go" }
                     call.reading(stream) { stream.isRead.countDown() }
@@ -84,8 +87,10 @@ class DocumentCallTest {
 
     @Test
     fun aCallThatAnswersHandsItsAnswerOrItsErrorOn() = runBlocking {
-        assertThat(documentCall(io) { "answer" }).isEqualTo("answer")
-        val failure = runCatching { documentCall<Int>(io) { throw IOException("gone") } }.exceptionOrNull()
+        assertThat(documentCall(calls = io, cleanup = io) { "answer" }).isEqualTo("answer")
+        val failure = runCatching {
+            documentCall<Int>(calls = io, cleanup = io) { throw IOException("gone") }
+        }.exceptionOrNull()
         assertThat(failure).isInstanceOf(IOException::class.java)
     }
 

@@ -4,13 +4,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.CancellationSignal
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.testing.android.FakeDocumentProvider
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -82,7 +82,7 @@ class AndroidGpxFileSourceTest {
             ByteArray(0)
         }
         // The app's own dispatcher, as Hilt provides it.
-        val appIo = Dispatchers.IO
+        val appIo = DefaultOpenHikesDispatchers().io
         val appSource = AndroidGpxFileSource(ApplicationProvider.getApplicationContext<Context>(), appIo)
         val stuck = List(APP_IO_THREADS) { launch { appSource.stream(FILE.toString()) { it.read() } } }
         try {
@@ -102,7 +102,7 @@ class AndroidGpxFileSourceTest {
         val MISSING: Uri = Uri.parse("content://com.example.cloud.documents/files/Missing.gpx")
         const val WAIT_SECONDS = 20L
 
-        /** How many threads [Dispatchers.IO] has unless told otherwise. */
+        /** How many threads `Dispatchers.IO` has unless told otherwise. */
         const val APP_IO_THREADS = 64
     }
 }

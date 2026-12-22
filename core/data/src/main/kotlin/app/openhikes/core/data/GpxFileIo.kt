@@ -63,22 +63,31 @@ internal class AndroidGpxFileSource @Inject constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : GpxFileSource {
-    override suspend fun read(uriString: String): GpxFilePayload? = documentCall(ioDispatcher) { call ->
-        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@documentCall null
+    /**
+     * Where providers are waited for. A view of `Dispatchers.IO` has threads beyond its 64, so the
+     * calls of providers that never answer add up here and leave the app's own reads and writes,
+     * and [DocumentCall.abandon], theirs.
+     */
+    private val providerCalls = ioDispatcher.limitedParallelism(MAX_PROVIDER_CALLS)
+
+    override suspend fun read(uriString: String): GpxFilePayload? = providerCall { call ->
+        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@providerCall null
         val displayName = queryDisplayName(uri, call) ?: uri.lastPathSegment
         val bytes = readBoundedBytes(uri, GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES + 1, call)
-            ?: return@documentCall null
+            ?: return@providerCall null
         GpxFilePayload(fileName = displayName, bytes = bytes)
     }
 
-    override suspend fun displayName(uriString: String): String? = documentCall(ioDispatcher) { call ->
+    override suspend fun displayName(uriString: String): String? = providerCall { call ->
         runCatching { uriString.toUri() }.getOrNull()?.let { queryDisplayName(it, call) }
     }
 
-    override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? =
-        documentCall(ioDispatcher) { call ->
-            runCatching { uriString.toUri() }.getOrNull()?.let { streamDocument(it, call, consume) }
-        }
+    override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? = providerCall { call ->
+        runCatching { uriString.toUri() }.getOrNull()?.let { streamDocument(it, call, consume) }
+    }
+
+    private suspend fun <T> providerCall(call: (DocumentCall) -> T): T =
+        documentCall(calls = providerCalls, cleanup = ioDispatcher, call = call)
 
     /** Opens [uri] as `ContentResolver.openInputStream` does, which takes no signal. */
     private fun <T> streamDocument(uri: Uri, call: DocumentCall, consume: (InputStream) -> T): T? {
@@ -118,6 +127,9 @@ internal class AndroidGpxFileSource @Inject constructor(
 
     private companion object {
         const val STREAM_BUFFER_SIZE = 8192
+
+        /** Many, since each call that is never answered keeps its thread, but not without end. */
+        const val MAX_PROVIDER_CALLS = 64
     }
 }
 

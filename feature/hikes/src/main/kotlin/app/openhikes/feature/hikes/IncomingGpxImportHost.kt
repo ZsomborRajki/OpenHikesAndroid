@@ -84,7 +84,7 @@ fun IncomingGpxImportHost(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                progress?.let { ImportProgressNotice(progress = it, onStop = viewModel::onStopImport) }
+                progress?.let { ImportProgressNotice(notice = it, onStop = viewModel::onStopImport) }
                 landedNotice?.let { notice ->
                     ImportedHikeNoticeHost(
                         notice = notice,
@@ -214,7 +214,8 @@ private fun Context.isTouchExplorationEnabled(): Boolean =
  * out for a single file only: a hundred files would be a hundred announcements.
  */
 @Composable
-private fun ImportProgressNotice(progress: GpxImportProgress, onStop: () -> Unit) {
+private fun ImportProgressNotice(notice: IncomingImportProgress, onStop: (Long) -> Unit) {
+    val progress = notice.progress
     Snackbar(
         modifier = Modifier
             .widthIn(max = NoticeMaxWidth)
@@ -223,7 +224,7 @@ private fun ImportProgressNotice(progress: GpxImportProgress, onStop: () -> Unit
             .testTag(OpenHikesTestTags.GPX_IMPORT_PROGRESS_NOTICE),
         action = {
             TextButton(
-                onClick = onStop,
+                onClick = { onStop(notice.token) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
                     .testTag(OpenHikesTestTags.GPX_IMPORT_PROGRESS_STOP)

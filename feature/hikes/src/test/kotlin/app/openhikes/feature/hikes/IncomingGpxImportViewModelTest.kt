@@ -656,7 +656,8 @@ class IncomingGpxImportViewModelTest {
         viewModel.onIncomingGpxFiles(listOf(LOOP_URI, CROWDED_URI, BROKEN_URI))
         advanceUntilIdle()
         // A slow cloud file: the share says where it is rather than leave nothing on the screen.
-        assertThat(viewModel.uiState.value.importProgress).isEqualTo(GpxImportProgress(position = 2, total = 3))
+        val notice = checkNotNull(viewModel.uiState.value.importProgress)
+        assertThat(notice.progress).isEqualTo(GpxImportProgress(position = 2, total = 3))
 
         // The system ends the app now: the share is not resumed, but said when the hiker returns.
         val restored = incomingViewModel(repo, savedState = savedState.copied())
@@ -666,7 +667,7 @@ class IncomingGpxImportViewModelTest {
         assertThat(interrupted.importedHikeCount).isEqualTo(1)
         assertThat(interrupted.stoppedCount).isEqualTo(2)
 
-        viewModel.onStopImport()
+        viewModel.onStopImport(notice.token)
         advanceUntilIdle()
         val stopped = viewModel.uiState.value
         assertThat(stopped.importProgress).isNull()

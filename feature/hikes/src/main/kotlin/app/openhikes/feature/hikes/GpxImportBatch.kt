@@ -9,7 +9,9 @@ import app.openhikes.core.model.HikeSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -78,7 +80,10 @@ data class GpxImportBatchSummary(
         get() = notes.isNotEmpty() || stoppedCount > 0 || pastLimitCount > 0
 }
 
-/** One file a batch read to the end, under the name its provider gives it. */
+/**
+ * One file a batch read to the end, under the name its provider gives it: asked for only when there
+ * is something to say of the file, and `null` when it has none or is not said in time.
+ */
 internal data class GpxImportFileResult(val position: Int, val fileName: String?, val result: GpxImportResult)
 
 /**
@@ -149,8 +154,9 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
             waiting = answer
             gate = fileGate
             reading = scope.launch(fileGate) {
-                val name = displayableFileName(nameOf(uri))
-                answer.complete(name to import(uri))
+                val result = import(uri)
+                val name = if (result.saysSomething) nameInTime(scope, uri, nameOf) else null
+                answer.complete(name to result)
             }
             // Null once stopped before the file was kept: it stays out, and the loop ends.
             answer.await()?.let { (name, result) ->
@@ -162,6 +168,20 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
         reading = null
         gate = null
         return GpxImportBatchOutcome(results = results, summary = summarize(results))
+    }
+
+    /**
+     * What the provider calls [uri], waited for only [NAME_WAIT_MILLIS]: the hike is kept or the
+     * reason known by now, and a provider that never answers must hold up neither. It is asked in
+     * [scope], because its answer cannot be left behind from within.
+     */
+    private suspend fun nameInTime(scope: CoroutineScope, uri: String, nameOf: suspend (String) -> String?): String? {
+        val name = scope.async { nameOf(uri) }
+        return try {
+            withTimeoutOrNull(NAME_WAIT_MILLIS) { displayableFileName(name.await()) }
+        } finally {
+            name.cancel()
+        }
     }
 
     /** The summary of this batch before any file is read: every file to read counted as left out. */
@@ -186,7 +206,7 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
 
     private fun noteFor(file: GpxImportFileResult): GpxImportFileNote? = when (val result = file.result) {
         is GpxImportResult.Failure -> GpxImportFileNote(file.position, file.fileName, failure = result.reason)
-        is GpxImportResult.Success -> GpxImportReport.of(result)?.takeIf { it.leavesSomethingOut }?.let { report ->
+        is GpxImportResult.Success -> result.leftOutReport?.let { report ->
             GpxImportFileNote(
                 position = file.position,
                 fileName = file.fileName,
@@ -197,6 +217,19 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
         }
     }
 }
+
+private val GpxImportResult.Success.leftOutReport: GpxImportReport?
+    get() = GpxImportReport.of(this)?.takeIf { it.leavesSomethingOut }
+
+/** Whether the hiker hears of the file by name: it failed, or its hike is not all it marked. */
+private val GpxImportResult.saysSomething: Boolean
+    get() = this is GpxImportResult.Failure || (this is GpxImportResult.Success && leftOutReport != null)
+
+/**
+ * How long a file's name is waited for once its import is over. Shorter than [SLOW_FILE_MILLIS], so
+ * a refusal known at once is said before the notice that the file is being read would show.
+ */
+private const val NAME_WAIT_MILLIS = 300L
 
 /** The longest file name a summary shows, in characters a reader sees, before it is cut with `…`. */
 internal const val MAX_SHOWN_FILE_NAME_CHARACTERS = 80
