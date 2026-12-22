@@ -1,11 +1,14 @@
 package app.openhikes.feature.map
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapStylePreviewProvider
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.TilePreviewFrame
@@ -20,8 +23,13 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +60,7 @@ class MapModesPreviewsTest {
 
     @Test
     fun whileTheAppMayNotReadLocationTheCardsStayAsTheyWere() = runTest {
+        location.lastKnownCoordinateOverride = GRINDELWALD
         location.setPermission(LocationPermissionStatus.DENIED)
 
         openMapModes()
@@ -65,12 +74,56 @@ class MapModesPreviewsTest {
         val fix = CompletableDeferred<GeoCoordinate?>()
         location.currentCoordinateProvider = { fix.await() }
 
-        openMapModes()
+        location.lastKnownCoordinateOverride = LAST_WEEK
+        location.lastKnownIsFresh = false
+
+        show(mapModes())
+        runCurrent()
         assertThat(previews.requests).isEmpty()
 
         fix.complete(GRINDELWALD)
-        advanceUntilIdle()
+        runCurrent()
         assertThat(previews.requests.map { it.second }.toSet()).containsExactly(TilePreviewFrame.around(GRINDELWALD))
+    }
+
+    @Test
+    fun theLastPlaceKnownStandsInForAPositionThatDoesNotCome() = runTest {
+        location.currentCoordinateProvider = { awaitCancellation() }
+        location.lastKnownCoordinateOverride = LAST_WEEK
+        location.lastKnownIsFresh = false
+
+        openMapModes()
+
+        assertThat(previews.requests.map { it.second }.toSet()).containsExactly(TilePreviewFrame.around(LAST_WEEK))
+    }
+
+    /** The cards are drawn one after another, so most of them wait for their turn for a while. */
+    @Test
+    fun aCardStillWaitingForItsTurnIsNotDrawnOnceMapModesHasLeftTheScreen() = runTest {
+        location.lastKnownCoordinateOverride = GRINDELWALD
+        val turn = CompletableDeferred<Unit>()
+        val drawn = mutableListOf<String>()
+        val viewModel = mapModes(
+            previewProvider = object : MapStylePreviewProvider {
+                override suspend fun loadPreview(style: MapStyle, frame: TilePreviewFrame): ImageBitmap {
+                    turn.await()
+                    drawn += style.id
+                    return picture()
+                }
+            }
+        )
+        val screen = show(viewModel)
+        runCurrent()
+
+        screen.cancel()
+        advanceTimeBy(STOP_TIMEOUT_MILLIS + 1)
+        turn.complete(Unit)
+        runCurrent()
+        assertThat(drawn).isEmpty()
+
+        show(viewModel)
+        runCurrent()
+        assertThat(drawn).containsExactlyElementsIn(MapStyleCatalog.all.map { it.id })
     }
 
     @Test
@@ -81,13 +134,24 @@ class MapModesPreviewsTest {
         assertThat(openMapModes().previews.value.keys).containsExactly(MapStyleId.OPENHIKES)
     }
 
-    private fun TestScope.openMapModes(): MapModesViewModel {
+    private fun TestScope.openMapModes(): MapModesViewModel = mapModes().also {
+        show(it)
+        // The screen's own collecting is background work, which advanceUntilIdle alone does not start.
+        runCurrent()
+        advanceUntilIdle()
+    }
+
+    /** Stands in for the screen, which collects the cards while it is on screen. */
+    private fun TestScope.show(viewModel: MapModesViewModel): Job =
+        backgroundScope.launch(mainDispatcherRule.testDispatcher) { viewModel.previews.collect {} }
+
+    private fun TestScope.mapModes(previewProvider: MapStylePreviewProvider = previews): MapModesViewModel {
         val offlineCountries = FakeOfflineCountryRepository()
-        val viewModel = MapModesViewModel(
+        return MapModesViewModel(
             userSettingsRepository = FakeUserSettingsRepository(),
             offlineCountryRepository = offlineCountries,
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            previewProvider = previews,
+            previewProvider = previewProvider,
             locationFeed = location,
             basemapCoordinator = MapBasemapCoordinator(
                 userSettingsRepository = FakeUserSettingsRepository(),
@@ -100,13 +164,13 @@ class MapModesPreviewsTest {
             ),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
-        advanceUntilIdle()
-        return viewModel
     }
 
     private fun picture() = Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565).asImageBitmap()
 
     private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
         val GRINDELWALD = GeoCoordinate(latitude = 46.6242, longitude = 8.0414)
+        val LAST_WEEK = GeoCoordinate(latitude = 47.4979, longitude = 19.0402)
     }
 }

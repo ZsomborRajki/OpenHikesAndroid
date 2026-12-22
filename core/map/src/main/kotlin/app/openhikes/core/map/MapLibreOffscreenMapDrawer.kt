@@ -49,14 +49,19 @@ import org.maplibre.spatialk.geojson.Position
  * was cancelled (leaving the editor, another shape), so its native map and textures are let go. A
  * drawing still waiting for a tile after [DRAWING_LIMIT_MILLIS] is given up, so it never keeps the
  * others from starting. A device with no off-screen renderer fails the capture.
+ *
+ * MapLibre lets a map go only once what it waits for has answered or failed. The OpenHikes maps' own
+ * tiles always do, soon. Another provider's requests have no time limit ([MapHttpFetcher]), so on a
+ * dead connection its map can outlive the drawing: until it is gone, no other provider's map is
+ * drawn, and there is never more than one such map left behind.
  */
 @Singleton
 @Suppress("LongParameterList")
 internal class MapLibreOffscreenMapDrawer @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val basemapTileProvider: OpenHikesBasemapTileProvider,
-    private val extrasTileProvider: OpenHikesExtrasTileProvider,
-    private val contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
+    basemapTileProvider: OpenHikesBasemapTileProvider,
+    extrasTileProvider: OpenHikesExtrasTileProvider,
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     private val waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     private val labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     private val pathTileProviderFactory: OpenHikesPathTileProviderFactory,
@@ -66,11 +71,27 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
     /** One snapshotter at a time: a new one waits until the last has let its native map go. */
     private val drawing = Mutex()
 
+    /** The last other provider's map MapLibre had not let go of in time. Guarded by [drawing]. */
+    private var leftBehind: MapSnapshotter? = null
+
+    private val pictureBasemap = basemapTileProvider.forPictures()
+    private val pictureExtras = extrasTileProvider.forPictures()
+    private val pictureContours = contourTileProviderFactory.forPictures()
+
     override suspend fun draw(request: OffscreenMapRequest): Bitmap? = drawing.withLock {
+        if (request.ground is OffscreenMapGround.RemoteStyle && isOneLeftBehind()) null else drawNow(request)
+    }
+
+    private suspend fun isOneLeftBehind(): Boolean {
+        if (leftBehind?.isGoneWithin(ALREADY_GONE_MILLIS) == true) leftBehind = null
+        return leftBehind != null
+    }
+
+    private suspend fun drawNow(request: OffscreenMapRequest): Bitmap? {
         mapRuntimeConfigurator.ensureConfigured()
         val failed = AtomicBoolean(false)
         val snapshotter = createSnapshotter(request.ground, failed)
-        try {
+        return try {
             val image = withTimeoutOrNull(DRAWING_LIMIT_MILLIS) { snapshotter.capture(request) }
             if (image == null || failed.get()) {
                 null
@@ -88,7 +109,8 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
         } catch (_: IllegalStateException) {
             null
         } finally {
-            release(snapshotter)
+            val isGone = release(snapshotter)
+            if (!isGone && request.ground is OffscreenMapGround.RemoteStyle) leftBehind = snapshotter
         }
     }
 
@@ -103,20 +125,22 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
 
     /**
      * Closes [snapshotter] and waits, even for a caller that was cancelled, until its native map is
-     * gone, so rapid shape changes never hold several off-screen maps at once.
+     * gone, so rapid shape changes never hold several off-screen maps at once. Returns whether it
+     * went in time.
      */
-    private suspend fun release(snapshotter: MapSnapshotter) {
+    private suspend fun release(snapshotter: MapSnapshotter): Boolean {
         snapshotter.close()
-        withContext(NonCancellable) {
-            withTimeoutOrNull(RELEASE_LIMIT_MILLIS) {
-                try {
-                    snapshotter.awaitClosed()
-                } catch (_: MapCleanupException) {
-                    // Nothing more to release.
-                }
-            }
-        }
+        return withContext(NonCancellable) { snapshotter.isGoneWithin(RELEASE_LIMIT_MILLIS) }
     }
+
+    private suspend fun MapSnapshotter.isGoneWithin(limitMillis: Long): Boolean = withTimeoutOrNull(limitMillis) {
+        try {
+            awaitClosed()
+        } catch (_: MapCleanupException) {
+            // Nothing more to release.
+        }
+        true
+    } ?: false
 
     private fun createSnapshotter(ground: OffscreenMapGround, failed: AtomicBoolean): MapSnapshotter = when (ground) {
         is OffscreenMapGround.OpenHikes -> createOpenHikesSnapshotter(ground, failed)
@@ -132,7 +156,7 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
         ground: OffscreenMapGround.OpenHikes,
         failed: AtomicBoolean
     ): MapSnapshotter {
-        val basemap = FailureWatchingTileProvider(basemapTileProvider, failed)
+        val basemap = FailureWatchingTileProvider(pictureBasemap, failed)
         return DefaultMapRuntime.instance.createSnapshotter(OpenHikesGlyphs.baseStyle) {
             CompositionLocalProvider(
                 LocalContext provides context,
@@ -144,12 +168,12 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
                     reliefStyle = ground.reliefStyle,
                     distanceUnit = DistanceUnit.METRIC,
                     basemapProvider = basemap,
-                    extrasProvider = extrasTileProvider,
-                    contourTileProviderFactory = contourTileProviderFactory,
+                    extrasProvider = pictureExtras,
+                    contourTileProviderFactory = pictureContours,
                     waterTileProviderFactory = waterTileProviderFactory,
                     labelTileProviderFactory = labelTileProviderFactory,
                     pathTileProviderFactory = pathTileProviderFactory,
-                    sourceSpec = ground.sourceSpec,
+                    sourceSpec = ground.sourceSpec.copy(isPicture = true),
                     retries = null
                 )
             }
@@ -196,5 +220,8 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
 
         /** How long a cancelled or finished drawing waits for MapLibre to let its native map go. */
         const val RELEASE_LIMIT_MILLIS = 5_000L
+
+        /** Only asks whether a map is gone: one that is answers without waiting. */
+        const val ALREADY_GONE_MILLIS = 1L
     }
 }

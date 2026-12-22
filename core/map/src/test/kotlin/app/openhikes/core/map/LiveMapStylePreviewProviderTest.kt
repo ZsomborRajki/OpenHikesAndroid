@@ -41,6 +41,7 @@ class LiveMapStylePreviewProviderTest {
     private val ioDispatcher = UnconfinedTestDispatcher()
     private val policy = SwitchablePolicy()
     private val drawer = RecordingDrawer()
+    private val downloads = Downloads()
     private val hiker = TilePreviewFrame.around(GeoCoordinate(latitude = 46.56, longitude = 7.97))
 
     @Test
@@ -121,6 +122,30 @@ class LiveMapStylePreviewProviderTest {
         assertThat(drawer.requests).hasSize(2)
     }
 
+    /** Deleting a download, or a newer archive on the server, can change what this ground looks like. */
+    @Test
+    fun aCardIsDrawnAnewOnceTheDownloadedMapsChange() = runTest {
+        val provider = provider()
+        val before = provider.loadPreview(MapStyleCatalog.openHikes, hiker)
+
+        downloads.archiveRevision.value += 1
+
+        assertThat(provider.loadPreview(MapStyleCatalog.openHikes, hiker)).isNotSameInstanceAs(before)
+        assertThat(drawer.requests).hasSize(2)
+    }
+
+    @Test
+    fun aCardWhoseConnectionDroppedWhileItWasDrawnIsShownButNotKept() = runTest {
+        val provider = provider()
+        drawer.onDraw = { policy.isOnline = false }
+        assertThat(provider.loadPreview(MapStyleCatalog.openHikes, hiker)).isNotNull()
+
+        drawer.onDraw = {}
+        policy.isOnline = true
+        provider.loadPreview(MapStyleCatalog.openHikes, hiker)
+        assertThat(drawer.requests).hasSize(2)
+    }
+
     private fun provider() = LiveMapStylePreviewProvider(
         rasterPreviews = HttpMapStylePreviewProvider(
             okHttpClient = OkHttpClient(),
@@ -129,7 +154,7 @@ class LiveMapStylePreviewProviderTest {
         ),
         drawer = drawer,
         tileNetworkPolicy = policy,
-        offlineTileArchives = NoDownloads,
+        offlineTileArchives = downloads,
         vectorTileArchivesManager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
                 override suspend fun fetchManifest(): VectorTileArchiveManifest = throw IOException("Unused in test")
@@ -145,9 +170,11 @@ class LiveMapStylePreviewProviderTest {
     private class RecordingDrawer : OffscreenMapDrawer {
         val requests = mutableListOf<OffscreenMapRequest>()
         var draws = true
+        var onDraw: () -> Unit = {}
 
         override suspend fun draw(request: OffscreenMapRequest): Bitmap? {
             requests += request
+            onDraw()
             return if (draws) Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565) else null
         }
     }
@@ -161,8 +188,8 @@ class LiveMapStylePreviewProviderTest {
             TileNetworkPolicyEvaluator.evaluate(purpose, TileNetworkConditions(isOnline = isOnline))
     }
 
-    private object NoDownloads : OfflineTileArchiveSource {
-        override val archiveRevision: StateFlow<Long> = MutableStateFlow(1L)
+    private class Downloads : OfflineTileArchiveSource {
+        override val archiveRevision = MutableStateFlow(1L)
         override val maximumBasemapZoom: StateFlow<Int> = MutableStateFlow(0)
         override val maximumExtrasZoom: StateFlow<Int> = MutableStateFlow(0)
         override fun readBasemapTile(address: TileAddress): ByteArray? = null

@@ -23,9 +23,11 @@ import javax.inject.Singleton
  * those browsed before, and one that nothing on the device holds fails the card. Another provider's
  * map is drawn only while a connection is allowed.
  *
- * Finished cards are kept in memory by style and ground, so reopening Map Modes draws nothing again.
- * A card drawn without a connection may stand on coarser tiles than its map has, so it is kept apart
- * and drawn anew once there is one.
+ * Finished cards are kept in memory by map and ground, so reopening Map Modes draws nothing again. An
+ * OpenHikes map counts as another one once a country is downloaded or deleted, or its server's
+ * archive changes. A card drawn without a connection may stand on coarser tiles than its map has, so
+ * it is kept apart and drawn anew once there is one; one whose connection came or went while it was
+ * drawn could be either, and is not kept.
  */
 @Singleton
 internal class LiveMapStylePreviewProvider @Inject constructor(
@@ -47,14 +49,19 @@ internal class LiveMapStylePreviewProvider @Inject constructor(
         }
 
     private suspend fun drawVectorPreview(style: MapStyle, frame: TilePreviewFrame): ImageBitmap? {
-        val isOnline = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
-        val card = FinishedCard(style.id, frame, isOnline)
-        val kept = synchronized(finished) { finished[card] }
-        return kept ?: groundOf(style, isOnline)
-            ?.let { ground -> drawer.draw(requestFor(ground, frame)) }
-            ?.asImageBitmap()
-            ?.also { drawn -> synchronized(finished) { finished[card] = drawn } }
+        val isOnline = isOnline()
+        val ground = groundOf(style, isOnline) ?: return null
+        val card = FinishedCard(ground, frame, isOnline)
+        return synchronized(finished) { finished[card] } ?: draw(card)
     }
+
+    private suspend fun draw(card: FinishedCard): ImageBitmap? {
+        val drawn = drawer.draw(requestFor(card.ground, card.frame))?.asImageBitmap()
+        if (drawn != null && isOnline() == card.isOnline) synchronized(finished) { finished[card] = drawn }
+        return drawn
+    }
+
+    private suspend fun isOnline(): Boolean = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
 
     private fun groundOf(style: MapStyle, isOnline: Boolean): OffscreenMapGround? =
         if (style.kind == MapStyleKind.OPENHIKES_VECTOR) {
@@ -98,7 +105,7 @@ internal class LiveMapStylePreviewProvider @Inject constructor(
         )
     }
 
-    private data class FinishedCard(val styleId: String, val frame: TilePreviewFrame, val isOnline: Boolean)
+    private data class FinishedCard(val ground: OffscreenMapGround, val frame: TilePreviewFrame, val isOnline: Boolean)
 
     private companion object {
         const val RASTER_TILE_UNITS = 256
