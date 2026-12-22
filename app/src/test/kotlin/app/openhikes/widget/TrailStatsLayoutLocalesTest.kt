@@ -10,6 +10,7 @@ import app.openhikes.R
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.ui.format.ResourceFormatterWords
@@ -52,7 +53,7 @@ class TrailStatsLayoutLocalesTest {
                 Locale.setDefault(locale)
                 val words = ResourceFormatterWords(localized(locale))
                 // A cold morning: the widest reading, with its minus sign as the language writes it.
-                val temperature = TrailWidgetFormatter.temperatureNarrow(COLD, DistanceUnit.METRIC, locale)
+                val temperature = TrailWidgetFormatter.temperatureNarrow(COLD, TemperatureUnit.CELSIUS, locale)
                 for ((subject, entry) in subjects()) {
                     val presentation = checkNotNull(
                         TrailStatsSubject.of(entry, DistanceUnit.METRIC, words, ZoneOffset.UTC)

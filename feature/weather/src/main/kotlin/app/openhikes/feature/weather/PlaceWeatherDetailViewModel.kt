@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.PlaceForecastState
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherRefreshStatus
@@ -90,16 +90,16 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
     val uiState: StateFlow<WeatherDetailUiState> = combine(
         forecastHistory,
         description,
-        userSettingsRepository.userSettings.map { it.distanceUnit }.catch { emit(DistanceUnit.METRIC) },
+        userSettingsRepository.userSettings.map { it.units }.catch { emit(RegionalUnits()) },
         merge(clockTicks, manualClockRefresh)
-    ) { forecast, placeDescription, distanceUnit, _ ->
+    ) { forecast, placeDescription, units, _ ->
         WeatherDetailUiState(
             badgeState = forecast.badgeState,
             // Named like the badge's forecast: the town as the heading, the asked name above it.
             resolvedCityName = placeDescription?.cityName,
             forecastTimeZoneId = placeDescription?.timeZoneId?.takeIf { it.isNotBlank() }
                 ?: forecast.badgeState.snapshot?.forecastTimeZoneId?.takeIf { it.isNotBlank() },
-            distanceUnit = distanceUnit,
+            units = units,
             nowEpochMillis = clock.nowEpochMillis(),
             refreshStatus = forecast.refreshStatus,
             hasRefreshFailure = forecast.hasRefreshFailure

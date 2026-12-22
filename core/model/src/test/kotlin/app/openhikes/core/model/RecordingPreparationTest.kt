@@ -138,6 +138,60 @@ class RecordingPreparationTest {
     }
 
     @Test
+    fun aSignalGapAwayFromTrailsKeepsItsCheckAndNoRawTrace() {
+        val prepared = saveBesideTrail(
+            GeoCoordinate(47.70000, 12.80000),
+            GeoCoordinate(47.70020, 12.80000),
+            GeoCoordinate(47.70600, 12.80000),
+            GeoCoordinate(47.70620, 12.80000)
+        )
+
+        val assembly = prepared.assembly!!
+        val check = assembly.checks.single()
+        assertThat(check.kind).isEqualTo(RouteCheck.Kind.GAP)
+        assertThat(check.isBridged).isFalse()
+        assertThat(check.savedChoice).isEqualTo(RouteCheck.Choice.Gps)
+        assertThat(prepared.route).hasSize(4)
+        assertThat(prepared.rawRoute).isEmpty()
+        assertThat(assembly.isDrawable(raw = emptyList())).isTrue()
+        // Whole without a trace, by the stored count or, where none was stored, by the check alone.
+        assertThat(assembly.isWholeWith(savedSize = 4, rawSize = 0, keptRawSize = 0)).isTrue()
+        assertThat(assembly.isWholeWith(savedSize = 4, rawSize = 0, keptRawSize = null)).isTrue()
+        assertThat(assembly.isWholeWith(savedSize = 4, rawSize = 0, keptRawSize = 4)).isFalse()
+        assertThat(assembly.isWholeWith(savedSize = 2, rawSize = 0, keptRawSize = 0)).isFalse()
+    }
+
+    @Test
+    fun aGapBridgedByATrailTheFixesWereOnNeedsTheCountToSayNoTraceWasKept() {
+        val prepared = saveBesideTrail(GeoCoordinate(47.71800, 12.83100), GeoCoordinate(47.72180, 12.83100))
+
+        val assembly = prepared.assembly!!
+        assertThat(assembly.checks.single().savedChoice).isEqualTo(RouteCheck.Choice.Matched)
+        assertThat(prepared.rawRoute).isEmpty()
+        assertThat(assembly.isWholeWith(savedSize = 2, rawSize = 0, keptRawSize = 0)).isTrue()
+        assertThat(assembly.isWholeWith(savedSize = 2, rawSize = 0, keptRawSize = null)).isFalse()
+    }
+
+    @Test
+    fun aLineMovedOntoATrailIsNotWholeWithoutTheTraceItKept() {
+        val prepared = saveBesideTrail(
+            GeoCoordinate(47.71800, 12.83105),
+            GeoCoordinate(47.71820, 12.83105),
+            GeoCoordinate(47.72200, 12.83105)
+        )
+
+        val assembly = prepared.assembly!!
+        val saved = prepared.route.size
+        assertThat(prepared.rawRoute).hasSize(3)
+        assertThat(assembly.isWholeWith(savedSize = saved, rawSize = 3, keptRawSize = 3)).isTrue()
+        assertThat(assembly.isWholeWith(savedSize = saved, rawSize = 3, keptRawSize = null)).isTrue()
+        assertThat(assembly.isWholeWith(savedSize = saved, rawSize = 0, keptRawSize = 3)).isFalse()
+        assertThat(assembly.isWholeWith(savedSize = saved, rawSize = 0, keptRawSize = null)).isFalse()
+        assertThat(assembly.isWholeWith(savedSize = saved, rawSize = 2, keptRawSize = 3)).isFalse()
+        assertThat(assembly.isWholeWith(savedSize = saved, rawSize = 2, keptRawSize = null)).isFalse()
+    }
+
+    @Test
     fun requiresAtLeastOneUnpausedDrawableLegToPrepareOrOfferSave() {
         val first = RecordingPoint(47.71800, 12.83100, baseMillis, 5.0)
         val resumedElsewhere = RecordingPoint(
@@ -176,4 +230,25 @@ class RecordingPreparationTest {
         elevationMeters = elevation,
         flags = flags
     )
+
+    /** A recording saved with one straight north-south trail at 12.83100° E in the downloaded data. */
+    private fun saveBesideTrail(vararg fixes: GeoCoordinate): PreparedRecording {
+        val graph = TrailGraph(
+            nodes = listOf(TrailGraphNode(1, 47.71700, 12.83100), TrailGraphNode(2, 47.72400, 12.83100)),
+            edges = listOf(
+                TrailGraphEdge(
+                    id = TrailGraphEdgeId(10, 0),
+                    fromNodeId = 1,
+                    toNodeId = 2,
+                    lengthMeters = 778.4,
+                    name = "Ridge Path"
+                )
+            )
+        )
+        val points = fixes.mapIndexed { index, fix ->
+            RecordingPoint(fix.latitude, fix.longitude, baseMillis + index * 200_000L, 5.0)
+        }
+        val result = RecordingPreparation.prepareForSave(points, baseMillis, graph)
+        return (result as RecordingPreparationResult.Success).prepared
+    }
 }

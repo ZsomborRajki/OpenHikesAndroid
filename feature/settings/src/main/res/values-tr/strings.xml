@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ayarlar</string>
-    <string name="settings_section_units">Birimler</string>
-    <string name="settings_unit_metric">Metrik</string>
-    <string name="settings_unit_imperial">Emperyal</string>
-    <string name="settings_section_recording">Kayıt ve Parkur</string>
+    <string name="settings_hiking">Yürüyüş</string>
+    <string name="settings_hiking_summary">Otomatik duraklatma, ekran</string>
+    <string name="settings_notifications">Bildirimler ve Takip</string>
+    <string name="settings_notifications_summary">Hatırlatmalar, canlı güncellemeler, arka planda konum</string>
+    <string name="settings_health_photos">Sağlık ve Fotoğraflar</string>
+    <string name="settings_health_photos_summary">Health Connect, fotoğraf arşivi, Wikimedia</string>
+    <string name="settings_storage_summary">Karoları otomatik kaydetme, harita önbelleği, fotoğraflar</string>
+    <string name="settings_backup_menu_summary">Kitaplığı yedekleyin veya geri yükleyin</string>
+    <string name="settings_about_summary">Gizlilik, koşullar, destek, sürüm</string>
     <string name="settings_auto_pause_title">Otomatik Duraklatma</string>
     <string name="settings_auto_pause_summary">Beş dakika durduğunuzda kaydı duraklatır, yürümeye devam ettiğinizde sürdürür.</string>
     <string name="settings_motion_sensors_title">Hareket Sensörleri</string>
@@ -124,7 +129,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Yürüyüş ayrıntıları ve fotoğraf konumları bu görüntü dosyaları olmadan kaydedildi. Eski telefonunuzu değiştirmeden önce eksik veya okunamayan fotoğrafların kopyalarını oradan kaydedin — önce silmediğiniz sürece yeniden geri yükleme bu telefonda zaten olan yürüyüşleri atlar.</string>
     <string name="settings_backup_error_write">Yedek kaydedilemedi. Seçtiğiniz yerde boş alan olduğundan emin olup yeniden deneyin.</string>
     <string name="settings_backup_error_too_large">Kitaplığınız tek bir yedek dosyasına sığmayacak kadar büyük. Her yürüyüşü kendi sayfasından kaydedin veya ihtiyacınız olmayanları kaldırıp yeniden deneyin.</string>
-    <string name="settings_backup_error_unreadable_route">Kayıtlı yürüyüşlerinizden birinin rotası hasarlı olduğundan kitaplığınız yedeklenemedi. Kayıtlı yürüyüşlerinize dokunulmadı. Sorunsuz yürüyüşleri kendi sayfalarından kaydedin veya hasarlı yürüyüşü kaldırıp yeniden deneyin.</string>
+    <string name="settings_backup_error_unreadable_route">Kayıtlı yürüyüşlerinizden birinin (“%1$s”) rotası hasarlı olduğundan kitaplığınız yedeklenemedi. Kayıtlı yürüyüşlerinize dokunulmadı. Sorunsuz yürüyüşleri kendi sayfalarından kaydedin veya hasarlı yürüyüşü kaldırıp yeniden deneyin.</string>
     <string name="settings_restore_error_not_backup">Bu dosya bir OpenHikes kitaplık yedeği değil.</string>
     <string name="settings_restore_error_newer">Bu yedek OpenHikes’ın daha yeni bir sürümünden. Uygulamayı güncelleyip yeniden deneyin.</string>
     <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>

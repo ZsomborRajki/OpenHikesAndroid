@@ -15,15 +15,16 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.BackgroundLocationAccess
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.navigation.SettingsCategory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,28 +69,28 @@ class SettingsViewModel @Inject constructor(
     private val backgroundDisclosureState = MutableStateFlow(false)
     private val backgroundLocationPromptState = MutableStateFlow<BackgroundLocationPrompt?>(null)
 
-    /** Health Connect's own permission screen, launched by [SettingsRoute] for a permission prompt. */
+    /** Health Connect's own permission screen, launched by [SettingsCategoryRoute] for a permission prompt. */
     val healthConnectPermissionContract: ActivityResultContract<Unit, Boolean>
         get() = healthConnectGateway.permissionRequestContract
     private val mapCacheState = MutableStateFlow<MapCacheUsage?>(null)
     private val deletingKeptTilesState = MutableStateFlow(false)
     private val keptTilesDeleteFailedState = MutableStateFlow(false)
 
-    init {
-        viewModelScope.launch {
-            hikeRepository.hikes.collect { hikes ->
-                hasHikesState.value = hikes.isNotEmpty()
-                photoStorageBytesState.value = hikeRepository.measurePhotoStorageBytes()
-            }
-        }
-        viewModelScope.launch {
-            mapCacheState.value = mapCacheRepository.measure()
-        }
-        viewModelScope.launch {
-            keptTileStore.load()
-        }
-        viewModelScope.launch { libraryBackupRepository.refreshRetainedLibrary() }
-        refreshHealthConnect()
+    // Only Storage and Backup need the library. Share their one observation and replay just the
+    // answer Backup needs. Every edit, even one that leaves a nonempty library, can change its size.
+    private val libraryChanges = hikeRepository.hikes
+        .map { it.isNotEmpty() }
+        .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+
+    private val backupAvailability = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        launch { libraryBackupRepository.refreshRetainedLibrary() }
+        libraryChanges.collect { hasHikesState.value = it }
+    }
+
+    private val storageMeasurements = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        launch { mapCacheState.value = mapCacheRepository.measure() }
+        launch { keptTileStore.load() }
+        libraryChanges.collect { photoStorageBytesState.value = hikeRepository.measurePhotoStorageBytes() }
     }
 
     private val libraryBackupState = combine(
@@ -175,12 +177,6 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = SettingsUiState(appVersion = appBuildInfo.displayVersion)
     )
-
-    fun onDistanceUnitChange(unit: DistanceUnit) {
-        persistPreference(SettingsPreference.DISTANCE_UNIT) {
-            userSettingsRepository.setDistanceUnit(unit)
-        }
-    }
 
     fun onAutoPauseChange(enabled: Boolean) {
         persistPreference(SettingsPreference.AUTO_PAUSE) {
@@ -337,13 +333,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * Settings came back to the front, perhaps from Health Connect or Android's settings, where
-     * permissions may have changed.
+     * Only the open category checks its permissions. Start each library observer once per
+     * Settings visit, so returning from a file picker or Offline Maps keeps its work.
      */
-    fun onResume() {
-        refreshHealthConnect()
-        motionSensorAccess.refresh()
-        backgroundTrailTracking.refreshAccess()
+    fun onResume(category: SettingsCategory) {
+        when (category) {
+            SettingsCategory.HIKING -> motionSensorAccess.refresh()
+            SettingsCategory.NOTIFICATIONS -> backgroundTrailTracking.refreshAccess()
+            SettingsCategory.HEALTH_PHOTOS -> refreshHealthConnect()
+            SettingsCategory.STORAGE -> storageMeasurements.start()
+            SettingsCategory.BACKUP -> backupAvailability.start()
+            SettingsCategory.ABOUT -> Unit
+        }
     }
 
     private fun persistBackgroundTrailTracking(enabled: Boolean) {

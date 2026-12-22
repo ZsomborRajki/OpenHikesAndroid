@@ -19,6 +19,7 @@ import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.SettingsCategory
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -175,7 +176,7 @@ class SettingsBackgroundTrackingViewModelTest {
         val viewModel = observedViewModel()
         val before = tracking.refreshCount
 
-        viewModel.onResume()
+        viewModel.onResume(SettingsCategory.NOTIFICATIONS)
 
         assertThat(tracking.refreshCount).isEqualTo(before + 1)
     }

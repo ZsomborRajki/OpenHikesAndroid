@@ -47,7 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
@@ -336,7 +337,7 @@ private fun WeatherReadingPanels(
     onOpenUrl: (String) -> Unit
 ) {
     val nowEpochMillis = uiState.nowEpochMillis
-    val distanceUnit = uiState.distanceUnit
+    val units = uiState.units
     val upcomingDays = remember(snapshot.days, nowEpochMillis, clock.zoneId) {
         WeatherDaySummary.upcoming(
             snapshot.days.filter { it.highTemperatureCelsius.isFinite() && it.lowTemperatureCelsius.isFinite() },
@@ -359,7 +360,7 @@ private fun WeatherReadingPanels(
         placeName = uiState.displayPlaceName,
         eyebrow = uiState.eyebrow,
         today = today?.day,
-        distanceUnit = distanceUnit,
+        temperatureUnit = units.temperature,
         palette = palette
     )
     if (uiState.showRefreshNotice) {
@@ -378,7 +379,7 @@ private fun WeatherReadingPanels(
         today = today,
         nowEpochMillis = nowEpochMillis,
         clock = clock,
-        distanceUnit = distanceUnit,
+        temperatureUnit = units.temperature,
         palette = palette,
         onOpenUrl = onOpenUrl
     )
@@ -387,7 +388,7 @@ private fun WeatherReadingPanels(
         today = today,
         nowEpochMillis = nowEpochMillis,
         clock = clock,
-        distanceUnit = distanceUnit,
+        units = units,
         palette = palette
     )
 }
@@ -401,7 +402,7 @@ private fun WeatherForecastPanels(
     today: WeatherToday?,
     nowEpochMillis: Long,
     clock: WeatherForecastClock,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     palette: WeatherSkyPalette,
     onOpenUrl: (String) -> Unit
 ) {
@@ -418,7 +419,7 @@ private fun WeatherForecastPanels(
             hours = upcomingHours,
             nowEpochMillis = nowEpochMillis,
             clock = clock,
-            distanceUnit = distanceUnit,
+            temperatureUnit = temperatureUnit,
             palette = palette
         )
     }
@@ -428,7 +429,7 @@ private fun WeatherForecastPanels(
             today = today?.day,
             currentTemperatureCelsius = if (today?.holdsReading == true) snapshot.temperatureCelsius else null,
             clock = clock,
-            distanceUnit = distanceUnit,
+            temperatureUnit = temperatureUnit,
             palette = palette
         )
     }
@@ -440,17 +441,17 @@ private fun WeatherConditionsPanels(
     today: WeatherToday?,
     nowEpochMillis: Long,
     clock: WeatherForecastClock,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     palette: WeatherSkyPalette
 ) {
     WeatherExposureTiles(
         temperatureCelsius = snapshot.temperatureCelsius,
         conditions = snapshot.conditions,
-        distanceUnit = distanceUnit,
+        temperatureUnit = units.temperature,
         palette = palette
     )
     snapshot.conditions.wind?.takeIf { it.hasAnyMeasurement }?.let { wind ->
-        WeatherWindCard(wind = wind, distanceUnit = distanceUnit, palette = palette)
+        WeatherWindCard(wind = wind, distanceUnit = units.distance, palette = palette)
     }
     val activeDaylight = if (snapshot.days.isNotEmpty()) today?.daylight else snapshot.daylight
     if (activeDaylight != null && activeDaylight.hasDaylightTimes) {
@@ -461,7 +462,7 @@ private fun WeatherConditionsPanels(
             palette = palette
         )
     }
-    WeatherContextTiles(conditions = snapshot.conditions, distanceUnit = distanceUnit, palette = palette)
+    WeatherContextTiles(conditions = snapshot.conditions, units = units, palette = palette)
     WeatherStandingCard(snapshot = snapshot, nowEpochMillis = nowEpochMillis, clock = clock, palette = palette)
 }
 

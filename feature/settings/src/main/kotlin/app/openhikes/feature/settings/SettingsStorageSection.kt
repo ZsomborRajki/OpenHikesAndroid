@@ -90,7 +90,6 @@ internal fun SettingsStorageSection(
     val breakdown = storageBreakdown(offlineMapsBytes, photoBytes, mapCacheBytes, keptTileBytes)
     var confirmsDeleteAll by rememberSaveable { mutableStateOf(false) }
     SettingsSection(
-        title = stringResource(R.string.settings_section_storage),
         footer = stringResource(R.string.settings_map_cache_footer)
     ) {
         StorageSummary(breakdown = breakdown)
@@ -287,12 +286,14 @@ private fun StorageBar(breakdown: StorageBreakdown?) {
 }
 
 @Composable
+internal fun offlineMapsSummary(bytes: Long): String = if (bytes > 0L) {
+    storageSizeText(bytes)
+} else {
+    stringResource(R.string.settings_offline_maps_empty)
+}
+
+@Composable
 private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
-    val value = if (bytes > 0L) {
-        storageSizeText(bytes)
-    } else {
-        stringResource(R.string.settings_offline_maps_empty)
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,7 +301,7 @@ private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
-            .testTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS),
+            .testTag(OpenHikesTestTags.SETTINGS_STORAGE_OFFLINE_MAPS),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowSpacing)
     ) {
@@ -312,7 +313,7 @@ private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = value,
+            text = offlineMapsSummary(bytes),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -97,6 +97,7 @@ class LibraryArchiveCodecTest {
 
         assertThat(decoded?.id).isEqualTo("a")
         assertThat(decoded?.commonsPhotosAsked).isFalse()
+        assertThat(decoded?.rawRoutePointCount).isNull()
         assertThat(decoded?.route?.single()?.motion).isNull()
         assertThat(LibraryArchiveCodec.decodeHike(ByteArrayInputStream("[]".toByteArray()))).isNull()
         assertThat(LibraryArchiveCodec.decodeHike(ByteArrayInputStream("{\"id\":".toByteArray()))).isNull()
@@ -129,6 +130,7 @@ class LibraryArchiveCodecTest {
         difficultyMetersByGrade = mapOf("T2" to 800.0),
         originalRoute = listOf(ArchivedRoutePoint(46.9, 7.9)),
         rawRoute = listOf(ArchivedRoutePoint(46.8, 7.8, timestampEpochMillis = 5L)),
+        rawRoutePointCount = 1,
         route = route,
         places = places,
         walks = walks,

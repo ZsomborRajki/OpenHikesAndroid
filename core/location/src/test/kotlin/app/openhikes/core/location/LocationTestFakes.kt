@@ -296,10 +296,6 @@ internal class LocalGatedUserSettingsRepository(override val userSettings: Flow<
 internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSettings()) : UserSettingsRepository {
     private val state = MutableStateFlow(initial)
     override val userSettings: Flow<UserSettings> = state.asStateFlow()
-    override suspend fun setDistanceUnit(unit: DistanceUnit) {
-        state.update { it.copy(distanceUnit = unit) }
-    }
-
     override suspend fun setShowsHikingRoutes(enabled: Boolean) = Unit
     override suspend fun setAutoPauseEnabled(enabled: Boolean) {
         state.update { it.copy(autoPauseEnabled = enabled) }

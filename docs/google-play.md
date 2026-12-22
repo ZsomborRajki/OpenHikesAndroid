@@ -668,7 +668,7 @@ description. The proposed full description in section 9 carries the disclosure�
 
 **Video (Owner),** 30 seconds or less, on YouTube:
 
-1. Settings → *Recording & Trail* → turn on **Background Trail Tracking**.
+1. Settings → *Notifications & Tracking* → turn on **Background Trail Tracking**.
 2. The in-app disclosure appears. Tap **Continue**.
 3. Android’s while-in-use location prompt.
 4. Android’s notifications prompt.
