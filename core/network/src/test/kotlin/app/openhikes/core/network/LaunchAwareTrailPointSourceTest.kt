@@ -6,6 +6,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
+import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -69,15 +70,35 @@ class LaunchAwareTrailPointSourceTest {
         assertThat(overpass.asked).isEmpty()
     }
 
+    @Test
+    fun aSearchDoneWithOverpassStillReadsTheSquaresAndIsRefusedWhereTheyDoNotReach() = runTest {
+        val summit = place(1L, 47.6205, TrailPlaceSymbol.SUMMIT, "Summit")
+        val squares = RecordingSquares(kept = emptyList())
+        val overpass = RecordingOverpass(stored = emptyList())
+        val source = LaunchAwareTrailPointSource(squares, overpass, LaunchConfigHolder(LaunchConfig()))
+        val kinds = setOf(TrailPlaceSymbol.SUMMIT)
+
+        squares.answer = PlaceSquaresAnswer.Places(listOf(summit))
+        assertThat(source.placesWithoutOverpass(AREA, kinds)).isEqualTo(TrailPointSearchResult.Places(listOf(summit)))
+        squares.answer = PlaceSquaresAnswer.Uncovered
+        assertThat(source.placesWithoutOverpass(AREA, kinds))
+            .isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE))
+
+        assertThat(overpass.queryCount).isEqualTo(0)
+        source.places(AREA, kinds)
+        assertThat(overpass.queryCount).isEqualTo(1)
+    }
+
     private data class Ask(val symbols: Set<TrailPlaceSymbol>, val limit: Int)
 
     private class RecordingSquares(private val kept: List<TrailPoint>) : PlaceSquareDataSource {
         val asked = ArrayList<Ask>()
+        var answer: PlaceSquaresAnswer = PlaceSquaresAnswer.Uncovered
 
         override suspend fun placesInBoxes(
             boxes: List<PlaceSearchBox>,
             symbols: Set<TrailPlaceSymbol>
-        ): PlaceSquaresAnswer = PlaceSquaresAnswer.Uncovered
+        ): PlaceSquaresAnswer = answer
 
         override suspend fun cachedPlacesNear(
             area: PlaceSearchArea,
@@ -91,11 +112,16 @@ class LaunchAwareTrailPointSourceTest {
 
     private class RecordingOverpass(private val stored: List<TrailPoint>) : OverpassPlaceDataSource {
         val asked = ArrayList<Ask>()
+        var queryCount = 0
+            private set
 
         override suspend fun queryPlaces(
             boxes: List<PlaceSearchBox>,
             symbols: Set<TrailPlaceSymbol>
-        ): TrailPointSearchResult = TrailPointSearchResult.Places(emptyList())
+        ): TrailPointSearchResult {
+            queryCount += 1
+            return TrailPointSearchResult.Places(emptyList())
+        }
 
         override suspend fun readCachedPlaces(
             area: PlaceSearchArea,
