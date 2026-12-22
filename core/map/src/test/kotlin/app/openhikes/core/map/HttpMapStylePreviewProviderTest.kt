@@ -64,6 +64,25 @@ class HttpMapStylePreviewProviderTest {
     }
 
     @Test
+    fun sendsNothingOnceRequestsAreRefusedWhileTheTilesWaitForAThread() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply { start() }
+        try {
+            val provider = HttpMapStylePreviewProvider(
+                okHttpClient = OkHttpClient(),
+                tileNetworkPolicy = allowsOnce(),
+                ioDispatcher = dispatcher
+            )
+
+            assertThat(provider.loadPreview(testRasterStyle(tileTemplate(server)), TilePreviewFrame.around(null)))
+                .isNull()
+            assertThat(server.requestCount).isEqualTo(0)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun fetchesAllFourTilesCompositesAndCachesResult() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val pngBytes = encodeSolidTilePng()
@@ -202,6 +221,14 @@ class HttpMapStylePreviewProviderTest {
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         bitmap.recycle()
         return out.toByteArray()
+    }
+
+    /** Data Saver coming on, or the connection going, right after the first question. */
+    private fun allowsOnce(): TileNetworkPolicy = object : TileNetworkPolicy by stubPolicy(isOnline = true) {
+        private var asked = 0
+
+        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
+            TileNetworkPolicyEvaluator.evaluate(purpose, TileNetworkConditions(isOnline = asked++ == 0))
     }
 
     private fun stubPolicy(isOnline: Boolean): TileNetworkPolicy = object : TileNetworkPolicy {

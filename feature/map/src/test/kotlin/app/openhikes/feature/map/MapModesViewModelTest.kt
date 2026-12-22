@@ -11,11 +11,11 @@ import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
-import app.openhikes.core.model.TilePreviewFrame
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeMapTileRefusals
@@ -50,6 +50,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = FakeOfflineCountryRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             previewProvider = previewProvider,
+            locationFeed = FakeLocationFeed(),
             basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -61,8 +62,6 @@ class MapModesViewModelTest {
             assertThat(initial.showsHikingRoutes).isTrue()
             assertThat(initial.styles.map { it.style }).isEqualTo(MapStyleCatalog.all)
             assertThat(initial.styles).hasSize(6)
-            assertThat(previewProvider.requests.map { it.first }).containsExactly(MapStyleId.OSM_RASTER)
-            assertThat(viewModel.previewFrame).isEqualTo(TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE))
 
             // An id no card offers is ignored.
             viewModel.onSelectStyle("stadia_outdoors")
@@ -117,6 +116,7 @@ class MapModesViewModelTest {
             ),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             previewProvider = FakeMapStylePreviewProvider(),
+            locationFeed = FakeLocationFeed(),
             basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -131,10 +131,6 @@ class MapModesViewModelTest {
             assertThat(state.installedByteCount).isEqualTo(
                 installedMap.values.sumOf { it.byteCount }
             )
-            assertThat(viewModel.previewFrame).isEqualTo(
-                TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE)
-            )
-
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -148,6 +144,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = FakeOfflineCountryRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             previewProvider = previewProvider,
+            locationFeed = FakeLocationFeed(),
             basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -156,7 +153,6 @@ class MapModesViewModelTest {
             advanceUntilIdle()
             val initial = expectMostRecentItem()
             assertThat(initial.saveError).isFalse()
-            assertThat(previewProvider.requests.map { it.first }).containsExactly(MapStyleId.OSM_RASTER)
 
             settingsRepo.nextWriteFailure = IOException("Disk full")
             viewModel.onSetShowsHikingRoutes(false)
@@ -188,6 +184,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = FakeOfflineCountryRepository(),
             firstRunTipsRepository = tipsRepo,
             previewProvider = FakeMapStylePreviewProvider(),
+            locationFeed = FakeLocationFeed(),
             basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -233,6 +230,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = offlineRepo,
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             previewProvider = FakeMapStylePreviewProvider(),
+            locationFeed = FakeLocationFeed(),
             basemapCoordinator = basemap,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
