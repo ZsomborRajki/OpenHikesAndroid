@@ -81,9 +81,9 @@ interface TrailJunctionProvider {
 
     /**
      * The junctions along [profile] from what the phone already holds, downloaded areas and the
-     * cache, without any network request: for a walk started while OpenHikes was closed, where a
-     * request would be one the hiker never opened the app for. Read as partial and awaiting the
-     * network, so it is read again in full when the app next comes to the front.
+     * cache, without any network request: for a walk started or brought back while OpenHikes was
+     * closed, where a request would be one the hiker never opened the app for. Read as partial and
+     * awaiting the network, so it is read again in full when the app next comes to the front.
      */
     suspend fun junctionsOnPhone(profile: RouteProfile, earlier: List<TrailJunction> = emptyList()): TrailJunctionRead =
         TrailJunctionRead(junctions = earlier, isPartial = true, awaitsNetwork = true, hasGraph = false)

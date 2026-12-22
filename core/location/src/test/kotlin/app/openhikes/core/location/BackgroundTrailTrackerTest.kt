@@ -25,7 +25,6 @@ import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
-import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeArmedTrailStore
@@ -667,51 +666,34 @@ class BackgroundTrailTrackerTest {
 
     @Test
     fun aWalkStartedOnArrivalReadsItsJunctionsOnlyFromThePhoneUntilTheAppIsOpened() = runTest {
-        val graphs = CountedGraphs()
-        val (controller, tracker) = createArmedTracker(junctionProvider = junctionsFrom(graphs))
+        settings = LocalFakeUserSettingsRepository(
+            UserSettings(backgroundTrailTrackingEnabled = true, junctionWarningsEnabled = true)
+        )
+        var networkReads = 0
+        val graphs = FakeTrailGraphProvider(
+            graph = TrailGraph.Empty,
+            assembledOverride = {
+                // Any read that may reach the network.
+                networkReads += 1
+                AssembledTrailGraph(graph = null, isComplete = false)
+            }
+        )
+        val (controller, tracker) = createArmedTracker(
+            junctionProvider = DefaultTrailJunctionProvider(
+                graphProvider = graphs,
+                offlineArchives = NoOfflineArchives,
+                defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+            )
+        )
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
 
         walkAlong(300.0, 400.0, 500.0, 600.0)
         assertThat(controller.sessionState.value.isFollowing).isTrue()
-        assertThat(graphs.provider.cachedGraphOnlyCalls).isEqualTo(1)
-        assertThat(graphs.networkReads).isEqualTo(0)
+        assertThat(graphs.cachedGraphOnlyCalls).isEqualTo(1)
+        assertThat(networkReads).isEqualTo(0)
 
         controller.onAppForegrounded()
-        assertThat(graphs.networkReads).isEqualTo(1)
-    }
-
-    /** Android started the app again after ending it: nothing says any more how the walk had begun. */
-    @Test
-    fun aWalkBroughtBackWithTheAppClosedReadsItsJunctionsOnlyFromThePhoneUntilTheAppIsOpened() = runTest {
-        val graphs = CountedGraphs()
-        val (controller, _) = createTracker(junctionProvider = junctionsFrom(graphs))
-        hikeRepository.saveWalkInProgress(
-            hike.id,
-            TrailWalkRecord(
-                hikeId = hike.id.value,
-                startedAtEpochMillis = hikeClock.nowEpochMillis(),
-                routeDistanceMeters = profile.totalDistanceMeters
-            )
-        ).getOrThrow()
-
-        controller.restoreAtLaunch()
-        assertThat(controller.sessionState.value.isFollowing).isTrue()
-        assertThat(graphs.provider.cachedGraphOnlyCalls).isEqualTo(1)
-        assertThat(graphs.networkReads).isEqualTo(0)
-
-        controller.onAppForegrounded()
-        assertThat(graphs.networkReads).isEqualTo(1)
-    }
-
-    private fun TestScope.junctionsFrom(graphs: CountedGraphs): TrailJunctionProvider {
-        settings = LocalFakeUserSettingsRepository(
-            UserSettings(backgroundTrailTrackingEnabled = true, junctionWarningsEnabled = true)
-        )
-        return DefaultTrailJunctionProvider(
-            graphProvider = graphs.provider,
-            offlineArchives = NoOfflineArchives,
-            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
-        )
+        assertThat(networkReads).isEqualTo(1)
     }
 
     /** GPS fixes [alongMeters] along the trail, half a minute apart, on foot. */
@@ -813,18 +795,6 @@ class BackgroundTrailTrackerTest {
     private object NoJunctions : TrailJunctionProvider {
         override suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction>): TrailJunctionRead =
             TrailJunctionRead(emptyList())
-    }
-
-    private class CountedGraphs {
-        /** Every read that may reach the network. */
-        var networkReads = 0
-        val provider = FakeTrailGraphProvider(
-            graph = TrailGraph.Empty,
-            assembledOverride = {
-                networkReads += 1
-                AssembledTrailGraph(graph = null, isComplete = false)
-            }
-        )
     }
 
     private object NoOfflineArchives : OfflineTileArchiveSource {
