@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ρυθμίσεις</string>
-    <string name="settings_section_units">Μονάδες</string>
-    <string name="settings_unit_metric">Μετρικό</string>
-    <string name="settings_unit_imperial">Αγγλοσαξονικό</string>
-    <string name="settings_section_recording">Εγγραφή και μονοπάτι</string>
+    <string name="settings_hiking">Πεζοπορία</string>
+    <string name="settings_hiking_summary">Αυτόματη παύση, οθόνη</string>
+    <string name="settings_notifications">Ειδοποιήσεις και παρακολούθηση</string>
+    <string name="settings_notifications_summary">Υπενθυμίσεις, ζωντανές ενημερώσεις, τοποθεσία στο παρασκήνιο</string>
+    <string name="settings_health_photos">Υγεία και Φωτογραφίες</string>
+    <string name="settings_health_photos_summary">Health Connect, βιβλιοθήκη φωτογραφιών, Wikimedia</string>
+    <string name="settings_storage_summary">Αυτόματη αποθήκευση πλακιδίων, προσωρινή μνήμη χάρτη, φωτογραφίες</string>
+    <string name="settings_backup_menu_summary">Δημιουργία ή επαναφορά αντιγράφου της βιβλιοθήκης</string>
+    <string name="settings_about_summary">Απόρρητο, όροι, υποστήριξη, έκδοση</string>
     <string name="settings_auto_pause_title">Αυτόματη παύση</string>
     <string name="settings_auto_pause_summary">Θέτει την εγγραφή σε παύση όταν σταματάτε για πέντε λεπτά και τη συνεχίζει όταν ξεκινάτε πάλι.</string>
     <string name="settings_motion_sensors_title">Αισθητήρες κίνησης</string>
@@ -124,7 +129,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Οι λεπτομέρειες πεζοπορίας και οι θέσεις των φωτογραφιών αποθηκεύτηκαν χωρίς αυτά τα αρχεία εικόνας. Πριν αντικαταστήσετε το παλιό σας τηλέφωνο, αποθηκεύστε από εκεί αντίγραφα όσων φωτογραφιών λείπουν ή δεν διαβάζονται — μια νέα επαναφορά παραλείπει πεζοπορίες που υπάρχουν ήδη σε αυτό το τηλέφωνο, εκτός αν τις διαγράψετε πρώτα.</string>
     <string name="settings_backup_error_write">Δεν ήταν δυνατή η αποθήκευση του αντιγράφου ασφαλείας. Βεβαιωθείτε ότι η θέση που επιλέξατε έχει χώρο και δοκιμάστε ξανά.</string>
     <string name="settings_backup_error_too_large">Η βιβλιοθήκη σας είναι πολύ μεγάλη για ένα μόνο αντίγραφο ασφαλείας. Αποθηκεύστε μεμονωμένες πεζοπορίες από τις σελίδες τους ή αφαιρέστε όσες δεν χρειάζεστε και δοκιμάστε ξανά.</string>
-    <string name="settings_backup_error_unreadable_route">Δεν ήταν δυνατή η δημιουργία αντιγράφου ασφαλείας της βιβλιοθήκης σας, επειδή μία από τις αποθηκευμένες πεζοπορίες σας έχει κατεστραμμένη διαδρομή. Οι αποθηκευμένες πεζοπορίες σας δεν άλλαξαν. Αποθηκεύστε τις λειτουργικές πεζοπορίες από τις σελίδες τους ή αφαιρέστε την κατεστραμμένη πεζοπορία και δοκιμάστε ξανά.</string>
+    <string name="settings_backup_error_unreadable_route">Δεν ήταν δυνατή η δημιουργία αντιγράφου ασφαλείας της βιβλιοθήκης σας, επειδή μία από τις αποθηκευμένες πεζοπορίες σας, «%1$s», έχει κατεστραμμένη διαδρομή. Οι αποθηκευμένες πεζοπορίες σας δεν άλλαξαν. Αποθηκεύστε τις λειτουργικές πεζοπορίες από τις σελίδες τους ή αφαιρέστε την κατεστραμμένη πεζοπορία και δοκιμάστε ξανά.</string>
     <string name="settings_restore_error_not_backup">Αυτό το αρχείο δεν είναι αντίγραφο ασφαλείας βιβλιοθήκης του OpenHikes.</string>
     <string name="settings_restore_error_newer">Αυτό το αντίγραφο προέρχεται από νεότερη έκδοση του OpenHikes. Ενημερώστε την εφαρμογή και δοκιμάστε ξανά.</string>
     <string name="settings_restore_error_too_large">Αυτό το αντίγραφο είναι πολύ μεγάλο για επαναφορά. Ελευθερώστε χώρο και δοκιμάστε ξανά.</string>

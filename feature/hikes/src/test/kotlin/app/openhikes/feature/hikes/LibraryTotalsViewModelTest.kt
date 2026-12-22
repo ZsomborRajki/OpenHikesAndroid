@@ -5,6 +5,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
@@ -63,7 +64,7 @@ class LibraryTotalsViewModelTest {
             assertThat(state.totals.longest?.hikeId).isEqualTo(hike.id)
             assertThat(loaded.distanceUnit).isEqualTo(DistanceUnit.METRIC)
 
-            settingsRepo.setDistanceUnit(DistanceUnit.IMPERIAL)
+            settingsRepo.changeRegionalUnits(RegionalUnits(distance = DistanceUnit.IMPERIAL))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
 

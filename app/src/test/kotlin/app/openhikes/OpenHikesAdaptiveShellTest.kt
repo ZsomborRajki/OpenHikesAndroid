@@ -60,7 +60,7 @@ class OpenHikesAdaptiveShellTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .performClick()
@@ -72,8 +72,7 @@ class OpenHikesAdaptiveShellTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .assertIsOn()
@@ -91,14 +90,14 @@ class OpenHikesAdaptiveShellTest {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
         composeRule.activityRule.scenario.recreate()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
 
         // Resize back to compact portrait phone: bottom sheet returns with Settings still open.
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
         composeRule.activityRule.scenario.recreate()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
     }
 
     @Test
@@ -186,7 +185,7 @@ class OpenHikesAdaptiveShellTest {
         assertThat(sheetBounds.top).isGreaterThan(rootBounds.height * 0.3f)
         assertThat(sheetBounds.top).isLessThan(rootBounds.height * 0.65f)
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_ABOUT).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).performScrollTo().assertIsDisplayed()
         val versionBounds = composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).getUnclippedBoundsInRoot()
         assertThat(versionBounds.bottom).isAtMost(rootBounds.bottom)
