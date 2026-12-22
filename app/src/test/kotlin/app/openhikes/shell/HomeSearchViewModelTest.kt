@@ -507,6 +507,7 @@ class HomeSearchViewModelTest {
         importedFromListingId = importedFromListingId
     )
 
+    @Suppress("LongParameterList")
     private class TestHarness(
         val viewModel: HomeSearchViewModel,
         val curatedSource: FakeCuratedTrailSource,
