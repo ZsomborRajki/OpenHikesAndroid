@@ -143,7 +143,7 @@ class OpenHikesPointCatalogTest {
         ).map { (detail, icon, zoom) ->
             Triple(point("information", "kind_detail" to detail, "name" to "Sign"), icon, zoom)
         }
-        val bin = Triple(point("waste_basket", "min_zoom" to 17), "carto-amenity-waste_basket", 18)
+        val bin = Triple(point("waste_basket", "name" to "Bin", "min_zoom" to 17), "carto-amenity-waste_basket", 18)
         for ((feature, icon, cartoZoom) in signs + bin) {
             val tile = compose(extras = listOf(feature))
             val (early, regular) = tile.icons
@@ -157,10 +157,9 @@ class OpenHikesPointCatalogTest {
             assertWithMessage("$sign handover").that(early.number("max_zoom")).isEqualTo(18.0)
             assertWithMessage("$sign Carto zoom").that(regular.number("min_zoom")).isEqualTo(18.0)
             assertWithMessage("$sign regular turn").that(regular.string("turn")).isNotEqualTo("early")
-            // The name waits for Carto's own zoom.
-            for (name in tile.labels) {
-                assertWithMessage("$sign name").that(name.number("min_zoom")).isEqualTo(18.0)
-            }
+            // The name waits for Carto's own zoom. Carto never names a board or a bin.
+            val names = if (sign == "board" || sign == "waste_basket") emptyList() else listOf(18.0)
+            assertWithMessage("$sign name zooms").that(tile.labels.map { it.number("min_zoom") }).isEqualTo(names)
         }
     }
 

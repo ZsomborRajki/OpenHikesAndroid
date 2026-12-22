@@ -194,14 +194,25 @@ internal fun OpenHikesNameLabelLayers(source: CustomVectorTileSource, palette: O
     PointNameLayer(id = "openhikes-name-labels", source = source, palette = palette, details = false)
 }
 
+/**
+ * What [slot] draws of the everyday points: the icons of its [OpenHikesVectorLayerSlot.icons] turn, and in
+ * [OpenHikesVectorLayerSlot.DETAILS] the points' names over them.
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesPointSlotLayers(
+    slot: OpenHikesVectorLayerSlot,
+    source: CustomVectorTileSource,
+    palette: OpenHikesVectorPalette
+) {
+    slot.icons?.let { OpenHikesCatalogIcons(source = source, dark = palette.isDark, turn = it) }
+    if (slot == OpenHikesVectorLayerSlot.DETAILS) OpenHikesDetailLabelLayers(source = source, palette = palette)
+}
+
 /** Additional Carto points share the name tile's projection, zooms and duplicate suppression. */
 @Composable
 @MaplibreComposable
-internal fun OpenHikesCatalogIcons(
-    source: VectorSource,
-    dark: Boolean,
-    turn: OpenHikesIconTurn = OpenHikesIconTurn.MAIN
-) {
+private fun OpenHikesCatalogIcons(source: VectorSource, dark: Boolean, turn: OpenHikesIconTurn) {
     val property = if (dark) OpenHikesLabelTileComposer.PROP_DARK_ICON else OpenHikesLabelTileComposer.PROP_ICON
     SymbolLayer(
         id = when (turn) {
@@ -231,7 +242,7 @@ internal fun OpenHikesCatalogIcons(
  */
 @Composable
 @MaplibreComposable
-internal fun OpenHikesDetailLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
+private fun OpenHikesDetailLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
     PointNameLayer(id = "openhikes-detail-name-labels", source = source, palette = palette, details = true)
 }
 

@@ -12,7 +12,6 @@ import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryType
 import app.openhikes.core.common.vectortile.MvtLayer
 import app.openhikes.core.common.vectortile.MvtValue
-import app.openhikes.core.common.vectortile.OpenHikesIconTurn
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import com.google.common.truth.Truth.assertWithMessage
 import kotlin.math.PI
@@ -254,10 +253,9 @@ class OpenHikesPointRenderInstrumentedTest {
                             provider = { sample.tile() }
                         )
                         val palette = if (dark) OpenHikesDarkPalette else OpenHikesCartoLightPalette
-                        OpenHikesCatalogIcons(source, dark, OpenHikesIconTurn.EARLY)
-                        OpenHikesCatalogIcons(source, dark, OpenHikesIconTurn.LOW)
-                        OpenHikesDetailLabelLayers(source, palette)
-                        OpenHikesCatalogIcons(source, dark)
+                        for (slot in OpenHikesVectorLayerSlot.entries) {
+                            OpenHikesPointSlotLayers(slot, source, palette)
+                        }
                         if (sign != null) {
                             // Stand in for a sign with a blue sprite so its ink is unambiguous. The
                             // real sign layers and their own source still compete with the bakery.
