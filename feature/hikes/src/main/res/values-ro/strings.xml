@@ -251,6 +251,11 @@
         <item quantity="few">%1$d poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
         <item quantity="other">%1$d de poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_unopened">
+        <item quantity="one">%1$d poză (%2$s) nu a fost importată, pentru că Android nu o poate deschide.</item>
+        <item quantity="few">%1$d poze (%2$s) nu au fost importate, pentru că Android nu le poate deschide.</item>
+        <item quantity="other">%1$d de poze (%2$s) nu au fost importate, pentru că Android nu le poate deschide.</item>
+    </plurals>
     <string name="hikes_import_landed">S-a importat „%1$s”.</string>
     <string name="hikes_import_landed_open">Deschideți</string>
     <string name="hikes_importing_file_of">Se importă fișierul %1$d din %2$d…</string>

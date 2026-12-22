@@ -27,7 +27,7 @@ object LibraryArchiveSanitizer {
      */
     private val SAFE_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
     private val HEX_COLOR = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
-    private val PHOTO_EXTENSIONS = setOf("jpeg", "jpg", "png", "webp", "heic", "gif")
+    private val PHOTO_EXTENSIONS = setOf("jpeg", "jpg", "png", "webp", "heic", "avif", "gif", "bmp", "dng")
     private const val MAX_BREAKDOWN_ENTRIES = 64
     private const val MAX_BREAKDOWN_KEY_CHARACTERS = 64
     private const val MAX_SYMBOL_CHARACTERS = 64

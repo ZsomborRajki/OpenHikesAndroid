@@ -6,6 +6,7 @@ import app.openhikes.core.data.GpxImportCommitGate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.UnopenedPhotos
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -39,7 +40,8 @@ data class GpxImportFileNote(
     val failure: GpxImportFailure? = null,
     val placesPastLimit: Int = 0,
     val photoMarkersPastLimit: Int = 0,
-    val photosLeftOut: Int = 0
+    val photosLeftOut: Int = 0,
+    val unopenedPhotos: UnopenedPhotos = UnopenedPhotos()
 ) {
     /** What the file left out, in the shape [leftOutSentences] reads. */
     val leftOut: GpxImportReport
@@ -48,7 +50,8 @@ data class GpxImportFileNote(
             offeredTrackCount = 0,
             placesPastLimit = placesPastLimit,
             photoMarkersPastLimit = photoMarkersPastLimit,
-            photosLeftOut = photosLeftOut
+            photosLeftOut = photosLeftOut,
+            unopenedPhotos = unopenedPhotos
         )
 }
 
@@ -212,7 +215,8 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
                 fileName = file.fileName,
                 placesPastLimit = report.placesPastLimit,
                 photoMarkersPastLimit = report.photoMarkersPastLimit,
-                photosLeftOut = report.photosLeftOut
+                photosLeftOut = report.photosLeftOut,
+                unopenedPhotos = report.unopenedPhotos
             )
         }
     }
