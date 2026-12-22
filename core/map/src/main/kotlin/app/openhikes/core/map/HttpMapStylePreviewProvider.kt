@@ -28,8 +28,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Production [MapStylePreviewProvider] fetching and compositing 2×2 raster tile blocks for
- * Map Modes style cards via [okHttpClient], respecting [tileNetworkPolicy].
+ * The raster maps' half of [LiveMapStylePreviewProvider], fetching and compositing 2×2 raster tile
+ * blocks for Map Modes style cards via [okHttpClient], respecting [tileNetworkPolicy].
  *
  * Requires all four tiles of a [TilePreviewFrame] so a card never renders a broken partial grid,
  * and caches finished composites in memory keyed by `(styleId, z, x, y)` so reopening Map Modes
@@ -60,7 +60,7 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         frame: TilePreviewFrame,
         compositeKey: String
     ): ImageBitmap? {
-        if (!tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) return null
+        if (!mayAsk()) return null
         return fetchAndComposite(source = source, frame = frame)?.also { composite ->
             synchronized(cacheLock) {
                 finishedCache[compositeKey] = composite
@@ -88,7 +88,12 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         }
     }
 
-    private fun fetchTileBitmap(url: String): Bitmap? = try {
+    /** Asks the policy again as the request goes out: it may have waited for a thread since. */
+    private fun fetchTileBitmap(url: String): Bitmap? = if (mayAsk()) requestTileBitmap(url) else null
+
+    private fun mayAsk(): Boolean = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+
+    private fun requestTileBitmap(url: String): Bitmap? = try {
         val request = Request.Builder().url(url).get().build()
         okHttpClient.newCall(request).execute().use { response ->
             val bytes = if (response.isSuccessful) response.body.bytes() else ByteArray(0)

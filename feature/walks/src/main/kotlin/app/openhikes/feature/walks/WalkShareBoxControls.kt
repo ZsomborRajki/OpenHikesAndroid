@@ -240,9 +240,7 @@ private fun FiguresMenuButton(
                 contentColor = Color.White
             ),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            modifier = Modifier
-                .defaultMinSize(minHeight = ControlsTouchTargetMin)
-                .testTag(OpenHikesTestTags.WALK_SHARE_FIGURES)
+            modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_FIGURES)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.FormatListBulleted),

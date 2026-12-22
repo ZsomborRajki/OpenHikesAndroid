@@ -206,7 +206,6 @@ private fun SortMenuCapsule(
         FilledTonalButton(
             onClick = { expanded = true },
             modifier = Modifier
-                .defaultMinSize(minHeight = TouchTargetMinSize)
                 .semantics {
                     contentDescription = sortDescription
                     stateDescription = selectedLabel
@@ -374,7 +373,7 @@ private fun UseOpenHikesMapBanner(activeMapStyleId: String, onClick: () -> Unit)
                 Text(
                     text = stringResource(R.string.offline_maps_use_openhikes_map),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
             }
         }
@@ -563,7 +562,6 @@ internal fun OfflineMapsStatusCard(
                     onClick = onAction,
                     enabled = actionEnabled,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = TouchTargetMinSize)
                         .then(if (actionTag != null) Modifier.testTag(actionTag) else Modifier)
                 ) {
                     Text(text = actionLabel)
@@ -639,7 +637,6 @@ private fun CatalogRefreshRetryButton(isRetrying: Boolean, onRetry: () -> Unit) 
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         ),
         modifier = Modifier
-            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .semantics { contentDescription = retryDescription }
             .testTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN)
     ) {

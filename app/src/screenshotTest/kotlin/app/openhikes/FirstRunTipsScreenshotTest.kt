@@ -28,6 +28,7 @@ import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -153,7 +154,7 @@ fun FirstRunInlineTipsSheetLightPreview() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(MaterialTheme.colorScheme.mapSheetSurface)
                 .padding(16.dp)
         ) {
             FirstRunTipCard(tip = FirstRunTip.COMMUNITY_TAB, onDismiss = {})

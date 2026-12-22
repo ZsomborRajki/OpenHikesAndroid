@@ -256,6 +256,38 @@ class OpenHikesVectorTileProvidersTest {
     }
 
     @Test
+    fun aTileFetchedForAPictureIsNotOfferedForKeepingNearAHike() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            this.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    MockResponse.Builder().code(200).body(Buffer().write(MVT_BYTES)).build()
+            }
+            start()
+        }
+        try {
+            val offered = mutableListOf<KeptTileKey>()
+            val policy = stubPolicy(isOnline = true)
+            val archives = createArchivesManager(policy, server.url("/").toString().trimEnd('/'), dispatcher)
+            val provider = createBasemapProvider(
+                stubOfflineSource(),
+                policy,
+                archives,
+                dispatcher,
+                offeringTo(offered)
+            )
+
+            assertThat(provider.forPictures().loadTile(TileCoordinate(5, 1L, 1L))).isEqualTo(MVT_BYTES)
+            assertThat(offered).isEmpty()
+
+            provider.loadTile(TileCoordinate(5, 2L, 2L))
+            assertThat(offered).hasSize(1)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun vectorZoomResolutionAndPoiKindsMatchOfflineExtraDetailContract() {
         assertThat(resolveOpenHikesVectorZooms(false, 15, offlineBasemapMaxZoom = 14, offlineExtrasMaxZoom = 14))
             .isEqualTo(14 to 14)

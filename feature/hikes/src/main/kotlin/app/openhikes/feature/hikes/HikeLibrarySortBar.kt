@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,7 +47,6 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
-private val SortBarTouchMinHeight = 48.dp
 private val SortBarGap = 8.dp
 
 /**
@@ -91,9 +89,7 @@ internal fun HikeLibrarySortBar(
         if (isReordering) {
             Button(
                 onClick = onExitReorderMode,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = SortBarTouchMinHeight)
-                    .testTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON)
+                modifier = Modifier.testTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON)
             ) {
                 Icon(
                     painter = painterResource(OpenHikesIcons.Check),
@@ -136,9 +132,7 @@ internal fun HikeLibrarySortBar(
 private fun TotalsButton(onOpenTotals: () -> Unit) {
     FilledTonalButton(
         onClick = onOpenTotals,
-        modifier = Modifier
-            .defaultMinSize(minHeight = SortBarTouchMinHeight)
-            .testTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON)
+        modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON)
     ) {
         Icon(
             painter = painterResource(OpenHikesIcons.BarChart),
@@ -168,18 +162,23 @@ private fun HistoryToggle(isOn: Boolean, onToggle: () -> Unit) {
     val layoutDirection = LocalLayoutDirection.current
     val ownPadding = FilledTonalToggleButtonDefaults.contentPaddingFor(FilledTonalToggleButtonDefaults.size)
     val buttonPadding = ButtonDefaults.ContentPadding
+    val ownShapes = FilledTonalToggleButtonDefaults.shapesFor(FilledTonalToggleButtonDefaults.size)
     FilledTonalToggleButton(
         checked = isOn,
         onCheckedChange = { onToggle() },
+        // On, it is the filled pill Google Maps draws, not Material's grayer, squarer one.
+        shapes = ownShapes.copy(checkedShape = ownShapes.shape),
+        colors = FilledTonalToggleButtonDefaults.colors(
+            checkedContainerColor = MaterialTheme.colorScheme.primary,
+            checkedContentColor = MaterialTheme.colorScheme.onPrimary
+        ),
         contentPadding = PaddingValues(
             start = ownPadding.calculateStartPadding(layoutDirection),
             top = buttonPadding.calculateTopPadding(),
             end = ownPadding.calculateEndPadding(layoutDirection),
             bottom = buttonPadding.calculateBottomPadding()
         ),
-        modifier = Modifier
-            .defaultMinSize(minHeight = SortBarTouchMinHeight)
-            .testTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
+        modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
     ) {
         Icon(
             painter = painterResource(OpenHikesIcons.History),
@@ -215,7 +214,6 @@ private fun SortOrderMenuButton(
         FilledTonalButton(
             onClick = { expanded = true },
             modifier = Modifier
-                .defaultMinSize(minHeight = SortBarTouchMinHeight)
                 .semantics {
                     contentDescription = sortDescription
                     stateDescription = currentLabel

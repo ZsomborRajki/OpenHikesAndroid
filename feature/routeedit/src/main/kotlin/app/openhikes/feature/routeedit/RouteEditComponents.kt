@@ -85,7 +85,6 @@ internal fun RouteEditTopBar(
             enabled = canSave,
             modifier = Modifier
                 .padding(end = SheetHeaderFilledActionEndPadding)
-                .defaultMinSize(minHeight = TouchTargetMinSize)
                 .testTag(OpenHikesTestTags.ROUTE_TRIM_SAVE)
         ) {
             Text(text = stringResource(R.string.route_edit_save))

@@ -88,10 +88,21 @@ internal data class OpenHikesVectorSourceSpec(
     val activeBasemapArchive: String?,
     val activeExtrasArchive: String?,
     val basemapMaxZoom: Int,
-    val extrasMaxZoom: Int
+    val extrasMaxZoom: Int,
+    /** Whether these are the sources of a picture drawn once, not of the live map. */
+    val isPicture: Boolean = false
 ) {
+    /**
+     * Names this set of sources in the relief's tile addresses, which is all that
+     * [OpenHikesReliefResourceProvider] sees of who asks.
+     */
     val reliefRevision: String
-        get() = "r${archiveRevision}_g$onlineRecoveryGeneration"
+        get() = (if (isPicture) PICTURE_RELIEF_MARK else "") + "r${archiveRevision}_g$onlineRecoveryGeneration"
+
+    companion object {
+        /** What a [reliefRevision] of a picture's sources has and one of the live map's never does. */
+        const val PICTURE_RELIEF_MARK = "picture-"
+    }
 }
 
 /**

@@ -3,7 +3,6 @@ package app.openhikes.feature.hikes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -11,7 +10,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -28,6 +26,7 @@ import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.WatchTrailSendOutcome
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,8 +83,6 @@ internal class HikeWatchSend(
     }
 }
 
-private val TouchTargetMinSize = 48.dp
-
 /**
  * What a hike's screen needs for *Send to Watch*: its state, read only in the button's own leaf,
  * and the press.
@@ -102,12 +99,11 @@ class HikeWatchSendControl(val state: StateFlow<HikeWatchSendState>, val onSend:
 internal fun HikeSendToWatchButton(state: HikeWatchSendState, onSend: () -> Unit, modifier: Modifier = Modifier) {
     if (!state.isOffered) return
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(
+        NeutralButton(
             onClick = onSend,
             enabled = !state.isSending,
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMinSize)
                 .testTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_BUTTON)
         ) {
             if (state.isSending) {

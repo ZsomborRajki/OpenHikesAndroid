@@ -7,11 +7,13 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapStylePreviewProvider
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapBasemapDecision
+import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.TilePreviewFrame
@@ -22,20 +24,23 @@ import java.io.IOException
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Coordinates Map Modes style selection, Hiking Routes toggle, installed Offline Maps summary,
- * attribution credits, and asynchronous raster tile preview loading.
+ * attribution credits, and the maps drawn on the style cards.
  */
 @HiltViewModel
 class MapModesViewModel @Inject constructor(
@@ -43,22 +48,24 @@ class MapModesViewModel @Inject constructor(
     offlineCountryRepository: OfflineCountryRepository,
     private val firstRunTipsRepository: FirstRunTipsRepository,
     private val previewProvider: MapStylePreviewProvider,
+    private val locationFeed: LocationFeed,
     basemapCoordinator: MapBasemapCoordinator,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
-    /**
-     * Fixed Alpine sample block (Königssee valley) used for automatic style card previews so
-     * opening Map Modes never discloses the hiker's device location to unselected third-party tile
-     * hosts and always reuses the persistent HTTP tile cache.
-     */
-    val previewFrame: TilePreviewFrame = TilePreviewFrame.around(
-        coordinate = TilePreviewFrame.FALLBACK_COORDINATE
-    )
-
     private val saveErrorState = MutableStateFlow(SaveErrorState())
     private val previewsState = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
 
-    val previews: StateFlow<Map<String, ImageBitmap>> = previewsState.asStateFlow()
+    /**
+     * The maps drawn on the style cards, by style ID. They are drawn only while something shows them,
+     * so nothing is asked for around the hiker once the app has left the screen, and a card that
+     * could not be drawn is tried again on return.
+     */
+    val previews: StateFlow<Map<String, ImageBitmap>> = merge(previewsState, flow { loadStylePreviews() })
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap()
+        )
 
     val uiState: StateFlow<MapModesUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
@@ -83,10 +90,6 @@ class MapModesViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = MapModesUiState(isLoaded = false)
         )
-
-    init {
-        loadStylePreviews()
-    }
 
     fun onSelectStyle(styleId: String) {
         val candidate = MapStyleCatalog.all.firstOrNull { it.id == styleId } ?: return
@@ -131,18 +134,34 @@ class MapModesViewModel @Inject constructor(
         firstRunTipsRepository.dismiss(FirstRunTip.OFFLINE_MAPS)
     }
 
-    private fun loadStylePreviews() {
-        for (style in MapStyleCatalog.all) {
-            if (TilePreviewSource.from(style) !is TilePreviewSource.RasterTiles) continue
-            viewModelScope.launch {
-                val bitmap = previewProvider.loadPreview(style, previewFrame) ?: return@launch
-                previewsState.update { current -> current + (style.id to bitmap) }
-            }
-        }
+    /**
+     * Draws every card from its own map around the hiker, as on iOS. The position is read once and
+     * not followed: a card is a sample of a map, and its ground changes only at a tile's edge. Where
+     * the hiker is now is asked for first; if that takes too long, the last place known will do.
+     *
+     * Map Modes never asks for location. While the app may not read it, or knows no position, the
+     * vector maps keep their swatches and the raster maps show the fixed valley of
+     * [TilePreviewFrame.FALLBACK_COORDINATE].
+     */
+    private suspend fun loadStylePreviews() = coroutineScope {
+        val hiker = withTimeoutOrNull(FRESH_POSITION_LIMIT_MILLIS) { locationFeed.requestFreshCoordinate() }
+            ?: locationFeed.lastKnownCoordinate()
+        val frame = TilePreviewFrame.around(hiker)
+        MapStyleCatalog.all
+            .filter { style -> hiker != null || TilePreviewSource.from(style) is TilePreviewSource.RasterTiles }
+            .forEach { style -> launch { loadStylePreview(style, frame) } }
+    }
+
+    private suspend fun loadStylePreview(style: MapStyle, frame: TilePreviewFrame) {
+        val bitmap = previewProvider.loadPreview(style, frame) ?: return
+        previewsState.update { current -> current + (style.id to bitmap) }
     }
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** How long the cards wait for a new position before they are drawn around the last one known. */
+        const val FRESH_POSITION_LIMIT_MILLIS = 5_000L
     }
 }
 

@@ -199,9 +199,7 @@ private fun RenameTitleEditor(
                 Spacer(modifier = Modifier.width(8.dp))
                 FilledTonalButton(
                     onClick = onCommit,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = TouchTargetMinSize)
-                        .testTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON)
+                    modifier = Modifier.testTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON)
                 ) {
                     Text(stringResource(R.string.hike_detail_rename_save))
                 }
@@ -228,13 +226,13 @@ internal fun HikeDetailActionsRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalButton(
                 onClick = onZoomToRoute,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
                     .testTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON)
             ) {
                 Icon(

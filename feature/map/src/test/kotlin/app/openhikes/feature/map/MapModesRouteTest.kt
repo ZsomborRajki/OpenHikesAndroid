@@ -17,6 +17,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeMapTileRefusals
@@ -59,6 +60,7 @@ class MapModesRouteTest {
             offlineCountryRepository = offlineCountries,
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             previewProvider = FakeMapStylePreviewProvider(),
+            locationFeed = FakeLocationFeed(),
             basemapCoordinator = MapBasemapCoordinator(
                 userSettingsRepository = FakeUserSettingsRepository(),
                 offlineCountryRepository = offlineCountries,

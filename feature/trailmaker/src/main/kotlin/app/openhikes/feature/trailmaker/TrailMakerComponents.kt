@@ -213,7 +213,6 @@ private fun TrailRetryRoutingButton(enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = RowVerticalPadding)
-            .defaultMinSize(minHeight = TouchTarget)
             .testTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY)
     ) {
         Icon(

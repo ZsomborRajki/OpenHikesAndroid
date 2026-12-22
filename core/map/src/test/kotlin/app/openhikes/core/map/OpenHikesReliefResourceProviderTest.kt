@@ -159,6 +159,47 @@ class OpenHikesReliefResourceProviderTest {
         assertThat((load as MapResourceLoad.Bytes).mustRevalidate).isTrue()
     }
 
+    @Test
+    fun aPictureHearsAtOnceThatATileFailedAndTheLiveMapDoesNotCountItAsMissing() = runTest {
+        var reads = 0
+        val missingTiles = MissingReliefTiles()
+        val provider = OpenHikesReliefResourceProvider(
+            reliefSquaresSource = object : ReliefSquaresSource {
+                override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer {
+                    reads++
+                    return ReliefHeightsAnswer.Unavailable(partial = syntheticHeights(tile))
+                }
+
+                override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = heights(tile, false)
+
+                override suspend fun holdsSquares(tile: TileAddress): Boolean = false
+            },
+            renderer = OpenHikesReliefTileRenderer(),
+            tileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true),
+            missingTiles = missingTiles,
+            retries = LiveMapTileRetries(TestClock()),
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
+        )
+        val revision = OpenHikesVectorSourceSpec(1L, 0L, null, null, 15, 15, isPicture = true).reliefRevision
+        val templates = listOf(
+            OpenHikesReliefResourceProvider.shadingUrlTemplate(MapReliefStyle.LIGHT, revision),
+            OpenHikesReliefResourceProvider.contourLabelsUrlTemplate(
+                MapReliefStyle.LIGHT,
+                DistanceUnit.METRIC,
+                revision
+            )
+        )
+
+        templates.forEach { template ->
+            val url = template.replace("{z}", "14").replace("{x}", "8780").replace("{y}", "5714")
+            assertThat(provider.loadUrl(url)).isInstanceOf(MapResourceLoad.Failed::class.java)
+        }
+
+        assertThat(reads).isEqualTo(templates.size)
+        assertThat(testScheduler.currentTime).isEqualTo(0L)
+        assertThat(missingTiles.takeNoted()).isFalse()
+    }
+
     private fun syntheticHeights(tile: TileAddress): ReliefHeights {
         val side = 32
         val margin = 4
