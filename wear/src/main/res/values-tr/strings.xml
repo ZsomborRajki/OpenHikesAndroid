@@ -70,6 +70,9 @@
     <string name="follow_permission_needed">Saatinizle rota takip etmek için tam konuma izin verin.</string>
     <string name="follow_permission_allow">İzin ver</string>
     <string name="follow_refusal_service">Bu saat bu rotayı takip etmeye başlayamadı. Yeniden deneyin.</string>
+    <string name="location_off_title">Konum kapalı</string>
+    <string name="location_off_note">Bu saatte Konum kapalı. Ayarlar’dan açın, sonra buraya dönün.</string>
+    <string name="location_open_settings">Ayarlar’ı Aç</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Çatalda soldan gidin</string>

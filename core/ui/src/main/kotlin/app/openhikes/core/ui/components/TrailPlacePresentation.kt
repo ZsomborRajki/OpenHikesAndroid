@@ -109,7 +109,14 @@ fun TrailPlaceSymbol.chipLabelRes(): Int = when (this) {
 fun TrailPlaceSymbol?.unnamedDisplayName(context: Context): String =
     context.getString(this?.labelRes() ?: R.string.place_unnamed_fallback)
 
-fun TrailPoint.displayName(context: Context): String = name.trim().ifEmpty { symbolKind.unnamedDisplayName(context) }
+/**
+ * What a place of this kind is called: its own [name], or its kind in the hiker's language when it
+ * has none. The one rule for a place's row, its screen, and its map pin, so they always agree.
+ */
+fun TrailPlaceSymbol?.displayName(name: String, context: Context): String =
+    name.trim().ifEmpty { unnamedDisplayName(context) }
+
+fun TrailPoint.displayName(context: Context): String = symbolKind.displayName(name, context)
 
 @Composable
 fun TrailPoint.rememberDisplayName(): String {

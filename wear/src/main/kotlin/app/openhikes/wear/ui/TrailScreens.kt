@@ -238,7 +238,8 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
 /**
  * One kept trail: follow it, or take it off the watch. Removing asks first, because it cannot be
  * undone on the watch. A removal the watch could not save ([removeFailed]) says so, and Remove
- * stays to try again.
+ * stays to try again. A follow that Location being off kept from starting, or ended, says so while
+ * it is off ([locationOff]), with the setting in place of Follow.
  */
 @Composable
 fun TrailDetailScreen(
@@ -250,11 +251,14 @@ fun TrailDetailScreen(
     onOpenFollow: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
-    removeFailed: Boolean = false
+    removeFailed: Boolean = false,
+    locationOff: Boolean = false,
+    onOpenLocationSettings: () -> Unit = {}
 ) {
     var confirmingRemove by rememberSaveable { mutableStateOf(false) }
     val listState = rememberWatchListState()
     val resources = LocalResources.current
+    val offersSettings = locationOff && !needsPermission && !isFollowing
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
@@ -270,13 +274,18 @@ fun TrailDetailScreen(
             if (serviceRefused && !needsPermission && !isFollowing) {
                 item { TrailNote(R.string.follow_refusal_service, WatchTestTags.FOLLOW_REFUSAL) }
             }
-            item {
-                FollowButton(
-                    isFollowing = isFollowing,
-                    needsPermission = needsPermission,
-                    serviceRefused = serviceRefused,
-                    onClick = if (isFollowing) onOpenFollow else onFollow
-                )
+            if (offersSettings) {
+                item { LocationOffNote() }
+                item { LocationSettingsButton(onOpenLocationSettings) }
+            } else {
+                item {
+                    FollowButton(
+                        isFollowing = isFollowing,
+                        needsPermission = needsPermission,
+                        serviceRefused = serviceRefused,
+                        onClick = if (isFollowing) onOpenFollow else onFollow
+                    )
+                }
             }
             if (!isFollowing) {
                 if (removeFailed) {

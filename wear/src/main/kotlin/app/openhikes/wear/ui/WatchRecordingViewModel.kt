@@ -1,6 +1,7 @@
 package app.openhikes.wear.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.common.watch.WatchWalkSender
@@ -25,6 +26,9 @@ class WatchRecordingViewModel @Inject constructor(
 ) : ViewModel() {
     val state: StateFlow<WatchRecordingState> = recorder.state
     val waiting: StateFlow<WaitingWalks> = sender.waiting
+
+    /** Whether Location is on in the watch's settings, followed while the screen shows. */
+    val isLocationOn: StateFlow<Boolean> = location.isLocationOnIn(viewModelScope)
 
     /**
      * The screen came to the front: ask whether the phone records now, so a Start soon after knows

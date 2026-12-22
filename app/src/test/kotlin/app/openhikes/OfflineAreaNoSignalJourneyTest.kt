@@ -134,7 +134,7 @@ class OfflineAreaNoSignalJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilAtLeastOneExists(hasText("Lakeshore Hut"))
-            assertThat(renderer.lastTrailPlacesOverlay.value?.candidates?.map { it.title })
+            assertThat(renderer.lastTrailPlacesOverlay.value?.candidates?.map { it.name })
                 .containsAtLeast("Lakeshore Hut", "Thumsee Kopf")
         }
     }

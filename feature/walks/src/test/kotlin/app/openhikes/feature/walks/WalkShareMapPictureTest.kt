@@ -153,6 +153,7 @@ class WalkShareMapPictureTest {
         photoFrame = WalkSharePhotoFrame(),
         distanceUnit = DistanceUnit.METRIC,
         statCaptions = WalkShareStat.entries.associateWith { it.rawValue },
+        untitledHike = "Hike",
         wordmarkText = "OpenHikes",
         showsRoute = false,
         locale = Locale.US,

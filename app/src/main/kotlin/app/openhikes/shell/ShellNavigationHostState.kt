@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -170,6 +171,14 @@ internal class ShellNavControllers(
         set(value) {
             isSearchActiveState.value = value
         }
+
+    /**
+     * Where the hike on top puts its actions. The composition that asks has just set this value itself,
+     * so it must not watch it too: Compose would then run the whole shell a second time for each hike
+     * opened or closed. The hike and the layout it depends on already run that composition.
+     */
+    val hikeDetailMapActions: HikeDetailMapActions?
+        get() = Snapshot.withoutReadObservation { navigator.hikeDetailMapActions() }
 
     /** Whether the home sheet lists community trails instead of the hiker's own library. */
     var isCommunitySelected: Boolean
@@ -394,7 +403,7 @@ private fun buildShellNavigationHostState(
         isWeatherDetailOpen = topRoute == WeatherDetailRoute || topRoute is PlaceWeatherRoute,
         isRecordingOnTop = topRoute == RecordingRoute,
         topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
-        hikeDetailMapActions = controllers.navigator.hikeDetailMapActions(),
+        hikeDetailMapActions = controllers.hikeDetailMapActions,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
         isPhotoViewerCoveringMap = topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute,
         fillsEntireWindow = topRoute is FullWindowRoute,
