@@ -98,6 +98,31 @@ class IncomingSingleGpxFileTest {
     }
 
     @Test
+    fun aSecondTapOnStopNeverStopsTheShareAfterItEither() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        repo.registerUriPayload(BROKEN_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Again.gpx")
+        repo.importGatesByUri[CROWDED_URI] = CompletableDeferred()
+        val share = CompletableDeferred<Unit>().also { repo.importGatesByUri[LOOP_URI] = it }
+        val viewModel = incomingViewModel(repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpx(CROWDED_URI)
+        viewModel.onIncomingGpxFiles(listOf(LOOP_URI, BROKEN_URI))
+        advanceTimeBy(SLOW_FILE_MILLIS + 1)
+        viewModel.onStopImport()
+        runCurrent()
+
+        // Several files show their notice at once, maybe before the first one's is off the screen.
+        assertThat(checkNotNull(viewModel.uiState.value.importProgress).total).isEqualTo(2)
+        viewModel.onStopImport()
+        share.complete(Unit)
+        advanceUntilIdle()
+        assertThat(repo.hikes.first()).hasSize(2)
+        assertThat(viewModel.uiState.value.importSummary).isNull()
+    }
+
+    @Test
     fun aFileReadWithinAMomentNeverShowsTheNotice() = runTest {
         val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")

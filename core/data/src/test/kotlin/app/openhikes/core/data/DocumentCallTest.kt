@@ -58,6 +58,31 @@ class DocumentCallTest {
     }
 
     @Test
+    fun aProviderThatAnswersBeforeTheGivingUpIsActedOnStillHasItsStreamClosedUnread() = runBlocking {
+        val stream = SilentStream()
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        // One thread, which the call holds: whatever giving up starts has to wait for it.
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { busy ->
+            val reading = launch {
+                documentCall(busy) { call ->
+                    asked.countDown()
+                    check(answer.await(WAIT_SECONDS, TimeUnit.SECONDS)) { "The provider was never let go" }
+                    call.reading(stream) { stream.isRead.countDown() }
+                }
+            }
+            assertThat(withContext(io) { asked.await(WAIT_SECONDS, TimeUnit.SECONDS) }).isTrue()
+
+            reading.cancel()
+            answer.countDown()
+            withTimeout(WAIT_SECONDS.seconds) { reading.join() }
+        }
+
+        assertThat(stream.isRead.count).isEqualTo(1)
+        assertThat(stream.isClosed.count).isEqualTo(0)
+    }
+
+    @Test
     fun aCallThatAnswersHandsItsAnswerOrItsErrorOn() = runBlocking {
         assertThat(documentCall(io) { "answer" }).isEqualTo("answer")
         val failure = runCatching { documentCall<Int>(io) { throw IOException("gone") } }.exceptionOrNull()

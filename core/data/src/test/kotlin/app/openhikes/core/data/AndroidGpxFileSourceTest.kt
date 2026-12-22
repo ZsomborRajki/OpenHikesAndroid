@@ -10,11 +10,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,9 +70,39 @@ class AndroidGpxFileSourceTest {
         assertThat(consumed).isFalse()
     }
 
+    @Test
+    fun providersThatNeverAnswerLeaveTheAppItsOwnThreads() = runBlocking {
+        val asked = CountDownLatch(APP_IO_THREADS)
+        val cancelled = CountDownLatch(APP_IO_THREADS)
+        val testIsOver = CountDownLatch(1)
+        provider.serve(FILE) { signal: CancellationSignal? ->
+            checkNotNull(signal).setOnCancelListener(cancelled::countDown)
+            asked.countDown()
+            testIsOver.await()
+            ByteArray(0)
+        }
+        // The app's own dispatcher, as Hilt provides it.
+        val appIo = Dispatchers.IO
+        val appSource = AndroidGpxFileSource(ApplicationProvider.getApplicationContext<Context>(), appIo)
+        val stuck = List(APP_IO_THREADS) { launch { appSource.stream(FILE.toString()) { it.read() } } }
+        try {
+            assertThat(withContext(io) { asked.await(WAIT_SECONDS, TimeUnit.SECONDS) }).isTrue()
+
+            val ownRead = async(appIo) { "read" }
+            assertThat(withTimeoutOrNull(WAIT_SECONDS.seconds) { ownRead.await() }).isEqualTo("read")
+            stuck.forEach { it.cancel() }
+            assertThat(withContext(io) { cancelled.await(WAIT_SECONDS, TimeUnit.SECONDS) }).isTrue()
+        } finally {
+            testIsOver.countDown()
+        }
+    }
+
     private companion object {
         val FILE: Uri = Uri.parse("content://com.example.cloud.documents/files/Trail.gpx")
         val MISSING: Uri = Uri.parse("content://com.example.cloud.documents/files/Missing.gpx")
         const val WAIT_SECONDS = 20L
+
+        /** How many threads [Dispatchers.IO] has unless told otherwise. */
+        const val APP_IO_THREADS = 64
     }
 }
