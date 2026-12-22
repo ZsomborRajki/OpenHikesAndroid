@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityScenarios
+import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.CommunityIdentity
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -51,6 +52,9 @@ class HomeChipsJourneyTest {
 
     @Inject
     lateinit var communitySessionStore: CommunitySessionStore
+
+    @Inject
+    lateinit var communityOverlayState: CommunityOverlayState
 
     @Before
     fun setUp() {
@@ -113,6 +117,22 @@ class HomeChipsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertIsNotSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).assertDoesNotExist()
             composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value == null }
+        }
+    }
+
+    /** The map's handler comes with the overlay, which is built after the search has begun. */
+    @Test
+    fun turningTheCommunityChipOffEndsBrowsingBeforeTheMapHasItsHandler() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
+            composeRule.waitUntilMainLooperShows { communityOverlayState.interactionHandler != null }
+            composeRule.runOnIdle { communityOverlayState.clear() }
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE), WAIT_MILLIS)
+
+            assertThat(communitySessionStore.snapshot.value.isBrowsing).isFalse()
         }
     }
 
