@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.content.ContextWrapper
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.DistanceUnit
@@ -278,7 +279,7 @@ class AndroidHikeReminderNotifierTest {
             val controller = DefaultHikeReminderController(
                 notifier = notifier,
                 userSettingsRepository = LocalFakeUserSettingsRepository(),
-                clock = TestClock(Instant.ofEpochMilli(startMillis)),
+                clock = HikeClock(TestClock(Instant.ofEpochMilli(startMillis))),
                 applicationScope = scope
             )
             controller.walkFinishEstimated(

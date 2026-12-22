@@ -24,7 +24,6 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.FakeMapPlaceSearchSource
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
@@ -460,7 +459,7 @@ class HomeSearchViewModelTest {
             curatedTrailSource = curatedSource,
             commonsPhotoSource = FakeCommonsPhotoSource(),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(),
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            stagingManager = CommunityStagingManager(context, mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = CommunityOverlayState(),
             applicationScope = sessionScope.backgroundScope,

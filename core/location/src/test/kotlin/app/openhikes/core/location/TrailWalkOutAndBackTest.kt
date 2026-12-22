@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
@@ -37,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class TrailWalkOutAndBackTest {
     private lateinit var clock: TestClock
+    private lateinit var hikeClock: HikeClock
     private lateinit var hikeRepository: DefaultTrailWalkControllerTest.WalkTestHikeRepository
     private lateinit var locationFeed: LocalFakeLocationFeed
     private lateinit var hike: Hike
@@ -46,6 +48,7 @@ class TrailWalkOutAndBackTest {
     @Before
     fun setUp() {
         clock = TestClock(Instant.ofEpochMilli(START_TIME_MILLIS))
+        hikeClock = HikeClock(clock)
         val out = (0..TURN_METERS step POINT_SPACING_METERS).toList()
         val route = (out + out.reversed().drop(1)).map { north ->
             RouteCoordinate(latitude = latitudeAt(north), longitude = LONGITUDE)
@@ -76,6 +79,21 @@ class TrailWalkOutAndBackTest {
         walk(from = 1_000, to = 0)
 
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertReachedTheEnd(hikeRepository.savedWalks().single())
+    }
+
+    @Test
+    fun aClockChangedOnTheWayOutAndPutBackOnTheWayHomeStillReachesTheEnd() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        walk(from = 0, to = 700)
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        walk(from = 710, to = TURN_METERS)
+        walk(from = TURN_METERS, to = 1_000)
+        clock.set(clock.now().plus(Duration.ofHours(1)))
+        walk(from = 990, to = 0)
+
         assertReachedTheEnd(hikeRepository.savedWalks().single())
     }
 
@@ -208,10 +226,11 @@ class TrailWalkOutAndBackTest {
                 LocationFix(
                     latitude = latitudeAt(north),
                     longitude = LONGITUDE,
-                    timestampEpochMillis = clock.now().toEpochMilli(),
+                    timestampEpochMillis = hikeClock.epochMillisAt(clock.monotonicMillis()),
                     horizontalAccuracyMeters = 6.0,
                     courseDegrees = if (to >= from) 0.0 else 180.0,
-                    speedMps = 1.4
+                    speedMps = 1.4,
+                    elapsedRealtimeMillis = clock.monotonicMillis()
                 )
             )
         }
@@ -225,7 +244,7 @@ class TrailWalkOutAndBackTest {
         val recordingController = LocalFakeRecordingController()
         val context = ApplicationProvider.getApplicationContext<Context>()
         return DefaultTrailWalkController(
-            clock = clock,
+            clock = hikeClock,
             hikeRepository = hikeRepository,
             userSettingsRepository = settingsRepository,
             weatherRepository = LocalFakeWeatherRepository(),
@@ -240,7 +259,7 @@ class TrailWalkOutAndBackTest {
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settingsRepository,
-                clock = clock,
+                clock = hikeClock,
                 applicationScope = scope
             ).apply {
                 hasActiveRecording = { recordingController.state.value.isActive }

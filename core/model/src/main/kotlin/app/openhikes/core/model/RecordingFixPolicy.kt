@@ -55,6 +55,11 @@ object LocationFixPolicy {
     private fun isCourseAccuracyAcceptable(accuracy: Double?): Boolean =
         accuracy == null || !accuracy.isFinite() || accuracy < 0.0 || accuracy <= MAXIMUM_COURSE_ACCURACY_DEGREES
 
+    /**
+     * Whether [fix] is sound and fresh. Its age is measured on the clock both it and
+     * [nowEpochMillis] are on, the hike clock, which runs on elapsed realtime: neither the device's
+     * wall clock being wrong nor its being put right makes a fix old.
+     */
     fun accepts(
         fix: LocationFix,
         maximumAgeSeconds: Double,

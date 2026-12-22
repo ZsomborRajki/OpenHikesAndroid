@@ -1,5 +1,6 @@
 package app.openhikes.wear.record
 
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
@@ -110,6 +111,7 @@ class WatchWalkBackgroundRetrierTest {
      * reads it, and nothing has asked for a round.
      */
     private fun TestScope.process(): WatchWalkBackgroundRetrier {
+        val hikeClock = HikeClock(clock)
         processJob?.cancel()
         val job = SupervisorJob(backgroundScope.coroutineContext[Job])
         processJob = job
@@ -128,7 +130,7 @@ class WatchWalkBackgroundRetrierTest {
 
                 override fun stop() = Unit
             },
-            clock = clock,
+            clock = hikeClock,
             scope = scope
         )
         recorder = WatchRecorder(
@@ -140,7 +142,7 @@ class WatchWalkBackgroundRetrierTest {
             follow = follow,
             sender = sender,
             units = { DistanceUnit.METRIC },
-            clock = clock,
+            clock = hikeClock,
             ioDispatcher = io,
             scope = scope
         )

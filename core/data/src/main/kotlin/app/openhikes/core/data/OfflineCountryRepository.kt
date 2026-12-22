@@ -12,14 +12,26 @@ enum class OfflineDownloadExecutionResult {
     CONTINUE_SLICE,
     FAILED,
     CANCELLED,
-    RETRY_LATER
+
+    /** The network policy holds the download back: WorkManager runs the same request again. */
+    RETRY_LATER,
+
+    /** A connection error that can pass: the next try is due after the step's `delayMillis`. */
+    RETRY_CONNECTION
 }
 
 /**
  * Execution outcome paired with the download attempt identity that produced it, so a worker can
- * guard continuation enqueue results against cancellation, retry, or a newer build.
+ * guard continuation enqueue results against cancellation, retry, or a newer build. A continuation
+ * waits [delayMillis] before it runs; where it is the try planned for [tryAtEpochMillis], it says so
+ * when it does (see [OfflineCountryRepository.runScheduledDownloadStep]).
  */
-data class OfflineDownloadExecutionStep(val result: OfflineDownloadExecutionResult, val attemptId: Long? = null)
+data class OfflineDownloadExecutionStep(
+    val result: OfflineDownloadExecutionResult,
+    val attemptId: Long? = null,
+    val delayMillis: Long = 0L,
+    val tryAtEpochMillis: Long? = null
+)
 
 /**
  * How a removal the hiker asked for ([OfflineCountryRepository.cancelDownload],
@@ -113,17 +125,24 @@ interface OfflineCountryRepository {
 
     suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult
 
-    suspend fun runScheduledDownloadStep(countryId: String): OfflineDownloadExecutionStep =
-        OfflineDownloadExecutionStep(
-            result = runScheduledDownload(countryId),
-            attemptId = state.value.downloads[countryId]?.attemptId
-        )
+    /**
+     * Runs [countryId]'s download until its next stop. [waitedForTryAt] names the planned try whose
+     * wait WorkManager has kept. Any other run, while a try is still to come, transfers nothing and
+     * hands over to that try for what is left of its wait.
+     */
+    suspend fun runScheduledDownloadStep(
+        countryId: String,
+        waitedForTryAt: Long? = null
+    ): OfflineDownloadExecutionStep = OfflineDownloadExecutionStep(
+        result = runScheduledDownload(countryId),
+        attemptId = state.value.downloads[countryId]?.attemptId
+    )
 
     /**
-     * Submits a sliced worker's continuation through [enqueue] only while [attemptId] is still the
-     * live download, ordered against cancellation, retry and newer builds. Returns `null` when the
-     * attempt is stale and nothing was submitted; a failed submission leaves the download failed,
-     * with its partial files, for the hiker to retry.
+     * Submits a worker's continuation (the next slice, or the next try) through [enqueue] only
+     * while [attemptId] is still the live download, ordered against cancellation, retry and newer
+     * builds. Returns `null` when the attempt is stale and nothing was submitted; a failed
+     * submission leaves the download failed, with its partial files, for the hiker to retry.
      */
     suspend fun continueScheduledDownload(
         countryId: String,

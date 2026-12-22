@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.motion.MotionSensorAccess
@@ -60,16 +61,17 @@ internal class StepEvidenceRecording(
     val dispatcher: TestDispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
 ) {
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val hikeClock = HikeClock(clock)
     val locationFeed = LocalFakeLocationFeed()
     val hikeRepository = LocalFakeHikeRepository()
     val userSettings = LocalFakeUserSettingsRepository(settings)
     val sensor = FakeStepCountSensor(clock)
     val serviceBridge = LocalFakeServiceBridge()
-    val journal = TrackJournal(journalDirectory, clock, dispatcher, flushScope = scope)
+    val journal = TrackJournal(journalDirectory, hikeClock, dispatcher, flushScope = scope)
     val evidenceSource: RecordingDistanceEvidenceSource = source?.invoke(clock, dispatcher)
-        ?: StepCounterDistanceEvidenceSource(counter ?: sensor, access, userSettings, clock, dispatcher, scope)
+        ?: StepCounterDistanceEvidenceSource(counter ?: sensor, access, userSettings, hikeClock, dispatcher, scope)
     val controller = DefaultRecordingController(
-        clock = clock,
+        clock = hikeClock,
         locationFeed = locationFeed,
         motionFeed = LocalFakeMotionFeed(),
         barometerFeed = LocalFakeBarometerFeed(),
@@ -88,7 +90,7 @@ internal class StepEvidenceRecording(
         hikeReminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = userSettings,
-            clock = clock,
+            clock = hikeClock,
             applicationScope = scope
         ),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),

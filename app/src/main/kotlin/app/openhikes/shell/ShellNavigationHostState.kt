@@ -80,7 +80,14 @@ internal data class ShellNavigationHostState(
     val onDropPin: (MapPlaceSuggestion) -> Unit,
     /** The one `NavDisplay`, told the home screen's [FitHomeToItsSheet] shortfall where it is drawn. */
     val navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
-)
+) {
+    /**
+     * Whether what is open hides the whole map: a route that fills the window, or the compact
+     * layout's full-screen search. A sheet at any height and the side panel leave some of it in sight.
+     */
+    fun coversMap(shellLayout: ShellLayout): Boolean =
+        fillsEntireWindow || (shellLayout == ShellLayout.BOTTOM_SHEET && isSearchActive)
+}
 
 /**
  * What a looked-up place's sheet reaches outside the navigator: the forecast for the place, and a

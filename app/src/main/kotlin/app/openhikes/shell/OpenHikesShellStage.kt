@@ -267,6 +267,7 @@ private fun ShellMapLayer(
     val isChromeHidden = bareMapTaps.isChromeHidden
     val droppedPinTitle = stringResource(R.string.map_dropped_pin_title)
     val currentNavHostState by rememberUpdatedState(navHostState)
+    val currentShellLayout by rememberUpdatedState(shellLayout)
     if (initialCameraState != null) {
         val dropPin: (GeoCoordinate) -> Unit = { coordinate ->
             val host = currentNavHostState
@@ -289,6 +290,7 @@ private fun ShellMapLayer(
             } else {
                 NoSheetTop
             },
+            isMapCovered = remember { { currentNavHostState.coversMap(currentShellLayout) } },
             cameraActions = bareMapTaps.cameraActions,
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays,
@@ -393,6 +395,7 @@ private fun ShellTrailMap(
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     sheetTopProvider: () -> Float,
+    isMapCovered: () -> Boolean,
     cameraActions: ShellMapCameraActions,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -443,7 +446,8 @@ private fun ShellTrailMap(
         cameraFocusPadding = cameraFocusPadding,
         placeMarkerState = mapOverlays.placeMarkerState,
         sheetTopProvider = sheetTopProvider,
-        walkTimeLeftState = mapOverlays.walkTimeLeftState
+        walkTimeLeftState = mapOverlays.walkTimeLeftState,
+        isMapCovered = isMapCovered
     )
 }
 

@@ -6,6 +6,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.model.StepCountSample
 import app.openhikes.core.testing.TestClock
@@ -52,7 +53,7 @@ class AndroidStepCountSensorTest {
     fun staysOffWithoutActivityRecognitionAccess() {
         addStepCounter()
 
-        assertThat(AndroidStepCountSensor(app, clock).start(listener)).isFalse()
+        assertThat(AndroidStepCountSensor(app, HikeClock(clock)).start(listener)).isFalse()
         assertThat(shadowSensorManager.listeners).isEmpty()
     }
 
@@ -60,14 +61,14 @@ class AndroidStepCountSensorTest {
     fun staysOffOnAPhoneWithoutAStepCounter() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
 
-        assertThat(AndroidStepCountSensor(app, clock).start(listener)).isFalse()
+        assertThat(AndroidStepCountSensor(app, HikeClock(clock)).start(listener)).isFalse()
     }
 
     @Test
     fun deliversCumulativeCountsOnTheWallClockAndUnregistersOnStop() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
         val counter = addStepCounter()
-        val sensor = AndroidStepCountSensor(app, clock)
+        val sensor = AndroidStepCountSensor(app, HikeClock(clock))
 
         assertThat(sensor.start(listener)).isTrue()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
@@ -98,7 +99,7 @@ class AndroidStepCountSensorTest {
     fun aClockChangedByHandMidRunMovesNoReading() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
         val counter = addStepCounter()
-        val sensor = AndroidStepCountSensor(app, clock)
+        val sensor = AndroidStepCountSensor(app, HikeClock(clock))
         val startedAt = clock.now().toEpochMilli()
 
         assertThat(sensor.start(listener)).isTrue()
@@ -119,7 +120,7 @@ class AndroidStepCountSensorTest {
     fun aCompletedFlushSaysUpToWhenEveryReadingIsDelivered() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
         addStepCounter()
-        val sensor = AndroidStepCountSensor(app, clock)
+        val sensor = AndroidStepCountSensor(app, HikeClock(clock))
         val startedAt = clock.now().toEpochMilli()
         assertThat(sensor.start(listener)).isTrue()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(40))
@@ -136,7 +137,7 @@ class AndroidStepCountSensorTest {
     fun everyListenerSharesOneRegistrationThatEndsWithTheLast() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
         val counter = addStepCounter()
-        val sensor = AndroidStepCountSensor(app, clock)
+        val sensor = AndroidStepCountSensor(app, HikeClock(clock))
         val other = ArrayList<StepCountSample>()
         val otherListener = object : StepCountSensor.Listener {
             override fun onReading(sample: StepCountSample) {

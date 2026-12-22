@@ -16,8 +16,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.MainDispatcher
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.ui.MainActivity
@@ -53,7 +53,7 @@ class WatchRecordingService : Service() {
     lateinit var recorder: WatchRecorder
 
     @Inject
-    lateinit var clock: OpenHikesClock
+    lateinit var clock: HikeClock
 
     @Inject
     @MainDispatcher

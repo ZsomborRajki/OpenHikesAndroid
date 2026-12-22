@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LiveUpdateKind
@@ -85,7 +86,7 @@ internal class SerialTaskQueue(private val scope: CoroutineScope) {
  */
 @Suppress("LongParameterList")
 internal class RecordingSessionRuntime(
-    val clock: OpenHikesClock,
+    val clock: HikeClock,
     private val locationFeed: LocationFeed,
     private val motionFeed: MotionFeed,
     private val barometerFeed: BarometerFeed,
@@ -99,7 +100,6 @@ internal class RecordingSessionRuntime(
 
     var startRequested: Boolean = false
     var activeActivationId: String? = null
-    var sessionMonotonicBaseMillis: Long? = null
     var fixWindow: RecordingFixWindow? = null
     var lastAcceptedPoint: RecordingPoint? = null
     var pendingResumeFlag: Boolean = false
@@ -163,24 +163,19 @@ internal class RecordingSessionRuntime(
         }
     }
 
+    /** Where the hiker was at [shutterEpochMillis], a time the camera took from the device's wall clock. */
     fun photoCoordinateAt(shutterEpochMillis: Long?): GeoCoordinate? {
         val snapshot = synchronized(recentAcceptedPoints) { recentAcceptedPoints.toList() }
         return PhotoTrailAnchor.recordingCoordinate(
-            shutterEpochMillis = shutterEpochMillis,
+            shutterEpochMillis = shutterEpochMillis?.let(clock::fromWallClock),
             recent = snapshot,
             latest = lastAcceptedPoint
         )
     }
 
     fun elapsedSeconds(): Double {
-        val baseMono = sessionMonotonicBaseMillis
-        val startedAt = stateFlow.value.sessionStartedAtEpochMillis
-        val elapsedMillis = when {
-            baseMono != null -> clock.monotonicMillis() - baseMono
-            startedAt != null -> clock.now().toEpochMilli() - startedAt
-            else -> 0L
-        }
-        return elapsedMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND
+        val startedAt = stateFlow.value.sessionStartedAtEpochMillis ?: return 0.0
+        return (clock.nowEpochMillis() - startedAt).coerceAtLeast(0L) / MILLIS_PER_SECOND
     }
 
     fun computeEnergyProfile(isAutoPaused: Boolean): RecordingEnergyProfile = RecordingEnergyPolicy.profile(
@@ -278,7 +273,7 @@ internal class RecordingSessionRuntime(
                 distanceMeters = statsSnapshot.distanceMeters,
                 elevationGainMeters = statsSnapshot.elevationGainMeters,
                 averageSpeedMps = statsSnapshot.averageSpeedMps,
-                timerStartEpochMillis = currentState.sessionStartedAtEpochMillis
+                timerStartEpochMillis = currentState.sessionStartedAtEpochMillis?.let(clock::toWallClock)
             )
         )
     }
@@ -318,7 +313,6 @@ internal class RecordingSessionRuntime(
         startRequested = false
         carriedSeed = null
         activeActivationId = null
-        sessionMonotonicBaseMillis = null
         fixWindow = null
         lastAcceptedPoint = null
         pendingResumeFlag = false
@@ -346,6 +340,7 @@ internal class RecordingSessionRuntime(
         traceFlow.value = RecordingTraceSnapshot()
         notificationController.endRecording()
         serviceBridge.stopService()
+        clock.release(HikeClockUse.RECORDING)
     }
 
     private companion object {

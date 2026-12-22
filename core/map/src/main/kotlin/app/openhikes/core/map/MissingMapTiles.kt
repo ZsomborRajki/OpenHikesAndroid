@@ -16,8 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * back, and answered with anything but what the archive in use or a downloaded country holds.**
  *
  * It does not matter whether the answer came before or after the connection did. A tile asked for
- * since then never counts, so a server that fails with a connection up is not asked in a loop: a
- * set of sources is replaced at most once for each time the connection comes back.
+ * since then never counts, so a server that fails with a connection up does not have the sources
+ * made anew in a loop, only the tiles that failed asked for again ([LiveMapTileRetries]): a set of
+ * sources is replaced at most once for each time the connection comes back.
  *
  * Each set has its own instance, and what a set no longer drawn still answers is noted in its own.
  */

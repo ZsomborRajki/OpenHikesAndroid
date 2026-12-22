@@ -11,7 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.model.StepCountSample
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,13 +31,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * report latency holds only while the phone is awake. Silence from it proves nothing until a
  * [flush] completes, which is how motion evidence confirms a rest.
  *
- * Readings are stamped on the elapsed-realtime clock and moved onto the wall clock the fixes use
- * through the offset between the two taken when the registration starts, so a clock changed by
- * hand mid-run moves no reading (fixes carry GNSS time, and the recorder already refuses fixes
- * that disagree with the wall clock by more than seconds). A reading that would lie in the future
- * is dropped. A completed flush tells listeners up to when their readings are all delivered. A
- * listener that joins a running registration first hears the last count it delivered, the count
- * the counter holds as far as anyone knows.
+ * Readings are stamped on the elapsed-realtime clock and moved onto the hike clock the fixes use
+ * ([HikeClock]) through the offset between the two taken when the registration starts. The
+ * recording that registers holds that clock, so a wall clock changed mid-run moves no reading. A
+ * reading that would lie in the future is dropped. A completed flush tells listeners up to when
+ * their readings are all delivered. A listener that joins a running registration first hears the
+ * last count it delivered, the count the counter holds as far as anyone knows.
  *
  * Android 10+ only delivers step counts with [Manifest.permission.ACTIVITY_RECOGNITION], which
  * the hiker grants after the Motion Sensors explanation; without it, [start] refuses and nothing
@@ -46,7 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Singleton
 internal class AndroidStepCountSensor @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val clock: OpenHikesClock
+    private val clock: HikeClock
 ) : StepCountSensor {
     private val sensorManager: SensorManager? = context.getSystemService(SensorManager::class.java)
     private val lock = Any()
@@ -61,7 +60,7 @@ internal class AndroidStepCountSensor @Inject constructor(
     )
 
     private inner class Registration : SensorEventListener2 {
-        /** Wall-clock time at elapsed-realtime zero, fixed for this registration. */
+        /** Hike-clock time at elapsed-realtime zero, fixed for this registration. */
         val epochAtBootMillis = clock.nowEpochMillis() - SystemClock.elapsedRealtime()
         val listeners = LinkedHashSet<StepCountSensor.Listener>()
         val flushes = ArrayDeque<Flush>()
