@@ -1,5 +1,7 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.common.binary.writeVarint
+import app.openhikes.core.common.binary.zigZag
 import java.io.ByteArrayOutputStream
 
 private object MvtProtoFields {
@@ -386,10 +388,8 @@ internal object MvtWireWriter {
             is MvtValue.DoubleNum -> ProtoWriter.writeFixed64(out, MvtProtoFields.VALUE_DOUBLE, value.value.toRawBits())
             is MvtValue.IntNum -> ProtoWriter.writeVarintField(out, MvtProtoFields.VALUE_INT, value.value.toULong())
             is MvtValue.UintNum -> ProtoWriter.writeVarintField(out, MvtProtoFields.VALUE_UINT, value.value.toULong())
-            is MvtValue.SintNum -> {
-                val zz = ((value.value shl 1) xor (value.value shr Long.SIZE_BITS - 1)).toULong()
-                ProtoWriter.writeVarintField(out, MvtProtoFields.VALUE_SINT, zz)
-            }
+            is MvtValue.SintNum ->
+                ProtoWriter.writeVarintField(out, MvtProtoFields.VALUE_SINT, zigZag(value.value).toULong())
             is MvtValue.Bool -> ProtoWriter.writeVarintField(
                 out,
                 MvtProtoFields.VALUE_BOOL,
@@ -402,12 +402,12 @@ internal object MvtWireWriter {
 
 private object ProtoWriter {
     fun writeTag(out: ByteArrayOutputStream, field: Int, wireType: Int) {
-        writeRawVarint(out, ((field.toULong()) shl MvtProtoFields.FIELD_SHIFT) or wireType.toULong())
+        out.writeVarint(((field.toULong()) shl MvtProtoFields.FIELD_SHIFT) or wireType.toULong())
     }
 
     fun writeVarintField(out: ByteArrayOutputStream, field: Int, value: ULong) {
         writeTag(out, field, MvtProtoFields.WIRE_VARINT)
-        writeRawVarint(out, value)
+        out.writeVarint(value)
     }
 
     fun writeStringField(out: ByteArrayOutputStream, field: Int, value: String) {
@@ -416,14 +416,14 @@ private object ProtoWriter {
 
     fun writeLengthDelimited(out: ByteArrayOutputStream, field: Int, bytes: ByteArray) {
         writeTag(out, field, MvtProtoFields.WIRE_LENGTH_DELIMITED)
-        writeRawVarint(out, bytes.size.toULong())
+        out.writeVarint(bytes.size.toULong())
         out.write(bytes)
     }
 
     fun writePackedUInt32(out: ByteArrayOutputStream, field: Int, values: IntArray) {
         val packed = ByteArrayOutputStream(values.size * 2)
         for (value in values) {
-            writeRawVarint(packed, value.toUInt().toULong())
+            packed.writeVarint(value.toUInt().toULong())
         }
         writeLengthDelimited(out, field, packed.toByteArray())
     }
@@ -440,19 +440,6 @@ private object ProtoWriter {
         for (i in 0 until MvtProtoFields.DOUBLE_BYTES) {
             val shift = i * MvtProtoFields.BITS_PER_BYTE
             out.write(((bits ushr shift) and MvtProtoFields.BYTE_MASK.toLong()).toInt())
-        }
-    }
-
-    private fun writeRawVarint(out: ByteArrayOutputStream, value: ULong) {
-        var remaining = value
-        while (true) {
-            val low = (remaining and MvtProtoFields.VARINT_PAYLOAD_MASK.toULong()).toInt()
-            remaining = remaining shr MvtProtoFields.VARINT_STEP
-            if (remaining == 0UL) {
-                out.write(low)
-                return
-            }
-            out.write(low or MvtProtoFields.VARINT_CONTINUATION)
         }
     }
 }

@@ -1,5 +1,6 @@
 package app.openhikes.core.common.pmtiles
 
+import app.openhikes.core.common.binary.writeVarint
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -199,7 +200,7 @@ object PMTilesTileId {
 }
 
 /**
- * Overflow-guarded unsigned LEB128 varint reader/writer used by PMTiles columnar directories.
+ * Overflow-guarded unsigned LEB128 varint reader used by PMTiles columnar directories.
  */
 object PMTilesVarint {
     private const val PAYLOAD_MASK = 0x7F
@@ -232,19 +233,6 @@ object PMTilesVarint {
                 throw PMTilesException.Corrupt("Directory entry count $raw exceeds maximum $atMost")
             }
             return raw.toInt()
-        }
-    }
-
-    fun writeVarint(out: ByteArrayOutputStream, value: ULong) {
-        var remaining = value
-        while (true) {
-            val low = (remaining and PAYLOAD_MASK.toULong()).toInt()
-            remaining = remaining shr SHIFT_STEP
-            if (remaining == 0UL) {
-                out.write(low)
-                return
-            }
-            out.write(low or CONTINUATION_MASK)
         }
     }
 }
@@ -303,26 +291,26 @@ object PMTilesDirectory {
 
     fun encode(entries: List<PMTilesEntry>): ByteArray {
         val out = ByteArrayOutputStream()
-        PMTilesVarint.writeVarint(out, entries.size.toULong())
+        out.writeVarint(entries.size.toULong())
         var previousId = 0UL
         for (entry in entries) {
             val id = entry.tileId.toULong()
-            PMTilesVarint.writeVarint(out, id - previousId)
+            out.writeVarint(id - previousId)
             previousId = id
         }
         for (entry in entries) {
-            PMTilesVarint.writeVarint(out, entry.runLength.toULong())
+            out.writeVarint(entry.runLength.toULong())
         }
         for (entry in entries) {
-            PMTilesVarint.writeVarint(out, entry.length.toULong())
+            out.writeVarint(entry.length.toULong())
         }
         for (i in entries.indices) {
             val entry = entries[i]
             val prev = if (i > 0) entries[i - 1] else null
             if (prev != null && entry.offset.toULong() == prev.offset.toULong() + prev.length.toULong()) {
-                PMTilesVarint.writeVarint(out, 0UL)
+                out.writeVarint(0UL)
             } else {
-                PMTilesVarint.writeVarint(out, entry.offset.toULong() + 1UL)
+                out.writeVarint(entry.offset.toULong() + 1UL)
             }
         }
         return out.toByteArray()

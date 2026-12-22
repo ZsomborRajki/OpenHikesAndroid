@@ -1,5 +1,6 @@
 package app.openhikes.core.common.elevation
 
+import app.openhikes.core.common.binary.writeVarint
 import app.openhikes.core.common.routing.PackedEnvelope
 import app.openhikes.core.common.routing.PackedFileException
 import app.openhikes.core.common.routing.PackedReader
@@ -53,8 +54,8 @@ class ElevationSquareFile(override val rows: Int, override val columns: Int, ove
             lowHighPlanes[count + index] = ((zigzag ushr BYTE_BITS) and BYTE_MASK).toByte()
         }
         val out = ByteArrayOutputStream(PackedVarint.MAX_BYTES * 2 + lowHighPlanes.size)
-        out.write(PackedVarint.encode(rows.toLong()))
-        out.write(PackedVarint.encode(columns.toLong()))
+        out.writeVarint(rows.toLong())
+        out.writeVarint(columns.toLong())
         out.write(lowHighPlanes)
         return out.toByteArray()
     }
