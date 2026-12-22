@@ -253,10 +253,10 @@ internal class RecordingSessionRuntime(
         val runState = when (currentState.phase) {
             RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS
             RecordingPhase.RECORDING -> LiveUpdateRunState.RECORDING
-            RecordingPhase.PAUSED -> if (currentState.isAutoPaused) {
-                LiveUpdateRunState.AUTO_PAUSED
-            } else {
-                LiveUpdateRunState.PAUSED
+            RecordingPhase.PAUSED -> when {
+                currentState.isLocationOff -> LiveUpdateRunState.LOCATION_OFF
+                currentState.isAutoPaused -> LiveUpdateRunState.AUTO_PAUSED
+                else -> LiveUpdateRunState.PAUSED
             }
             RecordingPhase.SAVING -> LiveUpdateRunState.SAVING
             RecordingPhase.IDLE,
@@ -294,6 +294,7 @@ internal class RecordingSessionRuntime(
         stateFlow.value = previous.copy(
             phase = RecordingPhase.FAILED,
             isAutoPaused = false,
+            isLocationOff = false,
             failure = failure,
             canRetrySave = pendingPreparedSave != null
         )

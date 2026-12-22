@@ -269,4 +269,8 @@
     <string name="offline_download_status_retrying">Försöker igen automatiskt</string>
     <string name="offline_download_status_downloading">%1$s av %2$s</string>
     <string name="offline_download_status_checking">Kontrollerar…</string>
+
+    <string name="location_off_title">Plats är avstängd</string>
+    <string name="location_off_body">Vandringen återupptas automatiskt när Plats är på igen. Allt hittills finns kvar.</string>
+    <string name="location_off_turn_on">Aktivera Plats</string>
 </resources>

@@ -276,4 +276,8 @@
     <string name="offline_download_status_retrying">Tentando novamente automaticamente</string>
     <string name="offline_download_status_downloading">%1$s de %2$s</string>
     <string name="offline_download_status_checking">Verificando…</string>
+
+    <string name="location_off_title">A localização está desativada</string>
+    <string name="location_off_body">Sua trilha é retomada sozinha quando a localização voltar a ser ativada. Tudo até aqui é mantido.</string>
+    <string name="location_off_turn_on">Ativar Localização</string>
 </resources>

@@ -45,6 +45,7 @@ internal fun launchRecordingEngine(
     val serviceBridge = LocalFakeServiceBridge()
     val locationFeed = LocalFakeLocationFeed()
     val notificationPoster = LocalFakeNotificationPoster()
+    val powerMonitor = LocalFakeDevicePowerMonitor()
     val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
     val controller = DefaultRecordingController(
         clock = hikeClock,
@@ -53,7 +54,7 @@ internal fun launchRecordingEngine(
         barometerFeed = LocalFakeBarometerFeed(),
         distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        powerMonitor = LocalFakeDevicePowerMonitor(),
+        powerMonitor = powerMonitor,
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
         journal = journal,
@@ -85,6 +86,7 @@ internal fun launchRecordingEngine(
         serviceBridge = serviceBridge,
         notificationPoster = notificationPoster,
         locationFeed = locationFeed,
+        powerMonitor = powerMonitor,
         controller = controller
     )
 }
@@ -99,6 +101,7 @@ internal class RecordingEngineLaunch(
     val serviceBridge: LocalFakeServiceBridge,
     val notificationPoster: LocalFakeNotificationPoster,
     val locationFeed: LocalFakeLocationFeed,
+    val powerMonitor: LocalFakeDevicePowerMonitor,
     val controller: DefaultRecordingController
 ) {
     suspend fun emitFix(latitude: Double) {

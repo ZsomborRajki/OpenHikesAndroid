@@ -23,6 +23,10 @@ class LiveUpdatePolicyTest {
             post(active)
             post(active.copy(runState = LiveUpdateRunState.AUTO_PAUSED))
             post(active)
+            val waiting = active.copy(runState = LiveUpdateRunState.LOCATION_OFF)
+            post(waiting)
+            assertThat(arbiter.submit(waiting, baseMillis)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            post(active)
             post(active.copy(timerStartEpochMillis = baseMillis))
             val ticking = active.copy(timerStartEpochMillis = baseMillis + 1L)
             assertThat(arbiter.submit(ticking, baseMillis)).isEqualTo(LiveUpdateDecision.SUPPRESS)
@@ -58,7 +62,9 @@ class LiveUpdatePolicyTest {
 
     @Test
     fun aStopwatchThatIsNotOnShowPostsNothingWhenItsStartMoves() {
-        for (runState in listOf(LiveUpdateRunState.PAUSED, LiveUpdateRunState.AUTO_PAUSED)) {
+        val standing =
+            listOf(LiveUpdateRunState.PAUSED, LiveUpdateRunState.AUTO_PAUSED, LiveUpdateRunState.LOCATION_OFF)
+        for (runState in standing) {
             val arbiter = LiveUpdateArbiter()
             val paused = LiveUpdatePayload(
                 LiveUpdateKind.RECORDING,

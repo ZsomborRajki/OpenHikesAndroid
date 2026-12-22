@@ -272,4 +272,8 @@
     <string name="offline_download_status_retrying">Wordt automatisch opnieuw geprobeerd</string>
     <string name="offline_download_status_downloading">%1$s van %2$s</string>
     <string name="offline_download_status_checking">Controleren…</string>
+
+    <string name="location_off_title">Locatie staat uit</string>
+    <string name="location_off_body">Je wandeling gaat vanzelf verder zodra Locatie weer aanstaat. Alles tot nu toe blijft bewaard.</string>
+    <string name="location_off_turn_on">Schakel Locatie in</string>
 </resources>
