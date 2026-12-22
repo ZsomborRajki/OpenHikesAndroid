@@ -1,12 +1,15 @@
 package app.openhikes.core.testing.android
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.location.BackgroundTrailTrackingRestartReceiver
 import app.openhikes.core.location.InterruptedHikeCheckReceiver
+import app.openhikes.core.location.RecordingForegroundService
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltTestApplication
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -25,6 +28,7 @@ class OpenHikesTestRunnerTest {
     fun aBroadcastThatCameBeforeTheTestsComponentIsDropped() {
         listOf(BackgroundTrailTrackingRestartReceiver(), InterruptedHikeCheckReceiver()).forEach { receiver ->
             assertThat(runner.onException(receiver, failureOf(receiver))).isTrue()
+            assertThat(runner.droppedReceivers.last()).isEqualTo(receiver.javaClass.name)
         }
     }
 
@@ -40,9 +44,11 @@ class OpenHikesTestRunnerTest {
 
     @Test
     fun aMissingComponentStillEndsTheProcessWhenNoReceiverAskedForIt() {
-        val failure = failureOf(BackgroundTrailTrackingRestartReceiver())
-
-        assertThat(runner.onException(Thread.currentThread(), failure)).isFalse()
+        listOf(Activity(), RecordingForegroundService(), context, runner, null).forEach { asker ->
+            val failure = failureOf(BackgroundTrailTrackingRestartReceiver())
+            assertWithMessage("$asker").that(runner.onException(asker, failure)).isFalse()
+        }
+        assertThat(runner.droppedReceivers).isEmpty()
     }
 
     private fun failureOf(receiver: BroadcastReceiver): IllegalStateException =

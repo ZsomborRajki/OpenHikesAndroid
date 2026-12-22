@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import app.openhikes.core.location.BackgroundTrailTrackingRestartReceiver
+import app.openhikes.core.location.InterruptedHikeCheckReceiver
+import app.openhikes.core.testing.android.OpenHikesTestRunner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.util.concurrent.CountDownLatch
@@ -28,8 +32,15 @@ class BroadcastBeforeTestInstrumentedTest {
         assertThat(receivers).isNotEmpty()
 
         receivers.forEach { receiver ->
-            assertWithMessage("$receiver was done with its broadcast").that(isDeliveredTo(receiver)).isTrue()
+            assertWithMessage("$receiver was done with its broadcast").that(isDoneWithABroadcast(receiver)).isTrue()
         }
+
+        val runner = InstrumentationRegistry.getInstrumentation() as OpenHikesTestRunner
+        assertThat(runner.droppedReceivers).containsAtLeast(
+            BackgroundTrailTrackingRestartReceiver::class.java.name,
+            InterruptedHikeCheckReceiver::class.java.name,
+            LocaleChangedReceiver::class.java.name
+        )
     }
 
     private fun receiversOfTheApp(): List<String> {
@@ -39,8 +50,11 @@ class BroadcastBeforeTestInstrumentedTest {
             .filter { it.startsWith("app.openhikes.") }
     }
 
-    /** An ordered broadcast tells its sender when the receiver is done, whether it threw or not. */
-    private fun isDeliveredTo(receiver: String): Boolean {
+    /**
+     * An ordered broadcast tells its sender when the receiver is done, whether it threw or not, and
+     * also when Android skipped the receiver: what the runner dropped shows which ones it reached.
+     */
+    private fun isDoneWithABroadcast(receiver: String): Boolean {
         val done = CountDownLatch(1)
         val whenDone = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = done.countDown()

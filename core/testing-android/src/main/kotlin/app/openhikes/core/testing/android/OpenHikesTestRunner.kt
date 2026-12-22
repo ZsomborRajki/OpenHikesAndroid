@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.Log
 import androidx.test.runner.AndroidJUnitRunner
 import dagger.hilt.android.testing.HiltTestApplication
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Custom instrumentation runner booting [HiltTestApplication] for Android tests.
@@ -22,6 +23,11 @@ import dagger.hilt.android.testing.HiltTestApplication
  * a test that wants the receiver would not get it.
  */
 class OpenHikesTestRunner : AndroidJUnitRunner() {
+    private val dropped = CopyOnWriteArrayList<String>()
+
+    /** The class names of the receivers whose broadcast this process dropped, in the order they came. */
+    val droppedReceivers: List<String> get() = dropped
+
     override fun newApplication(cl: ClassLoader?, name: String?, context: Context?): Application =
         super.newApplication(cl, HiltTestApplication::class.java.name, context)
 
@@ -34,8 +40,11 @@ class OpenHikesTestRunner : AndroidJUnitRunner() {
      */
     override fun onException(obj: Any?, e: Throwable): Boolean {
         if (obj is BroadcastReceiver && e.isFromAskingForTheComponent()) {
-            Log.w(TAG, "Dropped a broadcast to ${obj.javaClass.name}: no test has Hilt's component now.", e)
-            obj.goAsync()
+            val receiver = obj.javaClass.name
+            // Android's own words for the broadcast name its action.
+            val broadcast = obj.goAsync()
+            Log.w(TAG, "Dropped a broadcast to $receiver: no test has Hilt's component now. $broadcast", e)
+            dropped += receiver
             return true
         }
         return super.onException(obj, e)
