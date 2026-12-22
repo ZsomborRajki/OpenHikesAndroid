@@ -404,7 +404,9 @@ decision diverges them:
   language (`name:<language>`, then `name`) and the regional units. MapLibre
   places names and icons independently, with everyday points below street
   names and hiking route signs (`OpenHikesVectorLayerSlot`). A shop’s name
-  can go above its icon if the space below is taken. Glyphs come from the
+  can go above its icon if the space below is taken. Trail signs, map boards
+  and bins come in before Carto’s own zoom for them, as on iOS, in the room
+  every other symbol leaves (`OpenHikesIconTurn`). Glyphs come from the
   phone’s sans-serif font (`openhikes-glyphs://`). The bundled sprite
   (`openhikes-sprites://`) carries both Carto palettes and the Android hiking
   symbols as signed distance fields that the active map palette colors.

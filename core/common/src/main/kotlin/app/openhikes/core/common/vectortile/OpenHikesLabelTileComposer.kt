@@ -125,6 +125,25 @@ enum class OpenHikesLabelCategory(
 }
 
 /**
+ * When a point's icon claims its room on the map, first to last, each turn in a map layer of its own.
+ * MapLibre places a whole layer before the one under it, so no sort key could put an icon behind
+ * the names of another layer.
+ */
+enum class OpenHikesIconTurn(val key: String) {
+    /** The points Carto draws ahead of their names. */
+    MAIN("main"),
+
+    /** Carto's low-priority points: gates, benches, bins and wayside crosses. */
+    LOW("low"),
+
+    /**
+     * Trail signs, map boards and bins before Carto's own zoom for them. They wait for every name, so
+     * showing them early takes nothing off the map that was there without them.
+     */
+    EARLY("early")
+}
+
+/**
  * Builds the OpenHikes map's names from one basemap tile and, where there is one, the extras tile
  * over it: one point for each town, lake, summit, pass, hut and viewpoint worth naming, in a single
  * [OUTPUT_LAYER] MapLibre writes from with no further lookups. The [ICON_LAYER] shares the
@@ -155,7 +174,7 @@ object OpenHikesLabelTileComposer {
     const val PROP_DARK_ICON = "dark_icon"
     const val PROP_INK = "ink"
     const val PROP_DARK_INK = "dark_ink"
-    const val PROP_LOW_PRIORITY = "low"
+    const val PROP_TURN = "turn"
     const val PROP_OPACITY = "opacity"
     const val PROP_LABEL = "label"
     const val PROP_CATEGORY = "category"
@@ -494,12 +513,13 @@ object OpenHikesLabelTileComposer {
             runCatching { MapboxVectorTile.decode(bytes, layerNames = layers, propertyKeys = keys) }.getOrNull()
         }
 
-    /** A dot and the full symbol have disjoint zoom ranges, even on an overzoomed country tile. */
+    /** A point's icons have disjoint zoom ranges, even on an overzoomed country tile. */
     private fun iconLayer(points: List<Label>, extent: Int): MvtLayer? {
         val icons = ArrayList<MvtFeature>()
         for (point in points) {
             val look = point.look ?: continue
-            fun add(icon: String?, first: Int, end: Int) {
+            val turn = if (look.low) OpenHikesIconTurn.LOW else OpenHikesIconTurn.MAIN
+            fun add(icon: String?, first: Int, end: Int, turn: OpenHikesIconTurn) {
                 if (icon == null || first >= end) return
                 icons += MvtFeature(
                     type = MvtGeometryType.POINT,
@@ -509,14 +529,16 @@ object OpenHikesLabelTileComposer {
                         PROP_MIN_ZOOM to MvtValue.IntNum(first.toLong()),
                         PROP_MAX_ZOOM to MvtValue.IntNum(end.toLong()),
                         PROP_OPACITY to MvtValue.FloatNum(look.style.opacity),
-                        PROP_LOW_PRIORITY to MvtValue.Bool(look.low),
-                        PROP_SORT to MvtValue.DoubleNum(look.rank)
+                        PROP_TURN to MvtValue.Text(turn.key),
+                        PROP_SORT to MvtValue.DoubleNum(look.order(turn))
                     ),
                     geometry = encodePoint(point.x, point.y)
                 )
             }
-            add(look.style.smallIcon, look.smallZoom, minOf(look.iconZoom, look.maxZoom))
-            add(look.style.icon, look.iconZoom, look.maxZoom)
+            val cartoZoom = minOf(look.smallZoom, look.iconZoom, look.maxZoom)
+            add(look.style.icon, look.earlyZoom, cartoZoom, OpenHikesIconTurn.EARLY)
+            add(look.style.smallIcon, look.smallZoom, minOf(look.iconZoom, look.maxZoom), turn)
+            add(look.style.icon, look.iconZoom, look.maxZoom, turn)
         }
         return if (icons.isEmpty()) null else MvtLayer(ICON_LAYER, extent, icons)
     }
