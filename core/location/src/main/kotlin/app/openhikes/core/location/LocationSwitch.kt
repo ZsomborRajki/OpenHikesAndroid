@@ -67,27 +67,24 @@ internal class LocationSwitch(private val clock: OpenHikesClock) {
  * location listener is told, which says nothing of a switch turned just before it was registered,
  * or of a provider other than its own.
  */
-internal class LocationSwitchReceiver(private val context: Context, private val onSwitched: () -> Unit) {
+internal class LocationSwitchReceiver(private val appContext: Context, private val onSwitched: () -> Unit) :
+    BroadcastReceiver() {
     private var isRegistered = false
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            onSwitched()
-        }
-    }
+    override fun onReceive(context: Context, intent: Intent) = onSwitched()
 
     fun start() {
         if (isRegistered) return
         val filter = IntentFilter(LocationManager.MODE_CHANGED_ACTION).apply {
             addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(appContext, this, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         isRegistered = true
     }
 
     fun stop() {
         if (!isRegistered) return
         isRegistered = false
-        runCatching { context.unregisterReceiver(receiver) }
+        runCatching { appContext.unregisterReceiver(this) }
     }
 }
