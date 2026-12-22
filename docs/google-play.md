@@ -401,8 +401,9 @@ leaves *data shared*.
   are all the developer holds: no account, no identifiers, and no hike ever reaches the developer.
   The rest of what is collected reaches the hiker’s own devices,
   where the hiker deletes it, or the third parties in section 4.
-  Kept map tiles (#338’s *Auto-Save Tiles*) are not collected data: they are what the app
-  downloaded, kept on the phone, where the hiker deletes them in Settings or with the hike.
+  Kept map tiles (#338’s *Auto-Save Tiles*, and the recently viewed ones) are not collected data:
+  they are what the app downloaded, kept on the phone, where the hiker deletes them in Settings or,
+  for Auto-Save Tiles, with the hike.
   Google’s help pages do not quote what the listing shows for each answer; Google Play’s own data
   safety pages for published apps, read on the same date, show “You can request that data be
   deleted” for Yes and “Data can’t be deleted” for No.

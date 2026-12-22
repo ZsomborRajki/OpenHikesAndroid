@@ -48,6 +48,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HealthConnectLinks
 import app.openhikes.core.model.LegalLinks
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
 import app.openhikes.core.ui.components.SheetHeader
@@ -79,6 +80,7 @@ internal fun SettingsCategoryRoute(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val libraryBackup = viewModel.libraryBackup.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val pickers = if (category == SettingsCategory.BACKUP) rememberBackupPickers(viewModel) else null
     if (category == SettingsCategory.HEALTH_PHOTOS) {
@@ -136,7 +138,8 @@ internal fun SettingsCategoryRoute(
         } else {
             {}
         },
-        backgroundTracking = backgroundTracking
+        backgroundTracking = backgroundTracking,
+        libraryBackup = { libraryBackup.value }
     )
 }
 
@@ -208,7 +211,8 @@ fun SettingsCategoryScreen(
     onAutoSaveTilesChange: (Boolean) -> Unit = {},
     onDeleteAllKeptTiles: () -> Unit = {},
     onMotionSensorsClick: () -> Unit = {},
-    backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions()
+    backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions(),
+    libraryBackup: () -> LibraryBackupState = { LibraryBackupState.Idle }
 ) {
     SettingsPage(
         category = category,
@@ -251,7 +255,7 @@ fun SettingsCategoryScreen(
                 )
             )
             SettingsCategory.BACKUP -> SettingsLibraryBackupSection(
-                state = uiState.libraryBackup,
+                state = libraryBackup(),
                 hasHikes = uiState.hasHikes,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
@@ -362,6 +366,9 @@ private fun SettingsNotificationsSection(
             onCheckedChange = onHikeRemindersChange,
             testTag = OpenHikesTestTags.HIKE_REMINDERS_TOGGLE
         )
+        if (!uiState.backgroundTracking.notificationsAllowed) {
+            NotificationsOffWarning(onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings)
+        }
         SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_live_updates_title),

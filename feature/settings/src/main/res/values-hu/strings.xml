@@ -20,6 +20,7 @@
     <string name="settings_motion_sensors_open_system_settings">A rendszerbeállításokban nyílik meg</string>
     <string name="settings_hike_reminders_title">Túraemlékeztetők</string>
     <string name="settings_hike_reminders_summary">Értesíti, ha elindul, miközben a túra szünetel, ha rögzítés közben 15 percre vagy automatikus szünetben 30 percre megáll, ha letér a követett útvonalról, vagy ha sötétedés után érhet célba.</string>
+    <string name="settings_notifications_off">Az Android nem engedi, hogy az OpenHikes minden értesítését megjelenítse, ezért lemaradhat egy túra állásáról vagy emlékeztetőiről. A túrák ettől még a szokásos módon működnek.</string>
     <string name="settings_background_tracking_title">Útvonalkövetés a háttérben</string>
     <string name="settings_background_tracking_summary">Az OpenHikes időnként ellenőrizheti a tartózkodási helyét, amíg be van zárva, hogy elindítsa a legutóbb megnyitott útvonal követését, amint elindul rajta.</string>
     <string name="settings_background_tracking_needs_all_the_time">Az OpenHikes nem használhatja folyamatosan a tartózkodási helyét, ezért ez nem futhat.</string>

@@ -138,6 +138,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(motionDisclosureAcceptedVersion = version) }
     }
 
+    override suspend fun setNotificationsDeclined(declined: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(notificationsDeclined = declined) }
+    }
+
     override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) {
         consumeWriteFailureIfPresent()
         settingsState.update { current ->

@@ -18,6 +18,7 @@ import app.openhikes.core.model.MapScaleBar
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapScaleUnit
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +71,29 @@ class MapScaleBarTest {
         composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun panningRunsNothingWhileTheBarIsHidden() {
+        val readings = MutableStateFlow(readingAt(zoom = 12.0))
+        showSlot(readings)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+
+        val whilePanning = ComposableRunWatch.open(SCALE_BAR_PREFIX).use { watch ->
+            listOf(47.8, 47.9, 48.0).forEach { latitude ->
+                readings.value = readingAt(zoom = 12.0, latitude = latitude)
+                composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+            }
+            watch.runs
+        }
+        val whileZooming = ComposableRunWatch.open(SCALE_BAR_PREFIX).use { watch ->
+            readings.value = readingAt(zoom = 13.0)
+            composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+            watch.runs
+        }
+
+        assertThat(whilePanning).isEmpty()
+        assertThat(whileZooming).isNotEmpty()
     }
 
     @Test
@@ -186,6 +210,7 @@ class MapScaleBarTest {
         MapScaleBarPolicy.reading(latitude = latitude, zoom = zoom)
 
     private companion object {
+        const val SCALE_BAR_PREFIX = "app.openhikes.shell.MapScaleBar"
         const val SETTLE_MILLIS = 500L
         const val FADE_MILLIS = 1_000L
         const val NARROW_SLOT_WIDTH_DP = 92f

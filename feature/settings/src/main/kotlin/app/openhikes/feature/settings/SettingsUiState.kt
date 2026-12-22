@@ -3,7 +3,6 @@ package app.openhikes.feature.settings
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
-import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.model.UserSettings
 
@@ -64,7 +63,12 @@ data class HealthConnectPrompt(val id: Long, val kind: Kind) {
 data class BackgroundTrackingSetting(
     val status: BackgroundTrailTrackingStatus = BackgroundTrailTrackingStatus.OFF,
     val watchedTrailTitle: String? = null,
-    val showsDisclosure: Boolean = false
+    val showsDisclosure: Boolean = false,
+    /**
+     * Whether Android lets OpenHikes show all of a hike's notifications, its safety alerts included,
+     * asked with the switch off too.
+     */
+    val notificationsAllowed: Boolean = true
 )
 
 /**
@@ -107,7 +111,6 @@ data class SettingsUiState(
     val keptTilesDeleteFailed: Boolean = false,
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
-    val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
     val retainedLibrary: RetainedLibraryState = RetainedLibraryState(),
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),

@@ -131,6 +131,42 @@ class TrailWalkLocationRegistrationFailureTest {
     }
 
     @Test
+    fun aWalkRunsOnlyOnceItsLocationRequestIsTaken() = runTest {
+        val controller = createController()
+        val runningWhileAsked = mutableListOf<Boolean>()
+        var answer: LocationRegistrationResult = LocationRegistrationResult.ProviderUnavailable("Location is off")
+        locationFeed.startRegistrationResult = {
+            assertThat(controller.sessionState.value.isFollowing).isTrue()
+            runningWhileAsked += controller.sessionState.value.isRunning
+            answer
+        }
+
+        assertThat(controller.startByHand(hike.id)).isFalse()
+        assertThat(controller.sessionState.value.isRunning).isFalse()
+
+        answer = LocationRegistrationResult.Registered
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(controller.sessionState.value.isRunning).isTrue()
+
+        assertThat(controller.pause()).isTrue()
+        assertThat(controller.sessionState.value.isRunning).isFalse()
+        locationFeed.stopUpdates()
+        assertThat(controller.resume()).isTrue()
+        assertThat(controller.sessionState.value.isRunning).isTrue()
+
+        locationFeed.stopUpdates()
+        val relaunched = createController()
+        locationFeed.startRegistrationResult = {
+            runningWhileAsked += relaunched.sessionState.value.isRunning
+            LocationRegistrationResult.Registered
+        }
+        relaunched.restoreAtLaunch()
+        assertThat(relaunched.sessionState.value.isRunning).isTrue()
+        assertThat(runningWhileAsked).isNotEmpty()
+        assertThat(runningWhileAsked).doesNotContain(true)
+    }
+
+    @Test
     fun recoveryPausesWalkAndStopsUnusedServiceWhenLocationRegistrationFails() = runTest {
         val firstController = createController()
         assertThat(firstController.startByHand(hike.id)).isTrue()

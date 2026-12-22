@@ -14,6 +14,7 @@ import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
+import app.openhikes.core.ui.testing.NotificationsOffTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -155,6 +156,30 @@ class SettingsBackgroundTrackingRowsTest {
         composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE_CONTINUE).performClick()
         assertThat(dismissed).isEqualTo(1)
         assertThat(continued).isEqualTo(1)
+    }
+
+    @Test
+    fun withNotificationsOffAHikesRowSaysWhyNoneShowsAndOpensAndroidsNotificationSettings() {
+        show(isOn = false, setting = BackgroundTrackingSetting(notificationsAllowed = false))
+
+        composeRule.onNodeWithTag(NotificationsOffTestTags.WARNING)
+            .performScrollTo()
+            .assertTextEquals(
+                "Android isn’t letting OpenHikes show all its notifications, so you may miss a hike’s progress or " +
+                    "reminders. Hikes still run as usual."
+            )
+        composeRule.onNodeWithTag(NotificationsOffTestTags.OPEN_SETTINGS)
+            .performScrollTo()
+            .performClick()
+        assertThat(openedNotificationSettings).isEqualTo(1)
+        composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.STATUS).assertDoesNotExist()
+    }
+
+    @Test
+    fun withNotificationsAllowedNoWarningShows() {
+        show(isOn = false, setting = BackgroundTrackingSetting())
+
+        composeRule.onNodeWithTag(NotificationsOffTestTags.WARNING).assertDoesNotExist()
     }
 
     private fun show(isOn: Boolean, setting: BackgroundTrackingSetting) {

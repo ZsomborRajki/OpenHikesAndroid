@@ -16,26 +16,29 @@ import javax.inject.Inject
 /**
  * Reads [BackgroundAllowances] from Android: whether OpenHikes may post notifications on the two
  * channels a walk started with the app closed uses (the ongoing following notification, and the
- * *You're at* notice it falls back to), and whether the hiker restricted its battery use, either
- * themselves (*Restricted* in the app's battery settings) or by Android putting a rarely used app
- * in the restricted standby bucket. A channel not created yet is not blocked.
+ * *You're at* notice it falls back to), whether the safety alerts' channel is blocked, and whether
+ * the hiker restricted its battery use, either themselves (*Restricted* in the app's battery
+ * settings) or by Android putting a rarely used app in the restricted standby bucket. A channel not
+ * created yet is not blocked.
  */
 internal class AndroidBackgroundAllowancesSource @Inject constructor(@ApplicationContext private val context: Context) :
     BackgroundAllowancesSource {
     override fun current(): BackgroundAllowances = BackgroundAllowances(
         notifications = notificationsAllowed(),
-        batteryUnrestricted = !batteryRestricted()
+        batteryUnrestricted = !batteryRestricted(),
+        safetyAlerts = isChannelOpen(AndroidHikeReminderNotifier.CHANNEL_SAFETY_ID)
     )
 
     private fun notificationsAllowed(): Boolean {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val channelsOpen = WALK_CHANNEL_IDS.none { id ->
-            manager?.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE
-        }
-        return granted && NotificationManagerCompat.from(context).areNotificationsEnabled() && channelsOpen
+        return granted &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            WALK_CHANNEL_IDS.all(::isChannelOpen)
     }
+
+    private fun isChannelOpen(id: String): Boolean = context.getSystemService(NotificationManager::class.java)
+        ?.getNotificationChannel(id)?.importance != NotificationManager.IMPORTANCE_NONE
 
     private fun batteryRestricted(): Boolean {
         val restrictedByHiker = context.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true
