@@ -64,6 +64,9 @@ class RecentHikeShortcutPublisher @Inject constructor(
     private val started = AtomicBoolean(false)
     private val publishLock = Mutex()
 
+    /** Whether Android refused a change, which it does past its limit for an app in the background. */
+    private val changeRefused = AtomicBoolean(false)
+
     fun start() {
         if (!started.compareAndSet(false, true)) return
         applicationScope.launch {
@@ -85,6 +88,12 @@ class RecentHikeShortcutPublisher @Inject constructor(
                     .collect(::reconcile)
             }
         }
+    }
+
+    /** Makes a change Android refused in the background, now that its limit is lifted. */
+    fun onAppForegrounded() {
+        if (!changeRefused.getAndSet(false)) return
+        applicationScope.launch { reconcile(hikeRepository.hikes.first()) }
     }
 
     private suspend fun onHikeOpened(hikeId: HikeId) {
@@ -116,10 +125,11 @@ class RecentHikeShortcutPublisher @Inject constructor(
                     fallbackLabel = context.getString(R.string.shortcut_hike_fallback_label)
                 )
                 if (wanted != published) {
-                    ShortcutManagerCompat.setDynamicShortcuts(
+                    val accepted = ShortcutManagerCompat.setDynamicShortcuts(
                         context,
                         wanted.mapIndexed { rank, shortcut -> shortcut.toShortcutInfo(rank) }
                     )
+                    if (!accepted) changeRefused.set(true)
                 }
             }
         }
@@ -134,7 +144,7 @@ class RecentHikeShortcutPublisher @Inject constructor(
      * and stays gone. Reading the pins costs nothing against Android's limit on shortcut updates;
      * [ShortcutManagerCompat.updateShortcuts], which it does limit for an app in the background, is
      * called only when a pin has to change. One refused there leaves a returned hike's pin working
-     * under its old name, which the next pass finds and corrects.
+     * under its old name until the app is next in the foreground ([onAppForegrounded]).
      */
     private fun reconcilePinned(library: List<HikeSummary>) {
         val libraryIds = library.mapTo(HashSet()) { it.id }
@@ -161,7 +171,7 @@ class RecentHikeShortcutPublisher @Inject constructor(
         // hike may have come back under another name.
         val outdated = returned + renamed
         if (outdated.isNotEmpty()) {
-            ShortcutManagerCompat.updateShortcuts(context, outdated)
+            if (!ShortcutManagerCompat.updateShortcuts(context, outdated)) changeRefused.set(true)
         }
     }
 

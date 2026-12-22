@@ -1,7 +1,6 @@
 package app.openhikes.di
 
 import app.openhikes.core.data.TrailWidgetPins
-import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
@@ -33,9 +32,9 @@ interface TestWidgetModule {
     fun bindTrailWidgetPins(impl: FakeTrailWidgetPins): TrailWidgetPins
 
     companion object {
-        /** Robolectric places no Glance widgets, so every pinned snapshot stands for a placed widget. */
+        /** Robolectric places no Glance widgets, so the pins a test saves stand for the placed ones. */
         @Provides
-        fun provideInstalledTrailWidgetPins(snapshotStore: WidgetSnapshotStore): InstalledTrailWidgetPins =
-            InstalledTrailWidgetPins { snapshotStore.listPinnedHikeIds() }
+        fun provideInstalledTrailWidgetPins(pins: FakeTrailWidgetPins): InstalledTrailWidgetPins =
+            InstalledTrailWidgetPins(pins::pinnedHikeIds)
     }
 }

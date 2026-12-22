@@ -23,6 +23,7 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.shortcuts.PinStateShadowShortcutManager
@@ -72,6 +73,8 @@ class RestoredHikeSurfacesJourneyTest {
 
     @Inject lateinit var widgetSnapshotStore: WidgetSnapshotStore
 
+    @Inject lateinit var trailWidgetPins: FakeTrailWidgetPins
+
     @Inject lateinit var widgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator
 
     @Inject
@@ -117,6 +120,9 @@ class RestoredHikeSurfacesJourneyTest {
             runBlocking { hikeRepository.deleteHike(hike.id).getOrThrow() }
             waitFor { pinnedSnapshot(hike.id) == null && selectedSnapshot() == null }
             waitFor { !pin(shortcutId).isEnabled }
+            // Asked again which hikes are pinned, now that no snapshot tells: the widget still says so.
+            widgetSnapshotCoordinator.onInstalledWidgetsChanged()
+            composeRule.waitForIdle()
 
             assertThat(restore()).isEqualTo(
                 LibraryBackupOutcome.Restored(restoredHikeCount = 1, alreadyPresentCount = 0, unreadableCount = 0)
@@ -146,10 +152,11 @@ class RestoredHikeSurfacesJourneyTest {
         ).getOrThrow()
     }
 
-    /** What the widget setup screen does; the test graph reads a widget's pin from its snapshot. */
+    /** What the widget setup screen does: the hike's snapshot, then the widget's own pin. */
     private fun pinWidgetTo(hike: Hike) {
         runBlocking {
             widgetSnapshotStore.savePinnedTrail(SharedTrailSnapshot.fromHike(hike, clock.nowEpochMillis()))
+            trailWidgetPins.savePinnedHikeId(PLACED_WIDGET_ID, hike.id).getOrThrow()
         }
         widgetSnapshotCoordinator.onInstalledWidgetsChanged()
         composeRule.waitForIdle()
@@ -200,5 +207,9 @@ class RestoredHikeSurfacesJourneyTest {
         putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
         putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
         putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
+    }
+
+    private companion object {
+        const val PLACED_WIDGET_ID = 7
     }
 }

@@ -40,7 +40,8 @@ interface WidgetSnapshotStore {
     /**
      * Reads the selected trail and writes [transform]'s answer in one step under the store's lock,
      * so a concurrent writer can never land between the read and the write. A `null` answer leaves
-     * the file as it is. Returns whether it wrote. [transform] must be quick and free of side effects.
+     * the file as it is. Returns whether it wrote, `false` also when the disk refused. [transform] must
+     * be quick and free of side effects.
      */
     suspend fun updateSelectedTrail(transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?): Boolean {
         val next = transform(loadSelectedTrail()) ?: return false
@@ -65,8 +66,7 @@ interface WidgetSnapshotStore {
      */
     suspend fun updatePinnedTrail(hikeId: HikeId, transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?): Boolean {
         val next = transform(loadPinnedTrail(hikeId)) ?: return false
-        savePinnedTrail(next)
-        return true
+        return savePinnedTrail(next).isSuccess
     }
 
     suspend fun listPinnedHikeIds(): Set<HikeId>
@@ -124,9 +124,7 @@ internal class FileWidgetSnapshotStore(
             ioMutex.withLock {
                 val current = readTextOrNull(selectedTrailFile)?.let(WidgetSnapshotCodec::decodeTrail)
                 val next = transform(current) ?: return@withLock false
-                writeAtomic(selectedTrailFile, WidgetSnapshotCodec.encodeTrail(next))
-                bumpVersion()
-                true
+                writeAtomic(selectedTrailFile, WidgetSnapshotCodec.encodeTrail(next)).isSuccess
             }
         }
 
@@ -158,9 +156,7 @@ internal class FileWidgetSnapshotStore(
             val file = pinnedFileFor(hikeId)
             val current = readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)?.takeIf { it.hikeId == hikeId }
             val next = transform(current)?.takeIf { it.hikeId == hikeId } ?: return@withLock false
-            writeAtomic(file, WidgetSnapshotCodec.encodeTrail(next))
-            bumpVersion()
-            true
+            writeAtomic(file, WidgetSnapshotCodec.encodeTrail(next)).isSuccess
         }
     }
 

@@ -150,6 +150,20 @@ class FileWidgetSnapshotStoreTest {
         assertThat(store.loadPinnedTrail(snapshot.hikeId)).isNull()
     }
 
+    @Test
+    fun anUpdateThatFailsOnDiskSaysSoAndKeepsTheVersion() = runTest {
+        val store = FileWidgetSnapshotStore(rootDir = tempDir, ioDispatcher = StandardTestDispatcher(testScheduler))
+        // Directories where the writes' temp files belong make each write fail on disk.
+        assertThat(File(tempDir, "selected_trail.json.tmp/child").mkdirs()).isTrue()
+        assertThat(File(tempDir, "pinned").createNewFile()).isTrue()
+        val snapshot = trailSnapshot(HikeId("hike-1"), "Restored Trail")
+
+        assertThat(store.updateSelectedTrail { snapshot }).isFalse()
+        assertThat(store.updatePinnedTrail(snapshot.hikeId) { snapshot }).isFalse()
+
+        assertThat(store.snapshotVersion.value).isEqualTo(0L)
+    }
+
     private fun trailSnapshot(id: HikeId, title: String) = SharedTrailSnapshot(
         hikeId = id,
         title = title,

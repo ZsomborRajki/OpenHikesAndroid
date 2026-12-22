@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
         trailWalkController.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()
         lifecycleScope.launch {

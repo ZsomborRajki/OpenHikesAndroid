@@ -23,6 +23,9 @@ class PinStateShadowShortcutManager : ShadowShortcutManager() {
     /** The ids of each update, which Android limits for an app in the background. */
     val updated = mutableListOf<List<String>>()
 
+    /** Makes [updateShortcuts] refuse, as Android does past its limit for an app in the background. */
+    var refusesUpdates = false
+
     /** Pins the hiker took off the home screen: Android no longer lists them as pinned. */
     val takenOffHomeScreen = mutableSetOf<String>()
 
@@ -51,6 +54,7 @@ class PinStateShadowShortcutManager : ShadowShortcutManager() {
 
     @Implementation
     override fun updateShortcuts(shortcutInfoList: List<ShortcutInfo>): Boolean {
+        if (refusesUpdates) return false
         updated += shortcutInfoList.map { it.id }
         return super.updateShortcuts(shortcutInfoList)
     }

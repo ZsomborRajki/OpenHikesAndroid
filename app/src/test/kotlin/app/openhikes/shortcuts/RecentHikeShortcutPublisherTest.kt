@@ -156,6 +156,58 @@ class RecentHikeShortcutPublisherTest {
         assertThat(pinState.updated).hasSize(1)
     }
 
+    /**
+     * Android lifts its limit on updates once the app is in the foreground. Nothing in the library
+     * changes at that moment, so the publisher has to remember that a pin still has its old name.
+     */
+    @Test
+    fun aPinWhoseNewNameAndroidRefusedTakesItWhenTheAppIsNextInTheForeground() = runTest {
+        val claims = MapClaimCoordinator()
+        val repository = FakeHikeRepository(listOf(thumsee, ridge, lake))
+        val publisher = startPublisher(repository, claims)
+        open(claims, thumsee)
+        open(claims, ridge)
+        pinThumseeThenOpenLakeSoThumseeLeavesTheRecentList(claims)
+        repository.deleteHike(thumsee.id)
+        runCurrent()
+        pinState.refusesUpdates = true
+        repository.restoreHikeForTest(thumsee.copy(title = "Thumsee by Night"))
+        runCurrent()
+        assertThat(pinnedShortcut("hike/thumsee").isEnabled).isTrue()
+        assertThat(pinnedShortcut("hike/thumsee").shortLabel.toString()).isEqualTo("Thumsee Loop")
+
+        // Refused once more, it is still remembered.
+        publisher.onAppForegrounded()
+        runCurrent()
+        pinState.refusesUpdates = false
+        publisher.onAppForegrounded()
+        runCurrent()
+        assertThat(pinnedShortcut("hike/thumsee").shortLabel.toString()).isEqualTo("Thumsee by Night")
+
+        publisher.onAppForegrounded()
+        runCurrent()
+        assertThat(pinState.updated).containsExactly(listOf("hike/thumsee"))
+    }
+
+    /** The app can be stopped after a restore put the hike back and before its pin was enabled. */
+    @Test
+    fun aPinLeftDisabledThoughItsHikeIsBackIsEnabledAtTheNextStart() = runTest {
+        val claims = MapClaimCoordinator()
+        val repository = FakeHikeRepository(listOf(thumsee, ridge, lake))
+        startPublisher(repository, claims)
+        open(claims, thumsee)
+        open(claims, ridge)
+        pinThumseeThenOpenLakeSoThumseeLeavesTheRecentList(claims)
+        repository.deleteHike(thumsee.id)
+        runCurrent()
+        assertThat(pinnedShortcut("hike/thumsee").isEnabled).isFalse()
+
+        startPublisher(FakeHikeRepository(listOf(thumsee, ridge, lake)), MapClaimCoordinator())
+        runCurrent()
+
+        assertThat(pinnedShortcut("hike/thumsee").isEnabled).isTrue()
+    }
+
     @Test
     fun aPinTakenOffTheHomeScreenIsLeftAloneWhenItsHikeIsRestored() = runTest {
         val claims = MapClaimCoordinator()
@@ -258,16 +310,16 @@ class RecentHikeShortcutPublisherTest {
         repository: FakeHikeRepository,
         claims: MapClaimCoordinator,
         libraryStorage: LibraryStorage = LibraryStorage.Durable
-    ) {
+    ): RecentHikeShortcutPublisher {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        RecentHikeShortcutPublisher(
+        return RecentHikeShortcutPublisher(
             context = context,
             hikeRepository = repository,
             mapClaimCoordinator = claims,
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope,
             libraryStorage = libraryStorage
-        ).start()
+        ).apply { start() }
     }
 
     private fun TestScope.open(claims: MapClaimCoordinator, hike: Hike) {

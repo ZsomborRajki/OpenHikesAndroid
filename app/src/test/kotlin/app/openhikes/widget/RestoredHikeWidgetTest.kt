@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -230,6 +231,104 @@ class RestoredHikeWidgetTest {
 
         assertThat(snapshotStore.listPinnedHikeIds()).isEmpty()
         assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+    }
+
+    /** The widget that follows the last opened hike asks the same, also when it had nothing to prune. */
+    @Test
+    fun aSelectedSaveUnderWayWhenItsHikeIsDeletedLeavesNoSnapshotBehind() = runTest {
+        val hikeA = thumseeLoop()
+        val snapshotStore = FakeWidgetSnapshotStore()
+        val saveReached = CompletableDeferred<Unit>()
+        val slowDisk = CompletableDeferred<Unit>()
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(hikeA, otherHike())),
+            snapshotStore = snapshotStore,
+            installedWidgetPins = { emptySet() },
+            coordinatorStore = object : WidgetSnapshotStore by snapshotStore {
+                override suspend fun updateSelectedTrail(
+                    transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
+                ): Boolean {
+                    saveReached.complete(Unit)
+                    slowDisk.await()
+                    return snapshotStore.updateSelectedTrail(transform)
+                }
+            }
+        )
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeA.id)
+        runCurrent()
+        assertThat(saveReached.isCompleted).isTrue()
+
+        harness.repository.deleteHike(hikeA.id)
+        runCurrent()
+        slowDisk.complete(Unit)
+        runCurrent()
+
+        assertThat(snapshotStore.loadSelectedTrail()).isNull()
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+    }
+
+    /**
+     * The hike's own observer sees states, not steps: a deletion and a return it had no turn between
+     * look to it like no change at all, while the prune in between took the snapshot.
+     */
+    @Test
+    fun aHikeDeletedAndRestoredBeforeItsObserverHadATurnIsDrawnAgain() = runTest {
+        val hikeA = thumseeLoop()
+        val repository = FakeHikeRepository(listOf(hikeA))
+        val deletedAndRestored = CompletableDeferred<Unit>()
+        val harness = createHarness(
+            repository = repository,
+            installedWidgetPins = { setOf(hikeA.id) },
+            coordinatorRepository = object : HikeRepository by repository {
+                override val hikes: Flow<List<HikeSummary>> = flow {
+                    val library = repository.hikes.first()
+                    emit(library)
+                    deletedAndRestored.await()
+                    emit(emptyList())
+                    emit(library)
+                }
+            }
+        )
+        harness.coordinator.start()
+        runCurrent()
+        val drawn = harness.snapshotStore.loadPinnedTrail(hikeA.id)
+        assertThat(drawn).isNotNull()
+
+        deletedAndRestored.complete(Unit)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isEqualTo(drawn)
+    }
+
+    /** A full disk is no reason to forget a widget: the library's next change finds what is missing. */
+    @Test
+    fun aSnapshotThatCouldNotBeWrittenIsWrittenAtTheLibrarysNextChange() = runTest {
+        val hikeA = thumseeLoop()
+        val snapshotStore = FakeWidgetSnapshotStore()
+        var diskIsFull = true
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(hikeA)),
+            snapshotStore = snapshotStore,
+            installedWidgetPins = { setOf(hikeA.id) },
+            coordinatorStore = object : WidgetSnapshotStore by snapshotStore {
+                override suspend fun updatePinnedTrail(
+                    hikeId: HikeId,
+                    transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
+                ): Boolean = !diskIsFull && snapshotStore.updatePinnedTrail(hikeId, transform)
+            }
+        )
+        harness.coordinator.start()
+        runCurrent()
+        assertThat(snapshotStore.listPinnedHikeIds()).isEmpty()
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+
+        diskIsFull = false
+        harness.repository.restoreHikeForTest(otherHike())
+        runCurrent()
+
+        assertThat(snapshotStore.listPinnedHikeIds()).containsExactly(hikeA.id)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(1)
     }
 
     /** Nor is a hike missed whose own read comes back before the library's list has it. */
