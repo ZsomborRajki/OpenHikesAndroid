@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.R as CoreUiR
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
@@ -34,7 +35,11 @@ internal class AndroidInterruptedHikeNotifier @Inject constructor(@ApplicationCo
         context.getSystemService(NotificationManager::class.java)
             ?.createNotificationChannel(interruptedHikeChannel(context))
         val walkedHikeId = hike.walkedHikeId
-        val title = if (walkedHikeId == null) R.string.interrupted_recording_title else R.string.interrupted_walk_title
+        val title = when {
+            walkedHikeId != null -> R.string.interrupted_walk_title
+            hike.why == HikeInterruption.NOT_STARTED -> CoreUiR.string.activity_walk_start_refused_title
+            else -> R.string.interrupted_recording_title
+        }
         val body = context.getString(hike.why.body)
         val launch = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
             .setPackage(context.packageName)
@@ -77,6 +82,7 @@ internal class AndroidInterruptedHikeNotifier @Inject constructor(@ApplicationCo
             HikeInterruption.NOT_WRITTEN -> R.string.interrupted_hike_not_written
             HikeInterruption.LOCATION_NOT_ALLOWED -> R.string.interrupted_hike_location_not_allowed
             HikeInterruption.NO_LOCATION -> R.string.interrupted_hike_no_location
+            HikeInterruption.NOT_STARTED -> CoreUiR.string.activity_walk_start_refused_body
             HikeInterruption.NOT_SAVED -> R.string.interrupted_hike_not_saved
             HikeInterruption.APP_CLOSED -> R.string.interrupted_hike_app_closed
         }

@@ -27,7 +27,9 @@ import kotlinx.coroutines.launch
  * the hiker resumed, stopped, or discarded; coming to another screen leaves it, and so does a new
  * process, until it knows what became of the recording. What the hiker's own Stop or Discard ran
  * into where they pressed it ([RecordingFailure.TooShort], [RecordingFailure.Discard]) is no
- * interruption, and neither is a refused Resume, which leaves the pause as it was.
+ * interruption, and neither is a refused Resume, which leaves the pause as it was. A Start that
+ * Android refused is told of although no recording came of it: it refuses one only when the app left
+ * the screen right after the tap, with a hiker who takes the hike for recorded.
  *
  * ## A process that ended
  *
@@ -116,7 +118,7 @@ class InterruptedHikeNotice @Inject constructor(
 
     /** What the recording's state means for the notice. */
     private sealed interface Standing {
-        data class Interrupted(val sessionId: String, val why: HikeInterruption) : Standing
+        data class Interrupted(val sessionId: String?, val why: HikeInterruption) : Standing
 
         /** A recording an earlier process left waits for the hiker's answer, or was not looked at yet. */
         data object Unanswered : Standing
@@ -132,7 +134,8 @@ class InterruptedHikeNotice @Inject constructor(
             phase == RecordingPhase.RECOVERING ||
             (phase == RecordingPhase.IDLE && !recoverySettled)
         return when {
-            session != null && interruption != null -> Standing.Interrupted(session, interruption)
+            interruption != null && (session != null || interruption == HikeInterruption.NOT_STARTED) ->
+                Standing.Interrupted(session, interruption)
             waits -> Standing.Unanswered
             else -> Standing.Settled
         }
@@ -141,8 +144,8 @@ class InterruptedHikeNotice @Inject constructor(
     private fun RecordingFailure.interruption(): HikeInterruption? = when (this) {
         RecordingFailure.LocationDenied,
         RecordingFailure.PreciseLocationRequired -> HikeInterruption.LOCATION_NOT_ALLOWED
-        RecordingFailure.LocationUnavailable,
-        RecordingFailure.StartRefused -> HikeInterruption.NO_LOCATION
+        RecordingFailure.LocationUnavailable -> HikeInterruption.NO_LOCATION
+        RecordingFailure.StartRefused -> HikeInterruption.NOT_STARTED
         is RecordingFailure.Storage ->
             if (isPhoneFull) HikeInterruption.STORAGE_FULL else HikeInterruption.NOT_WRITTEN
         RecordingFailure.StorageUnavailable -> HikeInterruption.NOT_WRITTEN

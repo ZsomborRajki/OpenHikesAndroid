@@ -45,7 +45,6 @@ class InterruptedHikeNoticeTest {
             RecordingFailure.LocationDenied to HikeInterruption.LOCATION_NOT_ALLOWED,
             RecordingFailure.PreciseLocationRequired to HikeInterruption.LOCATION_NOT_ALLOWED,
             RecordingFailure.LocationUnavailable to HikeInterruption.NO_LOCATION,
-            RecordingFailure.StartRefused to HikeInterruption.NO_LOCATION,
             RecordingFailure.Storage("No space left on device", isPhoneFull = true) to HikeInterruption.STORAGE_FULL,
             RecordingFailure.Storage("Journal is damaged") to HikeInterruption.NOT_WRITTEN,
             RecordingFailure.StorageUnavailable to HikeInterruption.NOT_WRITTEN,
@@ -57,6 +56,27 @@ class InterruptedHikeNoticeTest {
             publish(failed(failure))
             assertWithMessage("$failure").that(shade.recording).isEqualTo(reason)
         }
+    }
+
+    @Test
+    fun aStartRefusedAsTheAppLeftTheScreenIsToldThoughNoRecordingCameOfIt() = runTest {
+        startedNotice()
+
+        publish(RecordingSessionState(phase = RecordingPhase.FAILED, failure = RecordingFailure.StartRefused))
+        assertThat(shade.recording).isEqualTo(HikeInterruption.NOT_STARTED)
+
+        publish(RecordingSessionState(recoverySettled = true))
+        assertThat(shade.recording).isNull()
+    }
+
+    /** Denied where the hiker was asked, for a recording that never was: the screen has said it. */
+    @Test
+    fun aPermissionNotGivenAtTheStartIsNoInterruption() = runTest {
+        startedNotice()
+
+        publish(RecordingSessionState(phase = RecordingPhase.FAILED, failure = RecordingFailure.LocationDenied))
+
+        assertThat(shade.told).isEmpty()
     }
 
     @Test

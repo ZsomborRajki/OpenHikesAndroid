@@ -19,8 +19,11 @@ enum class HikeInterruption {
     /** Precise location is not allowed for OpenHikes any more. */
     LOCATION_NOT_ALLOWED,
 
-    /** Precise location is allowed, and Android gives none: it took no request for it, or refused the service. */
+    /** Precise location is allowed, and Android took no request for it. */
     NO_LOCATION,
+
+    /** Android refused the service to a recording that had only just begun: there is none, and nothing to keep. */
+    NOT_STARTED,
 
     /** The hike was stopped and could not be saved into the library. */
     NOT_SAVED,

@@ -27,7 +27,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The two ways a recording under way ends by itself in a living process, with the app's screen off. */
+/**
+ * The two ways a recording under way ends by itself in a living process, with the app's screen off,
+ * and the one a recording never begins.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -96,6 +99,27 @@ class RecordingEndedInBackgroundTest {
     }
 
     @Test
+    fun aStartRefusedBecauseTheScreenWentOffRightAfterTheTapTellsTheHiker() = runTest {
+        val launch =
+            launchRecordingEngine(StandardTestDispatcher(testScheduler), journalDir, LibraryStorage.Durable, clock)
+        try {
+            startNotice(launch)
+            launch.serviceBridge.nextEnsureStartedError = SecurityException("Not in the foreground any more")
+            launch.controller.start()
+            runCurrent()
+
+            assertThat(launch.controller.state.value.sessionId).isNull()
+            assertTheShadeSays("Couldn’t start hike")
+
+            launch.controller.start()
+            runCurrent()
+            assertThat(shade()).isEmpty()
+        } finally {
+            launch.end()
+        }
+    }
+
+    @Test
     fun whatWasRecordedUntilThenIsSavedAlsoWhenTheLibraryCouldNotBeOpened() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         for (library in listOf(LibraryStorage.Durable, TEMPORARY_LIBRARY)) {
@@ -138,10 +162,12 @@ class RecordingEndedInBackgroundTest {
         applicationScope = launch.scope
     ).start()
 
-    private fun assertTheShadeSaysTheRecordingStopped() {
+    private fun assertTheShadeSaysTheRecordingStopped() = assertTheShadeSays("Recording stopped")
+
+    private fun assertTheShadeSays(title: String) {
         assertThat(shade()).hasSize(1)
         assertThat(shade().single().extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
-            .isEqualTo("Recording stopped")
+            .isEqualTo(title)
     }
 
     private fun shade() = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications

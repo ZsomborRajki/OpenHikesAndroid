@@ -75,13 +75,23 @@ class AndroidInterruptedHikeNotifierTest {
 
     @Test
     fun everyReasonHasASentenceOfItsOwnAndEachSaysTheHikeIsKept() {
-        val sentences = HikeInterruption.entries.map { why ->
+        val stopped = HikeInterruption.entries - HikeInterruption.NOT_STARTED
+        val sentences = stopped.map { why ->
             notifier.tell(InterruptedHike(why))
             shown().single().text(NotificationCompat.EXTRA_BIG_TEXT).also {
                 assertWithMessage("$why").that(it).endsWith("Everything so far is kept.")
             }
         }
-        assertThat(sentences.toSet()).hasSize(HikeInterruption.entries.size)
+        assertThat(sentences.toSet()).hasSize(stopped.size)
+    }
+
+    @Test
+    fun aRecordingThatNeverBeganIsNotSaidToBeKept() {
+        notifier.tell(InterruptedHike(HikeInterruption.NOT_STARTED))
+
+        assertThat(shown().single().text(NotificationCompat.EXTRA_TITLE)).isEqualTo("Couldn’t start hike")
+        assertThat(shown().single().text(NotificationCompat.EXTRA_BIG_TEXT))
+            .isEqualTo("Your hike hasn’t started. Try starting it again in a moment.")
     }
 
     @Test
