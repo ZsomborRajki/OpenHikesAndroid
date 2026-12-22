@@ -143,6 +143,26 @@ class WatchSurfacesSyncTest {
     }
 
     @Test
+    fun aWalksOwnPauseThatBecomesTheHikersRedrawsTheTile() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingFixtures.active(isAutoPaused = true))
+        var tileRefreshes = 0
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
+        runCurrent()
+
+        watch.value = WatchRecordingFixtures.active(isPaused = true)
+        runCurrent()
+
+        assertThat(tileRefreshes).isEqualTo(1)
+    }
+
+    @Test
     fun aWalkFoundInterruptedRedrawsTheTile() = runTest {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)

@@ -56,6 +56,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -94,6 +95,9 @@ class RecordingViewModel @Inject constructor(
     mapFocusGate: MapFocusGate = MapFocusGate()
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
+
+    /** What the dialogs hold now, the typed name among it. [uiState] repeats it a moment later. */
+    internal val dialogs: StateFlow<RecordingDialogState> = dialogState.asStateFlow()
     private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
@@ -707,7 +711,7 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    private data class RecordingDialogState(
+    internal data class RecordingDialogState(
         val stopDialogStep: RecordingStopStep? = null,
         val offeredTitle: String = "",
         val stopNameDraft: String = "",

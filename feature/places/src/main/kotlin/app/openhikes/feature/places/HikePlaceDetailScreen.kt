@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,8 +47,10 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberDisplayName
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -70,8 +73,8 @@ fun HikePlaceDetailRoute(
     openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val editName = viewModel.editName.collectAsStateWithLifecycle()
-    val editNote = viewModel.editNote.collectAsStateWithLifecycle()
+    val editName = viewModel.editName.collectAsCurrentValue()
+    val editNote = viewModel.editNote.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -114,8 +117,8 @@ fun HikePlaceDetailRoute(
         onEditNoteChange = viewModel::onEditNoteChange,
         onSaveEdit = viewModel::onSaveEdit,
         onCancelEdit = viewModel::onCancelEdit,
-        editNameProvider = { editName.value },
-        editNoteProvider = { editNote.value },
+        editNameProvider = editName,
+        editNoteProvider = editNote,
         onRequestRemove = viewModel::onRequestRemove,
         onConfirmRemove = viewModel::onConfirmRemove,
         onCancelRemove = viewModel::onCancelRemove,
@@ -485,12 +488,13 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
     } else {
         stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
     }
+    val typed = rememberTypedText(ownerText = nameProvider, onTextChange = onNameChange)
     OutlinedTextField(
-        value = nameProvider(),
-        onValueChange = onNameChange,
+        state = typed.state,
+        inputTransformation = typed.report,
         label = { Text(text = stringResource(R.string.places_field_name)) },
         placeholder = { Text(text = placeholder) },
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -501,13 +505,13 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
 /** Reads the note itself, as [HikePlaceNameField] does the name. */
 @Composable
 private fun HikePlaceNoteField(noteProvider: () -> String, onNoteChange: (String) -> Unit) {
+    val typed = rememberTypedText(ownerText = noteProvider, onTextChange = onNoteChange)
     OutlinedTextField(
-        value = noteProvider(),
-        onValueChange = onNoteChange,
+        state = typed.state,
+        inputTransformation = typed.report,
         label = { Text(text = stringResource(R.string.places_field_note)) },
         placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
-        minLines = 2,
-        maxLines = 5,
+        lineLimits = PlaceNoteLineLimits,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)

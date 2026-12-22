@@ -36,6 +36,7 @@ import app.openhikes.core.model.OfflineDirectoryItem
 import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineDirectorySectionKind
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -58,9 +59,11 @@ fun OfflineMapsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
+    val searchText = viewModel.searchQuery.collectAsCurrentValue()
 
     OfflineMapsScreen(
         uiState = uiState,
+        searchText = searchText,
         navigation = if (overMap) SheetHeaderNavigation.CLOSE else SheetHeaderNavigation.BACK,
         onBack = onBack,
         onSearchQueryChange = viewModel::onSearchQueryChange,
@@ -92,6 +95,7 @@ fun OfflineMapsRoute(
 
 /**
  * Stateless Material 3 Expressive Offline Maps screen used by runtime, previews, and tests.
+ * [searchText] reads the search as [onSearchQueryChange] left it, ahead of the list in [uiState].
  */
 @Composable
 fun OfflineMapsScreen(
@@ -114,6 +118,7 @@ fun OfflineMapsScreen(
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    searchText: () -> String = { uiState.searchQuery },
     navigation: SheetHeaderNavigation = SheetHeaderNavigation.CLOSE,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onRetryFailedOptions: () -> Unit = {},
@@ -132,6 +137,7 @@ fun OfflineMapsScreen(
         if (uiState.showsSearchAndSortBar) {
             OfflineMapsSearchAndSortBar(
                 searchQuery = uiState.searchQuery,
+                searchText = searchText,
                 sort = uiState.sort,
                 availableSorts = uiState.availableSorts,
                 onSearchQueryChange = onSearchQueryChange,

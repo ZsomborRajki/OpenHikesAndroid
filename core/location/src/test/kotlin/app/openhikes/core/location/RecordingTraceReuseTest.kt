@@ -10,6 +10,7 @@ import app.openhikes.core.model.RecordingTraceBuilder
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.testing.AutoPauseWalkFixture
 import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -200,6 +201,29 @@ class RecordingTraceReuseTest {
             assertThat(snapshotBeforeStop.pointCount).isEqualTo(walkCount + 2)
             assertThat(snapshotBeforeStop.points).isEqualTo(beforeStopPoints)
             assertThat(snapshotBeforeStop.points.last()).isEqualTo(standingFix)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    /** The watch's recorder is held to the same fixture, so a rest breaks a hike alike on either device. */
+    @Test
+    fun aWalkWithARestKeepsWhatTheWatchKeepsOfIt() = runTest {
+        val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
+        try {
+            harness.controller.start()
+            val startMillis = harness.clock.now().toEpochMilli()
+
+            AutoPauseWalkFixture.fixes(startMillis).values.forEach { fix ->
+                harness.clock.advanceBy(Duration.ofSeconds(5))
+                harness.locationFeed.emitFix(fix)
+            }
+
+            val points = harness.controller.trace.value.points
+            assertThat(points.map { (checkNotNull(it.timestampEpochMillis) - startMillis) / 1_000L })
+                .containsExactlyElementsIn(AutoPauseWalkFixture.KEPT_SECONDS).inOrder()
+            assertThat(points.filter { it.boundary == RouteBoundary.PAUSED }.map { it.timestampEpochMillis })
+                .containsExactly(startMillis + AutoPauseWalkFixture.RESUMED_AT_SECOND * 1_000L)
         } finally {
             harness.scope.cancel()
         }

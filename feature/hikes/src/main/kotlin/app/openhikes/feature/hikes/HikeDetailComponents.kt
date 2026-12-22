@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +54,7 @@ import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.components.routeSwatchGround
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.uppercaseForLabel
@@ -113,7 +114,7 @@ internal fun HikeDetailHeader(
     hike: Hike,
     lineSketch: HikeLineSketch?,
     isRenaming: Boolean,
-    titleDraft: String,
+    titleDraft: () -> String,
     onTitleDraftChange: (String) -> Unit,
     onCommitRename: () -> Unit,
     onCancelRename: () -> Unit
@@ -157,11 +158,12 @@ internal fun HikeDetailHeader(
 
 @Composable
 private fun RenameTitleEditor(
-    draft: String,
+    draft: () -> String,
     onDraftChange: (String) -> Unit,
     onCommit: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val typedTitle = rememberTypedText(ownerText = draft, onTextChange = onDraftChange)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(CardCornerRadius),
@@ -172,12 +174,12 @@ private fun RenameTitleEditor(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                singleLine = true,
+                state = typedTitle.state,
+                inputTransformation = typedTitle.report,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 label = { Text(stringResource(R.string.hike_detail_rename_label)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onCommit() }),
+                onKeyboardAction = { onCommit() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(OpenHikesTestTags.HIKE_TITLE_FIELD)

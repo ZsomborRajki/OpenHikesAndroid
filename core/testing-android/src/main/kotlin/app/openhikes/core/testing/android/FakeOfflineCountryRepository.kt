@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.yield
 
 /**
  * Deterministic in-memory [OfflineCountryRepository] fake for ViewModel and Compose unit tests.
@@ -177,10 +178,11 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
     /**
      * Like the real repository, a removal changes nothing while [refuseRemovals] is set, as when the
      * list on disk cannot be written, and answers [OfflineRemovalOutcome.Failed]. Each removal first
-     * waits for the first gate in [removalGates], if any.
+     * waits for the first gate in [removalGates], if any; without one it still lets others run first,
+     * as the write does.
      */
     private suspend fun remove(removal: OfflineRemoval?): OfflineRemovalOutcome {
-        removalGates.removeFirstOrNull()?.await()
+        removalGates.removeFirstOrNull()?.await() ?: yield()
         // Checked again after the gate: what was asked may be gone by then.
         val live = removal?.let { stateFlow.value.retryOf(it) }
         return when {

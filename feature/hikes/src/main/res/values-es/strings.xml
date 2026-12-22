@@ -256,6 +256,11 @@
         <item quantity="many">%1$d de fotos (%2$s) no se importaron porque Android no puede abrirlas.</item>
         <item quantity="other">%1$d fotos (%2$s) no se importaron porque Android no puede abrirlas.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d foto (%2$s) no se importó porque es demasiado grande.</item>
+        <item quantity="many">%1$d de fotos (%2$s) no se importaron porque son demasiado grandes.</item>
+        <item quantity="other">%1$d fotos (%2$s) no se importaron porque son demasiado grandes.</item>
+    </plurals>
     <string name="hikes_import_landed">Se importó «%1$s».</string>
     <string name="hikes_import_landed_open">Abrir</string>
     <string name="hikes_importing_file_of">Importando archivo %1$d de %2$d…</string>

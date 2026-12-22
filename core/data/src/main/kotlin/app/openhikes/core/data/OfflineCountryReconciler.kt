@@ -373,7 +373,7 @@ internal fun OfflineCountryDownload.toPending(): PendingCountryDownload = Pendin
     country = country,
     roles = roles,
     pausedConserving = phase == OfflineDownloadPhase.PAUSED_CONSERVING,
-    failure = if (phase == OfflineDownloadPhase.FAILED) failure ?: OfflineDownloadFailure.CONNECTION else null,
+    failure = if (isStopped) failure ?: OfflineDownloadFailure.CONNECTION else null,
     connectionRetry = connectionRetry
 )
 

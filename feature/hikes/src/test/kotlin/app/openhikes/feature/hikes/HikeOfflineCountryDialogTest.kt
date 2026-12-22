@@ -246,6 +246,8 @@ class HikeOfflineCountryDialogTest {
         assertDownloadProgress("%70 · 700 B / 1 KB", fraction = 0.70f)
         composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.RETRYING) }
         assertDownloadProgress("%70 · Otomatik olarak yeniden deneniyor", fraction = 0.70f, isAnnounced = true)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.STARTING) }
+        assertDownloadProgress("Denetleniyor…", fraction = null)
         composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.CHECKING, writtenBytes = 1_000L) }
         assertDownloadProgress("Denetleniyor…", fraction = null)
 

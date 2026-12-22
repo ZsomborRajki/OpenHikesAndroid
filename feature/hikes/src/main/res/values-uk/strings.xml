@@ -271,6 +271,12 @@
         <item quantity="many">%1$d фото (%2$s) не імпортовано: Android не може їх відкрити.</item>
         <item quantity="other">%1$d фото (%2$s) не імпортовано: Android не може їх відкрити.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d фото (%2$s) не імпортовано: завеликий розмір.</item>
+        <item quantity="few">%1$d фото (%2$s) не імпортовано: завеликий розмір.</item>
+        <item quantity="many">%1$d фото (%2$s) не імпортовано: завеликий розмір.</item>
+        <item quantity="other">%1$d фото (%2$s) не імпортовано: завеликий розмір.</item>
+    </plurals>
     <string name="hikes_import_landed">Імпортовано похід «%1$s».</string>
     <string name="hikes_import_landed_open">Відкрити</string>
     <string name="hikes_importing_file_of">Імпорт файлу %1$d з %2$d…</string>

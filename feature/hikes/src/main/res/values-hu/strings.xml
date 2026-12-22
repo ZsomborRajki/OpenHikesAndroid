@@ -241,6 +241,10 @@
         <item quantity="one">%1$d fotó (%2$s) nem lett importálva, mert az Android nem tudja megnyitni.</item>
         <item quantity="other">%1$d fotó (%2$s) nem lett importálva, mert az Android nem tudja megnyitni őket.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_too_large">
+        <item quantity="one">%1$d fotó (%2$s) nem lett importálva, mert túl nagy.</item>
+        <item quantity="other">%1$d fotó (%2$s) nem lett importálva, mert túl nagyok.</item>
+    </plurals>
     <string name="hikes_import_landed">A(z) „%1$s” túra importálva.</string>
     <string name="hikes_import_landed_open">Megnyitás</string>
     <string name="hikes_importing_file_of">Fájl importálása: %1$d / %2$d…</string>

@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Τηλέφ.: παύση</string>
     <string name="tile_watch_recording_title">Στο ρολόι</string>
     <string name="tile_watch_paused_title">Ρολόι: παύση</string>
+    <string name="tile_watch_auto_paused_title">Αυτόμ. παύση</string>
     <string name="phone_recording_title">Στο τηλέφωνο</string>
     <string name="phone_paused_title">Σε παύση στο τηλέφωνο</string>
     <string name="phone_checking">Έλεγχος τηλεφώνου…</string>
@@ -92,6 +93,7 @@
 
     <string name="watch_recording_title">Εγγραφή σε αυτό το ρολόι</string>
     <string name="watch_paused_title">Σε παύση σε αυτό το ρολόι</string>
+    <string name="watch_auto_paused_title">Αυτόματη παύση</string>
     <string name="watch_action_pause_description">Παύση καταγραφής στο ρολόι</string>
     <string name="watch_action_resume_description">Συνέχιση καταγραφής στο ρολόι</string>
     <string name="watch_action_stop_description">Διακοπή καταγραφής στο ρολόι</string>

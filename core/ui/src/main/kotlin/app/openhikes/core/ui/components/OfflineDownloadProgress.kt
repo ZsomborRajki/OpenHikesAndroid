@@ -20,7 +20,8 @@ import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.storageSizeText
 
 /**
- * Transfer progress for an active offline download. A null fraction indicates verification.
+ * Transfer progress for an active offline download. A null fraction indicates verification, or a
+ * Try Again that is still reading the server's list.
  * [isRetrying] while the download waits to try again after a connection error.
  */
 data class OfflineDownloadProgress(val fraction: Float?, val label: String, val isRetrying: Boolean = false)
@@ -47,7 +48,7 @@ fun offlineDownloadProgress(
         )
     )
 
-    OfflineDownloadPhase.CHECKING ->
+    OfflineDownloadPhase.STARTING, OfflineDownloadPhase.CHECKING ->
         OfflineDownloadProgress(null, stringResource(R.string.offline_download_status_checking))
 
     OfflineDownloadPhase.FAILED, null -> null

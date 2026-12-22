@@ -187,6 +187,18 @@ class PhoneRecordingTileContentTest {
     }
 
     @Test
+    fun aWatchHikeThatPausedItselfSaysSoAndOffersResume() {
+        val walk = WatchRecordingFixtures.active(isAutoPaused = true)
+
+        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+
+        assertThat(content.title).isEqualTo("Auto-paused")
+        assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
+        assertThat(content.isClockRunning).isFalse()
+        assertThat(content.spoken).isEqualTo("Auto-paused, On this watch, 12 minutes, 0 meters")
+    }
+
+    @Test
     fun aWatchHikePausedForEndedLocationOpensTheAppToResume() {
         val walk = WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true)
 

@@ -32,7 +32,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
-import app.openhikes.core.model.UnopenedPhotos
+import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -304,11 +304,11 @@ class HikeLibraryScreenTest {
 
     @Test
     fun aReportNamingLongFilesAtDoubleFontKeepsDismissAndTheListInReach() {
-        val names = List(UnopenedPhotos.MAX_NAMES) { "W".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…" }
+        val names = List(LeftOutPhotos.MAX_NAMES) { "W".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…" }
         val report = GpxImportReport(
             importedCount = 1,
             offeredTrackCount = 1,
-            unopenedPhotos = UnopenedPhotos(count = 5, fileNames = names)
+            tooLargePhotos = LeftOutPhotos(count = 5, fileNames = names)
         )
         var dismissed = false
         composeRule.setContent {

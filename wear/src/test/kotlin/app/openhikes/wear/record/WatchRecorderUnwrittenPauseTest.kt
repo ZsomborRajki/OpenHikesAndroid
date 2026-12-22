@@ -22,6 +22,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -77,6 +78,7 @@ class WatchRecorderUnwrittenPauseTest {
                 backgroundScope
             ),
             units = { DistanceUnit.METRIC },
+            autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = disk,
             scope = backgroundScope
