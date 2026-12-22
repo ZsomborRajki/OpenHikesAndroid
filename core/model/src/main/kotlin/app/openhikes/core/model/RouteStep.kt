@@ -117,7 +117,12 @@ object RouteSteps {
 
     fun maximumPoints(fromCount: Int): Int = fromCount * 2 + MAXIMUM_PATH_COORDINATES
 
-    fun applying(steps: List<RouteStep>, toLine: List<RouteCoordinate>): Applied {
+    /** A step that would take the line past [limit] points is left out. */
+    fun applying(
+        steps: List<RouteStep>,
+        toLine: List<RouteCoordinate>,
+        limit: Int = maximumPoints(toLine.size)
+    ): Applied {
         var route = toLine
         var movesStart = false
         var movesEnd = false
@@ -125,7 +130,6 @@ object RouteSteps {
         var recorded = clock
         var lastStepChangedLine = false
         var clockedRoute: List<RouteCoordinate> = emptyList()
-        val limit = maximumPoints(toLine.size)
 
         for (step in steps) {
             val before = route
