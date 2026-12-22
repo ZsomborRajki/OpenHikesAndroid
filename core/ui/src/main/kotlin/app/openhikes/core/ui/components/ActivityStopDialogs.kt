@@ -343,7 +343,8 @@ fun WalkStartRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier)
 }
 
 /**
- * Error dialog shown when pausing or resuming a trail walk from the Map Activity Capsule fails.
+ * Error dialog shown when pausing or resuming a trail walk from the Map Activity Capsule fails, or
+ * resuming a recording there.
  */
 @Composable
 fun WalkPhaseRefusedDialog(requestedPhase: TrailWalkPhase, onDismiss: () -> Unit, modifier: Modifier = Modifier) {

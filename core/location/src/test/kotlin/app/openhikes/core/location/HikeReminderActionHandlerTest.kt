@@ -47,6 +47,18 @@ class HikeReminderActionHandlerTest {
     }
 
     @Test
+    fun aResumeAndroidRefusedIsAnsweredAsNotDone() = runTest {
+        val recording = LocalFakeRecordingController()
+        recording.start()
+        recording.pause()
+        recording.refusesResume = true
+        val handler = HikeReminderActionHandler(recording, StubTrailWalkController())
+
+        assertThat(handler.perform(HikeReminderAction.RESUME, HikeReminderKind.RESUME_RECORDING)).isFalse()
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+    }
+
+    @Test
     fun receiverDispatchesBroadcastIntentToActionHandler() = runTest {
         val recording = LocalFakeRecordingController()
         recording.start()

@@ -3,6 +3,8 @@ package app.openhikes.core.location
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Pauses and resumes the walk under [DefaultTrailWalkController]'s lock, each only once its
@@ -68,9 +70,14 @@ internal class TrailWalkPhaseSupport(
         publishFlows(now)
     }
 
-    /** A walk that already waits for Location goes on by itself, the moment there is anything to go on with. */
+    /**
+     * A walk that already waits for Location goes on by itself, the moment there is anything to go
+     * on with. Any other goes on now, to the end though whoever asked is gone: a refusal halfway
+     * would otherwise leave it shown as followed.
+     */
     suspend fun resumeLocked(current: TrailWalkRecord, now: Long): Boolean =
-        (runtime.isLocationOff && runtime.location.isLocationOff) || goOnLocked(current, now)
+        (runtime.isLocationOff && runtime.location.isLocationOff) ||
+            withContext(NonCancellable) { goOnLocked(current, now) }
 
     private suspend fun goOnLocked(current: TrailWalkRecord, now: Long): Boolean {
         val resumed = current.resumedAt(now)

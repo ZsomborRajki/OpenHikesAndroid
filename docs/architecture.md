@@ -798,8 +798,10 @@ own crash-safe journal and hands it to the phone's library.
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
   `QuickSettingsRecordingCoordinator.stopActiveRecording`, so a short hike with
-  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. There is no
-  Start: a `location` foreground service cannot start from the background.
+  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. A Resume that
+  Android refuses, as it can with the app closed, is answered the same way and
+  leaves the recording paused. There is no Start: a `location` foreground service
+  cannot start from the background.
 - **When the phone sends (`WatchMirrorPublication`):** state changes at once;
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every

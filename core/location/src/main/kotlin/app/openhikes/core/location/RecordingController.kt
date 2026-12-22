@@ -89,9 +89,9 @@ data class RecordingSessionState(
     val controlPhase: RecordingPhase
         get() = if (isLocationOff) RecordingPhase.RECORDING else phase
 
-    /** This session in [next], with no pause of the engine's own under way. */
+    /** This session in [next], with no pause of the engine's own under way and no failure to tell of. */
     internal fun movedTo(next: RecordingPhase): RecordingSessionState =
-        copy(phase = next, isAutoPaused = false, isLocationOff = false)
+        copy(phase = next, isAutoPaused = false, isLocationOff = false, failure = null)
 }
 
 /**
@@ -199,6 +199,10 @@ interface RecordingController {
 
     suspend fun pause(expectedSessionId: String? = null)
 
+    /**
+     * Goes on from a pause. When Android will not let the location service run, the recording stays
+     * paused with [RecordingFailure.ResumeRefused] as its [RecordingSessionState.failure].
+     */
     suspend fun resume(expectedSessionId: String? = null)
 
     suspend fun settledStopStep(): RecordingStopStep? = settledStopDecision()?.step

@@ -16,6 +16,7 @@ import app.openhikes.core.model.CapsulePauseControl
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapActivityCapsuleControls
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrailWalkPhase
@@ -194,7 +195,12 @@ internal class MapActivityCapsuleCoordinator(
         scope.launch {
             when (pauseControl) {
                 CapsulePauseControl.PAUSE -> recordingController.pause(expectedSessionId)
-                CapsulePauseControl.RESUME -> recordingController.resume(expectedSessionId)
+                CapsulePauseControl.RESUME -> {
+                    recordingController.resume(expectedSessionId)
+                    if (recordingController.state.value.failure == RecordingFailure.ResumeRefused) {
+                        walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.FOLLOWING) }
+                    }
+                }
             }
         }
     }

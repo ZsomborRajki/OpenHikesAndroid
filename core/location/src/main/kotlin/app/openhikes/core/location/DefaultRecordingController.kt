@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -389,7 +390,11 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext) {
+    /**
+     * Carried through once asked for, though whoever asked is gone: a screen closed meanwhile, or
+     * the service a notification's Resume came to, which stops when Android refuses it the foreground.
+     */
+    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext + NonCancellable) {
         engineMutex.withLock {
             if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
             lifecycleSupport.resume()
@@ -478,6 +483,10 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
+        if (current.failure == RecordingFailure.ResumeRefused) {
+            runtime.stateFlow.value = current.copy(failure = null)
+            return
+        }
         if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
         // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return

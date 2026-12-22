@@ -18,8 +18,12 @@ class FakeRecordingServiceBridge @Inject constructor() : RecordingServiceBridge 
     var isServiceRunning: Boolean = false
         private set
 
-    override fun ensureStarted() {
+    /** Runs in place of Android's answer to each start; it refuses one by throwing. */
+    var onEnsureStarted: (suspend () -> Unit)? = null
+
+    override suspend fun ensureStarted() {
         ensureStartedCount += 1
+        onEnsureStarted?.invoke()
         isServiceRunning = true
     }
 

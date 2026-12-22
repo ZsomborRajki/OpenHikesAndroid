@@ -289,6 +289,7 @@ internal class RecordingAutoPauseSupport(
         runtime.stateFlow.value = runtime.stateFlow.value.copy(
             phase = nextPhase,
             isAutoPaused = false,
+            failure = null,
             isLocationConfirmed = false
         )
         if (!onApplyEnergyProfile(false, false)) return

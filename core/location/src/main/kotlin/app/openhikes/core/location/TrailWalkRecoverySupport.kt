@@ -9,7 +9,9 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Restores an in-progress trail walk at app launch, finalizing stale or route-changed walks and
@@ -93,13 +95,13 @@ internal class TrailWalkRecoverySupport(
                 } else {
                     runtime.location.recordPermissionIssueFrom(registration)
                     if (serviceStarted) runtime.location.stopServiceIfUnused()
-                    pauseWalkWithoutServiceLocked(record, hike, profile, now)
+                    withContext(NonCancellable) { pauseWalkWithoutServiceLocked(record, hike, profile, now) }
                 }
             }
         }
     }
 
-    private fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+    private suspend fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         runtime.adoptWalk(record, hike, profile)
         runtime.syncWalkPauseReminder(record, hike)
         publishFlows(now)

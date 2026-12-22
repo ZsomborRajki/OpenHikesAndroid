@@ -345,6 +345,30 @@ class WatchRecordingMirrorTest {
     }
 
     @Test
+    fun aResumeAndroidRefusesSendsTheHikerToThePhoneAndTheNextOneIsStillTaken() = runTest {
+        startMirror()
+        recording.start()
+        walk(500.0)
+        recording.pause()
+        runCurrent()
+
+        recording.refusesNextResume = true
+        press(WatchRecordingAction.RESUME, id = "r1")
+        runCurrent()
+
+        val refused = outcomes().single()
+        assertThat(refused.refusal).isEqualTo(WatchCommandRefusal.FINISH_ON_PHONE)
+        assertThat(refused.recording.state).isEqualTo(WatchPhoneRecordingState.PAUSED)
+        assertThat(refused.recording.recordingToken).isEqualTo(recording.state.value.sessionId)
+
+        press(WatchRecordingAction.RESUME, id = "r2")
+        runCurrent()
+
+        assertThat(outcomes().last().refusal).isNull()
+        assertThat(outcomes().last().recording.state).isEqualTo(WatchPhoneRecordingState.RECORDING)
+    }
+
+    @Test
     fun stopFromTheWatchSavesAWalkedHikeLikeTheQuickSettingsTile() = runTest {
         startMirror()
         recording.start()

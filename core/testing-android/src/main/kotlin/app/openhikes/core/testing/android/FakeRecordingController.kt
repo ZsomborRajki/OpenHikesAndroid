@@ -78,6 +78,9 @@ class FakeRecordingController(
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
     var nextDiscardFailure: Throwable? = null
+
+    /** Android refuses the next [resume] the location service, once, and the recording stays paused. */
+    var refusesNextResume: Boolean = false
     var stopGate: CompletableDeferred<Unit>? = null
     var settledStopGate: CompletableDeferred<Unit>? = null
     var preStopGate: CompletableDeferred<Unit>? = null
@@ -206,6 +209,11 @@ class FakeRecordingController(
         if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         resumeCount += 1
         if (!stateFlow.value.isActive) return
+        if (refusesNextResume) {
+            refusesNextResume = false
+            stateFlow.value = stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
+            return
+        }
         val resumedPhase = if (statsFlow.value.pointCount > 0) {
             RecordingPhase.RECORDING
         } else {
@@ -424,6 +432,10 @@ class FakeRecordingController(
 
     override fun dismissFailure() {
         val current = stateFlow.value
+        if (current.failure == RecordingFailure.ResumeRefused) {
+            stateFlow.value = current.copy(failure = null)
+            return
+        }
         if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
         if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {

@@ -119,7 +119,8 @@ internal class TrailWalkLocationSupport(
         }
     }
 
-    fun tryEnsureServiceStarted(): Boolean = try {
+    /** Whether the service runs in the foreground now, `false` when Android refused it. */
+    suspend fun tryEnsureServiceStarted(): Boolean = try {
         serviceBridge.ensureStarted()
         true
     } catch (_: SecurityException) {

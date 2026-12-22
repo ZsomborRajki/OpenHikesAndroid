@@ -412,6 +412,27 @@ class MapActivityCapsuleCoordinatorTest {
     }
 
     @Test
+    fun aRecordingAndroidWillNotResumeSaysSoAndStaysPaused() = runTest {
+        val recorder = FakeRecordingController()
+        val coordinator =
+            MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this, FakeAppReviewPrompt())
+        recorder.start()
+        recorder.pause()
+
+        recorder.refusesNextResume = true
+        coordinator.onTogglePause(recordingControls(recorder))
+        advanceUntilIdle()
+        assertThat(recorder.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+        assertThat(coordinator.walkPrompt.value.refusedPhase).isEqualTo(TrailWalkPhase.FOLLOWING)
+
+        coordinator.onDismissWalkPhaseRefused()
+        coordinator.onTogglePause(recordingControls(recorder))
+        advanceUntilIdle()
+        assertThat(recorder.state.value.phase).isNotEqualTo(RecordingPhase.PAUSED)
+        assertThat(coordinator.walkPrompt.value.refusedPhase).isNull()
+    }
+
+    @Test
     fun walkTogglePauseMovesWalkAndReportsRefusalsOrPermissionIssues() = runTest {
         val walkController = FakeTrailWalkController()
         val coordinator = MapActivityCapsuleCoordinator(
