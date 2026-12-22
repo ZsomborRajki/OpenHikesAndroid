@@ -195,6 +195,16 @@ data class RecordingPauseInterval(
         epochMillis > startedAtEpochMillis && (endedAtEpochMillis == null || epochMillis < endedAtEpochMillis)
 }
 
+/** These pauses with one open: a new one from [atEpochMillis], or the one open already, [byHiker] if so asked. */
+fun List<RecordingPauseInterval>.withPauseOpenAt(atEpochMillis: Long, byHiker: Boolean): List<RecordingPauseInterval> {
+    val open = lastOrNull()?.takeIf { it.isOpen }
+    return when {
+        open == null -> this + RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, isByHiker = byHiker)
+        byHiker -> dropLast(1) + open.copy(isByHiker = true)
+        else -> this
+    }
+}
+
 /**
  * JSON sidecar metadata describing an active or crashed recording session.
  */

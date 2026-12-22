@@ -4,11 +4,11 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.RecordingDraftPlacesJournal
 import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.RecordingPauseInterval
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
+import app.openhikes.core.model.withPauseOpenAt
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -469,12 +469,7 @@ class TrackJournal(
     private fun pauseInternal(atEpochMillis: Long, byHiker: Boolean = false) {
         flushInternal()
         val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
-        val intervals = current.pausedIntervals.toMutableList()
-        if (intervals.isEmpty() || intervals.last().endedAtEpochMillis != null) {
-            intervals.add(RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, isByHiker = byHiker))
-        } else if (byHiker) {
-            intervals += intervals.removeAt(intervals.lastIndex).copy(isByHiker = true)
-        }
+        val intervals = current.pausedIntervals.withPauseOpenAt(atEpochMillis, byHiker)
         val updated = current.copy(pausedIntervals = intervals).updatedNow()
         metadata = updated
         writeMetadata(updated)
