@@ -2,12 +2,14 @@ package app.openhikes.feature.weather
 
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
 
 /**
- * Immutable UI state rendered by [WeatherDetailScreen].
+ * Immutable UI state rendered by [WeatherDetailScreen]. [warningWithoutForecast] is the warning the
+ * sheet was opened for while there is no reading to show it in.
  */
 @Immutable
 data class WeatherDetailUiState(
@@ -17,20 +19,24 @@ data class WeatherDetailUiState(
     val units: RegionalUnits = RegionalUnits(),
     val nowEpochMillis: Long = 0L,
     val refreshStatus: WeatherRefreshStatus = WeatherRefreshStatus.IDLE,
-    val hasRefreshFailure: Boolean = refreshStatus == WeatherRefreshStatus.FAILED
+    val hasRefreshFailure: Boolean = refreshStatus == WeatherRefreshStatus.FAILED,
+    val warningWithoutForecast: WeatherAlertSummary? = null
 ) {
     val snapshot: WeatherSnapshot?
         get() = badgeState.snapshot
 
     val displayPlaceName: String?
-        get() = resolvedCityName ?: badgeState.subject?.placeName
+        get() = resolvedCityName ?: askedPlaceName
 
     val eyebrow: String?
         get() {
             val city = resolvedCityName ?: return null
-            val asked = badgeState.subject?.placeName ?: return null
+            val asked = askedPlaceName ?: return null
             return if (asked != city) asked else null
         }
+
+    private val askedPlaceName: String?
+        get() = badgeState.subject?.placeName?.takeUnless { it.isBlank() }
 
     val isReadingStale: Boolean
         get() = snapshot?.isStale(nowEpochMillis) == true
