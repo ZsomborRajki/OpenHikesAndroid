@@ -104,6 +104,9 @@
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="other">作者とライセンスを確認できなかったため、他の人が撮影した写真%1$d枚は読み込まれませんでした。</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_unopened">
+        <item quantity="other">Androidで開けないため、写真%1$d枚（%2$s）は読み込まれませんでした。</item>
+    </plurals>
     <string name="hikes_import_landed">「%1$s」を読み込みました。</string>
     <string name="hikes_import_landed_open">開く</string>
     <string name="hikes_importing_file_of">%2$d件中%1$d件目のファイルを読み込み中…</string>

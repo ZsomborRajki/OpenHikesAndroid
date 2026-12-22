@@ -126,6 +126,9 @@ object PhotoMetadataCodec {
         true
     }.getOrDefault(false)
 
+    /** Whether [stampCreditMetadata] can write to a file of [pathExtension]: [ExifInterface] saves to these alone. */
+    fun canStampCredit(pathExtension: String): Boolean = pathExtension.lowercase() in STAMPABLE_EXTENSIONS
+
     /**
      * Losslessly writes a Wikimedia Commons copy's [credit] into an exported copy [file], never
      * into an original, and returns false when it could not be written.
@@ -158,6 +161,7 @@ object PhotoMetadataCodec {
         return "$degrees/1,$minutes/1,$secondsScaled/$DMS_SCALE"
     }
 
+    private val STAMPABLE_EXTENSIONS = setOf("jpeg", "jpg", "png", "webp")
     private const val MILLISECOND_DIGITS = 3
     private const val MILLIS_PER_SECOND = 1_000L
     private const val MINUTES_PER_DEGREE = 60.0
