@@ -1,7 +1,6 @@
 package app.openhikes.core.ui.components
 
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -36,9 +35,7 @@ class TypedText internal constructor(
     private val onTextChange: (String) -> Unit
 ) {
     /** For the field's `inputTransformation`. It changes nothing in the text. */
-    val report: InputTransformation = object : InputTransformation {
-        override fun TextFieldBuffer.transformInput() = tellOwner(asCharSequence().toString())
-    }
+    val report = InputTransformation { tellOwner(asCharSequence().toString()) }
 
     /** Whether the field is empty, for a clear button: it changes far less often than the text. */
     val isEmpty: Boolean by derivedStateOf { state.text.isEmpty() }
