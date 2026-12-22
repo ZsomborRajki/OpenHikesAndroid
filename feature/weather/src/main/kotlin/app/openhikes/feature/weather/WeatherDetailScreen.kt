@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherAlertSummary
@@ -96,16 +97,20 @@ fun WeatherDetailRoute(
 }
 
 /**
- * Weather Detail destination for one given place, collecting [PlaceWeatherDetailViewModel] state.
+ * Weather Detail destination for one given place, collecting [PlaceWeatherDetailViewModel] state;
+ * for a tapped severe-weather notification, the place its [warning] was checked at.
  */
 @Composable
 fun PlaceWeatherDetailRoute(
     place: WeatherSubject.Place,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    warning: OpenedWeatherWarning? = null,
     viewModel: PlaceWeatherDetailViewModel =
-        hiltViewModel<PlaceWeatherDetailViewModel, PlaceWeatherDetailViewModel.Factory>(key = place.key) { factory ->
-            factory.create(place)
+        hiltViewModel<PlaceWeatherDetailViewModel, PlaceWeatherDetailViewModel.Factory>(
+            key = place.key + warning?.id.orEmpty()
+        ) { factory ->
+            factory.create(place, warning)
         }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -300,6 +305,9 @@ private fun WeatherDetailBody(
     onOpenUrl: (String) -> Unit
 ) {
     val snapshot = uiState.snapshot
+    uiState.warningWithoutForecast?.let { warning ->
+        WeatherAlertsCard(alerts = listOf(warning), palette = palette, onOpenUrl = onOpenUrl)
+    }
     when {
         snapshot != null -> WeatherReadingPanels(
             snapshot = snapshot,

@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
@@ -358,6 +359,31 @@ class WeatherDetailScreenTest {
     }
 
     @Test
+    fun aWarningIsShownWithItsLinkWhileThereIsNoForecast() {
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Unavailable(
+                            WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "")
+                        ),
+                        nowEpochMillis = WeatherTestFixtures.DEFAULT_NOW_MILLIS,
+                        warningWithoutForecast = WeatherTestFixtures.severeAlert("storm-1")
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = { opened += it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertIsDisplayed().performClick()
+        assertThat(opened).containsExactly(WeatherTestFixtures.severeAlert("storm-1").detailsUrl)
+    }
+
+    @Test
     fun unavailableNoticeTriggersRetryAndClose() {
         var retries = 0
         var closes = 0
@@ -393,6 +419,7 @@ class WeatherDetailScreenTest {
         var online = false
         val weatherRepo = toggleableStalePlaceRepository(now) { online }
         val viewModel = PlaceWeatherDetailViewModel(
+            savedState = SavedStateHandle(),
             place = place,
             weatherRepository = weatherRepo,
             userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
@@ -541,6 +568,7 @@ class WeatherDetailScreenTest {
             placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = null)
         }
         val viewModel = PlaceWeatherDetailViewModel(
+            savedState = SavedStateHandle(),
             place = tokyo,
             weatherRepository = weatherRepo,
             userSettingsRepository = FakeUserSettingsRepository(UserSettings()),

@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertSession
@@ -52,11 +53,10 @@ class DefaultWeatherRepositoryTest {
     private class RecordingAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlertNotifier {
         val posted = mutableListOf<Pair<WeatherAlertSummary, String?>>()
         override suspend fun notifySevereAlert(
-            alert: WeatherAlertSummary,
-            placeName: String?,
+            warning: OpenedWeatherWarning,
             postIfCurrent: suspend (post: () -> Boolean) -> Boolean
         ): Boolean = postIfCurrent {
-            posted.add(alert to placeName)
+            posted.add(warning.alert to warning.placeName)
             shouldSucceed
         }
     }

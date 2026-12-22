@@ -106,7 +106,6 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
-import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
@@ -582,15 +581,15 @@ class MapShellViewModel internal constructor(
     internal val cameraCaptureTempStore: CameraCaptureTempStore?
         get() = photoCaptureController.tempStore
 
+    /**
+     * The weather of what the hiker looks at. Where they are, and the hike they are on, reach it
+     * from [app.openhikes.core.location.HikeWeatherSync], which needs no screen.
+     */
     private fun startWeatherCoordination() {
-        val config = launchConfigHolder.current.value
-        val runsWeather = !config.isUiTesting || config.weatherScenarioName != null
+        val runsWeather = launchConfigHolder.current.value.runsWeather
         if (runsWeather) weatherRepository.start()
         locateHikerAtLaunch(feedsWeather = runsWeather)
-        if (runsWeather) {
-            observeWeatherLocationAndRecording()
-            observeWeatherTrailAndSession()
-        }
+        if (runsWeather) observeWeatherFocus()
     }
 
     /**
@@ -618,59 +617,7 @@ class MapShellViewModel internal constructor(
         }
     }
 
-    private fun observeWeatherLocationAndRecording() {
-        viewModelScope.launch {
-            locationFeed.fixes.collect { fix ->
-                weatherRepository.defaultToHiker(fix.coordinate)
-                weatherRepository.hikerMoved(fix.coordinate)
-            }
-        }
-        viewModelScope.launch {
-            var wasRecording = false
-            recordingController.state
-                .map { it.isStoppable && it.sessionId != null }
-                .distinctUntilChanged()
-                .collect { active ->
-                    if (active) {
-                        wasRecording = true
-                        weatherRepository.pinToHiker(
-                            latestRecordingCoordinate() ?: locationFeed.lastKnownCoordinate()
-                        )
-                    } else if (wasRecording) {
-                        wasRecording = false
-                        weatherRepository.unpinFromHiker()
-                    }
-                }
-        }
-        viewModelScope.launch {
-            recordingController.trace
-                .map { it.lastCoordinate }
-                .distinctUntilChanged()
-                .collect { coord ->
-                    val session = recordingController.state.value
-                    if (coord != null && session.isStoppable && session.sessionId != null) {
-                        weatherRepository.hikerMoved(coord)
-                    }
-                }
-        }
-    }
-
-    private fun observeWeatherTrailAndSession() {
-        viewModelScope.launch {
-            combine(
-                recordingController.state.map { it.isStoppable && it.sessionId != null }.distinctUntilChanged(),
-                walkSession
-            ) { recording, walk ->
-                val walkedId = walk.walkedHikeId
-                when {
-                    recording -> WeatherAlertSession.Recording
-                    walk.isWalkActive && walkedId != null -> WeatherAlertSession.Walking(walkedId)
-                    else -> WeatherAlertSession.Browsing
-                }
-            }.distinctUntilChanged().collect { session ->
-                weatherRepository.updateAlertSession(session)
-            }
-        }
+    private fun observeWeatherFocus() {
         viewModelScope.launch {
             mapClaimCoordinator.activeClaim
                 .map { it?.selectedHikeId }

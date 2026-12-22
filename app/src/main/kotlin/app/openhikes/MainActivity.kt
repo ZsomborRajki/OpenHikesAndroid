@@ -19,6 +19,7 @@ import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderController
+import app.openhikes.core.location.HikeWeatherSync
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
@@ -43,7 +44,9 @@ import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.OpenHikesApp
+import app.openhikes.shell.OpenWarningRequest
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
+import app.openhikes.weather.WeatherWarningRelay
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -77,6 +80,9 @@ class MainActivity : ComponentActivity() {
     lateinit var trailWalkController: TrailWalkController
 
     @Inject
+    lateinit var hikeWeatherSync: HikeWeatherSync
+
+    @Inject
     lateinit var hikeReminderController: HikeReminderController
 
     @Inject
@@ -84,6 +90,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
+
+    @Inject
+    lateinit var weatherWarningRelay: WeatherWarningRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
 
@@ -135,9 +144,11 @@ class MainActivity : ComponentActivity() {
             handleLaunchNavigationIntent(intent)
         }
         observeTrustedQuickSettingsCommands()
+        weatherWarningRelay.restoreFrom(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val effectiveLaunchConfig by launchConfigHolder.current.collectAsStateWithLifecycle()
+            val openedWarning by weatherWarningRelay.pending.collectAsStateWithLifecycle()
             OpenHikesTheme {
                 OpenHikesApp(
                     trailMapRenderer = trailMapRenderer,
@@ -148,6 +159,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
+                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) },
                     onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
@@ -167,9 +179,15 @@ class MainActivity : ComponentActivity() {
         onNewIntent(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        weatherWarningRelay.saveTo(outState)
+    }
+
     override fun onStart() {
         super.onStart()
         trailWalkController.onAppForegrounded()
+        hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()

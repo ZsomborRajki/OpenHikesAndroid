@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.WalkDaylight
@@ -22,6 +23,18 @@ private val IdleRefreshState: StateFlow<WeatherRefreshState> =
     MutableStateFlow(WeatherRefreshState()).asStateFlow()
 
 private val NoPlaceQuestion: StateFlow<WeatherPlaceQuestion?> = MutableStateFlow(null).asStateFlow()
+
+/**
+ * The hike as it is this moment. What the weather was told of it ([WeatherRepository.updateAlertSession])
+ * arrives a little later, so this is asked again where being late matters.
+ */
+interface HikeWeatherCheck {
+    /** Whether a request may leave the phone; asked just before each one that the badge or a walk makes. */
+    val mayAsk: Boolean
+
+    /** The hike under way, whose warnings may interrupt; asked just before each one is posted. */
+    val session: WeatherAlertSession
+}
 
 /**
  * Single source of truth for the floating weather badge, cached forecasts, reverse-geocoded
@@ -64,9 +77,28 @@ interface WeatherRepository {
 
     fun focusOnHiker(coordinate: GeoCoordinate)
 
+    /**
+     * Which hike is under way, and so whose weather may interrupt. During a [WeatherAlertSession.Walking]
+     * whose badge is about somewhere else (a place the hiker looked up), their own forecast is kept
+     * beside it, by the same limits, for its warnings alone.
+     */
     fun updateAlertSession(session: WeatherAlertSession)
 
+    /** Asks [hike] from now on before a request or a warning goes out. Without one, both may. */
+    fun checkWith(hike: HikeWeatherCheck) = Unit
+
+    /** Sends what [HikeWeatherCheck.mayAsk] held back, if it is still due. */
+    fun resumeRequests() = Unit
+
     fun refreshNow()
+
+    /**
+     * The hiker opened the notification of [warning], which is not announced again unless it is
+     * upgraded, not even by an announcement already under way or after the app restarts. Answers
+     * whether it still stands: not once it has ended, or a later check of the same place no longer
+     * lists it or an update of it. The badge stays on what it is about.
+     */
+    suspend fun openWarning(warning: OpenedWeatherWarning): Boolean
 
     /**
      * Looks up the town of the place the badge's reading was fetched, for an open forecast sheet.

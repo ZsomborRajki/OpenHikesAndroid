@@ -1,5 +1,6 @@
 package app.openhikes.feature.weather
 
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.UserSettings
@@ -302,6 +303,7 @@ class PlaceWeatherDetailViewModelTest {
         subject: WeatherSubject.Place = place,
         now: Instant = Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
     ) = PlaceWeatherDetailViewModel(
+        savedState = SavedStateHandle(),
         place = subject,
         weatherRepository = weatherRepo,
         userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
