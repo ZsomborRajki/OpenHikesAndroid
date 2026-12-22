@@ -332,13 +332,6 @@ private val ShellNavigationHostState.coversHome: Boolean
     get() = !isHomeOnTop || fillsEntireWindow
 
 /**
- * Whether what is open hides the whole map: a route that fills the window, or the compact layout's
- * full-screen search. A sheet at any height and the side panel leave some of it in sight.
- */
-private fun ShellNavigationHostState.coversMap(shellLayout: ShellLayout): Boolean =
-    fillsEntireWindow || (shellLayout == ShellLayout.BOTTOM_SHEET && isSearchActive)
-
-/**
  * Only the home map takes a dropped pin. Other screens use long presses themselves (Trail Maker,
  * placing a place) or own the map.
  */
