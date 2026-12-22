@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import android.database.SQLException
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
@@ -14,6 +15,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -66,6 +68,40 @@ class HikeDetailFailureCountViewModelTest {
             viewModel.onDismissMessages()
             advanceUntilIdle()
             assertThat(expectMostRecentItem().actionError).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Whatever left them missing: no connection, or a library that refuses them. */
+    @Test
+    fun aRetryThatLeavesCommunityPhotosMissingSaysSoEachTime() = runTest {
+        val repository = FakeHikeRepository(listOf(sampleDetailHike().copy(importedFromListingId = "osm:r/10411")))
+        repository.seedOwedCommunityPhotos(HIKE_ID, CommunityTestFixtures.sampleCommonsPhotos())
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            suspend fun retry(): HikeDetailUiState {
+                viewModel.onRetryMissingCommunityPhotos()
+                advanceUntilIdle()
+                return expectMostRecentItem()
+            }
+
+            repository.communityPhotoDownloadsSucceed = false
+            val offline = retry()
+            assertThat(offline.actionError).isEqualTo(HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED)
+
+            repository.communityPhotoDownloadsSucceed = true
+            repository.nextCommunityPhotoRetryFailure = SQLException("database or disk is full")
+            val refused = retry()
+            assertThat(refused.actionError).isEqualTo(HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED)
+            assertThat(refused.missingCommunityPhotoCount).isEqualTo(2)
+            assertThat(listOf(offline.failureCount, refused.failureCount)).containsExactly(1, 2).inOrder()
+
+            val finished = retry()
+            assertThat(finished.actionError).isNull()
+            assertThat(finished.missingCommunityPhotoCount).isEqualTo(0)
             cancelAndIgnoreRemainingEvents()
         }
     }

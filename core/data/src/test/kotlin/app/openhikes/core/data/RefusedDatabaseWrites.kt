@@ -6,8 +6,8 @@ private val OPERATIONS = listOf("INSERT", "UPDATE", "DELETE")
 
 /**
  * Makes [database] refuse every write to [tables] (all of its tables unless named), or those of
- * [operations] alone, until [allowWrites], as SQLite refuses one when the disk is full: with an `SQLException`, thrown out of
- * the statement, whose transaction is rolled back.
+ * [operations] alone, until [allowWrites], as SQLite refuses one when the disk is full: with an
+ * `SQLException`, thrown out of the statement, whose transaction is rolled back.
  */
 internal fun refuseWrites(
     database: RoomDatabase,

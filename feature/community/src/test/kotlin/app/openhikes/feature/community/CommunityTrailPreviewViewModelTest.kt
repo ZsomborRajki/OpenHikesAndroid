@@ -720,14 +720,6 @@ class CommunityTrailPreviewViewModelTest {
         )
     }
 
-    private fun samplePhotosOnDisk(): List<CommonsTrailPhoto> {
-        val stagedPhoto = File.createTempFile("commons-preview-test-", ".jpg").apply {
-            writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
-            deleteOnExit()
-        }
-        return CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
-    }
-
     private fun createSessionStore(
         context: Context,
         trail: app.openhikes.core.model.CuratedTrail,
@@ -748,14 +740,6 @@ class CommunityTrailPreviewViewModelTest {
         applicationScope = sessionScope.backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
-
-    private fun emptyStopPlaceSearchSource(): StopPlaceSearchSource = object : StopPlaceSearchSource {
-        override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer =
-            TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
-
-        override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
-        override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null
-    }
 
     private data class PreviewTestHarness(
         val trail: app.openhikes.core.model.CuratedTrail,
@@ -778,4 +762,20 @@ class CommunityTrailPreviewViewModelTest {
         /** Back, Close, a new search or another trail: the preview leaves the back stack. */
         fun leavePreview() = ViewModelStore().apply { put("preview", viewModel) }.clear()
     }
+}
+
+private fun samplePhotosOnDisk(): List<CommonsTrailPhoto> {
+    val stagedPhoto = File.createTempFile("commons-preview-test-", ".jpg").apply {
+        writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
+        deleteOnExit()
+    }
+    return CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
+}
+
+private fun emptyStopPlaceSearchSource(): StopPlaceSearchSource = object : StopPlaceSearchSource {
+    override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer =
+        TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
+
+    override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
+    override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null
 }

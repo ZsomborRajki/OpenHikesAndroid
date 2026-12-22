@@ -1,6 +1,5 @@
 package app.openhikes.feature.hikes
 
-import android.database.SQLException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
@@ -629,27 +628,15 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.missingCommunityPhotoCount).isEqualTo(2)
             assertThat(viewModel.uiState.value.isRetryingCommunityPhotos).isFalse()
-            assertThat(viewModel.uiState.value.actionError).isEqualTo(HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED)
 
-            // A library that refuses them is said again, and tells the second time from the first.
             repo.communityPhotoDownloadsSucceed = true
-            repo.nextCommunityPhotoRetryFailure = SQLException("database or disk is full")
-            val failuresSoFar = viewModel.uiState.value.failureCount
-            viewModel.onRetryMissingCommunityPhotos()
-            advanceUntilIdle()
-            assertThat(viewModel.uiState.value.actionError).isEqualTo(HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED)
-            assertThat(viewModel.uiState.value.failureCount).isEqualTo(failuresSoFar + 1)
-
             viewModel.onRetryMissingCommunityPhotos()
             advanceUntilIdle()
             val finished = expectMostRecentItem()
             assertThat(finished.missingCommunityPhotoCount).isEqualTo(0)
-            assertThat(finished.actionError).isNull()
             assertThat(finished.orderedPhotos).hasSize(2)
             // The preview is gone, so the hike offers no staged copies and the library downloads them.
-            assertThat(
-                repo.communityPhotoRetryStagedIds
-            ).containsExactly(emptyList<String>(), emptyList<String>(), emptyList<String>())
+            assertThat(repo.communityPhotoRetryStagedIds).containsExactly(emptyList<String>(), emptyList<String>())
             cancelAndIgnoreRemainingEvents()
         }
     }
