@@ -361,8 +361,7 @@ class HttpElevationSquareDataSourceTest {
         val clock = TestClock(1_780_000_000_000L)
         val landTempFiles = mutableListOf<File>()
         val seaTempFiles = mutableListOf<File>()
-        // A second writer of the same square: a sea answer from a fetch under another archive name,
-        // or another cache over the same directory.
+        // A second writer of the same square: another cache over the same directory.
         val seaWriter = ElevationSquareDiskCache(cacheDir, clock, beforeMoveIntoPlace = { seaTempFiles += it })
         val landWriter = ElevationSquareDiskCache(cacheDir, clock, beforeMoveIntoPlace = { landTemp ->
             landTempFiles += landTemp
@@ -418,6 +417,42 @@ class HttpElevationSquareDataSourceTest {
         } finally {
             offline.scope.cancel()
         }
+    }
+
+    /** The missing square is answered before the retired one has the manifest read again. */
+    @Test
+    fun aBatchThatMeetsARetiredArchiveHalfwayIsCompletedFromTheNewOne() = runTest {
+        val missing = ElevationSquare(row = 338, column = 1_542)
+        val retired = ElevationSquare(row = 338, column = 1_543)
+        val requested = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requested += request.target
+                return when {
+                    request.target.startsWith("/elevation-20261126-20/") -> MockResponse.Builder().code(204).build()
+                    request.target.endsWith("/1542/338.bin") -> MockResponse.Builder().code(404).build()
+                    else -> MockResponse.Builder().code(410).build()
+                }
+            }
+        }
+        val manifestFetches = AtomicInteger(0)
+        val harness = createDataSource(
+            allowsNetwork = true,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            manifestProvider = {
+                if (manifestFetches.incrementAndGet() == 1) {
+                    manifestWithElevation("elevation-20261120-00", revision = 20)
+                } else {
+                    manifestWithElevation("elevation-20261126-20", revision = 21)
+                }
+            }
+        )
+
+        assertThat(harness.dataSource.readSquares(listOf(missing, retired)))
+            .isEqualTo(ElevationSquaresBatchAnswer.Loaded(mapOf(missing to null, retired to null)))
+        assertThat(requested).hasSize(4)
+        assertThat(requested).containsNoDuplicates()
+        harness.scope.cancel()
     }
 
     @Test

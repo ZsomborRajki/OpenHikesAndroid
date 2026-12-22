@@ -214,6 +214,73 @@ class HttpPlaceSquareDataSourceTest {
     }
 
     @Test
+    fun aSquareTheServerSaysIsMissingIsNotTakenForGroundWithNoPlaces() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet()))
+            .isEqualTo(PlaceSquaresAnswer.Unreachable(PlaceSearchOutage.UNAVAILABLE))
+        assertThat(File(tempDir, "place_squares").listFiles().orEmpty()).isEmpty()
+
+        harness.clock.advanceBy(Duration.ofSeconds(61L))
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
+        val back = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+
+        assertThat((back as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Thumsee Kopf")
+        harness.scope.cancel()
+    }
+
+    /** Older versions wrote the same file for ground with no places and for a square missing by mistake. */
+    @Test
+    fun anEmptySquareAnOlderVersionKeptAnswersOfflineAndIsAskedForAgainOnceOnline() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
+        val offline = createDataSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        keepAsOlderVersionsDid(box, offline.clock)
+
+        assertThat(offline.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet()))
+            .isEqualTo(PlaceSquaresAnswer.Places(emptyList()))
+        offline.scope.cancel()
+
+        val online = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
+        val back = online.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+        assertThat((back as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Thumsee Kopf")
+
+        keepAsOlderVersionsDid(box, online.clock)
+        server.enqueue(MockResponse.Builder().code(204).build())
+        repeat(2) {
+            assertThat(online.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet()))
+                .isEqualTo(PlaceSquaresAnswer.Places(emptyList()))
+        }
+        assertThat(server.requestCount).isEqualTo(2)
+        online.scope.cancel()
+    }
+
+    @Test
+    fun oneFailedCheckOfAnOlderVersionsEmptySquarePutsOffTheOthersForAMinute() = runTest {
+        val boxes = listOf(
+            PlaceSearchBox(south = 46.10, west = 10.10, north = 46.20, east = 10.20),
+            PlaceSearchBox(south = 44.10, west = 8.10, north = 44.20, east = 8.20)
+        )
+        val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        boxes.forEach { keepAsOlderVersionsDid(it, harness.clock) }
+        server.enqueue(MockResponse.Builder().code(500).build())
+
+        repeat(2) {
+            assertThat(harness.dataSource.placesInBoxes(boxes, TrailPlaceSymbol.entries.toSet()))
+                .isEqualTo(PlaceSquaresAnswer.Places(emptyList()))
+        }
+        assertThat(server.requestCount).isEqualTo(1)
+
+        harness.clock.advanceBy(Duration.ofSeconds(61L))
+        repeat(2) { server.enqueue(MockResponse.Builder().code(204).build()) }
+        harness.dataSource.placesInBoxes(boxes, TrailPlaceSymbol.entries.toSet())
+        assertThat(server.requestCount).isEqualTo(3)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun aDenseDownloadedSquareAnswersEveryPathWithTheKindsShownBeforeTheLimit() = runTest {
         val square = PlaceSquareGrid.squaresCovering(TrailPointQuery.searchBoxes(VALLEY).single()).single()
         val harness = createDataSource(
@@ -291,6 +358,13 @@ class HttpPlaceSquareDataSourceTest {
 
         assertThat(leftover.exists()).isFalse()
         harness.scope.cancel()
+    }
+
+    private fun keepAsOlderVersionsDid(box: PlaceSearchBox, clock: TestClock) {
+        val directory = CacheDirectory(File(tempDir, "place_squares"), ".ohps", clock)
+        PlaceSquareGrid.squaresCovering(box).forEach { square ->
+            directory.write(PlaceSquareGrid.recordName(square), PlaceSquareFile(emptyList()).encode())
+        }
     }
 
     /** More car parks round the valley's middle than a stand-in reads, and one summit 2.45 km out. */

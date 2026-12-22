@@ -10,14 +10,11 @@ import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.PlaceSquare
 import app.openhikes.core.model.PlaceSquareGrid
-import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
-import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -30,7 +27,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Result of reading pre-built `OHPS` v2 OpenStreetMap place squares for a search region.
@@ -60,18 +56,21 @@ interface PlaceSquareDataSource {
 @Singleton
 @Suppress("LongParameterList")
 internal class HttpPlaceSquareDataSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
-    private val archivesManager: VectorTileArchivesManager,
-    private val tileNetworkPolicy: TileNetworkPolicy,
+    @TileOkHttpClient httpClient: OkHttpClient,
+    archivesManager: VectorTileArchivesManager,
+    tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
     @PlaceSquaresDir cacheDir: File,
     private val downloadedSquares: DownloadedPlaceSquares,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : PlaceSquareDataSource {
-    private val inFlight = ConcurrentHashMap<PlaceSquare, Deferred<SingleSquareResult>>()
-    private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+    private val inFlight = ConcurrentHashMap<PlaceSquare, Deferred<SquareAnswer<PlaceSquareFile>>>()
+    private val server = SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock)
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
+
+    /** By [OpenHikesClock.monotonicMillis]. */
+    private val checksEmptiesFromMillis = AtomicLong(Long.MIN_VALUE)
 
     override suspend fun placesInBoxes(
         boxes: List<PlaceSearchBox>,
@@ -86,9 +85,10 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         var index = 0
         while (failure == null && index < remaining.size) {
             when (val result = readSquare(remaining[index])) {
-                is SingleSquareResult.Loaded -> decoded.add(result.file)
-                SingleSquareResult.Uncovered -> failure = PlaceSquaresAnswer.Uncovered
-                is SingleSquareResult.Failed -> failure = PlaceSquaresAnswer.Unreachable(result.outage)
+                is SquareAnswer.Found -> decoded.add(result.square)
+                SquareAnswer.Uncovered -> failure = PlaceSquaresAnswer.Uncovered
+                is SquareAnswer.Failed ->
+                    failure = PlaceSquaresAnswer.Unreachable(result.outage.toPlaceSearchOutage())
             }
             index += 1
         }
@@ -140,103 +140,45 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
             decoded
         }
 
-    private suspend fun readSquare(square: PlaceSquare): SingleSquareResult = inFlight.joinOrStartSharedFetch(square) {
-        applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-            loadOrFetchSquare(square)
-        }
-    }.await()
+    private suspend fun readSquare(square: PlaceSquare): SquareAnswer<PlaceSquareFile> =
+        inFlight.joinOrStartSharedFetch(square) {
+            applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+                loadOrFetchSquare(square)
+            }
+        }.await()
 
-    private suspend fun loadOrFetchSquare(square: PlaceSquare): SingleSquareResult {
+    /**
+     * A square kept on disk is not asked for again until it is too old, but for an empty one an older
+     * version kept ([SquareFormat.isUnconfirmedEmpty]): that one is asked for once, and stands in when it
+     * cannot be. A check that fails puts off all others for a while, so a search over many such squares
+     * waits for one failing request, not for each.
+     */
+    private suspend fun loadOrFetchSquare(square: PlaceSquare): SquareAnswer<PlaceSquareFile> {
         val name = PlaceSquareGrid.recordName(square)
-        val cached = readCachedSquare(name)
-        val currentSource = archivesManager.activeSource.value
-        val placesArchive = currentSource?.places
-        return when {
-            cached != null -> SingleSquareResult.Loaded(cached)
-            placesArchive == null -> SingleSquareResult.Uncovered
-            !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
-                SingleSquareResult.Failed(PlaceSearchOutage.OFFLINE)
-            isRateLimited() -> SingleSquareResult.Failed(PlaceSearchOutage.RATE_LIMITED)
-            else -> when (val first = fetchSquare(placesArchive.squareTileUrl(square))) {
-                is SquareHttpAnswer.Bytes -> decodeAndCache(name, first.payload)
-                SquareHttpAnswer.Empty -> cacheEmptyAndReturn(name)
-                SquareHttpAnswer.Retired -> retryAfterManifestRefresh(currentSource, name, square)
-                is SquareHttpAnswer.Error -> SingleSquareResult.Failed(first.outage)
-            }
+        val bytes = readCachedBytes(name)
+        val kept = bytes?.let(FORMAT::read)
+        if (kept != null && !isDueForCheck(kept, bytes)) return SquareAnswer.Found(kept)
+        val answer = server.square(
+            format = FORMAT,
+            purpose = TileNetworkPurpose.INTERACTIVE,
+            keep = { fetched -> writeCachedFile(name, fetched) }
+        ) { source -> source.places?.squareTileUrl(square) }
+        if (kept != null && answer is SquareAnswer.Failed && answer.outage == SquareOutage.UNAVAILABLE) {
+            checksEmptiesFromMillis.set(clock.monotonicMillis() + SquareArchiveServer.FAILED_RETRY_MILLIS)
         }
+        return if (kept == null || answer is SquareAnswer.Found) answer else SquareAnswer.Found(kept)
     }
 
-    private suspend fun retryAfterManifestRefresh(
-        retiredSource: VectorTileSource,
-        squareName: String,
-        square: PlaceSquare
-    ): SingleSquareResult {
-        val moved = archivesManager.movedFrom(retiredSource)
-        val refreshedPlaces = if (moved) archivesManager.activeSource.value?.places else null
-        return when {
-            refreshedPlaces == null -> SingleSquareResult.Uncovered
-            isRateLimited() -> SingleSquareResult.Failed(PlaceSearchOutage.RATE_LIMITED)
-            else -> when (val retry = fetchSquare(refreshedPlaces.squareTileUrl(square))) {
-                is SquareHttpAnswer.Bytes -> decodeAndCache(squareName, retry.payload)
-                SquareHttpAnswer.Empty -> cacheEmptyAndReturn(squareName)
-                SquareHttpAnswer.Retired -> SingleSquareResult.Failed(PlaceSearchOutage.UNAVAILABLE)
-                is SquareHttpAnswer.Error -> SingleSquareResult.Failed(retry.outage)
-            }
-        }
-    }
+    private fun isDueForCheck(kept: PlaceSquareFile, bytes: ByteArray): Boolean =
+        FORMAT.isUnconfirmedEmpty(kept, bytes) && clock.monotonicMillis() >= checksEmptiesFromMillis.get()
 
-    private fun decodeAndCache(squareName: String, payload: ByteArray): SingleSquareResult {
-        val square = runCatching { PlaceSquareFile.decode(payload) }.getOrNull()
-            ?: return SingleSquareResult.Failed(PlaceSearchOutage.UNAVAILABLE)
-        writeCachedFile(squareName, payload)
-        return SingleSquareResult.Loaded(square)
-    }
+    private fun readCachedSquare(squareName: String): PlaceSquareFile? = readCachedBytes(squareName)?.let(FORMAT::read)
 
-    private fun cacheEmptyAndReturn(squareName: String): SingleSquareResult {
-        val empty = PlaceSquareFile(emptyList())
-        writeCachedFile(squareName, empty.encode())
-        return SingleSquareResult.Loaded(empty)
-    }
-
-    private fun fetchSquare(url: String): SquareHttpAnswer = try {
-        val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> {
-                    val bytes = response.body.bytes()
-                    if (bytes.isEmpty()) SquareHttpAnswer.Empty else SquareHttpAnswer.Bytes(bytes)
-                }
-                HTTP_NO_CONTENT, HTTP_NOT_FOUND -> SquareHttpAnswer.Empty
-                HTTP_GONE -> SquareHttpAnswer.Retired
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    applyRateLimitCooldown(response.header(RETRY_AFTER_HEADER))
-                    SquareHttpAnswer.Error(PlaceSearchOutage.RATE_LIMITED)
-                }
-                else -> SquareHttpAnswer.Error(PlaceSearchOutage.UNAVAILABLE)
-            }
-        }
-    } catch (_: IOException) {
-        SquareHttpAnswer.Error(PlaceSearchOutage.UNAVAILABLE)
-    }
-
-    private fun isRateLimited(): Boolean = clock.nowEpochMillis() < rateLimitedUntilEpochMillis.get()
-
-    private fun applyRateLimitCooldown(retryAfterHeader: String?) {
-        val now = clock.nowEpochMillis()
-        val parsed = RetryAfterParser.parseDelayMillis(
-            statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
-            headerValue = retryAfterHeader,
-            nowEpochMillis = now
-        )
-        val deadline = now + (parsed ?: DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS)
-        rateLimitedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
-    }
-
-    private fun readCachedSquare(squareName: String): PlaceSquareFile? {
+    private fun readCachedBytes(squareName: String): ByteArray? {
         directory.open()
         val file = safeSquareFile(squareName)?.takeIf { it.isFile }
         val fresh = file?.takeIf { (clock.nowEpochMillis() - it.lastModified()) in 0L..CACHE_LIFETIME_MILLIS }
-        return fresh?.let { runCatching { PlaceSquareFile.decode(it.readBytes()) }.getOrNull() }
+        return fresh?.let { runCatching { it.readBytes() }.getOrNull() }
     }
 
     private fun writeCachedFile(squareName: String, bytes: ByteArray) {
@@ -250,22 +192,10 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         return directory.file(squareName)
     }
 
-    private sealed interface SingleSquareResult {
-        data class Loaded(val file: PlaceSquareFile) : SingleSquareResult
-
-        data object Uncovered : SingleSquareResult
-
-        data class Failed(val outage: PlaceSearchOutage) : SingleSquareResult
-    }
-
-    private sealed interface SquareHttpAnswer {
-        data class Bytes(val payload: ByteArray) : SquareHttpAnswer
-
-        data object Empty : SquareHttpAnswer
-
-        data object Retired : SquareHttpAnswer
-
-        data class Error(val outage: PlaceSearchOutage) : SquareHttpAnswer
+    private fun SquareOutage.toPlaceSearchOutage(): PlaceSearchOutage = when (this) {
+        SquareOutage.OFFLINE -> PlaceSearchOutage.OFFLINE
+        SquareOutage.RATE_LIMITED -> PlaceSearchOutage.RATE_LIMITED
+        SquareOutage.UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
     }
 
     companion object {
@@ -273,11 +203,6 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         private const val FILE_EXTENSION = ".ohps"
         private const val MAX_CACHED_FILES = 100
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 60_000L
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_NO_CONTENT = 204
-        private const val HTTP_NOT_FOUND = 404
-        private const val HTTP_GONE = 410
+        private val FORMAT = SquareFormat(empty = PlaceSquareFile(emptyList()), decode = PlaceSquareFile::decode)
     }
 }
