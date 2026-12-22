@@ -28,11 +28,9 @@
     <string name="recording_stat_duration">Czas trwania</string>
     <string name="recording_stat_moving_time">Czas w ruchu</string>
     <string name="recording_stat_climb">Suma podejść</string>
-    <string name="recording_stat_descent">Suma zejść</string>
     <string name="recording_stat_avg_speed">Śr. prędkość</string>
     <string name="recording_stat_current_speed">Aktualna prędkość</string>
     <string name="recording_stat_accuracy">Dokładność GPS</string>
-    <string name="recording_stat_points">Punkty</string>
     <string name="recording_recovery_resumed_title">Nagrywanie wznowione po ponownym uruchomieniu</string>
     <string name="recording_recovery_resumed_body">Dziennik bieżącego szlaku został automatycznie przywrócony.</string>
     <string name="recording_recovery_decision_title">Znaleziono niedokończone nagranie</string>

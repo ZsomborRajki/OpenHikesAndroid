@@ -28,11 +28,9 @@
     <string name="recording_stat_duration">Длительность</string>
     <string name="recording_stat_moving_time">Время в движении</string>
     <string name="recording_stat_climb">Набор высоты</string>
-    <string name="recording_stat_descent">Сброс высоты</string>
     <string name="recording_stat_avg_speed">Ср. скорость</string>
     <string name="recording_stat_current_speed">Текущая скорость</string>
     <string name="recording_stat_accuracy">Точность GPS</string>
-    <string name="recording_stat_points">Точки</string>
     <string name="recording_recovery_resumed_title">Запись возобновлена после перезапуска</string>
     <string name="recording_recovery_resumed_body">Журнал текущей тропы восстановлен автоматически.</string>
     <string name="recording_recovery_decision_title">Найдена незавершенная запись</string>

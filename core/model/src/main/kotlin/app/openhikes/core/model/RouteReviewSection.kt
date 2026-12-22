@@ -36,12 +36,6 @@ data class RouteReviewSection(
     val trailName: String?
         get() = trailNames.minOrNull()
 
-    val matchedDistanceMeters: Double
-        get() = distanceOf(matchedPoints)
-
-    val rawDistanceMeters: Double
-        get() = distanceOf(rawPoints)
-
     val availableChoices: List<TrailRouteChoice>
         get() = when (kind) {
             Kind.SNAPPED -> listOf(TrailRouteChoice.Matched, TrailRouteChoice.Gps)

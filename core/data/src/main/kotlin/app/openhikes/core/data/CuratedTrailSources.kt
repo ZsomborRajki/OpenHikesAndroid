@@ -787,7 +787,6 @@ internal class LaunchAwareCommonsPhotoSource @Inject constructor(
     }
 
     companion object {
-        const val SEED_FIRST_AUTHOR = "Clara Berg"
         const val SEED_LICENSE = "CC BY-SA 4.0"
         const val AREA_STANDALONE_PAGE_ID = 91_001
         const val AREA_CLUSTER_PAGE_ID_START = 91_100

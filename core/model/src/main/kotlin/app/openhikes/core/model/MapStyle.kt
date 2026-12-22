@@ -53,19 +53,7 @@ enum class OpenHikesVectorPaletteId {
  */
 enum class MapReliefStyle {
     LIGHT,
-    DARK;
-
-    val shadingLook: ReliefShading.Look
-        get() = when (this) {
-            LIGHT -> ReliefShading.Look.LIGHT
-            DARK -> ReliefShading.Look.DARK
-        }
-
-    val contoursLook: ReliefContours.Look
-        get() = when (this) {
-            LIGHT -> ReliefContours.Look.LIGHT
-            DARK -> ReliefContours.Look.DARK
-        }
+    DARK
 }
 
 /**

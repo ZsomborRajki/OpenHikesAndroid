@@ -63,20 +63,6 @@ object TrailBreakdownAnalyzer {
         checkActive = checkActive
     )
 
-    fun surfaceRuns(
-        route: List<RouteCoordinate>,
-        graph: TrailGraph,
-        toleranceMeters: Double = DEFAULT_TOLERANCE_METERS,
-        checkActive: () -> Unit = {}
-    ): List<TrailCategoryRun<TrailSurface>> = runs(
-        route = route,
-        graph = graph,
-        toleranceMeters = toleranceMeters,
-        classify = TrailSurface::fromEdge,
-        unmapped = TrailSurface.UNMAPPED,
-        checkActive = checkActive
-    )
-
     fun difficultyRuns(
         route: List<RouteCoordinate>,
         graph: TrailGraph,

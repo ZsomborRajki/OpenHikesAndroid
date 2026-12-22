@@ -216,12 +216,6 @@
     <string name="hike_detail_about_description">Beskrivning</string>
     <string name="hike_detail_about_author">Skapare</string>
     <string name="hike_detail_about_keywords">Nyckelord</string>
-    <string name="hike_detail_section_segments">Segment</string>
-    <string name="hike_detail_segment_label">Segment %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punkt</item>
-        <item quantity="other">%1$s · %2$d punkter</item>
-    </plurals>
     <string name="hike_detail_section_on_map">På kartan</string>
     <string name="hike_detail_section_photos">Bilder</string>
     <string name="hike_detail_find_photos">Hitta bilder från den här vandringen</string>

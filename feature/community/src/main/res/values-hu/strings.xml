@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Saját túrák</string>
-    <string name="community_tab_community">Közösség</string>
     <string name="community_section_default_title">Közösségi túrák</string>
     <string name="community_section_near_area">%1$s közelében</string>
     <string name="community_loading_hikes">Közösségi túrák keresése…</string>
@@ -14,7 +12,6 @@
     <string name="community_try_again">Újrapróbálkozás</string>
     <string name="community_osm_list_credit">Túraútvonalak az OpenStreetMap közreműködőitől.</string>
     <string name="community_saved_badge">Mentve</string>
-    <string name="community_active_hike_section">Folyamatban</string>
     <string name="community_active_recording_badge">Rögzítés</string>
     <string name="community_active_walking_badge">Úton</string>
     <string name="community_outage_offline_title">Offline van</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s – %2$s</string>
     <string name="community_between_from">Kiindulás: %1$s</string>
     <string name="community_between_to">Cél: %1$s</string>
-    <string name="community_preview_back">Vissza</string>
     <string name="community_preview_credit">Az OpenStreetMap közreműködőitől</string>
     <string name="community_preview_loading">Útvonal betöltése…</string>
     <string name="community_preview_failure_title">Nem sikerült betölteni ezt az útvonalat</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Legmagasabb</string>
     <string name="community_preview_stats_low">Legalacsonyabb</string>
     <string name="community_preview_photos_heading">Fotók</string>
-    <string name="community_preview_photos_loading">Betöltés</string>
     <string name="community_preview_commons_searching">Fotók keresése az útvonal mentén…</string>
     <string name="community_preview_commons_attribution">Fotók a Wikimedia Commonsból, mindegyik a saját licence alatt. Nyisson meg egyet, hogy lássa, ki készítette.</string>
     <string name="community_preview_photo_tile_cd">%1$d. fotó / %2$d</string>

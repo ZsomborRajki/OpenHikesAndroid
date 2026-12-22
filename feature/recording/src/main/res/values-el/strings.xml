@@ -26,11 +26,9 @@
     <string name="recording_stat_duration">Διάρκεια</string>
     <string name="recording_stat_moving_time">Χρόνος σε κίνηση</string>
     <string name="recording_stat_climb">Υψομετρικό κέρδος</string>
-    <string name="recording_stat_descent">Υψομετρική απώλεια</string>
     <string name="recording_stat_avg_speed">Μέση ταχ.</string>
     <string name="recording_stat_current_speed">Τρέχουσα ταχύτητα</string>
     <string name="recording_stat_accuracy">Ακρίβεια GPS</string>
-    <string name="recording_stat_points">Σημεία</string>
     <string name="recording_recovery_resumed_title">Η εγγραφή συνεχίστηκε μετά την επανεκκίνηση</string>
     <string name="recording_recovery_resumed_body">Το ημερολόγιο του μονοπατιού σας σε εξέλιξη επαναφέρθηκε αυτόματα.</string>
     <string name="recording_recovery_decision_title">Βρέθηκε ημιτελής εγγραφή</string>

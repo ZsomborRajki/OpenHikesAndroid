@@ -242,7 +242,7 @@ class WatchRecordingMirror @Inject constructor(
         QuickSettingsToggleOutcome.NeedsSaveRetry,
         QuickSettingsToggleOutcome.NeedsDiscardRetry,
         QuickSettingsToggleOutcome.NeedsForegroundStart,
-        is QuickSettingsToggleOutcome.NeedsWalkEndConfirmation,
+        QuickSettingsToggleOutcome.NeedsWalkEndConfirmation,
         is QuickSettingsToggleOutcome.Failed -> WatchCommandRefusal.FINISH_ON_PHONE
     }
 }

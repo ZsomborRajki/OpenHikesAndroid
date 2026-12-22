@@ -3,7 +3,6 @@
     <string name="route_edit_title">Rotayı Düzenle</string>
     <string name="route_edit_save">Kaydet</string>
     <string name="route_edit_footnote">Kesmek için rotanın iki ucundan birini sürükleyin ya da haritadaki çizgiyi basılı tutup başka bir patikaya çekin. Özgün hâli korunur.</string>
-    <string name="route_edit_loading">Rota ölçülüyor…</string>
     <string name="route_edit_stat_distance">Mesafe</string>
     <string name="route_edit_stat_stretch">Kesim</string>
     <string name="route_edit_stat_duration">Süre</string>

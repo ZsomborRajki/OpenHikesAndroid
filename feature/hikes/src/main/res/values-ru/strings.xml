@@ -114,14 +114,6 @@
     <string name="hike_detail_about_description">Описание</string>
     <string name="hike_detail_about_author">Автор</string>
     <string name="hike_detail_about_keywords">Ключевые слова</string>
-    <string name="hike_detail_section_segments">Сегменты</string>
-    <string name="hike_detail_segment_label">Сегмент %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d точка</item>
-        <item quantity="few">%1$s · %2$d точки</item>
-        <item quantity="many">%1$s · %2$d точек</item>
-        <item quantity="other">%1$s · %2$d точки</item>
-    </plurals>
     <string name="hike_detail_section_on_map">На карте</string>
     <string name="hike_detail_section_photos">Фото</string>
     <string name="hike_detail_find_photos">Найти фото этого похода</string>

@@ -39,7 +39,6 @@
     <string name="places_photo_attach_continue_without">Готово</string>
     <string name="places_section_details">Подробности</string>
     <string name="places_section_location">Местоположение</string>
-    <string name="places_section_note">Заметка</string>
     <string name="places_field_name">Название</string>
     <string name="places_field_kind">Тип</string>
     <string name="places_field_note">Заметка</string>

@@ -208,9 +208,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     private fun startFromTile(): QuickSettingsToggleOutcome {
         val walk = trailWalkController.sessionState.value
         return if (walk.isWalkActive) {
-            QuickSettingsToggleOutcome.NeedsWalkEndConfirmation(
-                walkTitle = walk.walkedHikeTitle.ifBlank { DEFAULT_WALK_TITLE }
-            )
+            QuickSettingsToggleOutcome.NeedsWalkEndConfirmation
         } else {
             // Android's while-in-use location FGS restrictions forbid starting RecordingForegroundService
             // while the app has no visible foreground Activity even when fine location is granted.
@@ -276,9 +274,5 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     private fun needsSaveRetry(sessionId: String): Boolean {
         val state = recordingController.state.value
         return state.phase == RecordingPhase.FAILED && state.canRetrySave && state.sessionId == sessionId
-    }
-
-    private companion object {
-        const val DEFAULT_WALK_TITLE = "Hike"
     }
 }

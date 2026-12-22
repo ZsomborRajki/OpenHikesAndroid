@@ -24,11 +24,9 @@
     <string name="recording_stat_duration">時間</string>
     <string name="recording_stat_moving_time">移動時間</string>
     <string name="recording_stat_climb">累積標高（登り）</string>
-    <string name="recording_stat_descent">累積標高（下り）</string>
     <string name="recording_stat_avg_speed">平均速度</string>
     <string name="recording_stat_current_speed">現在の速度</string>
     <string name="recording_stat_accuracy">GPSの精度</string>
-    <string name="recording_stat_points">ポイント</string>
     <string name="recording_recovery_resumed_title">再起動後に記録を再開しました</string>
     <string name="recording_recovery_resumed_body">記録途中のトレイルログを自動的に復元しました。</string>
     <string name="recording_recovery_decision_title">途中の記録が見つかりました</string>

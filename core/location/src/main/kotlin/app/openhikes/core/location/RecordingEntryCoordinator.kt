@@ -35,8 +35,6 @@ class RecordingEntryCoordinator @Inject constructor() {
         pendingAutoStartState.value = true
     }
 
-    fun consumeAutoStart(): Boolean = consumeAutoStartRequest() != null
-
     /** Takes the pending auto-start, with the seed it carries, or `null` when none is pending. */
     fun consumeAutoStartRequest(): RecordingAutoStart? {
         if (!pendingAutoStartState.value) return null

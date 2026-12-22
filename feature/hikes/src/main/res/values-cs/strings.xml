@@ -114,14 +114,6 @@
     <string name="hike_detail_about_description">Popis</string>
     <string name="hike_detail_about_author">Autor</string>
     <string name="hike_detail_about_keywords">Klíčová slova</string>
-    <string name="hike_detail_section_segments">Segmenty</string>
-    <string name="hike_detail_segment_label">Segment %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d bod</item>
-        <item quantity="few">%1$s · %2$d body</item>
-        <item quantity="many">%1$s · %2$d bodu</item>
-        <item quantity="other">%1$s · %2$d bodů</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Na mapě</string>
     <string name="hike_detail_section_photos">Fotky</string>
     <string name="hike_detail_find_photos">Najít fotky z této túry</string>

@@ -456,6 +456,9 @@ added to a build, and tests run as they always do.
 - **Android Lint + `com.slack.lint.compose:compose-lint-checks`:** Enforces
   Compose state hoisting, modifier forwarding/reuse, slot rules, missing content
   descriptions, and Android API safety with `warningsAsErrors = true`.
+  `:app`'s lint checks its dependencies too (`checkDependencies`), so a string or
+  other resource that no module uses fails it (`UnusedResources`); a library's
+  own lint cannot see who uses its resources.
 - **No silent skips:** CI must verify test tasks actually executed tests
   (including both `test` and `testDebugUnitTest`) and never silently matched
   zero classes. Screenshot tests are checked module by module: every module

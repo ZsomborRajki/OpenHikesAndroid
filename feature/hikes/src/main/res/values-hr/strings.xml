@@ -113,13 +113,6 @@
     <string name="hike_detail_about_description">Opis</string>
     <string name="hike_detail_about_author">Autor</string>
     <string name="hike_detail_about_keywords">Ključne riječi</string>
-    <string name="hike_detail_section_segments">Dionice</string>
-    <string name="hike_detail_segment_label">Dionica %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d točka</item>
-        <item quantity="few">%1$s · %2$d točke</item>
-        <item quantity="other">%1$s · %2$d točaka</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Na karti</string>
     <string name="hike_detail_section_photos">Fotografije</string>
     <string name="hike_detail_find_photos">Pronađi fotografije ove ture</string>

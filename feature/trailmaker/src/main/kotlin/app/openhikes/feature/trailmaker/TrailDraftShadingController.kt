@@ -42,9 +42,6 @@ internal class TrailDraftShadingController(
 
     private val offeredSet = LinkedHashSet<RouteColoring>()
 
-    val offeredColorings: Set<RouteColoring>
-        get() = offeredSet.toSet()
-
     val hasOffered: Boolean
         get() = offeredSet.isNotEmpty()
 

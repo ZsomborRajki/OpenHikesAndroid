@@ -338,9 +338,6 @@ sealed interface WeatherAlerts {
             Clear, Unavailable -> emptyList()
         }
 
-    val mostSevere: WeatherAlertSummary?
-        get() = summaries.maxByOrNull { it.severity.rank }
-
     /**
      * The alerts still standing at [asOfEpochMillis], for a reading captured at
      * [capturedAtEpochMillis]. A cached reading keeps the warnings it was fetched with, so ones the

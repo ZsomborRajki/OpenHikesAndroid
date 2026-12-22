@@ -54,6 +54,12 @@ android {
         kotlin.directories += "src/release/kotlin"
     }
 
+    lint {
+        // Reads the resources of every module together, so one that nothing uses any more fails the
+        // build. A library's own lint cannot tell: it does not see the modules that use it.
+        checkDependencies = true
+    }
+
     bundle {
         language {
             // Spoken cues can switch to a fallback voice dialect (for example pt-BR vs pt-PT), so keep all catalogs.

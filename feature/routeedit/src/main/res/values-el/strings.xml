@@ -3,7 +3,6 @@
     <string name="route_edit_title">Επεξεργασία διαδρομής</string>
     <string name="route_edit_save">Αποθήκευση</string>
     <string name="route_edit_footnote">Σύρετε οποιοδήποτε άκρο της διαδρομής για να το αποκόψετε ή κρατήστε πατημένη τη γραμμή στον χάρτη και τραβήξτε την σε άλλο μονοπάτι. Η αρχική διατηρείται.</string>
-    <string name="route_edit_loading">Μέτρηση διαδρομής…</string>
     <string name="route_edit_stat_distance">Απόσταση</string>
     <string name="route_edit_stat_stretch">Τμήμα</string>
     <string name="route_edit_stat_duration">Διάρκεια</string>

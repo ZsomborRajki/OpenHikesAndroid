@@ -46,8 +46,6 @@ enum class RouteShade(val hexColor: String) {
 
     companion object {
         val scale: List<RouteShade> = listOf(EASIEST, EASY, MODERATE, HARD, HARDER, HARDEST)
-
-        fun fromStep(step: Int): RouteShade = scale[step.coerceIn(0, scale.lastIndex)]
     }
 }
 

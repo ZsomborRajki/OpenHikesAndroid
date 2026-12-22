@@ -40,7 +40,6 @@
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Wędrówka</string>
     <string name="walk_share_editor_title">Udostępnij wędrówkę</string>
-    <string name="walk_share_send_label">Udostępnij</string>
     <string name="walk_share_send_description">Udostępnij kartę wędrówki</string>
     <string name="walk_share_chooser_title">Udostępnij kartę wędrówki</string>
     <string name="walk_share_wordmark">OpenHikes</string>

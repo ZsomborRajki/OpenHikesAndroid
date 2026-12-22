@@ -3,7 +3,6 @@
     <string name="route_edit_title">Upravit trasu</string>
     <string name="route_edit_save">Uložit</string>
     <string name="route_edit_footnote">Přetažením kteréhokoli konce trasu zkrátíte, nebo podržte čáru na mapě a přetáhněte ji na jinou cestu. Původní trasa zůstane zachovaná.</string>
-    <string name="route_edit_loading">Měření trasy…</string>
     <string name="route_edit_stat_distance">Vzdálenost</string>
     <string name="route_edit_stat_stretch">Úsek</string>
     <string name="route_edit_stat_duration">Doba trvání</string>

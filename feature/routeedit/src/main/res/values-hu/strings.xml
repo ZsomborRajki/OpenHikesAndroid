@@ -3,7 +3,6 @@
     <string name="route_edit_title">Útvonal szerkesztése</string>
     <string name="route_edit_save">Mentés</string>
     <string name="route_edit_footnote">Húzza az útvonal bármelyik végét a levágáshoz, vagy tartsa lenyomva a vonalat a térképen, és húzza át egy másik útra. Az eredeti megmarad.</string>
-    <string name="route_edit_loading">Útvonal mérése…</string>
     <string name="route_edit_stat_distance">Távolság</string>
     <string name="route_edit_stat_stretch">Szakasz</string>
     <string name="route_edit_stat_duration">Időtartam</string>

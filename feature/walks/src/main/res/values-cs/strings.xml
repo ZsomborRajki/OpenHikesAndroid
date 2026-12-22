@@ -40,7 +40,6 @@
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Túra</string>
     <string name="walk_share_editor_title">Sdílet túru</string>
-    <string name="walk_share_send_label">Sdílet</string>
     <string name="walk_share_send_description">Sdílet kartu túry</string>
     <string name="walk_share_chooser_title">Sdílet kartu túry</string>
     <string name="walk_share_wordmark">OpenHikes</string>

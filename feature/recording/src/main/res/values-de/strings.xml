@@ -26,11 +26,9 @@
     <string name="recording_stat_duration">Dauer</string>
     <string name="recording_stat_moving_time">Bewegungszeit</string>
     <string name="recording_stat_climb">Aufstieg</string>
-    <string name="recording_stat_descent">Abstieg</string>
     <string name="recording_stat_avg_speed">Ø Geschw.</string>
     <string name="recording_stat_current_speed">Aktuelle Geschwindigkeit</string>
     <string name="recording_stat_accuracy">GPS-Genauigkeit</string>
-    <string name="recording_stat_points">Punkte</string>
     <string name="recording_recovery_resumed_title">Aufzeichnung nach Neustart fortgesetzt</string>
     <string name="recording_recovery_resumed_body">Dein laufendes Wegjournal wurde automatisch wiederhergestellt.</string>
     <string name="recording_recovery_decision_title">Unvollständige Aufzeichnung gefunden</string>

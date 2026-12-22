@@ -141,11 +141,6 @@ data class TrailWidgetEntry(
             else -> null
         }
 
-    fun droppingWeather(atEpochMillis: Long): TrailWidgetEntry = copy(
-        dateEpochMillis = atEpochMillis,
-        weather = null
-    )
-
     /**
      * When this entry next needs drawing again with nothing new written: see
      * [TrailWidgetPolicy.nextRefreshAt]. A walk's arrival is dropped once it passes, and a walk that

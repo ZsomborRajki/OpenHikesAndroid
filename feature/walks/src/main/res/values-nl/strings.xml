@@ -36,7 +36,6 @@
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Wandeling</string>
     <string name="walk_share_editor_title">Deel wandeling</string>
-    <string name="walk_share_send_label">Deel</string>
     <string name="walk_share_send_description">Deel kaart van wandeling</string>
     <string name="walk_share_chooser_title">Deel kaart van wandeling</string>
     <string name="walk_share_wordmark">OpenHikes</string>

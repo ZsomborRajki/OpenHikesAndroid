@@ -356,15 +356,6 @@ sealed interface CuratedTrailLookup {
 }
 
 /**
- * Combined Community tab answer pairing listings with an optional partial/outage notice.
- */
-data class CommunityNearbyAnswer(
-    val listings: List<CommunityListing>,
-    val notice: CuratedTrailNotice? = null,
-    val failureOutage: CuratedTrailOutage? = null
-)
-
-/**
  * Lightweight Overpass `out tags bb` candidate fetched before geometry resolution on wider searches.
  */
 data class CuratedListing(

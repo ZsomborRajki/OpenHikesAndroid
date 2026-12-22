@@ -26,11 +26,9 @@
     <string name="recording_stat_duration">Időtartam</string>
     <string name="recording_stat_moving_time">Mozgásban töltött idő</string>
     <string name="recording_stat_climb">Szintemelkedés</string>
-    <string name="recording_stat_descent">Szintcsökkenés</string>
     <string name="recording_stat_avg_speed">Átl. sebesség</string>
     <string name="recording_stat_current_speed">Aktuális sebesség</string>
     <string name="recording_stat_accuracy">GPS-pontosság</string>
-    <string name="recording_stat_points">Pontok</string>
     <string name="recording_recovery_resumed_title">A rögzítés újraindítás után folytatódott</string>
     <string name="recording_recovery_resumed_body">A folyamatban lévő útvonalnaplója automatikusan visszaállt.</string>
     <string name="recording_recovery_decision_title">Befejezetlen rögzítés található</string>

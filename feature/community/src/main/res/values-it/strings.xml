@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Le mie escursioni</string>
-    <string name="community_tab_community">Community</string>
     <string name="community_section_default_title">Escursioni della community</string>
     <string name="community_section_near_area">Vicino a %1$s</string>
     <string name="community_loading_hikes">Ricerca di escursioni della community…</string>
@@ -14,7 +12,6 @@
     <string name="community_try_again">Riprova</string>
     <string name="community_osm_list_credit">Percorsi escursionistici dai contributori di OpenStreetMap.</string>
     <string name="community_saved_badge">Salvata</string>
-    <string name="community_active_hike_section">In corso</string>
     <string name="community_active_recording_badge">In registrazione</string>
     <string name="community_active_walking_badge">In corso</string>
     <string name="community_outage_offline_title">Sei offline</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">Da %1$s a %2$s</string>
     <string name="community_between_from">Da %1$s</string>
     <string name="community_between_to">Verso %1$s</string>
-    <string name="community_preview_back">Indietro</string>
     <string name="community_preview_credit">Dai contributori di OpenStreetMap</string>
     <string name="community_preview_loading">Caricamento del percorso…</string>
     <string name="community_preview_failure_title">Impossibile caricare questo sentiero</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Più alta</string>
     <string name="community_preview_stats_low">Più basso</string>
     <string name="community_preview_photos_heading">Foto</string>
-    <string name="community_preview_photos_loading">Caricamento</string>
     <string name="community_preview_commons_searching">Ricerca di foto lungo il sentiero…</string>
     <string name="community_preview_commons_attribution">Foto da Wikimedia Commons, ciascuna con la propria licenza. Aprine una per vedere chi l’ha scattata.</string>
     <string name="community_preview_photo_tile_cd">Foto %1$d di %2$d</string>

@@ -3,7 +3,6 @@
     <string name="route_edit_title">Editar percurso</string>
     <string name="route_edit_save">Guardar</string>
     <string name="route_edit_footnote">Arraste uma das pontas do percurso para o cortar, ou mantenha premida a linha no mapa e puxe-a para outro caminho. O original é mantido.</string>
-    <string name="route_edit_loading">A medir o percurso…</string>
     <string name="route_edit_stat_distance">Distância</string>
     <string name="route_edit_stat_stretch">Troço</string>
     <string name="route_edit_stat_duration">Duração</string>

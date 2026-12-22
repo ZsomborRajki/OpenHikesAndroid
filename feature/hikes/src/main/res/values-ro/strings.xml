@@ -113,13 +113,6 @@
     <string name="hike_detail_about_description">Descriere</string>
     <string name="hike_detail_about_author">Autor</string>
     <string name="hike_detail_about_keywords">Cuvinte cheie</string>
-    <string name="hike_detail_section_segments">Segmente</string>
-    <string name="hike_detail_segment_label">Segmentul %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punct</item>
-        <item quantity="few">%1$s · %2$d puncte</item>
-        <item quantity="other">%1$s · %2$d de puncte</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Pe hartă</string>
     <string name="hike_detail_section_photos">Poze</string>
     <string name="hike_detail_find_photos">Găsiți pozele acestei drumeții</string>

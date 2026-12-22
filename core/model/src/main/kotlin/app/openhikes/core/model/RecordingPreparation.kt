@@ -36,7 +36,6 @@ sealed interface RecordingPreparationResult {
  * [RecordingDistanceAccumulator] so live figures match saved hikes identically.
  */
 object RecordingPreparation {
-    const val MINIMUM_POINT_COUNT = 2
     private const val WIDGET_DUPLICATE_TOLERANCE_MILLIS = 5_000L
 
     fun hasDrawableLeg(points: List<RecordingPoint>): Boolean =
@@ -98,24 +97,6 @@ object RecordingPreparation {
         val distances = RouteTrim.distances(base.route)
         val notOnFoot = RouteEdit.NotOnFoot.from(RouteCarriedEnds.found(base.route, distances))
         return RecordingPreparationResult.Success(base.copy(assembly = assembly, notOnFoot = notOnFoot))
-    }
-
-    fun prepareResolved(
-        points: List<RecordingPoint>,
-        startedAtEpochMillis: Long,
-        matchResult: TrailMatchResult,
-        choices: Map<Int, TrailRouteChoice>
-    ): RecordingPreparationResult {
-        val normalized = normalizedPoints(points)
-        if (!hasDrawableLeg(normalized)) return RecordingPreparationResult.TooShort
-        return RecordingPreparationResult.Success(
-            buildPrepared(
-                normalized = normalized,
-                startedAtEpochMillis = startedAtEpochMillis,
-                match = matchResult,
-                routeChoices = choices
-            )
-        )
     }
 
     private fun verifiedAssembly(
