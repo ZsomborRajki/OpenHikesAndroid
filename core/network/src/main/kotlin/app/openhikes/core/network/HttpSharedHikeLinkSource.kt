@@ -19,7 +19,6 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.ResponseBody
 
 /**
  * Asks `openhikes.app` for the document behind a shared hike's link: one `GET` of
@@ -115,11 +114,4 @@ class HttpSharedHikeLinkSource @Inject constructor(
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_BAD_GATEWAY = 502
     }
-}
-
-/** The whole body, or `null` when it is longer than [maxBytes]; at most `maxBytes + 1` bytes are read. */
-private fun ResponseBody.boundedBytes(maxBytes: Long): ByteArray? {
-    if (contentLength() > maxBytes) return null
-    val source = source()
-    return if (source.request(maxBytes + 1)) null else source.buffer.readByteArray()
 }

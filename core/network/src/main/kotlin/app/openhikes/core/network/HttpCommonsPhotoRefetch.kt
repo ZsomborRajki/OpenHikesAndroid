@@ -12,7 +12,6 @@ import app.openhikes.core.model.TileNetworkDenialReason
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.Response
-import okhttp3.ResponseBody
 
 /**
  * Asks Wikimedia Commons again for one saved copy's picture, for an explicit Try Again in the
@@ -102,11 +101,4 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
         /** Far above any 960 px thumbnail; a larger body is no thumbnail and is never kept. */
         const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     }
-}
-
-/** The whole body, or `null` when it is longer than [maxBytes]; at most `maxBytes + 1` are read. */
-private fun ResponseBody.boundedBytes(maxBytes: Long): ByteArray? {
-    if (contentLength() > maxBytes) return null
-    val source = source()
-    return if (source.request(maxBytes + 1)) null else source.buffer.readByteArray()
 }
