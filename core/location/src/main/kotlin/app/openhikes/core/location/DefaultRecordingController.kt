@@ -503,8 +503,9 @@ internal class DefaultRecordingController @Inject constructor(
     override suspend fun hasUnsettledRecording(): Boolean = state.value.isActive || journal.holdsUnsavedSession()
 
     /**
-     * Once settled, with nothing left to bring back or to save, asking again changes nothing: every
-     * tap on the tile or a reminder asks.
+     * Once settled, asking again changes nothing, as every tap on the tile or a reminder does, but
+     * only with the journal proven empty: a recording saved or discarded whose files are still on
+     * disk is one whose deletion failed, and is deleted now.
      *
      * Carried through though whoever asked is gone, a screen closed or rotated meanwhile: cut off
      * halfway it would stay [RecordingPhase.RECOVERING], which everyone else waits out.
@@ -515,7 +516,7 @@ internal class DefaultRecordingController @Inject constructor(
                 publishLibraryStorageLocked()
                 val current = runtime.stateFlow.value
                 val isIdle = current.phase == RecordingPhase.IDLE && current.keptRecording == null
-                if (!runtime.recoverySettled || !isIdle || journal.holdsUnsavedSession()) {
+                if (!runtime.recoverySettled || !isIdle || journal.hasSession()) {
                     recoverySupport.recoverOpenSession(automaticallyResume)
                 }
             }
