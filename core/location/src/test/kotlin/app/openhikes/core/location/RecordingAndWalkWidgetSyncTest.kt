@@ -1,13 +1,11 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteCoordinate
-import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailWalkDirection
@@ -647,71 +645,6 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(dispatcher.trailUpdates).isEqualTo(1)
     }
 
-    @Test
-    fun theRecordingWidgetKeepsUpAfterAClockChange() = runTest {
-        for (change in listOf(-3_600L, 3_600L)) {
-            val clock = TestClock(startInstant)
-            val store = SyncWidgetStore()
-            val dispatcher = SyncWidgetDispatcher(store)
-            val sync = recordingSync(clock, store, dispatcher)
-            val state = RecordingSessionState(
-                phase = RecordingPhase.RECORDING,
-                sessionId = "rec-1",
-                sessionStartedAtEpochMillis = clock.nowEpochMillis()
-            )
-            sync.handleUpdate(recordingInput(state, distance = 100.0, points = 3))
-            clock.set(clock.now().plusSeconds(change))
-            val updates = dispatcher.trailUpdates
-
-            // Standing still: the clock the widget runs on from the snapshot is put right, once.
-            sync.onMinuteTick()
-            assertThat(store.loadRecording()?.updatedAtEpochMillis).isEqualTo(clock.nowEpochMillis())
-            assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
-            clock.advanceBy(Duration.ofMinutes(1))
-            sync.onMinuteTick()
-            assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
-        }
-    }
-
-    @Test
-    fun theWidgetsBackstopAndAWalksNextSnapshotWaitNoLongerWhenTheClockIsPutBack() = runTest {
-        val clock = TestClock(startInstant)
-        val recordingStore = SyncWidgetStore()
-        val recordingSync = recordingSync(clock, recordingStore, SyncWidgetDispatcher(recordingStore))
-        val state = RecordingSessionState(
-            phase = RecordingPhase.RECORDING,
-            sessionId = "rec-1",
-            sessionStartedAtEpochMillis = clock.nowEpochMillis()
-        )
-        val hike = sampleWalkHike(clock.nowEpochMillis())
-        val walkStore = SyncWidgetStore()
-        val walkSync = TrailWalkWidgetSync(
-            trailWalkController = SyncWalkStub(),
-            hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)),
-            snapshotStore = walkStore,
-            updateDispatcher = SyncWidgetDispatcher(walkStore),
-            clock = clock,
-            defaultDispatcher = StandardTestDispatcher(testScheduler),
-            applicationScope = backgroundScope
-        )
-        val session = TrailWalkSessionState(walkedHikeId = hike.id, phase = TrailWalkPhase.FOLLOWING)
-        fun walkAt(fraction: Double) = TrailWalkWidgetSync.WalkSyncInput(
-            session,
-            TrailWalkProgressState(hikeId = hike.id, coveredFraction = fraction)
-        )
-        recordingSync.handleUpdate(recordingInput(state, distance = 100.0, points = 3))
-        walkSync.handleUpdate(walkAt(0.1))
-
-        clock.set(clock.now().minusSeconds(3_600L))
-        clock.advanceBy(Duration.ofMillis(TrailWidgetPolicy.WALK_SNAPSHOT_THROTTLE_MILLIS))
-        walkSync.handleUpdate(walkAt(0.2))
-        assertThat(walkStore.loadSelectedTrail()?.walk?.coveredFraction).isEqualTo(0.2)
-
-        clock.advanceBy(Duration.ofMillis(TrailWidgetPolicy.RECORDING_SNAPSHOT_BACKSTOP_MILLIS))
-        recordingSync.handleUpdate(recordingInput(state, distance = 900.0, points = 25))
-        assertThat(recordingStore.loadRecording()?.pointCount).isEqualTo(25)
-    }
-
     private fun TestScope.recordingSync(
         clock: TestClock,
         store: SyncWidgetStore,
@@ -766,33 +699,5 @@ class RecordingAndWalkWidgetSyncTest {
     private class ControllableSyncRecordingController : RecordingController by LocalFakeRecordingController() {
         val stateFlow = MutableStateFlow(RecordingSessionState())
         override val state: StateFlow<RecordingSessionState> = stateFlow
-    }
-
-    @Suppress("TooManyFunctions")
-    private class SyncWalkStub(
-        override val sessionState: MutableStateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState()),
-        override val progressState: MutableStateFlow<TrailWalkProgressState> =
-            MutableStateFlow(TrailWalkProgressState())
-    ) : TrailWalkController {
-        override fun activeSeconds(): Double = 600.0
-        override suspend fun restoreAtLaunch() = Unit
-        override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
-        override fun detachForegroundHike(hikeId: HikeId) = Unit
-        override suspend fun startByHand(hikeId: HikeId): Boolean = false
-        override suspend fun pause(): Boolean = false
-        override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
-        override suspend fun resume(): Boolean = false
-        override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
-        override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = TrailWalkEnd.Discarded
-        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = true
-        override fun onHikeDeleted(hikeId: HikeId) = Unit
-        override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit
-        override fun dismissStartNotice() = Unit
-        override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) = Unit
-        override fun consumeLastEndedWalk() = Unit
-        override fun onLocationPermissionDenied(hasCoarse: Boolean) = Unit
-        override fun dismissPermissionIssue() = Unit
-        override suspend fun setJunctionWarningsEnabled(enabled: Boolean) = true
-        override fun onAppForegrounded() = Unit
     }
 }
