@@ -24,6 +24,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 
 /**
@@ -69,11 +71,15 @@ interface HikingRouteSquareDataSource {
  *   OpenStreetMap's and comes back with the next fetch. A kept square older than
  *   [STALE_AFTER_MILLIS] is fetched again when the network allows, and drawn as it is when it does not.
  *   So is an empty one an older version kept ([SquareFormat.isUnconfirmedEmpty]).
+ * - **Bounded in memory**, for a map zoomed out over a country, whose tiles ask for a dozen squares of
+ *   100,000 lines at once. [MAXIMUM_DECODED_AT_ONCE] squares are decoded at a time, each straight into
+ *   the lines drawn, so no decoded file waits in memory for its turn; and the lines held are counted in
+ *   bytes ([MAXIMUM_HELD_BYTES]).
  * - **No suite reaches the server.** Under a UI-testing launch every square is empty, as the iOS
  *   app draws no layer under test.
  */
 @Singleton
-internal class HttpHikingRouteSquareDataSource @Inject constructor(
+internal open class HttpHikingRouteSquareDataSource @Inject constructor(
     @TileOkHttpClient httpClient: OkHttpClient,
     archivesManager: VectorTileArchivesManager,
     tileNetworkPolicy: TileNetworkPolicy,
@@ -85,10 +91,17 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 ) : HikingRouteSquareDataSource {
     private val held = HeldSquares()
     private val inFlight = ConcurrentHashMap<RouteSquare, Deferred<DrawnRouteSquare?>>()
+    private val decodeGate = Semaphore(MAXIMUM_DECODED_AT_ONCE)
 
     /** Leaves every failed square alone for a while: tiles short of one ask again with no tap. */
-    private val server =
-        SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock, leavesEveryFailure = true)
+    private val server = SquareArchiveServer(
+        httpClient,
+        archivesManager,
+        tileNetworkPolicy,
+        clock,
+        leavesEveryFailure = true,
+        decodeGate = decodeGate
+    )
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
     private val arrivalEvents = MutableSharedFlow<Set<RouteSquare>>(
         extraBufferCapacity = ARRIVAL_BUFFER,
@@ -136,47 +149,58 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
     private suspend fun load(square: RouteSquare, allowNetwork: Boolean): DrawnRouteSquare? {
         val name = RouteSquareGrid.recordName(square)
-        val stored = readStored(name)
+        val stored = readStored(square, name)
         val stale = stored?.takeIf { it.isStale }
         val fresh = stored?.takeUnless { it.isStale }
         val now = clock.nowEpochMillis()
         val fetched = if (fresh == null && allowNetwork) fetch(square, name) else null
-        val file = fresh?.file ?: fetched ?: stale?.file ?: return null
+        val drawn = fresh?.drawn ?: fetched ?: stale?.drawn ?: return null
         val staleAt = when {
             fresh != null -> fresh.staleAtEpochMillis
             fetched != null -> now + STALE_AFTER_MILLIS
             else -> now
         }
-        val drawn = DrawnRouteSquare.from(file, square)
         held.put(square, HeldSquare(drawn, staleAt))
         if (fresh == null) arrivalEvents.tryEmit(setOf(square))
         return drawn
     }
 
     /** The square from the server, kept on disk, or `null` when it could not be read. */
-    private suspend fun fetch(square: RouteSquare, name: String): RouteSquareFile? {
+    private suspend fun fetch(square: RouteSquare, name: String): DrawnRouteSquare? {
         val answer = server.square(
-            format = FORMAT,
+            format = format(square),
             purpose = TileNetworkPurpose.INTERACTIVE,
             keep = { bytes -> keep(name, bytes) }
         ) { source -> source.routes?.squareTileUrl(square) }
         return (answer as? SquareAnswer.Found)?.square
     }
 
-    private fun readStored(name: String): StoredSquare? {
+    private suspend fun readStored(square: RouteSquare, name: String): StoredSquare? {
         directory.open()
         val target = storedFile(name)?.takeIf { it.isFile } ?: return null
-        val bytes = runCatching { target.readBytes() }.getOrNull()
-        return bytes?.let(FORMAT::read)?.let { file ->
-            val keptAt = target.lastModified()
-            val isAged = clock.nowEpochMillis() - keptAt !in 0L..STALE_AFTER_MILLIS
-            StoredSquare(
-                file = file,
-                isStale = isAged || FORMAT.isUnconfirmedEmpty(file, bytes),
-                staleAtEpochMillis = keptAt + STALE_AFTER_MILLIS
-            )
+        return decodeGate.withPermit {
+            val format = format(square)
+            val bytes = runCatching { target.readBytes() }.getOrNull()
+            bytes?.let(format::read)?.let { drawn ->
+                val keptAt = target.lastModified()
+                val isAged = clock.nowEpochMillis() - keptAt !in 0L..STALE_AFTER_MILLIS
+                StoredSquare(
+                    drawn = drawn,
+                    isStale = isAged || format.isUnconfirmedEmpty(drawn, bytes),
+                    staleAtEpochMillis = keptAt + STALE_AFTER_MILLIS
+                )
+            }
         }
     }
+
+    /** [square]'s bytes read straight into the lines drawn: the file is let go before the next is read. */
+    private fun format(square: RouteSquare) = SquareFormat(empty = DrawnRouteSquare.EMPTY) { bytes ->
+        val file = decode(bytes)
+        if (file == RouteSquareFile.EMPTY) DrawnRouteSquare.EMPTY else DrawnRouteSquare.from(file, square)
+    }
+
+    /** Open so a test can see how many squares are decoded at once. */
+    protected open fun decode(bytes: ByteArray): RouteSquareFile = RouteSquareFile.decode(bytes)
 
     /**
      * Keeps the square on disk, with the [MAXIMUM_STORED_SQUARES] fetched most recently, and no more
@@ -191,30 +215,30 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     /** Only a name that is one of this generation's squares ever becomes a path. */
     private fun storedFile(name: String): File? = RouteSquareGrid.squareNamed(name)?.let { directory.file(name) }
 
-    private class StoredSquare(val file: RouteSquareFile, val isStale: Boolean, val staleAtEpochMillis: Long)
+    private class StoredSquare(val drawn: DrawnRouteSquare, val isStale: Boolean, val staleAtEpochMillis: Long)
 
     /** A square in memory and when it is due to be read again online: at once for one drawn stale. */
     private class HeldSquare(val drawn: DrawnRouteSquare, val staleAtEpochMillis: Long)
 
     /**
      * The squares in memory, the one drawn longest ago let go first once more than
-     * [MAXIMUM_HELD_POINTS] points or [MAXIMUM_HELD_SQUARES] squares are held.
+     * [MAXIMUM_HELD_BYTES] of lines or [MAXIMUM_HELD_SQUARES] squares are held.
      */
     private class HeldSquares {
         private val squares = LinkedHashMap<RouteSquare, HeldSquare>(INITIAL_CAPACITY, LOAD_FACTOR, true)
-        private var points = 0
+        private var bytes = 0L
 
         @Synchronized
         operator fun get(square: RouteSquare): HeldSquare? = squares[square]
 
         @Synchronized
         fun put(square: RouteSquare, held: HeldSquare) {
-            squares.put(square, held)?.let { points -= it.drawn.pointCount }
-            points += held.drawn.pointCount
+            squares.put(square, held)?.let { bytes -= it.drawn.byteCount }
+            bytes += held.drawn.byteCount
             val iterator = squares.entries.iterator()
-            while ((points > MAXIMUM_HELD_POINTS || squares.size > MAXIMUM_HELD_SQUARES) && squares.size > 1) {
+            while ((bytes > MAXIMUM_HELD_BYTES || squares.size > MAXIMUM_HELD_SQUARES) && squares.size > 1) {
                 val eldest = iterator.next()
-                points -= eldest.value.drawn.pointCount
+                bytes -= eldest.value.drawn.byteCount
                 iterator.remove()
             }
         }
@@ -228,8 +252,14 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     companion object {
         const val CACHE_DIR_NAME = "hiking_route_squares"
 
-        /** Points held in memory across every square: a region's every level several times over. */
-        const val MAXIMUM_HELD_POINTS = 1_500_000
+        /**
+         * The lines held in memory across every square: a region's every level several times over, or the
+         * sixteen overview squares of a map zoomed out over Germany and the Alps (31 MB).
+         */
+        const val MAXIMUM_HELD_BYTES = 32L * 1024L * 1024L
+
+        /** Squares decoded at a time: each takes several times its lines' size while it is. */
+        const val MAXIMUM_DECODED_AT_ONCE = 2
 
         /** Squares held, however few points they have: a sea of squares with no routes is still a square each. */
         const val MAXIMUM_HELD_SQUARES = 400
@@ -239,6 +269,5 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
         private const val FILE_EXTENSION = ".ohrs"
         private const val ARRIVAL_BUFFER = 64
-        private val FORMAT = SquareFormat(empty = RouteSquareFile.EMPTY, decode = RouteSquareFile::decode)
     }
 }

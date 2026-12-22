@@ -84,14 +84,16 @@ internal class SquareFormat<T : Any>(val empty: T, private val decode: (ByteArra
  * [TileNetworkPolicy] is asked right before each request, the one after a 410 included, and at most
  * [CONCURRENT_REQUESTS] are out at once; those waiting are dropped when a 429 lands.
  *
- * Requests block: call [square] on the IO dispatcher.
+ * Requests block: call [square] on the IO dispatcher. A square is decoded with a permit of [decodeGate],
+ * with which a set whose squares are large bounds how many are at once.
  */
 internal class SquareArchiveServer(
     private val httpClient: OkHttpClient,
     private val archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
-    private val leavesEveryFailure: Boolean = false
+    private val leavesEveryFailure: Boolean = false,
+    private val decodeGate: Semaphore = Semaphore(Int.MAX_VALUE)
 ) {
     private val requestGate = Semaphore(CONCURRENT_REQUESTS)
 
@@ -187,7 +189,7 @@ internal class SquareArchiveServer(
         format: SquareFormat<T>,
         keep: (ByteArray) -> Unit
     ): SquareAnswer.Found<T>? {
-        val square = format.read(bytes) ?: return null
+        val square = decodeGate.withPermit { format.read(bytes) } ?: return null
         // Decoding a dense square takes a while, and nothing is kept for a caller that ended meanwhile.
         currentCoroutineContext().ensureActive()
         keep(if (square == format.empty) ByteArray(0) else bytes)

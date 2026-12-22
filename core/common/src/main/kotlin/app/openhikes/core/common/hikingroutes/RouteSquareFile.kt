@@ -30,6 +30,11 @@ import app.openhikes.core.model.RouteNetwork
  *
  * Everything is checked on the way in, because a square comes over the network: an index past the
  * routes, a network this build does not know, or a point off the Earth is refused.
+ *
+ * **Read into few objects.** The overview square over southern Germany is 109,000 ways of two points
+ * each. With an object a point and a list a way it took 26 MB to hold decoded, and a map zoomed out
+ * over a country reads a dozen like it at once. So a decoded square keeps every point in one array
+ * ([PackedPoints]), and ways that carry the same routes share one list of them.
  */
 data class RouteSquareFile(val coordinateScale: Int, val routes: List<Route>, val lines: List<Line>) {
     data class Point(val latitude: Int, val longitude: Int)
@@ -100,7 +105,8 @@ data class RouteSquareFile(val coordinateScale: Int, val routes: List<Route>, va
             val strings = reader.readStrings()
             val routes = readRoutes(reader, strings)
             val cursor = PointCursor(unitsPerDegree = scale)
-            val lines = List(reader.readCount()) { readLine(reader, routes.size, cursor) }
+            val shared = SharedRoutes(routes.size)
+            val lines = List(reader.readCount()) { readLine(reader, shared, cursor) }
             if (!reader.isAtEnd) throw PackedFileException.Corrupt
             return RouteSquareFile(coordinateScale = scale.toInt(), routes = routes, lines = lines)
         }
@@ -118,18 +124,30 @@ data class RouteSquareFile(val coordinateScale: Int, val routes: List<Route>, va
             }
         }
 
-        private fun readLine(reader: PackedReader, routeCount: Int, cursor: PointCursor): Line {
+        private fun readLine(reader: PackedReader, shared: SharedRoutes, cursor: PointCursor): Line {
             val rank = reader.readVarint()
             val network = rank.takeIf { it in 0L..Byte.MAX_VALUE.toLong() }
                 ?.let { RouteNetwork.fromRank(it.toInt()) }
                 ?: throw PackedFileException.Corrupt
-            val indices = List(reader.readCount()) {
+            val routes = shared.read(reader)
+            return Line(network = network, routes = routes, points = cursor.steps(reader, reader.readCount()))
+        }
+    }
+
+    /** Reads each line's routes, one list for all the lines that carry the same ones. */
+    private class SharedRoutes(routeCount: Int) {
+        private val indices: List<Int> = List(routeCount) { it }
+        private val lists = HashMap<List<Int>, List<Int>>()
+        private val reading = ArrayList<Int>()
+
+        fun read(reader: PackedReader): List<Int> {
+            reading.clear()
+            repeat(reader.readCount()) {
                 val index = reader.readVarint()
-                if (index < 0L || index >= routeCount.toLong()) throw PackedFileException.Corrupt
-                index.toInt()
+                if (index < 0L || index >= indices.size.toLong()) throw PackedFileException.Corrupt
+                reading.add(indices[index.toInt()])
             }
-            val points = List(reader.readCount()) { cursor.step(reader) }
-            return Line(network = network, routes = indices, points = points)
+            return lists[reading] ?: ArrayList(reading).also { lists[it] = it }
         }
     }
 
@@ -141,10 +159,18 @@ data class RouteSquareFile(val coordinateScale: Int, val routes: List<Route>, va
     private class PointCursor(unitsPerDegree: Long) {
         private val pole = POLE_DEGREES * unitsPerDegree
         private val antimeridian = ANTIMERIDIAN_DEGREES * unitsPerDegree
+        private val read = ReadPoints()
         private var latitude = 0L
         private var longitude = 0L
 
-        fun step(reader: PackedReader): Point {
+        /** The next [count] points, as one line's. */
+        fun steps(reader: PackedReader, count: Int): List<Point> {
+            val start = read.count
+            repeat(count) { step(reader) }
+            return PackedPoints(read, start, count)
+        }
+
+        private fun step(reader: PackedReader) {
             latitude += reader.readStep()
             longitude += reader.readStep()
             val onEarth = latitude in -pole..pole &&
@@ -152,7 +178,38 @@ data class RouteSquareFile(val coordinateScale: Int, val routes: List<Route>, va
                 latitude in Int.MIN_VALUE..Int.MAX_VALUE &&
                 longitude in Int.MIN_VALUE..Int.MAX_VALUE
             if (!onEarth) throw PackedFileException.Corrupt
-            return Point(latitude = latitude.toInt(), longitude = longitude.toInt())
+            read.add(latitude.toInt(), longitude.toInt())
+        }
+    }
+
+    /** Every point read out of one file, each two numbers in one array. */
+    private class ReadPoints {
+        private var coordinates = IntArray(INITIAL_POINTS * 2)
+
+        var count = 0
+            private set
+
+        fun add(latitude: Int, longitude: Int) {
+            if (count * 2 == coordinates.size) coordinates = coordinates.copyOf(coordinates.size * 2)
+            coordinates[count * 2] = latitude
+            coordinates[count * 2 + 1] = longitude
+            count += 1
+        }
+
+        fun point(index: Int): Point = Point(latitude = coordinates[index * 2], longitude = coordinates[index * 2 + 1])
+
+        private companion object {
+            const val INITIAL_POINTS = 1024
+        }
+    }
+
+    /** One line's points among those [read] with it, each made only when it is asked for. */
+    private class PackedPoints(private val read: ReadPoints, private val start: Int, override val size: Int) :
+        AbstractList<Point>(),
+        RandomAccess {
+        override fun get(index: Int): Point {
+            if (index !in 0 until size) throw IndexOutOfBoundsException("$index of $size points")
+            return read.point(start + index)
         }
     }
 }

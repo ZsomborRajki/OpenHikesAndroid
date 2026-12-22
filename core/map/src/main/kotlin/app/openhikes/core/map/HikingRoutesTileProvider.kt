@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.maplibre.compose.map.MissingImageResolver
@@ -39,6 +41,10 @@ import org.maplibre.spatialk.geojson.Geometry
  * reads them from memory, disk, or the network the interactive tile policy allows; and a tile that
  * cannot have all of them is drawn empty rather than with a line stopping at a square's edge, and is
  * remembered so [collectInvalidations] can have it drawn again.
+ *
+ * **[TILES_DRAWN_AT_ONCE] tiles are drawn at a time**, on a phone with any number of cores: placing a
+ * dense square's signs takes several megabytes while it lasts, and zooming out asks for every tile and
+ * square of the new zoom together.
  */
 @Singleton
 internal class HikingRoutesTileProvider @Inject constructor(
@@ -47,6 +53,7 @@ internal class HikingRoutesTileProvider @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : GeometryTileProvider {
     private val retries = HikingRoutesTileRetries()
+    private val drawGate = Semaphore(TILES_DRAWN_AT_ONCE)
 
     /** Measures a sign as [HikingRouteSignRenderer] draws it, which is the same at every density. */
     private val signMeasure = HikingRouteSignRenderer(density = 1f)
@@ -65,7 +72,11 @@ internal class HikingRoutesTileProvider @Inject constructor(
             }
             is HikingRouteSquaresAnswer.Squares -> {
                 retries.markComplete(address)
-                withContext(defaultDispatcher) { HikingRoutesTileFeatures.build(address, answer.squares, signMeasure) }
+                drawGate.withPermit {
+                    withContext(defaultDispatcher) {
+                        HikingRoutesTileFeatures.build(address, answer.squares, signMeasure)
+                    }
+                }
             }
         }
     }
@@ -94,6 +105,10 @@ internal class HikingRoutesTileProvider @Inject constructor(
             networkAllowed = tileNetworkPolicy.allowsInteractiveRequests,
             onInvalidate = onInvalidate
         )
+    }
+
+    private companion object {
+        const val TILES_DRAWN_AT_ONCE = 2
     }
 }
 
