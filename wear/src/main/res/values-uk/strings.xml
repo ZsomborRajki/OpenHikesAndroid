@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Телефон: пауза</string>
     <string name="tile_watch_recording_title">На годиннику</string>
     <string name="tile_watch_paused_title">На годиннику</string>
+    <string name="tile_watch_auto_paused_title">Автопауза</string>
     <string name="complication_idle_short">Похід</string>
     <string name="complication_idle_long">Торкніть, щоб записати похід</string>
     <string name="phone_recording_title">На телефоні</string>
@@ -94,6 +95,7 @@
 
     <string name="watch_recording_title">Запис на цьому годиннику</string>
     <string name="watch_paused_title">Призупинено на цьому годиннику</string>
+    <string name="watch_auto_paused_title">Автопауза</string>
     <string name="watch_action_pause_description">Призупинити запис на годиннику</string>
     <string name="watch_action_resume_description">Поновити запис на годиннику</string>
     <string name="watch_action_stop_description">Зупинити запис на годиннику</string>

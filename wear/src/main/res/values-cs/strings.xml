@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Telefon: pauza</string>
     <string name="tile_watch_recording_title">V hodinkách</string>
     <string name="tile_watch_paused_title">Hodinky: pauza</string>
+    <string name="tile_watch_auto_paused_title">Autom. pauza</string>
     <string name="complication_idle_short">Túra</string>
     <string name="complication_idle_long">Klepnutím zaznamenáte túru</string>
     <string name="phone_recording_title">V telefonu</string>
@@ -94,6 +95,7 @@
 
     <string name="watch_recording_title">Záznam v těchto hodinkách</string>
     <string name="watch_paused_title">Pozastaveno v těchto hodinkách</string>
+    <string name="watch_auto_paused_title">Automaticky pozastaveno</string>
     <string name="watch_action_pause_description">Pozastavit záznam v hodinkách</string>
     <string name="watch_action_resume_description">Obnovit záznam v hodinkách</string>
     <string name="watch_action_stop_description">Ukončit záznam v hodinkách</string>

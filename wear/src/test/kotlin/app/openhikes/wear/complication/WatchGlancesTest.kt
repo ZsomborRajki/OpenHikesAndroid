@@ -98,6 +98,18 @@ class WatchGlancesTest {
     }
 
     @Test
+    fun theWatchsOwnPauseAndTheHikersAreToldApart() = runTest {
+        val world = World(this)
+        watch.value = WatchRecordingFixtures.active(isPaused = true).copy(isAutoPaused = true)
+        val paused = world.glances.current() as WatchGlance.Recording
+        assertThat(paused.phase).isEqualTo(WatchGlancePhase.AUTO_PAUSED)
+        assertThat(paused.validForMillis).isEqualTo(WatchGlance.PAUSED_VALID_MILLIS)
+
+        watch.value = WatchRecordingFixtures.active(isPaused = true)
+        assertThat((world.glances.current() as WatchGlance.Recording).phase).isEqualTo(WatchGlancePhase.PAUSED)
+    }
+
+    @Test
     fun thePhonesHikeIsShownOnlyAsLongAsItsReadingIsBelieved() = runTest {
         val world = World(this)
         world.push(WatchPhoneRecordingState.PAUSED)

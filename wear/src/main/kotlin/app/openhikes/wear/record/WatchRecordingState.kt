@@ -1,6 +1,8 @@
 package app.openhikes.wear.record
 
+import androidx.annotation.StringRes
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.wear.R
 
 /**
  * The walk's clock as a screen draws it: [activeMillisAtAnchor] of time hiking at
@@ -67,6 +69,11 @@ sealed interface WatchRecordingState {
         val distanceUnit: DistanceUnit,
         val trailName: String?,
         val hasFix: Boolean,
+        /**
+         * Paused by itself, since the hiker stopped: it resumes when they walk on. `false` in every
+         * other pause, which only Resume ends.
+         */
+        val isAutoPaused: Boolean = false,
         /** Paused because the service that records with the screen off was lost: Resume retries. */
         val serviceRefused: Boolean = false,
         /**
@@ -82,6 +89,15 @@ sealed interface WatchRecordingState {
     ) : WatchRecordingState {
         val isPaused: Boolean
             get() = !clock.isRunning
+
+        /** Whether it records, is paused, or paused itself, in the words every surface says it in. */
+        @get:StringRes
+        val title: Int
+            get() = when {
+                isAutoPaused -> R.string.watch_auto_paused_title
+                isPaused -> R.string.watch_paused_title
+                else -> R.string.watch_recording_title
+            }
 
         /**
          * Paused for a reason only the app can settle or explain: Resume must ask for location, there

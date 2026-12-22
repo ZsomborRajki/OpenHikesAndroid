@@ -9,6 +9,7 @@
     <string name="tile_paused_title">Phone paused</string>
     <string name="tile_watch_recording_title">On watch</string>
     <string name="tile_watch_paused_title">Watch paused</string>
+    <string name="tile_watch_auto_paused_title">Auto-paused</string>
     <!-- On the watch face with no hike under way. The short one has room for seven characters. -->
     <string name="complication_idle_short">Hike</string>
     <string name="complication_idle_long">Tap to record a hike</string>
@@ -106,6 +107,7 @@
     <!-- A hike recorded on the watch alone. -->
     <string name="watch_recording_title">Recording on this watch</string>
     <string name="watch_paused_title">Paused on this watch</string>
+    <string name="watch_auto_paused_title">Auto-paused</string>
     <string name="watch_action_pause_description">Pause recording on this watch</string>
     <string name="watch_action_resume_description">Resume recording on this watch</string>
     <string name="watch_action_stop_description">Stop recording on this watch</string>

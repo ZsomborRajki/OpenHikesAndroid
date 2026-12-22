@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Teléfono: pausa</string>
     <string name="tile_watch_recording_title">En el reloj</string>
     <string name="tile_watch_paused_title">Reloj: pausa</string>
+    <string name="tile_watch_auto_paused_title">Autopausa</string>
     <string name="complication_idle_short">Ruta</string>
     <string name="complication_idle_long">Toca para grabar una excursión</string>
     <string name="phone_recording_title">En tu teléfono</string>
@@ -94,6 +95,7 @@
 
     <string name="watch_recording_title">Grabando en este reloj</string>
     <string name="watch_paused_title">En pausa en este reloj</string>
+    <string name="watch_auto_paused_title">En pausa automática</string>
     <string name="watch_action_pause_description">Pausar la grabación en el reloj</string>
     <string name="watch_action_resume_description">Reanudar la grabación en el reloj</string>
     <string name="watch_action_stop_description">Detener la grabación en el reloj</string>

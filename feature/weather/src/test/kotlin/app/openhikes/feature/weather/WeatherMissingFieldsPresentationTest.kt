@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.PlaceForecastState
@@ -179,6 +180,7 @@ class WeatherMissingFieldsPresentationTest {
             }
         }
         val viewModel = PlaceWeatherDetailViewModel(
+            savedState = SavedStateHandle(),
             place = place,
             weatherRepository = weatherRepo,
             userSettingsRepository = FakeUserSettingsRepository(UserSettings()),

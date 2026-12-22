@@ -26,7 +26,10 @@ object WatchGlanceOrder {
 /** What a recording does, as a glance tells it. */
 enum class WatchGlancePhase {
     RECORDING,
-    PAUSED;
+    PAUSED,
+
+    /** The watch's own hike paused itself, and resumes as the hiker walks on. */
+    AUTO_PAUSED;
 
     val isClockRunning: Boolean
         get() = this == RECORDING

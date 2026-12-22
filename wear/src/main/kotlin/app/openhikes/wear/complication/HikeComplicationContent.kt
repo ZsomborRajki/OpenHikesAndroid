@@ -64,7 +64,7 @@ internal data class HikeComplicationContent(
                 short = WatchFigureFormatter.compactDistance(resources, glance.distanceMeters, glance.distanceUnit),
                 title = resources.getString(words.title),
                 text = WatchFigureFormatter.distance(resources, glance.distanceMeters, glance.distanceUnit),
-                spoken = listOf(resources.getString(words.spoken), distance).joinToString(SPOKEN_SEPARATOR),
+                spoken = (words.spoken.map(resources::getString) + distance).joinToString(SPOKEN_SEPARATOR),
                 opens = if (glance.isOnPhone) MainActivity.EXTRA_OPEN_PHONE else MainActivity.EXTRA_OPEN_RECORD,
                 clock = Clock(glance.elapsedMillis, isRunning = glance.phase.isClockRunning)
             )
@@ -118,18 +118,24 @@ internal data class HikeComplicationContent(
 }
 
 /** The icon and the tile's words for a recording in each phase, on either device. */
-private data class RecordingWords(val icon: Int, val title: Int, val spoken: Int) {
+private data class RecordingWords(val icon: Int, val title: Int, val spoken: List<Int>) {
     companion object {
         fun of(phase: WatchGlancePhase, isOnPhone: Boolean): RecordingWords = when (phase) {
             WatchGlancePhase.RECORDING -> RecordingWords(
                 icon = R.drawable.ic_complication_recording_24,
                 title = if (isOnPhone) R.string.tile_recording_title else R.string.tile_watch_recording_title,
-                spoken = if (isOnPhone) R.string.ongoing_recording_title else R.string.watch_recording_title
+                spoken = listOf(if (isOnPhone) R.string.ongoing_recording_title else R.string.watch_recording_title)
             )
             WatchGlancePhase.PAUSED -> RecordingWords(
                 icon = R.drawable.ic_complication_paused_24,
                 title = if (isOnPhone) R.string.tile_paused_title else R.string.tile_watch_paused_title,
-                spoken = if (isOnPhone) R.string.ongoing_paused_title else R.string.watch_paused_title
+                spoken = listOf(if (isOnPhone) R.string.ongoing_paused_title else R.string.watch_paused_title)
+            )
+            // The watch's own alone; its words do not name the watch, so TalkBack hears that too.
+            WatchGlancePhase.AUTO_PAUSED -> RecordingWords(
+                icon = R.drawable.ic_complication_paused_24,
+                title = R.string.tile_watch_auto_paused_title,
+                spoken = listOf(R.string.watch_auto_paused_title, R.string.record_on_this_watch)
             )
         }
     }

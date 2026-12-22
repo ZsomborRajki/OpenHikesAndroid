@@ -35,6 +35,7 @@ class WatchGlanceAskTest {
             recording.copy(isOnPhone = true),
             recording.copy(distanceUnit = DistanceUnit.IMPERIAL),
             paused,
+            paused.copy(phase = WatchGlancePhase.AUTO_PAUSED),
             following,
             following.copy(hikeId = "lake"),
             waiting,

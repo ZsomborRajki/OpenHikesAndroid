@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Telefon: szünet</string>
     <string name="tile_watch_recording_title">Az órán</string>
     <string name="tile_watch_paused_title">Óra: szünet</string>
+    <string name="tile_watch_auto_paused_title">Autom. szünet</string>
     <string name="complication_idle_short">Túra</string>
     <string name="complication_idle_long">Koppintson egy túra rögzítéséhez</string>
     <string name="phone_recording_title">A telefonján</string>
@@ -94,6 +95,7 @@
 
     <string name="watch_recording_title">Rögzítés ezen az órán</string>
     <string name="watch_paused_title">Szüneteltetve ezen az órán</string>
+    <string name="watch_auto_paused_title">Automatikus szünet</string>
     <string name="watch_action_pause_description">Rögzítés szüneteltetése az órán</string>
     <string name="watch_action_resume_description">Rögzítés folytatása az órán</string>
     <string name="watch_action_stop_description">Rögzítés leállítása az órán</string>

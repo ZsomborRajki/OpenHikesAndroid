@@ -125,9 +125,10 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
   map tiles kept with hikes, first-run tip retirement, the map's last
-  viewpoint, which says roughly where the hiker has been, and the trail
-  Background Trail Tracking is armed for,
-  `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
+  viewpoint, which says roughly where the hiker has been, the trail Background
+  Trail Tracking is armed for, `datastore/armed_trail.pb`, and the last weather
+  reading and the last severe-weather warning a notification was posted for,
+  `weather_last_reading*.json`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
   OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one
@@ -799,7 +800,12 @@ own crash-safe journal and hands it to the phone's library.
   refreshed `trail` or `trail/gone`, and the walk transfer (encoded by
   `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
   `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
-  offer what it keeps).
+  offer what it keeps). `settings` tells the watch whether the phone's
+  Auto-Pause switch is on (`WatchSettingsLink`): as the phone app starts, when
+  the switch is turned, and at each `recording/request` and `walk/offer`. Only
+  the offer starts a phone app that is not running, so a watch that was out of
+  reach of a change can hold the old switch until then, or until the phone app
+  is next opened.
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
@@ -882,7 +888,22 @@ own crash-safe journal and hands it to the phone's library.
   whoever asks for it, stops the clock at once, before the disk has answered, and
   no later fix counts; one the full storage would not take is tried again until
   it is written, and Resume writes it first, so no fix follows an unwritten
-  pause. Stop always asks,
+  pause. A walk whose hiker stands still pauses itself and resumes when they walk
+  on, by the phone's `AutoPauseWatch` over positions alone (`WatchAutoPause`), so
+  a rest breaks the same walk at the same places on either device
+  (`AutoPauseWalkFixture` holds both recorders to it). That pause alone keeps the
+  fixes coming, at the recording's pace, and is its own journal entry, dated from
+  the stop: the points kept since are taken back. Its end is journaled in one
+  write with the ground walked until the rule was sure of it; while a full disk
+  refuses that write the walk stays paused and holds the ground (the last 64
+  fixes), which joins the walk however the wait ends. A journal that outlives a
+  Stop without the record of such a pause is still known for the kept walk's
+  (`WatchWalk.coversJournal`), so one hike never becomes two. The screen offers
+  Resume and Stop during it, as the phone's does. It becomes the hiker's, which
+  only Resume ends, when a tap on Pause meets it, when the service or Location
+  goes, and at once when the switch is turned off. The switch is the phone's
+  (`PhoneAutoPauseSwitch`), on until the phone has said otherwise, as with a phone
+  app from before it did. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
   and only then lets the journal go. The sender never offers a walk the
   recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none

@@ -38,6 +38,36 @@ class WeatherAlertWatchTest {
     }
 
     @Test
+    fun aWarningOpenedFromItsNotificationIsNotAnnouncedAgainButItsUpgradeIs() {
+        val watch = WeatherAlertWatch()
+        watch.opened(opened(severe))
+
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(severe)))).isEmpty()
+        val reissue = severe.copy(id = "a6", replacesIds = listOf("a3"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue)))).isEmpty()
+
+        val upgrade = reissue.copy(id = "a7", severity = WeatherAlertSeverity.EXTREME, replacesIds = listOf("a6"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(upgrade)))).containsExactly(upgrade)
+
+        // Opening the notification of the earlier, lower grade afterwards takes nothing back.
+        watch.opened(opened(upgrade.copy(severity = WeatherAlertSeverity.SEVERE)))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(upgrade)))).isEmpty()
+    }
+
+    @Test
+    fun aWarningOpenedWhileItsAnnouncementIsUnderWayStaysAnnouncedWhenThatFails() {
+        val watch = WeatherAlertWatch()
+        watch.observed(WeatherAlerts.Active(listOf(severe)), passId = "pass")
+        watch.opened(opened(severe))
+        watch.retract("pass")
+
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(severe)))).isEmpty()
+    }
+
+    private fun opened(alert: WeatherAlertSummary) =
+        OpenedWeatherWarning(alert, WeatherAlertOrigin(GeoCoordinate(47.674, 13.019), 1_750_000_000_000L))
+
+    @Test
     fun alertSessionCoversOnlyActiveRecordingOrMatchingWalk() {
         val coord = GeoCoordinate(47.674, 13.019)
         val me = WeatherSubject.Me(coord)

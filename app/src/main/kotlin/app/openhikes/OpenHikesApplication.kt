@@ -6,10 +6,12 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import app.openhikes.core.datastore.RetiredDataStoreFiles
 import app.openhikes.core.location.BackgroundTrailTracker
+import app.openhikes.core.location.HikeWeatherSync
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
+import app.openhikes.watch.WatchSettingsLink
 import app.openhikes.watch.WatchTrailLink
 import app.openhikes.watch.WatchWalkReceiver
 import app.openhikes.widget.TrailStatsWidgetPreviews
@@ -21,7 +23,8 @@ import javax.inject.Inject
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
  * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
  * *Background Trail Tracking*, which a process started by a background location delivery or a
- * reboot needs running first, and the deletion of stores earlier versions left behind
+ * reboot needs running first, the weather's view of the hike under way, which outlives the screens
+ * ([HikeWeatherSync]), and the deletion of stores earlier versions left behind
  * ([RetiredDataStoreFiles]). The watch's hikes wait in their own coroutine for the library to say
  * whether it opened ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these
  * starts does not matter.
@@ -49,6 +52,9 @@ class OpenHikesApplication :
     lateinit var watchWalkReceiver: WatchWalkReceiver
 
     @Inject
+    lateinit var watchSettingsLink: WatchSettingsLink
+
+    @Inject
     lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
 
     @Inject
@@ -56,6 +62,9 @@ class OpenHikesApplication :
 
     @Inject
     lateinit var backgroundTrailTracker: BackgroundTrailTracker
+
+    @Inject
+    lateinit var hikeWeatherSync: HikeWeatherSync
 
     @Inject
     lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
@@ -71,7 +80,9 @@ class OpenHikesApplication :
         watchRecordingMirror.start()
         watchTrailLink.start()
         watchWalkReceiver.start()
+        watchSettingsLink.start()
         backgroundTrailTracker.start()
+        hikeWeatherSync.start()
         trailStatsWidgetPreviews.start()
         retiredDataStoreFiles.start()
     }

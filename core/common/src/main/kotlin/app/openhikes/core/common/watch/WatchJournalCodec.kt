@@ -112,6 +112,7 @@ object WatchJournalCodec {
             clockMark = clockMark
         )
         is WatchJournalEntry.Paused -> EntryWire(kind = PAUSED, at = atEpochMillis)
+        is WatchJournalEntry.AutoPaused -> EntryWire(kind = AUTO_PAUSED, at = sinceEpochMillis)
         is WatchJournalEntry.Resumed -> EntryWire(kind = RESUMED, at = atEpochMillis, clockMark = clockMark)
         WatchJournalEntry.Unreadable -> error("An unreadable record is only ever read")
     }
@@ -122,6 +123,7 @@ object WatchJournalCodec {
             BEGAN -> toBegan(at)
             POINT -> point?.toModel()?.let { WatchJournalEntry.Point(it, clockMark) }
             PAUSED -> at?.let(WatchJournalEntry::Paused)
+            AUTO_PAUSED -> at?.let(WatchJournalEntry::AutoPaused)
             RESUMED -> at?.let { WatchJournalEntry.Resumed(it, clockMark) }
             else -> null
         }
@@ -141,6 +143,7 @@ object WatchJournalCodec {
     private const val BEGAN = "began"
     private const val POINT = "point"
     private const val PAUSED = "paused"
+    private const val AUTO_PAUSED = "autoPaused"
     private const val RESUMED = "resumed"
 }
 

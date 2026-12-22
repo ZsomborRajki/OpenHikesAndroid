@@ -20,10 +20,10 @@ import app.openhikes.wear.record.WatchRecordingState
  * so the tile's other way in is to open it.
  *
  * The [title] is one line, so it holds a few words that fit a small watch in every language: which
- * device records and whether it is paused, or the app's name above a sentence that says why there
- * is no hike to show. The [detail] under the clock is the walk's distance, or why a press did
- * nothing, and the walk's [trail] follows it only where the whole line fits the screen
- * ([TileDetailLine]), which the layout knows and these words do not. [watchWalkId] names the
+ * device records and whether it is paused, that the watch's walk paused itself, or the app's name
+ * above a sentence that says why there is no hike to show. The [detail] under the clock is the walk's
+ * distance, or why a press did nothing, and the walk's [trail] follows it only where the whole line
+ * fits the screen ([TileDetailLine]), which the layout knows and these words do not. [watchWalkId] names the
  * watch's own walk when the button acts on it.
  *
  * [spoken] is what TalkBack reads for all of it but the button, once and in the order it is drawn:
@@ -124,7 +124,11 @@ data class PhoneRecordingTileContent(
             }
             return PhoneRecordingTileContent(
                 title = resources.getString(
-                    if (active.isPaused) R.string.tile_watch_paused_title else R.string.tile_watch_recording_title
+                    when {
+                        active.isAutoPaused -> R.string.tile_watch_auto_paused_title
+                        active.isPaused -> R.string.tile_watch_paused_title
+                        else -> R.string.tile_watch_recording_title
+                    }
                 ),
                 headline = WatchFigureFormatter.minutes(resources, elapsedSeconds),
                 detail = WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit),
@@ -146,9 +150,9 @@ data class PhoneRecordingTileContent(
                 ),
                 isClockRunning = !active.isPaused,
                 spoken = spokenParts(
-                    resources.getString(
-                        if (active.isPaused) R.string.watch_paused_title else R.string.watch_recording_title
-                    ),
+                    resources.getString(active.title),
+                    // The other two name the watch themselves.
+                    resources.getString(R.string.record_on_this_watch).takeIf { active.isAutoPaused },
                     WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds),
                     WatchFigureFormatter.spokenDistance(resources, active.distanceMeters, active.distanceUnit),
                     active.trailName?.let(TileDetailLine::shownName)

@@ -72,6 +72,10 @@ class HikeComplicationContentTest {
                 clock = HikeComplicationContent.Clock(3_900_000L, isRunning = false)
             )
         )
+
+        val autoPaused = HikeComplicationContent.from(resources, recording(false, WatchGlancePhase.AUTO_PAUSED))
+        assertThat(autoPaused)
+            .isEqualTo(paused.copy(title = "Auto-paused", spoken = "Auto-paused, On this watch, 5.4 kilometers"))
     }
 
     @Test

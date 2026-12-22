@@ -4,8 +4,8 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.StoredWeatherReading
-import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherPlaceQuestion
@@ -222,8 +222,7 @@ class DefaultWeatherRepositoryPlaceLookupTest {
 
     private object NoNotifier : WeatherAlertNotifier {
         override suspend fun notifySevereAlert(
-            alert: WeatherAlertSummary,
-            placeName: String?,
+            warning: OpenedWeatherWarning,
             postIfCurrent: suspend (post: () -> Boolean) -> Boolean
         ): Boolean = true
     }

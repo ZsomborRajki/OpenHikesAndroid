@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Telefoon: pauze</string>
     <string name="tile_watch_recording_title">Op horloge</string>
     <string name="tile_watch_paused_title">Horloge: pauze</string>
+    <string name="tile_watch_auto_paused_title">Autom. pauze</string>
     <string name="complication_idle_short">Tocht</string>
     <string name="complication_idle_long">Tik om een wandeling op te nemen</string>
     <string name="phone_recording_title">Op je telefoon</string>
@@ -94,6 +95,7 @@
 
     <string name="watch_recording_title">Opname op dit horloge</string>
     <string name="watch_paused_title">Gepauzeerd op dit horloge</string>
+    <string name="watch_auto_paused_title">Automatisch gepauzeerd</string>
     <string name="watch_action_pause_description">Opname op het horloge pauzeren</string>
     <string name="watch_action_resume_description">Opname op het horloge hervatten</string>
     <string name="watch_action_stop_description">Opname op het horloge stoppen</string>

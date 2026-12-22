@@ -43,6 +43,10 @@ data class LaunchConfig(
     val readsDownloadedAreasWithNoSignal: Boolean
         get() = offlineCountriesScenarioName == OfflineCountriesLaunchScenarios.NO_SIGNAL
 
+    /** Whether this launch asks for weather: every one but a UI test that chose no weather scenario. */
+    val runsWeather: Boolean
+        get() = !isUiTesting || weatherScenarioName != null
+
     companion object {
         val Production = LaunchConfig()
     }

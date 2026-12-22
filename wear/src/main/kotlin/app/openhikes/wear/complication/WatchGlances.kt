@@ -77,7 +77,11 @@ class WatchGlances(
     }
 
     private fun glance(active: WatchRecordingState.Active): WatchGlance {
-        val phase = if (active.isPaused) WatchGlancePhase.PAUSED else WatchGlancePhase.RECORDING
+        val phase = when {
+            active.isAutoPaused -> WatchGlancePhase.AUTO_PAUSED
+            active.isPaused -> WatchGlancePhase.PAUSED
+            else -> WatchGlancePhase.RECORDING
+        }
         return WatchGlance.Recording(
             isOnPhone = false,
             phase = phase,
@@ -88,7 +92,7 @@ class WatchGlances(
         )
     }
 
-    /** The phone's hike, for as long as its last reading is believed. */
+    /** The phone's hike, for as long as its last reading is believed. Paused is paused, as on the tile. */
     private fun phoneGlance(): WatchGlance? {
         val now = clock.monotonicMillis()
         val phone = repository.state.value.expiredAt(now).display as? WatchPhoneRecordingDisplay.Active ?: return null

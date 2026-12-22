@@ -8,6 +8,7 @@
     <string name="tile_paused_title">Tél. en pause</string>
     <string name="tile_watch_recording_title">Sur la montre</string>
     <string name="tile_watch_paused_title">Montre\u00A0: pause</string>
+    <string name="tile_watch_auto_paused_title">Pause auto</string>
     <string name="complication_idle_short">Rando</string>
     <string name="complication_idle_long">Touchez pour enregistrer une randonnée</string>
     <string name="phone_recording_title">Sur votre téléphone</string>
@@ -94,6 +95,7 @@
 
     <string name="watch_recording_title">Enregistrement sur cette montre</string>
     <string name="watch_paused_title">En pause sur cette montre</string>
+    <string name="watch_auto_paused_title">Pause automatique</string>
     <string name="watch_action_pause_description">Mettre en pause l’enregistrement sur la montre</string>
     <string name="watch_action_resume_description">Reprendre l’enregistrement sur la montre</string>
     <string name="watch_action_stop_description">Arrêter l’enregistrement sur la montre</string>

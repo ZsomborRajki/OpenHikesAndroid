@@ -3,7 +3,6 @@ package app.openhikes.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
@@ -69,15 +68,6 @@ internal fun HandleExternalNavigationRequests(
         val event = activityEndingEvent ?: return@LaunchedEffect
         handleActivityEnding(controllers, event.ending, onExitSearch)
         onConsumeActivityEndingEvent(event.token)
-    }
-}
-
-/** Opens Trail Maker when the *Make a trail* launcher shortcut asks for it, as the home chip does. */
-@Composable
-internal fun OpenTrailMakerOnRequest(requestCount: Int, onOpenTrailMaker: () -> Unit) {
-    val currentOnOpenTrailMaker by rememberUpdatedState(onOpenTrailMaker)
-    LaunchedEffect(requestCount) {
-        if (requestCount > 0) currentOnOpenTrailMaker()
     }
 }
 

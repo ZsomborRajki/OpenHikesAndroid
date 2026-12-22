@@ -46,6 +46,11 @@ fun watchRecordingTileRecordingPreview(context: Context): TilePreviewData =
 fun watchRecordingTilePausedPreview(context: Context): TilePreviewData =
     watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(isPaused = true))
 
+@PreviewTest
+@WatchTilePreviews
+fun watchRecordingTileAutoPausedPreview(context: Context): TilePreviewData =
+    watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(isPaused = true).copy(isAutoPaused = true))
+
 /**
  * The longest name the tile shows on a small watch at the default font size, by its estimate
  * (`TileDetailLine`): the whole line in two lines.

@@ -51,6 +51,40 @@ data class WatchWalk(
         trailName == other.trailName &&
         if (allowingReplayGaps) holdsInOrder(other.points) else holdsAsPrefix(other.points)
 
+    /**
+     * Whether this walk is what [journaled], replayed from the journal it was recorded in, was kept
+     * as at Stop: then the journal is done. It [coversContentsOf] it, but for the points it took back
+     * when the walk paused itself ([WatchJournalEntry.AutoPaused]): a journal that lacks the record of
+     * that pause, which a full disk refused or damage lost ([allowingReplayGaps]), still has them.
+     */
+    fun coversJournal(journaled: WatchWalk, allowingReplayGaps: Boolean = false): Boolean = coversContentsOf(
+        journaled.copy(points = journaled.points.filterNot(::tookBack)),
+        allowingReplayGaps
+    )
+
+    /**
+     * Whether [point] can only be the scatter of a rest this walk paused itself for: recorded in a
+     * break of it, or past its last point, where it stood still for as long as such a pause takes to
+     * call ([AutoPausePolicy]), and no farther from where it stood than the rule lets a rest wander.
+     * Any other point this walk lacks is one it must not lose.
+     */
+    private fun tookBack(point: RecordingPoint): Boolean {
+        val found = points.binarySearchBy(point.timestampEpochMillis) { it.timestampEpochMillis }
+        val nextIndex = -(found + 1)
+        val next = points.getOrNull(nextIndex)
+        val stoodAt = points.getOrNull(nextIndex - 1)
+        return if (found >= 0 || stoodAt == null || next?.hasFlag(RecordingPointFlags.RESUMED) == false) {
+            false
+        } else {
+            val rule = AutoPausePolicy.Standard
+            val stoodSeconds =
+                ((next?.timestampEpochMillis ?: endedAtEpochMillis) - stoodAt.timestampEpochMillis) / MILLIS_PER_SECOND
+            stoodSeconds >= rule.minimumStopSeconds &&
+                RouteGeometry.distanceMeters(stoodAt.coordinate, point.coordinate) <=
+                rule.stopRadiusMeters + rule.maximumFixAccuracyMeters + point.horizontalAccuracyMeters
+        }
+    }
+
     private fun holdsAsPrefix(wanted: List<RecordingPoint>): Boolean =
         points.size >= wanted.size && wanted.indices.all { index -> points[index] == wanted[index] }
 
@@ -76,6 +110,8 @@ data class WatchWalk(
         const val DERIVED_ID_SUFFIX_LENGTH = 16
 
         private const val DERIVED_ID_MARKER = "--"
+
+        private const val MILLIS_PER_SECOND = 1_000.0
 
         /**
          * What every id derived from [baseId] starts with: another version of the walk, kept
