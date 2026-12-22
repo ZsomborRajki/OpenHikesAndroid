@@ -195,7 +195,8 @@ enum class WalkShareStat(val rawValue: String) {
  * Every value reflects the walk itself (covered distance, directed climb along covered stretches,
  * average speed over active clock) rather than the full trail. When [ascentMeters] / [descentMeters]
  * are `null` (route has no elevation or changed since the walk), those figures are omitted rather
- * than printed as dashes.
+ * than printed as dashes. [title] is the hike's own, blank for a hike that has none: the card then
+ * names it in the reader's language.
  */
 data class WalkShareFigures(
     val title: String,
