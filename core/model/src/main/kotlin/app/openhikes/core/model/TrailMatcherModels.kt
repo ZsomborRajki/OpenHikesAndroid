@@ -34,9 +34,6 @@ data class RecordingTrailContext(
 class RecordingTrailNames {
     private val mutableMetersByName = LinkedHashMap<String, Double>()
 
-    val metersByName: Map<String, Double>
-        get() = mutableMetersByName
-
     fun add(meters: Double, trailName: String?) {
         if (trailName.isNullOrBlank() || !meters.isFinite() || meters <= 0.0) return
         mutableMetersByName[trailName] = (mutableMetersByName[trailName] ?: 0.0) + meters
@@ -132,8 +129,6 @@ data class GapDistanceEvidence(
         require(minimumMeters in 0.0..distanceMeters && distanceMeters <= maximumMeters)
         require(wideMinimumMeters in 0.0..minimumMeters && maximumMeters <= wideMaximumMeters)
     }
-
-    val isExact: Boolean get() = minimumMeters == maximumMeters
 
     /** This evidence read across its wide range, as though that were the range it stated. */
     fun widened(): GapDistanceEvidence =

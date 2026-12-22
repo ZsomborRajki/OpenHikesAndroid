@@ -127,12 +127,6 @@ class RouteTrimLine private constructor(
     }
 
     /**
-     * Distance along the route nearest [coordinate] anywhere on the route if within [withinReachMeters].
-     */
-    fun distanceAt(coordinate: GeoCoordinate, withinReachMeters: Double): Double? =
-        walkedHitAt(coordinate, withinReachMeters)?.distanceMeters
-
-    /**
      * Walked location nearest [coordinate] within [withinReachMeters], breaking ties in favor of [keptRange].
      */
     fun walkedHitAt(

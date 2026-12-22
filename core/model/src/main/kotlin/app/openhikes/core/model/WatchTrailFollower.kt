@@ -58,10 +58,6 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     )
         private set
 
-    /** Where the hiker was last matched along the line the watch holds. */
-    val lastMatchedLineMeters: Double?
-        get() = record.lastFollowedDistanceMeters
-
     /**
      * Takes one fix. Returns the junction warning it makes due, its distance on the hike's
      * scale, or `null`. A fix the phone would refuse changes nothing.

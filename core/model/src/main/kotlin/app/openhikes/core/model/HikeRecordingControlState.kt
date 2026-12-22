@@ -78,7 +78,7 @@ sealed interface QuickSettingsToggleOutcome {
      */
     data object NeedsForegroundStart : QuickSettingsToggleOutcome
 
-    data class NeedsWalkEndConfirmation(val walkTitle: String) : QuickSettingsToggleOutcome
+    data object NeedsWalkEndConfirmation : QuickSettingsToggleOutcome
 
     data object NeedsDiscardConfirmation : QuickSettingsToggleOutcome
 

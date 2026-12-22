@@ -147,7 +147,6 @@ class CommunitySessionStore @Inject constructor(
     val matchingListings: StateFlow<List<CommunityListing>> = titleSearchController.matchingListings
     val isSearchingTitles: StateFlow<Boolean> = titleSearchController.isSearching
     val previewPhotosByOwner: StateFlow<Map<String, List<CommonsTrailPhoto>>> = previewPhotosByOwnerFlow.asStateFlow()
-    val activePreviewListingId: StateFlow<String?> = activePreviewListingIdFlow.asStateFlow()
 
     /**
      * Where the hiker has moved nearby rows by hand ([CommunityHandOrder]). Held here, beside the

@@ -36,7 +36,6 @@ sealed interface RecordingPreparationResult {
  * [RecordingDistanceAccumulator] so live figures match saved hikes identically.
  */
 object RecordingPreparation {
-    const val MINIMUM_POINT_COUNT = 2
     private const val WIDGET_DUPLICATE_TOLERANCE_MILLIS = 5_000L
 
     fun hasDrawableLeg(points: List<RecordingPoint>): Boolean =

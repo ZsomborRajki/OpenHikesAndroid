@@ -43,11 +43,7 @@ data class TrailPlaceFact(val kind: Kind, val value: String) {
         CAPACITY("capacity"),
         OPERATOR_NAME("operator"),
         PHONE("phone", listOf("phone", "contact:phone")),
-        WEBSITE("website", listOf("website", "contact:website", "url"));
-
-        companion object {
-            val allTagKeys: Set<String> = entries.flatMap { it.tagKeys }.toSet()
-        }
+        WEBSITE("website", listOf("website", "contact:website", "url"))
     }
 
     companion object {
@@ -229,15 +225,6 @@ object TrailPlaceOrder {
                     { it.offRouteMeters ?: Double.POSITIVE_INFINITY }
                 )
             )
-    }
-
-    fun rowFor(place: TrailPoint, route: List<RouteCoordinate>): TrailPlaceRow {
-        val anchor = anchors(listOf(place), route)[place.id]
-        return TrailPlaceRow(
-            place = place,
-            anchor = anchor?.takeIf { it.describesTheRoute },
-            offRouteMeters = anchor?.offRouteMeters
-        )
     }
 }
 

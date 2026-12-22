@@ -243,17 +243,6 @@ object TrailPointQuery {
 
     val searchableSymbols: List<TrailPlaceSymbol> = kinds.map { it.symbol }.distinct()
 
-    val keptTagKeys: Set<String> = buildSet {
-        kinds.forEach { add(it.key) }
-        add("name")
-        add("wikidata")
-        addAll(TrailPlaceFact.Kind.allTagKeys)
-    }
-
-    fun isPlace(isArea: Boolean, tags: Map<String, String>): Boolean = kinds.any { kind ->
-        (!isArea || kind.includesAreas) && tags[kind.key] == kind.value
-    }
-
     fun searchBoxes(area: PlaceSearchArea): List<PlaceSearchBox> {
         if (!area.radiusMeters.isFinite() || area.radiusMeters <= 0.0 || area.radiusMeters > MAXIMUM_RADIUS_METERS) {
             return emptyList()

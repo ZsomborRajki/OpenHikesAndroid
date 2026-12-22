@@ -162,7 +162,7 @@ class HikeRecordingTileService : TileService() {
                 requestCode = REQUEST_CODE_START_RECORDING
             )
 
-            is QuickSettingsToggleOutcome.NeedsWalkEndConfirmation -> launchCommandFromTile(
+            QuickSettingsToggleOutcome.NeedsWalkEndConfirmation -> launchCommandFromTile(
                 command = QuickSettingsCommand.WALK_END_CONFLICT,
                 requestCode = REQUEST_CODE_WALK_CONFLICT
             )
