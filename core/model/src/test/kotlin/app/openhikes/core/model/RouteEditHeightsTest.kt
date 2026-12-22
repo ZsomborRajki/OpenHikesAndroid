@@ -43,18 +43,17 @@ class RouteEditHeightsTest {
 
     @Test
     fun anEditMadeBeforeTheHeightsCameLandsAsOneMadeAfter() {
-        val path = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.7212, 12.8301), GeoCoordinate(47.7222, 12.8302)))
         val betweenPoints = distances[1] + 40.0..distances[8] - 40.0
+        val straight = RoutePath.STRAIGHT
         val edits = mapOf(
             "trimmed on points" to edit(cuts = distances[2]..distances[7]),
             "trimmed between points" to edit(cuts = betweenPoints),
-            "redrawn" to edit(RouteStep.Replace(distances[2] + 30.0, distances[4] + 30.0, path)),
-            "straightened" to edit(RouteStep.Replace(distances[6], distances[8], RoutePath.STRAIGHT)),
+            "straightened" to edit(RouteStep.Replace(distances[6], distances[8], straight)),
             "a stretch taken out" to edit(RouteStep.Pause(distances[6] + 10.0, distances[8] - 10.0)),
             "reversed and trimmed" to edit(RouteStep.Reverse, cuts = betweenPoints),
             "walked back" to edit(RouteStep.OutAndBack),
-            "closed" to edit(RouteStep.CloseLoop(path)),
-            "begun elsewhere" to edit(RouteStep.CloseLoop(path), RouteStep.StartAt(distances[3] + 20.0))
+            "closed" to edit(RouteStep.CloseLoop(straight)),
+            "begun elsewhere" to edit(RouteStep.CloseLoop(straight), RouteStep.StartAt(distances[3] + 20.0))
         )
         for ((what, makeEdit) in edits) {
             val before = makeEdit(flat)
@@ -65,33 +64,64 @@ class RouteEditHeightsTest {
     }
 
     @Test
-    fun aLineEditedEarlierKeepsItsHeightsThroughTheNextEdit() {
-        // The original this edit is made from was kept before the heights came, and never had any.
-        val earlier = edit(cuts = distances[1] + 40.0..distances[8] - 40.0)(flat).route
-        val stored = RouteEditSources(
-            current = earlier.mapIndexed { index, point -> point.copy(elevationMeters = 500.0 + index) },
-            saved = flat
-        )
+    fun eachVisitToAPlaceKeepsTheHeightReadForIt() {
+        // The way back is read apart from the way out, so the same places have other heights.
+        val outAndBack = flat + flat.dropLast(1).reversed().map { it.copy(boundary = null) }
+        val stored = outAndBack.mapIndexed { index, point -> point.copy(elevationMeters = 500.0 + index) }
+        val along = RouteTrim.distances(outAndBack)
+        val wayBack = edit(cuts = along[12]..along.last())
 
-        val tighter = edit(cuts = distances[1] + 40.0..distances[6])(flat).withHeightsOf(stored)
+        val landed = wayBack(outAndBack).withHeightsOf(RouteEditSources(current = stored))
 
-        assertThat(tighter.route).isEqualTo(stored.current.take(tighter.route.size))
-        assertThat(tighter.route.all { it.elevationMeters != null }).isTrue()
+        assertThat(landed.route.map { it.elevationMeters }).isEqualTo(stored.drop(12).map { it.elevationMeters })
     }
 
     @Test
-    fun groundGivenBackWithoutHeightsLeavesTheWholeLineToBeReadAgain() {
-        val earlier = edit(cuts = distances[2]..distances[7])(flat).route
+    fun heightsReadSinceAnEarlierEditAreNeverMatchedToAnotherVisitByPlace() {
+        val outAndBack = flat + flat.dropLast(1).reversed().map { it.copy(boundary = null) }
+        val along = RouteTrim.distances(outAndBack)
         val stored = RouteEditSources(
-            current = earlier.mapIndexed { index, point -> point.copy(elevationMeters = 500.0 + index) },
+            current = edit(cuts = 0.0..along[17])(outAndBack).route.mapIndexed { index, point ->
+                point.copy(elevationMeters = 500.0 + index)
+            },
+            saved = outAndBack
+        )
+        val wayBack = edit(cuts = along[12]..along[17])(outAndBack)
+
+        assertThat(wayBack.withHeightsOf(stored)).isEqualTo(wayBack)
+    }
+
+    @Test
+    fun aCutMovedAlongALegOfAnEarlierOneLeavesNoEndWithoutAHeight() {
+        val first = edit(cuts = distances[1] + 25.0..distances[7])(flat).route
+        val stored = RouteEditSources(
+            current = first.mapIndexed { index, point -> point.copy(elevationMeters = 500.0 + index) },
             saved = flat
         )
-        val wider = edit(cuts = distances[2]..distances[8])(flat)
+        val tighter = edit(cuts = distances[1] + 50.0..distances[7])(flat)
 
-        val landed = wider.withHeightsOf(stored)
+        assertThat(tighter.withHeightsOf(stored)).isEqualTo(tighter)
+    }
 
-        assertThat(landed).isEqualTo(wider)
-        assertThat(HikeElevationFill.needsHeights(landed.route)).isTrue()
+    @Test
+    fun groundWithoutHeightsLeavesTheWholeLineToBeReadAgain() {
+        val path = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.7212, 12.8301), GeoCoordinate(47.7222, 12.8302)))
+        val shorter = edit(cuts = distances[2]..distances[7])(flat).route
+            .mapIndexed { index, point -> point.copy(elevationMeters = 500.0 + index) }
+        val redrawn = edit(RouteStep.Replace(distances[2] + 30.0, distances[4] + 30.0, path))(flat)
+        val closed = edit(RouteStep.CloseLoop(path))(flat)
+        val widened = edit(cuts = distances[2]..distances[8])(flat)
+        val cases = listOf(
+            Triple("drawn along another path", redrawn, RouteEditSources(current = filled)),
+            Triple("closed along a path", closed, RouteEditSources(current = filled)),
+            Triple("given back after an earlier cut", widened, RouteEditSources(current = shorter, saved = flat))
+        )
+        for ((what, edited, stored) in cases) {
+            assertWithMessage(what).that(edited.lacksHeightsOf(stored.current)).isTrue()
+            val landed = edited.withHeightsOf(stored)
+            assertWithMessage(what).that(landed).isEqualTo(edited)
+            assertWithMessage(what).that(HikeElevationFill.needsHeights(landed.route)).isTrue()
+        }
     }
 
     @Test

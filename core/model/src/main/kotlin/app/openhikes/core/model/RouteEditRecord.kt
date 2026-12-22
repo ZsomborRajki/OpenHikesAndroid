@@ -144,7 +144,8 @@ data class RouteEdit(
 }
 
 /**
- * Inputs loaded off the main thread for one Edit Route visit.
+ * Inputs loaded off the main thread for one Edit Route visit, all as one save left them.
+ * [distanceMeters] is the hike's own figure for [current], which leaves out what a recording stood still.
  */
 data class RouteEditSources(
     val current: List<RouteCoordinate>,
@@ -152,7 +153,8 @@ data class RouteEditSources(
     val raw: List<RouteCoordinate> = emptyList(),
     val edit: RouteEdit? = null,
     val isMissingOriginal: Boolean = false,
-    val isUnreadable: Boolean = false
+    val isUnreadable: Boolean = false,
+    val distanceMeters: Double = RouteGeometry.routeLengthMeters(current)
 ) {
     val isMissingTrace: Boolean
         get() = edit?.assembly?.let { !it.isDrawable(raw) } ?: false

@@ -599,14 +599,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val edit = routeEditsByHike[hikeId] ?: hike.routeEdit
         val current = hike.route
         val raw = rawRoutesByHike[hikeId].orEmpty()
+        val unedited = RouteEditSources(current = current, distanceMeters = hike.distanceMeters)
         return when {
-            edit == null -> RouteEditSources(current = current, saved = current, edit = null)
-            !edit.describes(current) -> RouteEditSources(current = current, saved = current, edit = edit.rebased)
-            edit.original == null -> RouteEditSources(current = current, saved = current, raw = raw, edit = edit)
+            edit == null -> unedited
+            !edit.describes(current) -> unedited.copy(edit = edit.rebased)
+            edit.original == null -> unedited.copy(raw = raw, edit = edit)
             else -> {
                 val original = originalRoutesByHike[hikeId].orEmpty()
-                RouteEditSources(
-                    current = current,
+                unedited.copy(
                     saved = if (original.size > 1) original else current,
                     raw = raw,
                     edit = edit,

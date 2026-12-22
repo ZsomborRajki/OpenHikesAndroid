@@ -17,23 +17,20 @@ fun EditedLine.lacksHeightsOf(stored: List<RouteCoordinate>): Boolean =
     HikeElevationFill.needsHeights(route) && !HikeElevationFill.needsHeights(stored)
 
 /**
- * This edit with the heights of the hike's stored line, for one that [lacksHeightsOf] it: they came
- * while the editor was open, or since the edit that kept the original this one is made from.
+ * This edit with the heights of the hike's stored line, for one that [lacksHeightsOf] it because they
+ * came while the editor was open.
  *
- * The edit is made once more on ground that has the heights, so it lands as it would have, had they
- * been there from the start: the points a cut or a step makes between two others get theirs too, and
- * a stretch drawn along another path has none.
+ * The edit is made once more on the line as [stored] now, so each point keeps the height read for
+ * that very point, and one a cut or a step makes between two others gets its height from those two.
  *
- * Ground an earlier edit took off and this one gives back has no heights here, and a hike with any
- * height is never asked about again. Such a line is left without heights, as the original it comes
- * from is, for the hike's page to read them for all of it.
+ * That is all or nothing. A hike with any height is never asked about again ([HikeElevationFill]), so
+ * a line with some points left without one (a stretch drawn along another path, or an edit made from
+ * an original kept before the heights came) stays without heights, for the hike's page to read them
+ * for all of it.
  */
 fun EditedLine.withHeightsOf(stored: RouteEditSources): EditedLine {
-    val heights = stored.current.heightsByPlace()
-    val ground = stored.copy(saved = stored.saved.withHeights(heights), raw = stored.raw.withHeights(heights))
-    val remade = cuts.keptOf(RouteSteps.applying(steps, ground.whole(assembly).route).route)
-    val kept = (if (route.isSameLineAs(remade)) remade else route).withHeights(heights)
-    return if (stored.givesBackGroundIn(kept)) this else copy(route = kept)
+    val remade = cuts.keptOf(RouteSteps.applying(steps, stored.whole(assembly).route).route)
+    return if (route.isSameLineAs(remade) && remade.all { it.hasHeight }) copy(route = remade) else this
 }
 
 private val RouteCoordinate.hasHeight: Boolean
@@ -41,25 +38,3 @@ private val RouteCoordinate.hasHeight: Boolean
 
 private fun RouteCoordinate.isSamePointAs(stored: RouteCoordinate): Boolean =
     this == stored || (!hasHeight && copy(elevationMeters = stored.elevationMeters) == stored)
-
-private fun List<RouteCoordinate>.heightsByPlace(): Map<GeoCoordinate, Double> {
-    val heights = HashMap<GeoCoordinate, Double>(size)
-    for (point in this) {
-        val height = point.elevationMeters?.takeIf { it.isFinite() } ?: continue
-        heights.putIfAbsent(point.coordinate, height)
-    }
-    return heights
-}
-
-private fun List<RouteCoordinate>.withHeights(heights: Map<GeoCoordinate, Double>): List<RouteCoordinate> =
-    map { point ->
-        val height = if (point.hasHeight) null else heights[point.coordinate]
-        if (height == null) point else point.copy(elevationMeters = height)
-    }
-
-/** Whether [line] takes in a saved point that is not on the hike's line now. */
-private fun RouteEditSources.givesBackGroundIn(line: List<RouteCoordinate>): Boolean {
-    val here = current.mapTo(HashSet(current.size)) { it.coordinate }
-    val gone = saved.map { it.coordinate }.filterTo(HashSet()) { it !in here }
-    return gone.isNotEmpty() && line.any { it.coordinate in gone }
-}

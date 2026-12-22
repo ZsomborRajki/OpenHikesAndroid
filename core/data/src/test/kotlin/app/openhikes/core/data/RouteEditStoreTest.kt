@@ -8,6 +8,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ElevationFetchResult
@@ -389,7 +390,7 @@ class RouteEditStoreTest {
     }
 
     @Test
-    fun heightsThatCameAfterAnEarlierEditSurviveTheNextEditAndNeverRefuseARevert() = runTest {
+    fun heightsThatCameAfterAnEarlierEditNeitherRefuseTheNextNorLeaveItAGap() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(LaunchConfig(), dispatcher)
         val hikeId = HikeId("edited-before-heights")
@@ -404,12 +405,45 @@ class RouteEditStoreTest {
         val second = trimmed(original, 0.0..length * 0.5, replacing = first.route)
         val saved = repo.applyRouteEdit(hikeId, expectedCurrentRoute = first.route, edited = second)
 
-        assertThat(saved).isInstanceOf(RouteEditOutcome.Saved::class.java)
-        val route = repo.observeHike(hikeId).first()!!.route
-        assertThat(route.map { it.copy(elevationMeters = null) }).isEqualTo(second.route)
-        assertThat(route.all { it.elevationMeters != null }).isTrue()
+        // It is cut from the original, which has no heights, so the page is left to read them for all of it.
+        assertThat(saved).isEqualTo(RouteEditOutcome.Saved(second.route))
+        assertThat(repo.observeHike(hikeId).first()!!.route).isEqualTo(second.route)
+        fillHeights(repo, hikeId, second.route)
+        assertThat(repo.observeHike(hikeId).first()!!.route.all { it.elevationMeters != null }).isTrue()
         assertThat(repo.revertRouteEdit(hikeId, expectedCurrentRoute = second.route))
             .isEqualTo(RouteEditOutcome.Saved(original))
+    }
+
+    @Test
+    fun theEditorIsNeverGivenOneSavesRecordWithAnothersLine() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val hikeId = HikeId("two-saves")
+        val original = sampleWalkThenDriveRoute(1_780_000_000_000L)
+        val length = RouteGeometry.routeLengthMeters(original)
+        val first = trimmed(original, 0.0..length * 0.8)
+        val second = trimmed(original, 0.0..length * 0.5, replacing = first.route)
+        val writer = createRepository(LaunchConfig(), dispatcher)
+        seedRecordedHikeWithExtraWalk(writer, hikeId, original, length, dispatcher)
+        assertThat(writer.applyRouteEdit(hikeId, original, first)).isEqualTo(RouteEditOutcome.Saved(first.route))
+
+        // The second save lands between two reads wherever no transaction keeps it out.
+        val stored = portableDb.hikeDao()
+        var hasLanded = false
+        val interrupted = object : HikeDao by stored {
+            override suspend fun getRouteChunks(hikeId: String): List<HikeRouteChunkEntity> {
+                if (!hasLanded && !portableDb.inTransaction()) {
+                    hasLanded = true
+                    writer.applyRouteEdit(HikeId(hikeId), first.route, second)
+                }
+                return stored.getRouteChunks(hikeId)
+            }
+        }
+        val sources = createRepository(LaunchConfig(), dispatcher, interrupted).loadRouteEditSources(hikeId)!!
+
+        assertThat(sources.edit?.describes(sources.current)).isTrue()
+        assertThat(sources.edit?.original).isNotNull()
+        assertThat(sources.saved).isEqualTo(original)
+        assertThat(sources.distanceMeters).isWithin(1.0).of(RouteGeometry.routeLengthMeters(sources.current))
     }
 
     @Test
@@ -465,14 +499,15 @@ class RouteEditStoreTest {
 
     private fun createRepository(
         config: LaunchConfig,
-        dispatcher: kotlinx.coroutines.CoroutineDispatcher
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        hikeDao: HikeDao = portableDb.hikeDao()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
         return OfflineFirstHikeRepository(
             context = context,
             database = portableDb,
-            hikeDao = portableDb.hikeDao(),
+            hikeDao = hikeDao,
             trailPointDao = portableDb.trailPointDao(),
             hikePhotoDao = portableDb.hikePhotoDao(),
             hikeWalkDao = portableDb.hikeWalkDao(),

@@ -55,24 +55,26 @@ internal class RouteEditStore(
         allowSpecialFloatingPointValues = true
     }
 
+    /**
+     * The rows are read in one transaction: a record read before another save and a line read after it
+     * would open the editor on ground the record's cuts were never measured along.
+     */
     suspend fun loadRouteEditSources(hikeId: HikeId): RouteEditSources? = withContext(ioDispatcher) {
-        val hike = hikeDao.getHikeById(hikeId.value) ?: return@withContext null
-        val routeChunks = hikeDao.getRouteChunks(hikeId.value)
-        val current = withContext(defaultDispatcher) {
-            RouteBlobCodec.decodeChunksOrEmpty(routeChunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
-        }
-        val rawEdit = hike.routeEditJson
-        val decodedEdit = decodeRouteEditOrNull(rawEdit)
-        when {
-            rawEdit != null && decodedEdit == null ->
-                RouteEditSources(current = current, saved = current, edit = null, isUnreadable = true)
-            decodedEdit == null -> RouteEditSources(current = current, saved = current, edit = null)
-            !withContext(defaultDispatcher) { decodedEdit.describes(current) } ->
-                RouteEditSources(current = current, saved = current, edit = decodedEdit.rebased)
-            decodedEdit.original == null && decodedEdit.assembly == null ->
-                RouteEditSources(current = current, saved = current, edit = decodedEdit)
-            else -> loadStoredSources(hikeId.value, current, decodedEdit)
-        }
+        val rows = database.withTransaction { readSourceRows(hikeId.value) } ?: return@withContext null
+        withContext(defaultDispatcher) { RouteEditEntityMapper.sourcesFrom(rows) }
+    }
+
+    /** Has to be called inside a transaction. */
+    private suspend fun readSourceRows(hikeId: String): SourceRows? {
+        val hike = hikeDao.getHikeById(hikeId) ?: return null
+        val edit = decodeRouteEditOrNull(hike.routeEditJson)
+        return SourceRows(
+            hike = hike,
+            edit = edit,
+            current = hikeDao.getRouteChunks(hikeId),
+            original = if (edit?.original != null) hikeDao.getOriginalRouteChunks(hikeId) else emptyList(),
+            raw = if (edit?.assembly != null) hikeDao.getRawRouteChunks(hikeId) else emptyList()
+        )
     }
 
     suspend fun applyRouteEdit(
@@ -123,12 +125,14 @@ internal class RouteEditStore(
     private suspend fun keepingStoredHeights(
         hikeId: String,
         currentRoute: List<RouteCoordinate>,
-        baseEdit: RouteEdit,
         prepared: PreparedEdit
     ): PreparedEdit {
-        if (!prepared.edited.lacksHeightsOf(currentRoute)) return prepared
-        val stored = loadStoredSources(hikeId, currentRoute, baseEdit)
-        return prepareEdit(hikeId, withContext(defaultDispatcher) { prepared.edited.withHeightsOf(stored) })
+        val rows = if (prepared.edited.lacksHeightsOf(currentRoute)) readSourceRows(hikeId) else null
+        if (rows == null) return prepared
+        val landing = withContext(defaultDispatcher) {
+            prepared.edited.withHeightsOf(RouteEditEntityMapper.sourcesFrom(rows))
+        }
+        return if (landing == prepared.edited) prepared else prepareEdit(hikeId, landing)
     }
 
     private suspend fun commitRouteEditInTransaction(
@@ -163,7 +167,7 @@ internal class RouteEditStore(
             !decoded.describes(currentRoute) -> decoded.rebased
             else -> decoded
         }
-        val landing = keepingStoredHeights(hike.id, currentRoute, baseEdit, prepared)
+        val landing = keepingStoredHeights(hike.id, currentRoute, prepared)
         val edited = landing.edited
         val recordedWalkEntity = hikeWalkDao.getByHikeId(hike.id)
             .firstOrNull { it.endReasonId == TrailWalkEndReason.RECORDED.storedId }
@@ -315,28 +319,6 @@ internal class RouteEditStore(
         }
     }
 
-    private suspend fun loadStoredSources(
-        hikeId: String,
-        current: List<RouteCoordinate>,
-        edit: RouteEdit
-    ): RouteEditSources {
-        val isEdited = edit.original != null
-        val originalChunks = if (isEdited) hikeDao.getOriginalRouteChunks(hikeId) else emptyList()
-        val rawChunks = if (edit.assembly != null) hikeDao.getRawRouteChunks(hikeId) else emptyList()
-        val (original, raw) = withContext(defaultDispatcher) {
-            RouteEditEntityMapper.decodeOriginalChunks(originalChunks) to
-                RouteEditEntityMapper.decodeRawChunks(rawChunks)
-        }
-        val hasOriginal = original.size > 1
-        return RouteEditSources(
-            current = current,
-            saved = if (isEdited && hasOriginal) original else current,
-            raw = raw,
-            edit = edit,
-            isMissingOriginal = isEdited && !hasOriginal
-        )
-    }
-
     private suspend fun invalidateLocalElevationCache(
         hikeId: String,
         climbMeters: Double?,
@@ -376,7 +358,36 @@ internal class RouteEditStore(
     }
 }
 
+/** A hike's row, its edit record, and every stored line that record is measured on. */
+private class SourceRows(
+    val hike: HikeEntity,
+    val edit: RouteEdit?,
+    val current: List<HikeRouteChunkEntity>,
+    val original: List<HikeOriginalRouteChunkEntity>,
+    val raw: List<HikeRawRouteChunkEntity>
+)
+
 private object RouteEditEntityMapper {
+    fun sourcesFrom(rows: SourceRows): RouteEditSources {
+        val edit = rows.edit
+        val current = decodeRouteChunks(rows.current)
+        val unedited = RouteEditSources(current = current, distanceMeters = rows.hike.distanceMeters)
+        return when {
+            edit == null -> unedited.copy(isUnreadable = rows.hike.routeEditJson != null)
+            !edit.describes(current) -> unedited.copy(edit = edit.rebased)
+            else -> {
+                val original = decodeOriginalChunks(rows.original)
+                val hasOriginal = original.size > 1
+                unedited.copy(
+                    saved = if (hasOriginal) original else current,
+                    raw = decodeRawChunks(rows.raw),
+                    edit = edit,
+                    isMissingOriginal = edit.original != null && !hasOriginal
+                )
+            }
+        }
+    }
+
     @Suppress("LongParameterList")
     fun updatedHike(
         hike: HikeEntity,

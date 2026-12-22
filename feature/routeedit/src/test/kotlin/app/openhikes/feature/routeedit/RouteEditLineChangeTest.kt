@@ -7,8 +7,14 @@ import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.model.ElevationFetchResult
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteAssembly
+import app.openhikes.core.model.RouteCheck
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteIndexRange
+import app.openhikes.core.model.RoutedStretchWay
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.samplesOf
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeRouteStretchRouter
@@ -19,13 +25,16 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 
@@ -124,12 +133,94 @@ class RouteEditLineChangeTest {
         assertThat(viewModel.uiState.value.profile?.coordinates).isEqualTo(newLine.map { it.coordinate })
     }
 
-    private fun editor(defaultDispatcher: CoroutineDispatcher = testDispatcher) = RouteEditViewModel(
+    @Test
+    fun anAnswerMeasuredOnTheOldLineNeverLandsOnTheNewOne() = runTest(testDispatcher) {
+        hikeRepository.seedRouteEditForTest(hike.id, edit = twoWaysToDrawTheStart(), rawRoute = hike.route.take(3))
+        val measuring = HoldingDispatcher(testDispatcher)
+        val viewModel = editor(measuring)
+        advanceUntilIdle()
+
+        measuring.holdsNext = true
+        viewModel.onAction(RouteEditAction.ChooseCheck(checkId = 0, choice = RouteCheck.Choice.Gps))
+        advanceUntilIdle()
+        val newLine = hike.route.take(hike.route.size / 2)
+        hikeRepository.replaceRouteForTest(hike.id, newLine)
+        viewModel.onConfirmRevert { }
+        advanceUntilIdle()
+        requireNotNull(measuring.held).run()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.checks).isEmpty()
+        assertThat(viewModel.uiState.value.canMakeSteps).isTrue()
+        assertThat(viewModel.uiState.value.profile?.coordinates).isEqualTo(newLine.map { it.coordinate })
+    }
+
+    @Test
+    fun aSlowLookupForTheOldLineNeitherHoldsUpNorEndsAStepOnTheNewOne() = runTest(testDispatcher) {
+        val answers = listOf(CompletableDeferred<Unit>(), CompletableDeferred())
+        var asked = 0
+        val router = FakeRouteStretchRouter(
+            handler = { from, to, _ ->
+                val answer = answers[asked++]
+                // Goes on after its caller has gone, as a lookup deep in its search does.
+                withContext(NonCancellable) { answer.await() }
+                RoutedStretchWay(coordinates = listOf(from, to), isMapped = true)
+            }
+        )
+        val viewModel = editor(router = router)
+        advanceUntilIdle()
+        viewModel.onAction(RouteEditAction.CloseLoop)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isRouting).isTrue()
+
+        hikeRepository.replaceRouteForTest(hike.id, hike.route.take(hike.route.size / 2))
+        viewModel.onConfirmRevert { }
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isRouting).isFalse()
+        assertThat(viewModel.uiState.value.canMakeSteps).isTrue()
+
+        viewModel.onAction(RouteEditAction.CloseLoop)
+        advanceUntilIdle()
+        answers[0].complete(Unit)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isRouting).isTrue()
+        assertThat(viewModel.uiState.value.hasSteps).isFalse()
+
+        answers[1].complete(Unit)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.hasSteps).isTrue()
+        assertThat(viewModel.uiState.value.canMakeSteps).isTrue()
+    }
+
+    /** A recording whose first stretch can be drawn as matched or as its own fixes. */
+    private fun twoWaysToDrawTheStart(): RouteEdit = RouteEdit(
+        assembly = RouteAssembly(
+            pieces = listOf(
+                RouteAssembly.Piece.Check(0),
+                RouteAssembly.Piece.Kept(RouteIndexRange(2, hike.route.lastIndex))
+            ),
+            checks = listOf(
+                RouteCheck(
+                    id = 0,
+                    kind = RouteCheck.Kind.SNAPPED,
+                    savedChoice = RouteCheck.Choice.Matched,
+                    savedRange = RouteIndexRange(0, 2),
+                    rawRange = RouteIndexRange(0, 2)
+                )
+            )
+        ),
+        lineRevision = TrailWalkRecord.routeRevision(hike.route)
+    )
+
+    private fun editor(
+        defaultDispatcher: CoroutineDispatcher = testDispatcher,
+        router: FakeRouteStretchRouter = FakeRouteStretchRouter()
+    ) = RouteEditViewModel(
         rawHikeId = hike.id.value,
         hikeRepository = hikeRepository,
         userSettingsRepository = FakeUserSettingsRepository(),
         trailWalkController = FakeTrailWalkController(),
-        routeStretchRouter = FakeRouteStretchRouter(),
+        routeStretchRouter = router,
         mapClaimCoordinator = MapClaimCoordinator(),
         routeEditOverlayState = RouteEditOverlayState(),
         defaultDispatcher = defaultDispatcher
