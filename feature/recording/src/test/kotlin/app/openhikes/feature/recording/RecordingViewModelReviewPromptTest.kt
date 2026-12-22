@@ -1,5 +1,6 @@
 package app.openhikes.feature.recording
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -202,7 +203,8 @@ class RecordingViewModelReviewPromptTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
-            motionSensorAccess = FakeMotionSensorAccess()
+            motionSensorAccess = FakeMotionSensorAccess(),
+            savedState = SavedStateHandle()
         )
         store.put("recording", viewModel)
         backgroundScope.launch { viewModel.uiState.collect {} }
