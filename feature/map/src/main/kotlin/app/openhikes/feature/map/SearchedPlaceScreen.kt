@@ -4,15 +4,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,7 +35,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ContentPadding = 16.dp
 private val ChipSpacing = 8.dp
-private val ChipMinHeight = 48.dp
 
 /**
  * What a looked-up place's sheet can do beyond closing. [onShowTrailsNearby] is `null` where
@@ -128,14 +128,14 @@ private fun SearchedPlaceActionRow(actions: SearchedPlaceActions) {
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = ContentPadding, vertical = 4.dp)
     ) {
-        PlaceActionChip(
+        PlaceActionButton(
             iconRes = OpenHikesIcons.PartlyCloudyDay,
             label = stringResource(R.string.searched_place_weather),
             testTag = OpenHikesTestTags.SEARCHED_PLACE_WEATHER,
             onClick = actions.onOpenWeather
         )
         actions.onShowTrailsNearby?.let { onShowTrailsNearby ->
-            PlaceActionChip(
+            PlaceActionButton(
                 iconRes = OpenHikesIcons.Hiking,
                 label = stringResource(R.string.searched_place_trails_nearby),
                 testTag = OpenHikesTestTags.SEARCHED_PLACE_TRAILS_NEARBY,
@@ -146,19 +146,14 @@ private fun SearchedPlaceActionRow(actions: SearchedPlaceActions) {
 }
 
 @Composable
-private fun PlaceActionChip(iconRes: Int, label: String, testTag: String, onClick: () -> Unit) {
-    AssistChip(
-        onClick = onClick,
-        label = { Text(text = label, maxLines = 1) },
-        leadingIcon = {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(AssistChipDefaults.IconSize)
-            )
-        },
-        modifier = Modifier
-            .defaultMinSize(minHeight = ChipMinHeight)
-            .testTag(testTag)
-    )
+private fun PlaceActionButton(iconRes: Int, label: String, testTag: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.testTag(testTag)) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize)
+        )
+        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+        Text(text = label, maxLines = 1)
+    }
 }

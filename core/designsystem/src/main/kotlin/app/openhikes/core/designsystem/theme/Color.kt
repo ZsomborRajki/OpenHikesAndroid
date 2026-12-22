@@ -5,16 +5,19 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Outdoor-legible fallback palette: deep pine primary, slate moss secondary, trail-blaze amber tertiary.
-private val PineLightPrimary = Color(0xFF1B5E3A)
-private val PineLightOnPrimary = Color(0xFFFFFFFF)
-private val PineLightPrimaryContainer = Color(0xFFA7F2C0)
-private val PineLightOnPrimaryContainer = Color(0xFF00210F)
-
-private val MossLightSecondary = Color(0xFF4B6353)
-private val MossLightOnSecondary = Color(0xFFFFFFFF)
-private val MossLightSecondaryContainer = Color(0xFFCDE9D4)
-private val MossLightOnSecondaryContainer = Color(0xFF082013)
+// One teal, the color Google Maps gives its buttons, over outdoor-legible stone neutrals and a
+// trail-blaze amber tertiary. The dark filled (primary) and tonal (secondaryContainer) pairs are
+// Google Maps's own dark values: tones 70 on 10 and 20 on 90 of one palette (HCT hue 212). The
+// light pairs are the light tones of that same palette. Every accent role comes from it, with
+// wallpaper colors too (see OpenHikesTheme), so a button never stands beside a second accent.
+private val TealLightPrimary = Color(0xFF006875)
+private val TealLightOnPrimary = Color(0xFFFFFFFF)
+private val TealLightPrimaryContainer = Color(0xFF9FEFFF)
+private val TealLightOnPrimaryContainer = Color(0xFF002025)
+private val TealLightSecondary = Color(0xFF4A6267)
+private val TealLightOnSecondary = Color(0xFFFFFFFF)
+private val TealLightSecondaryContainer = Color(0xFFBCEBF4)
+private val TealLightOnSecondaryContainer = Color(0xFF00363E)
 
 private val BlazeLightTertiary = Color(0xFF9C4410)
 private val BlazeLightOnTertiary = Color(0xFFFFFFFF)
@@ -35,20 +38,19 @@ private val StoneLightSurfaceContainer = Color(0xFFEAEFE8)
 private val StoneLightSurfaceContainerHigh = Color(0xFFE5EAE3)
 private val StoneLightSurfaceContainerHighest = Color(0xFFDFE4DD)
 
-// The watch keeps its own copy of the dark scheme, which it cannot depend on: `PineWatchPalette` in
-// `:wear` repeats the pine, moss and blaze roles below, StoneDarkOnSurfaceVariant and
+private val TealDarkPrimary = Color(0xFF58B9CA)
+private val TealDarkOnPrimary = Color(0xFF002025)
+private val TealDarkPrimaryContainer = Color(0xFF004E59)
+private val TealDarkOnPrimaryContainer = Color(0xFF9FEFFF)
+private val TealDarkSecondary = Color(0xFFB1CBD0)
+private val TealDarkOnSecondary = Color(0xFF1C3438)
+private val TealDarkSecondaryContainer = Color(0xFF00363E)
+private val TealDarkOnSecondaryContainer = Color(0xFF9FEFFF)
+
+// The watch keeps its own copy of the dark blaze and stone roles, which it cannot depend on:
+// `PineWatchPalette` in `:wear` repeats the blaze roles below, StoneDarkOnSurfaceVariant and
 // StoneDarkOutline, and derives its surfaces from the same neutral palette (HCT hue 160, chroma 6
-// and 8). A change to any of them belongs in that copy too.
-private val PineDarkPrimary = Color(0xFF8BD5A5)
-private val PineDarkOnPrimary = Color(0xFF00391D)
-private val PineDarkPrimaryContainer = Color(0xFF00522C)
-private val PineDarkOnPrimaryContainer = Color(0xFFA7F2C0)
-
-private val MossDarkSecondary = Color(0xFFB2CCB8)
-private val MossDarkOnSecondary = Color(0xFF1D3527)
-private val MossDarkSecondaryContainer = Color(0xFF344C3C)
-private val MossDarkOnSecondaryContainer = Color(0xFFCDE9D4)
-
+// and 8). A change to any of them belongs in that copy too. Its pine and moss accents are its own.
 private val BlazeDarkTertiary = Color(0xFFFFB690)
 private val BlazeDarkOnTertiary = Color(0xFF552100)
 private val BlazeDarkTertiaryContainer = Color(0xFF783100)
@@ -70,14 +72,15 @@ private val StoneDarkSurfaceContainerHighest = Color(0xFF303632)
 private val StoneDarkSurfaceBright = Color(0xFF353B37)
 
 val OpenHikesLightColorScheme: ColorScheme = lightColorScheme(
-    primary = PineLightPrimary,
-    onPrimary = PineLightOnPrimary,
-    primaryContainer = PineLightPrimaryContainer,
-    onPrimaryContainer = PineLightOnPrimaryContainer,
-    secondary = MossLightSecondary,
-    onSecondary = MossLightOnSecondary,
-    secondaryContainer = MossLightSecondaryContainer,
-    onSecondaryContainer = MossLightOnSecondaryContainer,
+    primary = TealLightPrimary,
+    onPrimary = TealLightOnPrimary,
+    primaryContainer = TealLightPrimaryContainer,
+    onPrimaryContainer = TealLightOnPrimaryContainer,
+    inversePrimary = TealDarkPrimary,
+    secondary = TealLightSecondary,
+    onSecondary = TealLightOnSecondary,
+    secondaryContainer = TealLightSecondaryContainer,
+    onSecondaryContainer = TealLightOnSecondaryContainer,
     tertiary = BlazeLightTertiary,
     onTertiary = BlazeLightOnTertiary,
     tertiaryContainer = BlazeLightTertiaryContainer,
@@ -98,14 +101,15 @@ val OpenHikesLightColorScheme: ColorScheme = lightColorScheme(
 )
 
 val OpenHikesDarkColorScheme: ColorScheme = darkColorScheme(
-    primary = PineDarkPrimary,
-    onPrimary = PineDarkOnPrimary,
-    primaryContainer = PineDarkPrimaryContainer,
-    onPrimaryContainer = PineDarkOnPrimaryContainer,
-    secondary = MossDarkSecondary,
-    onSecondary = MossDarkOnSecondary,
-    secondaryContainer = MossDarkSecondaryContainer,
-    onSecondaryContainer = MossDarkOnSecondaryContainer,
+    primary = TealDarkPrimary,
+    onPrimary = TealDarkOnPrimary,
+    primaryContainer = TealDarkPrimaryContainer,
+    onPrimaryContainer = TealDarkOnPrimaryContainer,
+    inversePrimary = TealLightPrimary,
+    secondary = TealDarkSecondary,
+    onSecondary = TealDarkOnSecondary,
+    secondaryContainer = TealDarkSecondaryContainer,
+    onSecondaryContainer = TealDarkOnSecondaryContainer,
     tertiary = BlazeDarkTertiary,
     onTertiary = BlazeDarkOnTertiary,
     tertiaryContainer = BlazeDarkTertiaryContainer,

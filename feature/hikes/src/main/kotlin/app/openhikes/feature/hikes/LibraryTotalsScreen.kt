@@ -167,9 +167,7 @@ private fun LibraryTotalsErrorCard(onRetry: () -> Unit) {
             )
             FilledTonalButton(
                 onClick = onRetry,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TotalsTouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.LIBRARY_TOTALS_RETRY)
+                modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_TOTALS_RETRY)
             ) {
                 Text(text = stringResource(R.string.library_totals_retry))
             }

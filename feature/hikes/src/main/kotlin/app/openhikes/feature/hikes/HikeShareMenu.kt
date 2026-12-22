@@ -15,7 +15,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeExportFormat
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ShareTouchTargetMin = 48.dp
@@ -118,12 +118,11 @@ internal fun HikeShareMenuButton(
 @Composable
 private fun HikeShareButton(isPreparing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val preparingDescription = stringResource(R.string.hike_detail_share_preparing)
-    OutlinedButton(
+    NeutralButton(
         onClick = onClick,
         enabled = !isPreparing,
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = ShareTouchTargetMin)
             .semantics { if (isPreparing) stateDescription = preparingDescription }
             .testTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON)
     ) {

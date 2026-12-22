@@ -1,5 +1,6 @@
 package app.openhikes.core.designsystem.theme
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -38,8 +39,8 @@ val ColorScheme.mapSheetSurface: Color
     get() = if (isDark) surface else surfaceContainerLowest
 
 /**
- * Top-level OpenHikes Material 3 Expressive theme with dynamic color support
- * and a high-contrast outdoor fallback palette.
+ * Top-level OpenHikes Material 3 Expressive theme: surfaces from the wallpaper's dynamic color or a
+ * high-contrast outdoor fallback palette, and the same teal accents over both.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -52,8 +53,7 @@ fun OpenHikesTheme(
     val configuration = LocalConfiguration.current
     val colorScheme = remember(context, configuration, darkTheme, dynamicColor) {
         when {
-            dynamicColor && darkTheme -> dynamicDarkColorScheme(context)
-            dynamicColor -> dynamicLightColorScheme(context)
+            dynamicColor -> dynamicColorScheme(context, darkTheme)
             darkTheme -> OpenHikesDarkColorScheme
             else -> OpenHikesLightColorScheme
         }
@@ -100,11 +100,33 @@ fun rememberMapChromeColorScheme(darkTheme: Boolean): ColorScheme {
             currentScheme.isDark == darkTheme -> currentScheme
             currentScheme.isOpenHikesFallbackPalette() ->
                 if (darkTheme) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
-            darkTheme -> dynamicDarkColorScheme(context)
-            else -> dynamicLightColorScheme(context)
+            else -> dynamicColorScheme(context, darkTheme)
         }
     }
 }
+
+/**
+ * The phone's wallpaper colors with OpenHikes's own accents. The wallpaper tints the surfaces and
+ * the tertiary role; buttons, and everything else drawn in an accent, keep the one teal on every
+ * phone. Some phones also hand out a pale tonal container with black text on a dark theme.
+ */
+internal fun dynamicColorScheme(context: Context, darkTheme: Boolean): ColorScheme = if (darkTheme) {
+    dynamicDarkColorScheme(context).withAccentsOf(OpenHikesDarkColorScheme)
+} else {
+    dynamicLightColorScheme(context).withAccentsOf(OpenHikesLightColorScheme)
+}
+
+private fun ColorScheme.withAccentsOf(scheme: ColorScheme): ColorScheme = copy(
+    primary = scheme.primary,
+    onPrimary = scheme.onPrimary,
+    primaryContainer = scheme.primaryContainer,
+    onPrimaryContainer = scheme.onPrimaryContainer,
+    inversePrimary = scheme.inversePrimary,
+    secondary = scheme.secondary,
+    onSecondary = scheme.onSecondary,
+    secondaryContainer = scheme.secondaryContainer,
+    onSecondaryContainer = scheme.onSecondaryContainer
+)
 
 private fun ColorScheme.isOpenHikesFallbackPalette(): Boolean = (
     primary == OpenHikesLightColorScheme.primary &&

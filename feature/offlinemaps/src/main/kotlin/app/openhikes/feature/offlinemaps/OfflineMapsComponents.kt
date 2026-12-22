@@ -206,7 +206,6 @@ private fun SortMenuCapsule(
         FilledTonalButton(
             onClick = { expanded = true },
             modifier = Modifier
-                .defaultMinSize(minHeight = TouchTargetMinSize)
                 .semantics {
                     contentDescription = sortDescription
                     stateDescription = selectedLabel
@@ -563,7 +562,6 @@ internal fun OfflineMapsStatusCard(
                     onClick = onAction,
                     enabled = actionEnabled,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = TouchTargetMinSize)
                         .then(if (actionTag != null) Modifier.testTag(actionTag) else Modifier)
                 ) {
                     Text(text = actionLabel)
@@ -639,7 +637,6 @@ private fun CatalogRefreshRetryButton(isRetrying: Boolean, onRetry: () -> Unit) 
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         ),
         modifier = Modifier
-            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .semantics { contentDescription = retryDescription }
             .testTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN)
     ) {

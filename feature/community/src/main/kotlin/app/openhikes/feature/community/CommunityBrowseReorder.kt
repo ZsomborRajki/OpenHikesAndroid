@@ -3,7 +3,6 @@ package app.openhikes.feature.community
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
@@ -21,12 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
-private val DoneButtonMinHeight = 48.dp
 private const val MAX_REVEAL_STEPS = 3
 
 /** How the nearby rows can be moved right now, handed to each row as one value. */
@@ -83,9 +80,7 @@ internal fun HeaderReorderAction(
         }
         HeaderReorderControl.DONE -> Button(
             onClick = onExitReorderMode,
-            modifier = modifier
-                .defaultMinSize(minHeight = DoneButtonMinHeight)
-                .testTag(OpenHikesTestTags.COMMUNITY_REORDER_DONE_BUTTON)
+            modifier = modifier.testTag(OpenHikesTestTags.COMMUNITY_REORDER_DONE_BUTTON)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Check),

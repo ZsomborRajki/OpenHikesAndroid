@@ -125,7 +125,6 @@ internal fun RouteLooksGoodButton(enabled: Boolean, onClick: () -> Unit, modifie
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = TouchTargetMin)
             .testTag(OpenHikesTestTags.ROUTE_CHECKS_CONFIRM)
     ) {
         Icon(

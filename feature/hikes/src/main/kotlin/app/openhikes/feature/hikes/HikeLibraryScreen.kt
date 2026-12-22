@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +68,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -540,11 +540,9 @@ private fun LibraryActionsHeader(
         if (isImporting) {
             Spacer(modifier = Modifier.width(SearchChromeGap))
             // A slow cloud file, or a long batch, can be stopped; what is already imported stays.
-            OutlinedButton(
+            NeutralButton(
                 onClick = onStopImport,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON)
+                modifier = Modifier.testTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON)
             ) {
                 Text(text = stringResource(R.string.hikes_import_stop))
             }
@@ -577,9 +575,7 @@ private fun SearchAndSettingsRow(
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ),
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.SETTINGS_BUTTON)
+            modifier = Modifier.testTag(OpenHikesTestTags.SETTINGS_BUTTON)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Settings),
@@ -707,10 +703,7 @@ private fun SearchEmptyResultsCard(query: String, onClearSearch: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FilledTonalButton(
-                onClick = onClearSearch,
-                modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)
-            ) {
+            FilledTonalButton(onClick = onClearSearch) {
                 Text(text = stringResource(R.string.hikes_search_clear_button))
             }
         }

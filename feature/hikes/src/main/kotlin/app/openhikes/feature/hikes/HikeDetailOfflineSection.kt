@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +43,7 @@ import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineRouteSaving
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.OfflineDownloadProgressIndicator
 import app.openhikes.core.ui.components.offlineDownloadProgress
 import app.openhikes.core.ui.components.offlineDownloadState
@@ -87,11 +88,10 @@ private fun HikeOfflineCountryActionButton(
     val savedStateText = resolveStateDescription(coverage)
     val accessibilityLabel = stringResource(R.string.hike_detail_offline_content_description)
 
-    OutlinedButton(
+    NeutralButton(
         onClick = onClick,
         enabled = coverage.crossed.isNotEmpty(),
         modifier = modifier
-            .defaultMinSize(minHeight = TouchTargetMinSize)
             .semantics {
                 contentDescription = accessibilityLabel
                 if (progress != null) offlineDownloadState(progress) else stateDescription = savedStateText
@@ -293,21 +293,18 @@ private fun ActiveDownloadDialogActions(
                 onRetryCountry(countryId)
                 onDismiss()
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMinSize)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text(text = stringResource(R.string.hike_detail_offline_retry))
         }
     }
-    OutlinedButton(
+    NeutralButton(
         onClick = {
             onCancelCountry(countryId)
             onDismiss()
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = TouchTargetMinSize)
+        ground = AlertDialogDefaults.containerColor,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             text = stringResource(R.string.hike_detail_offline_cancel_download),
@@ -331,9 +328,7 @@ private fun MissingCountriesDialogActions(
                 onDownloadCountry(country.id)
                 onDismiss()
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMinSize)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 text = stringResource(

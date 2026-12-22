@@ -393,7 +393,6 @@ private fun AddPlaceTopBar(canAdd: Boolean, isSaving: Boolean, onCancel: () -> U
             enabled = canAdd,
             modifier = Modifier
                 .padding(end = SheetHeaderFilledActionEndPadding)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD)
         ) {
             Text(text = stringResource(R.string.places_action_add))

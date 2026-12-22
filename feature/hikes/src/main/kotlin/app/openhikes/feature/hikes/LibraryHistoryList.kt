@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,7 +51,6 @@ private val HistoryCardPadding = 20.dp
 private val HistoryCardGap = 10.dp
 private val HistoryCardIconSize = 28.dp
 private val HistoryLoadingPadding = 24.dp
-private val HistoryTouchTargetMinSize = 48.dp
 
 /**
  * What is happening now, above the History's months: the hike being recorded or walked, pinned
@@ -267,9 +265,7 @@ private fun HistoryFailedCard(onRetry: () -> Unit) {
     ) {
         FilledTonalButton(
             onClick = onRetry,
-            modifier = Modifier
-                .defaultMinSize(minHeight = HistoryTouchTargetMinSize)
-                .testTag(OpenHikesTestTags.LIBRARY_HISTORY_RETRY)
+            modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_HISTORY_RETRY)
         ) {
             Text(text = stringResource(R.string.library_totals_retry))
         }

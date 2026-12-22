@@ -14,12 +14,13 @@ import org.junit.Test
 
 class CountryOutlineLookTest {
     @Test
-    fun lightMapOnDarkPhoneTakesTheLightPaletteNotThePhonesPaleGreen() {
+    fun lightMapOnDarkPhoneTakesTheLightPaletteNotThePhonesPaleAccent() {
         val backdrop = mapBackdropFor(MapStyleCatalog.openHikes)
         val forest = OpenHikesCartoLightPalette.forest
 
         // The issue's case: the dark theme's primary over the light map's forest.
-        assertThat(strokeContrast(OpenHikesDarkColorScheme.primary, 1f, forest)).isLessThan(1.1)
+        assertThat(strokeContrast(OpenHikesDarkColorScheme.primary, 1f, forest))
+            .isLessThan(COUNTRY_OUTLINE_MIN_CONTRAST)
 
         val colors = resolveCountryOutlineColors(OpenHikesLightColorScheme, mapIsDark = false, ground = backdrop.ground)
         assertThat(colors.accent).isEqualTo(OpenHikesLightColorScheme.primary)

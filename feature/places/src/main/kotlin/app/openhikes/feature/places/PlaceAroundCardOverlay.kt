@@ -177,13 +177,16 @@ private fun PlaceAroundCardCloseButton(onClose: () -> Unit) {
 
 @Composable
 private fun PlaceAroundCardActionsRow(isOnHike: Boolean, onAdd: () -> Unit, onShare: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         if (!isOnHike) {
             Button(
                 onClick = onAdd,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = PlaceRowMinHeight)
                     .testTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD)
             ) {
                 Icon(
@@ -200,7 +203,6 @@ private fun PlaceAroundCardActionsRow(isOnHike: Boolean, onAdd: () -> Unit, onSh
             onClick = onShare,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE)
         ) {
             Icon(

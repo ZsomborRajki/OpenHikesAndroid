@@ -179,9 +179,7 @@ private fun TrailPhotoPager(photo: TrailPlaceCardPhoto, onOpenPhoto: (String) ->
         FilledTonalIconButton(
             onClick = { photo.previousPhotoId?.let(onOpenPhoto) },
             enabled = photo.previousPhotoId != null,
-            modifier = Modifier
-                .size(PhotoTouchTarget)
-                .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_PREVIOUS)
+            modifier = Modifier.testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_PREVIOUS)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronLeft),
@@ -200,9 +198,7 @@ private fun TrailPhotoPager(photo: TrailPlaceCardPhoto, onOpenPhoto: (String) ->
         FilledTonalIconButton(
             onClick = { photo.nextPhotoId?.let(onOpenPhoto) },
             enabled = photo.nextPhotoId != null,
-            modifier = Modifier
-                .size(PhotoTouchTarget)
-                .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT)
+            modifier = Modifier.testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronRight),

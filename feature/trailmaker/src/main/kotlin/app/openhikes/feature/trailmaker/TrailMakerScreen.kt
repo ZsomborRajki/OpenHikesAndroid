@@ -415,9 +415,7 @@ private fun TrailMakerTopBar(
             ),
             onCheckedChange = { onToggleDrawing() },
             enabled = canClose,
-            modifier = Modifier
-                .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
-                .testTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW)
+            modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Edit),

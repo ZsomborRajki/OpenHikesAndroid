@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -157,9 +156,7 @@ private fun WeatherRefreshActionButton(
             disabledContainerColor = palette.panelSurface,
             disabledContentColor = palette.primaryText
         ),
-        modifier = Modifier
-            .defaultMinSize(minWidth = WeatherTouchTarget, minHeight = WeatherTouchTarget)
-            .testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
+        modifier = Modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
     ) {
         if (isRefreshing) {
             CircularProgressIndicator(

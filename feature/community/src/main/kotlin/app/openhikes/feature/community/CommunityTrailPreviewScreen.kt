@@ -3,7 +3,6 @@ package app.openhikes.feature.community
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,7 +44,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 private val ScreenHorizontalPadding = 16.dp
 private val SectionSpacing = 16.dp
 private val StateCardCorner = 24.dp
-private val MinButtonHeight = 48.dp
 
 /**
  * Stateful Navigation 3 entry composable for [CommunityTrailPreviewRoute].
@@ -359,7 +357,6 @@ private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: ()
                 onClick = onRetry,
                 modifier = Modifier
                     .padding(top = 4.dp)
-                    .defaultMinSize(minHeight = MinButtonHeight)
                     .testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
             ) {
                 Text(text = stringResource(R.string.community_try_again))
