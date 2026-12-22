@@ -5,11 +5,14 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.OpenedWeatherWarning
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
+import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPollingPolicy
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.FakeWeatherAlertSource
 import app.openhikes.core.testing.FakeWeatherPlaceNameSource
@@ -21,14 +24,19 @@ import app.openhikes.core.testing.android.FakeWeatherReadingStore
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-/** Which forecast a tap on a severe-weather notification leads to, and what it asks the network. */
+/**
+ * What a tap on a severe-weather notification finds: whether the warning still stands, whatever the
+ * app has looked at or lost since, and that it is not announced again.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultWeatherRepositoryOpenWarningTest {
     private val trailhead = WeatherTestFixtures.THUMSEE_COORDINATE
@@ -41,18 +49,23 @@ class DefaultWeatherRepositoryOpenWarningTest {
     private val warnings = FakeWeatherAlertSource()
     private val notifier = FakeWeatherAlertNotifier()
     private val store = FakeWeatherReadingStore()
-    private val tapped = OpenedWeatherWarning("storm-1", WeatherAlertSeverity.SEVERE)
-
-    private fun repository(scope: CoroutineScope) = DefaultWeatherRepository(
-        readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
-        placeNameSource = FakeWeatherPlaceNameSource(),
-        readingStore = store,
-        alertNotifier = notifier,
-        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        clock = clock,
-        appScope = scope,
-        policy = WeatherPollingPolicy.Standard
+    private val tapped = OpenedWeatherWarning(
+        alert = WeatherTestFixtures.severeAlert("storm-1"),
+        origin = WeatherAlertOrigin(trailhead, clock.nowEpochMillis()),
+        placeName = "Flatirons"
     )
+
+    private fun repository(scope: CoroutineScope, alertNotifier: WeatherAlertNotifier = notifier) =
+        DefaultWeatherRepository(
+            readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = store,
+            alertNotifier = alertNotifier,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = scope,
+            policy = WeatherPollingPolicy.Standard
+        )
 
     private fun warnOf(vararg alerts: WeatherAlertSummary) = warnings.answer(WeatherAlerts.Active(alerts.toList()))
 
@@ -62,44 +75,84 @@ class DefaultWeatherRepositoryOpenWarningTest {
         runCurrent()
     }
 
-    private fun DefaultWeatherRepository.shownWarningIds(): List<String> =
-        badgeState.value.snapshot?.alerts?.summaries.orEmpty().map { it.id }
-
-    @Test
-    fun theForecastInFrontIsKeptAndNothingIsRequested() = runTest {
-        val repo = repository(backgroundScope)
-        warnOf(WeatherTestFixtures.severeAlert("storm-1"), WeatherTestFixtures.severeAlert("flood-1"))
-        walkUnder(repo)
-
-        assertThat(repo.openWarning(tapped)).isTrue()
-        // The hike it was raised on has ended since.
-        repo.updateAlertSession(WeatherAlertSession.Browsing)
-        assertThat(repo.openWarning(tapped.copy(id = "flood-1"))).isTrue()
-
-        assertThat(repo.shownWarningIds()).containsExactly("storm-1", "flood-1")
-        assertThat(forecast.requestedCoordinates).containsExactly(trailhead)
+    /** A notifier still reading the hiker's settings until [go] completes. */
+    private inner class SlowNotifier(val go: CompletableDeferred<Unit> = CompletableDeferred()) : WeatherAlertNotifier {
+        override suspend fun notifySevereAlert(
+            warning: OpenedWeatherWarning,
+            postIfCurrent: suspend (post: () -> Boolean) -> Boolean
+        ): Boolean {
+            go.await()
+            return notifier.notifySevereAlert(warning, postIfCurrent)
+        }
     }
 
     @Test
-    fun theForecastOfTheTrailWarnedAboutComesBackFromAnotherPlace() = runTest {
+    fun aStandingWarningIsConfirmedWhereverTheBadgeIsWithoutARequest() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
+        walkUnder(repo)
+        assertThat(notifier.showing).isEqualTo(tapped)
+        // Another place's all-clear says nothing about the trail, nor does a recording elsewhere.
+        warnings.answer(WeatherAlerts.Clear)
+        clock.advanceBy(Duration.ofMinutes(5))
+        repo.focusOnPlace(budapest, "Budapest")
+        repo.pinToHiker(budapest)
+        runCurrent()
+
+        assertThat(repo.openWarning(tapped)).isTrue()
+
+        assertThat(repo.badgeState.value.subject).isEqualTo(WeatherSubject.Me(budapest))
+        assertThat(forecast.requestedCoordinates).containsExactly(trailhead, budapest, budapest).inOrder()
+        assertThat(notifier.showing).isNotNull()
+    }
+
+    @Test
+    fun aStandingWarningIsConfirmedOfflineAfterTheProcessEndedOnAnotherPlace() = runTest {
+        val first = repository(backgroundScope)
+        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
+        walkUnder(first)
+        warnings.answer(WeatherAlerts.Clear)
+        first.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+        forecast.failWith()
+
+        assertThat(repository(backgroundScope).openWarning(tapped)).isTrue()
+    }
+
+    @Test
+    fun aWarningANewerCheckThereNoLongerListsIsOverWhateverTheCheckWasFor() = runTest {
         val repo = repository(backgroundScope)
         warnOf(WeatherTestFixtures.severeAlert("storm-1"))
         walkUnder(repo)
         warnings.answer(WeatherAlerts.Clear)
-        repo.focusOnPlace(budapest, "Budapest")
+        clock.advanceBy(Duration.ofMinutes(5))
+        repo.focusOnPlace(trailhead, "Dropped Pin")
         runCurrent()
-        assertThat(repo.shownWarningIds()).isEmpty()
 
-        assertThat(repo.openWarning(tapped)).isTrue()
-
-        assertThat(repo.badgeState.value.subject?.key).isEqualTo("trail:walked")
-        assertThat(repo.shownWarningIds()).containsExactly("storm-1")
-        // Still fresh, so the tap itself asks for nothing.
-        assertThat(forecast.requestedCoordinates).containsExactly(trailhead, budapest).inOrder()
+        assertThat(repo.openWarning(tapped)).isFalse()
+        assertThat(notifier.showing).isNull()
     }
 
     @Test
-    fun anUpdatedWarningIsFoundAndAnEndedOrWithdrawnOneIsNot() = runTest {
+    fun aLaterProcessTakesDownTheNotificationOfAWarningWithdrawnSince() = runTest {
+        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
+        walkUnder(repository(backgroundScope))
+        clock.advanceBy(Duration.ofMinutes(20))
+
+        val restarted = repository(backgroundScope)
+        warnings.answer(WeatherAlerts.Clear)
+        restarted.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+        assertThat(notifier.showing).isEqualTo(tapped)
+
+        restarted.focusOnPlace(trailhead, "Dropped Pin")
+        runCurrent()
+        assertThat(notifier.showing).isNull()
+        assertThat(store.storedWarning).isNull()
+    }
+
+    @Test
+    fun anUpdatedWarningStillStandsAndAnEndedOneDoesNot() = runTest {
         val repo = repository(backgroundScope)
         warnOf(WeatherTestFixtures.severeAlert("storm-1"))
         walkUnder(repo)
@@ -108,76 +161,88 @@ class DefaultWeatherRepositoryOpenWarningTest {
         clock.advanceBy(Duration.ofMinutes(2))
         repo.refreshNow()
         runCurrent()
+        assertThat(notifier.showing).isEqualTo(tapped)
         assertThat(repo.openWarning(tapped)).isTrue()
-        assertThat(repo.openWarning(tapped.copy(id = "storm-0"))).isFalse()
 
         clock.advanceBy(Duration.ofHours(2))
-        val before = repo.badgeState.value
         assertThat(repo.openWarning(tapped)).isFalse()
-        assertThat(repo.badgeState.value).isEqualTo(before)
+        assertThat(store.storedWarning).isNull()
     }
 
     @Test
-    fun aWarningOpenedAfterTheProcessEndedIsShownFromTheStoredForecastAndNotAnnouncedAgain() = runTest {
+    fun anAnnouncementUnderWayStaysQuietOnceTheWarningWasOpenedButItsUpgradeIsPosted() = runTest {
+        val slow = SlowNotifier()
+        val repo = repository(backgroundScope, slow)
         warnOf(WeatherTestFixtures.severeAlert("storm-1"))
-        walkUnder(repository(backgroundScope))
+        walkUnder(repo)
+        assertThat(repo.openWarning(tapped)).isTrue()
+        slow.go.complete(Unit)
+        runCurrent()
+        clock.advanceBy(Duration.ofMinutes(2))
+        repo.refreshNow()
+        runCurrent()
+        assertThat(notifier.postedAlerts).isEmpty()
+
+        val upgrade = WeatherTestFixtures.severeAlert(
+            id = "storm-2",
+            severity = WeatherAlertSeverity.EXTREME,
+            replacesIds = listOf("storm-1")
+        )
+        val secondSlow = SlowNotifier()
+        val second = repository(backgroundScope, secondSlow)
+        warnOf(upgrade)
+        walkUnder(second)
+        clock.advanceBy(Duration.ofMinutes(2))
+        second.refreshNow()
+        runCurrent()
+        second.openWarning(tapped)
+        secondSlow.go.complete(Unit)
+        runCurrent()
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(upgrade)
+    }
+
+    @Test
+    fun anOpenedWarningIsNotAnnouncedAgainAfterTheProcessEndedButItsUpgradeIs() = runTest {
+        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
+        val first = repository(backgroundScope)
+        walkUnder(first)
+        first.openWarning(tapped)
+        runCurrent()
         assertThat(notifier.postedAlerts).hasSize(1)
 
-        // Launched by the tap with no connection. The hiker's position is known only a moment later,
-        // and the walk is restored after that.
-        val online = forecast.provider
-        forecast.failWith()
-        clock.advanceBy(Duration.ofHours(1))
+        clock.advanceBy(Duration.ofMinutes(20))
         val restarted = repository(backgroundScope)
-        assertThat(restarted.openWarning(tapped)).isTrue()
-        restarted.defaultToHiker(budapest)
-        restarted.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
-        runCurrent()
-        assertThat(restarted.badgeState.value.subject?.key).isEqualTo("trail:walked")
-        assertThat(restarted.shownWarningIds()).containsExactly("storm-1")
-
-        // Back online, neither the trail nor the hiker's own forecast raises it a second time.
-        forecast.provider = online
-        clock.advanceBy(Duration.ofMinutes(2))
-        restarted.refreshNow()
-        runCurrent()
+        walkUnder(restarted)
         clock.advanceBy(Duration.ofMinutes(2))
         restarted.pinToHiker(trailhead)
         runCurrent()
-        assertThat(restarted.badgeState.value.subject).isEqualTo(WeatherSubject.Me(trailhead))
-        assertThat(restarted.shownWarningIds()).containsExactly("storm-1")
         assertThat(notifier.postedAlerts).hasSize(1)
+
+        warnOf(
+            WeatherTestFixtures.severeAlert(
+                id = "storm-2",
+                severity = WeatherAlertSeverity.EXTREME,
+                replacesIds = listOf("storm-1")
+            )
+        )
+        clock.advanceBy(Duration.ofMinutes(2))
+        restarted.refreshNow()
+        runCurrent()
+        assertThat(notifier.postedAlerts.map { it.first.id }).containsExactly("storm-1", "storm-2").inOrder()
     }
 
     @Test
-    fun aRecordingKeepsTheForecastOnTheHikerWhateverWasTapped() = runTest {
+    fun theForecastWhereAWarningWasCheckedIsTheTrailsOwnWhileThereIsNoConnection() = runTest {
         val repo = repository(backgroundScope)
         warnOf(WeatherTestFixtures.severeAlert("storm-1"))
         walkUnder(repo)
-        warnings.answer(WeatherAlerts.Clear)
-        repo.pinToHiker(budapest)
-        runCurrent()
-
-        assertThat(repo.openWarning(tapped)).isFalse()
-        assertThat(repo.badgeState.value.subject).isEqualTo(WeatherSubject.Me(budapest))
-    }
-
-    @Test
-    fun aWarningCheckedFurtherBackStillOpensTheHikersForecast() = runTest {
-        val repo = repository(backgroundScope)
-        repo.updateAlertSession(WeatherAlertSession.Recording)
-        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
-        repo.pinToHiker(trailhead)
-        runCurrent()
-
-        // Walked on without a connection: the sheet says it could not check here, not that it is over.
+        val trailReading = repo.badgeState.value.snapshot
         forecast.failWith()
-        clock.advanceBy(Duration.ofMinutes(20))
-        repo.hikerMoved(trailhead.copy(latitude = trailhead.latitude + 0.01))
-        runCurrent()
-        assertThat(repo.badgeState.value.snapshot?.alerts).isNull()
 
-        assertThat(repo.openWarning(tapped)).isTrue()
-        assertThat(repo.badgeState.value.snapshot).isNotNull()
+        val shown = repo.placeForecast(WeatherSubject.Place(trailhead, "Flatirons")).toList().last()
+
+        assertThat(shown.badgeState).isInstanceOf(WeatherBadgeState.Reading::class.java)
+        assertThat(shown.badgeState.snapshot).isEqualTo(trailReading)
+        assertThat(shown.refreshStatus).isEqualTo(WeatherRefreshStatus.FAILED)
     }
 }

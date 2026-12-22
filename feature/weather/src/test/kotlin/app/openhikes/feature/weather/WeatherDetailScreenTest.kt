@@ -358,6 +358,31 @@ class WeatherDetailScreenTest {
     }
 
     @Test
+    fun aWarningIsShownWithItsLinkWhileThereIsNoForecast() {
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Unavailable(
+                            WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "")
+                        ),
+                        nowEpochMillis = WeatherTestFixtures.DEFAULT_NOW_MILLIS,
+                        warningWithoutForecast = WeatherTestFixtures.severeAlert("storm-1")
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = { opened += it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertIsDisplayed().performClick()
+        assertThat(opened).containsExactly(WeatherTestFixtures.severeAlert("storm-1").detailsUrl)
+    }
+
+    @Test
     fun unavailableNoticeTriggersRetryAndClose() {
         var retries = 0
         var closes = 0

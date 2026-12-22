@@ -7,7 +7,8 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.OpenedWeatherWarning
-import app.openhikes.core.model.WeatherAlertSeverity
+import app.openhikes.core.model.WeatherAlertOrigin
+import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,8 +21,12 @@ import org.robolectric.annotation.Config
 class AppWeatherAlertLinkTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val link = AppWeatherAlertLink(context)
-    private val storm = OpenedWeatherWarning("urn:oid:2.49.storm", WeatherAlertSeverity.SEVERE)
-    private val flood = OpenedWeatherWarning("urn:oid:2.49.flood", WeatherAlertSeverity.EXTREME)
+    private val storm = OpenedWeatherWarning(
+        alert = WeatherTestFixtures.severeAlert("urn:oid:2.49.storm", endsAtEpochMillis = 1_750_003_600_000L),
+        origin = WeatherAlertOrigin(WeatherTestFixtures.THUMSEE_COORDINATE, WeatherTestFixtures.DEFAULT_NOW_MILLIS),
+        placeName = "Thumsee"
+    )
+    private val flood = storm.copy(alert = WeatherTestFixtures.severeAlert("urn:oid:2.49.flood"))
 
     private fun PendingIntent.savedIntent(): Intent = shadowOf(this).savedIntent
 
@@ -50,6 +55,9 @@ class AppWeatherAlertLinkTest {
     @Test
     fun anIntentWithoutAUsableWarningNamesNone() {
         assertThat(Intent().openedWeatherWarning()).isNull()
-        assertThat(link.openIntent(storm.copy(id = " ")).savedIntent().openedWeatherWarning()).isNull()
+        val spoiled = Intent(link.openIntent(storm).savedIntent()).apply {
+            extras?.keySet().orEmpty().forEach { putExtra(it, "storm") }
+        }
+        assertThat(spoiled.openedWeatherWarning()).isNull()
     }
 }

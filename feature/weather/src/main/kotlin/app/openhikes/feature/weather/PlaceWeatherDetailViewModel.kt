@@ -1,12 +1,15 @@
 package app.openhikes.feature.weather
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherRefreshStatus
@@ -38,14 +41,21 @@ import kotlinx.coroutines.launch
  * [WeatherDetailViewModel], which shows whatever the map's weather badge is about, it asks the
  * repository for [place] itself, so the badge keeps its own subject (an active recording keeps it
  * on the hiker) and the sheet still shows the place after the process is recreated.
+ *
+ * Opened for a tapped notification's [warning], it shows that warning whether or not there is a
+ * forecast, or a newer warning check, to be had, until it ends or a check here no longer lists it.
+ * That last is remembered with the screen: recreated without a connection, the sheet would otherwise
+ * take the warning it was opened with for a standing one.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = PlaceWeatherDetailViewModel.Factory::class)
 class PlaceWeatherDetailViewModel @AssistedInject constructor(
     @Assisted private val place: WeatherSubject.Place,
+    @Assisted private val warning: OpenedWeatherWarning? = null,
     private val weatherRepository: WeatherRepository,
     userSettingsRepository: UserSettingsRepository,
-    private val clock: OpenHikesClock
+    private val clock: OpenHikesClock,
+    private val savedState: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
     private data class ForecastHistory(
         val badgeState: WeatherBadgeState,
@@ -93,16 +103,20 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
         userSettingsRepository.userSettings.map { it.units }.catch { emit(RegionalUnits()) },
         merge(clockTicks, manualClockRefresh)
     ) { forecast, placeDescription, units, _ ->
+        val now = clock.nowEpochMillis()
+        val carried = standingWarning(forecast.badgeState, now)
+        val badgeState = forecast.badgeState.showing(carried, now)
         WeatherDetailUiState(
-            badgeState = forecast.badgeState,
+            badgeState = badgeState,
             // Named like the badge's forecast: the town as the heading, the asked name above it.
             resolvedCityName = placeDescription?.cityName,
             forecastTimeZoneId = placeDescription?.timeZoneId?.takeIf { it.isNotBlank() }
-                ?: forecast.badgeState.snapshot?.forecastTimeZoneId?.takeIf { it.isNotBlank() },
+                ?: badgeState.snapshot?.forecastTimeZoneId?.takeIf { it.isNotBlank() },
             units = units,
-            nowEpochMillis = clock.nowEpochMillis(),
+            nowEpochMillis = now,
             refreshStatus = forecast.refreshStatus,
-            hasRefreshFailure = forecast.hasRefreshFailure
+            hasRefreshFailure = forecast.hasRefreshFailure,
+            warningWithoutForecast = carried?.alert?.takeIf { badgeState.snapshot == null }
         )
     }.stateIn(
         scope = viewModelScope,
@@ -110,7 +124,8 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
         initialValue = WeatherDetailUiState(
             badgeState = WeatherBadgeState.Loading(place),
             nowEpochMillis = clock.nowEpochMillis(),
-            refreshStatus = WeatherRefreshStatus.REFRESHING
+            refreshStatus = WeatherRefreshStatus.REFRESHING,
+            warningWithoutForecast = standingWarning(WeatherBadgeState.Loading(place), clock.nowEpochMillis())?.alert
         )
     )
 
@@ -124,7 +139,29 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
         fetchDescriptionIfNeeded()
     }
 
+    /** The [warning] this sheet is for, while it stands by what [badgeState]'s reading knows. */
+    private fun standingWarning(badgeState: WeatherBadgeState, now: Long): OpenedWeatherWarning? {
+        if (warning == null || savedState.get<Boolean>(KEY_WARNING_IS_OVER) == true) return null
+        val stands = warning.standsAt(now, listOfNotNull(badgeState.storedReading()))
+        if (!stands) savedState[KEY_WARNING_IS_OVER] = true
+        return warning.takeIf { stands }
+    }
+
+    private fun WeatherBadgeState.showing(warning: OpenedWeatherWarning?, now: Long): WeatherBadgeState {
+        val reading = storedReading()
+        return if (warning == null || reading == null) {
+            this
+        } else {
+            WeatherBadgeState.Reading(warning.shownIn(reading, now), reading.subject)
+        }
+    }
+
+    private fun WeatherBadgeState.storedReading(): StoredWeatherReading? =
+        (this as? WeatherBadgeState.Reading)?.let { StoredWeatherReading(it.snapshot, it.subject) }
+
     private fun fetchDescriptionIfNeeded() {
+        // A warning whose notification named no place was raised over the hiker, who has no town.
+        if (place.name.isBlank()) return
         if (description.value != null || descriptionJob?.isActive == true) return
         descriptionJob = viewModelScope.launch {
             description.value = weatherRepository.describePlace(place)
@@ -133,6 +170,10 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
 
     @AssistedFactory
     interface Factory {
-        fun create(place: WeatherSubject.Place): PlaceWeatherDetailViewModel
+        fun create(place: WeatherSubject.Place, warning: OpenedWeatherWarning?): PlaceWeatherDetailViewModel
+    }
+
+    private companion object {
+        const val KEY_WARNING_IS_OVER = "warning-is-over"
     }
 }

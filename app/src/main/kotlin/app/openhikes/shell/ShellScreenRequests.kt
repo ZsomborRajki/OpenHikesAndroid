@@ -4,7 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import app.openhikes.core.ui.navigation.WeatherDetailRoute
+import app.openhikes.core.model.OpenedWeatherWarning
+import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 
 /**
  * Opens the screens something outside the shell asks for: Trail Maker for the *Make a trail*
@@ -14,30 +15,38 @@ import app.openhikes.core.ui.navigation.WeatherDetailRoute
 internal fun OpenScreensOnRequest(
     requests: ShellExternalNavRequests,
     onOpenTrailMaker: () -> Unit,
-    onOpenForecast: () -> Unit
+    onOpenForecast: (OpenedWeatherWarning) -> Unit
 ) {
-    OpenOnRequest(requests.openTrailMakerRequestCount, onOpenTrailMaker)
-    OpenOnRequest(requests.openForecastRequestCount, onOpenForecast)
-}
-
-@Composable
-private fun OpenOnRequest(requestCount: Int, onOpen: () -> Unit) {
-    val currentOnOpen by rememberUpdatedState(onOpen)
-    LaunchedEffect(requestCount) {
-        if (requestCount > 0) currentOnOpen()
+    val currentOnOpenTrailMaker by rememberUpdatedState(onOpenTrailMaker)
+    val currentOnOpenForecast by rememberUpdatedState(onOpenForecast)
+    val currentOnShown by rememberUpdatedState(requests.onOpenedWarningShown)
+    LaunchedEffect(requests.openTrailMakerRequestCount) {
+        if (requests.openTrailMakerRequestCount > 0) currentOnOpenTrailMaker()
+    }
+    LaunchedEffect(requests.openedWarning) {
+        val warning = requests.openedWarning ?: return@LaunchedEffect
+        currentOnOpenForecast(warning)
+        currentOnShown(warning)
     }
 }
 
 /**
- * Shows the forecast for a tapped weather warning at the height its badge opens it at, over the
- * screen already open: Back returns there, a recording or a half-filled form included.
+ * Shows the forecast where a tapped weather [warning] was checked, at the height the badge opens its
+ * own at, over the screen already open: Back returns there, a recording or a half-filled form
+ * included.
  */
-internal fun ShellNavControllers.openForecast(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+internal fun ShellNavControllers.openForecast(
+    warning: OpenedWeatherWarning,
+    exitSearch: () -> Unit,
+    clearFocus: () -> Unit
+) {
+    val checkedAt = warning.origin.coordinate
+    val route = PlaceWeatherRoute(warning.placeName.orEmpty(), checkedAt.latitude, checkedAt.longitude, warning)
     clearFocus()
     val detentBefore = detentBeforeWeather ?: sheetDetent
-    returnToOrOpen(WeatherDetailRoute, exitSearch)
+    returnToOrOpen(route, exitSearch)
     // A screen over an open forecast that asks before it closes stays up, at its own height.
-    if (navigator.currentRoute != WeatherDetailRoute) return
+    if (navigator.currentRoute != route) return
     detentBeforeWeather = detentBefore
     sheetDetent = SheetDetent.EXPANDED
 }
