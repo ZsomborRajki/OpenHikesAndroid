@@ -264,4 +264,8 @@
     <string name="offline_download_status_retrying">自動的に再試行中</string>
     <string name="offline_download_status_downloading">%1$s/%2$s</string>
     <string name="offline_download_status_checking">確認中…</string>
+
+    <string name="location_off_title">位置情報がオフです</string>
+    <string name="location_off_body">位置情報がオンに戻ると、ハイキングは自動で再開されます。ここまでの内容は残っています。</string>
+    <string name="location_off_turn_on">位置情報をオンにする</string>
 </resources>
