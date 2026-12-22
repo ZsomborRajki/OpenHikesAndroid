@@ -33,6 +33,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -597,6 +598,7 @@ class OfflineCountryWorkReconciliationTest {
                 userSettingsRepository = settingsRepo,
                 executor = exec,
                 reconciler = reconciler,
+                applicationScope = CoroutineScope(dispatcher),
                 ioDispatcher = dispatcher
             )
         }

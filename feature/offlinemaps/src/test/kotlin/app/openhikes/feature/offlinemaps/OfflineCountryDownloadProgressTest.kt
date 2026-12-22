@@ -89,6 +89,9 @@ class OfflineCountryDownloadProgressTest {
         assertProgress("70% · Trying again automatically", fraction = 0.70f, isAnnounced = true)
         composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING) }
         assertProgress("70% · 700 B of 1 KB", fraction = 0.70f)
+        // Try Again while the server's list is read: under way in the row, with Cancel in reach.
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.STARTING) }
+        assertProgress("Checking…", fraction = null)
         composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.CHECKING, writtenBytes = 1_000L) }
         assertProgress("Checking…", fraction = null)
 

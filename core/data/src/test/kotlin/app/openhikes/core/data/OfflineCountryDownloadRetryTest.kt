@@ -43,6 +43,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -381,6 +382,7 @@ class OfflineCountryDownloadRetryTest {
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             ioDispatcher = dispatcher
         ),
+        applicationScope = CoroutineScope(dispatcher),
         ioDispatcher = dispatcher
     )
 

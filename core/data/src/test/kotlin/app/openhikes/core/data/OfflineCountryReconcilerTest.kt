@@ -40,6 +40,7 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -315,6 +316,7 @@ class OfflineCountryReconcilerTest {
             userSettingsRepository = settings,
             executor = OfflineCountryDownloadExecutor(store, server, OnlinePolicy, TestClock(100_000L), dispatcher),
             reconciler = reconciler,
+            applicationScope = CoroutineScope(dispatcher),
             ioDispatcher = dispatcher
         )
 

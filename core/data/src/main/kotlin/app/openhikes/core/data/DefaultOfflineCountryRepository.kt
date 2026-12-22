@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.model.OfflineConnectionRetry
@@ -27,12 +28,15 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -43,7 +47,7 @@ import kotlinx.coroutines.withContext
  * and *Extra Detail* / *Elevation Data* per-country offers.
  */
 @Singleton
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 internal class DefaultOfflineCountryRepository @Inject constructor(
     private val store: OfflineCountryStore,
     private val server: OfflineCountryServer,
@@ -52,6 +56,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val executor: OfflineCountryDownloadExecutor,
     private val reconciler: OfflineCountryReconciler,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : OfflineCountryRepository {
     private val prepareMutex = Mutex()
@@ -168,8 +173,13 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun refreshCatalog() {
+        if (readCatalog()) bringGainedFiles()
+    }
+
+    /** Reads the server's list of countries. Returns whether it could be read. */
+    private suspend fun readCatalog(): Boolean {
         prepare(rereadUnreadable = true)
-        if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return
+        if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return false
         val shouldFinishPending = prepareMutex.withLock {
             val recovered = recoveredFromUnreadable
             recoveredFromUnreadable = false
@@ -181,7 +191,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         work.confirmRecovered()
         var loaded = false
         refreshMutex.withLock {
-            if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return
+            if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return@withLock
             stateFlow.update { it.copy(listPhase = OfflineListPhase.LOADING) }
             try {
                 val manifest = server.fetchManifest()
@@ -203,13 +213,10 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 stateFlow.update { current -> current.copy(listPhase = OfflineListPhase.FAILED) }
             }
         }
-        if (loaded) {
-            bringGainedFiles()
-        }
+        return loaded
     }
 
     override suspend fun downloadCountry(countryId: String) {
-        ensurePrepared()
         startAndEnqueue {
             val current = stateFlow.value
             val ready = current.isAvailable && current.holdings == OfflineHoldingsState.READY
@@ -227,30 +234,31 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
     }
 
-    override suspend fun retryDownload(countryId: String) {
+    /**
+     * The row shows the retry before the list is read, so a second tap, from either screen, finds
+     * nothing to try again. However the retry ends, it is not left showing one that is over.
+     */
+    override suspend fun retryDownload(countryId: String) = carryOut {
         ensurePrepared()
-        val initial = stateFlow.value.downloads[countryId]
-        if (initial == null || initial.phase != OfflineDownloadPhase.FAILED) return
-        refreshCatalog()
-        startAndEnqueue {
-            val current = stateFlow.value
-            val failed = current.downloads[countryId]
-            if (canRetryDownload(current, countryId, failed)) {
-                val failedDownload = requireNotNull(failed)
-                val latestOffered = current.offered.firstOrNull { it.id == countryId }
-                if (latestOffered != null && latestOffered.build > failedDownload.country.build) {
-                    retryAgainstNewerBuildLocked(current, countryId, failedDownload, latestOffered)
-                } else {
-                    retrySameBuildLocked(current, countryId, failedDownload)
-                }
-            } else {
-                null
+        val attemptId = stateFlow.markStarting(countryId) ?: return@carryOut
+        try {
+            val listRead = readCatalog()
+            // Not this country's: canceled meanwhile, it must not come down after all.
+            if (listRead) bringGainedFiles(except = countryId)
+            startAndEnqueue {
+                stateFlow.value.downloads[countryId]
+                    ?.takeIf { it.attemptId == attemptId && it.phase == OfflineDownloadPhase.STARTING }
+                    ?.let { retryLocked(it, listRead) }
+            }
+        } finally {
+            updateDownloadForAttempt(countryId, attemptId) { live ->
+                val isOver = live.phase == OfflineDownloadPhase.STARTING
+                if (isOver) live.copy(phase = OfflineDownloadPhase.FAILED) else live
             }
         }
     }
 
     override suspend fun repairCountry(countryId: String) {
-        ensurePrepared()
         startAndEnqueue {
             val current = stateFlow.value
             val ready = current.isAvailable &&
@@ -407,7 +415,6 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun extendCountry(countryId: String) {
-        ensurePrepared()
         startAndEnqueue {
             val current = stateFlow.value
             val ready = current.isAvailable && current.holdings == OfflineHoldingsState.READY
@@ -508,8 +515,8 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
     }
 
-    private suspend fun bringGainedFiles() {
-        val candidates = reconciler.findGainedMandatoryDownloads(stateFlow.value)
+    private suspend fun bringGainedFiles(except: String? = null) {
+        val candidates = reconciler.findGainedMandatoryDownloads(stateFlow.value).filter { it.first.id != except }
         for ((listed, gained) in candidates) {
             startAndEnqueue {
                 val current = stateFlow.value
@@ -519,6 +526,28 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                     null
                 }
             }
+        }
+    }
+
+    /**
+     * Starts [failed] again by the server's list. Unread ([listRead] is `false`), it cannot say whether
+     * the server still has that build, so the download fails again, except where the network allows no
+     * download anyway: that decides what the row says then, as it does for a first download.
+     */
+    private suspend fun retryLocked(failed: OfflineCountryDownload, listRead: Boolean): OfflineCountryDownload? {
+        val current = stateFlow.value
+        val countryId = failed.country.id
+        val latestOffered = current.offered.firstOrNull { it.id == countryId }
+        return when {
+            !listRead && tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE).isAllowed -> {
+                failAttemptLocked(countryId, failed.attemptId, OfflineDownloadFailure.CONNECTION, null, null)
+                null
+            }
+
+            latestOffered != null && latestOffered.build > failed.country.build ->
+                retryAgainstNewerBuildLocked(current, countryId, failed, latestOffered)
+
+            else -> retrySameBuildLocked(current, countryId, failed)
         }
     }
 
@@ -614,10 +643,16 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
     }
 
-    private suspend fun startAndEnqueue(start: suspend () -> OfflineCountryDownload?) {
+    /**
+     * Runs what the hiker tapped in [applicationScope], so it is carried out even when they leave the
+     * screen at once. The caller waits for it, and a caller that is canceled only stops waiting.
+     */
+    private suspend fun carryOut(action: suspend () -> Unit) = applicationScope.launch { action() }.join()
+
+    private suspend fun startAndEnqueue(start: suspend () -> OfflineCountryDownload?) = carryOut {
+        ensurePrepared()
         val started = mutationMutex.withLock { withContext(NonCancellable) { start() } }
-        if (started == null) return
-        work.enqueue(started.country.id, started.attemptId)
+        if (started != null) work.enqueue(started.country.id, started.attemptId)
     }
 
     private suspend fun checkPreflightFailure(
@@ -678,15 +713,25 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 }
 
-private fun canRetryDownload(
-    current: OfflineCountriesState,
-    countryId: String,
-    failed: OfflineCountryDownload?
-): Boolean = current.isAvailable &&
-    current.holdings == OfflineHoldingsState.READY &&
-    countryId !in current.recovering &&
-    failed != null &&
-    failed.phase == OfflineDownloadPhase.FAILED
+/** The failed download of [countryId] that Try Again may start again, if there is one. */
+private fun OfflineCountriesState.retryable(countryId: String): OfflineCountryDownload? = downloads[countryId]?.takeIf {
+    isAvailable &&
+        holdings == OfflineHoldingsState.READY &&
+        countryId !in recovering &&
+        it.phase == OfflineDownloadPhase.FAILED
+}
+
+/**
+ * Shows [countryId]'s failed download as starting again. Returns its attempt, or `null` when there is
+ * none to start: of two taps at once, only one gets it.
+ */
+private fun MutableStateFlow<OfflineCountriesState>.markStarting(countryId: String): Long? {
+    val before = getAndUpdate { current ->
+        val starting = current.retryable(countryId)?.copy(phase = OfflineDownloadPhase.STARTING)
+        if (starting == null) current else current.copy(downloads = current.downloads + (countryId to starting))
+    }
+    return before.retryable(countryId)?.attemptId
+}
 
 private fun MutableStateFlow<OfflineCountriesState>.recordFailure(
     countryId: String,

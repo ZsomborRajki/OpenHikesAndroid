@@ -28,6 +28,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -347,6 +348,7 @@ class OfflineCountryRemovalFailureTest {
                     launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
                     ioDispatcher = dispatcher
                 ),
+                applicationScope = CoroutineScope(dispatcher),
                 ioDispatcher = dispatcher
             )
 
