@@ -152,11 +152,11 @@ class HikeShareJourneyTest {
     fun overLimitArchiveShowsActionableErrorBeforeSaveOrShareWithoutLeavingFilesOrAlteringHike() {
         ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 1)).use { scenario ->
             openSeededHike()
+            val photo = awaitSeededPhotos(count = 1).single()
             val hike = runBlocking {
                 val id = hikeRepository.hikes.first().single().id
                 hikeRepository.observeHike(id).first()!!
             }
-            val photo = hike.photos.single()
             val photoFile = checkNotNull(runBlocking { photoStore.originalFile(photo) })
             RandomAccessFile(photoFile, "rw").use {
                 it.setLength(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES + 1L)
