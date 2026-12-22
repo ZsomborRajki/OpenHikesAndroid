@@ -1257,6 +1257,11 @@ class MapShellViewModel internal constructor(
         trailWalkController.dismissStartNotice()
     }
 
+    /** A walk's *Resume* on a reminder was refused; said over the trail's page that it opened. */
+    fun onReminderResumeRefused() {
+        activityCapsuleCoordinator.onResumeRefused()
+    }
+
     fun onKeepFollowingOffTrail(expectedWalk: AskedWalkKey? = null) {
         walkSwitchCoordinator.onKeepFollowingOffTrail(expectedWalk)
     }

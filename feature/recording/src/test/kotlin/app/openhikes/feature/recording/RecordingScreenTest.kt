@@ -190,6 +190,32 @@ class RecordingScreenTest {
     }
 
     @Test
+    fun aResumeAndroidRefusedSaysTheHikeIsStillPausedAboveItsControls() {
+        val uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.PAUSED,
+                sessionId = "rec-refused",
+                failure = RecordingFailure.ResumeRefused
+            )
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = uiState,
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Your hike is still paused. Try resuming it again in a moment.").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_RESUME_BUTTON).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun locationUnavailableFailureShowsRetryableBanner() {
         var retried = false
         val uiState = RecordingUiState(

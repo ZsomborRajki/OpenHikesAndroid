@@ -117,16 +117,78 @@ class TrailWalkRemindersIntegrationTest {
     }
 
     @Test
+    fun aResumeAndroidRefusesLeavesTheStoredPauseAndItsReminderUntilTheNextOneGoesOn() = runTest {
+        val (controller, reminderController) = createControllers()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        emitAtDistance(distanceMeters = 100.0, stepMillis = 15_000L)
+        assertThat(controller.pause()).isTrue()
+        emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
+        reminderController.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+        val withdrawn = reminderNotifier.withdrawn
+        val paused = controller.sessionState.value
+        val stored = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
+
+        var storedWhenAsked: TrailWalkRecord? = null
+        serviceBridge.onEnsureStarted = {
+            storedWhenAsked = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
+        }
+        serviceBridge.nextEnsureStartedError = SecurityException("Starting FGS with type location requires permissions")
+        assertThat(controller.resume()).isFalse()
+        reminderController.settle()
+
+        assertThat(storedWhenAsked).isEqualTo(stored)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single()).isEqualTo(stored)
+        assertThat(controller.sessionState.value.copy(hapticCue = paused.hapticCue)).isEqualTo(paused)
+        assertThat(reminderNotifier.withdrawn).isEqualTo(withdrawn)
+        assertThat(reminderController.isWatchingPausedWalk).isTrue()
+        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+        assertThat(controller.resume()).isTrue()
+        reminderController.settle()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(reminderNotifier.withdrawn.drop(withdrawn.size)).contains(HikeReminderKind.RESUME_WALK)
+    }
+
+    @Test
+    fun aResumeThatGetsNoLocationLeavesTheReminderUp() = runTest {
+        val (controller, reminderController) = createControllers()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        emitAtDistance(distanceMeters = 100.0, stepMillis = 15_000L)
+        assertThat(controller.pause()).isTrue()
+        emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
+        reminderController.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+        val withdrawn = reminderNotifier.withdrawn
+
+        locationFeed.startRegistrationResult = { LocationRegistrationResult.ProviderUnavailable("No provider") }
+        locationFeed.updateRegistrationResult = { LocationRegistrationResult.ProviderUnavailable("No provider") }
+        assertThat(controller.resume()).isFalse()
+        reminderController.settle()
+
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(reminderNotifier.withdrawn).isEqualTo(withdrawn)
+    }
+
+    /** The reminder outlived the process that posted it, and is the hiker's way back to the walk. */
+    @Test
+    fun aPausedWalkRestoredWithoutTheServiceKeepsItsReminderAndStopsWatching() = runTest {
+        hikeRepository.seedOpenWalk(pausedRecord())
+        serviceBridge.nextEnsureStartedError = IllegalStateException("FGS blocked")
+        val (controller, reminderController) = createControllers()
+
+        controller.restoreAtLaunch()
+        reminderController.settle()
+
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(reminderController.isWatchingPausedWalk).isFalse()
+        assertThat(reminderNotifier.withdrawn).doesNotContain(HikeReminderKind.RESUME_WALK)
+    }
+
+    @Test
     fun restoringPausedWalkStartsForegroundServiceAndPausedWatchAndDisarmsOnRefusal() = runTest {
-        val pausedRecord = TrailWalkRecord(
-            hikeId = hike.id.value,
-            startedAtEpochMillis = START_TIME_MILLIS - 600_000L,
-            lastMatchedAtEpochMillis = START_TIME_MILLIS - 120_000L,
-            lastFollowedDistanceMeters = 100.0,
-            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(100.0),
-            routeDistanceMeters = hike.distanceMeters,
-            routeRevision = TrailWalkRecord.routeRevision(hike.route)
-        ).pausedAt(START_TIME_MILLIS - 60_000L)
+        val pausedRecord = pausedRecord()
         hikeRepository.seedOpenWalk(pausedRecord)
         val (controller, reminderController) = createControllers()
         var phaseAtStart: TrailWalkPhase? = null
@@ -201,6 +263,16 @@ class TrailWalkRemindersIntegrationTest {
         reminderController.settle()
         assertThat(reminderNotifier.withdrawn).contains(HikeReminderKind.AFTER_DARK)
     }
+
+    private fun pausedRecord(): TrailWalkRecord = TrailWalkRecord(
+        hikeId = hike.id.value,
+        startedAtEpochMillis = START_TIME_MILLIS - 600_000L,
+        lastMatchedAtEpochMillis = START_TIME_MILLIS - 120_000L,
+        lastFollowedDistanceMeters = 100.0,
+        coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(100.0),
+        routeDistanceMeters = hike.distanceMeters,
+        routeRevision = TrailWalkRecord.routeRevision(hike.route)
+    ).pausedAt(START_TIME_MILLIS - 60_000L)
 
     private fun TestScope.createControllers(): Pair<DefaultTrailWalkController, DefaultHikeReminderController> {
         val hikeClock = HikeClock(clock)

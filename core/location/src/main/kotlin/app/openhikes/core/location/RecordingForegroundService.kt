@@ -34,6 +34,11 @@ import kotlinx.coroutines.launch
  * across background transitions while hosting the ongoing Android 16.0-safe Live Update notification.
  * It also runs, with an ordinary ongoing notification, while an arrival at the armed trail noticed
  * with the app closed waits for the hiker to set off, and goes when that gives up.
+ *
+ * Android can accept the start of this service and then refuse it the foreground, as it does the
+ * `location` type to a service started in the background while location is allowed only while
+ * using the app. The service then stops itself, and whoever asked for it hears so
+ * ([RecordingServicePromotionGate]).
  */
 @AndroidEntryPoint
 class RecordingForegroundService : Service() {
@@ -77,7 +82,7 @@ class RecordingForegroundService : Service() {
             NotificationActionDispatch.isTargetedAction(action) ->
                 handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(checkNotNull(intent)))
             action == ACTION_STOP_SERVICE -> stopForegroundService()
-            else -> handleStart()
+            else -> handleStart(startId, intent?.getStringExtra(EXTRA_START_REQUEST_ID))
         }
         return START_NOT_STICKY
     }
@@ -131,7 +136,7 @@ class RecordingForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun handleStart() {
+    private fun handleStart(startId: Int, requestId: String?) {
         val state = recordingController.state.value
         val walkSession = trailWalkController.sessionState.value
         val arriving = walkSession.arrivingTrail
@@ -168,18 +173,38 @@ class RecordingForegroundService : Service() {
                 fallbackPayload = fallbackPayload
             )
         }
-        isRunningForeground = true
+        val refusal = enterForeground(notification)
+        when {
+            refusal != null -> {
+                promotionGate.refused(requestId, refusal)
+                // By the refused start's ID, which never cancels one queued since: Android ends the
+                // app when a service is stopped with a start still to be answered.
+                stopSelf(startId)
+            }
+            promotionGate.promoted(requestId) -> stopForegroundService()
+            else -> observeSessionCompletion()
+        }
+    }
+
+    /**
+     * Returns what Android refused the foreground with, or `null` once this service is in it: an
+     * [IllegalStateException] for a start not allowed from the background or a type not allowed, a
+     * [SecurityException] for a type whose permission is missing or not usable just now. An instance
+     * already in the foreground stays there when Android refuses a later start, so that is none.
+     */
+    private fun enterForeground(notification: Notification): RuntimeException? = try {
         ServiceCompat.startForeground(
             this,
             RecordingNotificationBuilder.NOTIFICATION_ID,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         )
-        if (promotionGate.promoted()) {
-            stopForegroundService()
-            return
-        }
-        observeSessionCompletion()
+        isRunningForeground = true
+        null
+    } catch (refused: IllegalStateException) {
+        refused.takeUnless { isRunningForeground }
+    } catch (refused: SecurityException) {
+        refused.takeUnless { isRunningForeground }
     }
 
     private fun followingNotification(walkSession: TrailWalkSessionState): Notification {
@@ -260,7 +285,7 @@ class RecordingForegroundService : Service() {
     private fun stopForegroundService() {
         isRunningForeground = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(latestStartId)
     }
 
     companion object {
@@ -270,6 +295,9 @@ class RecordingForegroundService : Service() {
         const val ACTION_RESUME = "app.openhikes.location.action.RESUME_RECORDING"
         const val ACTION_STOP_SERVICE = "app.openhikes.location.action.STOP_SERVICE"
         const val ACTION_DISMISS_ARRIVAL = "app.openhikes.location.action.DISMISS_ARRIVAL"
+
+        /** Which request to [RecordingServicePromotionGate] a start answers. */
+        const val EXTRA_START_REQUEST_ID = "app.openhikes.location.extra.START_REQUEST_ID"
         const val EXTRA_OPEN_RECORDING = "app.openhikes.location.extra.OPEN_RECORDING"
         const val EXTRA_OPEN_WALK_HIKE_ID = "app.openhikes.location.extra.OPEN_WALK_HIKE_ID"
         const val EXTRA_TARGET_KIND = "app.openhikes.location.extra.TARGET_KIND"

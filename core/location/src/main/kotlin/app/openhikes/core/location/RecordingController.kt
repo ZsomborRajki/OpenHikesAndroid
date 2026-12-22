@@ -203,7 +203,13 @@ interface RecordingController {
 
     suspend fun pause(expectedSessionId: String? = null)
 
-    suspend fun resume(expectedSessionId: String? = null)
+    /**
+     * Goes on from a pause, and answers what kept this very Resume from it: `null` when the recording
+     * goes on or waits for Location, and when [expectedSessionId] is no longer the recording. When
+     * Android will not let the location service run, the recording stays paused
+     * ([RecordingFailure.ResumeRefused]), and its [RecordingSessionState.failure] says so.
+     */
+    suspend fun resume(expectedSessionId: String? = null): RecordingFailure?
 
     suspend fun settledStopStep(): RecordingStopStep? = settledStopDecision()?.step
 

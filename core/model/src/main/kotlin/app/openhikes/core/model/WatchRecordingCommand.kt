@@ -46,8 +46,9 @@ enum class WatchCommandRefusal(val wireKey: String?) {
     RECORDING_CHANGED("recordingChanged"),
 
     /**
-     * The phone needs the hiker: a short hike with photos or places to confirm discarding, or a
-     * failed save. That conversation belongs on the phone's screen, not the wrist.
+     * The phone needs the hiker: a short hike with photos or places to confirm discarding, a
+     * failed save, or a Resume that Android allows only with the app on screen. That conversation
+     * belongs on the phone's screen, not the wrist.
      */
     FINISH_ON_PHONE("finishOnPhone"),
 

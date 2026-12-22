@@ -143,6 +143,19 @@ sealed interface RecordingFailure {
      */
     data object LocationUnavailable : RecordingFailure
 
+    /**
+     * Android would not let the location service run for a recording just begun, with nothing in it
+     * yet. No recording is left of it, and trying again starts one.
+     */
+    data object StartRefused : RecordingFailure
+
+    /**
+     * Android would not let the location service run for a Resume, or for the start of a recording
+     * that took over the ground a walk had covered: the recording is [RecordingPhase.PAUSED], with
+     * all it held, and can be resumed again.
+     */
+    data object ResumeRefused : RecordingFailure
+
     data object TooShort : RecordingFailure
 
     data object StorageUnavailable : RecordingFailure

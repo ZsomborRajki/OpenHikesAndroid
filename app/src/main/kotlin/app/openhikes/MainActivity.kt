@@ -46,6 +46,7 @@ import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
+import app.openhikes.shell.MapShellViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shell.OpenWarningRequest
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
@@ -98,6 +99,9 @@ class MainActivity : ComponentActivity() {
     lateinit var weatherWarningRelay: WeatherWarningRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+
+    /** The one [OpenHikesApp] draws. */
+    private val shellViewModel: MapShellViewModel by viewModels()
 
     private val hikeNotifications: HikeNotificationsViewModel by viewModels()
 
@@ -329,7 +333,10 @@ class MainActivity : ComponentActivity() {
         hikeReminderActionHandler.landing.collect {
             when (val landing = hikeReminderActionHandler.consumeLanding()) {
                 HikeReminderLanding.Recording -> openRecordingRequestCount += 1
-                is HikeReminderLanding.Hike -> requestOpenHike(landing.hikeId)
+                is HikeReminderLanding.Hike -> {
+                    requestOpenHike(landing.hikeId)
+                    if (landing.isResumeRefused) shellViewModel.onReminderResumeRefused()
+                }
                 null -> Unit
             }
         }

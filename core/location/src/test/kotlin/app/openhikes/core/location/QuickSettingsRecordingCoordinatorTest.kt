@@ -530,7 +530,7 @@ class QuickSettingsRecordingCoordinatorTest {
         }
         override suspend fun onPermissionResult(grantedFine: Boolean) = Unit
         override suspend fun pause(expectedSessionId: String?) = Unit
-        override suspend fun resume(expectedSessionId: String?) = Unit
+        override suspend fun resume(expectedSessionId: String?): RecordingFailure? = null
         override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? {
             val id = stateFlow.value.sessionId ?: return null
             return SettledRecordingStop(sessionId = id, step = nextStopStep)

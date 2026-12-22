@@ -103,8 +103,7 @@ class TrailWalkHapticCueTest {
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
 
         assertThat(controller.pause()).isTrue()
-        // The walk's phase is published as following before the service is asked to start; only
-        // the refusal is felt, never a resume that was taken back.
+        // Only the refusal is felt, never a resume.
         serviceBridge.nextEnsureStartedError = IllegalStateException("Background start not allowed")
         assertThat(controller.resume()).isFalse()
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)

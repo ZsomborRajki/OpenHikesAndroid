@@ -394,12 +394,20 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext) {
-        engineMutex.withLock {
-            if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
-            lifecycleSupport.resume()
+    /**
+     * Carried through once asked for, though whoever asked is gone: a screen closed meanwhile, or
+     * the service a notification's Resume came to, which stops when Android refuses it the foreground.
+     */
+    override suspend fun resume(expectedSessionId: String?): RecordingFailure? =
+        withContext(engineContext + NonCancellable) {
+            engineMutex.withLock {
+                val sessionId = runtime.stateFlow.value.sessionId
+                if (expectedSessionId != null && sessionId != expectedSessionId) return@withLock null
+                lifecycleSupport.resume()
+                // Read before the next Resume can clear it.
+                runtime.stateFlow.value.failure
+            }
         }
-    }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? =
         withContext(engineContext) {
