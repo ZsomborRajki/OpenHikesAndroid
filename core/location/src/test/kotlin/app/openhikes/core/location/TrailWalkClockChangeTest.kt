@@ -20,6 +20,10 @@ import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.FakeArmedTrailStore
+import app.openhikes.core.testing.FakeBackgroundAllowancesSource
+import app.openhikes.core.testing.FakeBackgroundLocationAccessSource
+import app.openhikes.core.testing.FakeTrailArrivalWatch
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
