@@ -7,7 +7,9 @@ import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.core.model.WatchWalkAnswer
@@ -24,6 +26,9 @@ import app.openhikes.wear.record.InMemoryWatchJournalStore
 import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.surfaces.FakeInterruptedHikeSurface
+import app.openhikes.wear.surfaces.OngoingRecordingSurface
+import app.openhikes.wear.surfaces.WatchSurfacesSync
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
@@ -51,6 +56,8 @@ class TrailsViewModelTest {
 
     private val clock = TestClock(WatchRecordingFixtures.START_MILLIS)
     private val outbox = InMemoryWatchWalkOutbox()
+    private val journal = InMemoryWatchJournalStore()
+    private val interrupted = FakeInterruptedHikeSurface()
     private val phone = PhoneDouble()
     private val trailStore = InMemoryWatchTrailStore()
     private lateinit var sender: WatchWalkSender
@@ -107,7 +114,7 @@ class TrailsViewModelTest {
             scope = backgroundScope
         )
         recorder = WatchRecorder(
-            journal = InMemoryWatchJournalStore(),
+            journal = journal,
             outbox = outbox,
             location = location,
             service = FakeRecordingServiceStarter(),
@@ -119,10 +126,35 @@ class TrailsViewModelTest {
             ioDispatcher = io,
             scope = backgroundScope
         )
+        val ongoing = object : OngoingRecordingSurface {
+            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+
+            override fun hide() = Unit
+        }
+        val surfaces = WatchSurfacesSync(mirror, recorder.state, ongoing, interrupted, {}, backgroundScope)
+        surfaces.start()
         // What the app's start does with a walk kept for the phone: it reads the journal, no more.
         recorder.load()
         runCurrent()
-        return TrailsViewModel(trails, follow, location, mirror, recorder, sender)
+        return TrailsViewModel(trails, follow, location, mirror, recorder, sender, surfaces)
+    }
+
+    @Test
+    fun anInterruptedHikeIsToldOnceTheHikerAllowsNotificationsHereOrInTheSettings() = runTest {
+        val waysToAllow = listOf(TrailsViewModel::onNotificationsAnswered, TrailsViewModel::onShown)
+        for (comeBack in waysToAllow) {
+            val told = interrupted.shown.size
+            interrupted.isAllowed = false
+            journal.begin(WatchJournalEntry.Began("walk-1", WatchRecordingFixtures.START_MILLIS, null))
+            val viewModel = process()
+            assertThat(interrupted.shown).hasSize(told)
+
+            interrupted.isAllowed = true
+            comeBack(viewModel)
+            runCurrent()
+
+            assertThat(interrupted.shown).hasSize(told + 1)
+        }
     }
 
     @Test

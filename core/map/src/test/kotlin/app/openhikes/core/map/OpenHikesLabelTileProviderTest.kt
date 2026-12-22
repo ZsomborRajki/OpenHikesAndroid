@@ -34,6 +34,7 @@ class OpenHikesLabelTileProviderTest {
                                 "kind" to MvtValue.Text("peak"),
                                 "name" to MvtValue.Text("Jungfrau"),
                                 "name:ru" to MvtValue.Text("Юнгфрау"),
+                                "name:ja" to MvtValue.Text("ユングフラウ"),
                                 "elevation" to MvtValue.IntNum(4158)
                             ),
                             geometry = intArrayOf(9, 200, 200)
@@ -70,5 +71,7 @@ class OpenHikesLabelTileProviderTest {
             .isEqualTo("Jungfrau\n13,642 ft")
         assertThat(label(OpenHikesLabelSpec("de", DistanceUnit.METRIC, Locale.GERMAN)))
             .isEqualTo("Jungfrau\n4.158 m")
+        assertThat(label(OpenHikesLabelSpec("ja", DistanceUnit.METRIC, Locale.JAPAN)))
+            .isEqualTo("ユングフラウ\n4,158 m")
     }
 }

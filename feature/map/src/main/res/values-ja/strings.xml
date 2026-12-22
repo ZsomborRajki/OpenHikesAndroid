@@ -1,0 +1,35 @@
+<resources>
+    <string name="map_modes_title">マップモード</string>
+    <string name="map_modes_style_openhikes_summary">OpenStreetMapのデータをOpenHikesが描画したマップ。国をダウンロードしてオフラインで使えます。</string>
+    <string name="map_modes_style_openhikes_dark_summary">ダークカラーのOpenHikesマップ。ダウンロードした国もこのマップに描画されます。</string>
+    <string name="map_modes_style_openhikes_terrain_summary">陰影起伏と等高線付きのOpenHikesマップ。ダウンロードした国もこのマップに描画されます。</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">陰影起伏と等高線付きの、ダークカラーのOpenHikesマップ。ダウンロードした国もこのマップに描画されます。</string>
+    <string name="map_modes_style_openfreemap_summary">OpenFreeMapの道路とアウトドア向けベクター地図です。通信が必要で、オフライン用には保存できません。</string>
+    <string name="map_modes_style_osm_raster_summary">openstreetmap.orgの標準地図です。地図タイルを読み込むには通信が必要です。</string>
+    <string name="map_modes_clean_map">シンプルなマップ</string>
+    <string name="map_modes_hiking_routes">ハイキングルート</string>
+    <string name="map_modes_hiking_routes_caption">OpenStreetMapの標識のあるトレイルを、Waymarked Trailsのスタイルで任意のマップの上に描画します。</string>
+    <string name="map_modes_offline_maps_title">オフラインマップ</string>
+    <string name="map_modes_offline_maps_empty_summary">電波がない場所でOpenHikesマップを使うには、国をダウンロードしてください。</string>
+    <string name="map_modes_save_error_message">地図の設定を保存できませんでした。</string>
+    <string name="map_modes_save_error_dismiss">閉じる</string>
+    <string name="map_modes_open_credit_action">%1$sを開く</string>
+    <string name="map_search_section_your_hikes">マイハイキング</string>
+    <string name="map_search_section_community">コミュニティのハイキング</string>
+    <string name="map_search_section_maps">マップ</string>
+    <string name="map_search_section_near_here">この近く</string>
+    <string name="map_search_fallback_title">マップで“%1$s”を検索</string>
+    <string name="map_search_osm_credit">OpenStreetMapの寄稿者によるトレイルのルート。</string>
+    <string name="map_search_saved_badge">保存済み</string>
+    <string name="map_search_error_no_results_title">その検索に一致する場所はありません。</string>
+    <string name="map_search_error_no_results_body">別の名前か、近くの町の名前をお試しください。</string>
+    <string name="map_search_error_failed_title">場所を検索できませんでした。</string>
+    <string name="map_search_error_offline_body">オフラインのようです。保存済みのハイキングとダウンロードしたマップは引き続き使用できます。</string>
+    <string name="map_search_error_throttled_body">マップの検索サービスが混み合っています。少ししてからもう一度お試しください。</string>
+    <string name="map_search_error_unavailable_body">少ししてからもう一度お試しください。</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">天気</string>
+    <string name="searched_place_trails_nearby">近くのトレイル</string>
+    <string name="searched_place_coordinates_label">座標</string>
+    <string name="map_modes_downloaded_map_note">現在、%1$sを読み込めないため、読み込めるようになるまでダウンロード済みのOpenHikesの地図を表示します。</string>
+</resources>
