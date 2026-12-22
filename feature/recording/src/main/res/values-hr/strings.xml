@@ -73,4 +73,5 @@
     <string name="recording_current_trail_spoken_named">Na stazi %1$s</string>
     <string name="recording_failure_discard">Odbacivanje snimke nije dovršeno. Pokušajte ponovno da je uklonite s ovog uređaja.</string>
     <string name="recording_failure_storage">Snimka se nije mogla sigurno zapisati.</string>
+    <string name="recording_failure_storage_full">Ovaj telefon nema više memorije. Oslobodite malo prostora, a zatim pokušajte ponovno.</string>
 </resources>

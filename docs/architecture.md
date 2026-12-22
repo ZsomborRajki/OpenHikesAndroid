@@ -592,9 +592,18 @@ decision diverges them:
 - **Foreground Service (`foregroundServiceType="location"`):** Owns active
   recording and background trail following independently of UI lifecycle.
 - **Crash-safe `TrackJournal`:** Append fixes, pauses, and resumes atomically on
-  disk during recording; write the final `Hike` route at Stop (or recover on
-  next launch after process death). Only a draft with positive local ownership
-  is eligible for orphan cleanup.
+  disk during recording; write the final `Hike` route at Stop (or recover
+  after process death). Only a draft with positive local ownership is eligible
+  for orphan cleanup.
+- **A hike that ends by itself:** The service is sticky while it is in the
+  foreground, so after a kill for memory or a crash Android starts it again and
+  the hike goes on by the rules of a launch. Whatever cannot go on, and a
+  recording that fails in a living process, is told in one dismissible
+  notification while the app is off screen (`InterruptedHikeNotice`), except
+  what the hiker had paused or has seen waiting on the recording screen. After a
+  reboot or an app update, which restart no service,
+  `InterruptedHikeCheckReceiver` only tells. `RecordingForegroundService`’s KDoc
+  says what Android allows and why.
 - **Location switched off on the phone:** Android keeps the request for fixes and
   delivers again once Location is on, so `LocationFeed` reports the switch
   (`isLocationOff`) rather than a failed registration. It relies on no single

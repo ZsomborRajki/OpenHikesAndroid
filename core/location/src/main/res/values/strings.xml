@@ -42,6 +42,17 @@
     <!-- Background Trail Tracking reached the trail but Android didn’t let the walk start by itself. %1$s is the trail’s name. -->
     <string name="trail_arrival_title">You’re at %1$s</string>
     <string name="trail_arrival_body">Open OpenHikes to start following it.</string>
+    <!-- A hike stopped by itself while the app was not on screen; the bodies are shown whole in a notification. -->
+    <string name="interrupted_hike_channel_name">Interrupted Hikes</string>
+    <string name="interrupted_hike_channel_description">Tells you when a recording or a followed trail stops by itself.</string>
+    <string name="interrupted_recording_title">Recording stopped</string>
+    <string name="interrupted_walk_title">Following stopped</string>
+    <string name="interrupted_hike_storage_full">This phone is out of storage. What was already saved is kept.</string>
+    <string name="interrupted_hike_not_written">The recording could not be written safely. What was already saved is kept.</string>
+    <string name="interrupted_hike_location_not_allowed">OpenHikes may no longer use your precise location. What was already saved is kept.</string>
+    <string name="interrupted_hike_no_location">Android isn’t giving OpenHikes your location right now. What was already saved is kept.</string>
+    <string name="interrupted_hike_not_saved">This hike couldn’t be saved yet. Everything so far is kept.</string>
+    <string name="interrupted_hike_app_closed">OpenHikes was closed. What was already saved is kept.</string>
     <string name="junction_warnings_enabled_announcement">Junction warnings on</string>
     <string name="junction_cue_keep_left_at_fork">Keep left at the fork</string>
     <string name="junction_cue_keep_left_at_fork_in">Keep left at the fork in %1$s</string>

@@ -150,17 +150,24 @@ sealed interface RecordingFailure {
     data object StartRefused : RecordingFailure
 
     /**
-     * Android would not let the location service run for a Resume, or for the start of a recording
-     * that took over the ground a walk had covered: the recording is [RecordingPhase.PAUSED], with
-     * all it held, and can be resumed again.
+     * Android would not let the location service run for a Resume: the recording is
+     * [RecordingPhase.PAUSED], as it was, and can be resumed again.
      */
     data object ResumeRefused : RecordingFailure
+
+    /**
+     * Android would not let the location service run for a recording that took over the ground a walk
+     * had covered: it is [RecordingPhase.PAUSED], with that ground, and can be resumed. Unlike after a
+     * refused Resume, nobody had paused, and the walk is over.
+     */
+    data object TakeOverRefused : RecordingFailure
 
     data object TooShort : RecordingFailure
 
     data object StorageUnavailable : RecordingFailure
 
-    data class Storage(val detail: String) : RecordingFailure
+    /** The recording could not be written; [isPhoneFull] when that is because no storage is left. */
+    data class Storage(val detail: String, val isPhoneFull: Boolean = false) : RecordingFailure
 
     data class Save(val detail: String) : RecordingFailure
 
@@ -172,12 +179,30 @@ sealed interface RecordingFailure {
 }
 
 /**
- * Closed or currently open pause interval persisted inside [TrackJournalMetadata].
+ * Closed or currently open pause interval persisted inside [TrackJournalMetadata]. [isByHiker] when the
+ * hiker asked for it, or for one that had begun by itself to stay.
  */
 @Serializable
-data class RecordingPauseInterval(val startedAtEpochMillis: Long, val endedAtEpochMillis: Long? = null) {
+data class RecordingPauseInterval(
+    val startedAtEpochMillis: Long,
+    val endedAtEpochMillis: Long? = null,
+    val isByHiker: Boolean = false
+) {
+    val isOpen: Boolean
+        get() = endedAtEpochMillis == null
+
     fun contains(epochMillis: Long): Boolean =
         epochMillis > startedAtEpochMillis && (endedAtEpochMillis == null || epochMillis < endedAtEpochMillis)
+}
+
+/** These pauses with one open: a new one from [atEpochMillis], or the one open already, [byHiker] if so asked. */
+fun List<RecordingPauseInterval>.withPauseOpenAt(atEpochMillis: Long, byHiker: Boolean): List<RecordingPauseInterval> {
+    val open = lastOrNull()?.takeIf { it.isOpen }
+    return when {
+        open == null -> this + RecordingPauseInterval(startedAtEpochMillis = atEpochMillis, isByHiker = byHiker)
+        byHiker -> dropLast(1) + open.copy(isByHiker = true)
+        else -> this
+    }
 }
 
 /**
@@ -222,6 +247,9 @@ data class TrackJournalMetadata(
      */
     val isSettled: Boolean
         get() = savedAtEpochMillis != null || discardedAtEpochMillis != null || isStarting
+
+    val isPausedByHiker: Boolean
+        get() = pausedIntervals.lastOrNull()?.let { it.isOpen && it.isByHiker } == true
 }
 
 /**

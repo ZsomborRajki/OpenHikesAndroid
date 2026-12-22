@@ -73,4 +73,5 @@
     <string name="recording_current_trail_spoken_named">Sur %1$s</string>
     <string name="recording_failure_discard">Impossible de terminer la suppression de cet enregistrement. Réessayez pour le retirer de cet appareil.</string>
     <string name="recording_failure_storage">L’enregistrement n’a pas pu être écrit en toute sécurité.</string>
+    <string name="recording_failure_storage_full">Le stockage de ce téléphone est saturé. Libérez de l’espace, puis réessayez.</string>
 </resources>

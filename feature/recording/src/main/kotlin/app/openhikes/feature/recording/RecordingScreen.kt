@@ -32,6 +32,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStateAtLeast
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -53,6 +54,7 @@ import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.share.HikeFileShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -87,6 +89,7 @@ fun RecordingRoute(
         onConsumeOpenPhoto = viewModel::consumePendingOpenPhoto,
         onOpenPhoto = onOpenPhoto
     )
+    RecordingScreenSeenEffect(session = uiState.session, onSeen = viewModel::onScreenSeen)
     RecordingKeptShareEffect(
         pendingShare = uiState.keptCard.pendingShare,
         onShareSheetOpened = viewModel::onKeptShareOpened
@@ -159,6 +162,30 @@ private fun RecordingRouteEffects(
     DisposableEffect(view, uiState.keepScreenAwake, uiState.session.isActive) {
         view.keepScreenOn = uiState.keepScreenAwake && uiState.session.isActive
         onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** Long enough to read one sentence. */
+private const val SCREEN_READ_MILLIS = 3_000L
+
+/**
+ * Says so once the screen has been in front for as long as it takes to read what it says of the
+ * recording now: a notification of the same is over then, and none is owed.
+ */
+@Composable
+private fun RecordingScreenSeenEffect(session: RecordingSessionState, onSeen: (RecordingSessionState) -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(
+        session.sessionId,
+        session.phase,
+        session.failure,
+        session.recoveryState,
+        session.keptRecording
+    ) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(SCREEN_READ_MILLIS)
+            onSeen(session)
+        }
     }
 }
 

@@ -37,7 +37,8 @@ internal fun launchRecordingEngine(
     clock: TestClock,
     hikeRepository: LocalFakeHikeRepository = LocalFakeHikeRepository(),
     town: FakeRecordingStartTownSource = FakeRecordingStartTownSource(),
-    deleteJournalFile: (File) -> Boolean = File::delete
+    deleteJournalFile: (File) -> Boolean = File::delete,
+    journalHandles: TrackJournalHandleFactory = TrackJournalHandleFactory(::FileTrackJournalHandle)
 ): RecordingEngineLaunch {
     val hikeClock = HikeClock(clock)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -53,7 +54,14 @@ internal fun launchRecordingEngine(
         clock = hikeClock,
         applicationScope = scope
     )
-    val journal = TrackJournal(journalDir, hikeClock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
+    val journal = TrackJournal(
+        directory = journalDir,
+        clock = hikeClock,
+        ioDispatcher = dispatcher,
+        handleFactory = journalHandles,
+        flushScope = scope,
+        deleteFile = deleteJournalFile
+    )
     val controller = DefaultRecordingController(
         clock = hikeClock,
         locationFeed = locationFeed,
@@ -65,11 +73,7 @@ internal fun launchRecordingEngine(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
         journal = journal,
-        notificationController = LiveUpdateNotificationController(
-            builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-            poster = notificationPoster,
-            clock = clock
-        ),
+        notificationController = notificationController(notificationPoster, clock),
         serviceBridge = serviceBridge,
         hikeReminderController = reminderController,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
@@ -94,6 +98,12 @@ internal fun launchRecordingEngine(
         controller = controller
     )
 }
+
+private fun notificationController(poster: NotificationPoster, clock: TestClock) = LiveUpdateNotificationController(
+    builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
+    poster = poster,
+    clock = clock
+)
 
 @Suppress("LongParameterList")
 internal class RecordingEngineLaunch(

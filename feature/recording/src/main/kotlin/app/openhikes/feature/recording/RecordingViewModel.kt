@@ -11,6 +11,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.location.RecordingScreenSeen
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
@@ -92,7 +93,8 @@ class RecordingViewModel @Inject constructor(
     private val appReviewPrompt: AppReviewPrompt,
     private val motionSensorAccess: MotionSensorAccess,
     savedState: SavedStateHandle,
-    mapFocusGate: MapFocusGate = MapFocusGate()
+    mapFocusGate: MapFocusGate = MapFocusGate(),
+    private val screenSeen: RecordingScreenSeen = RecordingScreenSeen {}
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
 
@@ -291,6 +293,9 @@ class RecordingViewModel @Inject constructor(
         photoCaptureController.releaseSubject(RecordingRoute)
         mapClaimCoordinator.releaseClaim(RecordingRoute)
     }
+
+    /** The screen has been in front with [shown] on it for long enough to be read. */
+    fun onScreenSeen(shown: RecordingSessionState) = screenSeen.onRecordingScreenSeen(shown)
 
     /** The route's report of the reader's 12/24-hour clock, so the photo pins announce times on it. */
     fun onClockPreferenceChanged(is24Hour: Boolean) {

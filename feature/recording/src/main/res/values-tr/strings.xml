@@ -71,4 +71,5 @@
     <string name="recording_current_trail_spoken_named">%1$s üzerinde</string>
     <string name="recording_failure_discard">Bu kayıt silinemedi. Cihazdan kaldırmak için yeniden deneyin.</string>
     <string name="recording_failure_storage">Kayıt güvenli biçimde yazılamadı.</string>
+    <string name="recording_failure_storage_full">Bu telefonun saklama alanı doldu. Biraz yer açın, sonra yeniden deneyin.</string>
 </resources>

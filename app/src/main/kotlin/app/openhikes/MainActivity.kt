@@ -22,6 +22,7 @@ import app.openhikes.core.location.HikeReminderActionHandler
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderLanding
 import app.openhikes.core.location.HikeWeatherSync
+import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
@@ -88,6 +89,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var hikeReminderController: HikeReminderController
+
+    @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
 
     @Inject
     lateinit var vectorTileArchivesManager: VectorTileArchivesManager
@@ -199,6 +203,7 @@ class MainActivity : ComponentActivity() {
         trailWalkController.onAppForegrounded()
         hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
+        interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
@@ -210,7 +215,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) trailWalkController.onAppBackgrounded()
+        if (!isChangingConfigurations) {
+            trailWalkController.onAppBackgrounded()
+            interruptedHikeNotice.onAppBackgrounded()
+        }
         lifecycleScope.launch {
             recordingController.flushJournal()
         }

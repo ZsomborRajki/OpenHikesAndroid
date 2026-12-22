@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import app.openhikes.core.datastore.RetiredDataStoreFiles
 import app.openhikes.core.location.BackgroundTrailTracker
 import app.openhikes.core.location.HikeWeatherSync
+import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
@@ -24,10 +25,11 @@ import javax.inject.Inject
  * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
  * *Background Trail Tracking*, which a process started by a background location delivery or a
  * reboot needs running first, the weather's view of the hike under way, which outlives the screens
- * ([HikeWeatherSync]), and the deletion of stores earlier versions left behind
- * ([RetiredDataStoreFiles]). The watch's hikes wait in their own coroutine for the library to say
- * whether it opened ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these
- * starts does not matter.
+ * ([HikeWeatherSync]), the notice of a hike that stopped by itself ([InterruptedHikeNotice]), and the
+ * deletion of stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait
+ * in their own coroutine for the library to say whether it opened
+ * ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these starts does not
+ * matter.
  */
 @HiltAndroidApp
 class OpenHikesApplication :
@@ -67,6 +69,9 @@ class OpenHikesApplication :
     lateinit var hikeWeatherSync: HikeWeatherSync
 
     @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
+
+    @Inject
     lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
 
     @Inject
@@ -83,6 +88,7 @@ class OpenHikesApplication :
         watchSettingsLink.start()
         backgroundTrailTracker.start()
         hikeWeatherSync.start()
+        interruptedHikeNotice.start()
         trailStatsWidgetPreviews.start()
         retiredDataStoreFiles.start()
     }

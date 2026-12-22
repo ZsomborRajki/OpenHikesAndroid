@@ -16,6 +16,7 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingRecoverySummary
+import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -199,14 +200,9 @@ internal class RecordingRecoverySupport(
         normalized: List<RecordingPoint>,
         automaticallyResume: Boolean
     ) {
-        val wasPaused = session.metadata.pausedIntervals.lastOrNull()?.endedAtEpochMillis == null &&
-            session.metadata.pausedIntervals.isNotEmpty()
-        val isRecent = (clock.now().toEpochMilli() - session.metadata.lastUpdatedAtEpochMillis) <
-            RECENT_RECOVERY_WINDOW_MILLIS
         locationFeed.refreshPermissionStatus()
-        val canAutoResume = !wasPaused &&
-            automaticallyResume &&
-            isRecent &&
+        val canAutoResume = automaticallyResume &&
+            session.metadata.goesOnByItself(clock.now().toEpochMilli()) &&
             locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
 
         if (canAutoResume) {
@@ -222,10 +218,7 @@ internal class RecordingRecoverySupport(
             journal.reopenForAppending()
             true
         } catch (error: TrackJournalException) {
-            runtime.fail(
-                RecordingFailure.Storage(error.message ?: "Recovery reopen failed"),
-                endLocationUpdates = false
-            )
+            runtime.fail(error.toStorageFailure("Recovery reopen failed"), endLocationUpdates = false)
             false
         }
         if (!reopened) return
@@ -321,8 +314,15 @@ internal class RecordingRecoverySupport(
     } catch (_: SecurityException) {
         false
     }
-
-    private companion object {
-        const val RECENT_RECOVERY_WINDOW_MILLIS = 300_000L
-    }
 }
+
+/**
+ * Whether a recording whose process ended goes on without asking the hiker: it was running, not
+ * paused, and what it last wrote is no older than a break they would not have noticed.
+ */
+internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean {
+    val wasPaused = pausedIntervals.lastOrNull()?.isOpen == true
+    return !wasPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
+}
+
+private const val RECENT_RECOVERY_WINDOW_MILLIS = 300_000L

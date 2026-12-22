@@ -307,7 +307,7 @@ internal class DefaultRecordingController @Inject constructor(
                         current.phase != RecordingPhase.FAILED &&
                         journal.isUnresolved(failure)
                     ) {
-                        runtime.fail(RecordingFailure.Storage(failure.error.message ?: "Journal flush failed"))
+                        runtime.fail(failure.error.toStorageFailure("Journal flush failed"))
                     }
                 }
             }
@@ -536,7 +536,7 @@ internal class DefaultRecordingController @Inject constructor(
             val awaitsRecovery = !runtime.recoverySettled &&
                 current.phase == RecordingPhase.IDLE &&
                 current.sessionId == null
-            if (awaitsRecovery) journal.openSessionId() else null
+            if (awaitsRecovery) journal.openSession()?.sessionId else null
         }
     }
 
@@ -604,7 +604,7 @@ internal class DefaultRecordingController @Inject constructor(
                     throw cancelled
                 } catch (error: TrackJournalException) {
                     if (!journal.hasPendingRetry()) {
-                        runtime.fail(RecordingFailure.Storage(error.message ?: "Journal flush failed"))
+                        runtime.fail(error.toStorageFailure("Journal flush failed"))
                     }
                 }
                 runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
