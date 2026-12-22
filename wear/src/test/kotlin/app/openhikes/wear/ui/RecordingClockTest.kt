@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -80,7 +81,7 @@ class RecordingClockTest {
         composeRule.onNodeWithText("On this watch").assertIsDisplayed()
         composeRule.onNodeWithTag(TIME_TEXT_TAG).assertIsDisplayed()
         assertClock(WatchTestTags.RECORD_CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
-        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(1)
+        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(CLOCK_AND_FIGURES)
 
         // Second-level UI ticking is suspended while in ambient.
         clockReads = 0
@@ -297,7 +298,7 @@ class RecordingClockTest {
         state = publishedAt(state, nowEpochMillis, isRunning = true)
         composeRule.waitForIdle()
         assertThat(clockReads).isEqualTo(3)
-        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(1)
+        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(CLOCK_AND_FIGURES)
         composeRule.onNodeWithText("On this watch").assertIsDisplayed()
 
         // A different walk reads its own clock at once.
@@ -306,6 +307,54 @@ class RecordingClockTest {
         composeRule.waitForIdle()
         assertThat(clockReads).isEqualTo(4)
         assertClock(WatchTestTags.RECORD_CLOCK, text = "1\u00A0min", spoken = "Time hiking 1 minute")
+    }
+
+    @Test
+    fun watchFiguresInAmbientWaitForTheTickThroughFixesAndShowAnAutomaticPauseAtOnce() {
+        val start = WatchRecordingFixtures.START_MILLIS
+        var state by mutableStateOf(
+            WatchRecordingFixtures.active(distanceMeters = 1_000.0, climbMeters = 50.0, averageSpeedMps = 1.0)
+        )
+        composeRule.setContent {
+            WatchHost {
+                WatchRecordingScreen(
+                    state = state,
+                    waiting = WaitingWalks(isLoaded = true),
+                    needsPermission = false,
+                    actions = WatchRecordingActions(),
+                    nowEpochMillis = { start },
+                    zone = ZoneOffset.UTC
+                )
+            }
+        }
+        ambientModeManager.enterAmbient()
+        composeRule.waitForIdle()
+        assertFigures(distance = "1.0 km", climb = "50 m", speed = "3.6\u00A0km/h")
+
+        // A fix: nothing moves until the next ambient tick, and then all of it does.
+        state = state.copy(distanceMeters = 1_500.0, climbMeters = 80.0, averageSpeedMps = 1.5)
+        composeRule.waitForIdle()
+        assertFigures(distance = "1.0 km", climb = "50 m", speed = "3.6\u00A0km/h")
+        ambientModeManager.dispatchAmbientTick()
+        composeRule.waitForIdle()
+        assertFigures(distance = "1.5 km", climb = "80 m", speed = "5.4\u00A0km/h")
+
+        // A pause it made itself takes the rest's scatter back, and is not kept from the screen.
+        state = publishedAt(state, start, isRunning = false, distanceMeters = 1_400.0).copy(isAutoPaused = true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Auto-paused").assertExists()
+        assertFigures(distance = "1.4 km", climb = "80 m", speed = "5.4\u00A0km/h")
+
+        // Walking on is shown at once, and so is what a fix brings once the wrist is up again.
+        state = publishedAt(state, start, isRunning = true).copy(isAutoPaused = false)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("On this watch").assertExists()
+        state = state.copy(distanceMeters = 1_700.0)
+        composeRule.waitForIdle()
+        assertFigures(distance = "1.4 km", climb = "80 m", speed = "5.4\u00A0km/h")
+        ambientModeManager.enterInteractive()
+        composeRule.waitForIdle()
+        assertFigures(distance = "1.7 km", climb = "80 m", speed = "5.4\u00A0km/h")
     }
 
     @Test
@@ -396,7 +445,7 @@ class RecordingClockTest {
         ambientModeManager.enterAmbient()
         composeRule.waitForIdle()
         assertClock(WatchTestTags.RECORD_CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
-        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(1)
+        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(CLOCK_AND_FIGURES)
     }
 
     @Composable
@@ -447,6 +496,12 @@ class RecordingClockTest {
         distanceMeters = distanceMeters
     )
 
+    private fun assertFigures(distance: String, climb: String, speed: String) {
+        for (figure in listOf(distance, climb, speed)) {
+            composeRule.onNode(hasText(figure), useUnmergedTree = true).assertExists()
+        }
+    }
+
     private fun assertClock(tag: String, text: String, spoken: String) {
         composeRule.onNodeWithTag(tag)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text))))
@@ -494,6 +549,9 @@ class RecordingClockTest {
     private companion object {
         const val TIME_TEXT_TAG = "time_text"
         const val INITIAL_ELAPSED_SECONDS = 754.0
+
+        /** What the watch's own recording redraws with an ambient tick. */
+        const val CLOCK_AND_FIGURES = 2
         const val ONE_SECOND_MILLIS = 1_000L
         const val FIVE_SECONDS_MILLIS = 5_000L
         const val THIRTY_SECONDS_MILLIS = 30_000L

@@ -114,15 +114,11 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         get() = accumulator.elevationGainMeters.takeUnless { accumulator.hasOnlyZeroHeights }
 
     /**
-     * The average speed by the phone's rule: the distance over the time recorded, without pauses.
-     * `null` for the first [RecordingDistanceAccumulator.MINIMUM_RECENT_SPEED_SPAN_SECONDS], when a
-     * few meters of GPS scatter would decide it, and while no ground is covered.
+     * The average speed by the phone's rule: the distance over the time recorded, without pauses, as
+     * soon as there is any. `null` while no ground is covered.
      */
     val averageSpeedMps: Double?
-        get() = accumulator.averageSpeedMps?.takeIf { speed ->
-            speed > 0.0 &&
-                accumulator.recordedDurationSeconds >= RecordingDistanceAccumulator.MINIMUM_RECENT_SPEED_SPAN_SECONDS
-        }
+        get() = accumulator.averageSpeedMps?.takeIf { it > 0.0 }
 
     val pointCount: Int
         get() = recorded.size

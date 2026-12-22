@@ -103,18 +103,51 @@ class WatchRecordingFiguresTest {
     }
 
     @Test
-    fun thereIsNoAverageSpeedInTheFirstMinuteRecordedWhichAPauseDoesNotCountTowards() {
+    fun theAverageSpeedIsThereFromTheFirstGroundCoveredAsOnThePhoneAndStaysThroughAPause() {
+        val phone = RecordingDistanceAccumulator()
         assertThat(session.averageSpeedMps).isNull()
-        walk(1..12, elevationMeters = { 500.0 })
-        assertThat(session.averageSpeedMps).isNull()
-        pauseAfter(12)
-        resumeBefore(100)
-        walk(100..100, elevationMeters = { 500.0 })
-        // 55 seconds on foot, though the hike began eight minutes ago.
+        walk(1..1, elevationMeters = { 500.0 })
         assertThat(session.averageSpeedMps).isNull()
 
-        walk(101..101, elevationMeters = { 500.0 })
+        walk(2..6, elevationMeters = { 500.0 })
+        // 25 seconds on foot, then a pause of eight minutes that is no part of it.
+        assertThat(session.averageSpeedMps).isWithin(0.005).of(1.4)
+        pauseAfter(6)
+        assertThat(session.averageSpeedMps).isWithin(0.005).of(1.4)
+        resumeBefore(100)
+        walk(100..101, elevationMeters = { 500.0 })
 
         assertThat(session.averageSpeedMps).isWithin(0.005).of(1.4)
+        session.finish(session.lastRecordedAtEpochMillis).points.forEach(phone::append)
+        assertThat(session.averageSpeedMps).isEqualTo(phone.averageSpeedMps)
+    }
+
+    @Test
+    fun aHikeThatCoveredNoGroundHasNoAverageSpeedRatherThanNone() {
+        val start = LocationFix(
+            latitude = 47.0,
+            longitude = 19.0,
+            timestampEpochMillis = startMillis,
+            horizontalAccuracyMeters = 5.0
+        )
+        for (seconds in listOf(5L, 60L)) {
+            val at = startMillis + seconds * 1_000L
+            session.admit(start.copy(timestampEpochMillis = at), at)?.let { apply(WatchJournalEntry.Point(it)) }
+        }
+
+        assertThat(session.averageSpeedMps).isNull()
+    }
+
+    @Test
+    fun aHeightOnEachSideOfAPauseReadsAsInTheSavedHike() {
+        walk(1..1, elevationMeters = { 500.0 })
+        pauseAfter(1)
+        resumeBefore(100)
+        walk(100..100, elevationMeters = { 700.0 })
+        walk(101..101, elevationMeters = { null })
+
+        // Nothing climbed that the watch saw: not the 200 m across the pause.
+        assertThat(session.climbMeters).isEqualTo(0.0)
+        assertThat(saved().elevationGainMeters).isEqualTo(0.0)
     }
 }

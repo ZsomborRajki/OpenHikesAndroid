@@ -30,7 +30,7 @@ internal fun ClimbFigure(climbMeters: Double?, unit: DistanceUnit) {
     )
 }
 
-/** The average speed of the hike being recorded, or a dash while it is too short to have one. */
+/** The average speed of the hike being recorded, or a dash while it covered no ground. */
 @Composable
 internal fun AverageSpeedFigure(metersPerSecond: Double?, unit: DistanceUnit) {
     val resources = LocalResources.current

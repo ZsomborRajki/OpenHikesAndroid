@@ -125,7 +125,9 @@ class WatchRecorderTapTest {
         fun die() = scope.cancel()
     }
 
+    /** The next run, whose service answers each start as it is asked for unless a test says otherwise. */
     private fun TestScope.launched(): Process = Process(this).also {
+        service.answer = { it.recorder.onServiceRunning() }
         it.recorder.load()
         runCurrent()
     }
@@ -169,7 +171,8 @@ class WatchRecorderTapTest {
         assertThat(shownAtTap.last()).isInstanceOf(WatchRecordingState.Stopped::class.java)
         assertThat(writtenAtTap.map { it?.javaClass }).containsExactly(
             WatchJournalEntry.Began::class.java,
-            WatchJournalEntry.Paused::class.java,
+            // A pause does not wait for the disk.
+            WatchJournalEntry.Point::class.java,
             WatchJournalEntry.Resumed::class.java,
             null
         ).inOrder()
@@ -227,6 +230,7 @@ class WatchRecorderTapTest {
     fun aStartWhoseServiceIsLostBeforeItIsShownRecordingTapsNothing() = runTest {
         val process = launched()
         // Android refuses the foreground while the hike's first line is being written.
+        service.answer = {}
         journal.beforeBegin = { process.recorder.onServiceRefused() }
 
         process.recorder.start()
@@ -237,7 +241,69 @@ class WatchRecorderTapTest {
     }
 
     @Test
-    fun aPauseTheFullStorageDoesNotTakeTapsNothingNorDoesItWhenWrittenLater() = runTest {
+    fun aHikeThatRecordsTapsOnlyOnceItsServiceRuns() = runTest {
+        val process = launched()
+        service.answer = {}
+        process.recorder.start()
+        runCurrent()
+        // Written and shown, but Android may still refuse it.
+        assertThat(process.active.isPaused).isFalse()
+        assertThat(taps).isEmpty()
+        process.recorder.onServiceRunning()
+        runCurrent()
+        assertThat(taps).containsExactly(STARTED)
+
+        process.recorder.pause()
+        process.recorder.resume()
+        runCurrent()
+        assertThat(process.active.isPaused).isFalse()
+        assertThat(taps).containsExactly(STARTED, PAUSED).inOrder()
+        process.recorder.onServiceRunning()
+        process.recorder.onServiceRunning()
+        runCurrent()
+        assertThat(taps).containsExactly(STARTED, PAUSED, RESUMED).inOrder()
+    }
+
+    @Test
+    fun aHikeWhoseServiceIsRefusedAfterItWasWrittenTapsNothing() = runTest {
+        val process = launched()
+        service.answer = {}
+        process.recorder.start()
+        runCurrent()
+        process.recorder.onServiceRefused()
+        runCurrent()
+        assertThat(process.active.serviceRefused).isTrue()
+        assertThat(taps).isEmpty()
+
+        process.recorder.resume()
+        runCurrent()
+        assertThat(process.active.isPaused).isFalse()
+        process.recorder.onServiceRefused()
+        runCurrent()
+
+        assertThat(process.active.serviceRefused).isTrue()
+        assertThat(taps).isEmpty()
+    }
+
+    @Test
+    fun aHikePausedOrStoppedBeforeItsServiceAnsweredIsNotSaidToRecordAfterwards() = runTest {
+        val process = launched()
+        service.answer = {}
+        process.recorder.start()
+        process.recorder.pause()
+        process.recorder.onServiceRunning()
+        runCurrent()
+        assertThat(taps).containsExactly(PAUSED)
+
+        process.recorder.resume()
+        process.recorder.stop()
+        process.recorder.onServiceRunning()
+        runCurrent()
+        assertThat(taps).containsExactly(PAUSED, STOPPED).inOrder()
+    }
+
+    @Test
+    fun aPauseTheFullStorageDoesNotTakeIsAPauseAllTheSameAndTapsOnce() = runTest {
         val process = started()
         fix(5, 0.0)
         journal.failWrites = true
@@ -245,11 +311,31 @@ class WatchRecorderTapTest {
         process.recorder.pause()
         runCurrent()
         assertThat(process.active.isPaused).isTrue()
+        assertThat(process.active.storageFull).isTrue()
+        assertThat(taps).containsExactly(STARTED, PAUSED).inOrder()
         journal.failWrites = false
         advanceTimeBy(Duration.ofMinutes(1).toMillis())
 
         assertThat(process.active.storageFull).isFalse()
-        assertThat(taps).containsExactly(STARTED)
+        assertThat(taps).containsExactly(STARTED, PAUSED).inOrder()
+    }
+
+    @Test
+    fun aHikeThatRestedAgainBeforeTheStorageTookItsResumeEndsWithThePausesTap() = runTest {
+        val process = started()
+        walkAndRest()
+        journal.failWrites = true
+        walkOn()
+        repeat(REST_FIXES) { fix(5, 125.0) }
+        assertThat(process.active.isAutoPaused).isTrue()
+        assertThat(taps).containsExactly(STARTED, PAUSED).inOrder()
+
+        journal.failWrites = false
+        fix(5, 125.0)
+
+        assertThat(process.active.isAutoPaused).isTrue()
+        assertThat(taps).containsExactly(STARTED, PAUSED, RESUMED, PAUSED).inOrder()
+        assertThat(shownPaused()).containsExactly(false, true, false, true).inOrder()
     }
 
     @Test

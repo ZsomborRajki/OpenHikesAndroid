@@ -41,9 +41,9 @@ import kotlinx.coroutines.launch
  *
  * Not exported; started only by [WatchRecorder] on a tap in the app on screen (Start and Continue
  * start it before they wait to hear from the phone, and Resume again), and stopping itself once
- * nothing records or waits to ([needsService]). A start that cannot enter the foreground tells the
- * recorder ([WatchRecorder.onServiceRefused]), which never leaves a walk shown recording without
- * it. Its notification carries the walk's ongoing activity on the watch face: the watch's own
+ * nothing records or waits to ([needsService]). Every start tells the recorder whether it entered
+ * the foreground ([WatchRecorder.onServiceRunning]) or could not ([WatchRecorder.onServiceRefused]),
+ * so that it never leaves a walk shown recording without it, nor confirms one on the wrist before. Its notification carries the walk's ongoing activity on the watch face: the watch's own
  * recording outranks the phone's and a followed trail's there, because the watch is the only place
  * to stop it. It is local to the watch, never bridged to the phone.
  */
@@ -83,9 +83,12 @@ class WatchRecordingService : Service() {
             stopSelf(startId)
         } else if (!current.needsService) {
             stopRecordingService()
-        } else if (notificationJob?.isActive != true) {
-            val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
-            notificationJob = scope.launch { keepNotificationCurrent() }
+        } else {
+            recorder.onServiceRunning()
+            if (notificationJob?.isActive != true) {
+                val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
+                notificationJob = scope.launch { keepNotificationCurrent() }
+            }
         }
         return START_NOT_STICKY
     }

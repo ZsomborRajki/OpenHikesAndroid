@@ -51,7 +51,8 @@ import java.time.ZoneId
  * The header always says the hike is on this watch, so it is never taken for the phone's. Stop and
  * Discard ask first, because a tap on a wet wrist must not end or lose a walk; Pause and Resume do
  * not. A walk the process lost mid-recording comes back as interrupted, and Start waits until the
- * hiker carries it on, saves it, or discards it. The running clock is read only by its own leaf.
+ * hiker carries it on, saves it, or discards it. The running clock is read only by its own leaf, and
+ * with the wrist down the other figures keep its cadence ([atAmbientCadence]).
  *
  * [isLocationOff] is whether Location is off in the watch's settings now. A Start, Continue or
  * Resume it stopped, and a hike paused as it went off, say so and offer the setting for as long as
@@ -78,6 +79,7 @@ fun WatchRecordingScreen(
     val formatTime: (Long) -> String = { epochMillis ->
         WatchFigureFormatter.timeOfDay(epochMillis, nowEpochMillis(), zone, locale, is24Hour)
     }
+    val shown = atAmbientCadence(state)
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
@@ -85,10 +87,10 @@ fun WatchRecordingScreen(
             autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            when (state) {
+            when (shown) {
                 WatchRecordingState.Loading -> item { CircularProgressIndicator() }
                 is WatchRecordingState.Idle -> idleItems(
-                    state = state,
+                    state = shown,
                     waiting = waiting,
                     needsPermission = needsPermission,
                     isLocationOff = isLocationOff,
@@ -98,22 +100,22 @@ fun WatchRecordingScreen(
                 is WatchRecordingState.Active -> activeItems(
                     needsPermission = needsPermission,
                     isLocationOff = isLocationOff,
-                    state = state,
+                    state = shown,
                     nowEpochMillis = nowEpochMillis,
                     actions = actions,
                     onStop = confirm::askStop
                 )
                 is WatchRecordingState.Interrupted -> interruptedItems(
-                    state = state,
-                    stoppedAt = formatTime(state.stoppedAtEpochMillis),
+                    state = shown,
+                    stoppedAt = formatTime(shown.stoppedAtEpochMillis),
                     needsPermission = needsPermission,
                     isLocationOff = isLocationOff,
                     actions = actions,
                     onDiscard = confirm::askDiscard
                 )
-                is WatchRecordingState.Unreadable -> unreadableItems(state, actions, confirm::askDiscard)
-                is WatchRecordingState.Stopped -> stoppedItems(state.outcome, waiting, actions)
-                is WatchRecordingState.Unsaved -> unsavedItems(state, actions, confirm::askDiscard)
+                is WatchRecordingState.Unreadable -> unreadableItems(shown, actions, confirm::askDiscard)
+                is WatchRecordingState.Stopped -> stoppedItems(shown.outcome, waiting, actions)
+                is WatchRecordingState.Unsaved -> unsavedItems(shown, actions, confirm::askDiscard)
             }
         }
     }

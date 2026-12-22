@@ -71,7 +71,7 @@ sealed interface WatchRecordingState {
         val hasFix: Boolean,
         /** [app.openhikes.core.model.WatchRecordingSession.climbMeters]: `null` while the watch cannot say. */
         val climbMeters: Double? = null,
-        /** [app.openhikes.core.model.WatchRecordingSession.averageSpeedMps]: `null` while it means nothing yet. */
+        /** [app.openhikes.core.model.WatchRecordingSession.averageSpeedMps]: `null` while no ground is covered. */
         val averageSpeedMps: Double? = null,
         /**
          * Paused by itself, since the hiker stopped: it resumes when they walk on. `false` in every

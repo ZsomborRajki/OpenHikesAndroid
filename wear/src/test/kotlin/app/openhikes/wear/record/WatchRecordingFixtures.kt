@@ -144,8 +144,12 @@ class FakeRecordingServiceStarter : RecordingServiceStarter {
     /** When `true`, Android refuses the start, as it does for an app not in front. */
     var refuses = false
 
+    /** Runs as a start is let through: what the service then tells the recorder, if anything yet. */
+    var answer: () -> Unit = {}
+
     override fun start(): Boolean {
         starts += 1
+        if (!refuses) answer()
         return !refuses
     }
 }
