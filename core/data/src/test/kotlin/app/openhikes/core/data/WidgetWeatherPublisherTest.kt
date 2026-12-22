@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
@@ -55,7 +54,7 @@ class WidgetWeatherPublisherTest {
     fun writesEveryReadingButRequestsRedrawOnlyWhenRenderedTemperatureOrSubjectChanges() = runTest {
         val store = LocalWidgetStore()
         val dispatcher = LocalWidgetDispatcher(store)
-        val settings = LocalUserSettingsRepo(UserSettings(distanceUnit = DistanceUnit.METRIC))
+        val settings = LocalUserSettingsRepo(UserSettings())
         val clock = TestClock(Instant.ofEpochMilli(baseEpoch))
         val publisher = WidgetWeatherPublisher(store, dispatcher, settings, clock)
 
@@ -190,7 +189,6 @@ class WidgetWeatherPublisherTest {
     private class LocalUserSettingsRepo(initial: UserSettings = UserSettings()) : UserSettingsRepository {
         private val flow = MutableStateFlow(initial)
         override val userSettings: Flow<UserSettings> = flow
-        override suspend fun setDistanceUnit(unit: DistanceUnit) = Unit
         override suspend fun setAutoPauseEnabled(enabled: Boolean) = Unit
         override suspend fun setHikeRemindersEnabled(enabled: Boolean) = Unit
         override suspend fun setLiveUpdatesEnabled(enabled: Boolean) = Unit

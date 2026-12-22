@@ -4,8 +4,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.WeatherTestFixtures
@@ -60,7 +60,7 @@ class WeatherDetailBarTitleTest {
                         badgeState = WeatherBadgeState.Reading(snapshot, trail),
                         resolvedCityName = "Bad Reichenhall",
                         forecastTimeZoneId = WeatherTestFixtures.BERLIN_ZONE,
-                        distanceUnit = DistanceUnit.METRIC,
+                        units = RegionalUnits(),
                         nowEpochMillis = now
                     ),
                     onClose = {},

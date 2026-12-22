@@ -13,6 +13,7 @@ import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineCountryManifest
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -33,6 +34,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -219,7 +221,8 @@ class OfflineCountryOptionSaveTest {
         val settings = RefusingSettingsRepository(
             OfflineFirstUserSettingsRepository(
                 preferencesDataSource = OpenHikesPreferencesDataSource(dataStore),
-                ioDispatcher = dispatcher
+                ioDispatcher = dispatcher,
+                regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits()))
             )
         )
         return Harness(

@@ -10,6 +10,7 @@ import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.SharedHikeAddOutcome
 import app.openhikes.core.model.SharedHikeCopies
@@ -115,7 +116,7 @@ class SharedHikeViewModelTest {
     @Test
     fun aTrailWithoutTimesShowsItsDistanceAndClimbInTheHikersUnits() = runTest {
         source.answer(id, SharedHikeLoad.Loaded(trail))
-        val settings = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL))
+        val settings = FakeUserSettingsRepository(UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL)))
         val viewModel = viewModel(settings = settings)
 
         viewModel.uiState.test {
