@@ -1,12 +1,52 @@
 package app.openhikes.core.testing.android
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.BackgroundTrailTrackingRestartReceiver
+import app.openhikes.core.location.InterruptedHikeCheckReceiver
 import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltTestApplication
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+/** No test here has a `HiltAndroidRule`, so Hilt has no component, as before an instrumented test begins. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = HiltTestApplication::class)
 class OpenHikesTestRunnerTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val runner = OpenHikesTestRunner()
+
     @Test
-    fun instantiatesCleanly() {
-        val runner = OpenHikesTestRunner()
-        assertThat(runner).isNotNull()
+    fun aBroadcastThatCameBeforeTheTestsComponentIsDropped() {
+        listOf(BackgroundTrailTrackingRestartReceiver(), InterruptedHikeCheckReceiver()).forEach { receiver ->
+            assertThat(runner.onException(receiver, failureOf(receiver))).isTrue()
+        }
     }
+
+    @Test
+    fun aReceiverThatFailsForAnyOtherReasonStillEndsTheProcess() {
+        val sameWords = failureOf(BackgroundTrailTrackingRestartReceiver()).message.orEmpty()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent): Unit = error(sameWords)
+        }
+
+        assertThat(runner.onException(receiver, failureOf(receiver))).isFalse()
+    }
+
+    @Test
+    fun aMissingComponentStillEndsTheProcessWhenNoReceiverAskedForIt() {
+        val failure = failureOf(BackgroundTrailTrackingRestartReceiver())
+
+        assertThat(runner.onException(Thread.currentThread(), failure)).isFalse()
+    }
+
+    private fun failureOf(receiver: BroadcastReceiver): IllegalStateException =
+        assertThrows(IllegalStateException::class.java) {
+            receiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        }
 }
