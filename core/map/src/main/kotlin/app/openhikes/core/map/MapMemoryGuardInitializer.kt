@@ -7,17 +7,19 @@ import androidx.startup.Initializer
  * Turns off the memory limit that JavaCPP, the layer MapLibre Native reaches Kotlin through, sets
  * for the whole process, before any map code can load it.
  *
- * JavaCPP compares the memory of the whole process, not its own, with four times the Java heap
- * limit. Above it, every new native pointer holds a lock shared by all threads while it forces up
- * to ten garbage collections, 100 ms apart, and then throws `OutOfMemoryError`. MapLibre makes such
- * pointers in callbacks on its own threads, where the pending error aborts the app.
+ * JavaCPP compares a reading of the whole process, not of its own memory, with four times the Java
+ * heap limit. The reading is the process's memory in RAM without shared pages, such as files mapped
+ * into memory, so it is less than the app's whole memory. Above the limit, every new native pointer
+ * holds a lock shared by all threads while it forces up to ten garbage collections, 100 ms apart,
+ * and then throws `OutOfMemoryError`. MapLibre makes such pointers in callbacks on its own threads,
+ * where the pending error aborts the app.
  *
  * On CI's tablet emulator (a 192 MB heap, so a limit of 768 MB) this ended the app when JavaCPP read
  * 809 MB and 867 MB, after one pointer's ten collections had held the lock for 16 and 21 seconds.
- * The app had only about a quarter of that. JavaCPP multiplies the kernel's page count by the page
- * size the process is told, and that emulator tells it 16 KB while its kernel counts 4 KB pages. On
- * a tablet emulator that counts correctly the app took at most 237 MB in the same test, and
- * 323 MB while the map was panned and zoomed quickly.
+ * Read correctly, they were about a quarter of that. JavaCPP multiplies the kernel's page count by
+ * the page size the process is told, and that emulator tells it 16 KB while its kernel counts 4 KB
+ * pages. On a tablet emulator that counts correctly the same reading was at most 237 MB in the same
+ * test, and 323 MB while the map was panned and zoomed quickly.
  *
  * The limit is turned off rather than raised because it can misread the memory, and knows neither
  * how much the phone has free nor what Android allows the app. Most of what it counts is not on the

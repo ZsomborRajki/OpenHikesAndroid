@@ -1,28 +1,21 @@
 package app.openhikes
 
-import androidx.test.core.app.ActivityScenario
 import com.google.common.truth.Truth.assertThat
-import dagger.hilt.android.testing.HiltAndroidRule
-import dagger.hilt.android.testing.HiltAndroidTest
-import org.junit.Rule
 import org.junit.Test
 
 /**
- * The limits JavaCPP works with once the app is open, from the app's own merged manifest and in a
- * process Android started. Only a device shows this: Robolectric does not create a manifest's
- * content providers at startup, and it is one of them that turns off the limit on the process.
+ * The limits JavaCPP works with in the app's own process, before any activity has run in it.
+ *
+ * Android creates the content providers of the app's merged manifest before it starts the test, and
+ * one of them turns off the limit on the process. The test opens no activity, so code that ran only
+ * with one could not pass it, and the Test Orchestrator gives it a process no other test has used.
+ * Only a device shows this: Robolectric does not create a manifest's content providers at startup.
  */
-@HiltAndroidTest
 class MapMemoryLimitInstrumentedTest {
-    @get:Rule
-    val hiltRule = HiltAndroidRule(this)
-
     @Test
-    fun theOpenAppHasNoMapLibraryLimitOnTheMemoryOfTheWholeProcess() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            assertThat(javaCppLimit("maxPhysicalBytes")).isEqualTo(0L)
-            assertThat(javaCppLimit("maxBytes")).isEqualTo(Runtime.getRuntime().maxMemory())
-        }
+    fun theProcessStartsWithoutTheMapLibrarysLimitOnItsMemory() {
+        assertThat(javaCppLimit("maxPhysicalBytes")).isEqualTo(0L)
+        assertThat(javaCppLimit("maxBytes")).isEqualTo(Runtime.getRuntime().maxMemory())
     }
 
     /** A limit as JavaCPP reports it. The app does not compile against JavaCPP, only MapLibre does. */
