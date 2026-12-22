@@ -35,10 +35,11 @@ import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TextButton
 import app.openhikes.core.model.HeldPhoneRecording
+import app.openhikes.core.model.WatchCommandWait
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
@@ -64,10 +65,9 @@ fun PhoneRecordingScreen(
 ) {
     val stopConfirmation = rememberStopConfirmation(state.display)
     val listState = rememberWatchListState()
-    val resources = LocalResources.current
-    val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
-    // First in the list and brought into view: a lazy list draws, and TalkBack reads out, nothing
-    // that is scrolled away, and the button pressed may be further down.
+    // The note stands under the title and is brought into view: a lazy list draws, and TalkBack
+    // reads out, nothing that is scrolled away, and the button pressed may be further down.
+    val refusalNote: ScalingLazyListScope.() -> Unit = { refusalItem(state.wait, onAcknowledgeRefusal) }
     LaunchedEffect(state.wait.refusal, state.wait.refusedCommandId) {
         if (state.wait.refusal != null) listState.animateScrollToItem(0)
     }
@@ -78,25 +78,19 @@ fun PhoneRecordingScreen(
             autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (refusal != null) {
-                item {
-                    key(state.wait.refusedCommandId) {
-                        RefusalNote(text = refusal, onDismiss = onAcknowledgeRefusal)
-                    }
-                }
-            }
             when (val display = state.display) {
                 is WatchPhoneRecordingDisplay.Active -> activeItems(
                     display = display,
                     nowMonotonicMillis = nowMonotonicMillis,
                     onPress = onPress,
-                    onStop = { stopConfirmation.askFor(display) }
+                    onStop = { stopConfirmation.askFor(display) },
+                    refusalNote = refusalNote
                 )
-                WatchPhoneRecordingDisplay.Checking -> checkingItems()
+                WatchPhoneRecordingDisplay.Checking -> checkingItems(refusalNote)
                 WatchPhoneRecordingDisplay.OutOfReach ->
-                    messageItems(R.string.phone_out_of_reach_title, R.string.phone_out_of_reach_body)
+                    messageItems(R.string.phone_out_of_reach_title, R.string.phone_out_of_reach_body, refusalNote)
                 WatchPhoneRecordingDisplay.NotRecording ->
-                    messageItems(R.string.phone_not_recording_title, R.string.phone_not_recording_body)
+                    messageItems(R.string.phone_not_recording_title, R.string.phone_not_recording_body, refusalNote)
             }
         }
     }
@@ -168,7 +162,8 @@ private fun ScalingLazyListScope.activeItems(
     display: WatchPhoneRecordingDisplay.Active,
     nowMonotonicMillis: () -> Long,
     onPress: (WatchRecordingAction, String) -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    refusalNote: ScalingLazyListScope.() -> Unit
 ) {
     val recording = display.recording
     // What a glance at the wrist looks for comes first and stays in view without a scroll on a
@@ -186,6 +181,7 @@ private fun ScalingLazyListScope.activeItems(
                 .semantics { heading() }
         )
     }
+    refusalNote()
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis)
@@ -226,8 +222,9 @@ private fun ScalingLazyListScope.activeItems(
     }
 }
 
-private fun ScalingLazyListScope.checkingItems() {
+private fun ScalingLazyListScope.checkingItems(refusalNote: ScalingLazyListScope.() -> Unit) {
     item { CircularProgressIndicator() }
+    refusalNote()
     item {
         Text(
             text = stringResource(R.string.phone_checking),
@@ -237,8 +234,13 @@ private fun ScalingLazyListScope.checkingItems() {
     }
 }
 
-private fun ScalingLazyListScope.messageItems(titleRes: Int, bodyRes: Int) {
+private fun ScalingLazyListScope.messageItems(
+    titleRes: Int,
+    bodyRes: Int,
+    refusalNote: ScalingLazyListScope.() -> Unit
+) {
     item { ListHeader { Text(stringResource(titleRes), textAlign = TextAlign.Center) } }
+    refusalNote()
     item {
         Text(
             text = stringResource(bodyRes),
@@ -328,6 +330,19 @@ private fun RecordingControls(
     }
 }
 
+/** One note per refused press: the same refusal of the next press is a new note, read out again. */
+private fun ScalingLazyListScope.refusalItem(wait: WatchCommandWait, onDismiss: () -> Unit) {
+    val refusal = wait.refusal ?: return
+    item {
+        key(wait.refusedCommandId) {
+            RefusalNote(
+                text = WatchFigureFormatter.refusal(LocalResources.current, refusal),
+                onDismiss = onDismiss
+            )
+        }
+    }
+}
+
 /**
  * What the phone said when it would not do something. Stays until read: a hiker glancing at a
  * wrist under a sleeve misses a banner that fades. TalkBack reads it out as it appears.
@@ -347,9 +362,11 @@ private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier 
                 .testTag(WatchTestTags.REFUSAL)
                 .semantics { liveRegion = LiveRegionMode.Polite }
         )
-        TextButton(onClick = onDismiss) {
-            Text(stringResource(R.string.refusal_dismiss))
-        }
+        OutlinedButton(
+            onClick = onDismiss,
+            label = { Text(stringResource(R.string.refusal_dismiss)) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

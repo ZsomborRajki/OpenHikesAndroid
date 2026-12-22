@@ -31,7 +31,7 @@ fun PhoneRecordingOutOfReachPreview() {
     PhoneRecordingPreview(WatchScreenshotFixtures.phoneOutOfReach)
 }
 
-/** The phone would not pause: the note stands above the hike it is about. */
+/** The phone would not pause: the note stands under the title, above the hike it is about. */
 @PreviewTest
 @WatchScreenPreviews
 @Composable

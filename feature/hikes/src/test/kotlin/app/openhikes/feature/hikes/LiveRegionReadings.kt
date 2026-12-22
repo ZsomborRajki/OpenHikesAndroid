@@ -3,9 +3,11 @@ package app.openhikes.feature.hikes
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import org.robolectric.Shadows.shadowOf
 
@@ -42,8 +44,11 @@ internal class LiveRegionReadings(private val composeRule: ComposeContentTestRul
         return events
             .filter { it.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED }
             .mapNotNull { regions[shadowOf(it).virtualDescendantId] }
-            .map { it.config[SemanticsProperties.Text].joinToString() }
+            .map { region -> region.texts().joinToString() }
     }
+
+    private fun SemanticsNode.texts(): List<AnnotatedString> =
+        config.getOrElse(SemanticsProperties.Text) { children.flatMap { it.texts() } }
 
     private companion object {
         /** Longer than the pause Compose leaves between two batches of events. */
