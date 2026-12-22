@@ -54,6 +54,7 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
 ) : WalkShareCardExporter {
     override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> = try {
         val captions = WalkShareFormatting.captionMap(context)
+        val untitledHike = context.getString(R.string.walk_share_fallback_hike_title)
         val wordmark = context.getString(R.string.walk_share_wordmark)
         val icon = WalkShareAppMark.create(context)
         val jpegBytes = withContext(defaultDispatcher) {
@@ -67,6 +68,7 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
                     photoFrame = request.photoFrame,
                     distanceUnit = request.distanceUnit,
                     statCaptions = captions,
+                    untitledHike = untitledHike,
                     wordmarkText = wordmark,
                     wordmarkIcon = icon,
                     showsRoute = request.showsRoute,

@@ -98,6 +98,7 @@ object WalkShareCardMetrics {
  * The card's shape is [WalkShareLayout.format]: the picture comes out [WalkShareFormat.PIXEL_WIDTH]
  * pixels wide at that shape's height, whatever the device it was arranged on.
  *
+ * @property untitledHike what the card calls a hike that has no title of its own.
  * @property showsRoute false when the picture is the trail's map, which already draws the trail.
  * @property ground how bright [photo] is, which the figures' card backing is darkened for, or `null`
  *   for a picture that was not read.
@@ -112,6 +113,7 @@ data class WalkShareRenderInput(
     val photoFrame: WalkSharePhotoFrame,
     val distanceUnit: DistanceUnit,
     val statCaptions: Map<WalkShareStat, String>,
+    val untitledHike: String,
     val wordmarkText: String,
     val wordmarkIcon: Drawable? = null,
     val showsRoute: Boolean = true,
@@ -168,6 +170,7 @@ object WalkShareCardRenderer {
                 figures = input.figures,
                 layout = input.layout,
                 unit = input.distanceUnit,
+                untitledHike = input.untitledHike,
                 captionFor = { stat -> input.statCaptions[stat] ?: stat.rawValue },
                 fullNameFor = { stat -> input.statCaptions[stat] ?: stat.rawValue },
                 locale = input.locale,
