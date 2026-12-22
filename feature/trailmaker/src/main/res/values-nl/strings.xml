@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Wachten op je locatie</string>
     <string name="trail_search_location_denied">Locatietoegang staat uit</string>
     <string name="trail_search_failed">Die plaats kon niet worden gevonden. Probeer een andere zoekopdracht.</string>
+    <string name="trail_search_offline">Kon niet naar plaatsen zoeken. Je lijkt offline te zijn.</string>
+    <string name="trail_search_data_saver">Databesparing staat aan. Zet Databesparing uit om naar plaatsen te zoeken.</string>
+    <string name="trail_search_busy">Kon niet naar plaatsen zoeken. De kaartzoekdienst is bezet. Probeer het zo opnieuw.</string>
+    <string name="trail_search_unavailable">Kon niet naar plaatsen zoeken. Probeer het zo opnieuw.</string>
     <string name="trail_search_remove_recent_description">Recente plaats verwijderen</string>
     <string name="trail_place_dropped_pin">Geplaatste speld</string>
     <string name="trail_place_add_stop">Voeg stop toe</string>

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosOverlayState
@@ -31,6 +32,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +55,9 @@ class PhotoJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var hikeRepository: HikeRepository
 
     @Before
     fun setUp() {
@@ -253,10 +258,11 @@ class PhotoJourneyTest {
             composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 1
             }
-            val photoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.single()?.pin?.photo?.id)
+            val photo = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.single()?.pin?.photo)
+            // The launch adds the photo first and takes its file away after; the viewer looks for it once.
+            composeRule.waitUntilMainLooperShows { !runBlocking { hikeRepository.hasPhotoFile(photo) } }
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
-            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(photoId)).performClick()
+            clickPhotoTile(photo.id)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_NOT_ON_THIS_DEVICE),
@@ -361,9 +367,16 @@ class PhotoJourneyTest {
         )
     }
 
-    private fun openPhotoInViewer(photoId: String) {
+    /** Taps the photo in the hike's strip, which can show it a moment after the map shows its pin. */
+    private fun clickPhotoTile(photoId: String) {
+        val tile = OpenHikesTestTags.hikePhotoTile(photoId)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
-        composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(photoId)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(tile), JOURNEY_WAIT_MILLIS)
+        composeRule.onNodeWithTag(tile).performClick()
+    }
+
+    private fun openPhotoInViewer(photoId: String) {
+        clickPhotoTile(photoId)
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),

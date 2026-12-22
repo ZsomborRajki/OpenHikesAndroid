@@ -59,6 +59,10 @@
     <string name="trail_search_waiting_location">Konumunuz bekleniyor</string>
     <string name="trail_search_location_denied">Konum erişimi kapalı</string>
     <string name="trail_search_failed">Bu yer bulunamadı. Başka bir arama deneyin.</string>
+    <string name="trail_search_offline">Yerler aranamadı. Çevrimdışı görünüyorsunuz.</string>
+    <string name="trail_search_data_saver">Veri Tasarrufu açık. Yerleri aramak için Veri Tasarrufu’nu kapatın.</string>
+    <string name="trail_search_busy">Yerler aranamadı. Harita arama hizmeti meşgul. Birazdan yeniden deneyin.</string>
+    <string name="trail_search_unavailable">Yerler aranamadı. Birazdan yeniden deneyin.</string>
     <string name="trail_search_remove_recent_description">Son yeri kaldır</string>
     <string name="trail_place_dropped_pin">Eklenmiş İğne</string>
     <string name="trail_place_add_stop">Durak Ekle</string>
