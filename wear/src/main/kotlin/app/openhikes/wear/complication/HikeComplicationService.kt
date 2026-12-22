@@ -1,15 +1,22 @@
 package app.openhikes.wear.complication
 
+import android.os.RemoteException
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceService
 import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
-import androidx.wear.watchface.complications.datasource.SuspendingTimelineComplicationDataSourceService
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.MainDispatcher
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * The hike under way on the watch face: the system asks here when a face shows the complication, and
@@ -17,11 +24,12 @@ import javax.inject.Inject
  * (`UPDATE_PERIOD_SECONDS` is 0): the app knows when something changed, and the schedule would start
  * its process all day long for a face with nothing to say.
  *
- * Every request is answered with data, never with `null`: on Android 16 and later the library waits
- * for an answer that `null` does not give, and stays bound to this service.
+ * Every request is answered with data, never with `null`, which would leave the face what it had. Each
+ * answer is read and sent in one go on the main thread, so the last one sent is the newest. One the
+ * system is no longer there to take is dropped: it must not close the app, which may be recording.
  */
 @AndroidEntryPoint
-class HikeComplicationService : SuspendingTimelineComplicationDataSourceService() {
+class HikeComplicationService : ComplicationDataSourceService() {
     @Inject
     lateinit var glances: WatchGlances
 
@@ -31,7 +39,24 @@ class HikeComplicationService : SuspendingTimelineComplicationDataSourceService(
     @Inject
     lateinit var clock: HikeClock
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline {
+    @Inject
+    @MainDispatcher
+    lateinit var mainDispatcher: CoroutineDispatcher
+
+    private val scope by lazy { CoroutineScope(SupervisorJob() + mainDispatcher) }
+
+    override fun onComplicationRequest(request: ComplicationRequest, listener: ComplicationRequestListener) {
+        scope.launch {
+            val answer = answer(request)
+            try {
+                listener.onComplicationDataTimeline(answer)
+            } catch (_: RemoteException) {
+                // The system's side has died: there is nobody left to tell.
+            }
+        }
+    }
+
+    internal suspend fun answer(request: ComplicationRequest): ComplicationDataTimeline {
         val glance = glances.settled()
         return HikeComplicationData(this)
             .timeline(request.complicationType, glance, now = Instant.ofEpochMilli(clock.wallEpochMillis()))
@@ -39,4 +64,9 @@ class HikeComplicationService : SuspendingTimelineComplicationDataSourceService(
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
         HikeComplicationData(this).preview(type, units.current())
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 }

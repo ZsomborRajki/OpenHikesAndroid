@@ -67,7 +67,7 @@ class WatchComplicationSync @Inject constructor(
             ringIn(due, now)
             return
         }
-        val ask = last?.followedBy(glance, now, wallAhead) ?: WatchGlanceAsk(glance, now, wallAhead)
+        val ask = WatchGlanceAsk(glance, now, wallAhead)
         lastAsk = ask
         refresher.requestUpdate()
         ringIn(ask.millisUntilNext(glance, now, wallAhead), now)

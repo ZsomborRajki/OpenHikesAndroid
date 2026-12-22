@@ -7,7 +7,6 @@ import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchFollowReading
-import app.openhikes.core.model.WatchGlanceAsk
 import app.openhikes.core.model.WatchMirrorPublication
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
@@ -89,7 +88,6 @@ class WatchComplicationSyncTest {
     fun startPauseResumeAndStopEachReachTheFaceAtOnce() = runTest {
         watch.value = WatchRecordingState.Idle()
         started()
-        advanceTimeBy(MINUTE)
 
         for ((index, state) in listOf(
             WatchRecordingFixtures.active(activeMillis = 0L),
@@ -100,28 +98,8 @@ class WatchComplicationSyncTest {
             watch.value = state
             runCurrent()
             assertThat(requests).isEqualTo(index + 2)
-            advanceTimeBy(WatchGlanceAsk.SETTLE_MILLIS)
         }
         assertThat(requestsAfter(60 * MINUTE)).isEqualTo(5)
-    }
-
-    /**
-     * The system may get the answer to the pause after the one to the stop. One more request, with no
-     * other near it, makes the last word the newest.
-     */
-    @Test
-    fun aStopSoonAfterAPauseIsSaidOnceMore() = runTest {
-        watch.value = WatchRecordingFixtures.active(activeMillis = 0L)
-        started()
-        advanceTimeBy(MINUTE)
-        watch.value = WatchRecordingFixtures.active(activeMillis = MINUTE, isPaused = true)
-        advanceTimeBy(2_000L)
-        watch.value = WatchRecordingState.Idle()
-        runCurrent()
-        assertThat(requests).isEqualTo(3)
-
-        assertThat(requestsAfter(WatchGlanceAsk.SETTLE_MILLIS)).isEqualTo(4)
-        assertThat(requestsAfter(60 * MINUTE)).isEqualTo(4)
     }
 
     @Test
@@ -183,7 +161,6 @@ class WatchComplicationSyncTest {
     fun thePhonesHikeIsRenewedByItsReadingsAndLeavesTheFaceWithThem() = runTest {
         watch.value = WatchRecordingState.Idle()
         val repository = started()
-        advanceTimeBy(MINUTE)
 
         for (reading in 0..3) {
             val at = testScheduler.currentTime

@@ -6,11 +6,15 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.DeadObjectException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceService
+import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.DistanceUnit
@@ -21,14 +25,18 @@ import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class)
 class HikeComplicationServiceTest {
@@ -61,7 +69,7 @@ class HikeComplicationServiceTest {
     @Test
     fun aFaceIsAnsweredWithTheHikeAndWithTheWayIntoTheAppAfterIt() = runTest {
         val recording = service(WatchRecordingFixtures.active(distanceMeters = 5_430.0))
-            .onComplicationRequest(ComplicationRequest(1, ComplicationType.SHORT_TEXT, false))
+            .answer(ComplicationRequest(1, ComplicationType.SHORT_TEXT, false))
 
         val hike = recording.timelineEntries.single().complicationData as ShortTextComplicationData
         val after = recording.defaultComplicationData as ShortTextComplicationData
@@ -70,20 +78,42 @@ class HikeComplicationServiceTest {
         assertThat(after.text.getTextAt(context.resources, now).toString()).isEqualTo("Hike")
     }
 
-    /** The library waits for an answer that `null` does not give. */
     @Test
     fun aFaceIsAnsweredWithNothingUnderWayAndWithAShapeNotOffered() = runTest {
         val service = service(WatchRecordingState.Idle())
 
         for (type in listOf(ComplicationType.SHORT_TEXT, ComplicationType.LONG_TEXT, ComplicationType.RANGED_VALUE)) {
-            val answer = service.onComplicationRequest(ComplicationRequest(1, type, false))
+            val answer = service.answer(ComplicationRequest(1, type, false))
             assertThat(answer.defaultComplicationData.type).isEqualTo(type)
             assertThat(answer.timelineEntries).isEmpty()
         }
         val image = service(WatchRecordingFixtures.active())
-            .onComplicationRequest(ComplicationRequest(1, ComplicationType.SMALL_IMAGE, false))
+            .answer(ComplicationRequest(1, ComplicationType.SMALL_IMAGE, false))
         assertThat(image.defaultComplicationData.type).isEqualTo(ComplicationType.NO_DATA)
         assertThat(image.timelineEntries).isEmpty()
+    }
+
+    /** The app may be recording a hike, which must not end because of a watch face. */
+    @Test
+    fun aSystemThatIsGoneBeforeTheAnswerDoesNotCloseTheApp() = runTest {
+        var sent = 0
+        val service = service(WatchRecordingState.Idle())
+        service.mainDispatcher = StandardTestDispatcher(testScheduler)
+
+        service.onComplicationRequest(
+            ComplicationRequest(1, ComplicationType.SHORT_TEXT, false),
+            object : ComplicationDataSourceService.ComplicationRequestListener {
+                override fun onComplicationData(complicationData: ComplicationData?) = Unit
+
+                override fun onComplicationDataTimeline(complicationDataTimeline: ComplicationDataTimeline?) {
+                    sent += 1
+                    throw DeadObjectException()
+                }
+            }
+        )
+        advanceUntilIdle()
+
+        assertThat(sent).isEqualTo(1)
     }
 
     @Test

@@ -90,20 +90,6 @@ class WatchGlanceAskTest {
     }
 
     @Test
-    fun aRequestCloseOnAnotherGoesOnceMoreWhenBothAreAnswered() {
-        val pause = WatchGlanceAsk(recording, atMonotonicMillis = 0L, wallAheadMillis = 0L)
-            .followedBy(paused, nowMonotonicMillis = 60_000L, nowWallAheadMillis = 0L)
-        assertThat(pause.isCloseOnAnother).isFalse()
-
-        val stop = pause.followedBy(WatchGlance.Idle, nowMonotonicMillis = 62_000L, nowWallAheadMillis = 0L)
-        assertThat(stop.millisUntilNext(WatchGlance.Idle, 65_000L, 0L)).isEqualTo(7_000L)
-        assertThat(stop.millisUntilNext(WatchGlance.Idle, 72_000L, 0L)).isEqualTo(0L)
-
-        val last = stop.followedBy(WatchGlance.Idle, nowMonotonicMillis = 72_000L, nowWallAheadMillis = 0L)
-        assertThat(last.millisUntilNext(WatchGlance.Idle, 72_000L, 0L)).isNull()
-    }
-
-    @Test
     fun nothingUnderWayAndAHikeThatWaitsAreNeverAskedAgain() {
         assertThat(WatchGlance.Idle.next(WatchGlance.Idle, after = 600 * MINUTE)).isNull()
         assertThat(waiting.next(waiting, after = 600 * MINUTE)).isNull()

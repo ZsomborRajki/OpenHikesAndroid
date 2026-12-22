@@ -832,17 +832,17 @@ own crash-safe journal and hands it to the phone's library.
   tile and the complication: the watch's recording, the phone's, a follow on
   the watch (which the tile does not show), then a hike that waits on the
   hiker. The face is given figures and a state, never a position, trail name,
-  or title, since it can be another developer's.
-  `WatchComplicationSync` asks the system for an update when `WatchGlanceAsk`
-  says so: at once for a change of state, otherwise no more than every five
-  minutes, Android's limit. A request within ten seconds of another goes once
-  more after them, since the two answers may arrive in either order. Between
-  requests the face counts the clock itself. Every glance under way ends on the
-  face by itself (30 minutes for the watch's own hike, renewed by an alarm
-  while the app lives; 6 hours while paused; the phone's reading when it
-  expires) and gives way to a way into the app, which is also all that a face
-  without timelines shows. Each start of the process asks once, so a restart or
-  an app update leaves nothing old.
+  or title, since it can be another developer's. `WatchComplicationSync` asks
+  the system for an update when `WatchGlanceAsk` says so: at once for a change
+  of state, otherwise no more than every five minutes, Android's limit. The
+  request is a broadcast on every version of Wear OS
+  (`SystemComplicationRefresher` says why the library stays at 1.2.1 for that).
+  Between requests the face counts the clock itself. Every glance under way
+  ends on the face by itself (30 minutes for the watch's own hike, renewed by
+  an alarm while the app lives; 6 hours while paused; the phone's reading when
+  it expires) and gives way to a way into the app, which is also all that a
+  face without timelines shows. Each start of the process asks once, so a
+  restart or an app update leaves nothing old.
 - **Sent trails:** `WatchTrailPackaging` (`:core:model`) simplifies the
   route per walked piece (Douglas–Peucker at 2, 4, 8, then 16 m, pause ends
   always kept, coordinates rounded to 5 decimals) to at most 2,000 points, and

@@ -16,29 +16,11 @@ import kotlin.math.abs
  *   the last request.
  * - **An unchanged glance goes again** well before it would end on the face
  *   ([WatchGlance.validForMillis]), if it is now good for longer, and no sooner than a distance.
- * - **A request close on another goes once more** ([isCloseOnAnother]), [SETTLE_MILLIS] later. The
- *   answers to the two may reach the system in either order (on Android 16 the library fetches and
- *   sends each on threads of its own), so the older one could stay: a hike just stopped would stand
- *   there as paused. The one more has no other near it, so the last word is the newest.
  *
  * Times are the watch's monotonic clock; [wallAheadMillis] is how far its wall clock is ahead of that,
  * because the face counts by the wall clock.
  */
-data class WatchGlanceAsk(
-    val glance: WatchGlance,
-    val atMonotonicMillis: Long,
-    val wallAheadMillis: Long,
-    val isCloseOnAnother: Boolean = false
-) {
-    /** The request made now for [next], after this one. */
-    fun followedBy(next: WatchGlance, nowMonotonicMillis: Long, nowWallAheadMillis: Long): WatchGlanceAsk =
-        WatchGlanceAsk(
-            glance = next,
-            atMonotonicMillis = nowMonotonicMillis,
-            wallAheadMillis = nowWallAheadMillis,
-            isCloseOnAnother = nowMonotonicMillis - atMonotonicMillis < SETTLE_MILLIS
-        )
-
+data class WatchGlanceAsk(val glance: WatchGlance, val atMonotonicMillis: Long, val wallAheadMillis: Long) {
     /**
      * How long until the face should be asked again with [next] as the glance now: `0` at once, `null`
      * not before something changes.
@@ -48,8 +30,7 @@ data class WatchGlanceAsk(
         val clockWasSet = abs(nowWallAheadMillis - wallAheadMillis) >= CLOCK_TOLERANCE_MILLIS
         if (clockWasSet || !next.continues(passed)) return 0L
         val figures = MINIMUM_INTERVAL_MILLIS.takeIf { next.hasMoved() }
-        val settled = SETTLE_MILLIS.takeIf { isCloseOnAnother }
-        val due = listOfNotNull(settled, figures, renewalAfterMillis(next, passed)).minOrNull()
+        val due = listOfNotNull(figures, renewalAfterMillis(next, passed)).minOrNull()
         return due?.let { (it - passed).coerceAtLeast(0L) }
     }
 
@@ -105,12 +86,6 @@ data class WatchGlanceAsk(
 
         /** The face shows whole minutes. */
         const val CLOCK_TOLERANCE_MILLIS: Long = 30_000L
-
-        /**
-         * Longer than any answer is on its way: the figures are read as it is sent, however long the
-         * provider took until then.
-         */
-        const val SETTLE_MILLIS: Long = 10_000L
 
         /**
          * Two fifths of the time a glance is good for, so that an alarm Android rings late still

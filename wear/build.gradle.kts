@@ -55,7 +55,7 @@ dependencies {
     implementation(libs.androidx.wear.tiles)
     // It declares Preference, which nothing in its code or resources uses, and with it would come
     // AppCompat and RecyclerView.
-    implementation(libs.androidx.wear.watchface.complications.data.source.ktx) {
+    implementation(libs.androidx.wear.watchface.complications.data.source) {
         exclude(group = "androidx.preference", module = "preference")
     }
     // The bounded background retry of a walk the phone has not stored yet (WatchWalkBackgroundRetry).
