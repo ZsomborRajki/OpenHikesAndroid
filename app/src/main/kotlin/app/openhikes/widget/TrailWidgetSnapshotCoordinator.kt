@@ -50,9 +50,9 @@ import kotlinx.coroutines.withContext
  * No other hike's route is read for that.
  *
  * Every save of the selected or a pinned trail asks under the store's lock whether the library has
- * the hike ([isInLibrary]), and [libraryHikeIds] moves before a prune does, so a save under way while
- * its hike is deleted either lands first and is pruned or is refused: no save made here brings a
- * deleted hike's route back.
+ * the hike ([libraryHikeIds]), and that list moves before a prune does, so a save under way while its
+ * hike is deleted either lands first and is pruned or is refused: no save made here brings a deleted
+ * hike's route back.
  *
  * On a launch whose library could not be opened ([LibraryStorage]) the selected and pinned trails
  * are left exactly as they are. The empty stand-in would read every pinned hike as deleted and turn
@@ -222,7 +222,9 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         // next pass finds the route already saved and an idle widget keeps the old drawing.
         withContext(NonCancellable) {
             val selectedSaved = snapshotStore.updateSelectedTrail { current ->
-                if (selectedHikeIdState.value != hike.id || !isInLibrary(hike.id)) return@updateSelectedTrail null
+                if (selectedHikeIdState.value != hike.id || hike.id !in libraryHikeIds.value) {
+                    return@updateSelectedTrail null
+                }
                 val existing = current?.takeIf { it.hikeId == hike.id }
                 candidate.withRouteContentOver(existing)
             }
@@ -253,10 +255,8 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         onlyIfMissing: Boolean = false
     ): Boolean = snapshotStore.updatePinnedTrail(candidate.hikeId) { current ->
         val isWanted = if (current == null) candidate.hikeId in installedPins.value else !onlyIfMissing
-        if (isWanted && isInLibrary(candidate.hikeId)) candidate.withRouteContentOver(current) else null
+        if (isWanted && candidate.hikeId in libraryHikeIds.value) candidate.withRouteContentOver(current) else null
     }
-
-    private fun isInLibrary(hikeId: HikeId): Boolean = hikeId in libraryHikeIds.value
 
     /** Removes the snapshots of hikes that are not in [validIds], then writes those placed widgets lack. */
     private suspend fun reconcileSnapshots(validIds: Set<HikeId>) {
@@ -283,10 +283,14 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         if (changed) {
             updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
         }
-        for (hikeId in installedPins.value) {
-            if (hikeId !in validIds || hikeId in pinnedBefore) continue
-            val hike = hikeRepository.observeHike(hikeId).first()
-            if (hike != null && !hike.isRecording) publishPinnedTrailSnapshot(hike, onlyIfMissing = true)
+        val missing = installedPins.value.filter { it in validIds && it !in pinnedBefore }
+        if (missing.isEmpty()) return
+        // On its own, so that reading a route never holds up the prune after the next deletion.
+        applicationScope.launch {
+            for (hikeId in missing) {
+                val hike = hikeRepository.observeHike(hikeId).first()
+                if (hike != null && !hike.isRecording) publishPinnedTrailSnapshot(hike, onlyIfMissing = true)
+            }
         }
     }
 
