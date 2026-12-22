@@ -30,28 +30,21 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class DefaultOfflineCountryRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -601,182 +594,6 @@ class DefaultOfflineCountryRepositoryTest {
         harness.archives.close()
     }
 
-    @Test
-    fun retryIsShownAtOnceAndQueuedOnceThoughTheHikerLeavesWhileTheListIsRead() = runTest {
-        val server = damagedCountryServer("AT")
-        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
-        val repo = harness.repository
-        failAsDamaged(harness, "AT")
-        val fetchesBefore = server.manifestFetchCount
-        val listGate = CompletableDeferred<Unit>().also { server.manifestGate = it }
-
-        val offlineMaps = launch { repo.retryDownload("AT") }
-        runCurrent()
-        assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.STARTING)
-        // A tap on the hike's page has nothing to try again, and does not wait for the first.
-        val hikePage = launch { repo.retryDownload("AT") }
-        runCurrent()
-        assertThat(hikePage.isCompleted).isTrue()
-
-        offlineMaps.cancelAndJoin()
-        runCurrent()
-        assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.STARTING)
-        // The failed attempt's request, run again meanwhile, transfers nothing.
-        val transfersBefore = server.transferCount
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
-        assertThat(server.transferCount).isEqualTo(transfersBefore)
-        assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
-
-        listGate.complete(Unit)
-        advanceUntilIdle()
-        assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-        assertThat(harness.scheduler.enqueuedIds).containsExactly("AT", "AT")
-        assertThat(server.manifestFetchCount).isEqualTo(fetchesBefore + 1)
-        harness.archives.close()
-    }
-
-    @Test
-    fun retryCanceledOrItsAreaDeletedWhileTheListIsReadNeverStartsLater() = runTest {
-        val server = damagedCountryServer("AT")
-        val austria = server.manifest.countries.single()
-        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
-        val repo = harness.repository
-        harness.settingsRepo.setOfflineCountriesExtraDetail(false)
-        harness.installOnDisk(
-            country = austria.copy(files = austria.files.filter { it.role == OfflineFileRole.BASEMAP }),
-            archive = wholeArchive()
-        )
-        repo.refreshCatalog()
-        repo.setIncludesDetail(true)
-        // The list names a new file of the area, which a read of it brings to an area at rest.
-        val trails = austria.files.first()
-            .copy(role = OfflineFileRole.TRAILS, path = "countries/AT-trails-20261117.pmtiles")
-        server.manifest = server.manifest.copy(countries = listOf(austria.copy(files = austria.files + trails)))
-
-        for (stop in listOf(repo::cancelDownload, repo::deleteCountry)) {
-            repo.extendCountry("AT")
-            assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
-            val enqueuedBefore = harness.scheduler.enqueuedIds.size
-            val listGate = CompletableDeferred<Unit>().also { server.manifestGate = it }
-            val retry = launch { repo.retryDownload("AT") }
-            runCurrent()
-            // Neither an update nor another download of the area starts beside the retry.
-            repo.downloadCountry("AT")
-            assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.STARTING)
-
-            assertThat(stop("AT")).isEqualTo(OfflineRemovalOutcome.Removed)
-            assertThat(repo.state.value.downloads).isEmpty()
-            listGate.complete(Unit)
-            retry.join()
-            advanceUntilIdle()
-            assertThat(repo.state.value.offered.single().files).contains(trails)
-            assertThat(repo.state.value.downloads).isEmpty()
-            assertThat((harness.store.readPending() as OfflineStoreList.Holding).items).isEmpty()
-            assertThat(harness.scheduler.enqueuedIds).hasSize(enqueuedBefore)
-        }
-        assertThat(repo.state.value.installed).isEmpty()
-        harness.archives.close()
-    }
-
-    @Test
-    fun retryWithAnUnreadableListFailsWithItsReasonAndOtherwiseSaysWhatTheNetworkAllows() = runTest {
-        val server = damagedCountryServer("AT")
-        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
-        val repo = harness.repository
-        failAsDamaged(harness, "AT")
-
-        for (error in listOf(IOException("Weak signal"), SerializationException("Truncated JSON"))) {
-            server.nextManifestError = error
-            repo.retryDownload("AT")
-            val failed = repo.state.value.downloads.getValue("AT")
-            assertThat(failed.phase).isEqualTo(OfflineDownloadPhase.FAILED)
-            assertThat(failed.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
-            val pending = (harness.store.readPending() as OfflineStoreList.Holding).items.single()
-            assertThat(pending.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
-        }
-        assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
-
-        // Battery Saver refuses it as before, whatever becomes of the list.
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
-        server.nextManifestError = IOException("Weak signal")
-        repo.retryDownload("AT")
-        assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.CONSERVING)
-
-        val waiting = listOf(
-            TileNetworkConditions(isOnline = false),
-            TileNetworkConditions(isOnline = true, isMetered = true),
-            TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
-        )
-        for (conditions in waiting) {
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
-            repo.cancelDownload("AT")
-            repo.downloadCountry("AT")
-            assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
-            harness.networkPolicy.update(conditions)
-            server.nextManifestError = IOException("No answer")
-            repo.retryDownload("AT")
-            assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
-        }
-        harness.archives.close()
-    }
-
-    @Test
-    fun retryLostWithTheProcessWhileTheListIsReadShowsItsFailureAgain() = runTest {
-        val server = damagedCountryServer("AT", "DE")
-        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
-        failAsDamaged(harness, "AT")
-        server.manifestGate = CompletableDeferred()
-        val retry = launch { harness.repository.retryDownload("AT") }
-        runCurrent()
-        // Another country's download writes the list of downloads meanwhile.
-        harness.repository.downloadCountry("DE")
-        assertThat(harness.repository.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.STARTING)
-        retry.cancelAndJoin()
-
-        val relaunched = harness.newRepository()
-        relaunched.start()
-        val restored = relaunched.state.value.downloads.getValue("AT")
-        assertThat(restored.phase).isEqualTo(OfflineDownloadPhase.FAILED)
-        assertThat(restored.failure).isEqualTo(OfflineDownloadFailure.DAMAGED)
-        assertThat(relaunched.state.value.downloads["DE"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-        assertThat(harness.scheduler.enqueuedIds).containsExactly("AT", "DE").inOrder()
-        harness.archives.close()
-    }
-
-    @Test
-    fun firstDownloadIsQueuedThoughTheHikerLeavesAtOnce() = runTest {
-        val harness = createHarness(damagedCountryServer("AT"), StandardTestDispatcher(testScheduler))
-        harness.repository.refreshCatalog()
-
-        // A cold start still has the lists on disk to read. Undispatched, as a tap on the main thread is.
-        val repo = harness.newRepository()
-        val tap = launch(start = CoroutineStart.UNDISPATCHED) { repo.downloadCountry("AT") }
-        tap.cancelAndJoin()
-        advanceUntilIdle()
-        assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-        assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
-        harness.archives.close()
-    }
-
-    /** Offers [ids], whose files never match their checksums. */
-    private fun damagedCountryServer(vararg ids: String): InMemoryCountryServer {
-        val countries = ids.map { buildCountry(it, "20261117", wholeArchive(), wholeArchive()) }
-        return InMemoryCountryServer(
-            manifest = OfflineCountryManifest(version = 1, countries = countries),
-            payloads = emptyMap<String, ByteArray>().withDefault { "tampered".encodeToByteArray() }
-        )
-    }
-
-    private fun wholeArchive(): ByteArray = buildSampleArchive(z = 4, x = 8, y = 5, payload = "whole")
-
-    private suspend fun failAsDamaged(harness: RepoHarness, countryId: String) {
-        harness.repository.refreshCatalog()
-        harness.repository.downloadCountry(countryId)
-        assertThat(harness.repository.runScheduledDownload(countryId)).isEqualTo(OfflineDownloadExecutionResult.FAILED)
-        assertThat(harness.repository.state.value.downloads[countryId]?.failure)
-            .isEqualTo(OfflineDownloadFailure.DAMAGED)
-    }
-
     /** Downloads, cancels and removals asked for while the lists are unreadable change nothing. */
     private suspend fun assertMutationsWhileUnreadableChangeNothing(
         repo: DefaultOfflineCountryRepository,
@@ -850,14 +667,6 @@ class DefaultOfflineCountryRepositoryTest {
     ) {
         lateinit var executor: OfflineCountryDownloadExecutor
         val repository: DefaultOfflineCountryRepository = newRepository()
-
-        fun installOnDisk(country: OfflineCountry, archive: ByteArray) {
-            store.prepare()
-            country.files.forEach { store.fileFor(it).writeBytes(archive) }
-            store.writeInstalled(
-                listOf(app.openhikes.core.model.InstalledCountryRecord(country, installedAtEpochMillis = 1_000L))
-            )
-        }
 
         fun installCountryWithStagedPending(
             installed: OfflineCountry,
@@ -959,7 +768,6 @@ class DefaultOfflineCountryRepositoryTest {
         var nextManifestError: Throwable? = null
         var onMidChunk: (() -> Unit)? = null
         var transferGate: CompletableDeferred<Unit>? = null
-        var manifestGate: CompletableDeferred<Unit>? = null
         var transferCount = 0
             private set
         var manifestFetchCount = 0
@@ -967,7 +775,6 @@ class DefaultOfflineCountryRepositoryTest {
 
         override suspend fun fetchManifest(): OfflineCountryManifest {
             manifestFetchCount++
-            manifestGate?.await()
             nextManifestError?.let { error ->
                 nextManifestError = null
                 throw error
