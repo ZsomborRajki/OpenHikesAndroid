@@ -26,7 +26,8 @@ enum class HikeListSort(val rawValue: String) {
         get() = this == HILLIEST
 
     /**
-     * Precomputed sort key read once per hike before sorting.
+     * Precomputed sort key read once per hike before sorting. [foldedName] is a [NameNumbers] key,
+     * so comparing it as text compares the numbers in it by value.
      */
     data class Key(val figure: Double?, val foldedName: String, val dateEpochMillis: Long, val idValue: String)
 
@@ -40,7 +41,7 @@ enum class HikeListSort(val rawValue: String) {
 
         ALPHABETICAL -> Key(
             figure = null,
-            foldedName = foldTitle(hike.displayTitle, locale),
+            foldedName = NameNumbers.key(hike.displayTitle) { foldTitle(it, locale) },
             dateEpochMillis = hike.dateEpochMillis,
             idValue = hike.id.value
         )
