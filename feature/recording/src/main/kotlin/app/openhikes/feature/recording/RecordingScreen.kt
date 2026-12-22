@@ -1,7 +1,6 @@
 package app.openhikes.feature.recording
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,6 +48,8 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.format.ClockPreferenceEffect
+import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
+import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.share.HikeFileShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +73,7 @@ fun RecordingRoute(
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     RecordingRouteEffects(
         uiState = uiState,
+        locationRequests = viewModel.locationRequests,
         onPermissionResult = { grantedFine ->
             viewModel.onAction(RecordingAction.PermissionResult(grantedFine = grantedFine))
         },
@@ -114,6 +115,7 @@ fun RecordingRoute(
 @Composable
 private fun RecordingRouteEffects(
     uiState: RecordingUiState,
+    locationRequests: PreciseLocationRequests,
     onPermissionResult: (Boolean) -> Unit,
     onConsumeNavigation: () -> Unit,
     onSaved: (HikeId) -> Unit,
@@ -124,9 +126,9 @@ private fun RecordingRouteEffects(
     onOpenPhoto: (HikeId, String) -> Unit
 ) {
     val view = LocalView.current
-    RecordingLocationPermissionEffect(
-        requestLocationPermission = uiState.requestLocationPermission,
-        onPermissionResult = onPermissionResult
+    PreciseLocationRequestEffect(
+        requests = locationRequests,
+        onAnswered = { grantedFine, _ -> onPermissionResult(grantedFine) }
     )
     LaunchedEffect(uiState.savedHikeId, uiState.discardCompleted) {
         uiState.savedHikeId?.let { hikeId ->
@@ -173,38 +175,6 @@ private fun RecordingKeptShareEffect(pendingShare: PreparedShareFile?, onShareSh
                 title = title
             )
         )
-    }
-}
-
-@Composable
-private fun RecordingLocationPermissionEffect(
-    requestLocationPermission: Boolean,
-    onPermissionResult: (Boolean) -> Unit
-) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        onPermissionResult(results[Manifest.permission.ACCESS_FINE_LOCATION] == true)
-    }
-
-    LaunchedEffect(requestLocationPermission) {
-        if (!requestLocationPermission) return@LaunchedEffect
-        // Wait until the hosting Activity is visible and resumed before starting a while-in-use
-        // location foreground service on Android 16+.
-        lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {}
-        val hasFine = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasFine) {
-            onPermissionResult(true)
-        } else {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-        }
     }
 }
 
