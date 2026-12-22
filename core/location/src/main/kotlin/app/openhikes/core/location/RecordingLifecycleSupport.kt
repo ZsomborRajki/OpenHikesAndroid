@@ -653,26 +653,12 @@ internal class RecordingLifecycleSupport(
         )
         seed?.let(::adoptCarriedSeed)
         if (!registrationGuard.startForegroundService()) {
-            // To its end though the screen that asked is gone, or it would look recorded and not be.
-            withContext(NonCancellable) { settleRefusedStart(carriesPoints) }
+            registrationGuard.settleRefusedStart(carriesPoints, ::discard)
             return
         }
         if (!registrationGuard.startLocation(pauseJournalOnFailure = true)) return
         locationOffPause.startSensorsOrBegin(activatedAtMillis)
         runtime.publishSnapshots()
-    }
-
-    /**
-     * Android refused the service to a recording just begun. One that holds the ground a walk covered
-     * is kept, paused as after a refused Resume; one that holds nothing yet is taken back, journal
-     * and draft, so that no empty recording comes of a Start that failed.
-     */
-    private suspend fun settleRefusedStart(carriesPoints: Boolean) {
-        if (carriesPoints) {
-            registrationGuard.pauseWithoutService()
-        } else if (discard()) {
-            runtime.fail(RecordingFailure.StartRefused)
-        }
     }
 
     /**
@@ -800,15 +786,26 @@ private class RecordingRegistrationGuard(
         }
     }
 
-    /** Leaves a recording that never got its service in the pause a refused Resume leaves it in. */
-    suspend fun pauseWithoutService() {
-        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
-        liveTrailMatcher.cancelPrefetches()
-        journal.pauseSafely(clock.now().toEpochMilli())
-        runtime.stateFlow.value = runtime.stateFlow.value.movedTo(RecordingPhase.PAUSED)
-            .copy(failure = RecordingFailure.ResumeRefused)
-        runtime.publishSnapshots()
-    }
+    /**
+     * Android refused the service to a recording just begun. One that holds the ground a walk covered
+     * is kept, paused as after a refused Resume; one that holds nothing yet is taken back, journal
+     * and draft, so that no empty recording comes of a Start that failed.
+     *
+     * To its end though the screen that asked is gone, or it would look recorded and not be.
+     */
+    suspend fun settleRefusedStart(carriesPoints: Boolean, discard: suspend () -> Boolean) =
+        withContext(NonCancellable) {
+            if (carriesPoints) {
+                liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+                liveTrailMatcher.cancelPrefetches()
+                journal.pauseSafely(clock.now().toEpochMilli())
+                runtime.stateFlow.value = runtime.stateFlow.value.movedTo(RecordingPhase.PAUSED)
+                    .copy(failure = RecordingFailure.ResumeRefused)
+                runtime.publishSnapshots()
+            } else if (discard()) {
+                runtime.fail(RecordingFailure.StartRefused)
+            }
+        }
 
     /** Whether the service runs in the foreground now, `false` when Android refused it. */
     suspend fun startForegroundService(): Boolean = try {
