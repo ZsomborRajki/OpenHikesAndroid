@@ -21,7 +21,7 @@ internal class RecordingStarts(
     private val runtime: RecordingSessionRuntime,
     private val engineMutex: Mutex,
     private val scope: CoroutineScope,
-    /** Takes back a recording that shows already and never ran, journal included. */
+    /** Takes back the recording this start opened, which shows already and never ran, journal included. */
     private val takeBack: suspend () -> Unit
 ) {
     private val pending = AtomicInteger()
@@ -42,6 +42,7 @@ internal class RecordingStarts(
     /** What the engine does not know how to fail on still reaches a caller that waits, but it may be alone. */
     @Suppress("TooGenericExceptionCaught") // Whatever it is, a hiker who went Back must hear of it.
     private suspend fun startOrFail(start: suspend () -> Unit) {
+        runtime.sessionOpenedByStart = null
         try {
             start()
         } catch (cancelled: CancellationException) {
@@ -51,8 +52,14 @@ internal class RecordingStarts(
             when {
                 current.sessionId == null ->
                     runtime.fail(RecordingFailure.StartRefused, endLocationUpdates = false)
-                // Its session shows a moment before Android is asked for fixes: it only looks recorded.
-                current.isCapturingFixes && !current.isLocationConfirmed -> takeBack()
+                // A session shows a moment before Android is asked for fixes: it only looks recorded.
+                current.isCapturingFixes && !current.isLocationConfirmed ->
+                    if (current.sessionId == runtime.sessionOpenedByStart) {
+                        takeBack()
+                    } else {
+                        // An older one, as recovery brings back, holds a hike: it fails, and all of it is kept.
+                        runtime.fail(RecordingFailure.LocationUnavailable)
+                    }
             }
             throw unforeseen
         }

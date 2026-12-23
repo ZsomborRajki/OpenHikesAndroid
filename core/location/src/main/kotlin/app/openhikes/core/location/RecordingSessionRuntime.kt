@@ -146,6 +146,9 @@ internal class RecordingSessionRuntime(
     @Volatile
     var carriedSeed: RecordingSeed? = null
 
+    /** The session the start under way opened: the only one it may take back. */
+    var sessionOpenedByStart: String? = null
+
     /** The seed of a start that failed before any session took it. */
     val seedRetry = SeedRetry()
     private var carriedSeedAskedAt: Int = 0

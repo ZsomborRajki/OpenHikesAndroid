@@ -547,6 +547,7 @@ internal class RecordingLifecycleSupport(
             title = draftTitle,
             carryingPoints = seed?.points.orEmpty()
         )
+        runtime.sessionOpenedByStart = sessionId
         if (!isActivationStillWanted(activationId)) {
             runCatching { journal.discardIfSessionIs(sessionId) }
             return
