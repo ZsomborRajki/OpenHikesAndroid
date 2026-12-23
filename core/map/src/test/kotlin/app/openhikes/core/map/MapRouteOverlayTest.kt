@@ -118,27 +118,6 @@ class MapRouteOverlayTest {
     }
 
     @Test
-    fun libraryLineRenderPlanUsesOpaqueTintTheMapsBorderAndFadedLayerAlpha() {
-        val overlay = MapLibraryLineOverlay(
-            hikeId = HikeId("h-lib"),
-            tintHex = "#D85A1780",
-            runs = listOf(
-                listOf(
-                    app.openhikes.core.model.GeoCoordinate(47.7, 12.8),
-                    app.openhikes.core.model.GeoCoordinate(47.71, 12.81)
-                )
-            )
-        )
-        val plan = buildLibraryLineRenderPlan(overlay, MapLineOutline.OverLightMap)
-        assertThat(plan.lineColor.alpha).isWithin(1e-6f).of(1.0f)
-        assertThat(plan.lineColor).isEqualTo(Color(0xFFD85A17))
-        assertThat(plan.borderColor).isEqualTo(Color.Black)
-        assertThat(plan.lineWidthDp).isWithin(1e-6f).of(3.5f)
-        assertThat(plan.borderWidthDp).isGreaterThan(plan.lineWidthDp)
-        assertThat(plan.opacity).isWithin(1e-6f).of(0.6f)
-    }
-
-    @Test
     fun mapRouteOverlayCarriesShadedStretchesAndBuildsBlendedGeoJsonFeatures() {
         val a = app.openhikes.core.model.GeoCoordinate(47.700, 12.830)
         val b = app.openhikes.core.model.GeoCoordinate(47.704, 12.830)

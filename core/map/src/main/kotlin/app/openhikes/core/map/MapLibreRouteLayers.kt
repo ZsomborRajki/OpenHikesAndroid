@@ -51,8 +51,6 @@ internal const val PAUSED_GAP_LENGTH = 2.5
 private const val SELECTED_WIDTH_BONUS_DP = 1.5f
 internal const val SELECTED_OPACITY = 1.0f
 private const val UNSELECTED_OPACITY = 0.88f
-private const val LIBRARY_LINE_OPACITY = 0.6f
-private const val LIBRARY_LINE_WIDTH_DP = 3.5f
 private const val BORDER_MULTIPLIER = 2f
 private const val ICON_PADDING_DP = 4f
 private const val HALF_DIVISOR = 2f
@@ -92,69 +90,6 @@ internal data class WalkedRouteRenderPlan(
     val borderDashArray: List<Number>?,
     val chevronSpec: RouteChevronRenderSpec?
 )
-
-internal data class LibraryLineRenderPlan(
-    val lineColor: Color,
-    val lineWidthDp: Float,
-    val borderColor: Color,
-    val borderWidthDp: Float,
-    val opacity: Float
-)
-
-/**
- * How one of the library's lines is drawn: its own tint, outlined as [outline] says for a line
- * nobody picked a border for, line and outline faded together.
- */
-internal fun buildLibraryLineRenderPlan(line: MapLibraryLineOverlay, outline: MapLineOutline): LibraryLineRenderPlan {
-    val parsed = parseHexColorOrDefault(
-        line.tintHex,
-        parseHexColorOrDefault(RouteTint.DEFAULT_HEX, Color.Green)
-    )
-    val opaqueTint = parsed.copy(alpha = 1.0f)
-    val borderOutsetDp = RouteBorder.width(LIBRARY_LINE_WIDTH_DP.toDouble()).toFloat() * BORDER_MULTIPLIER
-    return LibraryLineRenderPlan(
-        lineColor = opaqueTint,
-        lineWidthDp = LIBRARY_LINE_WIDTH_DP,
-        borderColor = outline.color,
-        borderWidthDp = LIBRARY_LINE_WIDTH_DP + borderOutsetDp,
-        opacity = LIBRARY_LINE_OPACITY
-    )
-}
-
-/**
- * Draws every unselected finished hike in the user's library faded beneath the selected route,
- * oldest first so the newest hike renders on top, each outlined as the map says ([outline]).
- */
-@Composable
-@MaplibreComposable
-internal fun LibraryLineOverlayLayers(libraryLines: List<MapLibraryLineOverlay>, outline: MapLineOutline) {
-    for (line in libraryLines.asReversed()) {
-        if (line.runs.isEmpty()) continue
-        key("library-${line.hikeId.value}") {
-            val plan = remember(line.tintHex, outline) { buildLibraryLineRenderPlan(line, outline) }
-            val sourceData = remember(line.runs) { buildMultiLineFeatureCollection(line.runs) }
-            val source = rememberGeoJsonSource(data = sourceData)
-            LineLayer(
-                id = "library-line-border-${line.hikeId.value}",
-                source = source,
-                color = const(plan.borderColor),
-                width = const(plan.borderWidthDp.dp),
-                opacity = const(plan.opacity),
-                cap = const(LineCap.Round),
-                join = const(LineJoin.Round)
-            )
-            LineLayer(
-                id = "library-line-stroke-${line.hikeId.value}",
-                source = source,
-                color = const(plan.lineColor),
-                width = const(plan.lineWidthDp.dp),
-                opacity = const(plan.opacity),
-                cap = const(LineCap.Round),
-                join = const(LineJoin.Round)
-            )
-        }
-    }
-}
 
 /**
  * Draws each of [routes] in its own style, a border its owner never picked drawn as [outline] says.
