@@ -1031,11 +1031,8 @@ internal class DefaultTrailWalkController @Inject constructor(
      * Whether the walk just stored was taken back for a recording the hiker asked for meanwhile, which
      * outranks it. One that cannot be taken back goes on, as a relaunch would bring it back anyway.
      */
-    private suspend fun takenBackForRecordingLocked(record: TrailWalkRecord): Boolean =
-        runtime.recordingComesFirst() &&
-            withContext(NonCancellable) {
-                hikeRepository.saveWalkInProgress(HikeId(record.hikeId), null).isSuccess
-            }
+    private suspend fun takenBackForRecordingLocked(record: TrailWalkRecord): Boolean = runtime.recordingComesFirst() &&
+        withContext(NonCancellable) { hikeRepository.saveWalkInProgress(HikeId(record.hikeId), null).isSuccess }
 
     /** No walk came of a start: lets go of the clock, and of the service and GPS an arrival had running for it. */
     private fun letGoOfUnstoredWalkLocked(wasArriving: Boolean, now: Long) {
