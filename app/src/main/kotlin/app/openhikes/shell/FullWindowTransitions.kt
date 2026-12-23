@@ -14,18 +14,19 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.defaultPopTransitionSpec
 import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
 import androidx.navigation3.ui.defaultTransitionSpec
-import app.openhikes.core.ui.navigation.FullWindowRoute
 
-/** Entry metadata marking a [FullWindowRoute], which the shell draws over the whole window. */
+/** Entry metadata marking a route the shell draws over the whole window. */
 private const val FULL_WINDOW_ENTRY = "openhikes.fullWindowEntry"
 
 /**
- * Marks the entries of [FullWindowRoute]s so [FullWindowTransitions] can tell them from the
- * sheet's screens.
+ * Marks the entries of the routes drawn over the whole window in [shellLayout] (see [fillsWindow]) so
+ * [FullWindowTransitions] can tell them from the sheet's screens.
  */
-internal fun ((NavKey) -> NavEntry<NavKey>).markingFullWindowEntries(): (NavKey) -> NavEntry<NavKey> = { key ->
+internal fun ((NavKey) -> NavEntry<NavKey>).markingFullWindowEntries(
+    shellLayout: ShellLayout
+): (NavKey) -> NavEntry<NavKey> = { key ->
     val entry = this(key)
-    if (key is FullWindowRoute) {
+    if (key.fillsWindow(shellLayout)) {
         NavEntry(key = key, contentKey = entry.contentKey, metadata = entry.metadata + (FULL_WINDOW_ENTRY to true)) {
             entry.Content()
         }
@@ -39,13 +40,14 @@ private val Scene<NavKey>.fillsWindow: Boolean
 
 /**
  * Transitions of the one `NavDisplay` the shell moves out of the sheet or side panel into the
- * whole window while a [FullWindowRoute] is on top, and back again.
+ * whole window while a route that fills it is on top, and back again.
  *
  * Between two screens in the same place the usual crossfade plays. Across that edge it would draw
  * the screen beneath over the whole window for a moment, or squeeze the full-window screen into
  * the sheet, so the screen being left goes at once: a full-window screen fades in over the map,
  * and closing one cuts straight back to the sheet. The full-window screen plays its own way out,
- * as the photo viewer does when dragged down or followed by the back gesture.
+ * as the photo viewer does when dragged down or followed by the back gesture, and [SettingsWindow]
+ * for the latter.
  */
 internal object FullWindowTransitions {
     private val defaultPush = defaultTransitionSpec<NavKey>()

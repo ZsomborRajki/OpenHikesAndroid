@@ -123,8 +123,8 @@ class OpenHikesLiveResizeTest {
         assertSidePanelPreservesSettingsAndFitsViewport(fakeRenderer)
 
         windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(411f, 891f)
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
     }

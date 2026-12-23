@@ -1124,6 +1124,13 @@ own crash-safe journal and hands it to the phone's library.
     map on compact windows. The docked field sits at the top of the side
     panel on wide windows. Both share one `HomeSearchViewModel` and keep
     Settings inside the 48dp search pill, which grows with the text.
+  - Settings leaves the sheet (`SettingsPlacement.kt`, `:app`). In the
+    bottom-sheet layout `SettingsWindow` gives it the whole window, over the
+    sheet, which keeps its height for the way back. In the side-panel layout
+    `MapSidePanel` grows to the window’s edges and `SettingsMapScrim` dims the
+    map. Both hold the one `NavDisplay`, so turning the phone keeps the page. The
+    map is hidden from TalkBack in either. Map credits and an activity under way
+    stay up beside the panel.
   - A place picked from search opens `SearchedPlaceRoute` (`:feature:map`):
     `SheetHeader` with the place’s name and address, *Weather* and *Trails
     nearby* buttons, and its coordinates. Its ViewModel pins the place through

@@ -21,7 +21,6 @@ internal data class ForecastDetent(val route: String, val before: SheetDetent) :
 /** The heights the sheet had before screens that set their own, to give back as those close. */
 @Stable
 internal class SheetDetentMemory(
-    val beforeSettingsState: MutableState<SheetDetent?>,
     val beforeMapModesState: MutableState<SheetDetent?>,
     beforeForecastsState: MutableState<List<ForecastDetent>>
 ) {
@@ -63,10 +62,9 @@ internal class SheetDetentMemory(
 
 @Composable
 internal fun rememberSheetDetentMemory(): SheetDetentMemory {
-    val beforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val beforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val beforeForecastsState = rememberSaveable { mutableStateOf(emptyList<ForecastDetent>()) }
-    return remember(beforeSettingsState, beforeMapModesState, beforeForecastsState) {
-        SheetDetentMemory(beforeSettingsState, beforeMapModesState, beforeForecastsState)
+    return remember(beforeMapModesState, beforeForecastsState) {
+        SheetDetentMemory(beforeMapModesState, beforeForecastsState)
     }
 }

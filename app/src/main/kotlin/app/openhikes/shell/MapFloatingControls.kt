@@ -109,7 +109,7 @@ data class MapCameraChromeState(
  * explaining them may go.
  *
  * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
- * way, for the hiker who tapped the map to see it bare.
+ * way, for the hiker who tapped the map to see it bare, and while Settings dims it.
  */
 @Composable
 fun MapFloatingControls(

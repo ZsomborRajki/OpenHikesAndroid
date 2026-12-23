@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -92,12 +91,12 @@ class OpenHikesAdaptiveShellTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
 
-        // Resize back to compact portrait phone: bottom sheet returns with Settings still open.
+        // Resize back to compact portrait phone: Settings is still open, over the whole window again.
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
         composeRule.activityRule.scenario.recreate()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
     }
 
     @Test
@@ -167,28 +166,6 @@ class OpenHikesAdaptiveShellTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsFocused()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK))
-    }
-
-    @Test
-    fun settingsAtHalfDetentKeepsVersionRowWithinVisibleSheetBounds() {
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-
-        // Settings opens at EXPANDED; cycling handle twice moves EXPANDED -> PEEK -> HALF.
-        composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_ATTRIBUTION))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
-        composeRule.waitForIdle()
-
-        val rootBounds = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot()
-        val sheetBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
-        assertThat(sheetBounds.top).isGreaterThan(rootBounds.height * 0.3f)
-        assertThat(sheetBounds.top).isLessThan(rootBounds.height * 0.65f)
-
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_ABOUT).performScrollTo().performClick()
-        composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).performScrollTo().assertIsDisplayed()
-        val versionBounds = composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).getUnclippedBoundsInRoot()
-        assertThat(versionBounds.bottom).isAtMost(rootBounds.bottom)
     }
 
     @Test

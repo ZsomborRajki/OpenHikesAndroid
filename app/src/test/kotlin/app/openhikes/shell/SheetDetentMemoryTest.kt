@@ -11,7 +11,7 @@ import org.junit.Test
 
 /** Each open forecast gives back the sheet's height from before it, whichever closes first. */
 class SheetDetentMemoryTest {
-    private val memory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(null), mutableStateOf(emptyList()))
+    private val memory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(emptyList()))
     private val trail = HikeDetailRoute(HikeId("h-1"))
     private val storm = PlaceWeatherRoute(name = "Thumsee", latitude = 47.72, longitude = 12.83)
 

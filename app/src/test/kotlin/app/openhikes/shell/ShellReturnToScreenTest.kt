@@ -122,7 +122,7 @@ class ShellReturnToScreenTest {
         val backStack = NavBackStack(*routes)
         return ShellNavControllers(
             sheetDetentState = mutableStateOf(detent),
-            detentMemory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(null), mutableStateOf(emptyList())),
+            detentMemory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(emptyList())),
             isSearchActiveState = mutableStateOf(false),
             isCommunitySelectedState = mutableStateOf(false),
             backStack = backStack,
