@@ -58,5 +58,12 @@ object WatchTestTags {
     const val JUNCTION_CUE = "watch_follow_junction_cue"
     const val STOP_FOLLOWING = "watch_follow_stop"
 
+    const val OPEN_MAP = "watch_trail_open_map"
+    const val TRAIL_MAP = "watch_trail_map"
+    const val MAP_ACTION = "watch_trail_map_action"
+    const val MAP_STATUS = "watch_trail_map_status"
+    const val MAP_CREDIT = "watch_trail_map_credit"
+    const val MAP_CREDITS = "watch_trail_map_credits"
+
     fun trailRow(hikeId: String): String = "watch_home_trail_$hikeId"
 }

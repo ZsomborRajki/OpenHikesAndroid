@@ -312,6 +312,35 @@ class OpenHikesVectorTileProvidersTest {
             .containsNoDuplicates()
     }
 
+    /** Ground browsed before is held, also where the server had nothing; one further out is not enough. */
+    @Test
+    fun aTileIsHeldFromADownloadAHikeOrTheMapAtItsOwnZoomOnly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            enqueue(MockResponse.Builder().code(204).build())
+            start()
+        }
+        try {
+            val downloaded = TileAddress(5, 17, 11)
+            val policy = SwitchedPolicy(isOnline = true)
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val provider =
+                createBasemapProvider(stubOfflineSource(downloaded to MVT_BYTES), policy, baseUrl, dispatcher)
+            provider.loadTile(TileCoordinate(14, 8_587L, 5_548L))
+            provider.loadTile(TileCoordinate(14, 8_588L, 5_548L))
+            policy.setOnline(false)
+
+            assertThat(provider.holds(downloaded)).isTrue()
+            assertThat(provider.holds(TileAddress(14, 8_587, 5_548))).isTrue()
+            assertThat(provider.holds(TileAddress(14, 8_588, 5_548))).isTrue()
+            assertThat(provider.holds(TileAddress(14, 8_589, 5_548))).isFalse()
+            assertThat(provider.holds(TileAddress(15, 17_174, 11_096))).isFalse()
+        } finally {
+            server.close()
+        }
+    }
+
     private fun TestScope.createBasemapProvider(
         offlineSource: OfflineTileArchiveSource,
         policy: TileNetworkPolicy,

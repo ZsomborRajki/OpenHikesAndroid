@@ -819,13 +819,15 @@ own crash-safe journal and hands it to the phone's library.
   retried), `trail` (phone sends one hike's `WatchTrail`, ≤ 96 KiB),
   `trail/received` (the watch's receipt, before the phone says "Sent"),
   `trail/check` (the watch names its kept trails and revisions) answered by a
-  refreshed `trail` or `trail/gone`, and the walk transfer (encoded by
+  refreshed `trail` or `trail/gone`, `trail/map/request` (the watch asks for a
+  block of a kept trail's map) answered by one `trail/map/picture` for each
+  square (both encoded by `WatchTrailMapCodec`), and the walk transfer (encoded by
   `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
   `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
   offer what it keeps). `settings` tells the watch whether the phone's
   Auto-Pause switch is on (`WatchSettingsLink`): as the phone app starts, when
   the switch is turned, and at each `recording/request` and `walk/offer`. Only
-  the offer starts a phone app that is not running, so a watch that was out of
+  the walk transfer and `trail/map/request` start a phone app that is not running, so a watch that was out of
   reach of a change can hold the old switch until then, or until the phone app
   is next opened.
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
@@ -878,13 +880,39 @@ own crash-safe journal and hands it to the phone's library.
   `FileWatchTrailStore` keeps it in one file in `noBackupFilesDir`, deleted when
   empty. The phone's library stays the authority: it keeps no list of what it
   sent.
+- **A trail's map (`WatchTrailMap`, `:core:model`):** Wear OS maps take no tile
+  overlays and `:wear` has no renderer, so the phone draws the map and the watch
+  keeps pictures of it: web-map squares of 384 px, a few over the whole trail
+  and one row along its walked line at the finest zoom, up to 16, that stays
+  within 160 pictures. Both sides work the same squares out from the line that
+  was sent, so none are listed. The watch (`WatchTrailMapRepository`) asks for
+  what it lacks a block at a time (`WatchMapBlock`, at most 4 × 4 squares,
+  which the phone draws in one go), waits for each block's answers, goes on to
+  the next trail after two blocks in a row the phone could not draw, and ends
+  the round when the phone goes quiet or out of reach, which it checks before
+  each block; the next round starts when a trail arrives, the app opens, the
+  phone comes back, or a picture arrives that no round waits for (Android had
+  closed the app), and skips what is held. A round nobody asked for waits while
+  either device records. On the phone, `WatchTrailMapReceiver` queues expedited
+  work for each watch (`WatchTrailMapWorker`), because Android freezes a
+  background process long before a block is drawn; `WatchTrailMapDrawer`
+  answers only for squares of a hike in the library, with
+  `TrailMapPictureRenderer`'s dark look, in WebP of about 8 KB. A 5.5 km trail
+  comes to about 45 pictures and 360 KB. `FileWatchMapPictureStore` keeps them
+  in `noBackupFilesDir/trail-maps`, by square, so trails share them, and
+  squares no kept trail needs are deleted.
 - **Following on the watch:** `WatchTrailFollower` (`:core:model`) applies the
   phone's own rules (`LocationFixPolicy`, `RouteProfile`, `TrailWalkCoverage`,
   `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
   inside a `location` foreground service (`TrailFollowService`, not exported)
   that runs only while following and stops at the trail's end. Following
   records nothing. Its ongoing activity steps aside while the phone or the
-  watch records.
+  watch records. `TrailMapScreen` shows the hiker on the trail's map with their
+  heading (`WatchCompass`, listened to only there, lit). It draws the line even
+  with no pictures, never joins it across a pause, names the map's sources
+  whenever a picture is drawn (their full credits end the two screens it opens
+  from), and with the wrist down shows thin lines on black, moving
+  the hiker at the ambient tick.
 - **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
   Start to Stop. Start asks the phone first and refuses while it records or has
   not answered (`WatchStartRefusal`), so there are never two owners of one

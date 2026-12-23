@@ -32,8 +32,10 @@ import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.surfaces.FakeInterruptedHikeSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.WatchSurfacesSync
+import app.openhikes.wear.trail.InMemoryWatchMapPictureStore
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.METERS_PER_DEGREE
+import app.openhikes.wear.trail.WatchTrailMapRepository
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
@@ -145,7 +147,21 @@ class TrailsViewModelTest {
         // What the app's start does with a walk kept for the phone: it reads the journal, no more.
         recorder.load()
         runCurrent()
-        return TrailsViewModel(trails, follow, location, mirror, recorder, sender, surfaces)
+        val maps = WatchTrailMapRepository(phone, InMemoryWatchMapPictureStore(), trails, { false }, backgroundScope)
+        return TrailsViewModel(trails, maps, follow, location, mirror, recorder, sender, surfaces)
+    }
+
+    /** Opening the app is an ask for the pictures a kept trail still lacks. */
+    @Test
+    fun openingTheAppAsksThePhoneForTheMapOfAKeptTrail() = runTest {
+        trailStore.stored = WatchTrailShelf().accept(watchTrail(), nowEpochMillis = 1L).first
+        val viewModel = process()
+        assertThat(phone.sent).doesNotContain(WatchLinkPaths.TRAIL_MAP_REQUEST)
+
+        viewModel.onShown()
+        runCurrent()
+
+        assertThat(phone.sent).contains(WatchLinkPaths.TRAIL_MAP_REQUEST)
     }
 
     @Test

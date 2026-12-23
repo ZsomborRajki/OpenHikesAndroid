@@ -122,6 +122,10 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             showsHikingRoutes = showsHikingRoutes
         )
 
+        /** The OpenHikes map drawn off screen, for a share card or a watch: no relief, no hiking routes. */
+        val forMapPictures: MapAttribution
+            get() = forOpenHikes(showsHikingRoutes = false)
+
         fun forOpenHikesTerrain(showsHikingRoutes: Boolean): MapAttribution = withOptionalHikingRoutes(
             base = listOf(openStreetMap, esaWorldCover, copernicusDem),
             showsHikingRoutes = showsHikingRoutes

@@ -17,12 +17,13 @@ data class TrailMapPictureRequest(
 )
 
 /**
- * Seam drawing an OpenHikes map into a picture with no map on screen, for a share card.
+ * Seam drawing an OpenHikes map into a picture with no map on screen, for a share card or a watch.
  *
- * Returns `null` whenever the whole map cannot be had: no connection and no downloaded map covering
- * the ground, Data Saver on a metered network with none downloaded, a map square that failed, or a
- * renderer that cannot draw. Never asks for anything a visible map would not: the downloaded maps
- * first, then OpenHikes's own map squares while a connection is allowed. Cancelling the caller
+ * Returns `null` whenever the whole map cannot be had: with no connection, or Data Saver on a metered
+ * network, ground the device does not hold all of (a downloaded map, squares browsed before or kept near
+ * a hike), a map square that failed, or a renderer that cannot draw. Never asks for anything a visible
+ * map would not: the downloaded maps first, then OpenHikes's own map squares while a connection is
+ * allowed. Cancelling the caller
  * cancels the drawing.
  *
  * The picture is opaque and [TrailMapPictureRequest.pixelWidth] by

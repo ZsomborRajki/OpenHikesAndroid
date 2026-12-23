@@ -82,6 +82,21 @@
     <string name="follow_permission_needed">Allow precise location to follow a trail with your watch.</string>
     <string name="follow_permission_allow">Allow</string>
     <string name="follow_refusal_service">This watch couldn’t start following this trail. Try again.</string>
+    <string name="map_action">Map</string>
+    <string name="map_description">Map of %1$s</string>
+    <string name="map_follow_location">Follow your location</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_show_whole_trail">Show the whole trail</string>
+    <string name="map_nearest_trail">Nearest point of the trail: %1$s, %2$s</string>
+    <string name="map_facing">Facing: %1$s</string>
+    <string name="compass_north">north</string>
+    <string name="compass_northeast">northeast</string>
+    <string name="compass_east">east</string>
+    <string name="compass_southeast">southeast</string>
+    <string name="compass_south">south</string>
+    <string name="compass_southwest">southwest</string>
+    <string name="compass_west">west</string>
+    <string name="compass_northwest">northwest</string>
 
     <!-- Location switched off in the watch’s settings, said of a followed trail and of a hike alike. -->
     <string name="location_off_title">Location is off</string>

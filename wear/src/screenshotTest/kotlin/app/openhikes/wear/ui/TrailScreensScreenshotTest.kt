@@ -61,6 +61,7 @@ fun TrailDetailPreview() {
             serviceRefused = false,
             onFollow = {},
             onOpenFollow = {},
+            onOpenMap = {},
             onRemove = {}
         )
     }
@@ -78,6 +79,7 @@ fun TrailDetailLocationOffPreview() {
             serviceRefused = false,
             onFollow = {},
             onOpenFollow = {},
+            onOpenMap = {},
             onRemove = {},
             locationOff = true
         )
@@ -91,7 +93,7 @@ fun TrailFollowJunctionAheadPreview() {
     // The long name, so the heading's full wrap is pinned.
     val state = WatchScreenshotFixtures.following(WatchScreenshotFixtures.ridgeTrail)
     WatchScreenshotHost {
-        TrailFollowScreen(state = state, onStop = {}, onDismissCue = {})
+        TrailFollowScreen(state = state, onOpenMap = {}, onStop = {}, onDismissCue = {})
     }
 }
 
@@ -101,6 +103,11 @@ fun TrailFollowJunctionAheadPreview() {
 fun TrailFollowJunctionCuePreview() {
     val cue = ShownJunctionCue(id = 1, cue = JunctionCue(junctionIndex = 0, JunctionManeuver.KEEP_LEFT, 140.0))
     WatchScreenshotHost {
-        TrailFollowScreen(state = WatchScreenshotFixtures.following(cue = cue), onStop = {}, onDismissCue = {})
+        TrailFollowScreen(
+            state = WatchScreenshotFixtures.following(cue = cue),
+            onOpenMap = {},
+            onStop = {},
+            onDismissCue = {}
+        )
     }
 }

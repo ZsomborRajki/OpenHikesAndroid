@@ -58,6 +58,24 @@ class WatchTrailFollowerTest {
     }
 
     @Test
+    fun thePositionForTheMapIsTheLastGoodFixAndTheTrailsNearestPoint() {
+        val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)
+        assertThat(follower.position).isNull()
+
+        follower.onFix(fixAt(500.0, metersEast = 120.0), now, junctionWarningsEnabled = true)
+        val strayed = checkNotNull(follower.position)
+        follower.onFix(fixAt(900.0, accuracy = 500.0), now, junctionWarningsEnabled = true)
+
+        assertThat(follower.reading.isOnTrail).isFalse()
+        assertThat(strayed.offTrailMeters).isWithin(2.0).of(120.0)
+        assertThat(strayed.nearestOnTrail.longitude).isWithin(1e-6).of(8.0)
+        assertThat(strayed.nearestOnTrail.latitude).isWithin(1e-5).of(strayed.coordinate.latitude)
+        assertThat(strayed.courseDegrees).isEqualTo(0.0)
+        // The second fix was too poor to say anything.
+        assertThat(follower.position).isEqualTo(strayed)
+    }
+
+    @Test
     fun aJunctionIsWarnedAheadAndAtItOnceEach() {
         val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)
 

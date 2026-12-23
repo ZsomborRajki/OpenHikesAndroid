@@ -18,6 +18,7 @@ import app.openhikes.wear.trail.METERS_PER_DEGREE
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -141,6 +143,22 @@ class TrailFollowControllerTest {
             checkNotNull(controller.state.value).reading
         }
         return Followed(readings, taps.toList())
+    }
+
+    /** The map moves the hiker by itself: a fix that changes no figure does not redraw the screen's figures. */
+    @Test
+    fun theHikersPositionIsToldApartFromTheFiguresAndEndsWithTheFollow() = runTest {
+        val controller = controller(keptTrails())
+        assertThat(controller.position.value).isNull()
+
+        follow(controller, northward(from = 0, to = 200))
+        val position = checkNotNull(controller.position.value)
+        assertThat(position.coordinate.latitude).isWithin(1e-9).of(46.0 + 200.0 / METERS_PER_DEGREE)
+        assertThat(position.fixEpochMillis).isEqualTo(clock.now().toEpochMilli())
+
+        controller.stop()
+        runCurrent()
+        assertThat(controller.position.value).isNull()
     }
 
     @Test
@@ -287,6 +305,67 @@ class TrailFollowControllerTest {
 
         controller.dismissCue(checkNotNull(state.cue).id)
         assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** A warning is over when its time is, whether or not a screen shows it. */
+    @Test
+    fun aJunctionWarningEndsByItself() = runTest {
+        val controller = controller(keptTrails())
+        val raised = warned(controller)
+
+        advanceTimeBy(TrailFollowController.CUE_SHOWN_MILLIS - 1)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isEqualTo(raised)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** The wrist is down and the watch asleep between two fixes, so nothing but the clock counted. */
+    @Test
+    fun aJunctionWarningSleptThroughIsGoneAtTheNextFix() = runTest {
+        val controller = controller(keptTrails())
+        warned(controller)
+
+        clock.advanceMonotonicBy(Duration.ofMillis(TrailFollowController.CUE_SHOWN_MILLIS))
+        walkTo(960.0)
+        runCurrent()
+
+        assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** Fixes are matched against the line the follow began with, so the map has to show that one. */
+    @Test
+    fun aNewerCopyOfTheTrailLeavesTheFollowedOneAsItWas() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        assertThat(controller.trail.value).isNull()
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+
+        val newer = watchTrail().copy(title = "Redrawn", sentAtEpochMillis = watchTrail().sentAtEpochMillis + 1)
+        val payload = checkNotNull(WatchLinkCodec.encodeTrail(newer, isRefresh = true))
+        trails.receive(WearableMessage("phone", WatchLinkPaths.TRAIL, payload))
+        runCurrent()
+
+        assertThat(trails.shelf.value?.trail("hike-1")?.title).isEqualTo("Redrawn")
+        assertThat(controller.trail.value?.title).isEqualTo(watchTrail().title)
+        controller.stop()
+        assertThat(controller.trail.value).isNull()
+    }
+
+    /** Walks up to the junction until the follow warns of it. */
+    private fun TestScope.warned(controller: TrailFollowController): ShownJunctionCue {
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        var at = 0.0
+        while (controller.state.value?.cue == null && at <= 950.0) {
+            walkTo(at)
+            runCurrent()
+            at += 10.0
+        }
+        return checkNotNull(controller.state.value?.cue)
     }
 
     @Test

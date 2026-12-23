@@ -59,7 +59,7 @@ class WatchFiguresLocaleTest {
     private fun showFollowing() {
         composeRule.setContent {
             OpenHikesWatchTheme(useDynamicColor = false) {
-                AppScaffold { TrailFollowScreen(state = following, onStop = {}, onDismissCue = {}) }
+                AppScaffold { TrailFollowScreen(state = following, onOpenMap = {}, onStop = {}, onDismissCue = {}) }
             }
         }
     }

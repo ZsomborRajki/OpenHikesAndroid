@@ -85,6 +85,7 @@ class TrailNameStyleTest {
                 serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
+                onOpenMap = {},
                 onRemove = {}
             )
         }
@@ -94,7 +95,7 @@ class TrailNameStyleTest {
 
     @Test
     fun theFollowsHeadingIsTheWholeNameUnhyphenated() {
-        show { TrailFollowScreen(state = following, onStop = {}, onDismissCue = {}) }
+        show { TrailFollowScreen(state = following, onOpenMap = {}, onStop = {}, onDismissCue = {}) }
 
         assertWholeHeading()
     }

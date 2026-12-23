@@ -418,9 +418,11 @@ contracts across every slice:
   Quick Settings tile uses (`RecordingController` pause/resume against the
   session, `QuickSettingsRecordingCoordinator.stopActiveRecording`), with no
   exported phone component; a phone recording outranks the watch's. Community,
-  photos, weather, and offline maps stay off the watch; a trail sent to it
-  carries only its simplified line, pause breaks, and junction turns, and
-  following it there records nothing. The watch's own recording pauses and
+  photos, weather, and offline countries stay off the watch; a trail sent to it
+  carries only its simplified line, pause breaks, and junction turns, and then
+  the map pictures along that line, which the phone draws at the watch's ask:
+  the watch itself never fetches or renders a map. Following the trail there
+  records nothing. The watch's own recording pauses and
   resumes itself by the phone's rule (`AutoPauseWatch`) and the phone's
   Auto-Pause switch; any other pause ends only with the hiker's Resume. A hike
   the watch records alone stays on the watch until the phone answers that it

@@ -22,8 +22,10 @@ import app.openhikes.wear.complication.ElapsedTimer
 import app.openhikes.wear.complication.SystemComplicationRefresher
 import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.PlatformWatchLocationSource
+import app.openhikes.wear.follow.SensorWatchCompass
 import app.openhikes.wear.follow.SystemFollowServiceStarter
 import app.openhikes.wear.follow.VibratorWristTapper
+import app.openhikes.wear.follow.WatchCompass
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
@@ -48,8 +50,10 @@ import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher
 import app.openhikes.wear.tile.SystemTileRefresher
+import app.openhikes.wear.trail.FileWatchMapPictureStore
 import app.openhikes.wear.trail.FileWatchTrailStore
 import app.openhikes.wear.trail.TrailLinkReceiver
+import app.openhikes.wear.trail.WatchMapPictureStore
 import app.openhikes.wear.trail.WatchTrailStore
 import dagger.Binds
 import dagger.Module
@@ -156,14 +160,20 @@ interface WatchSurfacesModule {
 }
 
 /**
- * Following a trail on the watch: where its trails are kept, its location, the wrist taps, and
- * the foreground service.
+ * Following a trail on the watch: where its trails and their map pictures are kept, its location and
+ * compass, the wrist taps, and the foreground service.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 interface WatchFollowModule {
     @Binds
     fun bindTrailStore(impl: FileWatchTrailStore): WatchTrailStore
+
+    @Binds
+    fun bindMapPictureStore(impl: FileWatchMapPictureStore): WatchMapPictureStore
+
+    @Binds
+    fun bindCompass(impl: SensorWatchCompass): WatchCompass
 
     @Binds
     fun bindLocationSource(impl: PlatformWatchLocationSource): WatchLocationSource

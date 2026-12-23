@@ -16,6 +16,21 @@ data class WatchFollowReading(
     val hasReachedEnd: Boolean
 )
 
+/**
+ * Where the watch's last good fix put the hiker, for the map. Apart from [WatchFollowReading]
+ * because it changes with every fix, and the figures, the tile and the watch face do not.
+ *
+ * @property courseDegrees the way the hiker was walking, from true north; `null` when standing.
+ * @property nearestOnTrail the matched place on the line, [offTrailMeters] away.
+ */
+data class WatchFollowPosition(
+    val coordinate: GeoCoordinate,
+    val courseDegrees: Double?,
+    val fixEpochMillis: Long,
+    val nearestOnTrail: GeoCoordinate,
+    val offTrailMeters: Double
+)
+
 data class WatchJunctionAhead(val maneuver: JunctionManeuver, val metersAhead: Double)
 
 /**
@@ -58,6 +73,10 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     )
         private set
 
+    /** `null` until a fix has been placed against the line. */
+    var position: WatchFollowPosition? = null
+        private set
+
     /**
      * Takes one fix. Returns the junction warning it makes due, its distance on the hike's
      * scale, or `null`. A fix the phone would refuse changes nothing.
@@ -77,6 +96,13 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         }
         anchor = step.anchor
         val projection = step.match ?: return null
+        position = WatchFollowPosition(
+            coordinate = fix.coordinate,
+            courseDegrees = LocationFixPolicy.course(fix),
+            fixEpochMillis = fix.timestampEpochMillis,
+            nearestOnTrail = projection.projectedCoordinate,
+            offTrailMeters = projection.offRouteMeters
+        )
         val along = projection.distanceAlongRouteMeters
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         val cue = junctionCue(along, projection.offRouteMeters, onTrail, junctionWarningsEnabled)

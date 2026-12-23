@@ -13,6 +13,7 @@ import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.surfaces.WatchSurfacesSync
+import app.openhikes.wear.trail.WatchTrailMapRepository
 import app.openhikes.wear.trail.WatchTrailRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class TrailsViewModel @Inject constructor(
     private val trails: WatchTrailRepository,
+    private val maps: WatchTrailMapRepository,
     private val follow: TrailFollowController,
     private val location: WatchLocationSource,
     phone: PhoneRecordingRepository,
@@ -53,13 +55,15 @@ class TrailsViewModel @Inject constructor(
 
     /**
      * The app came on screen, once a showing ([OnEachShowing]): read the kept trails, ask the phone
-     * whether they are current, and offer it the walks kept for it. The hiker opening the app is an
+     * whether they are current, ask it for the map pictures they lack, and offer it the walks kept
+     * for it. The hiker opening the app is an
      * ask for a round, so it sends during a recording too; the process starting is not one. They may
      * come from the watch's settings, where they allowed notifications.
      */
     fun onShown() {
         trails.load()
         trails.checkWithPhone()
+        maps.fetch(asked = true)
         follow.onAppForegrounded()
         sender.send()
         surfaces.retryNotification()

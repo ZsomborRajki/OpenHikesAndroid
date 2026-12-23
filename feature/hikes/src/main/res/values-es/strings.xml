@@ -318,7 +318,7 @@
     <string name="hike_detail_commons_attribution">Fotos de Wikimedia Commons, cada una con su propia licencia. Abre una para ver quién la hizo.</string>
     <string name="hike_detail_send_to_watch">Enviar al reloj</string>
     <string name="hike_detail_send_to_watch_sending">Enviando al reloj…</string>
-    <string name="hike_detail_send_to_watch_sent">Enviada a tu reloj. Síguela allí, incluso sin tu teléfono.</string>
+    <string name="hike_detail_send_to_watch_sent">Enviada a tu reloj. Síguela allí, incluso sin tu teléfono. El mapa llega después, mientras tu teléfono esté cerca.</string>
     <string name="hike_detail_send_to_watch_unreachable">No se pudo conectar con tu reloj. Abre OpenHikes en él y vuelve a intentarlo.</string>
     <string name="hike_detail_send_to_watch_too_long">Esta ruta es demasiado larga para tu reloj.</string>
     <string name="hike_detail_send_to_watch_no_trail">Esta excursión no tiene una ruta que seguir.</string>

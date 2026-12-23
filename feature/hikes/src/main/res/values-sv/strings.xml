@@ -296,7 +296,7 @@
     <string name="walk_error_location_unavailable">GPS-positionen är inte tillgänglig på enheten just nu. Aktivera Plats och försök igen.</string>
     <string name="hike_detail_send_to_watch">Skicka till klockan</string>
     <string name="hike_detail_send_to_watch_sending">Skickar till klockan…</string>
-    <string name="hike_detail_send_to_watch_sent">Skickad till klockan. Du kan följa leden där även utan telefonen.</string>
+    <string name="hike_detail_send_to_watch_sent">Skickad till klockan. Du kan följa leden där även utan telefonen. Kartan följer efter så länge telefonen är i närheten.</string>
     <string name="hike_detail_send_to_watch_unreachable">Det gick inte att nå klockan. Öppna OpenHikes på klockan och försök igen.</string>
     <string name="hike_detail_send_to_watch_too_long">Leden är för lång för att skicka till klockan.</string>
     <string name="hike_detail_send_to_watch_no_trail">Vandringen har ingen led att följa.</string>
