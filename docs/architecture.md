@@ -282,7 +282,7 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     far the backup got (`Stage`: picked, opening, writing). A record found at
     the next launch that opens the library is a transfer that never finished,
     and the shell says so (`InterruptedLibraryTransferHost`), at each launch
-    until the hiker dismisses it.
+    until the hiker dismisses it. A recording that never began is said first.
   - A document that holds anything is never deleted after a backup that did not
     finish, only named to the hiker, whether the write failed or the process
     ended. Android has no way to delete it only if it is still what was looked

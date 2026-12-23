@@ -52,10 +52,15 @@ internal class LibraryNoticeChrome(
     val onDismissInterruptedTransfer: () -> Unit
 )
 
+/**
+ * While [isStartLost], an unfinished backup or restore is not told yet, so that neither dialog lies
+ * over the other: a hiker who believes they are being recorded has to know first, and the transfer
+ * stays on record until it is dismissed.
+ */
 @Composable
-internal fun LibraryNoticeHosts(chrome: LibraryNoticeChrome) {
+internal fun LibraryNoticeHosts(chrome: LibraryNoticeChrome, isStartLost: Boolean) {
     TemporaryLibraryNoticeHost(chrome.temporaryLibrary)
-    InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
+    if (!isStartLost) InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
 }
 
 @Composable
