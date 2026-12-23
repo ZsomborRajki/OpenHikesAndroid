@@ -500,6 +500,14 @@ class MapShellViewModel internal constructor(
     val capsuleWalkPrompt: StateFlow<WalkEndPromptState> = activityCapsuleCoordinator.walkPrompt
     val capsuleWalkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> =
         activityCapsuleCoordinator.walkPermissionIssue
+    val isStartLost: StateFlow<Boolean> = recordingController.state
+        .map { it.isStartLost }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = recordingController.state.value.isStartLost
+        )
     val activityEndingEvent: StateFlow<ActivityEndingEvent?> = activityCapsuleCoordinator.endingEvent
     val isRecordingActive: StateFlow<Boolean> = recordingController.state
         .map { it.holdsRecording }
@@ -1018,7 +1026,8 @@ class MapShellViewModel internal constructor(
             onDismissWalkEndAsk = activityCapsuleCoordinator::onDismissWalkEndAsk,
             onDismissWalkEndRefused = activityCapsuleCoordinator::onDismissWalkEndRefused,
             onDismissWalkPhaseRefused = activityCapsuleCoordinator::onDismissWalkPhaseRefused,
-            onDismissWalkPermissionIssue = activityCapsuleCoordinator::onDismissWalkPermissionIssue
+            onDismissWalkPermissionIssue = activityCapsuleCoordinator::onDismissWalkPermissionIssue,
+            onDismissLostStart = recordingController::dismissFailure
         )
 
     fun onConsumeActivityEndingEvent(token: Long) {

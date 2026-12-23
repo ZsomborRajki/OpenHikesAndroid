@@ -31,12 +31,9 @@ class MapLineOutlineTest {
 
     @Test
     fun theLibrarysLinesAreOutlinedByTheMap() {
-        assertThat(buildLibraryLineRenderPlan(libraryLine(), lightMap).borderColor).isEqualTo(Color.Black)
-
-        val overDark = buildLibraryLineRenderPlan(libraryLine(), darkMap)
-        assertThat(overDark.borderColor).isEqualTo(Color.White)
-        assertThat(overDark.lineColor).isEqualTo(Color(0xFFD85A17))
-        assertThat(overDark.opacity).isWithin(1e-6f).of(0.6f)
+        // The outline's layer is the lower one; the lines over it keep each hike's own color.
+        assertThat(libraryLineLayerSpecs(lightMap).map { it.color }).containsExactly(Color.Black, null).inOrder()
+        assertThat(libraryLineLayerSpecs(darkMap).map { it.color }).containsExactly(Color.White, null).inOrder()
     }
 
     @Test
@@ -189,12 +186,6 @@ class MapLineOutlineTest {
 
     private fun outlineOver(style: MapStyle, phoneIsDark: Boolean = false): MapLineOutline =
         MapLineOutline.over(mapBackdropFor(style).chrome.resolveDarkTheme(systemDarkTheme = phoneIsDark))
-
-    private fun libraryLine() = MapLibraryLineOverlay(
-        hikeId = HikeId("h-lib"),
-        tintHex = "#D85A17",
-        runs = listOf(listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.71, 12.81)))
-    )
 
     private fun communityRoute(isPreviewed: Boolean) = MapCommunityRouteItem(
         listingId = "listing-1",
