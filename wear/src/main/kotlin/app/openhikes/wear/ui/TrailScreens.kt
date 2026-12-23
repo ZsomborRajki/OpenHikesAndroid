@@ -3,7 +3,6 @@ package app.openhikes.wear.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,13 +37,13 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchTrail
+import app.openhikes.core.model.WatchTrailMap
 import app.openhikes.wear.R
 import app.openhikes.wear.follow.ShownJunctionCue
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.format.figureLocale
 import app.openhikes.wear.record.WatchRecordingState
-import kotlinx.coroutines.delay
 
 /**
  * The watch app's first screen: the hike this watch records, the phone's hike, the trail being
@@ -302,6 +301,7 @@ fun TrailDetailScreen(
                     )
                 }
             }
+            item { MapCredits() }
         }
     }
     RemoveTrailDialog(
@@ -373,6 +373,23 @@ private fun MapButton(onClick: () -> Unit) {
 }
 
 /**
+ * Whose map [MapButton] opens, in the full wording their terms ask for where there is no link to
+ * follow. The map itself has room for their names alone (`MapCredit`).
+ */
+@Composable
+private fun MapCredits() {
+    Text(
+        text = WatchTrailMap.CREDIT.printedLines.joinToString(separator = "\n"),
+        style = MaterialTheme.typography.bodyExtraSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .watchListTextPadding()
+            .testTag(WatchTestTags.MAP_CREDITS)
+    )
+}
+
+/**
  * Following a trail on the wrist: whether the hiker is on it, how much is left, and the next turn.
  * A junction warning shows on top for a few seconds as the wrist is tapped, and is read once by
  * TalkBack.
@@ -406,6 +423,7 @@ fun TrailFollowScreen(
                         .testTag(WatchTestTags.STOP_FOLLOWING)
                 )
             }
+            item { MapCredits() }
         }
     }
 }
@@ -466,14 +484,10 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
     }
 }
 
-/** A junction warning, over the figures or the map, until it is tapped or has been up a while. */
+/** A junction warning, over the figures or the map, until it is tapped or [TrailFollowController] ends it. */
 @Composable
 internal fun JunctionCueCard(shown: ShownJunctionCue, state: TrailFollowState, onDismissCue: (Int) -> Unit) {
     val text = WatchFigureFormatter.junctionCue(LocalResources.current, shown.cue, state.distanceUnit)
-    LaunchedEffect(shown.id) {
-        delay(CUE_SHOWN_MILLIS)
-        onDismissCue(shown.id)
-    }
     Card(
         onClick = { onDismissCue(shown.id) },
         modifier = Modifier
@@ -484,8 +498,6 @@ internal fun JunctionCueCard(shown: ShownJunctionCue, state: TrailFollowState, o
         Text(text = text, style = MaterialTheme.typography.titleSmall)
     }
 }
-
-private const val CUE_SHOWN_MILLIS = 8_000L
 
 /**
  * A kept trail's name as a screen's heading, whole however many lines it takes (the header's own

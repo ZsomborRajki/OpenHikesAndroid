@@ -22,9 +22,10 @@ interface WatchTrailMapQueue {
  * before a drawing that waits for the network is done. Expedited work keeps it running, and starts at
  * once.
  *
- * The watch asks for one block at a time, so a new request means that it has the last one or stopped
- * waiting for it: [ExistingWorkPolicy.REPLACE] drops what is left of that. No network constraint,
- * since a downloaded map needs none.
+ * A watch asks for one block at a time, so a new request means that it has the last one or stopped
+ * waiting for it: [ExistingWorkPolicy.REPLACE] drops what is left of that. Each watch has work of its
+ * own ([uniqueWorkName]), since a trail goes to every watch nearby and all of them then ask at once. No
+ * network constraint, since a downloaded map needs none.
  */
 class WorkManagerWatchTrailMapQueue @Inject constructor(@ApplicationContext private val context: Context) :
     WatchTrailMapQueue {
@@ -35,11 +36,16 @@ class WorkManagerWatchTrailMapQueue @Inject constructor(@ApplicationContext priv
             // The watch hears nothing and asks again when it is next opened.
             return
         }
-        workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, buildWorkRequest(nodeId, request))
+        workManager.enqueueUniqueWork(
+            uniqueWorkName(nodeId),
+            ExistingWorkPolicy.REPLACE,
+            buildWorkRequest(nodeId, request)
+        )
     }
 
     companion object {
-        const val UNIQUE_WORK_NAME = "watch-trail-map"
+        /** The work that draws for the watch [nodeId]. */
+        fun uniqueWorkName(nodeId: String) = "watch-trail-map:$nodeId"
 
         fun buildWorkRequest(nodeId: String, request: ByteArray): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<WatchTrailMapWorker>()

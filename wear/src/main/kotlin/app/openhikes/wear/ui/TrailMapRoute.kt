@@ -18,8 +18,9 @@ import app.openhikes.wear.follow.TrailFollowState
 
 /**
  * Collects what [TrailMapScreen] shows of the trail [hikeId]. The hiker is on it only while they
- * follow this trail, and the compass runs only then, with the screen lit. A trail taken off the watch
- * closes the screen.
+ * follow this trail, and the compass runs only then, with the screen lit. While they do, the line is the
+ * one the follow measures them against, not that of a newer copy on the shelf. A trail taken off the
+ * watch closes the screen.
  */
 @Composable
 internal fun TrailMapRoute(
@@ -31,7 +32,8 @@ internal fun TrailMapRoute(
     modifier: Modifier = Modifier,
     viewModel: TrailMapViewModel = hiltViewModel()
 ) {
-    val trail = shelf?.trail(hikeId)
+    val followedTrail by viewModel.followedTrail.collectAsStateWithLifecycle()
+    val trail = followedTrail?.takeIf { it.hikeId == hikeId } ?: shelf?.trail(hikeId)
     if (trail == null) {
         if (shelf != null) LaunchedEffect(Unit) { onGone() }
         return

@@ -39,7 +39,7 @@ class WorkManagerWatchTrailMapQueueTest {
     private val request = WatchTrailMapCodec.encodeRequest(WatchMapRequest("hike-1", WatchMapBlock(listOf(square))))
 
     @Test
-    fun aNewAskTakesThePlaceOfTheLastAndStartsAtOnce() {
+    fun aNewAskTakesThePlaceOfThatWatchsLastAndStartsAtOnce() {
         // A worker that never ends, as a drawing under way.
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
@@ -54,6 +54,9 @@ class WorkManagerWatchTrailMapQueueTest {
 
         queue.enqueue("watch", request)
         val first = work().single()
+        queue.enqueue("other watch", request)
+        assertThat(work().single().state).isEqualTo(WorkInfo.State.RUNNING)
+        assertThat(work("other watch").single().state).isEqualTo(WorkInfo.State.RUNNING)
         queue.enqueue("watch", request)
 
         assertThat(first.state).isEqualTo(WorkInfo.State.RUNNING)
@@ -76,8 +79,8 @@ class WorkManagerWatchTrailMapQueueTest {
         assertThat(WatchTrailMapCodec.decodePicture(sent.payload)?.square).isEqualTo(square)
     }
 
-    private fun work(): List<WorkInfo> = WorkManager.getInstance(context)
-        .getWorkInfosForUniqueWork(WorkManagerWatchTrailMapQueue.UNIQUE_WORK_NAME).get()
+    private fun work(nodeId: String = "watch"): List<WorkInfo> = WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWork(WorkManagerWatchTrailMapQueue.uniqueWorkName(nodeId)).get()
 
     private fun TestScope.worker(link: FakeWearableMessageLink, input: androidx.work.Data): WatchTrailMapWorker {
         val drawer = WatchTrailMapDrawer(

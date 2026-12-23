@@ -41,6 +41,9 @@ class TrailMapViewModel @Inject constructor(
     /** Where the hiker following a trail is; `null` with none followed or before a good fix. */
     val position: StateFlow<WatchFollowPosition?> = follow.position
 
+    /** The trail followed, as the fixes are matched against it; `null` with none followed. */
+    val followedTrail: StateFlow<WatchTrail?> = follow.trail
+
     /**
      * The way the hiker faces, from true north: by the compass, or by the way they walk on a watch
      * without one. Listens to the compass while collected.

@@ -44,6 +44,8 @@ class FileWatchMapPictureStoreTest {
         }
 
         assertThat(store().held()).isEmpty()
+        // What a crash left aside goes; a file that is not this store's stays.
+        assertThat(directory.list()).asList().containsExactly("notes.webp", "1-9-9.webp", "16-1.webp")
     }
 
     @Test

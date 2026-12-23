@@ -12,7 +12,8 @@ import app.openhikes.wear.format.WatchFigureFormatter
 /**
  * A trail's map in words, for TalkBack: which trail it is and, while it is followed, what the map
  * shows of the hiker. On the trail, how much is left; off it, how far away its nearest point is and in
- * which direction, which is what the dashed line shows; and the way the hiker faces.
+ * which direction, which is what the dashed line shows; and the way the hiker faces. With no current
+ * position none of that is known, and it says so.
  */
 internal object TrailMapSpeech {
     fun describe(

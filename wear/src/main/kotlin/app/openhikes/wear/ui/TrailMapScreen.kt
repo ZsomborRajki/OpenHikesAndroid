@@ -96,8 +96,10 @@ internal fun TrailMapScreen(
                 .fillMaxSize()
                 .testTag(WatchTestTags.TRAIL_MAP)
                 .semantics {
-                    contentDescription =
-                        TrailMapSpeech.describe(resources, title, following, shownPosition.value, facing)
+                    // An old fix says nothing of where the hiker is now, as the gray dot shows.
+                    val current = shownPosition.value?.takeUnless { isStale.value }
+                    val direction = facing?.takeUnless { isStale.value }
+                    contentDescription = TrailMapSpeech.describe(resources, title, following, current, direction)
                 }
         )
         if (!isAmbient) {
@@ -159,7 +161,10 @@ private fun BoxScope.MapActionButton(camera: TrailMapCamera, position: State<Wat
     }
 }
 
-/** Whose map it is, along the edge under the button, whenever any of it is drawn. */
+/**
+ * Whose map it is, along the edge under the button, whenever any of it is drawn. The full credits are on
+ * the screen the map was opened from (`MapCredits`), a swipe back.
+ */
 @Composable
 private fun BoxScope.MapCredit(isShown: () -> Boolean) {
     if (!isShown()) return

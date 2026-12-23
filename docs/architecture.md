@@ -886,19 +886,21 @@ own crash-safe journal and hands it to the phone's library.
   and one row along its walked line at the finest zoom, up to 16, that stays
   within 160 pictures. Both sides work the same squares out from the line that
   was sent, so none are listed. The watch (`WatchTrailMapRepository`) asks for
-  what it lacks a block at a time (`WatchMapBlock`, at most 4 × 4 squares, which
-  the phone draws in one go), waits for each block's answers, and ends the round
-  when the phone goes quiet or cannot draw; the next round starts when a trail
-  arrives, the app opens, the phone comes back, or a picture arrives that no
-  round waits for (Android had closed the app), and skips what is held. A
-  round nobody asked for waits while either device records. On the phone,
-  `WatchTrailMapReceiver` queues expedited work (`WatchTrailMapWorker`), because
-  Android freezes a background process long before a block is drawn;
-  `WatchTrailMapDrawer` answers only for squares of a hike in the library, with
+  what it lacks a block at a time (`WatchMapBlock`, at most 4 × 4 squares,
+  which the phone draws in one go), waits for each block's answers, goes on to
+  the next trail after two blocks in a row the phone could not draw, and ends
+  the round when the phone goes quiet or out of reach, which it checks before
+  each block; the next round starts when a trail arrives, the app opens, the
+  phone comes back, or a picture arrives that no round waits for (Android had
+  closed the app), and skips what is held. A round nobody asked for waits while
+  either device records. On the phone, `WatchTrailMapReceiver` queues expedited
+  work for each watch (`WatchTrailMapWorker`), because Android freezes a
+  background process long before a block is drawn; `WatchTrailMapDrawer`
+  answers only for squares of a hike in the library, with
   `TrailMapPictureRenderer`'s dark look, in WebP of about 8 KB. A 5.5 km trail
-  comes to about 45 pictures and 360 KB. `FileWatchMapPictureStore` keeps them in
-  `noBackupFilesDir/trail-maps`, by square, so trails share them, and squares no
-  kept trail needs are deleted.
+  comes to about 45 pictures and 360 KB. `FileWatchMapPictureStore` keeps them
+  in `noBackupFilesDir/trail-maps`, by square, so trails share them, and
+  squares no kept trail needs are deleted.
 - **Following on the watch:** `WatchTrailFollower` (`:core:model`) applies the
   phone's own rules (`LocationFixPolicy`, `RouteProfile`, `TrailWalkCoverage`,
   `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
@@ -907,8 +909,9 @@ own crash-safe journal and hands it to the phone's library.
   records nothing. Its ongoing activity steps aside while the phone or the
   watch records. `TrailMapScreen` shows the hiker on the trail's map with their
   heading (`WatchCompass`, listened to only there, lit). It draws the line even
-  with no pictures, never joins it across a pause, credits the map whenever a
-  picture is drawn, and with the wrist down shows thin lines on black, moving
+  with no pictures, never joins it across a pause, names the map's sources
+  whenever a picture is drawn (their full credits end the two screens it opens
+  from), and with the wrist down shows thin lines on black, moving
   the hiker at the ambient tick.
 - **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
   Start to Stop. Start asks the phone first and refuses while it records or has

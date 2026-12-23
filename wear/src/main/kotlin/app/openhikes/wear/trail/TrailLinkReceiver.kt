@@ -30,7 +30,11 @@ class TrailLinkReceiver @Inject constructor(
                     maps.fetch(asked = WatchLinkCodec.decodeTrail(message.payload)?.isRefresh == false)
                 }
             }
-            WatchLinkPaths.TRAIL_GONE -> repository.receive(message)
+            WatchLinkPaths.TRAIL_GONE -> {
+                repository.receive(message)
+                // The pictures go with the trail, also when the removal is what started this process.
+                maps.followShelf()
+            }
             WatchLinkPaths.TRAIL_MAP_PICTURE -> maps.receive(message)
         }
     }

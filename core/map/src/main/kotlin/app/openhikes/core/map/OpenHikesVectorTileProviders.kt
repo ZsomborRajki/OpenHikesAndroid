@@ -58,6 +58,9 @@ class OpenHikesBasemapTileProvider @Inject constructor(
 
     /** This provider for a picture of the map: what it fetches is not offered for keeping near a hike. */
     internal fun forPictures(): VectorTileProvider = resolver.forPictures()
+
+    /** Whether this device can draw [tile] at its own zoom with no connection. */
+    internal suspend fun holds(tile: TileAddress): Boolean = resolver.holds(tile)
 }
 
 /**
@@ -86,6 +89,9 @@ class OpenHikesExtrasTileProvider @Inject constructor(
 
     /** This provider for a picture of the map: what it fetches is not offered for keeping near a hike. */
     internal fun forPictures(): VectorTileProvider = resolver.forPictures()
+
+    /** Whether this device can draw [tile] at its own zoom with no connection. */
+    internal suspend fun holds(tile: TileAddress): Boolean = resolver.holds(tile)
 }
 
 /**
@@ -122,6 +128,9 @@ private class VectorTileResolver(
     }
 
     fun forPictures() = VectorTileProvider { tile -> resolve(tile, offersForKeeping = false) }
+
+    suspend fun holds(address: TileAddress): Boolean =
+        readCountry(address) != null || readBrowsed(address) != null || keptTiles.read(keptKey(address)) != null
 
     suspend fun resolve(tile: TileCoordinate, offersForKeeping: Boolean = true, onMissing: () -> Unit = {}): ByteArray {
         val address = TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt())
@@ -162,7 +171,8 @@ private class VectorTileResolver(
         val shallowest = (address.z - MAX_OVERZOOM_LEVELS).coerceAtLeast(0)
         for (z in address.z - 1 downTo shallowest) {
             val ancestor = address.overzoomedTo(z)
-            val bytes = readCountry(ancestor) ?: keptTiles.read(keptKey(ancestor)) ?: readBrowsed(ancestor)
+            val bytes = readCountry(ancestor) ?: keptTiles.read(keptKey(ancestor))
+                ?: readBrowsed(ancestor)?.takeIf { it.isNotEmpty() }
             if (bytes != null) {
                 return try {
                     MvtOverzoom.childOf(bytes, parent = ancestor, child = address)

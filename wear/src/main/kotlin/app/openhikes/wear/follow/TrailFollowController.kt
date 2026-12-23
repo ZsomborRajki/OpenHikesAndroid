@@ -7,6 +7,7 @@ import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchFollowReading
+import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailFollower
 import app.openhikes.wear.trail.WatchTrailRepository
 import java.util.concurrent.atomic.AtomicBoolean
@@ -14,6 +15,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +71,7 @@ class TrailFollowController @Inject constructor(
     private val lock = Any()
     private val mutableState = MutableStateFlow<TrailFollowState?>(null)
     private val mutablePosition = MutableStateFlow<WatchFollowPosition?>(null)
+    private val mutableTrail = MutableStateFlow<WatchTrail?>(null)
     private val mutableServiceRefusedHikeId = MutableStateFlow<String?>(null)
     private val mutableLocationLostHikeId = MutableStateFlow<String?>(null)
     private val watchingShelf = AtomicBoolean(false)
@@ -85,6 +88,9 @@ class TrailFollowController @Inject constructor(
     private var refusableHikeId: String? = null
     private var cueCount = 0
 
+    /** When the junction warning on screen came up; read and written only under [lock]. */
+    private var cueRaisedAtMillis = 0L
+
     /** One follow: its rules and the collection of its fixes, which ends with it. */
     private class Session(val id: Long, val follower: WatchTrailFollower) {
         var fixes: Job? = null
@@ -97,6 +103,13 @@ class TrailFollowController @Inject constructor(
      * `null` before the follow's first good fix, and with no follow.
      */
     val position: StateFlow<WatchFollowPosition?> = mutablePosition.asStateFlow()
+
+    /**
+     * The trail followed, as it was when the follow began: fixes are matched against that line and
+     * junctions warned of along it, also once the phone has sent a newer copy to the shelf. `null` with
+     * no follow.
+     */
+    val trail: StateFlow<WatchTrail?> = mutableTrail.asStateFlow()
 
     /** The trail whose last follow start Android refused, until the next follow or stop. */
     val serviceRefusedHikeId: StateFlow<String?> = mutableServiceRefusedHikeId.asStateFlow()
@@ -149,6 +162,7 @@ class TrailFollowController @Inject constructor(
             val follower = WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli())
             val started = Session(sessionId, follower)
             session = started
+            mutableTrail.value = trail
             mutableState.value =
                 TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
             started.fixes = scope.launch {
@@ -224,6 +238,7 @@ class TrailFollowController @Inject constructor(
         session = null
         mutableState.value = null
         mutablePosition.value = null
+        mutableTrail.value = null
         trails.stopFollowing()
         service.stop()
     }
@@ -233,10 +248,12 @@ class TrailFollowController @Inject constructor(
             if (session !== following) return
             val follower = following.follower
             val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), junctionWarningsEnabled = true)
-            val shown = cue?.let { ShownJunctionCue(++cueCount, it) }
+            val shown = cue?.let(::raiseLocked)
+            // With the wrist down the watch sleeps from fix to fix, and the wait in [raiseLocked] with it.
+            val isOver = clock.monotonicMillis() - cueRaisedAtMillis >= CUE_SHOWN_MILLIS
             mutablePosition.value = follower.position
             mutableState.update { current ->
-                current?.copy(reading = follower.reading, cue = shown ?: current.cue)
+                current?.copy(reading = follower.reading, cue = shown ?: current.cue?.takeUnless { isOver })
             }
             if (follower.reading.hasReachedEnd) {
                 // The end of the trail: nothing more to match, so the location and the service go.
@@ -246,6 +263,20 @@ class TrailFollowController @Inject constructor(
             cue
         }
         cue?.let(tapper::tap)
+    }
+
+    /**
+     * [cue] as it is shown, for [CUE_SHOWN_MILLIS] from now, whatever screen is up and whether or not it
+     * is lit: raised later, the wrist must not show a turn that is behind the hiker as one ahead.
+     */
+    private fun raiseLocked(cue: JunctionCue): ShownJunctionCue {
+        val shown = ShownJunctionCue(++cueCount, cue)
+        cueRaisedAtMillis = clock.monotonicMillis()
+        scope.launch {
+            delay(CUE_SHOWN_MILLIS)
+            dismissCue(shown.id)
+        }
+        return shown
     }
 
     private fun stopIfFollowing(hikeId: String) {
@@ -270,5 +301,10 @@ class TrailFollowController @Inject constructor(
                 }
             }
         }
+    }
+
+    companion object {
+        /** How long a junction warning stays up unless it is tapped away. */
+        const val CUE_SHOWN_MILLIS = 8_000L
     }
 }

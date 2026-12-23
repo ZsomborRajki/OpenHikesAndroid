@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 
 /** Where the watch keeps the map pictures of its trails ([app.openhikes.core.model.WatchTrailMap]). */
 interface WatchMapPictureStore {
-    /** The squares there is a picture of. */
+    /** The squares there is a picture of. Never called while one is written: it also tidies up. */
     suspend fun held(): Set<TileAddress>
 
     /** The encoded picture of [square], or `null` when there is none to read. */
@@ -31,8 +31,8 @@ interface WatchMapPictureStore {
 /**
  * One small file for each square in `noBackupFilesDir`, beside the trails, which no backup or device
  * transfer reads. A picture is written aside and renamed into place, so a crash leaves a whole one
- * or none. Unlike a trail it is not synced to the disk: one that a power loss damages does not
- * decode, and is asked for again.
+ * or none; [held] deletes what such a crash left aside. Unlike a trail it is not synced to the disk:
+ * one that a power loss damages does not decode, and is asked for again.
  */
 @Singleton
 class FileWatchMapPictureStore internal constructor(
@@ -46,7 +46,9 @@ class FileWatchMapPictureStore internal constructor(
     ) : this(File(context.noBackupFilesDir, DIRECTORY), ioDispatcher)
 
     override suspend fun held(): Set<TileAddress> = withContext(ioDispatcher) {
-        directory.list().orEmpty().mapNotNull(::squareOf).toSet()
+        val (staged, names) = directory.list().orEmpty().partition { it.endsWith(STAGING) }
+        staged.forEach { File(directory, it).delete() }
+        names.mapNotNull(::squareOf).toSet()
     }
 
     override suspend fun read(square: TileAddress): ByteArray? = withContext(ioDispatcher) {

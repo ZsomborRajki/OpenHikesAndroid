@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.model.WalkShareMapLook
@@ -18,32 +19,39 @@ import kotlin.math.floor
  * [TrailMapPictureRenderer] drawing the OpenHikes map off screen ([OffscreenMapDrawer]).
  *
  * The map is only drawn when all of it can be had. With no connection allowed (offline, or Data
- * Saver on a metered network) every square the picture needs must be in a downloaded map before
- * anything starts ([trailMapPictureSourceSpec]). While drawing, any map square that cannot be had
- * fails the picture rather than leaving a hole in it, and the card keeps the line alone.
+ * Saver on a metered network) every square the picture needs must be on the device before anything
+ * starts: in a downloaded map ([trailMapPictureSourceSpec]), or else among those and the squares
+ * browsed before or kept near a hike ([heldMapPictureSourceSpec]). While drawing, any map square that
+ * cannot be had fails the picture rather than leaving a hole in it, and the trail is shown as its line
+ * alone.
  */
 @Singleton
 internal class MapLibreTrailMapPictureRenderer @Inject constructor(
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val offlineTileArchives: OfflineTileArchiveSource,
     private val vectorTileArchivesManager: VectorTileArchivesManager,
+    private val basemapTiles: OpenHikesBasemapTileProvider,
+    private val extrasTiles: OpenHikesExtrasTileProvider,
     private val drawer: OffscreenMapDrawer
 ) : TrailMapPictureRenderer {
     /** The OpenHikes map's credits: [render] draws its base layers, with no relief and no hiking routes. */
     override val attribution: MapAttribution = MapAttribution.forMapPictures
 
     override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
-        val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) {
-            trailMapPictureSourceSpec(
-                view = request.view,
-                allowsNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed,
-                active = vectorTileArchivesManager.activeSource.value,
-                offline = offlineTileArchives
-            )
-        } else {
-            null
-        }
+        val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) sourceSpec(request.view) else null
         return sourceSpec?.let { spec -> drawer.draw(offscreenRequest(request, spec)) }
+    }
+
+    private suspend fun sourceSpec(view: WalkShareMapView): OpenHikesVectorSourceSpec? {
+        val active = vectorTileArchivesManager.activeSource.value
+        return trailMapPictureSourceSpec(
+            view = view,
+            allowsNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed,
+            active = active,
+            offline = offlineTileArchives
+        ) ?: heldMapPictureSourceSpec(view, active, offlineTileArchives.archiveRevision.value) { square ->
+            basemapTiles.holds(square) && extrasTiles.holds(square)
+        }
     }
 
     private fun offscreenRequest(request: TrailMapPictureRequest, sourceSpec: OpenHikesVectorSourceSpec) =
@@ -66,7 +74,8 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
 }
 
 /**
- * Where a share card's map squares come from, or `null` when the map may not be drawn now.
+ * Where a picture's map squares come from while the network or the downloaded maps have them all, or
+ * `null` when they do not.
  *
  * With [allowsNetwork] false (no connection, or Data Saver on a metered network) every base map
  * square the picture needs must be in a downloaded map, read at the zoom MapLibre draws it at, so
@@ -97,4 +106,30 @@ internal fun trailMapPictureSourceSpec(
         offline.maximumBasemapZoom.value > 0 &&
         view.squares(floor(view.zoom).toInt().coerceIn(0, basemapMaxZoom))?.all(offline::containsTile) == true
     return spec.takeIf { allowsNetwork || isDownloaded }
+}
+
+/**
+ * The live map's sources, for a picture drawn with no connection from what that map left on the
+ * device, or `null` when [isHeld] is not so of every square.
+ *
+ * Asked at the zoom the picture is drawn at: the providers would also cut a square from one held
+ * further out, but a picture is kept longer than a look at the map, and by a watch for as long as it has
+ * the trail, so one without its paths is worse than none until there is a connection.
+ */
+internal suspend fun heldMapPictureSourceSpec(
+    view: WalkShareMapView,
+    active: VectorTileSource?,
+    archiveRevision: Long,
+    isHeld: suspend (TileAddress) -> Boolean
+): OpenHikesVectorSourceSpec? {
+    val maxZoom = openHikesVectorMaxZoom(active?.maximumZoom)
+    val squares = view.squares(floor(view.zoom).toInt().coerceIn(0, maxZoom))
+    return OpenHikesVectorSourceSpec(
+        archiveRevision = archiveRevision,
+        onlineRecoveryGeneration = 0L,
+        activeBasemapArchive = active?.basemapArchiveName,
+        activeExtrasArchive = active?.extras?.archiveName,
+        basemapMaxZoom = maxZoom,
+        extrasMaxZoom = maxZoom
+    ).takeIf { squares != null && squares.all { square -> isHeld(square) } }
 }

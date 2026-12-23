@@ -266,11 +266,14 @@ class TrailMapScreenTest {
         assertThat(mapNode().captureToImage().toPixelMap().buffer).isEqualTo(fresh)
         composeRule.mainClock.advanceTimeBy(2_000)
         assertThat(mapNode().captureToImage().toPixelMap().buffer).isNotEqualTo(fresh)
+        // TalkBack is not told of the old place as if it were the hiker's now.
+        mapNode().assertContentDescriptionEquals("Map of Ridge\nFinding your location…")
 
         now += 31_000
         position.value = hikerAt(46.009)
         composeRule.mainClock.advanceTimeBy(100)
         assertThat(mapNode().captureToImage().toPixelMap().buffer).isEqualTo(fresh)
+        mapNode().assertContentDescriptionEquals("Map of Ridge\nOn the trail\n1.5 kilometers left")
     }
 
     private companion object {

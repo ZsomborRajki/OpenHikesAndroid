@@ -63,6 +63,7 @@ object WatchTestTags {
     const val MAP_ACTION = "watch_trail_map_action"
     const val MAP_STATUS = "watch_trail_map_status"
     const val MAP_CREDIT = "watch_trail_map_credit"
+    const val MAP_CREDITS = "watch_trail_map_credits"
 
     fun trailRow(hikeId: String): String = "watch_home_trail_$hikeId"
 }

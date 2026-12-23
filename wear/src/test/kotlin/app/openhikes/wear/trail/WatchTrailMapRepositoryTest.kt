@@ -43,10 +43,14 @@ class WatchTrailMapRepositoryTest {
             link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
         }
 
+        /** Hears of each request before it is answered. */
+        var onRequest: () -> Unit = {}
+
         override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
             val request = WatchTrailMapCodec.decodeRequest(payload).takeIf { path == WatchLinkPaths.TRAIL_MAP_REQUEST }
                 ?: return link.send(nodeId, path, payload)
             requests += request
+            onRequest()
             if (isAnswering) request.block.squares.forEach { maps.receive(picture(it, draws(it))) }
             return true
         }
@@ -148,6 +152,50 @@ class WatchTrailMapRepositoryTest {
         assertThat(store.pictures).isEmpty()
     }
 
+    /** The first trail lies outside every download, the second inside one: it is not held up for ever. */
+    @Test
+    fun aTrailThePhoneCannotDrawDoesNotHoldUpTheNext() = runTest {
+        val covered = trailElsewhere()
+        val drawable = WatchTrailMap(covered).squares.toSet()
+        trailStore.stored = WatchTrailShelf().with(covered).with(watchTrail())
+        phone.draws = { square -> byteArrayOf(1).takeIf { square in drawable } }
+        start()
+
+        fetch()
+
+        assertThat(trails.shelf.value?.trails?.first()?.hikeId).isEqualTo("hike-1")
+        assertThat(phone.requests.count { it.hikeId == "hike-1" })
+            .isEqualTo(WatchTrailMapRepository.MAX_BLOCKS_REFUSED)
+        assertThat(store.pictures.keys).containsExactlyElementsIn(drawable)
+    }
+
+    /** Out of reach it may still be connected through Google's servers, where nothing of a hike goes. */
+    @Test
+    fun aPhoneThatGoesOutOfReachIsSentNothingMore() = runTest {
+        start()
+        phone.onRequest = { phone.link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, emptyList()) }
+
+        fetch()
+
+        assertThat(WatchMapBlock.of(squares).size).isGreaterThan(1)
+        assertThat(phone.requests).hasSize(1)
+    }
+
+    /** Android closed the app; the removal that starts it again takes the pictures with it. */
+    @Test
+    fun followingTheShelfAloneLetsGoOfPicturesAndAsksForNothing() = runTest {
+        trailStore.stored = WatchTrailShelf()
+        store.pictures[squares.first()] = byteArrayOf(1)
+        start()
+
+        maps.followShelf()
+        trails.load()
+        runCurrent()
+
+        assertThat(store.pictures).isEmpty()
+        assertThat(phone.requests).isEmpty()
+    }
+
     /** The phone coming back in reach is nobody's ask: it waits for the end of the recording. */
     @Test
     fun nothingUnaskedIsSentWhileAHikeIsRecorded() = runTest {
@@ -163,9 +211,7 @@ class WatchTrailMapRepositoryTest {
 
     @Test
     fun thePicturesOfATrailGoWithItUnlessAnotherNeedsThem() = runTest {
-        val other = watchTrail(hikeId = "hike-2").let {
-            it.copy(points = it.points.map { p -> p.copy(longitude = 9.0) })
-        }
+        val other = trailElsewhere()
         val unknown = TileAddress(3, 1, 1)
         trailStore.stored = WatchTrailShelf().with(watchTrail()).with(watchTrail(hikeId = "twin")).with(other)
         store.pictures[unknown] = byteArrayOf(1)
@@ -218,12 +264,17 @@ class WatchTrailMapRepositoryTest {
     @Test
     fun aWatchWithNoRoomEndsTheRoundRatherThanFetchingForNothing() = runTest {
         store.failWrite = true
+        trailStore.stored = WatchTrailShelf().with(watchTrail()).with(trailElsewhere())
         start()
 
         fetch()
 
-        assertThat(phone.requests).hasSize(WatchTrailMapRepository.MAX_BLOCKS_REFUSED)
+        assertThat(phone.requests).hasSize(1)
         assertThat(maps.held.value).isEmpty()
+    }
+
+    private fun trailElsewhere(): WatchTrail = watchTrail(hikeId = "hike-2").let {
+        it.copy(points = it.points.map { p -> p.copy(longitude = 9.0) })
     }
 
     private fun WatchTrailShelf.with(trail: WatchTrail): WatchTrailShelf =

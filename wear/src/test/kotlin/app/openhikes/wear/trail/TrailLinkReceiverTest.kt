@@ -80,6 +80,20 @@ class TrailLinkReceiverTest {
         assertThat(pictures.pictures.keys).containsExactly(square)
     }
 
+    @Test
+    fun aRemovalThatStartsTheAppTakesThePicturesToo() = runTest {
+        trailStore.stored = WatchTrailShelf().accept(watchTrail(), nowEpochMillis = 1L).first
+        pictures.pictures[WatchTrailMap(watchTrail()).squares.first()] = byteArrayOf(7)
+        val gone = WatchLinkCodec.encodeTrailsGone(listOf("hike-1"))
+
+        receiver().receive(WearableMessage(PHONE, WatchLinkPaths.TRAIL_GONE, gone))
+        runCurrent()
+
+        assertThat(trailStore.stored.trails).isEmpty()
+        assertThat(pictures.pictures).isEmpty()
+        assertThat(requested()).isEmpty()
+    }
+
     private companion object {
         const val PHONE = "phone"
     }

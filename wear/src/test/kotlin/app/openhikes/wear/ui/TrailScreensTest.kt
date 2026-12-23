@@ -471,6 +471,21 @@ class TrailScreensTest {
         assertThat(dismissed).contains(7)
     }
 
+    /** The map has room for the names alone, and no link: the wording its sources ask for is here. */
+    @Test
+    fun theScreenTheMapOpensFromCreditsItsSourcesInFull() {
+        content { TrailFollowScreen(state = following(), onOpenMap = {}, onStop = {}, onDismissCue = {}) }
+
+        scrollTo(WatchTestTags.MAP_CREDITS)
+        composeRule.onNodeWithTag(WatchTestTags.MAP_CREDITS).assert(
+            hasTextEqualTo(
+                "© OpenStreetMap contributors, openstreetmap.org/copyright\n" +
+                    "© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) " +
+                    "processed by ESA WorldCover consortium"
+            )
+        )
+    }
+
     @Test
     @Config(qualifiers = "w192dp-h192dp-notround-watch")
     fun atLargeTextOnASquareWatchStopStaysReachable() {
