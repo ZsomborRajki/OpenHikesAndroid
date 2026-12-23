@@ -122,7 +122,24 @@ class WatchTrailFollowerTest {
         assertThat(cue?.isImminent).isFalse()
     }
 
-    /** What the warnings knew of the way walked is of no use once they no longer hear of it. */
+    /** The way walked shows within a few steps, as with warnings on: 40 m is too short for the coverage to tell. */
+    @Test
+    fun walkingBackFromJustPastAJunctionShowsItAheadWithWarningsOff() {
+        val further = TrailJunction(1_500.0, JunctionManeuver.SHARP_LEFT, JunctionManeuver.SHARP_RIGHT)
+        val follower = WatchTrailFollower(
+            trail.copy(junctions = trail.junctions + further),
+            startedAtEpochMillis = now
+        )
+
+        for (at in 1_050 downTo 1_010 step 10) {
+            assertThat(follower.onFix(fixAt(at.toDouble()), now, junctionWarningsEnabled = false)).isNull()
+        }
+
+        assertThat(follower.reading.nextJunction?.maneuver).isEqualTo(JunctionManeuver.TURN_RIGHT)
+        assertThat(follower.reading.nextJunction!!.metersAhead).isWithin(2.0).of(10.0 * 1.1)
+    }
+
+    /** The way walked is followed with warnings off too, so neither the screen nor a later warning is behind it. */
     @Test
     fun turningBackAfterWarningsWentOffShowsAndLaterWarnsOfTheTurnThatWay() {
         val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)

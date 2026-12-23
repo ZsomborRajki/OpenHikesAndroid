@@ -5,6 +5,21 @@ import org.junit.Test
 
 class JunctionAnnouncerTest {
     @Test
+    fun trackingKeepsTheWayWalkedAndWarnsOfWhatIsStillAheadOnceAdvancedAgain() {
+        val announcer = JunctionAnnouncer(
+            listOf(TrailJunction(500.0, JunctionManeuver.KEEP_LEFT, JunctionManeuver.TURN_RIGHT))
+        )
+        announcer.advance(640.0, isOnTrail = true)
+        assertThat(announcer.advance(620.0, isOnTrail = true)?.isImminent).isFalse()
+
+        announcer.track(600.0, isOnTrail = true)
+        assertThat(announcer.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
+
+        // Said before the warnings went off, and said again now that they are back.
+        assertThat(announcer.advance(590.0, isOnTrail = true)?.maneuver).isEqualTo(JunctionManeuver.TURN_RIGHT)
+    }
+
+    @Test
     fun emitsAheadThenImminentAndRearmsAfterPassingFarAway() {
         val junctions = listOf(
             TrailJunction(

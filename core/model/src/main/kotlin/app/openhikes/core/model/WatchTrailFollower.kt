@@ -62,11 +62,8 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     )
     private var anchor: FollowAnchor? = null
 
-    /**
-     * Only while the hiker wants warnings: turned off, it would hold the way they walked then, however
-     * they went on. Turned on during a walk, it begins with the way they are walking.
-     */
-    private var announcer: JunctionAnnouncer? = null
+    /** Follows the way walked with warnings off too: the next junction on screen goes by it. */
+    private val announcer = JunctionAnnouncer(trail.junctions)
     private var isJunctionFeedParked = false
 
     var reading: WatchFollowReading = WatchFollowReading(
@@ -137,20 +134,19 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     }
 
     private fun junctionCue(along: Double, offRoute: Double, onTrail: Boolean, enabled: Boolean): JunctionCue? {
-        if (!enabled) {
-            announcer = null
-            return null
-        }
-        val warning = announcer
-            ?: JunctionAnnouncer(trail.junctions, record.coverage.direction).also { announcer = it }
+        val isFarOff = offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS
+        if (isFarOff) announcer.forgetPosition()
         return when {
-            isJunctionFeedParked -> null
-            offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS -> {
-                isJunctionFeedParked = true
-                warning.forgetPosition()
+            !enabled -> {
+                announcer.track(along, onTrail)
                 null
             }
-            else -> warning.advance(along, onTrail)
+            isJunctionFeedParked -> null
+            isFarOff -> {
+                isJunctionFeedParked = true
+                null
+            }
+            else -> announcer.advance(along, onTrail)
         }
     }
 
@@ -173,8 +169,8 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     }
 
     private fun nextJunction(position: Double): WatchJunctionAhead? {
-        val direction = announcer?.direction ?: record.coverage.direction ?: TrailWalkDirection.TOWARDS_END
-        val ahead = trail.junctions.mapNotNull { junction ->
+        val direction = announcer.direction ?: record.coverage.direction ?: TrailWalkDirection.TOWARDS_END
+        val ahead = announcer.junctions.mapNotNull { junction ->
             val maneuver = junction.maneuver(direction) ?: return@mapNotNull null
             val meters = when (direction) {
                 TrailWalkDirection.TOWARDS_END -> junction.distanceMeters - position

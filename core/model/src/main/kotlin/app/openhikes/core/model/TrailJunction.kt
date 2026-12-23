@@ -115,6 +115,15 @@ class JunctionAnnouncer(junctions: List<TrailJunction>, initialDirection: TrailW
         }
     }
 
+    /**
+     * Follows the way walked as [advance] does while warnings are off: nothing is said, and nothing counts
+     * as said, so once they are on again a junction still ahead is warned of.
+     */
+    fun track(distanceMeters: Double, isOnTrail: Boolean) {
+        spoken.clear()
+        if (isOnTrail && distanceMeters.isFinite()) updateDirection(distanceMeters)
+    }
+
     fun forgetPosition() {
         anchorMeters = null
         reversalRun = 0
