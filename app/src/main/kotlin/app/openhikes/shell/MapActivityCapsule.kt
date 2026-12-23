@@ -68,6 +68,7 @@ import app.openhikes.core.ui.components.WalkEndRefusedDialog
 import app.openhikes.core.ui.components.WalkLocationUnavailableDialog
 import app.openhikes.core.ui.components.WalkPermissionIssueDialog
 import app.openhikes.core.ui.components.WalkPhaseRefusedDialog
+import app.openhikes.core.ui.components.WalkStartRefusedDialog
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToLong
@@ -117,12 +118,14 @@ data class MapActivityChromeState(
 /**
  * Dialog state owned by the shell for Stop/End confirmations raised from the Map Activity Capsule.
  * [recordingNameDraft] reads the name question's text at that moment, ahead of [recordingPrompt].
+ * [isFailedStartUnseen]: a recording never began, so there is no capsule to say so.
  */
 @Immutable
 internal data class ShellActivityCapsuleDialogsState(
     val recordingPrompt: RecordingStopPromptState = RecordingStopPromptState(),
     val walkPrompt: WalkEndPromptState = WalkEndPromptState(),
     val walkPermissionIssue: TrailWalkPermissionIssue? = null,
+    val isFailedStartUnseen: Boolean = false,
     val recordingNameDraft: () -> String = { recordingPrompt.nameDraft }
 )
 
@@ -140,7 +143,8 @@ internal data class ShellActivityCapsuleDialogCallbacks(
     val onDismissWalkEndAsk: () -> Unit = {},
     val onDismissWalkEndRefused: () -> Unit = {},
     val onDismissWalkPhaseRefused: () -> Unit = {},
-    val onDismissWalkPermissionIssue: () -> Unit = {}
+    val onDismissWalkPermissionIssue: () -> Unit = {},
+    val onFailedStartSeen: () -> Unit = {}
 )
 
 /**
@@ -592,8 +596,10 @@ private fun recordingPhaseTitle(phase: RecordingPhase, isAutoPaused: Boolean): S
 @Composable
 internal fun ShellActivityCapsuleDialogs(
     state: ShellActivityCapsuleDialogsState,
-    callbacks: ShellActivityCapsuleDialogCallbacks
+    callbacks: ShellActivityCapsuleDialogCallbacks,
+    navHostState: ShellNavigationHostState
 ) {
+    FailedStartDialogHost(state.isFailedStartUnseen, navHostState.isRecordingOnTop, callbacks.onFailedStartSeen)
     when (state.recordingPrompt.step) {
         RecordingStopStep.ASK_NAME -> RecordingStopSaveDialog(
             nameDraft = state.recordingNameDraft,
@@ -640,4 +646,13 @@ internal fun ShellActivityCapsuleDialogs(
             )
         }
     }
+}
+
+/**
+ * Says over the map that the recording the hiker asked for never began. Not over the recording
+ * screen, which says it itself, with why and a way to try again.
+ */
+@Composable
+internal fun FailedStartDialogHost(isUnseen: Boolean, isRecordingOnTop: Boolean, onSeen: () -> Unit) {
+    if (isUnseen && !isRecordingOnTop) WalkStartRefusedDialog(onDismiss = onSeen)
 }

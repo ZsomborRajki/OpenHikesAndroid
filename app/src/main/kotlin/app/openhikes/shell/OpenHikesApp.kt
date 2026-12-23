@@ -325,6 +325,7 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
         recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsStateWithLifecycle().value,
         walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
         walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
+        isFailedStartUnseen = shellViewModel.isFailedStartUnseen.collectAsStateWithLifecycle().value,
         recordingNameDraft = recordingNameDraft(shellViewModel)
     ),
     endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,

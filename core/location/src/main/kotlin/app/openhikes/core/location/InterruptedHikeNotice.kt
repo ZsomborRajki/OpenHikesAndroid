@@ -9,6 +9,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -29,10 +32,18 @@ import kotlinx.coroutines.launch
  * the hiker resumed, stopped, or discarded; coming to another screen leaves it, and so does a new
  * process, until it knows what became of the recording. What the hiker's own Stop or Discard ran
  * into where they pressed it ([RecordingFailure.TooShort], [RecordingFailure.Discard]) is no
- * interruption, and neither is a refused Resume, which leaves the pause as it was. A Start that
- * Android refused is told of although no recording came of it: it refuses one only when the app left
- * the screen right after the tap, with a hiker who takes the hike for recorded. So is a recording that
- * was to take over from a followed trail ([RecordingFailure.TakeOverRefused]), where neither goes on.
+ * interruption, and neither is a refused Resume, which leaves the pause as it was. A recording that
+ * was to take over from a followed trail and could not is told of
+ * ([RecordingFailure.TakeOverRefused]): neither goes on.
+ *
+ * ## A Start that comes to nothing
+ *
+ * No recording came of it, and it is told of all the same, whatever the reason: a hiker who left the
+ * app or only the recording screen right after the tap takes the hike for recorded. The recording
+ * screen says why. On the map there is no capsule to say it, so the map asks here whether it has to
+ * ([FailedStartNotice]), and goes on saying it until it was read, also after a notification: that one
+ * may not have been allowed. A location question answered with no is not told of: the hiker gave that
+ * answer where it was asked.
  *
  * ## A process that ended
  *
@@ -46,7 +57,7 @@ import kotlinx.coroutines.launch
  * ## Without notifications
  *
  * A hiker who does not allow them is told by the app alone, at the next look at it: the recording
- * screen, and the capsule on the map.
+ * screen, and on the map the capsule or, with no recording to show, a dialog.
  */
 @Singleton
 class InterruptedHikeNotice @Inject constructor(
@@ -55,7 +66,8 @@ class InterruptedHikeNotice @Inject constructor(
     private val cutOffHikes: CutOffHikeCheck,
     private val notifier: InterruptedHikeNotifier,
     @ApplicationScope private val applicationScope: CoroutineScope
-) : RecordingScreenSeen {
+) : RecordingScreenSeen,
+    FailedStartNotice {
     private val started = AtomicBoolean(false)
     private val lock = Any()
     private var isAppOnScreen = false
@@ -63,13 +75,21 @@ class InterruptedHikeNotice @Inject constructor(
     /** The failure already told of, by a notification or by the recording screen. */
     private var told: Standing.Interrupted? = null
 
+    private val failedStartUnseen = MutableStateFlow(false)
+    override val isFailedStartUnseen: StateFlow<Boolean> = failedStartUnseen.asStateFlow()
+
     fun start() {
         if (!started.compareAndSet(false, true)) return
         applicationScope.launch {
             recordingController.state
                 .map { it.standing() }
                 .distinctUntilChanged()
-                .collect { settle() }
+                .collect { standing ->
+                    synchronized(lock) {
+                        failedStartUnseen.value = standing.isFailedStart
+                        settle()
+                    }
+                }
         }
     }
 
@@ -88,11 +108,21 @@ class InterruptedHikeNotice @Inject constructor(
         val seen = shown.standing()
         if (seen == recordingController.state.value.standing()) {
             told = seen as? Standing.Interrupted
+            failedStartUnseen.value = false
             notifier.withdrawRecording()
             // After a restart of the phone, only the journal knows.
             if (told != null || shown.recoveryState is RecordingRecoveryState.NeedsDecision) {
                 applicationScope.launch { cutOffHikes.markRecordingSeen() }
             }
+        }
+    }
+
+    override fun onFailedStartSeen() = synchronized(lock) {
+        val standing = recordingController.state.value.standing()
+        if (standing.isFailedStart) {
+            told = standing as? Standing.Interrupted
+            failedStartUnseen.value = false
+            notifier.withdrawRecording()
         }
     }
 
@@ -134,19 +164,27 @@ class InterruptedHikeNotice @Inject constructor(
         data object Unanswered : Standing
 
         data object Settled : Standing
+
+        /** No recording came of the Start, so nothing but this says that there is none. */
+        val isFailedStart: Boolean
+            get() = this is Interrupted && sessionId == null
     }
 
     private fun RecordingSessionState.standing(): Standing {
-        val session = sessionId
         val hasEnded = phase == RecordingPhase.FAILED || failure == RecordingFailure.TakeOverRefused
-        val interruption = if (hasEnded) failure?.interruption() else null
+        val reason = if (hasEnded) failure?.interruption() else null
+        val interruption = when {
+            sessionId != null -> reason
+            // The hiker's own answer, said where they were asked.
+            reason == HikeInterruption.LOCATION_NOT_ALLOWED -> null
+            else -> reason?.let { HikeInterruption.NOT_STARTED }
+        }
         val waits = recoveryState is RecordingRecoveryState.NeedsDecision ||
             keptRecording != null ||
             phase == RecordingPhase.RECOVERING ||
             (phase == RecordingPhase.IDLE && !recoverySettled)
         return when {
-            interruption != null && (session != null || interruption == HikeInterruption.NOT_STARTED) ->
-                Standing.Interrupted(session, interruption)
+            interruption != null -> Standing.Interrupted(sessionId, interruption)
             waits -> Standing.Unanswered
             else -> Standing.Settled
         }

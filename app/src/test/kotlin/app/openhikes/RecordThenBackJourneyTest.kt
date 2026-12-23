@@ -4,18 +4,22 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
+import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
@@ -30,7 +34,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Record, then straight Back to the map: the hiker walks on, and the recording they asked for runs. */
+/**
+ * Record, then straight Back to the map: the hiker walks on, and the recording they asked for runs,
+ * or the map says that there is none.
+ */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +53,9 @@ class RecordThenBackJourneyTest {
     lateinit var recordingController: RecordingController
 
     @Inject
+    lateinit var interruptedHikeNotice: InterruptedHikeNotice
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -58,6 +68,8 @@ class RecordThenBackJourneyTest {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
+        // As the app's own Application does in every process.
+        interruptedHikeNotice.start()
     }
 
     @After
@@ -70,23 +82,52 @@ class RecordThenBackJourneyTest {
     @Test
     fun backWhileTheRecordingScreenIsStillComingInLeavesTheRecordingRunning() {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
-            composeRule.mainClock.autoAdvance = false
-            composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
-            composeRule.mainClock.advanceTimeUntil(SCREEN_FIRST_SEEN_MILLIS) {
-                composeRule.onAllNodesWithTag(OpenHikesTestTags.RECORDING_SCREEN).fetchSemanticsNodes().isNotEmpty()
-            }
-            repeat(FRAMES_BEFORE_BACK) { composeRule.mainClock.advanceTimeByFrame() }
-            scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-            composeRule.mainClock.autoAdvance = true
+            recordThenBack(scenario)
 
-            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
             composeRule.waitUntilMainLooperShows { recordingController.state.value.isRunning }
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS),
                 JOURNEY_WAIT_MILLIS
             )
         }
+    }
+
+    @Test
+    fun aStartThatFailsAsTheHikerGoesBackIsSaidOnTheMapUntilRead() {
+        // No session can be written into a folder that is a file.
+        journalDir.deleteRecursively()
+        journalDir.writeText("")
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            recordThenBack(scenario)
+
+            val said = hasTestTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG)
+            composeRule.waitUntilExactlyOneExists(said, JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithText("Couldn’t start hike").assertIsDisplayed()
+            assertThat(recordingController.state.value.holdsRecording).isFalse()
+
+            // A turned phone says it again, until the hiker has read it.
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(said, JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithText("OK").performClick()
+            composeRule.waitUntilDoesNotExist(said, JOURNEY_WAIT_MILLIS)
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
+            composeRule.onNode(said).assertDoesNotExist()
+        }
+    }
+
+    /** Back while the recording screen is still coming in. */
+    private fun recordThenBack(scenario: ActivityScenario<MainActivity>) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+        composeRule.mainClock.advanceTimeUntil(SCREEN_FIRST_SEEN_MILLIS) {
+            composeRule.onAllNodesWithTag(OpenHikesTestTags.RECORDING_SCREEN).fetchSemanticsNodes().isNotEmpty()
+        }
+        repeat(FRAMES_BEFORE_BACK) { composeRule.mainClock.advanceTimeByFrame() }
+        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
     }
 
     /** Without simulated location, so permissions are read as on a phone. */
