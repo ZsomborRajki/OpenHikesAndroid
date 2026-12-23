@@ -109,6 +109,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         hikeReminderController = hikeReminderController,
         junctionVoice = junctionVoice,
         isRecordingActive = { recordingController.state.value.isActive },
+        isRecordingStarting = { recordingController.isStartPending },
         // A walk that reached its trail's end is one of the moments the rating prompt follows.
         walkWasKept = appReviewPrompt::walkWasKept
     )
