@@ -269,7 +269,8 @@ time, and only in that build. Two journeys therefore launch it.
   Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
   shell, and the widget's setup activity). No class of the app's is on the test
   APK's classpath, so the journeys keep their own copies of the tags and map
-  colors they read, and of the hosts and payloads the closed network serves, in
+  colors they read (the light map’s, so both journeys hold the device in light
+  mode, `LightMode`), and of the hosts and payloads the closed network serves, in
   `releasetest/src/appContract` (`AppTestTags`, `AppMapLook`, `ServedHosts`,
   `ServedManifest`, `ServedForecast`); `:core:map`'s unit tests compile that
   folder, and `ReleaseJourneyContractTest` fails when a copy no longer matches

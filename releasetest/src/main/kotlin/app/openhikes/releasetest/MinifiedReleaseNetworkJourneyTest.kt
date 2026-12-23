@@ -34,6 +34,7 @@ class MinifiedReleaseNetworkJourneyTest {
     private val app = OpenHikesDevice(instrumentation, packageName = APP_PACKAGE) { closedNetwork.log.report() }
     private val gps = WalkingGps(instrumentation.targetContext)
     private val noSignal = NoSignal(instrumentation)
+    private val lightMode = LightMode(instrumentation)
 
     @get:Rule
     val dumpScreenOnFailure = DumpScreenOnFailure(app.device)
@@ -44,6 +45,7 @@ class MinifiedReleaseNetworkJourneyTest {
         val grants = DeviceGrants(instrumentation)
         grants.allowTestPackageToMockLocationAndBindWidgets()
         grants.grantRuntimePermissions(APP_PACKAGE)
+        lightMode.start()
         noSignal.start()
         closedNetwork.start(APP_PACKAGE)
         app.crashLog.clear()
@@ -52,10 +54,13 @@ class MinifiedReleaseNetworkJourneyTest {
 
     @After
     fun tearDown() {
-        // The radios come back on, and the app loses what it read, even when a step before fails.
-        noSignal.use {
-            closedNetwork.use { gps.close() }
-            clearApp()
+        // The phone gets its mode and its radios back, and the app loses what it read, even when a
+        // step before fails.
+        lightMode.use {
+            noSignal.use {
+                closedNetwork.use { gps.close() }
+                clearApp()
+            }
         }
     }
 

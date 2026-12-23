@@ -1,13 +1,16 @@
 package app.openhikes.core.data
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import app.cash.turbine.test
 import app.openhikes.core.datastore.OpenHikesPreferencesDataSource
+import app.openhikes.core.datastore.UserPreferences
 import app.openhikes.core.datastore.UserPreferencesSerializer
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RegionalUnits
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -27,6 +30,7 @@ class MapStyleFollowsDarkModeTest {
     val tempFolder = TemporaryFolder()
 
     private var isPhoneDark = false
+    private var refusesWrites = false
     private val darkModeAtLaunch by lazy { DarkModeAtLaunch { isPhoneDark } }
 
     @Test
@@ -88,6 +92,19 @@ class MapStyleFollowsDarkModeTest {
     }
 
     @Test
+    fun aPickThatCouldNotBeSavedLeavesTheOnePickedBeforeItAsItWasDrawn() = runTest {
+        val settings = settingsRepository()
+        isPhoneDark = true
+        settings.setMapStyleId(MapStyleId.OPENHIKES_TERRAIN_DARK)
+
+        refusesWrites = true
+        val failure = runCatching { settings.setMapStyleId(MapStyleId.OSM_RASTER) }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(IOException::class.java)
+        assertThat(settings.mapStyleId()).isEqualTo(MapStyleId.OPENHIKES_TERRAIN_DARK)
+    }
+
+    @Test
     fun askingForTheOpenHikesMapPicksTheOneForThePhonesTheme() = runTest {
         isPhoneDark = true
         val settings = settingsRepository()
@@ -116,10 +133,12 @@ class MapStyleFollowsDarkModeTest {
 
     private fun TestScope.settingsRepository(): UserSettingsRepository = OfflineFirstUserSettingsRepository(
         preferencesDataSource = OpenHikesPreferencesDataSource(
-            DataStoreFactory.create(
-                serializer = UserPreferencesSerializer,
-                scope = backgroundScope,
-                produceFile = { File(tempFolder.root, "map_style_prefs.pb") }
+            RefusingStore(
+                DataStoreFactory.create(
+                    serializer = UserPreferencesSerializer,
+                    scope = backgroundScope,
+                    produceFile = { File(tempFolder.root, "map_style_prefs.pb") }
+                )
             )
         ),
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -128,4 +147,12 @@ class MapStyleFollowsDarkModeTest {
     )
 
     private suspend fun UserSettingsRepository.mapStyleId(): String = userSettings.first().mapStyleId
+
+    private inner class RefusingStore(private val real: DataStore<UserPreferences>) :
+        DataStore<UserPreferences> by real {
+        override suspend fun updateData(transform: suspend (t: UserPreferences) -> UserPreferences): UserPreferences {
+            if (refusesWrites) throw IOException("No space left on device")
+            return real.updateData(transform)
+        }
+    }
 }

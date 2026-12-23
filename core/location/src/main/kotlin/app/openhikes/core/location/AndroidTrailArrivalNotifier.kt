@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -32,10 +31,8 @@ internal class AndroidTrailArrivalNotifier @Inject constructor(@ApplicationConte
         context.getSystemService(NotificationManager::class.java)?.let { system ->
             reminderChannels(context).forEach(system::createNotificationChannel)
         }
-        val launch = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
-            .setPackage(context.packageName)
+        val launch = context.notificationOpenIntent()
             .putExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID, armed.hikeId.value)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val open = PendingIntent.getActivity(
             context,
             REQUEST_CODE_OPEN,

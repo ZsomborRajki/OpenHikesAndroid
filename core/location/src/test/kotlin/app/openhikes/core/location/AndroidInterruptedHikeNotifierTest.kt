@@ -52,6 +52,7 @@ class AndroidInterruptedHikeNotifierTest {
         val opened = shadowOf(shown.contentIntent).savedIntent
         assertThat(shadowOf(shown.contentIntent).isActivity).isTrue()
         assertThat(opened.component?.className).isEqualTo("app.openhikes.MainActivity")
+        assertThat(opened.hasCategory(Intent.CATEGORY_LAUNCHER)).isFalse()
         assertThat(opened.extras?.keySet()).containsExactly(RecordingForegroundService.EXTRA_OPEN_RECORDING)
     }
 
