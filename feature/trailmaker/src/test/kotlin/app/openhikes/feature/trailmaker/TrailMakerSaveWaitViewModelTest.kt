@@ -1,6 +1,5 @@
 package app.openhikes.feature.trailmaker
 
-import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
@@ -32,6 +31,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -181,24 +182,53 @@ class TrailMakerSaveWaitViewModelTest {
     }
 
     @Test
-    fun aScreenThatEndsOnceTheHikeIsWrittenLeavesNoDrawingToSaveTwice() = runTest(testDispatcher) {
-        val copyingPhotos = CompletableDeferred<Unit>()
-        hikes.drawnTrailSaveGate = copyingPhotos
-        val store = ViewModelStore()
+    fun aLegAskedAgainWhileItsTimedOutRequestIsStillFinishingIsWaitedFor() = runTest(testDispatcher) {
+        val beyond = TrailWaypoint.at(GeoCoordinate(47.7360, 12.8320), name = "Summit", id = "c")
+        drafts.saveDraft(StoredTrailDraft(waypoints = listOf(start, end, beyond)))
+        val refused = TrailLegEnds.between(start, end)
+        val unanswered = TrailLegEnds.between(end, beyond)
+        val stillFinishing = CompletableDeferred<Unit>()
+        router.handler = { ends, _ ->
+            if (ends == unanswered) finishOnlyAfter(stillFinishing)
+            TrailLegRoute.straight(ends, TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE))
+        }
         val maker = openMaker()
-        store.put("maker", maker)
         save(maker)
-        assertThat(hikes.hikes.first()).hasSize(1)
-
-        // As when Android ends the activity: nothing Back, or a request, could have waited for.
-        store.clear()
-        copyingPhotos.complete(Unit)
         advanceUntilIdle()
+        assertThat(maker.uiState.value.holdsBack).isFalse()
 
-        assertThat(hikes.hikes.first()).hasSize(1)
-        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
-        assertThat(savedId).isNull()
-        assertThat(overlayState.overlay.value).isNull()
+        // Try Again asks for both legs, the first of them while the old request still winds down.
+        val answers = mapOf(refused to CompletableDeferred<Unit>(), unanswered to CompletableDeferred())
+        val bend = GeoCoordinate(47.7320, 12.8340)
+        router.handler = { ends, _ ->
+            answers.getValue(ends).await()
+            TrailLegRoute(listOf(ends.start, bend, ends.end), distanceMeters = 1_000.0, snap = TrailLegSnap.Snapped)
+        }
+        maker.onAction(TrailMakerAction.RetryRefusedLegs)
+        runCurrent()
+        stillFinishing.complete(Unit)
+        runCurrent()
+        save(maker)
+        answers.getValue(refused).complete(Unit)
+        runCurrent()
+
+        // The second leg is still straight, and nobody has been told.
+        assertThat(maker.uiState.value.isSaving).isTrue()
+        assertThat(hikes.hikes.first()).isEmpty()
+
+        answers.getValue(unanswered).complete(Unit)
+        runCurrent()
+        val route = requireNotNull(hikes.observeHike(requireNotNull(savedId)).first()).route
+        assertThat(route.count { it.latitude == bend.latitude && it.longitude == bend.longitude }).isEqualTo(2)
+    }
+
+    /** A request whose work off the main thread goes on for a while after it is cancelled. */
+    private suspend fun finishOnlyAfter(work: CompletableDeferred<Unit>) {
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { work.await() }
+        }
     }
 
     /** Names the trail and saves it, as far as that goes without time passing. */

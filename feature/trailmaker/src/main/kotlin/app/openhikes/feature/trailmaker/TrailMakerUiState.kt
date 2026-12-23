@@ -268,7 +268,10 @@ data class TrailMakerUiState(
     val followsPathsFromOfflineMaps: Boolean = false,
     val places: TrailMakerPlacesState = TrailMakerPlacesState()
 ) {
-    /** A save or a close under way would end with the screen, so Back waits for it. */
+    /**
+     * A save or a close is under way. A save still waiting for paths would end with the screen, and
+     * a refusal would have nowhere to show, so Back waits for it.
+     */
     val holdsBack: Boolean
         get() = isSaving || isClosing
 

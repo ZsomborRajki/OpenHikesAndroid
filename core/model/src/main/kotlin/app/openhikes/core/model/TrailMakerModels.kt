@@ -573,6 +573,15 @@ data class StoredTrailDraft(
     val isEmpty: Boolean
         get() = waypoints.isEmpty() && places.isEmpty()
 
+    /**
+     * Whether [other] draws the same trail. A name or a height that a stop was only given later
+     * describes the ground it stands on, and changes nothing about the trail.
+     */
+    fun drawsTheSameAs(other: StoredTrailDraft): Boolean = undescribed() == other.undescribed()
+
+    private fun undescribed(): StoredTrailDraft =
+        copy(waypoints = waypoints.map { it.copy(name = "", heightMeters = null) })
+
     companion object {
         val Empty = StoredTrailDraft()
     }

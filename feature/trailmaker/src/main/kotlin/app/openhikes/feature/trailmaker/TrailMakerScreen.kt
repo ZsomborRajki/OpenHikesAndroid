@@ -94,8 +94,7 @@ fun TrailMakerRoute(
     val languageTags = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(viewModel, languageTags) { viewModel.onLanguageShown(languageTags) }
 
-    // A save ends with the screen: before the hike is written there would be none, and after that its
-    // drawing would still be stored, to be saved a second time.
+    // A save still waiting for paths ends with the screen, and one that is refused is explained here.
     HoldBackWhileBusy(
         isBusy = uiState.holdsBack,
         hasQuestion = uiState.hasUnseenStop,

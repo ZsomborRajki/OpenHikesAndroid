@@ -1068,15 +1068,17 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         commonsPhotos: List<CommonsTrailPhoto>
     ): Result<Hike> {
         drawnTrailCommonsPhotos = commonsPhotos
-        drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
-            photo.localFilePath?.let { java.io.File(it).isFile } == true
-        }
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
-        }.also { drawnTrailSaveGate?.await() }
+        }.also {
+            drawnTrailSaveGate?.await()
+            drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
+                photo.localFilePath?.let { java.io.File(it).isFile } == true
+            }
+        }
     }
 
     override suspend fun saveWatchWalk(

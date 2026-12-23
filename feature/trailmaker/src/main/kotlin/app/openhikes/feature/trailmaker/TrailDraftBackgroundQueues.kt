@@ -28,9 +28,7 @@ internal class TrailDraftBackgroundQueues(
     private val coverageRefresher: TrailDraftCoverageRefresher,
     private val onRoutingUpdate: () -> Unit
 ) {
-    private var routingChannel: Channel<TrailLegEnds>? = null
-    private var routingJob: Job? = null
-    private val legsInFlight = HashSet<TrailLegEnds>()
+    private var run: RoutingRun? = null
 
     /** How many legs are asked of the router or still queued for it; see [awaitRoutingSettled]. */
     private val inFlightCount = MutableStateFlow(0)
@@ -44,21 +42,21 @@ internal class TrailDraftBackgroundQueues(
         if (pending.isEmpty()) return
         engine.beginRouting(pending)
         onRoutingUpdate()
-        val asking = pending.filter { legsInFlight.add(it) }
-        inFlightCount.value = legsInFlight.size
-        if (asking.isNotEmpty()) {
-            val channel = routingChannel ?: startRoutingConsumer(mode)
-            for (ends in asking) channel.trySend(ends)
-        }
+        val current = run ?: startRun(mode)
+        val asking = pending.filterNot(current.askedAt::containsKey)
+        for (ends in asking) current.askedAt[ends] = coverageRefresher.revision
+        // Counted before any is sent: one can be answered as it is sent.
+        inFlightCount.value = current.askedAt.size
+        for (ends in asking) current.legs.trySend(ends)
     }
 
     fun cancelRouting() {
         coverageRefresher.cancel()
-        routingChannel?.close()
-        routingChannel = null
-        routingJob?.cancel()
-        routingJob = null
-        legsInFlight.clear()
+        run?.let {
+            it.legs.close()
+            it.job?.cancel()
+        }
+        run = null
         inFlightCount.value = 0
         engine.stopRouting()
     }
@@ -73,15 +71,18 @@ internal class TrailDraftBackgroundQueues(
 
     /**
      * Stops asking, and flags each leg still without an answer as one the server gave none for: it
-     * stays straight until the hiker asks for it again ([resolveLegs] with `retryingRefusals`).
+     * stays straight until the hiker asks for it again ([resolveLegs] with `retryingRefusals`), or
+     * an area that came after it was asked holds its ground.
      */
     fun refuseUnanswered() {
+        val askedAt = run?.askedAt?.toMap().orEmpty()
         cancelRouting()
         if (!trailLegRouter.supportsMode(engine.travelMode)) return
         val unanswered = engine.legsAwaitingRoutes(retryingRefusals = false)
         engine.beginRouting(unanswered)
         for (ends in unanswered) {
             engine.applyRoute(ends, TrailLegRoute.straight(ends, TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE)))
+            coverageRefresher.answered(ends, askedAt[ends] ?: coverageRefresher.revision)
         }
     }
 
@@ -93,20 +94,21 @@ internal class TrailDraftBackgroundQueues(
         stopNamer.clear()
     }
 
-    private fun startRoutingConsumer(mode: TrailTravelMode): Channel<TrailLegEnds> {
-        val channel = Channel<TrailLegEnds>(Channel.UNLIMITED)
-        routingChannel = channel
-        routingJob = scope.launch {
-            for (ends in channel) {
+    private fun startRun(mode: TrailTravelMode): RoutingRun {
+        val started = RoutingRun()
+        run = started
+        started.job = scope.launch {
+            for (ends in started.legs) {
                 val stillWaiting = engine.legs.any { it.ends == ends && it.snap.isRouting }
                 if (!stillWaiting || engine.travelMode != mode) {
-                    legsInFlight.remove(ends)
+                    started.askedAt.remove(ends)
                 } else {
                     val askedAt = coverageRefresher.revision
+                    started.askedAt[ends] = askedAt
                     val routed = try {
                         trailLegRouter.route(ends, mode)
                     } finally {
-                        legsInFlight.remove(ends)
+                        started.askedAt.remove(ends)
                     }
                     // An answer for a mode the hiker has since left never lands on the new mode's legs.
                     if (engine.travelMode == mode) {
@@ -123,9 +125,22 @@ internal class TrailDraftBackgroundQueues(
                     }
                 }
                 // Counted only once the leg's answer is on the drawing.
-                inFlightCount.value = legsInFlight.size
+                inFlightCount.value = started.askedAt.size
             }
         }
-        return channel
+        return started
+    }
+
+    /**
+     * One consumer of [legs] and what it still owes. A run that was cancelled can take a while to
+     * end, when its last request is still finishing off the main thread, so it keeps its own books:
+     * the same legs may be asked of the next run by then.
+     */
+    private class RoutingRun {
+        val legs = Channel<TrailLegEnds>(Channel.UNLIMITED)
+        var job: Job? = null
+
+        /** Each leg not answered yet, with the coverage revision it was queued, then asked, at. */
+        val askedAt = HashMap<TrailLegEnds, Long>()
     }
 }

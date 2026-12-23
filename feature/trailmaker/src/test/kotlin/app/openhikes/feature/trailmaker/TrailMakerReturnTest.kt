@@ -17,6 +17,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
@@ -64,9 +65,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Going back past Trail Maker while a trail is being saved or its drawing cleared: the save ends
- * with the screen, so Back, the header arrow and a request from outside all wait for it, and the
- * request goes on once the trail is kept.
+ * Going back past Trail Maker while a trail is being saved or its drawing cleared: Back, the header
+ * arrow and a request from outside all wait for it, and the request goes on once the trail is kept,
+ * or stays where the screen says why it is not.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -212,6 +213,33 @@ class TrailMakerReturnTest {
         assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
     }
 
+    @Test
+    fun aStartFreshThatCannotClearTheDrawingSaysSoToARequestThatWaited() {
+        drafts.loadResultOverride = TrailDraftLoadResult.Malformed(IOException("Not a drawing"))
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun clearDraft(): Result<Unit> {
+                gate.await()
+                return Result.failure(IOException("Disk full"))
+            }
+        }
+        openTrailMaker(slowDrafts) { restoreFailure != null }
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH).performClick()
+        waitUntilShown { viewModel.uiState.value.isClosing }
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        assertTrailMakerIsOpen()
+
+        gate.complete(Unit)
+
+        waitUntilShown { viewModel.uiState.value.startFreshFailed }
+        assertTrailMakerIsOpen()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR).assertIsDisplayed()
+        assertThat(navigator.backRequestedOn).isNull()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+    }
+
     private fun saveTrail() {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
@@ -240,7 +268,10 @@ class TrailMakerReturnTest {
     }
 
     /** The back stack as the shell shows it: an entry taken off it takes its ViewModel along. */
-    private fun openTrailMaker(draftRepository: TrailDraftRepository = drafts) {
+    private fun openTrailMaker(
+        draftRepository: TrailDraftRepository = drafts,
+        isReady: TrailMakerUiState.() -> Boolean = { canBeSaved && isEditingEnabled }
+    ) {
         composeRule.setContent {
             NavDisplay(
                 backStack = backStack,
@@ -265,7 +296,7 @@ class TrailMakerReturnTest {
                 }
             )
         }
-        waitUntilShown { viewModel.uiState.value.run { canBeSaved && isEditingEnabled } }
+        waitUntilShown { viewModel.uiState.value.isReady() }
     }
 
     private fun createViewModel(draftRepository: TrailDraftRepository) = TrailMakerViewModel(
