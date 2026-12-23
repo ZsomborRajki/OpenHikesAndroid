@@ -122,8 +122,11 @@ internal class LibraryTransferJournal(
     /** What became of the document of [backup], or `null` when the backup in it is whole after all. */
     private suspend fun settleDocument(backup: LibraryTransferRecord.Backup): InterruptedBackupFile.Fate? {
         if (!backup.opened) {
+            val removedEmpty = fileIo.deleteIfEmpty(backup.uri)
             return when {
-                fileIo.deleteIfEmpty(backup.uri) -> InterruptedBackupFile.Fate.REMOVED
+                // Opening it emptied it, and the process ended before that was on record.
+                removedEmpty && backup.replacesFile -> InterruptedBackupFile.Fate.OLDER_FILE_LOST
+                removedEmpty -> InterruptedBackupFile.Fate.REMOVED
                 backup.replacesFile -> InterruptedBackupFile.Fate.OLDER_FILE_KEPT
                 else -> InterruptedBackupFile.Fate.LEFT_BEHIND
             }

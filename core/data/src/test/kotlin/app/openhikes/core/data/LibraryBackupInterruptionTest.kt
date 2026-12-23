@@ -88,6 +88,18 @@ class LibraryBackupInterruptionTest {
         assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
     }
 
+    /** Opening a document empties it a moment before the record can say that it was opened. */
+    @Test
+    fun anOlderBackupEmptiedJustBeforeTheRecordSaidSoIsStillSaidToBeGone() = runTest {
+        backUpEarlier()
+        endProcess(ProcessEnd(afterBytes = null))
+        fileIo.documents[BACKUP_URI] = ByteArray(0)
+
+        assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.OLDER_FILE_LOST))
+
+        assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+    }
+
     @Test
     fun anOlderBackupItsProviderKeptWhenTheUploadBrokeOffStays() = runTest {
         val older = backUpEarlier()
