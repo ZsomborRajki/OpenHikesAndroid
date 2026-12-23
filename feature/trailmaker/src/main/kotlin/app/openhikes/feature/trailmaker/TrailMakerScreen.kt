@@ -48,6 +48,7 @@ import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -62,7 +63,8 @@ private val ColoringCardSpacing = 8.dp
 
 /**
  * Stateful Navigation 3 entry composable for Trail Maker. [isBackRequested] is a request from
- * outside the app to go back past it, answered as the hiker's own Back is.
+ * outside the app to go back past it, answered as the hiker's own Back is once nothing is being
+ * saved or closed.
  */
 @Composable
 fun TrailMakerRoute(
@@ -92,11 +94,17 @@ fun TrailMakerRoute(
     val languageTags = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(viewModel, languageTags) { viewModel.onLanguageShown(languageTags) }
 
-    LaunchedEffect(isBackRequested) {
-        if (isBackRequested) {
-            onBackRequestTaken()
-            viewModel.onBackRequested(onBack)
-        }
+    // A save still waiting for paths ends with the screen, and one that is refused is explained here.
+    HoldBackWhileBusy(
+        isBusy = uiState.holdsBack,
+        hasQuestion = uiState.hasUnseenStop,
+        isBackRequested = isBackRequested,
+        // A save can start before this screen is drawn with it, and the request waits for that too.
+        onBack = { if (viewModel.onBackRequested(onBack)) onBackRequestTaken() },
+        onBackRequestTaken = onBackRequestTaken
+    )
+    LaunchedEffect(uiState.hasUnseenStop) {
+        if (uiState.hasUnseenStop) viewModel.onStopSeen()
     }
 
     LaunchedEffect(uiState.pendingPlaceShare) {
@@ -156,6 +164,7 @@ fun TrailMakerScreen(
                 onToggleDrawing = { onAction(TrailMakerAction.ToggleDrawing) },
                 canBeSaved = uiState.canBeSaved && uiState.isEditingEnabled,
                 canClose = uiState.isEditingEnabled,
+                canLeave = !uiState.holdsBack,
                 onBack = onBack,
                 onSaveClick = { onAction(TrailMakerAction.OpenSaveDialog) },
                 onCloseClick = onCloseRequested
@@ -395,6 +404,7 @@ private fun TrailMakerTopBar(
     onToggleDrawing: () -> Unit,
     canBeSaved: Boolean,
     canClose: Boolean,
+    canLeave: Boolean,
     onBack: () -> Unit,
     onSaveClick: () -> Unit,
     onCloseClick: () -> Unit
@@ -403,7 +413,8 @@ private fun TrailMakerTopBar(
         title = stringResource(R.string.trail_maker_title),
         navigation = SheetHeaderNavigation.BACK,
         onNavigate = onBack,
-        navigationTestTag = OpenHikesTestTags.TRAIL_MAKER_BACK
+        navigationTestTag = OpenHikesTestTags.TRAIL_MAKER_BACK,
+        navigationEnabled = canLeave
     ) {
         FilledTonalIconToggleButton(
             checked = drawing,

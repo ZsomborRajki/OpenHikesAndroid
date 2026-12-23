@@ -28,6 +28,15 @@ class TrailDraftDrawing(private val engine: TrailDraftEngine) {
         relay { TrailTrace.loose(it.stroke) }
     }
 
+    /**
+     * Stops waiting for paths for the held strokes, which nobody answered for. Unlike a stroke laid
+     * down again, each keeps the line it is drawn with now, whatever was added or moved since.
+     */
+    fun refuseHeld(outage: TrailLegOutage) {
+        pending.clear()
+        engine.refuseHeldWays(outage)
+    }
+
     private fun relay(resultFor: (Held) -> TrailTrace?) {
         val loop = engine.returnsToStart && pending.none { it.addition.closes }
         val lifted = pending.asReversed().mapNotNull { held ->

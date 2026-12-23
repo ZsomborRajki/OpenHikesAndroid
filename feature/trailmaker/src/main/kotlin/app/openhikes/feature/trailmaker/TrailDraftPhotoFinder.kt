@@ -34,10 +34,11 @@ interface TrailDraftPhotoStaging {
     suspend fun createDirectory(): File
 
     /**
-     * Deletes [directory] once [pending], a search that may still be writing into it, has stopped.
-     * Outlives the screen that asks, which may be going away as it does.
+     * Deletes [directory] once [pending], a search that may still be writing into it, has stopped,
+     * and [save], which may still be copying out of it, has ended by itself. Outlives the screen
+     * that asks, which may be going away as it does.
      */
-    fun discard(directory: File, pending: Job?)
+    fun discard(directory: File, pending: Job?, save: Job?)
 }
 
 /**
@@ -55,9 +56,10 @@ internal class CommunityTrailDraftPhotoStaging @Inject constructor(
         stagingManager.createVisitDirectory(DIRECTORY_PREFIX)
     }
 
-    override fun discard(directory: File, pending: Job?) {
+    override fun discard(directory: File, pending: Job?, save: Job?) {
         applicationScope.launch {
             pending?.cancelAndJoin()
+            save?.join()
             stagingManager.deleteDirectory(directory)
         }
     }
@@ -92,6 +94,7 @@ internal class TrailDraftPhotoFinder(
 ) {
     private var job: Job? = null
     private var directory: File? = null
+    private var save: Job? = null
 
     /** What the searches found, oldest first. */
     var photos: List<CommonsTrailPhoto> = emptyList()
@@ -158,6 +161,11 @@ internal class TrailDraftPhotoFinder(
         isSearching = false
     }
 
+    /** Keeps the files for [save], which copies them into the library, whatever [clear]s meanwhile. */
+    fun keepFilesFor(save: Job) {
+        this.save = save
+    }
+
     /**
      * Forgets every photo and deletes their files: the *Photos* chip turned off, the drawing
      * discarded or saved, and the screen gone.
@@ -169,7 +177,7 @@ internal class TrailDraftPhotoFinder(
         answer = null
         photos = emptyList()
         spots = emptyList()
-        directory?.let { staging.discard(it, pending) } ?: pending?.cancel()
+        directory?.let { staging.discard(it, pending, save) } ?: pending?.cancel()
         directory = null
     }
 }

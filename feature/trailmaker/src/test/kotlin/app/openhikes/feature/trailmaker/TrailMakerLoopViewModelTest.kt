@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -302,7 +303,7 @@ class TrailMakerLoopViewModelTest {
         viewModel.onAction(TrailMakerAction.UpdateNameDraft("Thumsee Round"))
         var savedId: HikeId? = null
         viewModel.onConfirmSave { savedId = it }
-        advanceUntilIdle()
+        runCurrent()
         // The way back is still being asked: nothing is saved, and the draft takes no edits.
         assertThat(savedId).isNull()
         assertThat(viewModel.uiState.value.isEditingEnabled).isFalse()

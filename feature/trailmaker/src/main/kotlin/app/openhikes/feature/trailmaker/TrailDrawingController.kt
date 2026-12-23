@@ -6,6 +6,7 @@ import app.openhikes.core.model.TrailDraftDrawing
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailGraphIndex
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailStrokeMatcher
 import app.openhikes.core.model.TrailTrace
@@ -46,6 +47,12 @@ internal class TrailDrawingController(
         if (!pending) return
         pause()
         if (engine.snapsToPaths) resume() else drawing.settleWithoutPaths()
+    }
+
+    /** Stops matching the strokes still held, and keeps them exactly as they were drawn. */
+    fun refuseUnmatched() {
+        pause()
+        drawing.refuseHeld(TrailLegOutage.UNAVAILABLE)
     }
 
     fun resume() {
