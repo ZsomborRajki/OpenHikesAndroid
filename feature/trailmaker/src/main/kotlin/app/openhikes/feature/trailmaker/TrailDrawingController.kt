@@ -48,6 +48,13 @@ internal class TrailDrawingController(
         if (engine.snapsToPaths) resume() else drawing.settleWithoutPaths()
     }
 
+    /** Stops matching the strokes still held, and keeps them as they were drawn. */
+    fun settleAsDrawn() {
+        if (!pending) return
+        pause()
+        drawing.settleWithoutPaths()
+    }
+
     fun resume() {
         if (!pending || reader?.isActive == true) return
         reader = scope.launch {

@@ -69,6 +69,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,8 +78,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Scoped ViewModel for [TrailMakerRoute] owning draft restoration & persistence, sequential leg
@@ -162,6 +165,7 @@ class TrailMakerViewModel @Inject constructor(
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
+    private var hasUnseenStop: Boolean = false
 
     /**
      * A hike already saved from the drawing whose stored draft could not be cleared, with the
@@ -525,10 +529,12 @@ class TrailMakerViewModel @Inject constructor(
      * Back from the header arrow, the system, or a request that goes back past Trail Maker. A kept
      * drawing leaves as it always has. One on temporary storage would be gone without a word, so it
      * asks the same question as Close, and one whose last change was refused by storage leaves as
-     * Keep for Later does, once it is written.
+     * Keep for Later does, once it is written. While a save or a close is under way, which would end
+     * with the screen, Back is not answered; see [TrailMakerUiState.holdsBack].
      */
     fun onBackRequested(onBack: () -> Unit) {
         when {
+            isSaving || isClosing -> Unit
             engine.isEmpty || !(isTemporaryStorage || isDrawingUnstored) -> onBack()
             !canMutateDraft -> Unit
             isTemporaryStorage -> {
@@ -537,6 +543,13 @@ class TrailMakerViewModel @Inject constructor(
             }
             else -> leave(TrailMakerExit.KeepForLater, onClose = onBack, onSaved = {})
         }
+    }
+
+    /** The screen has shown why a save or a close stopped; see [TrailMakerUiState.hasUnseenStop]. */
+    fun onStopSeen() {
+        if (!hasUnseenStop) return
+        hasUnseenStop = false
+        publishUiState()
     }
 
     fun onCloseRequested(onClose: () -> Unit) {
@@ -601,6 +614,9 @@ class TrailMakerViewModel @Inject constructor(
      * straight until it answers: the save waits for it rather than keep that line. A leg that comes
      * back without a mapped path stops the save and shows its warning, so a straight line is only
      * saved when the hiker taps Save again knowing it is one.
+     *
+     * Back is held meanwhile, and a slow server can take minutes over a long leg, so the wait has a
+     * limit: what has not arrived by then counts as not answered, and stops the save the same way.
      */
     private fun saveOnceRouted(madeOn: Long, onSaved: (HikeId) -> Unit) {
         if (engine.cancelDrag()) publishOverlay()
@@ -608,14 +624,19 @@ class TrailMakerViewModel @Inject constructor(
         isSaving = true
         publishUiState()
         viewModelScope.launch {
-            drawing.awaitSettled()
-            backgroundQueues.awaitRoutingSettled()
+            val arrived = withTimeoutOrNull(PATHS_WAIT_LIMIT_MILLIS) {
+                drawing.awaitSettled()
+                backgroundQueues.awaitRoutingSettled()
+            }
+            if (arrived == null) stopAskingForPaths()
             isSaving = false
             // Checked again as the drawing is now, not as it was when Save was tapped.
             if (!engine.canBeSaved) {
+                hasUnseenStop = true
                 coverageRefresher.refresh(coverageChanged = false)
                 publishUiState()
             } else if ((degradedLegEnds() - degradedBefore).isNotEmpty()) {
+                hasUnseenStop = true
                 // An area that finished downloading while the save waited is looked at now.
                 coverageRefresher.refresh(coverageChanged = false)
                 publishAll()
@@ -623,6 +644,13 @@ class TrailMakerViewModel @Inject constructor(
                 saveDrawing(madeOn, onSaved)
             }
         }
+    }
+
+    /** Keeps a line still being matched as it was drawn, and flags the legs that got no answer. */
+    private fun stopAskingForPaths() {
+        drawing.settleAsDrawn()
+        backgroundQueues.refuseUnanswered()
+        commitLineAndRoute()
     }
 
     private fun degradedLegEnds(): Set<TrailLegEnds> =
@@ -644,14 +672,23 @@ class TrailMakerViewModel @Inject constructor(
             } else {
                 withContext(defaultDispatcher) { TrailDraftFoundPhotos.onTheLine(foundPhotos, route) }
             }
-            val result = hikeRepository.saveDrawnTrail(
-                title = titleInput,
-                distanceMeters = distanceMeters,
-                route = route,
-                madeOnEpochMillis = madeOn,
-                places = keptPlaces,
-                commonsPhotos = keptPhotos
-            )
+            // Back waits for the save, but Android can still end the screen. The hike may be in the
+            // library by then, and a drawing left stored would be saved as a second one, so from
+            // here the save runs to its end.
+            val result = withContext(NonCancellable) {
+                hikeRepository.saveDrawnTrail(
+                    title = titleInput,
+                    distanceMeters = distanceMeters,
+                    route = route,
+                    madeOnEpochMillis = madeOn,
+                    places = keptPlaces,
+                    commonsPhotos = keptPhotos
+                )
+            }
+            if (!isActive) {
+                if (result.isSuccess) draftWriteCoordinator.enqueueWrite(trailDraftRepository, StoredTrailDraft.Empty)
+                return@launch
+            }
             result.fold(
                 onSuccess = { hike ->
                     nameDraftFlow.value = ""
@@ -661,6 +698,7 @@ class TrailMakerViewModel @Inject constructor(
                 },
                 onFailure = {
                     isSaving = false
+                    hasUnseenStop = true
                     refusal = TrailDraftRefusal.NOT_SAVED
                     publishAll()
                     resolveLegs(retryingRefusals = false)
@@ -1342,6 +1380,7 @@ class TrailMakerViewModel @Inject constructor(
             isClosing = false
             if (written.isFailure) {
                 drawing.resume()
+                hasUnseenStop = true
                 failedExit = exit
                 if (exit is TrailMakerExit.FinishSave) savedAwaitingClear = exit.hikeId to engine.toStoredDraft()
                 publishAll()
@@ -1584,6 +1623,7 @@ class TrailMakerViewModel @Inject constructor(
                     }
                     else -> exit?.failure
                 },
+                hasUnseenStop = hasUnseenStop,
                 showCloseDialog = showCloseDialog,
                 showNameDialog = showNameDialog,
                 namingStartedAtEpochMillis = namingStartedAtEpochMillis,
@@ -1645,9 +1685,11 @@ class TrailMakerViewModel @Inject constructor(
         val legs: List<TrailLeg>
     )
 
-    private companion object {
-        const val INITIAL_CLAIM_DEPTH = 1
-        const val SEARCH_DEBOUNCE_MILLIS = 250L
-        const val PICKED_STOP_ZOOM = 14.0
+    internal companion object {
+        /** How long a save waits for paths still being asked for before it stops; see [saveOnceRouted]. */
+        const val PATHS_WAIT_LIMIT_MILLIS = 15_000L
+        private const val INITIAL_CLAIM_DEPTH = 1
+        private const val SEARCH_DEBOUNCE_MILLIS = 250L
+        private const val PICKED_STOP_ZOOM = 14.0
     }
 }

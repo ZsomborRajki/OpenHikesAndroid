@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -346,11 +347,11 @@ class TrailMakerCoverageRefreshViewModelTest {
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
         viewModel.onConfirmSave { }
-        advanceUntilIdle()
+        runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
         coverage.install(outward)
-        advanceUntilIdle()
+        runCurrent()
         assertThat(asked(outward)).isEqualTo(1)
 
         gates.remove(wayBack)
@@ -373,11 +374,11 @@ class TrailMakerCoverageRefreshViewModelTest {
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
         viewModel.onConfirmSave { }
-        advanceUntilIdle()
+        runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
         coverage.install(outward)
-        advanceUntilIdle()
+        runCurrent()
         assertThat(asked(outward)).isEqualTo(1)
 
         // The way back has no mapped path either, so the save stops to show it.

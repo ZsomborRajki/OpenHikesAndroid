@@ -2,7 +2,10 @@ package app.openhikes.feature.trailmaker
 
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegRouter
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailTravelMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -66,6 +69,20 @@ internal class TrailDraftBackgroundQueues(
      */
     suspend fun awaitRoutingSettled() {
         inFlightCount.first { it == 0 }
+    }
+
+    /**
+     * Stops asking, and flags each leg still without an answer as one the server gave none for: it
+     * stays straight until the hiker asks for it again ([resolveLegs] with `retryingRefusals`).
+     */
+    fun refuseUnanswered() {
+        cancelRouting()
+        if (!trailLegRouter.supportsMode(engine.travelMode)) return
+        val unanswered = engine.legsAwaitingRoutes(retryingRefusals = false)
+        engine.beginRouting(unanswered)
+        for (ends in unanswered) {
+            engine.applyRoute(ends, TrailLegRoute.straight(ends, TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE)))
+        }
     }
 
     fun enqueueUnnamedStops() {
