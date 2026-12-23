@@ -33,7 +33,7 @@ internal class HttpVectorTileManifestDataSource @Inject constructor(
             .url(url)
             .get()
             .build()
-        okHttpClient.newCall(request).execute().use { response ->
+        okHttpClient.executeCancellably(request) { response ->
             if (response.code != HttpURLConnection.HTTP_OK) {
                 throw IOException("Unexpected manifest status ${response.code} from $url")
             }

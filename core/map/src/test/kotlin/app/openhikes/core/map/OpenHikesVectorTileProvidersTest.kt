@@ -353,7 +353,7 @@ class OpenHikesVectorTileProvidersTest {
         dispatcher
     )
 
-    private fun createArchivesManager(
+    private fun TestScope.createArchivesManager(
         policy: TileNetworkPolicy,
         serverBaseUrl: String,
         dispatcher: CoroutineDispatcher
@@ -365,7 +365,8 @@ class OpenHikesVectorTileProvidersTest {
         clock = TestClock(),
         serverBaseUrl = serverBaseUrl,
         stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
-        ioDispatcher = dispatcher
+        ioDispatcher = dispatcher,
+        applicationScope = backgroundScope
     )
 
     private fun offeringTo(offered: MutableList<KeptTileKey>) = object : KeptVectorTiles {
