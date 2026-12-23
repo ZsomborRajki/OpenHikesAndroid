@@ -440,6 +440,7 @@ class HttpPlaceSquareDataSourceTest {
             ),
             places = listOf(VectorTileArchiveManifest.SquareArchive("places-20261122-00", generation = 1, zoom = 9))
         )
+        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val manager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
                 override suspend fun fetchManifest(): VectorTileArchiveManifest = manifest
@@ -448,9 +449,9 @@ class HttpPlaceSquareDataSourceTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempDir, "archives.json"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            applicationScope = scope
         )
-        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val dataSource = HttpPlaceSquareDataSource(
             httpClient = OkHttpClient(),
             archivesManager = manager,

@@ -385,7 +385,7 @@ class SquareArchiveServerTest {
         return requested
     }
 
-    private suspend fun archives(
+    private suspend fun TestScope.archives(
         manager: VectorTileArchivesManager? = null,
         leavesEveryFailure: Boolean = false
     ): SquareArchiveServer = SquareArchiveServer(
@@ -403,7 +403,7 @@ class SquareArchiveServerTest {
         leavesEveryFailure = leavesEveryFailure
     )
 
-    private suspend fun archivesManager(
+    private suspend fun TestScope.archivesManager(
         archive: String? = ARCHIVE,
         refreshed: String? = archive
     ): VectorTileArchivesManager = VectorTileArchivesManager(
@@ -418,7 +418,8 @@ class SquareArchiveServerTest {
         clock = clock,
         serverBaseUrl = server.url("/").toString().trimEnd('/'),
         stateFile = File(Files.createTempDirectory(tempDir.toPath(), "archives").toFile(), "archives.json"),
-        ioDispatcher = UnconfinedTestDispatcher()
+        ioDispatcher = UnconfinedTestDispatcher(),
+        applicationScope = backgroundScope
     ).also { it.adopt(manifest(archive, revision = 100)) }
 
     private val policy = object : TileNetworkPolicy {

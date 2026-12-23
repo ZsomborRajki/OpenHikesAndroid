@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -335,7 +336,7 @@ class VectorTileNetworkClientTest {
     ): VectorTileNetworkClient =
         VectorTileNetworkClient(OkHttpClient(), manager, policy, browsed, clock, dispatcher, backgroundScope)
 
-    private fun archivesManager(
+    private fun TestScope.archivesManager(
         dispatcher: CoroutineDispatcher,
         policy: TestTileNetworkPolicy,
         clock: TestClock = TestClock()
@@ -347,7 +348,8 @@ class VectorTileNetworkClientTest {
             clock = clock,
             serverBaseUrl = base,
             stateFile = File(tempFolder.root, VectorTileArchivesManager.STATE_FILE_NAME),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
     }
 
@@ -409,7 +411,8 @@ class VectorTileNetworkClientTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempFolder.root, VectorTileArchivesManager.STATE_FILE_NAME),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
         val client = VectorTileNetworkClient(
             okHttpClient = okHttp,
@@ -425,6 +428,38 @@ class VectorTileNetworkClientTest {
         assertThat(result).isEqualTo(VectorTileFetchResult.Tile(expectedTileBytes))
         assertThat(archivesManager.activeSource.value?.basemapArchiveName).isEqualTo("planet-20261125")
         assertThat(seenUserAgents.filterNotNull().first()).contains("OpenHikes/1.0 (Android;")
+    }
+
+    @Test
+    fun aTileThatLeavesTheScreenLeavesTheNewArchiveToTheNextTile() = runTest {
+        val listAsked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target == "/manifest.json" -> {
+                    listAsked.countDown()
+                    check(release.await(10, TimeUnit.SECONDS))
+                    MockResponse.Builder().body(Json.encodeToString(MOVED_MANIFEST)).build()
+                }
+
+                request.target.startsWith("/planet-20261220/") -> MockResponse.Builder().body("new").build()
+                else -> MockResponse.Builder().code(410).build()
+            }
+        }
+        // Threads of their own: the test waits for the list to be asked for while a tile asks for it.
+        Executors.newCachedThreadPool().asCoroutineDispatcher().use { io ->
+            val client = tileClient(io)
+            val first = async(io) { client.fetchBasemapTile(GROUND) }
+            val second = try {
+                assertThat(listAsked.await(10, TimeUnit.SECONDS)).isTrue()
+                first.cancelAndJoin()
+                async(io) { client.fetchBasemapTile(NEXT_TO_GROUND) }
+            } finally {
+                release.countDown()
+            }
+
+            assertThat(second.await()).isEqualTo(tile("new"))
+        }
     }
 
     @Test
@@ -459,7 +494,8 @@ class VectorTileNetworkClientTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempFolder.root, VectorTileArchivesManager.STATE_FILE_NAME),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
         val client = VectorTileNetworkClient(
             okHttpClient = okHttp,
