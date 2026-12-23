@@ -12,17 +12,23 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -36,6 +42,7 @@ class VectorTileArchivesManagerTest {
     private val clock = TestClock()
     private val conditions = MutableStateFlow(TileNetworkConditions(isOnline = true))
     private val server = HeldManifests()
+    private var afterDecision: () -> Unit = {}
 
     @Test
     fun aTileThatLeavesTheScreenLeavesTheListToTheOthers() = runTest {
@@ -135,6 +142,23 @@ class VectorTileArchivesManagerTest {
     }
 
     @Test
+    fun aTileRefusedTheNetworkDoesNotAnswerForTheOneThatWaitsWithIt() = runTest {
+        val manager = manager()
+        val retired = manager.source()
+        server.list.complete(MOVED)
+        conditions.value = TileNetworkConditions(isOnline = false)
+        afterDecision = { conditions.value = TileNetworkConditions(isOnline = true) }
+
+        val refused = async { manager.movedFrom(retired) }
+        val backOnline = async { manager.movedFrom(retired) }
+        refused.join()
+
+        assertThat(backOnline.await()).isTrue()
+        assertThat(manager.lastReadFailed).isFalse()
+        assertThat(server.reads).isEqualTo(1)
+    }
+
+    @Test
     fun aReadThatIsItselfCancelledIsNotRecordedAsOne() = runTest {
         val manager = manager()
         val interrupted = async { manager.refresh() }
@@ -149,14 +173,31 @@ class VectorTileArchivesManagerTest {
         assertThat(server.reads).isEqualTo(2)
     }
 
-    private fun TestScope.manager() = VectorTileArchivesManager(
+    @Test
+    fun aCallThatFailsBecauseItsScopeEndedIsNotRecordedAsAFailedRead() = runTest {
+        val application = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val manager = manager(application)
+        server.isBlocking = true
+        val waiting = async { manager.refresh() }
+        runCurrent()
+
+        application.cancel()
+        server.list.completeExceptionally(IOException("Canceled"))
+        waiting.join()
+        application.coroutineContext.job.join()
+
+        assertThat(waiting.isCancelled).isTrue()
+        assertThat(manager.lastReadFailed).isFalse()
+    }
+
+    private fun TestScope.manager(application: CoroutineScope = backgroundScope) = VectorTileArchivesManager(
         manifestDataSource = server,
         tileNetworkPolicy = policy,
         clock = clock,
         serverBaseUrl = "https://tiles.invalid",
         stateFile = File(tempFolder.root, VectorTileArchivesManager.STATE_FILE_NAME),
         ioDispatcher = StandardTestDispatcher(testScheduler),
-        applicationScope = backgroundScope
+        applicationScope = application
     )
 
     private fun VectorTileArchivesManager.source(): VectorTileSource = checkNotNull(activeSource.value)
@@ -165,7 +206,7 @@ class VectorTileArchivesManagerTest {
         override val conditions: StateFlow<TileNetworkConditions> = this@VectorTileArchivesManagerTest.conditions
         override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
+            TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value).also { afterDecision() }
     }
 
     /** The server's list, held back until [list] is completed. */
@@ -173,9 +214,12 @@ class VectorTileArchivesManagerTest {
         var list = CompletableDeferred<VectorTileArchiveManifest>()
         var reads = 0
 
+        /** As a call that blocks its thread: a cancellation does not end it, only [list] does. */
+        var isBlocking = false
+
         override suspend fun fetchManifest(): VectorTileArchiveManifest {
             reads++
-            return list.await()
+            return if (isBlocking) withContext(NonCancellable) { list.await() } else list.await()
         }
     }
 

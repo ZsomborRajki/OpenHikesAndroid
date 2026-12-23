@@ -20,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -161,20 +163,33 @@ class VectorTileArchivesManager @Inject constructor(
         }
     }
 
-    private suspend fun refreshIfDue(minIntervalMillis: Long): Boolean =
-        joinOrStartRead(minIntervalMillis)?.await() ?: false
+    /**
+     * Each caller asks the network policy for itself, off its own thread, so a caller refused the
+     * network answers for no other: a tile told there is no newer archive leaves it alone for a while.
+     */
+    private suspend fun refreshIfDue(minIntervalMillis: Long): Boolean {
+        val isAllowed = withContext(ioDispatcher) {
+            tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+        }
+        return joinOrStartRead(minIntervalMillis, isAllowed)?.await() ?: false
+    }
 
     /**
-     * The read under way, or one started now, or `null` when the last ended within [minIntervalMillis].
-     * Joining, that check, and starting share [stateLock], so a caller that comes as a read ends finds
-     * either that read or its time, and never starts a second.
+     * The read under way, or one started now, or `null` when the last ended within [minIntervalMillis]
+     * or a new one is not allowed. Joining, those checks, and starting share [stateLock], so a caller
+     * that comes as a read ends finds either that read or its time, and never starts a second.
      */
-    private fun joinOrStartRead(minIntervalMillis: Long): Deferred<Boolean>? {
+    private fun joinOrStartRead(minIntervalMillis: Long, isAllowed: Boolean): Deferred<Boolean>? {
         val read = synchronized(stateLock) {
             val last = lastReadAtMillis
             when {
                 reading != null -> reading
                 last != null && clock.nowEpochMillis() - last < minIntervalMillis -> null
+                !isAllowed -> {
+                    lastReadFailedFlag = true
+                    null
+                }
+
                 else -> newLazyRead().also { created ->
                     reading = created
                     // On completion, not in the read itself, which never runs in a scope that has ended.
@@ -191,13 +206,11 @@ class VectorTileArchivesManager @Inject constructor(
         applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) { readManifest() }
 
     private suspend fun readManifest(): Boolean {
-        if (!tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
-            synchronized(stateLock) { lastReadFailedFlag = true }
-            return false
-        }
         val fetched = runCatching { manifestDataSource.fetchManifest() }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull()
+        // A call broken off by the scope's end may also say so as an I/O failure.
+        currentCoroutineContext().ensureActive()
         val completedAt = clock.nowEpochMillis()
         synchronized(stateLock) {
             lastReadAtMillis = completedAt
