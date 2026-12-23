@@ -99,10 +99,8 @@ fun TrailMakerRoute(
         isBusy = uiState.holdsBack,
         hasQuestion = uiState.hasUnseenStop,
         isBackRequested = isBackRequested,
-        onBack = {
-            onBackRequestTaken()
-            viewModel.onBackRequested(onBack)
-        },
+        // A save can start before this screen is drawn with it, and the request waits for that too.
+        onBack = { if (viewModel.onBackRequested(onBack)) onBackRequestTaken() },
         onBackRequestTaken = onBackRequestTaken
     )
     LaunchedEffect(uiState.hasUnseenStop) {

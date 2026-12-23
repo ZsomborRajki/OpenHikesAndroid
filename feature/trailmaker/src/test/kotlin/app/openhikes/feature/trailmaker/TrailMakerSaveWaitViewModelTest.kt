@@ -159,11 +159,13 @@ class TrailMakerSaveWaitViewModelTest {
 
     @Test
     fun aDrawnLineWhosePathsNeverArriveIsKeptAsDrawnWhenTheSaveStops() = runTest(testDispatcher) {
+        // Off the straight line, though by less than a finger's width.
+        val curve = GeoCoordinate(47.7320, 12.8328)
         val beyond = GeoCoordinate(47.7360, 12.8320)
         val maker = openMaker(FakeTrailGraphProvider(assembledOverride = { awaitCancellation() }))
         maker.onAction(TrailMakerAction.ToggleDrawing)
         requireNotNull(overlayState.interactionHandler)
-            .onStroke(TrailStroke(listOf(end.coordinate, beyond), reachMeters = 100.0))
+            .onStroke(TrailStroke(listOf(end.coordinate, curve, beyond), reachMeters = 100.0))
         runCurrent()
         assertThat(maker.uiState.value.isRouting).isTrue()
         save(maker)
@@ -178,7 +180,43 @@ class TrailMakerSaveWaitViewModelTest {
         assertThat(drafts.currentStoredDraft.waypoints.map { it.coordinate })
             .containsExactly(start.coordinate, end.coordinate, beyond)
             .inOrder()
-        assertThat(drafts.currentStoredDraft.chosenLegs).isEmpty()
+        assertThat(drafts.currentStoredDraft.chosenLegs.single().coordinates)
+            .containsExactly(end.coordinate, curve, beyond)
+            .inOrder()
+
+        save(maker)
+        assertThat(savedLine()).containsExactly(start.coordinate, end.coordinate, curve, beyond).inOrder()
+    }
+
+    @Test
+    fun aDrawnLineKeepsItsBendsWhenAStopWasAddedAfterItAndTheSaveStops() = runTest(testDispatcher) {
+        val bend = GeoCoordinate(47.7300, 12.8420)
+        val beyond = GeoCoordinate(47.7360, 12.8320)
+        val last = GeoCoordinate(47.7400, 12.8320)
+        val maker = openMaker(FakeTrailGraphProvider(assembledOverride = { awaitCancellation() }))
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        val map = requireNotNull(overlayState.interactionHandler)
+        map.onStroke(TrailStroke(listOf(end.coordinate, bend, beyond), reachMeters = 100.0))
+        runCurrent()
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        map.onDropPin(last, legEnds = null)
+        maker.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        runCurrent()
+        save(maker)
+
+        advanceUntilIdle()
+
+        assertThat(maker.uiState.value.holdsBack).isFalse()
+        assertThat(maker.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE))
+        assertThat(savedId).isNull()
+        // Asking for a path again offers one, and leaves the line as it was drawn.
+        maker.onAction(TrailMakerAction.RetryRefusedLegs)
+        advanceUntilIdle()
+        save(maker)
+        advanceUntilIdle()
+        assertThat(savedLine())
+            .containsExactly(start.coordinate, end.coordinate, bend, beyond, last)
+            .inOrder()
     }
 
     @Test
@@ -218,8 +256,7 @@ class TrailMakerSaveWaitViewModelTest {
 
         answers.getValue(unanswered).complete(Unit)
         runCurrent()
-        val route = requireNotNull(hikes.observeHike(requireNotNull(savedId)).first()).route
-        assertThat(route.count { it.latitude == bend.latitude && it.longitude == bend.longitude }).isEqualTo(2)
+        assertThat(savedLine().count { it == bend }).isEqualTo(2)
     }
 
     /** A request whose work off the main thread goes on for a while after it is cancelled. */
@@ -230,6 +267,9 @@ class TrailMakerSaveWaitViewModelTest {
             withContext(NonCancellable) { work.await() }
         }
     }
+
+    private suspend fun savedLine(): List<GeoCoordinate> =
+        requireNotNull(hikes.observeHike(requireNotNull(savedId)).first()).route.map { it.coordinate }
 
     /** Names the trail and saves it, as far as that goes without time passing. */
     private fun TestScope.save(maker: TrailMakerViewModel) {

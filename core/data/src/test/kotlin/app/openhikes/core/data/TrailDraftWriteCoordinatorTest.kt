@@ -21,7 +21,6 @@ import org.junit.Test
 /** The save of a drawing and the clear after it are one write in the queue of the drawing's writes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrailDraftWriteCoordinatorTest {
-    private val drawing = draftOf("a")
     private val hike = Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L)
     private val drafts = RecordingDrafts()
 
@@ -29,7 +28,7 @@ class TrailDraftWriteCoordinatorTest {
     fun aSaveClearsTheDrawingBeforeAnyLaterWriteAndWhoeverWaitsSeesItDone() = runTest {
         val coordinator = coordinator()
         val writingHike = CompletableDeferred<Unit>()
-        val save = coordinator.enqueueSave(drafts, drawing) {
+        val save = coordinator.enqueueSave(drafts) {
             writingHike.await()
             Result.success(hike)
         }
@@ -56,7 +55,7 @@ class TrailDraftWriteCoordinatorTest {
     fun aRefusedSaveLeavesTheDrawingStored() = runTest {
         val coordinator = coordinator()
 
-        val save = coordinator.enqueueSave(drafts, drawing) { Result.failure(IOException("Disk full")) }.await()
+        val save = coordinator.enqueueSave(drafts) { Result.failure(IOException("Disk full")) }.await()
 
         assertThat(save.isFailure).isTrue()
         assertThat(drafts.writes).isEmpty()
@@ -68,10 +67,10 @@ class TrailDraftWriteCoordinatorTest {
         val coordinator = coordinator()
         drafts.failure = IOException("Disk full")
 
-        val save = coordinator.enqueueSave(drafts, drawing) { Result.success(hike) }.await()
+        val save = coordinator.enqueueSave(drafts) { Result.success(hike) }.await()
 
         assertThat(save.getOrThrow().isDraftCleared).isFalse()
-        assertThat(coordinator.savedStillStored).isEqualTo(SavedTrailDrawing(hike.id, drawing))
+        assertThat(coordinator.savedStillStored).isEqualTo(hike.id)
         coordinator.writeAndAwait(drafts, StoredTrailDraft.Empty)
         assertThat(coordinator.savedStillStored).isNotNull()
 

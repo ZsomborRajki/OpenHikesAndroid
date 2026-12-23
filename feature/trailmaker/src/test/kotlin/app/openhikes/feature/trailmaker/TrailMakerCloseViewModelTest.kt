@@ -234,6 +234,7 @@ class TrailMakerCloseViewModelTest {
         // Save on the same drawing offers the clear again, not the name dialog for a new hike.
         draftRepo.writeFailure = null
         vm.onAction(TrailMakerAction.OpenSaveDialog)
+        advanceUntilIdle()
         assertThat(vm.uiState.value.showNameDialog).isFalse()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
         var savedId: HikeId? = null
@@ -266,6 +267,7 @@ class TrailMakerCloseViewModelTest {
         addDroppedStop(vm, overlayState, GeoCoordinate(endCoord.latitude + 0.002, endCoord.longitude))
         advanceUntilIdle()
         vm.onAction(TrailMakerAction.OpenSaveDialog)
+        advanceUntilIdle()
 
         assertThat(vm.uiState.value.showNameDialog).isTrue()
         assertThat(vm.uiState.value.closeFailure).isNull()

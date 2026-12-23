@@ -91,6 +91,12 @@ class TrailMakerReturnTest {
     private val navigator = OpenHikesNavigator(backStack)
     private lateinit var viewModel: TrailMakerViewModel
 
+    /**
+     * Runs once, as a request is about to be shown to Trail Maker: a save started here is one the
+     * screen has not been drawn with yet, as when the hiker's tap lands in the same frame.
+     */
+    private var onRequestShown: (() -> Unit)? = null
+
     @After
     fun tearDown() {
         writeScope.cancel()
@@ -240,6 +246,41 @@ class TrailMakerReturnTest {
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
     }
 
+    @Test
+    fun aRequestThatMeetsASaveJustStartedIsStillCarriedOut() {
+        hikes.drawnTrailSaveGate = gate
+        onRequestShown = { viewModel.onConfirmSave { navigator.replaceTop(HikeDetailRoute(it)) } }
+        openTrailMaker()
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        waitUntilShown { viewModel.uiState.value.isSaving }
+        assertTrailMakerIsOpen()
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+
+        gate.complete(Unit)
+
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        composeRule.waitForIdle()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+        assertThat(savedHikes()).hasSize(1)
+    }
+
+    @Test
+    fun aRequestThatMeetsASaveRefusedAtOnceStaysToShowWhyAndTheNextOneLeaves() {
+        hikes.nextDrawnTrailSaveFailure = IOException("Disk full")
+        onRequestShown = { viewModel.onConfirmSave { } }
+        openTrailMaker()
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+
+        waitUntilShown { viewModel.uiState.value.refusal != null }
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_REFUSAL_DIALOG).assertIsDisplayed()
+        assertTrailMakerIsOpen()
+        assertThat(navigator.backRequestedOn).isNull()
+
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+    }
+
     private fun saveTrail() {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
@@ -285,6 +326,7 @@ class TrailMakerReturnTest {
                     entry<RecordingRoute> { Text("Recording") }
                     entry<HikeDetailRoute> { Text("Hike") }
                     entry<TrailMakerRoute> { route ->
+                        if (navigator.backRequestedOn == route) onRequestShown?.also { onRequestShown = null }?.invoke()
                         TrailMakerRoute(
                             onBack = { navigator.pop() },
                             onSaved = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) },

@@ -11,9 +11,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 
-/** A hike saved from [drawing], which is still stored because storage refused to clear it. */
-data class SavedTrailDrawing(val hikeId: HikeId, val drawing: StoredTrailDraft)
-
 /** What [TrailDraftWriteCoordinator.enqueueSave] left: the saved hike, and whether its drawing is gone. */
 data class TrailDraftSave(val hikeId: HikeId, val isDraftCleared: Boolean)
 
@@ -38,10 +35,11 @@ class TrailDraftWriteCoordinator @Inject constructor(@ApplicationScope private v
 
     /**
      * The hike last saved from a drawing that could not be cleared, until a clear succeeds, so an
-     * editor that opens on that drawing finishes the clear instead of saving a second hike.
+     * editor that opens on that drawing can finish the clear instead of saving a second hike. Only
+     * a hint: the hike may be gone and the drawing changed since, which the editor checks first.
      */
     @Volatile
-    var savedStillStored: SavedTrailDrawing? = null
+    var savedStillStored: HikeId? = null
         private set
 
     fun enqueueWrite(repository: TrailDraftRepository, snapshot: StoredTrailDraft): Deferred<Result<Unit>> = enqueue {
@@ -49,17 +47,16 @@ class TrailDraftWriteCoordinator @Inject constructor(@ApplicationScope private v
     }
 
     /**
-     * Saves [drawing] as a hike with [save] and clears the stored draft once that has succeeded.
+     * Saves the drawing as a hike with [save] and clears the stored draft once that has succeeded.
      * Both run to their end whatever becomes of the editor that asked, and one opened meanwhile
      * waits for them in [awaitPendingWrites].
      */
     fun enqueueSave(
         repository: TrailDraftRepository,
-        drawing: StoredTrailDraft,
         save: suspend () -> Result<Hike>
     ): Deferred<Result<TrailDraftSave>> = enqueue {
         save().map { hike ->
-            savedStillStored = SavedTrailDrawing(hike.id, drawing)
+            savedStillStored = hike.id
             TrailDraftSave(hike.id, isDraftCleared = clear(repository).isSuccess)
         }
     }

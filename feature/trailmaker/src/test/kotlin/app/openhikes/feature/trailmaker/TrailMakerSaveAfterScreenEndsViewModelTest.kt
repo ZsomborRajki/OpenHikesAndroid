@@ -13,6 +13,9 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.model.TrailLegRoute
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -73,6 +76,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     private val overlayState = TrailDraftOverlayState()
     private val placesOverlay = TrailPlacesOverlayState()
     private val staging = TemporaryPhotoStaging()
+    private val router = FakeTrailLegRouter()
     private var stopName: String? = null
     private var savedId: HikeId? = null
 
@@ -117,45 +121,77 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
 
     @Test
     fun aDrawingThatCouldNotBeClearedIsNotSavedAsASecondHikeByTheNextEditor() = runTest(testDispatcher) {
-        save(openMaker())
-        screen.clear()
-        drafts.writeFailure = IOException("Disk full")
-        writingHike.complete(Unit)
-        advanceUntilIdle()
-        val saved = hikes.hikes.first().single()
-        assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
-
-        drafts.writeFailure = null
+        val saved = saveWithoutClearing()
         // Found only now, and no change to the trail.
         stopName = "Hut"
         val reopened = openMaker()
         assertThat(drafts.currentStoredDraft.waypoints.map { it.name }).containsExactly("Thumsee", "Hut").inOrder()
         reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
 
         assertThat(reopened.uiState.value.showNameDialog).isFalse()
         assertThat(reopened.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
         reopened.onRetryClose(onClose = {}, onSaved = { savedId = it })
         advanceUntilIdle()
-        assertThat(savedId).isEqualTo(saved.id)
+        assertThat(savedId).isEqualTo(saved)
         assertThat(hikes.hikes.first()).hasSize(1)
         assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
     }
 
     @Test
     fun aDrawingLeftByAHikeDeletedSinceIsSavedAnew() = runTest(testDispatcher) {
-        save(openMaker())
-        screen.clear()
-        drafts.writeFailure = IOException("Disk full")
-        writingHike.complete(Unit)
-        advanceUntilIdle()
-        drafts.writeFailure = null
-        hikes.deleteHike(hikes.hikes.first().single().id)
+        hikes.deleteHike(saveWithoutClearing())
 
         val reopened = openMaker()
         reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
 
         assertThat(reopened.uiState.value.showNameDialog).isTrue()
         assertThat(reopened.uiState.value.closeFailure).isNull()
+    }
+
+    @Test
+    fun aHikeDeletedWhileItsDrawingIsOpenIsNeverAReasonToClearTheDrawing() = runTest(testDispatcher) {
+        val saved = saveWithoutClearing()
+        val reopened = openMaker()
+        reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
+        assertThat(reopened.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+
+        // From its own screen, opened over Trail Maker by a link.
+        hikes.deleteHike(saved)
+        reopened.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        advanceUntilIdle()
+
+        assertThat(savedId).isNull()
+        assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+        assertThat(reopened.uiState.value.holdsBack).isFalse()
+        assertThat(reopened.uiState.value.showNameDialog).isTrue()
+        reopened.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+        assertThat(savedId).isEqualTo(hikes.hikes.first().single().id)
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun aDrawingThatFollowsAPathTheSavedHikeDoesNotIsSavedAsAHikeOfItsOwn() = runTest(testDispatcher) {
+        router.handler = { ends, _ ->
+            TrailLegRoute.straight(ends, TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE))
+        }
+        saveWithoutClearing()
+        val bend = GeoCoordinate(47.7220, 12.8340)
+        router.handler = { ends, _ ->
+            TrailLegRoute(listOf(ends.start, bend, ends.end), distanceMeters = 900.0, snap = TrailLegSnap.Snapped)
+        }
+
+        val reopened = openMaker()
+        save(reopened)
+        advanceUntilIdle()
+
+        assertThat(hikes.hikes.first()).hasSize(2)
+        val line = requireNotNull(hikes.observeHike(requireNotNull(savedId)).first()).route.map { it.coordinate }
+        assertThat(line).containsExactly(start.coordinate, bend, unnamedEnd.coordinate).inOrder()
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
     }
 
     @Test
@@ -194,9 +230,23 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
         assertThat(staging.discarded).hasSize(1)
     }
 
+    /** The screen ends during the save, and storage then refuses to clear the drawing. */
+    private suspend fun TestScope.saveWithoutClearing(): HikeId {
+        save(openMaker())
+        screen.clear()
+        drafts.writeFailure = IOException("Disk full")
+        writingHike.complete(Unit)
+        advanceUntilIdle()
+        drafts.writeFailure = null
+        assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+        return hikes.hikes.first().single().id
+    }
+
     /** Names the trail and saves it, as far as that goes while the hike is still being written. */
     private fun TestScope.save(maker: TrailMakerViewModel) {
         maker.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
+        assertThat(maker.uiState.value.showNameDialog).isTrue()
         maker.onConfirmSave { savedId = it }
         runCurrent()
     }
@@ -210,7 +260,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
             hikeRepository = hikes,
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            trailLegRouter = FakeTrailLegRouter(),
+            trailLegRouter = router,
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             trailGraphCoverage = FakeTrailGraphCoverage(),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
