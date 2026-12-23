@@ -3,6 +3,7 @@ package app.openhikes.shell
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -99,35 +100,39 @@ fun MapSidePanel(
                     onPanelEdgeChanged(with(density) { edgePx.toDp() })
                 }
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.mapSheetSurface,
-                shape = RoundedCornerShape(lerp(PanelCornerRadius, 0.dp, growth)),
-                shadowElevation = PanelElevation,
-                modifier = Modifier
-                    .padding(
-                        start = lerp(floatingStart, 0.dp, growth),
-                        top = lerp(insets.calculateTopPadding() + SidePanelOuterPadding, 0.dp, growth),
-                        bottom = lerp(insets.calculateBottomPadding() + SidePanelOuterPadding, 0.dp, growth)
-                    )
-                    .fillMaxSize()
-                    .testTag(OpenHikesTestTags.MAP_SIDE_PANEL)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            start = lerp(0.dp, startInset, growth),
-                            top = lerp(
-                                PanelInnerTopPadding,
-                                insets.calculateTopPadding() + FullHeightInnerTopPadding,
-                                growth
-                            ),
-                            bottom = lerp(0.dp, insets.calculateBottomPadding(), growth)
-                        )
-                ) {
-                    content()
-                }
-            }
+            PanelSurface(growth = growth, startInset = startInset, insets = insets, content = content)
+        }
+    }
+}
+
+/** The panel itself, floating at a [growth] of 0 and out to the window's edges at 1. */
+@Composable
+private fun PanelSurface(growth: Float, startInset: Dp, insets: PaddingValues, content: @Composable () -> Unit) {
+    val topInset = insets.calculateTopPadding()
+    val bottomInset = insets.calculateBottomPadding()
+    Surface(
+        color = MaterialTheme.colorScheme.mapSheetSurface,
+        shape = RoundedCornerShape(lerp(PanelCornerRadius, 0.dp, growth)),
+        shadowElevation = PanelElevation,
+        modifier = Modifier
+            .padding(
+                start = lerp(startInset + SidePanelOuterPadding, 0.dp, growth),
+                top = lerp(topInset + SidePanelOuterPadding, 0.dp, growth),
+                bottom = lerp(bottomInset + SidePanelOuterPadding, 0.dp, growth)
+            )
+            .fillMaxSize()
+            .testTag(OpenHikesTestTags.MAP_SIDE_PANEL)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = lerp(0.dp, startInset, growth),
+                    top = lerp(PanelInnerTopPadding, topInset + FullHeightInnerTopPadding, growth),
+                    bottom = lerp(0.dp, bottomInset, growth)
+                )
+        ) {
+            content()
         }
     }
 }

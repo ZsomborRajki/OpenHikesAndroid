@@ -325,22 +325,14 @@ internal fun rememberShellNavigationHost(
         weatherChip = rememberHomeWeatherChip(controllers.navigator, actions.onOpenWeather)
     )
     val navigationContent = rememberNavigationContent(
-        backStack = controllers.backStack,
-        navigator = controllers.navigator,
+        controllers = controllers,
         shellLayout = shellLayout,
         entryProviderInstallers = entryProviderInstallers,
         homeScope = homeScope,
         onBrowseTrailsAround = homeChipHooks.onBrowseTrailsAround,
         homeContent = homeContent
     )
-    return buildShellNavigationHostState(
-        controllers = controllers,
-        shellLayout = shellLayout,
-        activeRecordingHikeId = activeRecordingHikeId,
-        actions = actions,
-        homeScope = homeScope,
-        navigationContent = navigationContent
-    )
+    return buildNavHostState(controllers, shellLayout, activeRecordingHikeId, actions, homeScope, navigationContent)
 }
 
 private fun ShellNavActions.toHomeScope(
@@ -369,7 +361,7 @@ private fun ShellNavActions.toHomeScope(
     onHikeDeleted = onHikeDeleted
 )
 
-private fun buildShellNavigationHostState(
+private fun buildNavHostState(
     controllers: ShellNavControllers,
     shellLayout: ShellLayout,
     activeRecordingHikeId: HikeId?,
@@ -579,8 +571,7 @@ private fun CoordinateShellNavigation(
 
 @Composable
 private fun rememberNavigationContent(
-    backStack: NavBackStack<NavKey>,
-    navigator: OpenHikesNavigator,
+    controllers: ShellNavControllers,
     shellLayout: ShellLayout,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     homeScope: ShellHomeScope,
@@ -591,6 +582,8 @@ private fun rememberNavigationContent(
     val currentHomeContent by rememberUpdatedState(homeContent)
     val currentOnBrowseTrailsAround by rememberUpdatedState(onBrowseTrailsAround)
     val currentShellLayout by rememberUpdatedState(shellLayout)
+    val backStack = controllers.backStack
+    val navigator = controllers.navigator
 
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf { homeShortfall: () -> Int ->

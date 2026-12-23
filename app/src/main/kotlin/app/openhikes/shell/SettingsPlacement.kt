@@ -1,8 +1,8 @@
 package app.openhikes.shell
 
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -14,19 +14,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.navigation.FullWindowRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.SettingsCategoryRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val WindowTopPadding = 8.dp
@@ -61,8 +69,6 @@ internal fun Any?.fillsWindow(shellLayout: ShellLayout): Boolean =
 @Composable
 internal fun SettingsWindow(leadsToMap: Boolean, onBack: () -> Unit, content: @Composable () -> Unit) {
     val leaving = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val settleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     Surface(
         color = MaterialTheme.colorScheme.mapSheetSurface,
         modifier = Modifier
@@ -77,15 +83,46 @@ internal fun SettingsWindow(leadsToMap: Boolean, onBack: () -> Unit, content: @C
     ) {
         Box(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(top = WindowTopPadding)) { content() }
     }
-    PredictiveBackHandler(enabled = leadsToMap) { progress ->
-        try {
-            progress.collect { event -> leaving.snapTo(event.progress) }
-            onBack()
-        } catch (cancelled: CancellationException) {
-            scope.launch { leaving.animateTo(0f, settleSpec) }
-            throw cancelled
-        }
+    LeaveForMapOnBack(isEnabled = leadsToMap, leaving = leaving, onBack = onBack)
+}
+
+/**
+ * Moves [leaving] with the back gesture and answers it.
+ *
+ * It is an overlay handler, which is asked before the navigation display's own. Between two of one
+ * priority the one added last is asked, and once the activity was made anew with Settings open that
+ * was the display's: it drew the home sheet's list into this window.
+ */
+@Composable
+private fun LeaveForMapOnBack(isEnabled: Boolean, leaving: Animatable<Float, AnimationVector1D>, onBack: () -> Unit) {
+    val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+    val scope = rememberCoroutineScope()
+    val settleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val currentOnBack by rememberUpdatedState(onBack)
+    val handler = remember(scope, leaving, settleSpec) {
+        LeaveForMapHandler(
+            onProgress = { progress -> scope.launch { leaving.snapTo(progress) } },
+            onCancelled = { scope.launch { leaving.animateTo(0f, settleSpec) } },
+            onCompleted = { currentOnBack() }
+        )
     }
+    SideEffect { handler.isBackEnabled = isEnabled }
+    DisposableEffect(dispatcher, handler) {
+        dispatcher.addHandler(handler, NavigationEventDispatcher.PRIORITY_OVERLAY)
+        onDispose(handler::remove)
+    }
+}
+
+private class LeaveForMapHandler(
+    private val onProgress: (Float) -> Unit,
+    private val onCancelled: () -> Unit,
+    private val onCompleted: () -> Unit
+) : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, isBackEnabled = false) {
+    override fun onBackProgressed(event: NavigationEvent) = onProgress(event.progress)
+
+    override fun onBackCancelled() = onCancelled()
+
+    override fun onBackCompleted() = onCompleted()
 }
 
 /**

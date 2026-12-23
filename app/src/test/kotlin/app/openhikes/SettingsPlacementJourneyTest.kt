@@ -2,10 +2,12 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -72,6 +75,20 @@ class SettingsPlacementJourneyTest {
     }
 
     @Test
+    fun theBackGestureShrinksSettingsAlsoOnceTheActivityWasMadeAnew() {
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON), JOURNEY_WAIT_MILLIS)
+            openSettings()
+            assertTheBackGestureShrinksSettings(scenario)
+
+            // As turning dark mode on does.
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), JOURNEY_WAIT_MILLIS)
+            assertTheBackGestureShrinksSettings(scenario)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun onATabletSettingsTakesTheSidePanelsFullHeightBesideADimmedMap() {
         assertSettingsFillsTheSidePanelsHeight()
@@ -101,7 +118,7 @@ class SettingsPlacementJourneyTest {
 
             // The dimmed map keeps its credits, and nothing on it can be used.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsDisplayed()
-            MAP_BUTTONS.forEach { composeRule.onNodeWithTag(it).assertDoesNotExist() }
+            MAP_BUTTONS.forEach { tag -> composeRule.onNodeWithTag(tag).assertDoesNotExist() }
             composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT)
                 .performTouchInput { click(Offset(right - 1f, center.y)) }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
@@ -113,10 +130,29 @@ class SettingsPlacementJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
             composeRule.waitForIdle()
-            MAP_BUTTONS.forEach { composeRule.onNodeWithTag(it).assertIsDisplayed() }
+            MAP_BUTTONS.forEach { tag -> composeRule.onNodeWithTag(tag).assertIsDisplayed() }
             assertThat(bounds(OpenHikesTestTags.MAP_SIDE_PANEL).top.value).isWithin(1f).of(floating.top.value)
         }
     }
+
+    private fun assertTheBackGestureShrinksSettings(scenario: ActivityScenario<MainActivity>) {
+        composeRule.waitForIdle()
+        val full = drawnWidth(OpenHikesTestTags.SETTINGS_CLOSE)
+
+        scenario.onActivity { activity ->
+            activity.onBackPressedDispatcher.dispatchOnBackStarted(backEvent(progress = 0f))
+            activity.onBackPressedDispatcher.dispatchOnBackProgressed(backEvent(progress = 1f))
+        }
+        composeRule.waitForIdle()
+        assertThat(drawnWidth(OpenHikesTestTags.SETTINGS_CLOSE)).isLessThan(full)
+
+        scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        composeRule.waitForIdle()
+        assertThat(drawnWidth(OpenHikesTestTags.SETTINGS_CLOSE)).isWithin(0.5f).of(full)
+    }
+
+    private fun backEvent(progress: Float) =
+        BackEventCompat(touchX = 0f, touchY = 0f, progress = progress, swipeEdge = BackEventCompat.EDGE_LEFT)
 
     private fun openSettings() {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
@@ -133,6 +169,9 @@ class SettingsPlacementJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertDoesNotExist()
         MAP_BUTTONS.forEach { composeRule.onNodeWithTag(it).assertDoesNotExist() }
     }
+
+    /** As drawn, so with the scale of the window around it. */
+    private fun drawnWidth(tag: String): Float = composeRule.onNodeWithTag(tag).getBoundsInRoot().width.value
 
     private fun bounds(tag: String): DpRect = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
