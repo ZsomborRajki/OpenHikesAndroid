@@ -104,7 +104,11 @@ internal class LibraryTransferJournal(
     private suspend fun settle(): LibraryBackupOutcome.Interrupted? {
         val record = read() ?: return null
         stagedFiles.forEach(File::deleteRecursively)
-        val backup = record.backup ?: return LibraryBackupOutcome.Interrupted(backupFile = null)
+        val backup = record.backup
+        return if (backup == null) LibraryBackupOutcome.Interrupted(backupFile = null) else settle(backup)
+    }
+
+    private suspend fun settle(backup: LibraryTransferRecord.Backup): LibraryBackupOutcome.Interrupted? {
         val fate = backup.fate ?: settleDocument(backup)
         if (fate == null) {
             recordFile.delete()

@@ -252,7 +252,7 @@ class LibraryBackupInterruptionTest {
         return fileIo.documents.getValue(BACKUP_URI)
     }
 
-    private suspend fun TestScope.assertSaysNothingAtLaunch() {
+    private fun TestScope.assertSaysNothingAtLaunch() {
         val phone = launchApp()
         phone.backup.checkUnfinished()
         runCurrent()

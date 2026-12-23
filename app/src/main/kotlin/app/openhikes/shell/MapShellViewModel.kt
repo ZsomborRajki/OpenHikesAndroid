@@ -530,17 +530,17 @@ class MapShellViewModel internal constructor(
     /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
     val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
     val canRecoverLibrary: StateFlow<Boolean> = recoverableLibrary.asStateFlow()
-    internal val temporaryLibraryChrome = TemporaryLibraryChrome(
-        showsNotice = showsTemporaryLibraryNotice,
-        canRecover = canRecoverLibrary,
-        recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
-        onSourcePicked = ::onRecoverySourcePicked,
-        onDismiss = ::onDismissTemporaryLibraryNotice
+    internal val libraryNoticeChrome = LibraryNoticeChrome(
+        temporaryLibrary = TemporaryLibraryChrome(
+            showsNotice = showsTemporaryLibraryNotice,
+            canRecover = canRecoverLibrary,
+            recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
+            onSourcePicked = ::onRecoverySourcePicked,
+            onDismiss = ::onDismissTemporaryLibraryNotice
+        ),
+        transfer = libraryBackupRepository?.state ?: MutableStateFlow(LibraryBackupState.Idle),
+        onDismissInterruptedTransfer = { libraryBackupRepository?.dismissOutcome() }
     )
-
-    /** The library backup or restore, which the shell only shows when an earlier launch left it unfinished. */
-    val libraryTransfer: StateFlow<LibraryBackupState> =
-        libraryBackupRepository?.state ?: MutableStateFlow(LibraryBackupState.Idle)
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -1283,10 +1283,6 @@ class MapShellViewModel internal constructor(
 
     fun onDismissTemporaryLibraryNotice() {
         temporaryLibraryNotice.value = false
-    }
-
-    fun onDismissInterruptedTransfer() {
-        libraryBackupRepository?.dismissOutcome()
     }
 
     fun onDismissWalkStartNotice() {

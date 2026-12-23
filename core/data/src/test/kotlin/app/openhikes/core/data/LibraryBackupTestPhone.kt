@@ -56,7 +56,7 @@ internal class BackupTestPhone(
     fileIo: LibraryArchiveFileIo,
     applicationScope: CoroutineScope,
     libraryStorage: LibraryStorage,
-    private val clock: TestClock = TestClock(1_780_000_000_000L)
+    clock: TestClock = TestClock(1_780_000_000_000L)
 ) {
     val db: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
         .allowMainThreadQueries()

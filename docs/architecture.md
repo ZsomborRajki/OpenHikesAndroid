@@ -283,7 +283,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     opened is read, kept if it is whole and otherwise deleted, and the shell
     says so (`InterruptedLibraryTransferHost`), at each launch until the hiker
     dismisses it. A document that cannot be read or deleted is named instead.
-    Access to the document is persisted for as long as the record lasts.
+    Access to the document is persisted until the backup ends or that launch has
+    dealt with the document.
   - Opening a picked document empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
     and copied over it only then. Without room for that copy, it is written

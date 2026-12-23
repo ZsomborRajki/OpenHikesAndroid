@@ -26,8 +26,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import app.openhikes.feature.settings.InterruptedLibraryTransferHost
 import app.openhikes.feature.settings.R as SettingsR
 import kotlinx.coroutines.flow.StateFlow
 
@@ -41,6 +43,20 @@ internal class TemporaryLibraryChrome(
     val onSourcePicked: (String?) -> Unit,
     val onDismiss: () -> Unit
 )
+
+/** What a launch has to say about the library itself, over whatever the shell shows. */
+internal class LibraryNoticeChrome(
+    val temporaryLibrary: TemporaryLibraryChrome,
+    /** Shown only when an earlier launch left a backup or restore unfinished. */
+    val transfer: StateFlow<LibraryBackupState>,
+    val onDismissInterruptedTransfer: () -> Unit
+)
+
+@Composable
+internal fun LibraryNoticeHosts(chrome: LibraryNoticeChrome) {
+    TemporaryLibraryNoticeHost(chrome.temporaryLibrary)
+    InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
+}
 
 @Composable
 internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {

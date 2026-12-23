@@ -52,7 +52,6 @@ import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
-import app.openhikes.feature.settings.InterruptedLibraryTransferHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -204,8 +203,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
-    TemporaryLibraryNoticeHost(shellViewModel.temporaryLibraryChrome)
-    InterruptedLibraryTransferHost(shellViewModel.libraryTransfer, shellViewModel::onDismissInterruptedTransfer)
+    LibraryNoticeHosts(shellViewModel.libraryNoticeChrome)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,

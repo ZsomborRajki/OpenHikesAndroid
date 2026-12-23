@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.annotation.SuppressLint
 import android.database.SQLException
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.LibraryBackupFailure
@@ -29,7 +30,7 @@ internal class LibraryBackupWriter(
     private val ioDispatcher: CoroutineDispatcher
 ) {
     /** Free space for [stagedBackup]; tests lower it. */
-    internal var freeBytes: () -> Long = { stagedBackup.parentFile?.usableSpace ?: 0L }
+    internal var freeBytes: () -> Long = ::usableBytes
 
     /**
      * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
@@ -93,6 +94,10 @@ internal class LibraryBackupWriter(
     } finally {
         stagedBackup.delete()
     }
+
+    /** The staged copy is deleted again, so there is no need to ask the system to clear other apps' caches. */
+    @SuppressLint("UsableSpace")
+    private fun usableBytes(): Long = stagedBackup.parentFile?.usableSpace ?: 0L
 
     private fun hasRoomFor(byteCount: Long): Boolean =
         freeBytes() - byteCount >= LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES
