@@ -149,7 +149,7 @@ class CommunityTrailPreviewViewModelTest {
     }
 
     @Test
-    fun keepsTheCalloutOpenWhenAnotherPhotoJoinsItsPin() = runTest {
+    fun keepsTheCalloutOpenWhenAnotherPhotoJoinsItsPinUntilThatPinIsTapped() = runTest {
         val releaseEarlierPhoto = CompletableDeferred<Unit>()
         val harness = createHarness(configureCommons = {
             val first = trailPhotos.first()
@@ -179,21 +179,8 @@ class CommunityTrailPreviewViewModelTest {
         assertThat(group.pin.photoIds).containsExactly(group.id, landed).inOrder()
         assertThat(finished.selectedPin).isEqualTo(group)
         assertThat(finished.selectionToken).isEqualTo(selected.selectionToken)
-    }
 
-    @Test
-    fun aSecondTapOnAPhotoPinClosesItsPreview() = runTest {
-        val harness = createHarness()
-        val route = CommunityTrailPreviewRoute(harness.trail.listingId)
-        advanceUntilIdle()
-        val claim = requireNotNull(harness.photosOverlayState.claimFor(route))
-        val handler = requireNotNull(claim.handler)
-        val pin = claim.overlay.pins.first()
-
-        handler.onTapPhotoPin(pin.id)
-        assertThat(harness.photosOverlayState.claimFor(route)?.overlay?.selectedPin).isEqualTo(pin)
-
-        handler.onTapPhotoPin(pin.id)
+        claim.handler?.onTapPhotoPin(group.id)
         assertThat(harness.photosOverlayState.claimFor(route)?.overlay?.selectedPin).isNull()
     }
 
