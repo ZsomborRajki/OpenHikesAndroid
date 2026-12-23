@@ -77,9 +77,8 @@ class InterruptedBackupJourneyTest {
 
     private fun cutOffBackup(): ByteArray {
         val out = ByteArrayOutputStream()
-        LibraryArchiveWriter(
-            out
-        ).writeManifest(LibraryArchiveManifest(createdAtEpochMillis = CREATED_AT, hikeCount = 2))
+        val manifest = LibraryArchiveManifest(createdAtEpochMillis = CREATED_AT, hikeCount = 2)
+        LibraryArchiveWriter(out).writeManifest(manifest)
         return out.toByteArray()
     }
 
