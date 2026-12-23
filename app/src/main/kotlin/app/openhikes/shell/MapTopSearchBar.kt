@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
@@ -29,6 +30,7 @@ import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -171,12 +173,17 @@ internal fun MapTopSearchBar(
             .onSizeChanged { size -> onExtentChanged(with(density) { size.height.toDp() }) }
             .padding(start = SearchBarHorizontalMargin, top = SearchBarTopMargin, end = SearchBarHorizontalMargin)
     )
-    ExpandedFullScreenSearchBar(
-        state = searchBarState,
-        colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
-        inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
-    ) {
-        content.results(this, expandedScope)
+    // The full-screen search is a window of its own, and Material picks its status and navigation bar
+    // icons from the content color around this call. Nothing over the bare map sets one, and the
+    // default is black: dark icons on the dark search.
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        ExpandedFullScreenSearchBar(
+            state = searchBarState,
+            colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
+            inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
+        ) {
+            content.results(this, expandedScope)
+        }
     }
 }
 
