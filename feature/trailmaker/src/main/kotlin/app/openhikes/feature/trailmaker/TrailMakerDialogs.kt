@@ -125,15 +125,7 @@ private fun TrailRestoreFailureDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)) {
                 Text(text = stringResource(messageRes))
-                if (startFreshFailed) {
-                    Text(
-                        text = stringResource(R.string.trail_restore_failure_start_fresh_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR)
-                    )
-                }
+                if (startFreshFailed) StartFreshFailedText()
                 if (failure == TrailDraftRestoreFailure.READ_FAILED) {
                     TextButton(
                         onClick = onTryAgain,
@@ -168,6 +160,17 @@ private fun TrailRestoreFailureDialog(
                 Text(text = stringResource(R.string.trail_restore_failure_close))
             }
         }
+    )
+}
+
+@Composable
+private fun StartFreshFailedText() {
+    Text(
+        text = stringResource(R.string.trail_restore_failure_start_fresh_failed),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR)
     )
 }
 
