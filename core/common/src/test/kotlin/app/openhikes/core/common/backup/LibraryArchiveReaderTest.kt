@@ -193,6 +193,20 @@ class LibraryArchiveReaderTest {
             .isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
     }
 
+    @Test
+    fun onlyABackupWrittenToItsEndGivesItsManifest() {
+        val whole = writeArchive(hikes = listOf(hike("alpha", photos = listOf(photo("p1", file = "photos/1.jpeg")))))
+        fun manifestOf(bytes: ByteArray) = LibraryArchiveReader.readWholeManifest(ByteArrayInputStream(bytes))
+
+        assertThat(manifestOf(whole)).isEqualTo(manifest().copy(hikeCount = 1))
+        assertThat(manifestOf(zipOf(*entriesOf(whole).dropLast(1).toTypedArray()))).isNull()
+        assertThat(manifestOf(ByteArray(0))).isNull()
+        assertThat(manifestOf("not a zip".toByteArray())).isNull()
+        for (size in 1 until whole.size / 2) {
+            assertThat(manifestOf(whole.copyOf(size))).isNull()
+        }
+    }
+
     private fun entriesOf(archive: ByteArray): List<Pair<String, ByteArray>> =
         ZipInputStream(ByteArrayInputStream(archive)).use { input ->
             generateSequence { input.nextEntry }.map { it.name to input.readAllBytes() }.toList()

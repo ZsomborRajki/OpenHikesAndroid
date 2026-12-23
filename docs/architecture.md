@@ -128,7 +128,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   viewpoint, which says roughly where the hiker has been, the trail Background
   Trail Tracking is armed for, `datastore/armed_trail.pb`, and the last weather
   reading and the last severe-weather warning a notification was posted for,
-  `weather_last_reading*.json`) in `Context.noBackupFilesDir` (or cache dir where
+  `weather_last_reading*.json`, and the library backup or restore under way,
+  `library_transfer.json`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
   OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one
@@ -273,6 +274,20 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     bytes, and total decompressed bytes, also capped by free space. Records go
     through `LibraryArchiveSanitizer`, which applies GPX import's text, point,
     and coordinate bounds.
+  - Nothing keeps the process running for a backup or restore: Android may end
+    the app in the background, and no foreground service type is declared for
+    it. `LibraryTransferJournal` instead writes each one down in
+    `noBackupFilesDir/library_transfer.json` before the document is opened, and
+    strikes it off with its outcome. A record found at the next launch that
+    opens the library is one that never finished: a document the backup had
+    opened is read, kept if it is whole and otherwise deleted, and the shell
+    says so (`InterruptedLibraryTransferHost`), at each launch until the hiker
+    dismisses it. A document that cannot be read or deleted is named instead.
+    Access to the document is persisted for as long as the record lasts.
+  - Opening a picked document empties it, so a backup that replaces a file is
+    built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
+    and copied over it only then. Without room for that copy, it is written
+    straight into the document.
 
 ## Health Connect (`:core:data`)
 

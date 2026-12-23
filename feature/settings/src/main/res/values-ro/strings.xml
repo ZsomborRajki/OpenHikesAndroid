@@ -148,6 +148,16 @@
     <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="settings_restore_error_unreadable">Backupul nu a putut fi citit. Poate fi deteriorat sau incomplet.</string>
     <string name="settings_restore_error_save">Nu s-au putut salva toate drumețiile restaurate. Verifică spațiul disponibil și restaurează din nou ca să adaugi restul.</string>
+    <string name="settings_backup_keep_open">Ține OpenHikes deschis până se termină.</string>
+    <string name="settings_backup_interrupted_title">Backupul nu s-a încheiat</string>
+    <string name="settings_restore_interrupted_title">Restaurarea nu s-a încheiat</string>
+    <string name="settings_backup_interrupted">Ultimul backup al bibliotecii tale nu s-a încheiat, deoarece OpenHikes a fost închis.</string>
+    <string name="settings_backup_interrupted_removed">Fișierul incomplet a fost eliminat.</string>
+    <string name="settings_backup_interrupted_older_lost">Fișierul incomplet a fost eliminat. Nici fișierul mai vechi pe care îl înlocuia nu mai există.</string>
+    <string name="settings_backup_interrupted_older_kept">Fișierul mai vechi pe care ai ales să îl înlocuiești a fost păstrat.</string>
+    <string name="settings_backup_interrupted_left_behind">„%1$s” poate fi incomplet și nu a putut fi eliminat. Nu te baza pe el și șterge-l după ce ai un backup nou.</string>
+    <string name="settings_backup_interrupted_again">Fă din nou backup și ține OpenHikes deschis până se termină.</string>
+    <string name="settings_restore_interrupted">Ultima restaurare a bibliotecii tale nu s-a încheiat, deoarece OpenHikes a fost închis. Restaurează din nou același backup ca să adaugi drumețiile care lipsesc și ține OpenHikes deschis până se termină.</string>
     <string name="settings_remove_recovery_files">Elimină fișierele originale ale bibliotecii</string>
     <string name="settings_recovery_files_summary">Aceste fișiere au fost păstrate când ai recuperat biblioteca dintr-o copie de siguranță.</string>
     <string name="settings_remove_recovery_confirm">Elimini definitiv bazele de date și fotografiile originale puse deoparte în timpul recuperării?</string>

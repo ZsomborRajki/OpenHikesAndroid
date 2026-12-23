@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.backup.LibraryArchiveManifest
+import app.openhikes.core.common.backup.LibraryArchiveReader
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
@@ -19,8 +21,10 @@ import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 
 /** Asserts a fresh install restored [hikeId]'s portable rows exactly as the source phone holds them. */
 internal suspend fun assertSamePortableRows(source: BackupTestPhone, fresh: BackupTestPhone, hikeId: String) {
@@ -51,7 +55,8 @@ internal class BackupTestPhone(
     dispatcher: CoroutineDispatcher,
     fileIo: LibraryArchiveFileIo,
     applicationScope: CoroutineScope,
-    libraryStorage: LibraryStorage
+    libraryStorage: LibraryStorage,
+    private val clock: TestClock = TestClock(1_780_000_000_000L)
 ) {
     val db: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
         .allowMainThreadQueries()
@@ -61,7 +66,6 @@ internal class BackupTestPhone(
         .build()
     val photosDir: File
     val photoStore: HikePhotoStore
-    private val clock = TestClock(1_780_000_000_000L)
 
     init {
         val (dir, store) = createTestPhotoStore(dispatcher, context)
@@ -129,10 +133,26 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     var failWritesAfterBytes: Int? = null
     var onWriteOpen: (suspend () -> Unit)? = null
 
+    /** While set, Android ends the process during a write. */
+    var processEnd: ProcessEnd? = null
+
+    /** Documents their provider lets nobody delete, and those it lets nobody read. */
+    val undeletable = mutableSetOf<String>()
+    val unreadable = mutableSetOf<String>()
+    val accessKept = mutableSetOf<String>()
+
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
         opened.add(uriString)
         onWriteOpen?.invoke()
         val sink = ByteArrayOutputStream()
+        processEnd?.let { end ->
+            if (end.afterBytes != null) {
+                block(sink)
+                documents[uriString] = sink.toByteArray().copyOf(minOf(end.afterBytes, sink.size()))
+            }
+            end.reached.complete(Unit)
+            awaitCancellation()
+        }
         try {
             return block(FailingOutputStream(sink, failWritesAfterBytes))
         } finally {
@@ -141,18 +161,48 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     }
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T {
+        processEnd?.let { end ->
+            end.reached.complete(Unit)
+            awaitCancellation()
+        }
         val bytes = documents[uriString] ?: throw FileNotFoundException(uriString)
         return block(ByteArrayInputStream(bytes))
     }
 
-    override suspend fun delete(uriString: String) {
-        deleted.add(uriString)
-        documents.remove(uriString)
+    override suspend fun describe(uriString: String) = PickedArchiveDocument(
+        name = uriString.substringAfterLast('/'),
+        holdsContents = documents[uriString]?.isNotEmpty() == true
+    )
+
+    override suspend fun wholeBackup(uriString: String): Result<LibraryArchiveManifest?> = runCatching {
+        if (uriString in unreadable) throw IOException("Offline")
+        read(uriString) { LibraryArchiveReader.readWholeManifest(it) }
     }
 
-    override suspend fun deleteIfEmpty(uriString: String) {
-        if (documents[uriString]?.isEmpty() == true) delete(uriString)
+    override suspend fun keepAccess(uriString: String) {
+        accessKept.add(uriString)
     }
+
+    override suspend fun releaseAccess(uriString: String) {
+        accessKept.remove(uriString)
+    }
+
+    override suspend fun delete(uriString: String): Boolean {
+        if (uriString in undeletable) return false
+        deleted.add(uriString)
+        return documents.remove(uriString) != null
+    }
+
+    override suspend fun deleteIfEmpty(uriString: String): Boolean =
+        documents[uriString]?.isEmpty() == true && delete(uriString)
+}
+
+/**
+ * Android ending the process during a write or read: once the document holds [afterBytes] bytes of the new
+ * backup, or just before it is opened when `null`. The write never returns, so nothing after it runs.
+ */
+internal class ProcessEnd(val afterBytes: Int?) {
+    val reached = CompletableDeferred<Unit>()
 }
 
 private class FailingOutputStream(output: OutputStream, private val failAfterBytes: Int?) :

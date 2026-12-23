@@ -27,7 +27,7 @@ enum class LibraryBackupFailure {
     /** A saved hike, named by the outcome, has a damaged route that could not be decoded for backup. */
     UNREADABLE_ROUTE,
 
-    /** The backup file could not be written; any partial file was removed. */
+    /** The backup file could not be written; a partial file was removed if its provider allowed it. */
     WRITE_FAILED,
 
     /** Restored hikes could not be saved on this phone; hikes saved before the failure stay. */
@@ -39,6 +39,23 @@ enum class LibraryBackupFailure {
      * write photos at the paths of the kept library's own.
      */
     LIBRARY_UNAVAILABLE
+}
+
+/** The file called [name] that an interrupted backup was to be written to, and its [fate]. */
+data class InterruptedBackupFile(val name: String, val fate: Fate) {
+    enum class Fate {
+        /** The new file was removed: it was cut off, or nothing had been written to it. */
+        REMOVED,
+
+        /** The cut-off file was removed, and with it went the older file the backup was replacing. */
+        OLDER_FILE_LOST,
+
+        /** The older file the hiker chose to replace is as it was. */
+        OLDER_FILE_KEPT,
+
+        /** The file could not be removed, or not even read to tell whether it is whole. */
+        LEFT_BEHIND
+    }
 }
 
 /**
@@ -91,6 +108,15 @@ sealed interface LibraryBackupOutcome {
         val reason: LibraryBackupFailure,
         val hikeTitle: String? = null
     ) : LibraryBackupOutcome
+
+    /**
+     * The process ended before the operation was done, as a later launch found. [backupFile] is what
+     * a backup left; `null` is a restore, whose hikes added so far stay and which can be run again.
+     */
+    data class Interrupted(val backupFile: InterruptedBackupFile?) : LibraryBackupOutcome {
+        override val operation: LibraryBackupOperation
+            get() = if (backupFile == null) LibraryBackupOperation.RESTORE else LibraryBackupOperation.BACK_UP
+    }
 }
 
 /**

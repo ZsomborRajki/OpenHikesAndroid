@@ -148,6 +148,16 @@
     <string name="settings_restore_error_too_large">Esta copia de seguridad es demasiado grande para restaurarla. Libera espacio y vuelve a intentarlo.</string>
     <string name="settings_restore_error_unreadable">No se pudo leer esta copia de seguridad. Puede que esté dañada o incompleta.</string>
     <string name="settings_restore_error_save">No se pudieron guardar todas las excursiones restauradas. Comprueba el almacenamiento disponible y vuelve a restaurar para añadir el resto.</string>
+    <string name="settings_backup_keep_open">Mantén OpenHikes abierto hasta que termine.</string>
+    <string name="settings_backup_interrupted_title">La copia de seguridad no terminó</string>
+    <string name="settings_restore_interrupted_title">La restauración no terminó</string>
+    <string name="settings_backup_interrupted">La última copia de seguridad de tu biblioteca no terminó porque OpenHikes se cerró.</string>
+    <string name="settings_backup_interrupted_removed">El archivo incompleto se eliminó.</string>
+    <string name="settings_backup_interrupted_older_lost">El archivo incompleto se eliminó. El archivo anterior al que reemplazaba tampoco existe ya.</string>
+    <string name="settings_backup_interrupted_older_kept">El archivo anterior que elegiste reemplazar se conservó.</string>
+    <string name="settings_backup_interrupted_left_behind">«%1$s» puede estar incompleto y no se pudo eliminar. No confíes en él y elimínalo cuando tengas una copia nueva.</string>
+    <string name="settings_backup_interrupted_again">Vuelve a hacer la copia y mantén OpenHikes abierto hasta que termine.</string>
+    <string name="settings_restore_interrupted">La última restauración de tu biblioteca no terminó porque OpenHikes se cerró. Restaura de nuevo la misma copia para añadir las excursiones que falten y mantén OpenHikes abierto hasta que termine.</string>
     <string name="settings_remove_recovery_files">Eliminar archivos originales de la biblioteca</string>
     <string name="settings_recovery_files_summary">Estos archivos se conservaron al recuperar la biblioteca desde una copia de seguridad.</string>
     <string name="settings_remove_recovery_confirm">¿Eliminar definitivamente las bases de datos y las fotos originales que se conservaron durante la recuperación?</string>

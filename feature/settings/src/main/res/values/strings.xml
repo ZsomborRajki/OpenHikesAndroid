@@ -130,6 +130,16 @@
     <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>
     <string name="settings_restore_error_unreadable">Couldn’t read this backup. It may be damaged or incomplete.</string>
     <string name="settings_restore_error_save">Couldn’t save every restored hike. Check available storage, then restore again to add the rest.</string>
+    <string name="settings_backup_keep_open">Keep OpenHikes open until it’s done.</string>
+    <string name="settings_backup_interrupted_title">Backup Didn’t Finish</string>
+    <string name="settings_restore_interrupted_title">Restore Didn’t Finish</string>
+    <string name="settings_backup_interrupted">Your last library backup didn’t finish because OpenHikes was closed.</string>
+    <string name="settings_backup_interrupted_removed">The incomplete file was removed.</string>
+    <string name="settings_backup_interrupted_older_lost">The incomplete file was removed. The older file it was replacing is gone too.</string>
+    <string name="settings_backup_interrupted_older_kept">The older file you chose to replace was kept.</string>
+    <string name="settings_backup_interrupted_left_behind">“%1$s” may be incomplete and couldn’t be removed. Don’t rely on it, and delete it once you have a new backup.</string>
+    <string name="settings_backup_interrupted_again">Back up again, and keep OpenHikes open until it’s done.</string>
+    <string name="settings_restore_interrupted">Your last library restore didn’t finish because OpenHikes was closed. Restore the same backup again to add any missing hikes, and keep OpenHikes open until it’s done.</string>
     <string name="settings_remove_recovery_files">Remove Original Library Files</string>
     <string name="settings_recovery_files_summary">These files were kept when you recovered your library from a backup.</string>
     <string name="settings_remove_recovery_confirm">Permanently remove the original databases and photos set aside during recovery?</string>

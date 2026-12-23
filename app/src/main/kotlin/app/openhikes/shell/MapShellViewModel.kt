@@ -83,6 +83,7 @@ import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeTrailAnalysis
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.LibraryRecoveryState
@@ -536,6 +537,10 @@ class MapShellViewModel internal constructor(
         onSourcePicked = ::onRecoverySourcePicked,
         onDismiss = ::onDismissTemporaryLibraryNotice
     )
+
+    /** The library backup or restore, which the shell only shows when an earlier launch left it unfinished. */
+    val libraryTransfer: StateFlow<LibraryBackupState> =
+        libraryBackupRepository?.state ?: MutableStateFlow(LibraryBackupState.Idle)
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -556,6 +561,7 @@ class MapShellViewModel internal constructor(
         // library, so they go whether or not this launch opens it; this process's are in use.
         stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
         communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
+        libraryBackupRepository?.checkUnfinished()
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
             if (!hasCameraMoved) {
@@ -1277,6 +1283,10 @@ class MapShellViewModel internal constructor(
 
     fun onDismissTemporaryLibraryNotice() {
         temporaryLibraryNotice.value = false
+    }
+
+    fun onDismissInterruptedTransfer() {
+        libraryBackupRepository?.dismissOutcome()
     }
 
     fun onDismissWalkStartNotice() {

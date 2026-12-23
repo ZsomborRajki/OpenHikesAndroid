@@ -3,10 +3,12 @@ package app.openhikes.core.common.backup
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.LibraryBackupFailure
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
 /**
@@ -66,6 +68,7 @@ sealed interface LibraryArchiveReadResult {
  */
 object LibraryArchiveReader {
     private const val STREAM_BUFFER_BYTES = 64 * 1024
+    private const val MAX_OWN_RECORD_BYTES = LibraryArchiveLimits.STANDARD_MAX_MANIFEST_BYTES.toInt()
     private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
     private const val RECORD_DEPTH = 3
     private const val PHOTO_DEPTH = 4
@@ -82,6 +85,35 @@ object LibraryArchiveReader {
     } catch (_: IllegalArgumentException) {
         // ZipInputStream rejects entry names that are not valid in its charset this way.
         LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
+    }
+
+    /**
+     * The manifest of the backup [input] holds, or `null` when it is not one written to its end:
+     * the completion record, always the last entry, is missing. Stages nothing, and throws
+     * [IOException] only when [input] itself cannot be read.
+     */
+    fun readWholeManifest(input: InputStream): LibraryArchiveManifest? = try {
+        ZipInputStream(input).use { zip ->
+            var manifest: LibraryArchiveManifest? = null
+            var completion: LibraryArchiveCompletion? = null
+            while (completion == null) {
+                val entry = zip.nextEntry ?: break
+                when (entry.name) {
+                    LibraryArchiveLayout.MANIFEST_FILE_NAME ->
+                        manifest = LibraryArchiveCodec.decodeManifest(zip.readNBytes(MAX_OWN_RECORD_BYTES))
+                    LibraryArchiveLayout.COMPLETION_FILE_NAME ->
+                        completion = LibraryArchiveCodec.decodeCompletion(zip.readNBytes(MAX_OWN_RECORD_BYTES))
+                }
+            }
+            manifest.takeIf { completion != null }
+        }
+    } catch (_: EOFException) {
+        null
+    } catch (_: ZipException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        // An entry name that is not valid in the zip's charset.
+        null
     }
 
     /**

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.ElevationCredit
+import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
@@ -475,6 +476,7 @@ class SettingsScreenTest {
             totalHikes = 5
         )
         composeRule.onNodeWithText("Backing up 2 of 5 hikes…").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep OpenHikes open until it’s done.").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_PROGRESS).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsNotEnabled()
@@ -502,6 +504,15 @@ class SettingsScreenTest {
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("This file isn’t an OpenHikes library backup.")
+
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("Old.zip", InterruptedBackupFile.Fate.REMOVED))
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Your last library backup didn’t finish because OpenHikes was closed. The incomplete file was " +
+                    "removed. Back up again, and keep OpenHikes open until it’s done."
+            )
 
         libraryBackup = LibraryBackupState.Finished(
             LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)

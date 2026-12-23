@@ -159,6 +159,16 @@
     <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
     <string name="settings_restore_error_unreadable">Не удалось прочитать резервную копию. Возможно, она повреждена или неполная.</string>
     <string name="settings_restore_error_save">Не удалось сохранить все восстановленные походы. Проверьте свободное место и восстановите снова, чтобы добавить остальные.</string>
+    <string name="settings_backup_keep_open">Не закрывайте OpenHikes до завершения.</string>
+    <string name="settings_backup_interrupted_title">Резервное копирование не завершено</string>
+    <string name="settings_restore_interrupted_title">Восстановление не завершено</string>
+    <string name="settings_backup_interrupted">Последнее резервное копирование библиотеки не завершилось, потому что приложение OpenHikes закрылось.</string>
+    <string name="settings_backup_interrupted_removed">Неполный файл удален.</string>
+    <string name="settings_backup_interrupted_older_lost">Неполный файл удален. Более старого файла, который он заменял, тоже больше нет.</string>
+    <string name="settings_backup_interrupted_older_kept">Более старый файл, который вы выбрали для замены, сохранен.</string>
+    <string name="settings_backup_interrupted_left_behind">Файл «%1$s» может быть неполным, и его не удалось удалить. Не полагайтесь на него и удалите его, когда у вас будет новая резервная копия.</string>
+    <string name="settings_backup_interrupted_again">Создайте резервную копию снова и не закрывайте OpenHikes до завершения.</string>
+    <string name="settings_restore_interrupted">Последнее восстановление библиотеки не завершилось, потому что приложение OpenHikes закрылось. Восстановите ту же резервную копию снова, чтобы добавить недостающие походы, и не закрывайте OpenHikes до завершения.</string>
     <string name="settings_remove_recovery_files">Удалить исходные файлы библиотеки</string>
     <string name="settings_recovery_files_summary">Эти файлы были сохранены при восстановлении библиотеки из резервной копии.</string>
     <string name="settings_remove_recovery_confirm">Навсегда удалить исходные базы данных и фотографии, сохранённые при восстановлении?</string>

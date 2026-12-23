@@ -148,6 +148,16 @@
     <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>
     <string name="settings_restore_error_unreadable">Não foi possível ler este backup. Ele pode estar danificado ou incompleto.</string>
     <string name="settings_restore_error_save">Não foi possível salvar todas as trilhas restauradas. Verifique o armazenamento disponível e restaure de novo para adicionar o restante.</string>
+    <string name="settings_backup_keep_open">Mantenha o OpenHikes aberto até terminar.</string>
+    <string name="settings_backup_interrupted_title">O backup não foi concluído</string>
+    <string name="settings_restore_interrupted_title">A restauração não foi concluída</string>
+    <string name="settings_backup_interrupted">O último backup da sua biblioteca não foi concluído porque o OpenHikes foi fechado.</string>
+    <string name="settings_backup_interrupted_removed">O arquivo incompleto foi removido.</string>
+    <string name="settings_backup_interrupted_older_lost">O arquivo incompleto foi removido. O arquivo anterior que ele estava substituindo também não existe mais.</string>
+    <string name="settings_backup_interrupted_older_kept">O arquivo anterior que você escolheu substituir foi mantido.</string>
+    <string name="settings_backup_interrupted_left_behind">“%1$s” pode estar incompleto e não foi possível removê-lo. Não conte com ele e exclua-o quando tiver um novo backup.</string>
+    <string name="settings_backup_interrupted_again">Faça o backup de novo e mantenha o OpenHikes aberto até terminar.</string>
+    <string name="settings_restore_interrupted">A última restauração da sua biblioteca não foi concluída porque o OpenHikes foi fechado. Restaure o mesmo backup de novo para adicionar as trilhas que faltam e mantenha o OpenHikes aberto até terminar.</string>
     <string name="settings_remove_recovery_files">Remover arquivos originais da biblioteca</string>
     <string name="settings_recovery_files_summary">Esses arquivos foram preservados quando você recuperou sua biblioteca de um backup.</string>
     <string name="settings_remove_recovery_confirm">Remover permanentemente os bancos de dados e as fotos originais separados durante a recuperação?</string>

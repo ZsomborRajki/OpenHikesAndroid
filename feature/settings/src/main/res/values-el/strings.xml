@@ -137,6 +137,16 @@
     <string name="settings_restore_error_too_large">Αυτό το αντίγραφο είναι πολύ μεγάλο για επαναφορά. Ελευθερώστε χώρο και δοκιμάστε ξανά.</string>
     <string name="settings_restore_error_unreadable">Δεν ήταν δυνατή η ανάγνωση του αντιγράφου. Μπορεί να είναι κατεστραμμένο ή ελλιπές.</string>
     <string name="settings_restore_error_save">Δεν αποθηκεύτηκαν όλες οι πεζοπορίες που επαναφέρθηκαν. Ελέγξτε τον διαθέσιμο χώρο και κάντε ξανά επαναφορά για να προσθέσετε τις υπόλοιπες.</string>
+    <string name="settings_backup_keep_open">Κρατήστε το OpenHikes ανοιχτό μέχρι να ολοκληρωθεί.</string>
+    <string name="settings_backup_interrupted_title">Το αντίγραφο ασφαλείας δεν ολοκληρώθηκε</string>
+    <string name="settings_restore_interrupted_title">Η επαναφορά δεν ολοκληρώθηκε</string>
+    <string name="settings_backup_interrupted">Το τελευταίο αντίγραφο ασφαλείας της βιβλιοθήκης σας δεν ολοκληρώθηκε, επειδή το OpenHikes έκλεισε.</string>
+    <string name="settings_backup_interrupted_removed">Το ελλιπές αρχείο αφαιρέθηκε.</string>
+    <string name="settings_backup_interrupted_older_lost">Το ελλιπές αρχείο αφαιρέθηκε. Ούτε το παλαιότερο αρχείο που αντικαθιστούσε υπάρχει πια.</string>
+    <string name="settings_backup_interrupted_older_kept">Το παλαιότερο αρχείο που επιλέξατε να αντικαταστήσετε διατηρήθηκε.</string>
+    <string name="settings_backup_interrupted_left_behind">Το «%1$s» μπορεί να είναι ελλιπές και δεν ήταν δυνατή η αφαίρεσή του. Μη βασίζεστε σε αυτό και διαγράψτε το μόλις έχετε νέο αντίγραφο ασφαλείας.</string>
+    <string name="settings_backup_interrupted_again">Δημιουργήστε ξανά αντίγραφο ασφαλείας και κρατήστε το OpenHikes ανοιχτό μέχρι να ολοκληρωθεί.</string>
+    <string name="settings_restore_interrupted">Η τελευταία επαναφορά της βιβλιοθήκης σας δεν ολοκληρώθηκε, επειδή το OpenHikes έκλεισε. Επαναφέρετε ξανά το ίδιο αντίγραφο για να προστεθούν οι πεζοπορίες που λείπουν και κρατήστε το OpenHikes ανοιχτό μέχρι να ολοκληρωθεί.</string>
     <string name="settings_remove_recovery_files">Αφαίρεση αρχικών αρχείων βιβλιοθήκης</string>
     <string name="settings_recovery_files_summary">Αυτά τα αρχεία διατηρήθηκαν όταν ανακτήσατε τη βιβλιοθήκη σας από αντίγραφο ασφαλείας.</string>
     <string name="settings_remove_recovery_confirm">Να αφαιρεθούν οριστικά οι αρχικές βάσεις δεδομένων και οι φωτογραφίες που διατηρήθηκαν κατά την ανάκτηση;</string>

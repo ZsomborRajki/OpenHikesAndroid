@@ -137,6 +137,16 @@
     <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>
     <string name="settings_restore_error_unreadable">Bu yedek okunamadı. Hasarlı veya eksik olabilir.</string>
     <string name="settings_restore_error_save">Geri yüklenen yürüyüşlerin hepsi kaydedilemedi. Kullanılabilir depolamayı kontrol edip kalanları eklemek için yeniden geri yükleyin.</string>
+    <string name="settings_backup_keep_open">Bitene kadar OpenHikes’ı açık tutun.</string>
+    <string name="settings_backup_interrupted_title">Yedekleme tamamlanmadı</string>
+    <string name="settings_restore_interrupted_title">Geri yükleme tamamlanmadı</string>
+    <string name="settings_backup_interrupted">OpenHikes kapandığı için son kitaplık yedeklemeniz tamamlanmadı.</string>
+    <string name="settings_backup_interrupted_removed">Eksik dosya kaldırıldı.</string>
+    <string name="settings_backup_interrupted_older_lost">Eksik dosya kaldırıldı. Yerini aldığı eski dosya da artık yok.</string>
+    <string name="settings_backup_interrupted_older_kept">Değiştirmek için seçtiğiniz eski dosya korundu.</string>
+    <string name="settings_backup_interrupted_left_behind">“%1$s” eksik olabilir ve kaldırılamadı. Bu dosyaya güvenmeyin ve yeni bir yedeğiniz olunca silin.</string>
+    <string name="settings_backup_interrupted_again">Yeniden yedekleyin ve bitene kadar OpenHikes’ı açık tutun.</string>
+    <string name="settings_restore_interrupted">OpenHikes kapandığı için son kitaplık geri yüklemeniz tamamlanmadı. Eksik yürüyüşleri eklemek için aynı yedeği yeniden geri yükleyin ve bitene kadar OpenHikes’ı açık tutun.</string>
     <string name="settings_remove_recovery_files">Özgün kitaplık dosyalarını kaldır</string>
     <string name="settings_recovery_files_summary">Bu dosyalar, kitaplığınızı bir yedekten kurtardığınızda saklandı.</string>
     <string name="settings_remove_recovery_confirm">Kurtarma sırasında ayrılan özgün veri tabanları ve fotoğraflar kalıcı olarak kaldırılsın mı?</string>

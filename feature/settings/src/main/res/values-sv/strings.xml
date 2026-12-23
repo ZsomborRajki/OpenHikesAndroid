@@ -124,6 +124,16 @@
     <string name="settings_restore_error_too_large">Säkerhetskopian är för stor för att återställa. Frigör lagringsutrymme och försök igen.</string>
     <string name="settings_restore_error_unreadable">Det gick inte att läsa säkerhetskopian. Den kan vara skadad eller ofullständig.</string>
     <string name="settings_restore_error_save">Det gick inte att spara alla återställda vandringar. Kontrollera det lediga lagringsutrymmet och återställ igen för att lägga till resten.</string>
+    <string name="settings_backup_keep_open">Håll OpenHikes öppet tills det är klart.</string>
+    <string name="settings_backup_interrupted_title">Säkerhetskopieringen blev inte klar</string>
+    <string name="settings_restore_interrupted_title">Återställningen blev inte klar</string>
+    <string name="settings_backup_interrupted">Den senaste säkerhetskopieringen av biblioteket blev inte klar eftersom OpenHikes stängdes.</string>
+    <string name="settings_backup_interrupted_removed">Den ofullständiga filen togs bort.</string>
+    <string name="settings_backup_interrupted_older_lost">Den ofullständiga filen togs bort. Den äldre filen som den ersatte är också borta.</string>
+    <string name="settings_backup_interrupted_older_kept">Den äldre filen som du valde att ersätta finns kvar.</string>
+    <string name="settings_backup_interrupted_left_behind">”%1$s” kan vara ofullständig och gick inte att ta bort. Lita inte på den och ta bort den när du har en ny säkerhetskopia.</string>
+    <string name="settings_backup_interrupted_again">Säkerhetskopiera igen och håll OpenHikes öppet tills det är klart.</string>
+    <string name="settings_restore_interrupted">Den senaste återställningen av biblioteket blev inte klar eftersom OpenHikes stängdes. Återställ samma säkerhetskopia igen för att lägga till vandringar som saknas och håll OpenHikes öppet tills det är klart.</string>
     <string name="settings_remove_recovery_files">Ta bort bibliotekets originalfiler</string>
     <string name="settings_recovery_files_summary">Filerna sparades när du återställde biblioteket från en säkerhetskopia.</string>
     <string name="settings_remove_recovery_confirm">Vill du permanent ta bort originaldatabaserna och bilderna som lades undan vid återställningen?</string>

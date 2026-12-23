@@ -137,6 +137,16 @@
     <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
     <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
     <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
+    <string name="settings_backup_keep_open">Houd OpenHikes open tot het klaar is.</string>
+    <string name="settings_backup_interrupted_title">Reservekopie niet voltooid</string>
+    <string name="settings_restore_interrupted_title">Herstel niet voltooid</string>
+    <string name="settings_backup_interrupted">De laatste reservekopie van je bibliotheek is niet voltooid omdat OpenHikes werd gesloten.</string>
+    <string name="settings_backup_interrupted_removed">Het onvolledige bestand is verwijderd.</string>
+    <string name="settings_backup_interrupted_older_lost">Het onvolledige bestand is verwijderd. Het oudere bestand dat het verving, is ook weg.</string>
+    <string name="settings_backup_interrupted_older_kept">Het oudere bestand dat je wilde vervangen, is bewaard gebleven.</string>
+    <string name="settings_backup_interrupted_left_behind">‘%1$s’ is mogelijk onvolledig en kon niet worden verwijderd. Vertrouw er niet op en verwijder het zodra je een nieuwe reservekopie hebt.</string>
+    <string name="settings_backup_interrupted_again">Maak opnieuw een reservekopie en houd OpenHikes open tot het klaar is.</string>
+    <string name="settings_restore_interrupted">Het laatste herstel van je bibliotheek is niet voltooid omdat OpenHikes werd gesloten. Herstel dezelfde reservekopie opnieuw om ontbrekende wandelingen toe te voegen en houd OpenHikes open tot het klaar is.</string>
     <string name="settings_remove_recovery_files">Oorspronkelijke bibliotheekbestanden verwijderen</string>
     <string name="settings_recovery_files_summary">Deze bestanden zijn bewaard toen je de bibliotheek met een reservekopie herstelde.</string>
     <string name="settings_remove_recovery_confirm">De oorspronkelijke databases en foto’s die bij het herstellen zijn bewaard definitief verwijderen?</string>

@@ -159,6 +159,16 @@
     <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
     <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
+    <string name="settings_backup_keep_open">Nie zamykaj OpenHikes, dopóki się nie zakończy.</string>
+    <string name="settings_backup_interrupted_title">Nie dokończono tworzenia kopii</string>
+    <string name="settings_restore_interrupted_title">Nie dokończono przywracania</string>
+    <string name="settings_backup_interrupted">Ostatnie tworzenie kopii biblioteki nie zostało ukończone, ponieważ aplikacja OpenHikes została zamknięta.</string>
+    <string name="settings_backup_interrupted_removed">Niekompletny plik został usunięty.</string>
+    <string name="settings_backup_interrupted_older_lost">Niekompletny plik został usunięty. Nie ma też już starszego pliku, który zastępował.</string>
+    <string name="settings_backup_interrupted_older_kept">Starszy plik wybrany do zastąpienia został zachowany.</string>
+    <string name="settings_backup_interrupted_left_behind">Plik „%1$s” może być niekompletny i nie udało się go usunąć. Nie polegaj na nim i usuń go, gdy będziesz mieć nową kopię.</string>
+    <string name="settings_backup_interrupted_again">Utwórz kopię ponownie i nie zamykaj OpenHikes, dopóki się nie zakończy.</string>
+    <string name="settings_restore_interrupted">Ostatnie przywracanie biblioteki nie zostało ukończone, ponieważ aplikacja OpenHikes została zamknięta. Przywróć ponownie tę samą kopię, aby dodać brakujące wędrówki, i nie zamykaj OpenHikes, dopóki się nie zakończy.</string>
     <string name="settings_remove_recovery_files">Usuń oryginalne pliki biblioteki</string>
     <string name="settings_recovery_files_summary">Te pliki zostały zachowane podczas odzyskiwania biblioteki z kopii zapasowej.</string>
     <string name="settings_remove_recovery_confirm">Trwale usunąć oryginalne bazy danych i zdjęcia zachowane podczas odzyskiwania?</string>
