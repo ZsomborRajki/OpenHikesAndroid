@@ -265,6 +265,29 @@ class PreciseLocationRequestEffectTest {
         assertThat(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
     }
 
+    @Test
+    fun withLocationAllowedATapGoesOnThoughItsScreenIsStillComingIn() {
+        allow(*LOCATION)
+        moveTo(Lifecycle.State.STARTED)
+        tap()
+        assertThat(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
+
+        moveTo(Lifecycle.State.RESUMED)
+        assertThat(answers).hasSize(1)
+        assertThat(questions.asked).isEmpty()
+    }
+
+    @Test
+    fun aQuestionWaitsUntilItsScreenIsInFront() {
+        moveTo(Lifecycle.State.STARTED)
+        tap()
+        assertThat(questions.asked).isEmpty()
+
+        moveTo(Lifecycle.State.RESUMED)
+        assertThat(questions.asked).containsExactly(LOCATION.toList())
+        assertThat(answers).isEmpty()
+    }
+
     private fun requestsFrom(savedState: SavedStateHandle) = PreciseLocationRequests(savedState) {
         val chosenBefore = choices
         val isStillWanted = { choices == chosenBefore }

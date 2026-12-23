@@ -3,6 +3,7 @@ package app.openhikes.core.ui.permission
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -12,9 +13,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 /**
  * Asks Android for precise location once for each tap in [requests], and answers at once when it is
@@ -24,6 +27,10 @@ import androidx.lifecycle.repeatOnLifecycle
  * when Android closed its dialog because the app was opened from its icon. The grant itself decides:
  * allowed by now, the tap goes on; if not, the question comes back the next time the app is in
  * front, for as long as [requests] still waits for it.
+ *
+ * A question waits until its screen is in front. A tap with nothing to ask waits only for the app to
+ * be: a screen still coming in is not in front yet, and going straight Back would take it away, and
+ * the tap with it, before it ever was.
  */
 @Composable
 fun PreciseLocationRequestEffect(
@@ -32,6 +39,7 @@ fun PreciseLocationRequestEffect(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val appLifecycleOwner = LocalActivity.current as? LifecycleOwner ?: lifecycleOwner
     val currentOnAnswered by rememberUpdatedState(onAnswered)
     val request by requests.request.collectAsStateWithLifecycle()
     val answer = {
@@ -47,9 +55,14 @@ fun PreciseLocationRequestEffect(
         if (!isWithdrawn || !requests.takeBackQuestion()) answer()
     }
 
-    LaunchedEffect(requests, request, lifecycleOwner) {
+    LaunchedEffect(requests, request, lifecycleOwner, appLifecycleOwner) {
         if (request == null) return@LaunchedEffect
         // In front, as Android 16 wants an app that starts a location foreground service to be.
+        launch {
+            appLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (requests.isQuestionDue && context.holds(Manifest.permission.ACCESS_FINE_LOCATION)) answer()
+            }
+        }
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (!requests.isQuestionDue) return@repeatOnLifecycle
             if (context.holds(Manifest.permission.ACCESS_FINE_LOCATION)) {
