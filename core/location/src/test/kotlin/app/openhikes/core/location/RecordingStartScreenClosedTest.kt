@@ -5,6 +5,9 @@ import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingSeed
+import app.openhikes.core.model.TrackJournalSession
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -208,13 +211,44 @@ class RecordingStartScreenClosedTest {
 
     /** Its session shows a moment before Android is asked for the service and for fixes. */
     @Test
-    fun aRecordingThatShowsAlreadyButNeverRanIsFailedToo() = recording {
-        serviceBridge.nextEnsureStartedError = UnsupportedOperationException("No such service")
-        startAndCloseTheScreen { controller.start() }
+    fun aRecordingThatShowsAlreadyButNeverRanIsTakenBack() = recording {
+        val unforeseen = UnsupportedOperationException("No such service")
+        val breakages = listOf<() -> Unit>(
+            { serviceBridge.nextEnsureStartedError = unforeseen },
+            { locationFeed.startRegistrationResult = { throw unforeseen } }
+        )
+        for (breakIt in breakages) {
+            breakIt()
+            startAndCloseTheScreen { controller.start() }
 
-        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
-        assertThat(controller.state.value.sessionId).isNotNull()
-        assertThat(engineScopeIsActive()).isTrue()
+            assertThat(controller.state.value.isStartLost).isTrue()
+            assertThat(controller.state.value.failure).isEqualTo(RecordingFailure.StartRefused)
+            assertThat(serviceBridge.isRunning).isFalse()
+            assertThat(engineScopeIsActive()).isTrue()
+            assertThatNothingIsLeft()
+        }
+    }
+
+    @Test
+    fun aTakeOverThatShowsAlreadyButNeverRanKeepsTheGroundPaused() = recording {
+        val begunAt = clock.now().toEpochMilli() - 60_000L
+        val walked = RecordingPoint(
+            latitude = 47.7184,
+            longitude = 12.8317,
+            timestampEpochMillis = begunAt,
+            horizontalAccuracyMeters = RecordingSeed.CARRIED_ACCURACY_METERS
+        )
+        locationFeed.startRegistrationResult = { throw UnsupportedOperationException("No such provider") }
+        startAndCloseTheScreen { controller.start(RecordingSeed(begunAt, listOf(walked))) }
+
+        val kept = controller.state.value
+        assertThat(kept.phase).isEqualTo(RecordingPhase.PAUSED)
+        assertThat(kept.failure).isEqualTo(RecordingFailure.TakeOverRefused)
+        assertThat(serviceBridge.isRunning).isFalse()
+        val stored = checkNotNull(storedSession())
+        assertThat(stored.points).containsExactly(walked)
+        // So a later launch asks, and does not go on by itself.
+        assertThat(stored.metadata.goesOnByItself(clock.now().toEpochMilli())).isFalse()
     }
 
     private class Launch(val testScope: TestScope, private val engine: RecordingEngineLaunch) {
@@ -225,6 +259,8 @@ class RecordingStartScreenClosedTest {
         private val journal = engine.journal
 
         fun engineScopeIsActive(): Boolean = engine.scope.isActive
+
+        suspend fun storedSession(): TrackJournalSession? = journal.loadSession()
 
         /** Holds a start between the journal it has written and the session it has yet to publish. */
         fun holdDraft() = CompletableDeferred<Unit>().also { hikeRepository.createDraftGate = it }

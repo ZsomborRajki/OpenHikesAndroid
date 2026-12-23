@@ -115,7 +115,7 @@ internal class DefaultRecordingController @Inject constructor(
         notificationController = notificationController,
         serviceBridge = takenService
     )
-    private val starts = RecordingStarts(runtime, engineMutex, applicationScope)
+    private val starts = RecordingStarts(runtime, engineMutex, applicationScope) { lifecycleSupport.takeBackStart() }
     private val liveTrailMatcher = RecordingLiveTrailMatcher(
         runtime = runtime,
         engineMutex = engineMutex,

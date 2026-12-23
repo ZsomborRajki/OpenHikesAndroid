@@ -20,7 +20,9 @@ import kotlinx.coroutines.sync.withLock
 internal class RecordingStarts(
     private val runtime: RecordingSessionRuntime,
     private val engineMutex: Mutex,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /** Takes back a recording that shows already and never ran, journal included. */
+    private val takeBack: suspend () -> Unit
 ) {
     private val pending = AtomicInteger()
 
@@ -50,8 +52,7 @@ internal class RecordingStarts(
                 current.sessionId == null ->
                     runtime.fail(RecordingFailure.StartRefused, endLocationUpdates = false)
                 // Its session shows a moment before Android is asked for fixes: it only looks recorded.
-                current.isCapturingFixes && !current.isLocationConfirmed ->
-                    runtime.fail(RecordingFailure.LocationUnavailable)
+                current.isCapturingFixes && !current.isLocationConfirmed -> takeBack()
             }
             throw unforeseen
         }
