@@ -539,6 +539,7 @@ class HttpElevationSquareDataSourceTest {
                 TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
         }
         val clock = TestClock(1_780_000_000_000L)
+        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val manager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
                 override suspend fun fetchManifest(): VectorTileArchiveManifest = manifestProvider()
@@ -547,13 +548,13 @@ class HttpElevationSquareDataSourceTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempDir, "archives_$cacheSubdir.json"),
-            ioDispatcher = archivesDispatcher
+            ioDispatcher = archivesDispatcher,
+            applicationScope = scope
         )
         if (allowsNetwork) {
             runBlocking { manager.refresh() }
             clock.advanceBy(Duration.ofSeconds(65L))
         }
-        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val dataSource = HttpElevationSquareDataSource(
             httpClient = OkHttpClient(),
             archivesManager = manager,
