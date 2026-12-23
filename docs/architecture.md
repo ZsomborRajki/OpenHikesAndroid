@@ -1112,8 +1112,8 @@ own crash-safe journal and hands it to the phone's library.
     `VerticalFloatingToolbar` with the compass while rotated and zoom on
     side-panel layouts. `MapControlButton` gives the small Map Modes and credit
     surfaces a full 48dp target above the tappable map.
-    `FloatingActionButton`s for My Location and Record dock above the sheet. The
-    compass (`MapCompassButton`) is a drawn red-north needle turned against the
+    `FloatingActionButton`s for My Location and, on the home map alone, Record
+    dock above the sheet. The compass (`MapCompassButton`) is a drawn red-north needle turned against the
     camera bearing in the draw phase, so rotating the map never recomposes it;
     TalkBack hears which of eight points the map faces. In heading-up, My
     Location shows a heading arrow rather than a compass, so the two never look

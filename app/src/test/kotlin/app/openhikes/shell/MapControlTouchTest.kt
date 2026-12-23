@@ -50,7 +50,8 @@ class MapControlTouchTest {
                         onOpenMapModes = { modesTaps++ },
                         onOpenAttributionDialog = {},
                         onDismissAttributionDialog = {},
-                        onOpenUrl = {}
+                        onOpenUrl = {},
+                        isOnHome = true
                     )
                 }
             }

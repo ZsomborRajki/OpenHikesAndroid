@@ -559,6 +559,8 @@ class WalkJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_CONTROLS), WAIT_TIMEOUT_MILLIS)
 
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WALK_RECORDING_CONFIRM_DIALOG),

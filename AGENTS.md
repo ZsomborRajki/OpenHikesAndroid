@@ -298,8 +298,11 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     that switches the home sheet and the map between My Hikes and community
     trails; the sheet itself has no tab picker.
   - **My Location** and the primary **Record** button sit at the bottom
-    trailing edge, docked just above the sheet. My Location cycles free →
-    follow → heading-up; any hand gesture on the map releases the camera.
+    trailing edge, docked just above the sheet. Record is on the home map
+    only: a screen opened over it has its own main action (a hike’s *Start
+    Hike*), and never a second way to begin beside it. My Location stays on
+    every screen the map shows beside, and cycles free → follow → heading-up;
+    any hand gesture on the map releases the camera.
   - A short **secondary toolbar** at the top trailing edge holds Map Modes, the
     compass only while the map is turned or tilted, and zoom buttons only on
     side-panel layouts (phones expose zoom as accessibility actions on the
