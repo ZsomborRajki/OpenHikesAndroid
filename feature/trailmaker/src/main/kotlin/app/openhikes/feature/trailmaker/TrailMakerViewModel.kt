@@ -1369,17 +1369,28 @@ class TrailMakerViewModel @Inject constructor(
      * a save would write now. Its line is point for point the one on screen, with no path left to
      * arrive, and the places and photos a save would keep are among its own. In any doubt the
      * drawing is a new trail, since a hike saved twice can be deleted and a drawing cleared is gone.
+     *
+     * The hike is read last and nothing suspends after it, so one deleted while the photos were
+     * placed on the line is not taken for saved, nor is a drawing that changed meanwhile.
      */
     private suspend fun isExactlySavedAs(hikeId: HikeId): Boolean {
+        val drawn = savableNow()
+        val photos = photosPassed(drawn.photos, drawn.line)
         val hike = hikeRepository.observeHike(hikeId).first() ?: return false
-        val photos = photosPassed(shownPhotos, engine.routeCoordinates)
         val savedPhotoPages = hike.photos.mapNotNullTo(HashSet()) { it.license?.sourceUrl }
-        val isSettled = !engine.isRouting && !drawing.pending
-        return isSettled &&
-            hike.route.map { it.coordinate } == engine.routeCoordinates.map { it.coordinate } &&
-            engine.placesOnTheLine(shownPlaceSymbols).all { place -> hike.places.any { it.isSavedFrom(place) } } &&
+        return drawn.isSettled &&
+            drawn == savableNow() &&
+            hike.route.map { it.coordinate } == drawn.line.map { it.coordinate } &&
+            drawn.places.all { place -> hike.places.any { it.isSavedFrom(place) } } &&
             photos.all { it.credit.license.sourceUrl in savedPhotoPages }
     }
+
+    private fun savableNow() = SavableDrawing(
+        line = engine.routeCoordinates,
+        places = engine.placesOnTheLine(shownPlaceSymbols),
+        photos = shownPhotos,
+        isSettled = !engine.isRouting && !drawing.pending
+    )
 
     /** A saved place has an id of its own, so it is told by what it is and where it stands. */
     private fun TrailPoint.isSavedFrom(found: TrailPoint): Boolean = osm?.elementKey == found.osm?.elementKey &&
@@ -1721,6 +1732,14 @@ class TrailMakerViewModel @Inject constructor(
             override val failure = TrailDraftCloseFailure.CLEAR_AFTER_SAVE
         }
     }
+
+    /** What a save started now would write, and whether a path is still to arrive. */
+    private data class SavableDrawing(
+        val line: List<RouteCoordinate>,
+        val places: List<TrailPoint>,
+        val photos: List<CommonsTrailPhoto>,
+        val isSettled: Boolean
+    )
 
     private data class PublishedPill(val isVisible: Boolean, val isSearching: Boolean, val isEnabled: Boolean)
 

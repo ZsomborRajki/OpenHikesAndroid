@@ -41,9 +41,12 @@ import app.openhikes.core.ui.navigation.TrailMakerRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -83,7 +86,8 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     private val staging = TemporaryPhotoStaging()
     private val router = FakeTrailLegRouter()
     private var foundPlaces = emptyList<TrailPoint>()
-    private var foundPhotos = listOf(photoOnTheLine)
+    private val photoSource = FakeCommonsPhotoSource(areaPhotos = listOf(photoOnTheLine))
+    private val projections = HoldingDispatcher(testDispatcher)
     private var stopName: String? = null
     private var savedId: HikeId? = null
 
@@ -204,7 +208,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     @Test
     fun aPlaceFoundSinceTheSaveIsKeptByASaveOfItsOwn() = runTest(testDispatcher) {
         foundPlaces = listOf(hutOnTheLine)
-        foundPhotos = emptyList()
+        photoSource.areaPhotos = emptyList()
 
         val hike = saveAgainAfterASearch()
 
@@ -238,6 +242,38 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
         val hike = hikes.hikes.first().single()
         assertThat(savedId).isEqualTo(hike.id)
         assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun aHikeDeletedWhileItsPhotosAreComparedKeepsTheDrawing() = runTest(testDispatcher) {
+        val maker = openMaker()
+        searchThisArea()
+        save(maker)
+        refuseTheClear()
+
+        retryTheClear(maker) { hikes.deleteHike(hikes.hikes.first().single().id) }
+
+        assertTheDrawingIsKept(maker)
+    }
+
+    @Test
+    fun aPhotoFoundWhileThePhotosAreComparedKeepsTheDrawing() = runTest(testDispatcher) {
+        val answering = CompletableDeferred<Unit>()
+        val maker = openMaker()
+        searchThisArea()
+        save(maker)
+        refuseTheClear()
+        maker.onAction(TrailMakerAction.DismissCloseFailure)
+        photoSource.areaPhotos = listOf(anotherPhotoOnTheLine)
+        photoSource.beforeAreaAnswer = { answering.await() }
+        searchThisArea()
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        advanceUntilIdle()
+        assertThat(maker.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+
+        retryTheClear(maker) { answering.complete(Unit) }
+
+        assertTheDrawingIsKept(maker)
     }
 
     @Test
@@ -289,6 +325,24 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
         advanceUntilIdle()
         drafts.writeFailure = null
         assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+    }
+
+    /** Tries the refused clear again, with [meanwhile] happening while the photos are compared. */
+    private suspend fun TestScope.retryTheClear(maker: TrailMakerViewModel, meanwhile: suspend () -> Unit) {
+        projections.holdsNext = true
+        maker.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        runCurrent()
+        val comparison = requireNotNull(projections.held)
+        meanwhile()
+        runCurrent()
+        comparison.run()
+        advanceUntilIdle()
+    }
+
+    private fun assertTheDrawingIsKept(maker: TrailMakerViewModel) {
+        assertThat(savedId).isNull()
+        assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+        assertThat(maker.uiState.value.showNameDialog).isTrue()
     }
 
     private fun TestScope.searchThisArea() {
@@ -344,14 +398,30 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
                 trailPointSource = FakeTrailPointSource(placesList = foundPlaces),
                 overlayState = placesOverlay,
                 cameraTracker = camera,
-                commonsPhotoSource = FakeCommonsPhotoSource(areaPhotos = foundPhotos),
+                commonsPhotoSource = photoSource,
                 photoStaging = staging
             ),
-            defaultDispatcher = testDispatcher
+            defaultDispatcher = projections
         )
         screen = ViewModelStore().apply { put("maker", maker) }
         advanceUntilIdle()
         return maker
+    }
+
+    /** Keeps the next block it is given in [held], for a test to run when it wants that work to end. */
+    private class HoldingDispatcher(private val dispatcher: CoroutineDispatcher) : CoroutineDispatcher() {
+        var holdsNext = false
+        var held: Runnable? = null
+            private set
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (holdsNext) {
+                holdsNext = false
+                held = block
+            } else {
+                dispatcher.dispatch(context, block)
+            }
+        }
     }
 
     private companion object {
@@ -378,6 +448,17 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
                     name = "CC BY-SA 4.0",
                     url = "https://creativecommons.org/licenses/by-sa/4.0/",
                     sourceUrl = "https://commons.wikimedia.org/wiki/File:IMG_1.jpg"
+                )
+            )
+        )
+
+        val anotherPhotoOnTheLine = photoOnTheLine.copy(
+            id = "commons-2",
+            pageId = 2,
+            coordinate = GeoCoordinate(47.7225, 12.83001),
+            credit = photoOnTheLine.credit.copy(
+                license = photoOnTheLine.credit.license.copy(
+                    sourceUrl = "https://commons.wikimedia.org/wiki/File:IMG_2.jpg"
                 )
             )
         )
