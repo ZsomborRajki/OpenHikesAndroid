@@ -57,10 +57,16 @@ private val AttributionDialogEdgeFade = 32.dp
  * is still a full 48dp, with the pill resting on its bottom edge beside the other bottom chrome.
  */
 @Composable
-internal fun AttributionPill(compactText: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AttributionPill(
+    compactText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isEnabled: Boolean = true
+) {
     val accessibilityText = stringResource(R.string.map_attribution_button_description, compactText)
     MapControlButton(
         onClick = onClick,
+        enabled = isEnabled,
         contentAlignment = Alignment.BottomStart,
         modifier = modifier
             .semantics { contentDescription = accessibilityText }

@@ -39,7 +39,6 @@ import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
-import app.openhikes.core.ui.navigation.FullWindowRoute
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
@@ -62,6 +61,10 @@ internal data class ShellNavigationHostState(
     val isCenterPlacementActive: Boolean,
     val isPhotoViewerCoveringMap: Boolean,
     val fillsEntireWindow: Boolean,
+    /** Whether Settings or a page of it is open; see [isSettingsPage]. */
+    val isSettingsOnTop: Boolean,
+    /** Whether Back leaves Settings, rather than going from one of its pages to another. */
+    val settingsLeadsToMap: Boolean,
     val isHomeOnTop: Boolean,
     val isPlaceOnTop: Boolean,
     val showAddPlaceButton: Boolean,
@@ -76,6 +79,7 @@ internal data class ShellNavigationHostState(
     val onOpenMapModes: () -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
+    val onBack: () -> Unit,
     /** The one `NavDisplay`, told the home screen's [FitHomeToItsSheet] shortfall where it is drawn. */
     val navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
 ) {
@@ -85,6 +89,10 @@ internal data class ShellNavigationHostState(
      */
     fun coversMap(shellLayout: ShellLayout): Boolean =
         fillsEntireWindow || (shellLayout == ShellLayout.BOTTOM_SHEET && isSearchActive)
+
+    /** Whether Settings is open beside the map, which then steps back behind [SettingsMapScrim]. */
+    val dimsMap: Boolean
+        get() = isSettingsOnTop && !fillsEntireWindow
 }
 
 @Immutable
@@ -109,7 +117,8 @@ private data class ShellNavActions(
     val onOpenWeather: () -> Unit,
     val onOpenForecast: (OpenedWeatherWarning) -> Unit,
     val onOpenOfflineMaps: () -> Unit,
-    val onHikeDeleted: (HikeId) -> Unit
+    val onHikeDeleted: (HikeId) -> Unit,
+    val onBack: () -> Unit
 )
 
 @Stable
@@ -125,12 +134,6 @@ internal class ShellNavControllers(
         get() = sheetDetentState.value
         set(value) {
             sheetDetentState.value = value
-        }
-
-    var detentBeforeSettings: SheetDetent?
-        get() = detentMemory.beforeSettingsState.value
-        set(value) {
-            detentMemory.beforeSettingsState.value = value
         }
 
     var detentBeforeMapModes: SheetDetent?
@@ -322,14 +325,14 @@ internal fun rememberShellNavigationHost(
         weatherChip = rememberHomeWeatherChip(controllers.navigator, actions.onOpenWeather)
     )
     val navigationContent = rememberNavigationContent(
-        backStack = controllers.backStack,
-        navigator = controllers.navigator,
+        controllers = controllers,
+        shellLayout = shellLayout,
         entryProviderInstallers = entryProviderInstallers,
         homeScope = homeScope,
         onBrowseTrailsAround = homeChipHooks.onBrowseTrailsAround,
         homeContent = homeContent
     )
-    return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, homeScope, navigationContent)
+    return buildNavHostState(controllers, shellLayout, activeRecordingHikeId, actions, homeScope, navigationContent)
 }
 
 private fun ShellNavActions.toHomeScope(
@@ -358,8 +361,9 @@ private fun ShellNavActions.toHomeScope(
     onHikeDeleted = onHikeDeleted
 )
 
-private fun buildShellNavigationHostState(
+private fun buildNavHostState(
     controllers: ShellNavControllers,
+    shellLayout: ShellLayout,
     activeRecordingHikeId: HikeId?,
     actions: ShellNavActions,
     homeScope: ShellHomeScope,
@@ -376,7 +380,10 @@ private fun buildShellNavigationHostState(
         hikeDetailMapActions = controllers.hikeDetailMapActions,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
         isPhotoViewerCoveringMap = topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute,
-        fillsEntireWindow = topRoute is FullWindowRoute,
+        fillsEntireWindow = topRoute.fillsWindow(shellLayout),
+        isSettingsOnTop = topRoute.isSettingsPage,
+        settingsLeadsToMap = topRoute.isSettingsPage &&
+            !controllers.backStack.getOrNull(controllers.backStack.lastIndex - 1).isSettingsPage,
         isHomeOnTop = controllers.backStack.size <= 1,
         isPlaceOnTop = topRoute is SearchedPlaceRoute,
         showAddPlaceButton = showAddPlaceButton,
@@ -391,6 +398,7 @@ private fun buildShellNavigationHostState(
         onOpenMapModes = actions.onOpenMapModes,
         onOpenOfflineMaps = actions.onOpenOfflineMaps,
         onDropPin = actions.onDropPin,
+        onBack = actions.onBack,
         navigationContent = navigationContent
     )
 }
@@ -456,6 +464,7 @@ private fun rememberShellNavActions(
         },
         onProceedToRecording = proceedToRecording,
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
+        onBack = { controllers.navigator.pop() },
         onOpenWeather = { controllers.openWeatherDetail(exitSearch, clearFocus) },
         onOpenForecast = { warning -> controllers.openForecast(warning, exitSearch, clearFocus) },
         onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
@@ -562,8 +571,8 @@ private fun CoordinateShellNavigation(
 
 @Composable
 private fun rememberNavigationContent(
-    backStack: NavBackStack<NavKey>,
-    navigator: OpenHikesNavigator,
+    controllers: ShellNavControllers,
+    shellLayout: ShellLayout,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     homeScope: ShellHomeScope,
     onBrowseTrailsAround: (GeoCoordinate) -> Unit,
@@ -572,6 +581,10 @@ private fun rememberNavigationContent(
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
     val currentOnBrowseTrailsAround by rememberUpdatedState(onBrowseTrailsAround)
+    val currentShellLayout by rememberUpdatedState(shellLayout)
+    val transitions = remember { FullWindowTransitions(shellLayout = { currentShellLayout }) }
+    val backStack = controllers.backStack
+    val navigator = controllers.navigator
 
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf { homeShortfall: () -> Int ->
@@ -585,9 +598,9 @@ private fun rememberNavigationContent(
                     rememberViewModelStoreNavEntryDecorator(stores),
                     remember(stores) { parentViewModelStoreDecorator(stores) }
                 ),
-                transitionSpec = FullWindowTransitions.push,
-                popTransitionSpec = FullWindowTransitions.pop,
-                predictivePopTransitionSpec = FullWindowTransitions.predictivePop,
+                transitionSpec = transitions.push,
+                popTransitionSpec = transitions.pop,
+                predictivePopTransitionSpec = transitions.predictivePop,
                 entryProvider = entryProvider<NavKey> {
                     entry<MapHomeRoute> {
                         // Never measured taller than its own sheet, under a route too; see FitHomeToItsSheet.

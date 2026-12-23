@@ -311,6 +311,13 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     hand-rolled one: a trailing Close button on sheets that show something (a
     hike, a place, a list, settings), and a leading Back arrow on steps inside
     a task with its own outcome (editing a route, drawing a trail, recording).
+  - **Settings is not a sheet.** Settings, its pages, and *Offline Maps* opened
+    from it fill the window on the compact bottom-sheet layout. On side-panel
+    layouts they stay in the panel, which takes the window’s full height at its
+    edge; the map beside it is dimmed, holds no floating buttons, and takes no
+    touches, and the credits and the activity under way that stay on it can be
+    read but not used, by TalkBack or a keyboard either. *Offline Maps* opened
+    over the map stays in the sheet, because countries are tapped there.
   - **Contextual actions** live in a scrolling row under the sheet screen’s title.
     Only hike details on the compact bottom-sheet layout move the photo,
     Add Place, and junction warning chips to the top of the map. Side panels

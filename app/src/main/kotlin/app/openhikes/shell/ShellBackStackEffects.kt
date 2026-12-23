@@ -16,7 +16,6 @@ import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.LibraryTotalsRoute
-import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
@@ -176,12 +175,6 @@ internal fun SyncShellBackStackEffect(controllers: ShellNavControllers, onSyncBa
         val top = currentStack.lastOrNull()
         reconcileMapModesDetent(controllers, currentStack, top)
         reconcileWeatherDetent(controllers, currentStack)
-        if (top == MapHomeRoute) {
-            controllers.detentBeforeSettings?.let { previous ->
-                controllers.sheetDetent = previous
-                controllers.detentBeforeSettings = null
-            }
-        }
     }
 }
 
@@ -200,8 +193,6 @@ private fun reconcileWeatherDetent(controllers: ShellNavControllers, currentStac
 
 internal fun ShellNavControllers.openSettings(exitSearch: () -> Unit) {
     if (isSearchActive) exitSearch()
-    if (detentBeforeSettings == null) detentBeforeSettings = sheetDetent
-    sheetDetent = SheetDetent.EXPANDED
     navigator.navigate(SettingsRoute)
 }
 

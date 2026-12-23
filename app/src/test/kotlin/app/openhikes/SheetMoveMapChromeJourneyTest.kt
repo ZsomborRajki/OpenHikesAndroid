@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -149,8 +150,8 @@ class SheetMoveMapChromeJourneyTest {
             scenario.awaitSheet()
 
             val ran = functionsRunWhile {
-                composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
-                composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), WAIT_MILLIS)
+                composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP).performScrollTo().performClick()
+                composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN), WAIT_MILLIS)
             }
 
             // The toolbar moves up into the room the search bar leaves.

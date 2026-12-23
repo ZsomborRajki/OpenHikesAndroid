@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
@@ -152,6 +153,7 @@ internal fun OpenHikesShellStage(
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
+            mapStyleId = chromeUiState.overlayState.mapStyleId,
             navHostState = navHostState,
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
@@ -291,6 +293,7 @@ private fun ShellMapLayer(
                 NoSheetTop
             },
             isMapCovered = remember { { currentNavHostState.coversMap(currentShellLayout) } },
+            isOutOfReach = navHostState.fillsEntireWindow || navHostState.dimsMap,
             cameraActions = bareMapTaps.cameraActions,
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays,
@@ -379,6 +382,7 @@ private fun ShellFloatingControlsOverlay(
         },
         onOpenMapModes = navHostState.onOpenMapModes,
         isChromeHidden = isChromeHidden,
+        isDimmed = navHostState.dimsMap,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         onOpenUrl = attributionActions.onOpenUrl
@@ -395,6 +399,7 @@ private fun ShellTrailMap(
     cameraFocusPadding: PaddingValues,
     sheetTopProvider: () -> Float,
     isMapCovered: () -> Boolean,
+    isOutOfReach: Boolean,
     cameraActions: ShellMapCameraActions,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -414,7 +419,7 @@ private fun ShellTrailMap(
             bareMapOutcome = bareMapOutcome,
             onBareMapAction = onBareMapAction,
             onDropPinAtMapCenter = onDropPinAtMapCenter
-        ),
+        ).then(if (isOutOfReach) HiddenFromAccessibility else Modifier),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
         overlayState = overlayState,
@@ -462,6 +467,9 @@ private fun droppedPin(coordinate: GeoCoordinate, title: String): MapPlaceSugges
 )
 
 private const val DROPPED_PIN_ID = "dropped-pin"
+
+/** For a map no finger can reach either, under a full-window screen or dimmed beside Settings. */
+private val HiddenFromAccessibility = Modifier.semantics { hideFromAccessibility() }
 
 /**
  * Offers zoom and north-up as accessibility actions on the map itself. Phones have no zoom
@@ -691,6 +699,7 @@ internal fun bareMapTapOutcome(sheetDetent: SheetDetent, isChromeHidden: Boolean
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
+    mapStyleId: String,
     navHostState: ShellNavigationHostState,
     isSheetHidden: Boolean,
     sheetExpandedTop: Dp,
@@ -700,11 +709,20 @@ private fun AdaptiveChromeHost(
 ) {
     val sheetContent = navHostState.navigationContent
     when {
-        navHostState.fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent(NoHomeShortfall) }
-        shellLayout == ShellLayout.SIDE_PANEL -> MapSidePanel(
-            onPanelEdgeChanged = onPanelEdgeChanged,
+        navHostState.fillsEntireWindow && navHostState.isSettingsOnTop -> SettingsWindow(
+            leadsToMap = navHostState.settingsLeadsToMap,
+            onBack = navHostState.onBack,
             content = { sheetContent(NoHomeShortfall) }
         )
+        navHostState.fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent(NoHomeShortfall) }
+        shellLayout == ShellLayout.SIDE_PANEL -> {
+            SettingsMapScrim(isVisible = navHostState.dimsMap, mapStyleId = mapStyleId)
+            MapSidePanel(
+                fillsHeight = navHostState.dimsMap,
+                onPanelEdgeChanged = onPanelEdgeChanged,
+                content = { sheetContent(NoHomeShortfall) }
+            )
+        }
         else -> MapBottomSheet(
             detent = navHostState.sheetDetent,
             onDetentChange = navHostState.onDetentChange,
