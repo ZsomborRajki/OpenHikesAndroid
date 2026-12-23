@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartCoverage
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.ElevationSample
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.ui.R
@@ -113,6 +114,10 @@ private val GridLineRatios = floatArrayOf(0f, GRID_MIDPOINT_RATIO, 1f)
  * Interactive elevation profile chart separating static plot rendering from draw-phase
  * scrub overlays so dragging or brisk tapping never recomposes the plot or parent detail card.
  *
+ * With [shading], as a hike's own screen draws it while *Color By* is on, the profile is in the colours
+ * the map draws the same stretches in, and the spoken position ends with what the colour under the
+ * tracker stands for. Without it the profile is in the hike's colour alone.
+ *
  * With [coverage], as a walk's summary draws it, the stretches the walk covered are in the hike's
  * colour and the rest in a fainter gray, and the spoken position ends with whether the walk covered
  * the point under the tracker, which the colour alone would not tell.
@@ -126,7 +131,8 @@ fun ElevationProfileChart(
     onScrubDistance: (Double) -> Unit,
     modifier: Modifier = Modifier,
     onScrubbingChanged: (Boolean) -> Unit = {},
-    coverage: ElevationChartCoverage? = null
+    coverage: ElevationChartCoverage? = null,
+    shading: ElevationChartShading? = null
 ) {
     if (profile.samples.size <= 1) return
 
@@ -138,6 +144,7 @@ fun ElevationProfileChart(
     // covers the marker at the trail's highest point. Read while drawing, once the readout is measured.
     val plotTopPx = { max(leastPlotTopPx, readoutHeightPx.toFloat()) }
     val domain = remember(profile) { elevationDomain(profile) }
+    val shades = remember(shading, profile) { shading?.let { ElevationShades.of(it, profile) } }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -156,6 +163,7 @@ fun ElevationProfileChart(
                 domainMax = domain.endInclusive,
                 plotTopPx = plotTopPx,
                 coverage = coverage,
+                shades = shades,
                 modifier = Modifier.fillMaxSize()
             )
             ElevationTouchAndAccessibilityOverlay(
@@ -165,6 +173,7 @@ fun ElevationProfileChart(
                 onScrubDistance = onScrubDistance,
                 onScrubbingChanged = onScrubbingChanged,
                 coverage = coverage,
+                shades = shades,
                 modifier = Modifier.fillMaxSize()
             )
             ElevationScrubOverlay(
@@ -247,12 +256,14 @@ private fun ElevationProfilePlot(
     domainMax: Double,
     plotTopPx: () -> Float,
     coverage: ElevationChartCoverage?,
+    shades: ElevationShades?,
     modifier: Modifier = Modifier
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = GRID_ALPHA)
     val pauseRuleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = PAUSE_RULE_ALPHA)
     val mutedColor = MaterialTheme.colorScheme.outline
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(PAUSE_DASH_ON_PX, PAUSE_DASH_OFF_PX), 0f) }
+    val casingColor = MaterialTheme.colorScheme.onSurface
     val bands = remember(coverage, profile) { coverage?.bands(profile.totalDistanceMeters) }
 
     Canvas(modifier = modifier) {
@@ -276,16 +287,20 @@ private fun ElevationProfilePlot(
             endY = baseY
         )
 
-        if (bands == null) {
-            drawPath(areaPath, accentArea)
-            drawPath(path = linePath, color = accentColor, style = lineStroke)
-        } else {
-            drawCoverageBands(
+        val shape = ElevationShape(linePath = linePath, areaPath = areaPath, lineStroke = lineStroke)
+        when {
+            bands != null -> drawCoverageBands(
                 bands = bands,
-                shape = ElevationShape(linePath = linePath, areaPath = areaPath, lineStroke = lineStroke),
+                shape = shape,
                 covered = ElevationShapeColors(line = accentColor, area = accentArea),
                 leftOut = ElevationShapeColors.muted(mutedColor)
             )
+            shades != null ->
+                drawShadeBands(bands = shades.bands, shape = shape, tint = accentColor, casing = casingColor)
+            else -> {
+                drawPath(areaPath, accentArea)
+                drawPath(path = linePath, color = accentColor, style = lineStroke)
+            }
         }
 
         for (pauseDist in profile.pauseDistances) {
@@ -337,6 +352,7 @@ private fun ElevationTouchAndAccessibilityOverlay(
     onScrubDistance: (Double) -> Unit,
     onScrubbingChanged: (Boolean) -> Unit,
     coverage: ElevationChartCoverage?,
+    shades: ElevationShades?,
     modifier: Modifier = Modifier
 ) {
     val resources = LocalResources.current
@@ -373,7 +389,8 @@ private fun ElevationTouchAndAccessibilityOverlay(
                     profile = profile,
                     distanceUnit = distanceUnit,
                     noDataText = noDataText,
-                    coverage = coverage
+                    coverage = coverage,
+                    shades = shades
                 )
                 customActions = accessibilityActions
             }
@@ -645,7 +662,8 @@ private fun ElevationAxisLabels(profile: RouteProfile, distanceUnit: DistanceUni
 /**
  * What the tracker is standing on, as the readout says it: elevation, then how far along the trail.
  * On a walk's graph ([coverage]) it ends with whether the walk covered that point, which the graph
- * otherwise says in colour alone.
+ * otherwise says in colour alone, and on one in the map's colours with what the colour there stands
+ * for ([shades]).
  */
 @Suppress("LongParameterList")
 private fun formatSpokenPosition(
@@ -654,14 +672,21 @@ private fun formatSpokenPosition(
     profile: RouteProfile,
     distanceUnit: DistanceUnit,
     noDataText: String,
-    coverage: ElevationChartCoverage?
+    coverage: ElevationChartCoverage?,
+    shades: ElevationShades?
 ): String {
     if (sample == null) return noDataText
     val elevation = HikeMetricsFormatter.formatSpokenElevation(sample.elevationMeters, distanceUnit)
     val distance = HikeMetricsFormatter.formatSpokenDistance(sample.distanceMeters, distanceUnit)
-    val percent = ((profile.fractionComplete(sample.distanceMeters) ?: 0.0) * PERCENT_MULTIPLIER).roundToInt()
+    val fraction = profile.fractionComplete(sample.distanceMeters) ?: 0.0
+    val percent = (fraction * PERCENT_MULTIPLIER).roundToInt()
     val position = resources.getString(R.string.elevation_chart_state_description, elevation, distance, percent)
-    return coverage?.let { spokenWithCoverage(resources, position, it, sample.distanceMeters) } ?: position
+    val shade = shades?.wordsAt(resources, fraction)
+    return when {
+        coverage != null -> spokenWithCoverage(resources, position, coverage, sample.distanceMeters)
+        shade != null -> resources.getString(R.string.elevation_chart_state_with_coverage, position, shade)
+        else -> position
+    }
 }
 
 private fun distanceForOffset(xPx: Float, widthPx: Int, totalDistanceMeters: Double): Double {

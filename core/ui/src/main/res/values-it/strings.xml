@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s a %2$s, al %3$d%% del sentiero</string>
     <string name="elevation_chart_hiked">Percorso</string>
     <string name="elevation_chart_not_hiked">Non percorso</string>
+    <string name="elevation_chart_grade_range">Pendenza tra %1$d e %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Pendenza del %1$d%% o più</string>
     <string name="elevation_placeholder_reading">Lettura dell’altitudine…</string>
     <string name="elevation_placeholder_empty">Nessun dato altimetrico per questa escursione</string>
     <string name="hike_segments_section_title">Segmenti</string>
@@ -281,4 +283,7 @@
     <string name="location_off_body">L’escursione riprende da sola appena la posizione è di nuovo attiva. Tutto ciò che precede resta conservato.</string>
     <string name="location_off_turn_on">Attiva la posizione</string>
     <string name="community_photos_retry_failed">Impossibile aggiungere alcune foto. Prova ad aggiungerle di nuovo.</string>
+    <string name="route_shape_loop">Ad anello</string>
+    <string name="route_shape_out_and_back">Andata e ritorno</string>
+    <string name="route_shape_point_to_point">Lineare</string>
 </resources>

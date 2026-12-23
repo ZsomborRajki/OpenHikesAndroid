@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s przy %2$s, %3$d%% szlaku</string>
     <string name="elevation_chart_hiked">Przebyto</string>
     <string name="elevation_chart_not_hiked">Nie przebyto</string>
+    <string name="elevation_chart_grade_range">Nachylenie od %1$d do %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Nachylenie od %1$d%%</string>
     <string name="elevation_placeholder_reading">Odczytywanie wysokości…</string>
     <string name="elevation_placeholder_empty">Brak danych o wysokości dla tej wędrówki</string>
     <string name="hike_segments_section_title">Segmenty</string>
@@ -285,4 +287,7 @@
     <string name="location_off_body">Wędrówka wznowi się sama, gdy lokalizacja znów będzie włączona. Wszystko do tej pory zostaje zachowane.</string>
     <string name="location_off_turn_on">Włącz lokalizację</string>
     <string name="community_photos_retry_failed">Niektórych zdjęć nie udało się dodać. Spróbuj dodać je ponownie.</string>
+    <string name="route_shape_loop">Pętla</string>
+    <string name="route_shape_out_and_back">Tam i z powrotem</string>
+    <string name="route_shape_point_to_point">Z punktu do punktu</string>
 </resources>

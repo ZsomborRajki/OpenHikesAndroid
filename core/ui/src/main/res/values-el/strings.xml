@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s στα %2$s, στο %3$d%% του μονοπατιού</string>
     <string name="elevation_chart_hiked">Διανύθηκε</string>
     <string name="elevation_chart_not_hiked">Δεν διανύθηκε</string>
+    <string name="elevation_chart_grade_range">Κλίση από %1$d έως %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Κλίση %1$d%% και άνω</string>
     <string name="elevation_placeholder_reading">Ανάγνωση υψομέτρου…</string>
     <string name="elevation_placeholder_empty">Δεν υπάρχουν δεδομένα υψομέτρου για αυτήν την πεζοπορία</string>
     <string name="hike_segments_section_title">Τμήματα</string>
@@ -277,4 +279,7 @@
     <string name="location_off_body">Η πεζοπορία σας συνεχίζεται αυτόματα μόλις ενεργοποιηθεί ξανά η Τοποθεσία. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
     <string name="location_off_turn_on">Ενεργοποίηση Τοποθεσίας</string>
     <string name="community_photos_retry_failed">Δεν ήταν δυνατή η προσθήκη ορισμένων φωτογραφιών. Δοκιμάστε να τις προσθέσετε ξανά.</string>
+    <string name="route_shape_loop">Κυκλική</string>
+    <string name="route_shape_out_and_back">Με επιστροφή</string>
+    <string name="route_shape_point_to_point">Από σημείο σε σημείο</string>
 </resources>

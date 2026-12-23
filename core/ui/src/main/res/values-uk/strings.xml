@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s на позначці %2$s, %3$d%% шляху</string>
     <string name="elevation_chart_hiked">Пройдено</string>
     <string name="elevation_chart_not_hiked">Не пройдено</string>
+    <string name="elevation_chart_grade_range">Ухил від %1$d до %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Ухил від %1$d%%</string>
     <string name="elevation_placeholder_reading">Зчитування висоти…</string>
     <string name="elevation_placeholder_empty">Немає даних про висоту для цього походу</string>
     <string name="hike_segments_section_title">Сегменти</string>
@@ -285,4 +287,7 @@
     <string name="location_off_body">Похід продовжиться сам, щойно геодані знову буде ввімкнено. Усе, що вже записано, зберігається.</string>
     <string name="location_off_turn_on">Увімкнути геодані</string>
     <string name="community_photos_retry_failed">Деякі фото не вдалося додати. Спробуйте додати їх ще раз.</string>
+    <string name="route_shape_loop">Кільцевий</string>
+    <string name="route_shape_out_and_back">Туди й назад</string>
+    <string name="route_shape_point_to_point">Лінійний</string>
 </resources>

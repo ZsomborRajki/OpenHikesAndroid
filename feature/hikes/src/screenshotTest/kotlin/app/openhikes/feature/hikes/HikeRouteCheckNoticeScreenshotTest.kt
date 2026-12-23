@@ -6,7 +6,6 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteCheck
@@ -15,7 +14,9 @@ import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteIndexRange
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.RouteShape
 import com.android.tools.screenshot.PreviewTest
+import java.time.ZoneId
 
 @PreviewTest
 @Preview(name = "Hike Detail Check Route Light", showBackground = true, widthDp = 411, heightDp = 891)
@@ -84,7 +85,7 @@ private fun HikeDetailCheckRouteHost(darkTheme: Boolean) {
                 uiState = HikeDetailUiState(
                     hikeId = hike.id,
                     hike = hike,
-                    lineSketch = HikeLineSketch.fitRoute(previewRoute),
+                    shape = RouteShape.of(previewRoute),
                     profile = RouteProfile.from(previewRoute),
                     statistics = HikeRouteStatistics.from(distance, previewRoute),
                     distanceUnit = DistanceUnit.METRIC,
@@ -102,7 +103,9 @@ private fun HikeDetailCheckRouteHost(darkTheme: Boolean) {
                 onCancelRename = {},
                 onRequestDelete = {},
                 onConfirmDelete = {},
-                onCancelDelete = {}
+                onCancelDelete = {},
+                zoneId = ZoneId.of("UTC"),
+                is24Hour = false
             )
         }
     }

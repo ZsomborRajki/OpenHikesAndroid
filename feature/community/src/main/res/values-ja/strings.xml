@@ -24,8 +24,6 @@
     <string name="community_notice_rate_limited">OpenStreetMapのトレイルへのアクセスが制限されています。少し待ってから、もう一度お試しください</string>
     <string name="community_notice_unavailable">OpenStreetMapのトレイルを利用できません</string>
     <string name="community_notice_incomplete">一部のOpenStreetMapのトレイルを利用できません</string>
-    <string name="community_shape_loop">周回</string>
-    <string name="community_shape_point_to_point">片道</string>
     <string name="community_waymark_color_black">黒</string>
     <string name="community_waymark_color_blue">青</string>
     <string name="community_waymark_color_brown">茶</string>

@@ -62,6 +62,8 @@ import app.openhikes.core.map.PhotoCaptureRequest
 import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.RouteShading
+import app.openhikes.core.map.RouteShadingState
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
@@ -143,6 +145,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -201,6 +204,7 @@ class MapShellViewModel internal constructor(
     private val communityStagingManager: CommunityStagingManager? = null,
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate(),
+    private val routeShadingState: RouteShadingState = RouteShadingState(),
     mapStyleIdUntilRead: String = MapStyleCatalog.default.id
 ) : ViewModel() {
     @Inject
@@ -238,6 +242,7 @@ class MapShellViewModel internal constructor(
         stagedPlacePhotoStore: StagedPlacePhotoStore,
         communityStagingManager: CommunityStagingManager,
         mapFocusGate: MapFocusGate,
+        routeShadingState: RouteShadingState,
         darkModeAtLaunch: DarkModeAtLaunch,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -275,6 +280,7 @@ class MapShellViewModel internal constructor(
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
         communityStagingManager = communityStagingManager as CommunityStagingManager?,
         mapFocusGate = mapFocusGate,
+        routeShadingState = routeShadingState,
         mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId
     )
     private val showAttributionDialog = MutableStateFlow(false)
@@ -690,13 +696,6 @@ class MapShellViewModel internal constructor(
         val hasZeroSurveyedDifficulty: Boolean
     )
 
-    private data class SelectedRouteShading(
-        val hikeId: HikeId? = null,
-        val routeRevision: String? = null,
-        val elevationRevision: String? = null,
-        val stretches: List<RouteShadeStretch> = emptyList()
-    )
-
     private val routeColoringFlow = userSettingsRepository.userSettings
         .catch { exception ->
             if (exception is IOException) {
@@ -708,7 +707,7 @@ class MapShellViewModel internal constructor(
         .map { it.routeColoring }
         .distinctUntilChanged()
 
-    private val selectedRouteShadingFlow = combine(
+    private val selectedRouteShadingFlow: Flow<RouteShading?> = combine(
         mapClaimCoordinator.activeClaim
             .map { claim ->
                 if (claim == null || claim.routeKey == TrailMakerRoute) {
@@ -723,7 +722,7 @@ class MapShellViewModel internal constructor(
         selectedHikeId to coloring
     }.flatMapLatest { (selectedHikeId, coloring) ->
         if (selectedHikeId == null || coloring == RouteColoring.OFF) {
-            flowOf(SelectedRouteShading())
+            flowOf<RouteShading?>(null)
         } else {
             hikeRepository.observeHike(selectedHikeId)
                 .map { hike ->
@@ -746,8 +745,8 @@ class MapShellViewModel internal constructor(
                         old?.coloring == new?.coloring &&
                         old?.hasZeroSurveyedDifficulty == new?.hasZeroSurveyedDifficulty
                 }
-                .transformLatest { key ->
-                    emit(SelectedRouteShading())
+                .transformLatest<SelectedShadingKey?, RouteShading?> { key ->
+                    emit(null)
                     if (key == null) return@transformLatest
                     if (key.coloring == RouteColoring.DIFFICULTY && key.hasZeroSurveyedDifficulty) {
                         return@transformLatest
@@ -756,16 +755,17 @@ class MapShellViewModel internal constructor(
                         computeRouteShading(key.route, key.coloring)
                     }
                     emit(
-                        SelectedRouteShading(
+                        RouteShading(
                             hikeId = key.hikeId,
                             routeRevision = key.routeRevision,
                             elevationRevision = key.elevationRevision,
+                            coloring = key.coloring,
                             stretches = stretches
                         )
                     )
                 }
         }
-    }
+    }.onEach(routeShadingState::publish)
 
     private suspend fun computeRouteShading(
         route: List<RouteCoordinate>,
@@ -788,7 +788,8 @@ class MapShellViewModel internal constructor(
                         RouteShadeStretch(
                             shade = shade,
                             coordinates = run.coordinates,
-                            joinsPrevious = run.joinsPrevious
+                            joinsPrevious = run.joinsPrevious,
+                            meters = run.meters
                         )
                     }
                 }
@@ -815,15 +816,13 @@ class MapShellViewModel internal constructor(
             routes
                 .filter { it.hikeId == selectedHikeId }
                 .map { route ->
-                    val stretches = if (
-                        shading.hikeId == route.hikeId &&
-                        shading.routeRevision == TrailWalkRecord.routeRevision(route.route) &&
-                        shading.elevationRevision == RouteElevationRevision.of(route.route)
-                    ) {
-                        shading.stretches
-                    } else {
-                        emptyList()
-                    }
+                    val stretches = shading?.takeIf {
+                        it.describes(
+                            hikeId = route.hikeId,
+                            routeRevision = TrailWalkRecord.routeRevision(route.route),
+                            elevationRevision = RouteElevationRevision.of(route.route)
+                        )
+                    }?.stretches.orEmpty()
                     route.toMapRouteOverlay(isSelected = true, shadedStretches = stretches)
                 }
         }

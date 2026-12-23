@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Traseele OpenStreetMap sunt limitate · reîncercați în curând</string>
     <string name="community_notice_unavailable">Trasee OpenStreetMap indisponibile</string>
     <string name="community_notice_incomplete">Unele trasee OpenStreetMap indisponibile</string>
-    <string name="community_shape_loop">Circuit</string>
-    <string name="community_shape_point_to_point">Între două puncte</string>
     <string name="community_waymark_color_black">negru</string>
     <string name="community_waymark_color_blue">albastru</string>
     <string name="community_waymark_color_brown">maro</string>

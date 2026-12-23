@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Sentieri di OpenStreetMap limitati · riprova tra poco</string>
     <string name="community_notice_unavailable">Sentieri OpenStreetMap non disponibili</string>
     <string name="community_notice_incomplete">Alcuni sentieri OpenStreetMap non disponibili</string>
-    <string name="community_shape_loop">Ad anello</string>
-    <string name="community_shape_point_to_point">Lineare</string>
     <string name="community_waymark_color_black">nero</string>
     <string name="community_waymark_color_blue">blu</string>
     <string name="community_waymark_color_brown">marrone</string>

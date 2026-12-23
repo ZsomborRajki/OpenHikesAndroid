@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Стежки OpenStreetMap обмежено · спробуйте ще раз трохи згодом</string>
     <string name="community_notice_unavailable">Стежки OpenStreetMap недоступні</string>
     <string name="community_notice_incomplete">Деякі стежки OpenStreetMap недоступні</string>
-    <string name="community_shape_loop">Кільцевий</string>
-    <string name="community_shape_point_to_point">Лінійний</string>
     <string name="community_waymark_color_black">Чорне</string>
     <string name="community_waymark_color_blue">Синє</string>
     <string name="community_waymark_color_brown">Коричневе</string>

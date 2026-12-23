@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s bei %2$s, %3$d %% des Weges</string>
     <string name="elevation_chart_hiked">Gewandert</string>
     <string name="elevation_chart_not_hiked">Nicht gewandert</string>
+    <string name="elevation_chart_grade_range">Steigung von %1$d bis %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Steigung ab %1$d %%</string>
     <string name="elevation_placeholder_reading">Höhe wird gelesen …</string>
     <string name="elevation_placeholder_empty">Keine Höhendaten für diese Wanderung</string>
     <string name="hike_segments_section_title">Segmente</string>
@@ -277,4 +279,7 @@
     <string name="location_off_body">Deine Wanderung läuft von selbst weiter, sobald der Standort wieder eingeschaltet ist. Alles Bisherige bleibt erhalten.</string>
     <string name="location_off_turn_on">Standort einschalten</string>
     <string name="community_photos_retry_failed">Einige Fotos konnten nicht hinzugefügt werden. Versuche erneut, sie hinzuzufügen.</string>
+    <string name="route_shape_loop">Rundweg</string>
+    <string name="route_shape_out_and_back">Hin und zurück</string>
+    <string name="route_shape_point_to_point">Von Punkt zu Punkt</string>
 </resources>

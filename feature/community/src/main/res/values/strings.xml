@@ -28,8 +28,6 @@
     <string name="community_notice_unavailable">OpenStreetMap trails unavailable</string>
     <string name="community_notice_incomplete">Some OpenStreetMap trails unavailable</string>
 
-    <string name="community_shape_loop">Loop</string>
-    <string name="community_shape_point_to_point">Point to point</string>
     <string name="community_waymark_color_black">Black</string>
     <string name="community_waymark_color_blue">Blue</string>
     <string name="community_waymark_color_brown">Brown</string>

@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%2$s noktasında %1$s, parkurun %%%3$d kadarı</string>
     <string name="elevation_chart_hiked">Yüründü</string>
     <string name="elevation_chart_not_hiked">Yürünmedi</string>
+    <string name="elevation_chart_grade_range">Eğim %%%1$d ile %%%2$d arası</string>
+    <string name="elevation_chart_grade_or_more">Eğim %%%1$d ve üzeri</string>
     <string name="elevation_placeholder_reading">Yükseklik okunuyor…</string>
     <string name="elevation_placeholder_empty">Bu yürüyüş için yükseklik verisi yok</string>
     <string name="hike_segments_section_title">Bölümler</string>
@@ -277,4 +279,7 @@
     <string name="location_off_body">Konum yeniden açıldığında yürüyüşünüz kendiliğinden sürer. Şimdiye kadarki her şey korunur.</string>
     <string name="location_off_turn_on">Konum’u Aç</string>
     <string name="community_photos_retry_failed">Bazı fotoğraflar eklenemedi. Yeniden eklemeyi deneyin.</string>
+    <string name="route_shape_loop">Döngü</string>
+    <string name="route_shape_out_and_back">Gidiş-dönüş</string>
+    <string name="route_shape_point_to_point">Noktadan noktaya</string>
 </resources>

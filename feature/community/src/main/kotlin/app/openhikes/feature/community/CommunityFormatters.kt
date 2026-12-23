@@ -7,10 +7,12 @@ import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.label
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -49,8 +51,8 @@ object CommunityFormatters {
     }
 
     fun formatShape(context: Context, shape: TrailShape): String = when (shape) {
-        TrailShape.LOOP -> context.getString(R.string.community_shape_loop)
-        TrailShape.POINT_TO_POINT -> context.getString(R.string.community_shape_point_to_point)
+        TrailShape.LOOP -> context.getString(RouteShape.LOOP.label)
+        TrailShape.POINT_TO_POINT -> context.getString(RouteShape.POINT_TO_POINT.label)
     }
 
     fun formatBetween(context: Context, facts: CuratedTrailFacts): String? {

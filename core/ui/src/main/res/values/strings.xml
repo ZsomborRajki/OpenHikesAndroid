@@ -18,6 +18,8 @@
     <string name="elevation_chart_state_description">%1$s at %2$s, %3$d%% along the trail</string>
     <string name="elevation_chart_hiked">Hiked</string>
     <string name="elevation_chart_not_hiked">Not hiked</string>
+    <string name="elevation_chart_grade_range">Grade from %1$d to %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Grade of %1$d%% or more</string>
     <string name="elevation_chart_state_with_coverage" translatable="false">%1$s, %2$s</string>
     <string name="elevation_placeholder_reading">Reading elevation…</string>
     <string name="elevation_placeholder_empty">No elevation data for this hike</string>
@@ -295,4 +297,7 @@
     <string name="location_off_body">Your hike resumes by itself once Location is back on. Everything so far is kept.</string>
     <string name="location_off_turn_on">Turn On Location</string>
     <string name="community_photos_retry_failed">Some photos couldn’t be added. Try adding them again.</string>
+    <string name="route_shape_loop">Loop</string>
+    <string name="route_shape_out_and_back">Out and back</string>
+    <string name="route_shape_point_to_point">Point to point</string>
 </resources>

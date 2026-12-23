@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s на отметке %2$s, %3$d %% пути</string>
     <string name="elevation_chart_hiked">Пройдено</string>
     <string name="elevation_chart_not_hiked">Не пройдено</string>
+    <string name="elevation_chart_grade_range">Уклон от %1$d до %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Уклон от %1$d %%</string>
     <string name="elevation_placeholder_reading">Считывание высоты…</string>
     <string name="elevation_placeholder_empty">Для этого похода нет данных о высоте</string>
     <string name="hike_segments_section_title">Сегменты</string>
@@ -285,4 +287,7 @@
     <string name="location_off_body">Поход продолжится сам, как только геолокация снова будет включена. Все, что уже записано, сохраняется.</string>
     <string name="location_off_turn_on">Включить геолокацию</string>
     <string name="community_photos_retry_failed">Некоторые фото не удалось добавить. Попробуйте добавить их еще раз.</string>
+    <string name="route_shape_loop">Кольцевой</string>
+    <string name="route_shape_out_and_back">Туда и обратно</string>
+    <string name="route_shape_point_to_point">Линейный</string>
 </resources>
