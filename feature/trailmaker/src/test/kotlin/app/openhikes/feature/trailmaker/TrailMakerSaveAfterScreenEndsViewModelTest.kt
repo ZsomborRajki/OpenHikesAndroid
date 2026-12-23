@@ -11,11 +11,16 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailDraftPlace
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailPlaceOsm
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -77,6 +82,8 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     private val placesOverlay = TrailPlacesOverlayState()
     private val staging = TemporaryPhotoStaging()
     private val router = FakeTrailLegRouter()
+    private var foundPlaces = emptyList<TrailPoint>()
+    private var foundPhotos = listOf(photoOnTheLine)
     private var stopName: String? = null
     private var savedId: HikeId? = null
 
@@ -195,6 +202,45 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     }
 
     @Test
+    fun aPlaceFoundSinceTheSaveIsKeptByASaveOfItsOwn() = runTest(testDispatcher) {
+        foundPlaces = listOf(hutOnTheLine)
+        foundPhotos = emptyList()
+
+        val hike = saveAgainAfterASearch()
+
+        assertThat(hike.places.map { it.osm?.elementKey }).containsExactly(hutOnTheLine.osm?.elementKey)
+    }
+
+    @Test
+    fun aPhotoFoundSinceTheSaveIsKeptByASaveOfItsOwn() = runTest(testDispatcher) {
+        val hike = saveAgainAfterASearch()
+
+        assertThat(hike.photos.map { it.license?.sourceUrl })
+            .containsExactly(photoOnTheLine.credit.license.sourceUrl)
+    }
+
+    @Test
+    fun aDrawingWhosePlacesAndPhotosTheHikeHasIsClearedAndNotSavedTwice() = runTest(testDispatcher) {
+        foundPlaces = listOf(hutOnTheLine)
+        val maker = openMaker()
+        searchThisArea()
+        save(maker)
+        refuseTheClear()
+        maker.onAction(TrailMakerAction.DismissCloseFailure)
+
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        advanceUntilIdle()
+        assertThat(maker.uiState.value.showNameDialog).isFalse()
+        assertThat(maker.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+        maker.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        advanceUntilIdle()
+
+        val hike = hikes.hikes.first().single()
+        assertThat(savedId).isEqualTo(hike.id)
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
     fun aSaveRefusedWithoutTheScreenLeavesTheDrawingToSaveAgain() = runTest(testDispatcher) {
         hikes.nextDrawnTrailSaveFailure = IOException("Disk full")
         save(openMaker())
@@ -213,8 +259,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     @Test
     fun thePhotosStayUntilTheSaveHasCopiedThemAndGoThen() = runTest(testDispatcher) {
         val maker = openMaker()
-        requireNotNull(placesOverlay.claimFor(TrailMakerRoute)?.searchAreaPill).onSearchArea()
-        advanceUntilIdle()
+        searchThisArea()
         val staged = File(requireNotNull(overlayState.overlay.value?.photoPins?.single()?.coverFilePath))
         save(maker)
 
@@ -234,12 +279,35 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     private suspend fun TestScope.saveWithoutClearing(): HikeId {
         save(openMaker())
         screen.clear()
+        refuseTheClear()
+        return hikes.hikes.first().single().id
+    }
+
+    private fun TestScope.refuseTheClear() {
         drafts.writeFailure = IOException("Disk full")
         writingHike.complete(Unit)
         advanceUntilIdle()
         drafts.writeFailure = null
         assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
-        return hikes.hikes.first().single().id
+    }
+
+    private fun TestScope.searchThisArea() {
+        requireNotNull(placesOverlay.claimFor(TrailMakerRoute)?.searchAreaPill).onSearchArea()
+        advanceUntilIdle()
+    }
+
+    /** Keeps the drawing after a refused clear, searches its area and saves again: the new hike. */
+    private suspend fun TestScope.saveAgainAfterASearch(): Hike {
+        val maker = openMaker()
+        save(maker)
+        refuseTheClear()
+        maker.onAction(TrailMakerAction.DismissCloseFailure)
+        searchThisArea()
+        save(maker)
+        advanceUntilIdle()
+        assertThat(hikes.hikes.first()).hasSize(2)
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+        return requireNotNull(hikes.observeHike(requireNotNull(savedId)).first())
     }
 
     /** Names the trail and saves it, as far as that goes while the hike is still being written. */
@@ -273,10 +341,10 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
             trailDraftOverlayState = overlayState,
             draftWriteCoordinator = coordinator,
             placeSources = TrailMakerPlaceSources(
-                trailPointSource = FakeTrailPointSource(placesList = emptyList()),
+                trailPointSource = FakeTrailPointSource(placesList = foundPlaces),
                 overlayState = placesOverlay,
                 cameraTracker = camera,
-                commonsPhotoSource = FakeCommonsPhotoSource(areaPhotos = listOf(photoOnTheLine)),
+                commonsPhotoSource = FakeCommonsPhotoSource(areaPhotos = foundPhotos),
                 photoStaging = staging
             ),
             defaultDispatcher = testDispatcher
@@ -286,23 +354,32 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
         return maker
     }
 
-    private val photoOnTheLine = CommonsTrailPhoto(
-        id = "commons-1",
-        pageId = 1,
-        coordinate = GeoCoordinate(47.7220, 12.83001),
-        capturedAtEpochMillis = 1_700_000_000_000L,
-        thumbnailUrl = "https://upload.wikimedia.org/thumb/1.jpg",
-        credit = CommonsPhotoCredit(
-            author = "Clara Berg",
-            license = CommonsPhotoLicense(
-                name = "CC BY-SA 4.0",
-                url = "https://creativecommons.org/licenses/by-sa/4.0/",
-                sourceUrl = "https://commons.wikimedia.org/wiki/File:IMG_1.jpg"
-            )
-        )
-    )
-
     private companion object {
         const val SEARCHABLE_ZOOM = 14.0
+
+        val hutOnTheLine = TrailPoint(
+            id = "hut",
+            hikeId = TrailDraftPlace.UNASSIGNED_HIKE_ID,
+            coordinate = GeoCoordinate(47.7230, 12.83001),
+            name = "Hut",
+            symbol = TrailPlaceSymbol.SHELTER.rawValue,
+            osm = TrailPlaceOsm(elementType = "node", elementId = 1L)
+        )
+
+        val photoOnTheLine = CommonsTrailPhoto(
+            id = "commons-1",
+            pageId = 1,
+            coordinate = GeoCoordinate(47.7220, 12.83001),
+            capturedAtEpochMillis = 1_700_000_000_000L,
+            thumbnailUrl = "https://upload.wikimedia.org/thumb/1.jpg",
+            credit = CommonsPhotoCredit(
+                author = "Clara Berg",
+                license = CommonsPhotoLicense(
+                    name = "CC BY-SA 4.0",
+                    url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                    sourceUrl = "https://commons.wikimedia.org/wiki/File:IMG_1.jpg"
+                )
+            )
+        )
     }
 }

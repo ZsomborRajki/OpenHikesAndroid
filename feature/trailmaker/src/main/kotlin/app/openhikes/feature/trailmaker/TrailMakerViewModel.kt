@@ -39,6 +39,7 @@ import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteColoring
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailDraftDroppedPin
@@ -654,26 +655,20 @@ class TrailMakerViewModel @Inject constructor(
         val titleInput = nameDraftFlow.value
         val distanceMeters = engine.distanceMeters
         val keptPlaces = engine.placesOnTheLine(shownPlaceSymbols)
-        val foundPhotos = if (photosShown) photoFinder.photos else emptyList()
+        val foundPhotos = shownPhotos
         val rawRoute = engine.routeCoordinates
         val route = elevationController.samples?.interpolating(rawRoute) ?: rawRoute
         prepareForSave()
         // Back waits for the save, but Android can still end the screen, so the save, the clear of
         // the drawing after it and the photos it copies are not this editor's to end.
         val save = draftWriteCoordinator.enqueueSave(trailDraftRepository) {
-            // Only the photos the saved line passes, pinned onto it.
-            val keptPhotos = if (foundPhotos.isEmpty()) {
-                emptyList()
-            } else {
-                withContext(defaultDispatcher) { TrailDraftFoundPhotos.onTheLine(foundPhotos, route) }
-            }
             hikeRepository.saveDrawnTrail(
                 title = titleInput,
                 distanceMeters = distanceMeters,
                 route = route,
                 madeOnEpochMillis = madeOn,
                 places = keptPlaces,
-                commonsPhotos = keptPhotos
+                commonsPhotos = photosPassed(foundPhotos, route)
             )
         }
         photoFinder.keepFilesFor(save)
@@ -695,6 +690,19 @@ class TrailMakerViewModel @Inject constructor(
                 }
             )
         }
+    }
+
+    private val shownPhotos: List<CommonsTrailPhoto>
+        get() = if (photosShown) photoFinder.photos else emptyList()
+
+    /** What a save keeps of [photos]: only the ones [route] passes, pinned onto it. */
+    private suspend fun photosPassed(
+        photos: List<CommonsTrailPhoto>,
+        route: List<RouteCoordinate>
+    ): List<CommonsTrailPhoto> = if (photos.isEmpty()) {
+        emptyList()
+    } else {
+        withContext(defaultDispatcher) { TrailDraftFoundPhotos.onTheLine(photos, route) }
     }
 
     private fun prepareForSave() {
@@ -1357,15 +1365,26 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     /**
-     * Whether clearing the drawing would lose nothing: [hikeId] is still in My Hikes, and its line
-     * is point for point the one on screen, with no path left to arrive. In any doubt the drawing is
-     * a new trail, since a hike saved twice can be deleted and a drawing cleared is gone.
+     * Whether clearing the drawing would lose nothing: [hikeId] is still in My Hikes and has all that
+     * a save would write now. Its line is point for point the one on screen, with no path left to
+     * arrive, and the places and photos a save would keep are among its own. In any doubt the
+     * drawing is a new trail, since a hike saved twice can be deleted and a drawing cleared is gone.
      */
     private suspend fun isExactlySavedAs(hikeId: HikeId): Boolean {
-        val savedLine = hikeRepository.observeHike(hikeId).first()?.route?.map { it.coordinate }
+        val hike = hikeRepository.observeHike(hikeId).first() ?: return false
+        val photos = photosPassed(shownPhotos, engine.routeCoordinates)
+        val savedPhotoPages = hike.photos.mapNotNullTo(HashSet()) { it.license?.sourceUrl }
         val isSettled = !engine.isRouting && !drawing.pending
-        return isSettled && savedLine == engine.routeCoordinates.map { it.coordinate }
+        return isSettled &&
+            hike.route.map { it.coordinate } == engine.routeCoordinates.map { it.coordinate } &&
+            engine.placesOnTheLine(shownPlaceSymbols).all { place -> hike.places.any { it.isSavedFrom(place) } } &&
+            photos.all { it.credit.license.sourceUrl in savedPhotoPages }
     }
+
+    /** A saved place has an id of its own, so it is told by what it is and where it stands. */
+    private fun TrailPoint.isSavedFrom(found: TrailPoint): Boolean = osm?.elementKey == found.osm?.elementKey &&
+        coordinate == found.coordinate &&
+        symbol == found.symbol
 
     private fun askForName() {
         val now = clock.nowEpochMillis()

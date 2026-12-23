@@ -1073,12 +1073,27 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
-        }.also {
+        }.also { saved ->
             drawnTrailSaveGate?.await()
-            drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
-                photo.localFilePath?.let { java.io.File(it).isFile } == true
-            }
+            val copied = commonsPhotos.filter { photo -> photo.localFilePath?.let { java.io.File(it).isFile } == true }
+            drawnTrailCommonsPhotoFilesPresent = copied.size == commonsPhotos.size
+            saved.onSuccess { hike -> keepFakeCommonsPhotos(hike.id, copied) }
         }
+    }
+
+    /** Puts the staged [photos] on the hike, as the store does once the hike itself is written. */
+    private fun keepFakeCommonsPhotos(hikeId: HikeId, photos: List<CommonsTrailPhoto>) {
+        val kept = photos.map { photo ->
+            HikePhoto(
+                id = "${hikeId.value}/${photo.id}",
+                hikeId = hikeId,
+                capturedAtEpochMillis = photo.capturedAtEpochMillis,
+                coordinate = photo.coordinate,
+                importedAuthorName = photo.credit.author,
+                license = photo.toHikePhotoLicense()
+            )
+        }
+        hikesState.update { list -> list.map { if (it.id == hikeId) it.copy(photos = it.photos + kept) else it } }
     }
 
     override suspend fun saveWatchWalk(
