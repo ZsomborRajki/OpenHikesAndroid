@@ -21,8 +21,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.wear.compose.foundation.AmbientMode
-import androidx.wear.compose.foundation.AmbientModeManager
 import androidx.wear.compose.foundation.LocalAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.TimeSource
@@ -37,7 +35,6 @@ import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchWalkClock
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
-import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -514,39 +511,6 @@ class RecordingClockTest {
         composeRule.onNodeWithTag(tag)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text))))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(spoken)))
-    }
-
-    private class FakeAmbientModeManager(initial: AmbientMode = AmbientMode.Interactive) : AmbientModeManager {
-        private val listeners = mutableListOf<() -> Unit>()
-
-        override var currentAmbientMode: AmbientMode by mutableStateOf(initial)
-
-        val ambientTickListenerCount: Int
-            get() = listeners.size
-
-        override suspend fun withAmbientTick(block: () -> Unit): Nothing {
-            listeners += block
-            try {
-                awaitCancellation()
-            } finally {
-                listeners -= block
-            }
-        }
-
-        fun enterAmbient() {
-            currentAmbientMode = AmbientMode.Ambient(
-                isBurnInProtectionRequired = true,
-                isLowBitAmbientSupported = false
-            )
-        }
-
-        fun enterInteractive() {
-            currentAmbientMode = AmbientMode.Interactive
-        }
-
-        fun dispatchAmbientTick() {
-            listeners.toList().forEach { it() }
-        }
     }
 
     private object FixedTimeSource : TimeSource {

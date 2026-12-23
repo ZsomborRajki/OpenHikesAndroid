@@ -51,8 +51,8 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
 - **Wear OS companion:** See the hike your phone is recording on a paired
   watch, in the watch app, a tile, a watch face complication, and an ongoing
   activity, and pause, resume, or stop it from your wrist. Send a hike’s trail
-  to the watch and follow it there with the watch’s own location and a tap
-  before each junction. Or record a hike on the watch alone, with or without the
+  to the watch and follow it there on its map, even without the phone, with the
+  watch’s own location and a tap before each junction. Or record a hike on the watch alone, with or without the
   phone: it reaches your phone’s library once the phone is back in reach.
 - **Adaptive layout:** Map-first shell with a persistent bottom sheet on phones
   and a docked side panel on landscape windows, foldables, and tablets.

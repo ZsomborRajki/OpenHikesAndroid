@@ -29,6 +29,14 @@ class WatchWakePathsManifestTest {
         }
     }
 
+    /** The phone draws a trail's map after the hiker has looked away: each picture finds the app closed. */
+    @Test
+    fun aTrailAndThePicturesOfItsMapWakeTheWatchsApp() {
+        listOf(WatchLinkPaths.TRAIL, WatchLinkPaths.TRAIL_MAP_PICTURE).forEach { path ->
+            assertWithMessage(path).that(listenersFor(MESSAGE_RECEIVED, path)).containsExactly(LISTENER)
+        }
+    }
+
     @Test
     fun thePhoneComingBackInReachWakesTheWatchsApp() {
         assertWithMessage(WatchLinkPaths.PHONE_CAPABILITY)

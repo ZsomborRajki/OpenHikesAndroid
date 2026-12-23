@@ -273,7 +273,7 @@
     <string name="walk_error_location_unavailable">このデバイスでは現在GPSの位置情報を取得できません。位置情報をオンにして、もう一度お試しください。</string>
     <string name="hike_detail_send_to_watch">ウォッチに送信</string>
     <string name="hike_detail_send_to_watch_sending">ウォッチに送信中…</string>
-    <string name="hike_detail_send_to_watch_sent">ウォッチに送信しました。スマートフォンがなくてもウォッチでトレイルをたどれます。</string>
+    <string name="hike_detail_send_to_watch_sent">ウォッチに送信しました。スマートフォンがなくてもウォッチでトレイルをたどれます。マップは、スマートフォンが近くにある間に送信されます。</string>
     <string name="hike_detail_send_to_watch_unreachable">ウォッチに接続できませんでした。ウォッチでOpenHikesを開いて、もう一度お試しください。</string>
     <string name="hike_detail_send_to_watch_too_long">このトレイルは長すぎるため、ウォッチに送信できません。</string>
     <string name="hike_detail_send_to_watch_no_trail">このハイキングにはたどれるトレイルがありません。</string>

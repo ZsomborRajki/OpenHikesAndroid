@@ -3,7 +3,6 @@ package app.openhikes.core.map
 import android.graphics.Bitmap
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.MapAttribution
-import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileSource
@@ -31,7 +30,7 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
     private val drawer: OffscreenMapDrawer
 ) : TrailMapPictureRenderer {
     /** The OpenHikes map's credits: [render] draws its base layers, with no relief and no hiking routes. */
-    override val attribution: MapAttribution = MapAttribution.forStyle(MapStyleId.OPENHIKES, showsHikingRoutes = false)
+    override val attribution: MapAttribution = MapAttribution.forMapPictures
 
     override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
         val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) {

@@ -39,8 +39,8 @@ import kotlinx.coroutines.withContext
  * ([app.openhikes.core.model.WatchWalkTransfer]) and keeps it as an ordinary hike in My Hikes.
  *
  * Play services wakes OpenHikes for the walk's messages even when it is not running (the manifest
- * declares the listener for [WatchLinkPaths.WALK_OFFER] and [WatchLinkPaths.WALK_CHUNK] alone), and
- * hands them here. One message is handled at a time, so two sends of one walk racing each other
+ * declares the listener for [WatchLinkPaths.WALK_OFFER] and [WatchLinkPaths.WALK_CHUNK]), and hands
+ * them here. One message is handled at a time, so two sends of one walk racing each other
  * take turns, and the hike is stored under an id derived from the watch's walk id and the digest
  * of the bytes it sent ([hikeIdOf]), inside the transaction that checks it is not there yet.
  * However often one walk arrives, it is one hike.

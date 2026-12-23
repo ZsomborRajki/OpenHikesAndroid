@@ -70,6 +70,9 @@ class HikeWatchSendTest {
         sender.nextOutcome = WatchTrailSendOutcome.SENT
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_STATUS)
-            .assertTextEquals("Sent to your watch. Follow it there, even without your phone.")
+            .assertTextEquals(
+                "Sent to your watch. Follow it there, even without your phone. " +
+                    "The map follows while your phone is nearby."
+            )
     }
 }

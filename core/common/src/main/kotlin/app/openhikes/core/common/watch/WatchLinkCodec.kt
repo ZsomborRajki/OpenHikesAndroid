@@ -32,8 +32,11 @@ import kotlinx.serialization.json.Json
  * - [WALK_OFFER] and [WALK_CHUNK] carry a hike recorded on the watch to the phone in pieces, each
  *   answered on [WALK_ANSWER] ([app.openhikes.core.model.WatchWalkTransfer]); [WALK_REQUEST] is
  *   the phone asking the watch to offer what it keeps. The phone receives [WALK_OFFER] and
- *   [WALK_CHUNK] even while OpenHikes is not running: its manifest listens for those two paths
- *   alone.
+ *   [WALK_CHUNK] even while OpenHikes is not running: its manifest listens for them.
+ * - [TRAIL_MAP_REQUEST] is the watch asking for pictures of the map along a trail it keeps
+ *   ([app.openhikes.core.model.WatchTrailMap]), and [TRAIL_MAP_PICTURE] the phone's answer, one
+ *   picture in each message ([WatchTrailMapCodec]). The phone's manifest listens for the request
+ *   too, so the map can follow a trail whose phone app has since closed.
  * - [SETTINGS] is the phone telling the watch which of its switches count there too: Auto-Pause.
  *   Sent as the phone app starts, when the switch changes, and at every [RECORDING_REQUEST] and
  *   [WALK_OFFER], so one missed out of reach is made up for. A path of its own rather than a field of [RECORDING],
@@ -49,6 +52,8 @@ object WatchLinkPaths {
     const val TRAIL_RECEIVED = "$ROOT/trail/received"
     const val TRAIL_CHECK = "$ROOT/trail/check"
     const val TRAIL_GONE = "$ROOT/trail/gone"
+    const val TRAIL_MAP_REQUEST = "$ROOT/trail/map/request"
+    const val TRAIL_MAP_PICTURE = "$ROOT/trail/map/picture"
     const val WALK_OFFER = "$ROOT/walk/offer"
     const val WALK_CHUNK = "$ROOT/walk/chunk"
     const val WALK_ANSWER = "$ROOT/walk/answer"

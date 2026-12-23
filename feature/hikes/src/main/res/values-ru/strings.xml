@@ -340,7 +340,7 @@
     <string name="hike_detail_commons_attribution">Фото из Викисклада, у каждого своя лицензия. Откройте снимок, чтобы узнать автора.</string>
     <string name="hike_detail_send_to_watch">Отправить на часы</string>
     <string name="hike_detail_send_to_watch_sending">Отправка на часы…</string>
-    <string name="hike_detail_send_to_watch_sent">Отправлено на часы. Идите по маршруту с часами, даже без телефона.</string>
+    <string name="hike_detail_send_to_watch_sent">Отправлено на часы. Идите по маршруту с часами, даже без телефона. Карта придёт следом, пока телефон рядом.</string>
     <string name="hike_detail_send_to_watch_unreachable">Не удалось связаться с часами. Откройте на них OpenHikes и попробуйте снова.</string>
     <string name="hike_detail_send_to_watch_too_long">Этот маршрут слишком длинный для часов.</string>
     <string name="hike_detail_send_to_watch_no_trail">У этого похода нет маршрута, по которому можно идти.</string>

@@ -41,8 +41,8 @@ import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * The watch app's single activity, holding a small stack of screens: home, the hike this watch
- * records, the phone's hike, a kept trail, and the trail being followed. Back (the swipe from the
- * edge) pops one.
+ * records, the phone's hike, a kept trail, the trail being followed, and a trail's map. Back (the
+ * swipe from the edge) pops one.
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -91,6 +91,7 @@ private const val PHONE = "phone"
 private const val RECORD = "record"
 private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
+private const val MAP_PREFIX = "map:"
 private const val NO_SCREEN = "none"
 
 /**
@@ -133,17 +134,25 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     BackHandler(enabled = stack.size > 1, onBack = pop)
     val push: (String) -> Unit = { screen -> stack = stack + screen }
     val screen: @Composable (String) -> Unit = { key ->
-        when (key) {
-            HOME -> HomeRoute(recording, waiting, phone.display, shelf?.trails, following, onOpen = push)
-            PHONE -> PhoneRecordingRoute()
-            RECORD -> WatchRecordingRoute()
-            FOLLOW -> FollowRoute(
+        when {
+            key == HOME -> HomeRoute(recording, waiting, phone.display, shelf?.trails, following, onOpen = push)
+            key == PHONE -> PhoneRecordingRoute()
+            key == RECORD -> WatchRecordingRoute()
+            key == FOLLOW -> FollowRoute(
                 state = following,
+                onOpenMap = { push(MAP_PREFIX + it) },
                 onStop = viewModel::stopFollowing,
                 onDismissCue = viewModel::dismissCue,
                 onGone = {
                     stack = stackAfterFollowGone(stack, followServiceRefusedHikeId ?: followLocationLostHikeId, shelf)
                 }
+            )
+            key.startsWith(MAP_PREFIX) -> TrailMapRoute(
+                trail = shelf?.trail(key.removePrefix(MAP_PREFIX)),
+                isShelfLoaded = shelf != null,
+                following = following,
+                onDismissCue = viewModel::dismissCue,
+                onGone = { if (stack.last() == key) pop() }
             )
             else -> {
                 val hikeId = key.removePrefix(TRAIL_PREFIX)
@@ -155,6 +164,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     serviceRefused = followServiceRefusedHikeId == hikeId,
                     hasPreciseLocation = viewModel::hasPreciseLocation,
                     onFollow = { viewModel.follow(hikeId) },
+                    onOpenMap = { push(MAP_PREFIX + hikeId) },
                     onRemove = { viewModel.remove(hikeId) },
                     onFollowing = { stack = stack.dropLast(1) + FOLLOW },
                     onGone = { if (stack.last() == key) pop() },
@@ -204,11 +214,22 @@ private fun stackAfterFollowGone(stack: List<String>, endedHikeId: String?, shel
 
 /** The trail being followed, until the follow is over and [onGone] takes the screen away. */
 @Composable
-private fun FollowRoute(state: TrailFollowState?, onStop: () -> Unit, onDismissCue: (Int) -> Unit, onGone: () -> Unit) {
+private fun FollowRoute(
+    state: TrailFollowState?,
+    onOpenMap: (String) -> Unit,
+    onStop: () -> Unit,
+    onDismissCue: (Int) -> Unit,
+    onGone: () -> Unit
+) {
     if (state == null) {
         LaunchedEffect(Unit) { onGone() }
     } else {
-        TrailFollowScreen(state = state, onStop = onStop, onDismissCue = onDismissCue)
+        TrailFollowScreen(
+            state = state,
+            onOpenMap = { onOpenMap(state.hikeId) },
+            onStop = onStop,
+            onDismissCue = onDismissCue
+        )
     }
 }
 
@@ -251,6 +272,7 @@ internal fun TrailRoute(
     serviceRefused: Boolean,
     hasPreciseLocation: () -> Boolean,
     onFollow: () -> Boolean,
+    onOpenMap: () -> Unit,
     onRemove: () -> Unit,
     onFollowing: () -> Unit,
     onGone: () -> Unit,
@@ -284,6 +306,7 @@ internal fun TrailRoute(
             }
         },
         onOpenFollow = onFollowing,
+        onOpenMap = onOpenMap,
         onRemove = onRemove,
         modifier = modifier,
         removeFailed = removeFailed,

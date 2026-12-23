@@ -318,7 +318,7 @@
     <string name="hike_detail_commons_attribution">Photos de Wikimedia Commons, chacune sous sa propre licence. Ouvrez-en une pour voir qui l’a prise.</string>
     <string name="hike_detail_send_to_watch">Envoyer à la montre</string>
     <string name="hike_detail_send_to_watch_sending">Envoi à la montre…</string>
-    <string name="hike_detail_send_to_watch_sent">Envoyée à votre montre. Suivez-la sur votre montre, même sans votre téléphone.</string>
+    <string name="hike_detail_send_to_watch_sent">Envoyée à votre montre. Suivez-la sur votre montre, même sans votre téléphone. La carte suit tant que votre téléphone est à proximité.</string>
     <string name="hike_detail_send_to_watch_unreachable">Impossible de joindre votre montre. Ouvrez OpenHikes sur celle-ci et réessayez.</string>
     <string name="hike_detail_send_to_watch_too_long">Cet itinéraire est trop long pour votre montre.</string>
     <string name="hike_detail_send_to_watch_no_trail">Cette randonnée n’a pas d’itinéraire à suivre.</string>

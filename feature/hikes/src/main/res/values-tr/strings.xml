@@ -296,7 +296,7 @@
     <string name="hike_detail_commons_attribution">Wikimedia Commons’tan fotoğraflar, her biri kendi lisansıyla. Kimin çektiğini görmek için birini açın.</string>
     <string name="hike_detail_send_to_watch">Saate Gönder</string>
     <string name="hike_detail_send_to_watch_sending">Saate gönderiliyor…</string>
-    <string name="hike_detail_send_to_watch_sent">Saatinize gönderildi. Telefonunuz olmasa bile saatinizde takip edin.</string>
+    <string name="hike_detail_send_to_watch_sent">Saatinize gönderildi. Telefonunuz olmasa bile saatinizde takip edin. Telefonunuz yakında olduğu sürece harita da gönderilir.</string>
     <string name="hike_detail_send_to_watch_unreachable">Saatinize ulaşılamadı. Saatinizde OpenHikes’ı açıp tekrar deneyin.</string>
     <string name="hike_detail_send_to_watch_too_long">Bu rota saatiniz için çok uzun.</string>
     <string name="hike_detail_send_to_watch_no_trail">Bu yürüyüşte takip edilecek bir rota yok.</string>

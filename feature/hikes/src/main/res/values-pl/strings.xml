@@ -340,7 +340,7 @@
     <string name="hike_detail_commons_attribution">Zdjęcia z Wikimedia Commons, każde na własnej licencji. Otwórz jedno, aby zobaczyć autora.</string>
     <string name="hike_detail_send_to_watch">Wyślij na zegarek</string>
     <string name="hike_detail_send_to_watch_sending">Wysyłanie na zegarek…</string>
-    <string name="hike_detail_send_to_watch_sent">Wysłano na zegarek. Podążaj trasą z zegarkiem, nawet bez telefonu.</string>
+    <string name="hike_detail_send_to_watch_sent">Wysłano na zegarek. Podążaj trasą z zegarkiem, nawet bez telefonu. Mapa dotrze, dopóki telefon jest w pobliżu.</string>
     <string name="hike_detail_send_to_watch_unreachable">Nie udało się połączyć z zegarkiem. Otwórz na nim OpenHikes i spróbuj ponownie.</string>
     <string name="hike_detail_send_to_watch_too_long">Ta trasa jest za długa dla zegarka.</string>
     <string name="hike_detail_send_to_watch_no_trail">Ta wędrówka nie ma trasy do podążania.</string>

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -188,6 +189,7 @@ class TrailScreensTest {
                 serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
+                onOpenMap = {},
                 onRemove = { removed++ }
             )
         }
@@ -216,6 +218,7 @@ class TrailScreensTest {
                 serviceRefused = false,
                 hasPreciseLocation = { true },
                 onFollow = { true },
+                onOpenMap = {},
                 onRemove = { removed++ },
                 onFollowing = {},
                 onGone = { gone++ }
@@ -248,6 +251,7 @@ class TrailScreensTest {
                 serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
+                onOpenMap = {},
                 onRemove = {}
             )
         }
@@ -280,6 +284,7 @@ class TrailScreensTest {
                         false
                     }
                 },
+                onOpenMap = {},
                 onRemove = {},
                 onFollowing = { navigatedToFollow++ },
                 onGone = {}
@@ -320,6 +325,7 @@ class TrailScreensTest {
                     locationOff = !isOn
                     isOn
                 },
+                onOpenMap = {},
                 onRemove = {},
                 onFollowing = { navigatedToFollow++ },
                 onGone = {},
@@ -379,6 +385,7 @@ class TrailScreensTest {
                         serviceRefused = true
                         false
                     },
+                    onOpenMap = {},
                     onRemove = {},
                     onFollowing = { navigatedToFollow++ },
                     onGone = {}
@@ -406,7 +413,7 @@ class TrailScreensTest {
 
     @Test
     fun followingShowsWhatIsLeftAndTheNextTurn() {
-        content { TrailFollowScreen(state = following(), onStop = {}, onDismissCue = {}) }
+        content { TrailFollowScreen(state = following(), onOpenMap = {}, onStop = {}, onDismissCue = {}) }
 
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("On the trail"))
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6\u00A0km left"))
@@ -416,11 +423,43 @@ class TrailScreensTest {
     }
 
     @Test
+    fun aKeptTrailAndTheOneBeingFollowedBothOpenTheirMap() {
+        var opened = 0
+        val isFollowScreen = mutableStateOf(false)
+        content {
+            if (isFollowScreen.value) {
+                TrailFollowScreen(state = following(), onOpenMap = { opened++ }, onStop = {}, onDismissCue = {})
+            } else {
+                TrailDetailScreen(
+                    trail = trail,
+                    isFollowing = false,
+                    needsPermission = false,
+                    serviceRefused = false,
+                    onFollow = {},
+                    onOpenFollow = {},
+                    onOpenMap = { opened++ },
+                    onRemove = {}
+                )
+            }
+        }
+
+        for (screen in listOf(false, true)) {
+            isFollowScreen.value = screen
+            composeRule.waitForIdle()
+            scrollTo(WatchTestTags.OPEN_MAP)
+            composeRule.onNodeWithTag(WatchTestTags.OPEN_MAP).assertTextEquals("Map").performClick()
+        }
+
+        assertThat(opened).isEqualTo(2)
+    }
+
+    @Test
     fun aJunctionWarningSaysWhichWayAndGoesWhenTapped() {
         val dismissed = mutableListOf<Int>()
         content {
             TrailFollowScreen(
                 state = following(ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, null))),
+                onOpenMap = {},
                 onStop = {},
                 onDismissCue = { dismissed += it }
             )
@@ -437,7 +476,14 @@ class TrailScreensTest {
     fun atLargeTextOnASquareWatchStopStaysReachable() {
         var stopped = 0
         RuntimeEnvironment.setFontScale(2.0f)
-        content { TrailFollowScreen(state = following(onTrail = null), onStop = { stopped++ }, onDismissCue = {}) }
+        content {
+            TrailFollowScreen(
+                state = following(onTrail = null),
+                onOpenMap = {},
+                onStop = { stopped++ },
+                onDismissCue = {}
+            )
+        }
 
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("Finding your location…"))
         scrollTo(WatchTestTags.STOP_FOLLOWING)

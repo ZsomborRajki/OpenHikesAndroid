@@ -143,6 +143,22 @@ class TrailFollowControllerTest {
         return Followed(readings, taps.toList())
     }
 
+    /** The map moves the hiker by itself: a fix that changes no figure does not redraw the screen's figures. */
+    @Test
+    fun theHikersPositionIsToldApartFromTheFiguresAndEndsWithTheFollow() = runTest {
+        val controller = controller(keptTrails())
+        assertThat(controller.position.value).isNull()
+
+        follow(controller, northward(from = 0, to = 200))
+        val position = checkNotNull(controller.position.value)
+        assertThat(position.coordinate.latitude).isWithin(1e-9).of(46.0 + 200.0 / METERS_PER_DEGREE)
+        assertThat(position.fixEpochMillis).isEqualTo(clock.now().toEpochMilli())
+
+        controller.stop()
+        runCurrent()
+        assertThat(controller.position.value).isNull()
+    }
+
     @Test
     fun openingTheAppTenTimesDuringAWalkLeavesTheSameProgress() = runTest {
         val controller = controller(keptTrails())

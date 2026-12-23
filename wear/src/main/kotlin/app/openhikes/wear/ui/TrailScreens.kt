@@ -248,6 +248,7 @@ fun TrailDetailScreen(
     serviceRefused: Boolean,
     onFollow: () -> Unit,
     onOpenFollow: () -> Unit,
+    onOpenMap: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     removeFailed: Boolean = false,
@@ -286,6 +287,7 @@ fun TrailDetailScreen(
                     )
                 }
             }
+            item { MapButton(onOpenMap) }
             if (!isFollowing) {
                 if (removeFailed) {
                     item { TrailNote(R.string.remove_failed, WatchTestTags.REMOVE_FAILED) }
@@ -359,6 +361,17 @@ private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, service
     )
 }
 
+@Composable
+private fun MapButton(onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        label = { Text(stringResource(R.string.map_action)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(WatchTestTags.OPEN_MAP)
+    )
+}
+
 /**
  * Following a trail on the wrist: whether the hiker is on it, how much is left, and the next turn.
  * A junction warning shows on top for a few seconds as the wrist is tapped, and is read once by
@@ -367,6 +380,7 @@ private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, service
 @Composable
 fun TrailFollowScreen(
     state: TrailFollowState,
+    onOpenMap: () -> Unit,
     onStop: () -> Unit,
     onDismissCue: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -382,6 +396,7 @@ fun TrailFollowScreen(
             item { TrailTitleHeader(state.title) }
             state.cue?.let { shown -> item(key = "cue-${shown.id}") { JunctionCueCard(shown, state, onDismissCue) } }
             followFigures(state)
+            item { MapButton(onOpenMap) }
             item {
                 FilledTonalButton(
                     onClick = onStop,
@@ -451,8 +466,9 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
     }
 }
 
+/** A junction warning, over the figures or the map, until it is tapped or has been up a while. */
 @Composable
-private fun JunctionCueCard(shown: ShownJunctionCue, state: TrailFollowState, onDismissCue: (Int) -> Unit) {
+internal fun JunctionCueCard(shown: ShownJunctionCue, state: TrailFollowState, onDismissCue: (Int) -> Unit) {
     val text = WatchFigureFormatter.junctionCue(LocalResources.current, shown.cue, state.distanceUnit)
     LaunchedEffect(shown.id) {
         delay(CUE_SHOWN_MILLIS)

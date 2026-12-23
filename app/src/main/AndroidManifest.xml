@@ -223,8 +223,10 @@
 
         <!-- Bound only by Play services: WearableListenerService rejects any other caller. It
              wakes the app for a hike recorded on the watch, whose offer and chunks it hands to
-             WatchWalkReceiver; only those two paths, since the link's other messages are heard
-             only while the app runs. Storing a walk starts, stops, or changes no recording. Lint
+             WatchWalkReceiver, and for the map pictures the watch asks for along a trail it was
+             sent, which WatchTrailMapReceiver has drawn; only those three paths, since the link's
+             other messages are heard only while the app runs. Neither starts, stops, or changes a
+             recording. Lint
              can't see that it is a Service: its Play services parent stays inside :core:wearable,
              off this module's compile path. -->
         <service
@@ -243,6 +245,13 @@
                 <data
                     android:host="*"
                     android:path="/openhikes/watch/v1/walk/chunk"
+                    android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/openhikes/watch/v1/trail/map/request"
                     android:scheme="wear" />
             </intent-filter>
         </service>

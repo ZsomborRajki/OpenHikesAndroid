@@ -5,6 +5,7 @@ import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchFollowReading
 import app.openhikes.core.model.WatchTrailFollower
 import app.openhikes.wear.trail.WatchTrailRepository
@@ -67,6 +68,7 @@ class TrailFollowController @Inject constructor(
 ) {
     private val lock = Any()
     private val mutableState = MutableStateFlow<TrailFollowState?>(null)
+    private val mutablePosition = MutableStateFlow<WatchFollowPosition?>(null)
     private val mutableServiceRefusedHikeId = MutableStateFlow<String?>(null)
     private val mutableLocationLostHikeId = MutableStateFlow<String?>(null)
     private val watchingShelf = AtomicBoolean(false)
@@ -89,6 +91,12 @@ class TrailFollowController @Inject constructor(
     }
 
     val state: StateFlow<TrailFollowState?> = mutableState.asStateFlow()
+
+    /**
+     * Where the hiker is, for the map alone: it changes with every fix, which [state] does not.
+     * `null` before the follow's first good fix, and with no follow.
+     */
+    val position: StateFlow<WatchFollowPosition?> = mutablePosition.asStateFlow()
 
     /** The trail whose last follow start Android refused, until the next follow or stop. */
     val serviceRefusedHikeId: StateFlow<String?> = mutableServiceRefusedHikeId.asStateFlow()
@@ -215,6 +223,7 @@ class TrailFollowController @Inject constructor(
         session?.fixes?.cancel()
         session = null
         mutableState.value = null
+        mutablePosition.value = null
         trails.stopFollowing()
         service.stop()
     }
@@ -225,6 +234,7 @@ class TrailFollowController @Inject constructor(
             val follower = following.follower
             val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), junctionWarningsEnabled = true)
             val shown = cue?.let { ShownJunctionCue(++cueCount, it) }
+            mutablePosition.value = follower.position
             mutableState.update { current ->
                 current?.copy(reading = follower.reading, cue = shown ?: current.cue)
             }
