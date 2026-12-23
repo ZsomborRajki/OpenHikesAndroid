@@ -38,7 +38,8 @@ internal fun launchRecordingEngine(
     hikeRepository: LocalFakeHikeRepository = LocalFakeHikeRepository(),
     town: FakeRecordingStartTownSource = FakeRecordingStartTownSource(),
     deleteJournalFile: (File) -> Boolean = File::delete,
-    journalHandles: TrackJournalHandleFactory = TrackJournalHandleFactory(::FileTrackJournalHandle)
+    journalHandles: TrackJournalHandleFactory = TrackJournalHandleFactory(::FileTrackJournalHandle),
+    launchConfig: LaunchConfig = LaunchConfig.Production
 ): RecordingEngineLaunch {
     val hikeClock = HikeClock(clock)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -76,7 +77,7 @@ internal fun launchRecordingEngine(
         notificationController = notificationController(notificationPoster, clock),
         serviceBridge = serviceBridge,
         hikeReminderController = reminderController,
-        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        launchConfigHolder = LaunchConfigHolder(launchConfig),
         titleWords = EnglishRecordingTitleWords,
         startTownSource = town,
         defaultDispatcher = dispatcher,

@@ -26,7 +26,6 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrailGraphProvider
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -598,15 +597,7 @@ internal class DefaultRecordingController @Inject constructor(
                 val current = runtime.stateFlow.value
                 if (!current.isActive || current.phase == RecordingPhase.FAILED) return@withLock
                 journalQueue.drain()
-                try {
-                    journal.flush()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: TrackJournalException) {
-                    if (!journal.hasPendingRetry()) {
-                        runtime.fail(error.toStorageFailure("Journal flush failed"))
-                    }
-                }
+                runtime.writeJournal("Journal flush failed") { journal.flush() }
                 runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
             }
         }.await()

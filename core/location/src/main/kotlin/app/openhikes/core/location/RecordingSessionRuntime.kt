@@ -284,6 +284,20 @@ internal class RecordingSessionRuntime(
         )
     }
 
+    /**
+     * Runs [write], a write of the recording under way to its journal, and answers whether the
+     * recording goes on. One that failed ends it only when the journal keeps nothing to try again
+     * ([TrackJournalException.isKeptForRetry]): retries that run out end it later, through
+     * [TrackJournal.backgroundFlushFailures].
+     */
+    suspend fun writeJournal(failureDetail: String, write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (error: TrackJournalException) {
+        if (!error.isKeptForRetry) fail(error.toStorageFailure(failureDetail))
+        error.isKeptForRetry
+    }
+
     fun fail(failure: RecordingFailure, endLocationUpdates: Boolean = true) {
         if (endLocationUpdates) {
             locationFeed.stopUpdates()

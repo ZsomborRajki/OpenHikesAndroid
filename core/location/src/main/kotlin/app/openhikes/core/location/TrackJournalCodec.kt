@@ -15,11 +15,15 @@ import kotlin.math.roundToLong
  * Failure raised when reading or mutating [TrackJournal] files.
  */
 sealed class TrackJournalException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** The journal still holds what it could not write, and a retry is scheduled ([TrackJournal]). */
+    open val isKeptForRetry: Boolean get() = false
+
     class InvalidHeader(message: String) : TrackJournalException(message)
 
     class UnsupportedVersion(val version: Int) : TrackJournalException("Unsupported journal version: $version")
 
-    class Io(message: String, cause: Throwable? = null) : TrackJournalException(message, cause)
+    class Io(message: String, cause: Throwable? = null, override val isKeptForRetry: Boolean = false) :
+        TrackJournalException(message, cause)
 }
 
 /** This error as the recording's failure, which says whether the phone ran out of storage. */
@@ -34,6 +38,29 @@ private val NO_ROOM_ERRORS = setOf(OsConstants.ENOSPC, OsConstants.EDQUOT)
 internal data class DecodedJournalHeader(val sessionUuid: UUID, val startedAtEpochMillis: Long)
 
 internal data class DecodedJournalRecord(val physicalIndex: Int, val point: RecordingPoint)
+
+/** The slot a journal is cut at, and the points from behind it that follow in its place. */
+internal data class JournalCut(val physicalIndex: Int, val retained: List<RecordingPoint>)
+
+/** How to take every point after [cutoffEpochMillis] out of these records, or `null` with none to take out. */
+internal fun List<DecodedJournalRecord>.cutAfter(cutoffEpochMillis: Long): JournalCut? {
+    val firstDiscardedPosition = indexOfFirst { it.point.timestampEpochMillis > cutoffEpochMillis }
+    if (firstDiscardedPosition < 0) return null
+    // A discarded record may hold the only break the decoder found after an unreadable slot,
+    // which is discarded too; the next retained record takes that break over.
+    val retained = ArrayList<RecordingPoint>()
+    var carriedBreak = false
+    for (position in firstDiscardedPosition until size) {
+        val point = this[position].point
+        if (point.timestampEpochMillis <= cutoffEpochMillis) {
+            retained += if (carriedBreak) point.copy(flags = point.flags or RecordingPointFlags.RESUMED) else point
+            carriedBreak = false
+        } else if (point.hasFlag(RecordingPointFlags.RESUMED)) {
+            carriedBreak = true
+        }
+    }
+    return JournalCut(physicalIndex = this[firstDiscardedPosition].physicalIndex, retained = retained)
+}
 
 /**
  * Little-endian binary codec for the `recording.otrk` fixed-width record journal (64-byte header

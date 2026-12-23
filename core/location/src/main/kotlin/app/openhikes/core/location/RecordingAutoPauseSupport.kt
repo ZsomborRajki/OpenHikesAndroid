@@ -11,7 +11,6 @@ import app.openhikes.core.model.RecordingFixWindow
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPreparation
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -230,16 +229,11 @@ internal class RecordingAutoPauseSupport(
             return
         }
         journalQueue.enqueue {
-            try {
+            runtime.writeJournal("Auto-pause journal write failed") {
                 journal.pauseDiscardingPointsAfter(
                     atEpochMillis = stoppedAtMillis,
                     cutoffEpochMillis = stoppedAtMillis
                 )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: TrackJournalException) {
-                needsLiveRebuild = false
-                runtime.fail(error.toStorageFailure("Auto-pause journal write failed"))
             }
         }
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
@@ -247,12 +241,11 @@ internal class RecordingAutoPauseSupport(
         refreshJob?.cancel()
         refreshJob = scope.launch {
             journalQueue.drain()
-            val loaded = runCatching { journal.loadSession() }.getOrNull() ?: return@launch
-            val normalized = RecordingPreparation.normalizedPoints(loaded.points)
+            val taken = runCatching { journal.takenPoints() }.getOrNull() ?: return@launch
+            val normalized = RecordingPreparation.normalizedPoints(taken)
             engineMutex.withLock {
-                val canRebuild = runtime.stateFlow.value.sessionId == sessionId &&
-                    runtime.stateFlow.value.phase != RecordingPhase.FAILED
-                if (needsLiveRebuild && canRebuild) {
+                // Whether or not the pause could be written: the journal took the points back either way.
+                if (needsLiveRebuild && runtime.stateFlow.value.sessionId == sessionId) {
                     needsLiveRebuild = false
                     onLiveRebuilt(normalized)
                     runtime.rebuildLiveState(normalized)
@@ -269,9 +262,9 @@ internal class RecordingAutoPauseSupport(
         if (needsLiveRebuild) {
             needsLiveRebuild = false
             journalQueue.drain()
-            val loaded = runCatching { journal.loadSession() }.getOrNull()
-            if (loaded != null) {
-                val normalized = RecordingPreparation.normalizedPoints(loaded.points)
+            val taken = runCatching { journal.takenPoints() }.getOrNull()
+            if (taken != null) {
+                val normalized = RecordingPreparation.normalizedPoints(taken)
                 onLiveRebuilt(normalized)
                 runtime.rebuildLiveState(normalized)
             }
@@ -294,13 +287,7 @@ internal class RecordingAutoPauseSupport(
         if (!onApplyEnergyProfile(false, false)) return
         hikeReminderController.recordingAutoPauseDidEnd()
         journalQueue.enqueue {
-            try {
-                journal.resume(resumedAtMillis)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: TrackJournalException) {
-                runtime.fail(error.toStorageFailure("Auto-resume journal write failed"))
-            }
+            runtime.writeJournal("Auto-resume journal write failed") { journal.resume(resumedAtMillis) }
         }
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
         for (held in walkedAway) {

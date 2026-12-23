@@ -275,15 +275,13 @@ internal class RecordingLifecycleSupport(
             autoPauseSupport.reset()
             runtime.hasParkedPausedSensors = false
             if (verifyFineLocationPermission(endOnFail = true)) {
-                val resumedAtMillis = try {
-                    journalQueue.drain()
+                journalQueue.drain()
+                val resumedAtMillis = clock.now().toEpochMilli()
+                val goesOn = runtime.writeJournal("Resume failed") {
                     journal.reopenForAppending()
-                    clock.now().toEpochMilli().also { journal.resume(it) }
-                } catch (error: TrackJournalException) {
-                    runtime.fail(error.toStorageFailure("Resume failed"))
-                    null
+                    journal.resume(resumedAtMillis)
                 }
-                if (resumedAtMillis != null) activateResumedSession(resumedAtMillis)
+                if (goesOn) activateResumedSession(resumedAtMillis)
             }
         }
     }
@@ -714,13 +712,7 @@ internal class RecordingLifecycleSupport(
         }
         liveTrailMatcher.onAcceptedPoint(point, distanceDelta)
         journalQueue.enqueue {
-            try {
-                journal.append(point)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: TrackJournalException) {
-                runtime.fail(error.toStorageFailure("Failed to journal track point"))
-            }
+            runtime.writeJournal("Failed to journal track point") { journal.append(point) }
         }
         if (!applyEnergyProfileChange(isAutoPaused = false)) return
         runtime.publishSnapshots()

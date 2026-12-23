@@ -4,12 +4,12 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.RecordingDraftPlacesJournal
 import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingPauseInterval
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
 import app.openhikes.core.model.withPauseOpenAt
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,6 +35,18 @@ import kotlinx.serialization.json.Json
  *
  * Every time in it is on the hike clock, which [clock] is in the app, and the metadata marks that
  * clock at each write ([TrackJournalMetadata.clockMark]), so a recovery carries the same one on.
+ *
+ * ## A write that fails
+ *
+ * Whatever a point, a pause, a resume or an Auto-Pause's cut could not write, to either file, stays
+ * in memory with what comes after it. It is tried again up to [MAX_FLUSH_RETRY_ATTEMPTS] times, and
+ * one write that succeeds takes it all. The failed call throws all the same, and
+ * [TrackJournalException.isKeptForRetry] tells its caller that nothing is lost yet.
+ *
+ * Whatever is asked of the journal before a retry is due tries the write too, but spends no retry:
+ * a hiker who walks on would use them up within seconds. Retries that run out are reported on
+ * [backgroundFlushFailures]. Only the end of the process loses what waits: the next launch then
+ * finds the session as the last write left it.
  */
 @Suppress("TooManyFunctions")
 class TrackJournal(
@@ -70,13 +82,21 @@ class TrackJournal(
     val backgroundFlushFailures: Flow<TrackJournalFlushFailure> = flushFailureFlow.asSharedFlow()
 
     private var fileHandle: TrackJournalHandle? = null
+
+    /** How much of the track file is the session's. With [hasTornTail] the rest goes at the next write. */
     private var committedByteCount: Long = 0L
     private var hasTornTail: Boolean = false
     private var pendingBreakOnNextAppend: Boolean = false
     private val pending = ArrayList<RecordingPoint>()
     private var metadata: TrackJournalMetadata? = null
+
+    /** [metadata] says more than its file: a pause or a resume, or the time of the last points written. */
+    private var isMetadataUnsaved: Boolean = false
     private var lastFlushAtMonotonicMillis: Long? = null
     private var scheduledFlushJob: Job? = null
+
+    /** When the scheduled flush is due, while it is the retry of a failed one. */
+    private var retryDueAtMonotonicMillis: Long? = null
     private var sessionGeneration: Long = 0L
     private var scheduledFlushGeneration: Long = 0L
     private var consecutiveFlushFailures: Int = 0
@@ -140,6 +160,7 @@ class TrackJournal(
 
                     metadata = newMetadata
                     pending.clear()
+                    isMetadataUnsaved = false
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
                     cancelScheduledFlush()
                     writeMetadata(newMetadata)
@@ -155,7 +176,6 @@ class TrackJournal(
     suspend fun append(point: RecordingPoint) = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {
-                val wasEmpty = pending.isEmpty()
                 val pointToAppend = if (pendingBreakOnNextAppend) {
                     pendingBreakOnNextAppend = false
                     point.copy(flags = point.flags or RecordingPointFlags.RESUMED)
@@ -168,7 +188,7 @@ class TrackJournal(
                     ?: Long.MAX_VALUE
                 when {
                     pending.size >= BATCH_SIZE || elapsedMillis >= MAX_FLUSH_INTERVAL_MILLIS -> flushInternal()
-                    wasEmpty || scheduledFlushJob?.isActive != true -> {
+                    scheduledFlushJob?.isActive != true -> {
                         val remainingMillis = (MAX_FLUSH_INTERVAL_MILLIS - elapsedMillis)
                             .coerceIn(1L, MAX_FLUSH_INTERVAL_MILLIS)
                         scheduleFlush(remainingMillis)
@@ -185,11 +205,11 @@ class TrackJournal(
         }
     }
 
+    /** Pauses, and takes back every point after [cutoffEpochMillis]. */
     suspend fun pauseDiscardingPointsAfter(atEpochMillis: Long, cutoffEpochMillis: Long) = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {
-                flushInternal()
-                discardRecordsAfter(cutoffEpochMillis)
+                cutPointsAfter(cutoffEpochMillis)
                 pauseInternal(atEpochMillis)
             }
         }
@@ -198,20 +218,13 @@ class TrackJournal(
     suspend fun resume(atEpochMillis: Long) = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {
-                flushInternal()
-                val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
-                val intervals = current.pausedIntervals.toMutableList()
-                val lastIdx = intervals.lastIndex
-                if (lastIdx >= 0 && intervals[lastIdx].endedAtEpochMillis == null) {
-                    intervals[lastIdx] = intervals[lastIdx].copy(endedAtEpochMillis = atEpochMillis)
+                writeBoundary { current ->
+                    current.copy(
+                        pausedIntervals = current.pausedIntervals.withPauseClosedAt(atEpochMillis),
+                        endedAtEpochMillis = null,
+                        customName = null
+                    )
                 }
-                val updated = current.copy(
-                    pausedIntervals = intervals,
-                    endedAtEpochMillis = null,
-                    customName = null
-                ).updatedNow()
-                metadata = updated
-                writeMetadata(updated)
             }
         }
     }
@@ -221,19 +234,14 @@ class TrackJournal(
             runIo {
                 flushInternal()
                 val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
-                val intervals = current.pausedIntervals.toMutableList()
-                val lastIdx = intervals.lastIndex
-                if (lastIdx >= 0 && intervals[lastIdx].endedAtEpochMillis == null) {
-                    intervals[lastIdx] = intervals[lastIdx].copy(endedAtEpochMillis = atEpochMillis)
-                }
-                val updated = current.copy(
-                    pausedIntervals = intervals,
-                    endedAtEpochMillis = atEpochMillis,
-                    title = title ?: current.title,
-                    customName = customName
-                ).updatedNow()
-                metadata = updated
-                writeMetadata(updated)
+                saveMetadata(
+                    current.copy(
+                        pausedIntervals = current.pausedIntervals.withPauseClosedAt(atEpochMillis),
+                        endedAtEpochMillis = atEpochMillis,
+                        title = title ?: current.title,
+                        customName = customName
+                    )
+                )
                 closeHandle()
             }
         }
@@ -266,12 +274,18 @@ class TrackJournal(
     internal suspend fun isUnresolved(failure: TrackJournalFlushFailure): Boolean = mutex.withLock {
         failure.sessionGeneration == sessionGeneration &&
             failure.savedBatchCount == savedBatchCount &&
-            pending.isNotEmpty() &&
+            hasUnsaved() &&
             fileHandle != null
     }
 
-    internal suspend fun hasPendingRetry(): Boolean = mutex.withLock {
-        pending.isNotEmpty() && scheduledFlushJob?.isActive == true
+    /**
+     * Every point of the session under way, those that wait for a write included, or `null` without
+     * one. Unlike [loadSession] it writes nothing, so a write that fails cannot stand in its way.
+     */
+    internal suspend fun takenPoints(): List<RecordingPoint>? = mutex.withLock {
+        withContext(ioDispatcher) {
+            runIo { if (fileHandle == null) null else TrackJournalCodec.decodeRecords(takenBytes()) }
+        }
     }
 
     /** Whether any journal file may be on disk, without reading it: only proven absence says no. */
@@ -427,6 +441,7 @@ class TrackJournal(
                     pendingBreakOnNextAppend = recoveredMeta.tornTailBreakOffset == committedByteCount
                     fileHandle = handle
                     metadata = recoveredMeta
+                    isMetadataUnsaved = false
                     sessionGeneration += 1
                     consecutiveFlushFailures = 0
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
@@ -466,66 +481,82 @@ class TrackJournal(
         }
     }
 
-    private fun pauseInternal(atEpochMillis: Long, byHiker: Boolean = false) {
+    private fun pauseInternal(atEpochMillis: Long, byHiker: Boolean = false) = writeBoundary { current ->
+        current.copy(pausedIntervals = current.pausedIntervals.withPauseOpenAt(atEpochMillis, byHiker))
+    }
+
+    /** Writes the points before a pause or a resume, then the [change] it makes to the metadata. */
+    private fun writeBoundary(change: (TrackJournalMetadata) -> TrackJournalMetadata) {
+        metadata = change(metadata ?: throw TrackJournalException.Io("No recording session is open."))
+        isMetadataUnsaved = true
         flushInternal()
-        val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
-        val intervals = current.pausedIntervals.withPauseOpenAt(atEpochMillis, byHiker)
-        val updated = current.copy(pausedIntervals = intervals).updatedNow()
+    }
+
+    private fun saveMetadata(changed: TrackJournalMetadata) {
+        val updated = changed.updatedNow()
         metadata = updated
         writeMetadata(updated)
     }
+
+    private fun hasUnsaved(): Boolean = pending.isNotEmpty() || hasTornTail || isMetadataUnsaved
 
     private fun TrackJournalMetadata.updatedNow(): TrackJournalMetadata = clock.mark().let { mark ->
         copy(lastUpdatedAtEpochMillis = mark.epochMillis, clockMark = mark)
     }
 
     /**
-     * Writes the pending batch. A failure that leaves it pending in an open session schedules a
+     * Writes the pending batch, then the metadata. A failure keeps what is unwritten and schedules a
      * bounded retry whichever caller asked, so no failed write leaves fixes in memory with no writer
      * scheduled; once the retries run out, it is reported on [backgroundFlushFailures].
      */
     private fun flushInternal(fromScheduledFlush: Boolean = false) {
+        val retryDueAtMillis = retryDueAtMonotonicMillis.takeUnless { fromScheduledFlush }
         if (fromScheduledFlush) {
             scheduledFlushJob = null
+            retryDueAtMonotonicMillis = null
         } else {
             cancelScheduledFlush()
         }
-        if (pending.isEmpty()) return
+        if (!hasUnsaved()) return
         val handle = fileHandle ?: throw TrackJournalException.Io("The recording journal is closed.")
-        val bytes = TrackJournalCodec.encodePoints(pending)
-        appendRecordsSchedulingRetry(bytes, handle)
-        pending.clear()
+        try {
+            runIo {
+                savePending(handle)
+                metadata?.let(::saveMetadata)
+            }
+        } catch (error: TrackJournalException) {
+            throw keptForRetryOrReported(error, retryDueAtMillis)
+        }
+        isMetadataUnsaved = false
         consecutiveFlushFailures = 0
         savedBatchCount += 1
+    }
+
+    private fun savePending(handle: TrackJournalHandle) {
+        if (pending.isEmpty() && !hasTornTail) return
+        appendRecords(TrackJournalCodec.encodePoints(pending), handle)
+        pending.clear()
+        metadata = metadata?.copy(tornTailBreakOffset = null)
+        isMetadataUnsaved = true
         lastFlushAtMonotonicMillis = clock.monotonicMillis()
-        metadata?.let { current ->
-            val updated = current.copy(tornTailBreakOffset = null).updatedNow()
-            metadata = updated
-            writeMetadata(updated)
-        }
     }
 
-    private fun appendRecordsSchedulingRetry(bytes: ByteArray, handle: TrackJournalHandle) {
-        try {
-            appendRecords(bytes, handle)
-        } catch (error: IOException) {
-            onFlushFailure(TrackJournalException.Io(error.message ?: "Journal IO failed", error))
-            throw error
-        } catch (error: SecurityException) {
-            onFlushFailure(TrackJournalException.Io(error.message ?: "Journal access denied", error))
-            throw error
-        }
-    }
-
-    private fun onFlushFailure(error: TrackJournalException) {
-        if (pending.isEmpty() || fileHandle == null) return
-        val attempt = consecutiveFlushFailures + 1
-        consecutiveFlushFailures = attempt
-        if (attempt <= MAX_FLUSH_RETRY_ATTEMPTS && flushScope != null) {
-            scheduleFlush(retryDelayMillis(attempt))
-        } else {
+    /**
+     * Schedules the retry of what [error] left unwritten, or reports it with none left; the answer
+     * says which. A write tried before the retry due at [retryDueAtMillis] leaves that one as it is.
+     */
+    private fun keptForRetryOrReported(error: TrackJournalException, retryDueAtMillis: Long?): TrackJournalException {
+        val nowMillis = clock.monotonicMillis()
+        val untilRetryMillis = retryDueAtMillis?.minus(nowMillis)?.takeIf { it > 0L }
+        if (untilRetryMillis == null) consecutiveFlushFailures += 1
+        if (consecutiveFlushFailures > MAX_FLUSH_RETRY_ATTEMPTS || flushScope == null) {
             flushFailureFlow.tryEmit(TrackJournalFlushFailure(error, sessionGeneration, savedBatchCount))
+            return error
         }
+        val delayMillis = untilRetryMillis ?: retryDelayMillis(consecutiveFlushFailures)
+        scheduleFlush(delayMillis)
+        retryDueAtMonotonicMillis = nowMillis + delayMillis
+        return TrackJournalException.Io(error.message ?: "Journal IO failed", error, isKeptForRetry = true)
     }
 
     private fun retryDelayMillis(attempt: Int): Long =
@@ -555,7 +586,7 @@ class TrackJournal(
                 ) {
                     return@withContext
                 }
-                if (pending.isEmpty() || fileHandle == null) {
+                if (!hasUnsaved() || fileHandle == null) {
                     scheduledFlushJob = null
                     return@withContext
                 }
@@ -572,71 +603,48 @@ class TrackJournal(
         scheduledFlushGeneration += 1
         scheduledFlushJob?.cancel()
         scheduledFlushJob = null
+        retryDueAtMonotonicMillis = null
     }
 
     private fun appendRecords(bytes: ByteArray, handle: TrackJournalHandle) {
-        if (hasTornTail) {
-            handle.truncate(committedByteCount)
-            hasTornTail = false
-        }
+        if (hasTornTail) handle.truncate(committedByteCount)
+        // Until the disk has all of it: a failed write is rolled back at once if it can be, and before the next.
+        hasTornTail = true
         try {
             handle.write(bytes)
             handle.synchronize()
         } catch (error: IOException) {
-            try {
-                handle.truncate(committedByteCount)
-            } catch (_: IOException) {
-                hasTornTail = true
-            }
+            runCatching { handle.truncate(committedByteCount) }
             throw error
         } catch (error: SecurityException) {
-            try {
-                handle.truncate(committedByteCount)
-            } catch (_: IOException) {
-                hasTornTail = true
-            }
+            runCatching { handle.truncate(committedByteCount) }
             throw error
         }
+        hasTornTail = false
         committedByteCount += bytes.size
     }
 
-    private fun discardRecordsAfter(cutoffEpochMillis: Long) {
-        val handle = fileHandle ?: throw TrackJournalException.Io("The recording journal is closed.")
-        val bytes = journalFile.readBytes()
-        val decoded = TrackJournalCodec.decodeIndexedRecords(bytes)
-        val firstDiscardedPosition = decoded.indexOfFirst { it.point.timestampEpochMillis > cutoffEpochMillis }
-        if (firstDiscardedPosition < 0) return
+    /** The track as the file will be once everything that waits is written. */
+    private fun takenBytes(): ByteArray {
+        val file = journalFile.readBytes()
+        if (file.size < committedByteCount) throw IOException("The track file lost what was written to it")
+        return file.copyOf(committedByteCount.toInt()) + TrackJournalCodec.encodePoints(pending)
+    }
 
-        val cutPhysicalIndex = decoded[firstDiscardedPosition].physicalIndex
-        // A discarded record may hold the only break the decoder found after an unreadable slot,
-        // which is discarded too; the next retained record takes that break over.
-        val kept = ByteArrayOutputStream()
-        var carriedBreak = false
-        for (position in firstDiscardedPosition until decoded.size) {
-            val point = decoded[position].point
-            if (point.timestampEpochMillis <= cutoffEpochMillis) {
-                val retained = if (carriedBreak) {
-                    point.copy(flags = point.flags or RecordingPointFlags.RESUMED)
-                } else {
-                    point
-                }
-                carriedBreak = false
-                kept.write(TrackJournalCodec.encodePoint(retained))
-            } else if (point.hasFlag(RecordingPointFlags.RESUMED)) {
-                carriedBreak = true
-            }
-        }
-        val cutOffset = TrackJournalCodec.HEADER_BYTE_COUNT +
-            cutPhysicalIndex.toLong() * TrackJournalCodec.RECORD_BYTE_COUNT
-        handle.truncate(cutOffset)
-        committedByteCount = cutOffset
-        hasTornTail = false
-        val keptBytes = kept.toByteArray()
-        if (keptBytes.isEmpty()) {
-            handle.synchronize()
+    /** Takes back every point after [cutoffEpochMillis] in memory; the next write cuts the file with it. */
+    private fun cutPointsAfter(cutoffEpochMillis: Long) {
+        if (fileHandle == null) throw TrackJournalException.Io("The recording journal is closed.")
+        val cut = TrackJournalCodec.decodeIndexedRecords(takenBytes()).cutAfter(cutoffEpochMillis) ?: return
+        val pendingBeforeCut = cut.physicalIndex - TrackJournalCodec.pointCount(committedByteCount)
+        if (pendingBeforeCut >= 0) {
+            pending.subList(pendingBeforeCut, pending.size).clear()
         } else {
-            appendRecords(keptBytes, handle)
+            pending.clear()
+            committedByteCount = TrackJournalCodec.HEADER_BYTE_COUNT +
+                cut.physicalIndex.toLong() * TrackJournalCodec.RECORD_BYTE_COUNT
+            hasTornTail = true
         }
+        pending += cut.retained
     }
 
     /**
@@ -683,6 +691,7 @@ class TrackJournal(
         sessionGeneration += 1
         fileHandle = null
         pending.clear()
+        isMetadataUnsaved = false
         metadata = null
         lastFlushAtMonotonicMillis = null
         committedByteCount = 0L
@@ -728,6 +737,11 @@ class TrackJournal(
         const val FLUSH_RETRY_BASE_DELAY_MILLIS = MAX_FLUSH_INTERVAL_MILLIS
         private const val FLUSH_FAILURE_BUFFER_CAPACITY = 4
     }
+}
+
+private fun List<RecordingPauseInterval>.withPauseClosedAt(atEpochMillis: Long): List<RecordingPauseInterval> {
+    val open = lastOrNull()?.takeIf { it.isOpen } ?: return this
+    return dropLast(1) + open.copy(endedAtEpochMillis = atEpochMillis)
 }
 
 private inline fun <T> runIo(block: () -> T): T = try {
