@@ -34,15 +34,16 @@ internal fun presenceOf(file: File): FilePresence = try {
 
 /** Whether the track in [journalFile] starts with [owner]'s header; an unreadable one does not. */
 internal fun trackHeaderMatches(journalFile: File, owner: TrackJournalMetadata): Boolean = runCatching {
-    val headerBytes = FileInputStream(journalFile).use { stream ->
-        stream.readNBytes(TrackJournalCodec.HEADER_BYTE_COUNT)
-    }
     TrackJournalCodec.headerMatchesMetadata(
-        TrackJournalCodec.decodeHeader(headerBytes),
+        TrackJournalCodec.decodeHeader(readTrackHeader(journalFile)),
         owner.sessionId,
         owner.startedAtEpochMillis
     )
 }.getOrDefault(false)
+
+internal fun readTrackHeader(journalFile: File): ByteArray = FileInputStream(journalFile).use { stream ->
+    stream.readNBytes(TrackJournalCodec.HEADER_BYTE_COUNT)
+}
 
 internal fun decodeValidatedPoints(journalFile: File, loadedMeta: TrackJournalMetadata): List<RecordingPoint> {
     val journalBytes = journalFile.readBytes()

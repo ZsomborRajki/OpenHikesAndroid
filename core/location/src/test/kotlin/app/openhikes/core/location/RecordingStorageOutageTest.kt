@@ -175,6 +175,28 @@ class RecordingStorageOutageTest {
         }
 
     @Test
+    fun anAutoPauseWhileTheTrackCannotBeReadEndsNothingAndTakesTheStandingPointsBackLater() =
+        runRecording(autoPauseSeconds = 30.0) { launch ->
+            walkTo(launch, 47.71842, afterSeconds = 6)
+            walkTo(launch, 47.71882, afterSeconds = 12)
+            val outage = JournalOutage(journalDir)
+            repeat(2) { walkTo(launch, 47.71882, afterSeconds = 12) }
+            outage.blockTrack()
+            walkTo(launch, 47.71882, afterSeconds = 12)
+            assertGoesOn(launch, RecordingPhase.PAUSED)
+            assertThat(launch.controller.state.value.isAutoPaused).isTrue()
+
+            outage.end()
+            walkTo(launch, 47.71922, afterSeconds = 12)
+            walkTo(launch, 47.71950, afterSeconds = 8)
+            pass(seconds = 10)
+
+            assertGoesOn(launch, RecordingPhase.RECORDING)
+            val onDisk = assertJournalHoldsWhatIsShown(launch, launch.controller.stats.value.pointCount)
+            assertThat(onDisk.points.map { it.hasFlag(RecordingPointFlags.RESUMED) }.indexOf(true)).isEqualTo(2)
+        }
+
+    @Test
     fun aStopWhileARetryWaitsSavesEveryPoint() = runRecording { launch ->
         walkTo(launch, 47.71842, afterSeconds = 6)
         handles.remainingSyncFailures = 2

@@ -127,9 +127,9 @@ class TrackJournalKeptWriteTest {
 
         pass(seconds = 60)
 
-        // Its points were written, once, and the pause was not: the retries ran out over it.
+        // Its points were written, once, and the pause only marked: the retries ran out over the metadata.
         assertThat(secondsOnDisk()).containsExactly(1L)
-        assertThat(readJournal().metadata.pausedIntervals).isEmpty()
+        assertThat(readJournal().metadata.isPausedByHiker).isTrue()
         assertThat(journal.isUnresolved(failures.single())).isTrue()
 
         blocked.deleteRecursively()
@@ -184,6 +184,31 @@ class TrackJournalKeptWriteTest {
         assertThat(handles.syncAttempts).isEqualTo(attempts + 1)
         assertThat(secondsOnDisk()).containsExactly(1L)
         assertThat(readJournal().metadata.pausedIntervals.single().isOpen).isTrue()
+    }
+
+    /** The points to take back are read from the track file first, which can fail as any write can. */
+    @Test
+    fun aCutTheTrackCouldNotBeReadForWaitsForItsRetryToo() = runTest {
+        val journal = startJournal()
+        listOf(1L, 2L, 8L).forEach { journal.append(pointAt(it)) }
+        journal.flush()
+        journal.append(pointAt(second = 9))
+        val outage = JournalOutage(dir).apply { blockTrack() }
+
+        val stoppedAt = startMillis + 2_000L
+        val failure = failureOf { journal.pauseDiscardingPointsAfter(stoppedAt, cutoffEpochMillis = stoppedAt) }
+        assertThat(failure.isKeptForRetry).isTrue()
+        assertThat(failureOf { journal.resume(startMillis + 12_000L) }.isKeptForRetry).isTrue()
+        journal.append(pointAt(second = 13, flags = RecordingPointFlags.RESUMED))
+
+        outage.end()
+        assertThat(journal.takenPoints()?.map(::second)).containsExactly(1L, 2L, 13L).inOrder()
+        pass(seconds = 60)
+
+        assertThat(secondsOnDisk()).containsExactly(1L, 2L, 13L).inOrder()
+        val pause = readJournal().metadata.pausedIntervals.single()
+        assertThat(pause.startedAtEpochMillis).isEqualTo(stoppedAt)
+        assertThat(pause.endedAtEpochMillis).isEqualTo(startMillis + 12_000L)
     }
 
     @Test

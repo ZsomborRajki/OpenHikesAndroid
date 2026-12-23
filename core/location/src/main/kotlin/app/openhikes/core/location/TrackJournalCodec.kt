@@ -64,7 +64,7 @@ internal fun List<DecodedJournalRecord>.cutAfter(cutoffEpochMillis: Long): Journ
 
 /**
  * Little-endian binary codec for the `recording.otrk` fixed-width record journal (64-byte header
- * followed by 44-byte track point records).
+ * followed by 44-byte track point records). The header's unused bytes hold a [TrackHoldMark].
  */
 internal object TrackJournalCodec {
     const val HEADER_BYTE_COUNT = 64

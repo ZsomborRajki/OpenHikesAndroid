@@ -602,7 +602,9 @@ decision diverges them:
   disk during recording; write the final `Hike` route at Stop (or recover
   after process death). Only a draft with positive local ownership is eligible
   for orphan cleanup. A write that fails ends no recording while the journal
-  keeps it for a retry; only retries that run out do (`TrackJournal`’s KDoc).
+  keeps it for a retry; only retries that run out do. A pause or a stop of the
+  hiker’s that a full phone has no room for is marked in the track file in
+  place, so no new process records on without them (`TrackJournal`’s KDoc).
 - **A hike that ends by itself:** The service is sticky while it is in the
   foreground, so after a kill for memory or a crash Android starts it again and
   the hike goes on by the rules of a launch. Whatever cannot go on, and a
