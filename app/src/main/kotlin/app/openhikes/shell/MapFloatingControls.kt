@@ -105,8 +105,10 @@ data class MapCameraChromeState(
  * leading edge.
  *
  * [topChromeInset] leaves room for home search and chips or the hike detail chips. [isOnHome]
- * and [showsCommunityChip] say whether the home chips are on screen, which decides where the tips
- * explaining them may go.
+ * keeps the Record button to the home map: a screen opened over it has a main action of its own,
+ * such as a hike's *Start Hike*, and a second way to begin beside it would be confusing. With
+ * [showsCommunityChip] it also says whether the home chips are on screen, which decides where the
+ * tips explaining them may go.
  *
  * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
  * way, for the hiker who tapped the map to see it bare.
@@ -153,6 +155,7 @@ fun MapFloatingControls(
             overlayState = overlayState,
             isMapModesOpen = isMapModesOpen,
             isRecordingActive = isRecordingActive,
+            isOnHome = isOnHome,
             topChromeInset = topChromeInset,
             cameraChrome = cameraChrome,
             walkChrome = walkChrome,
@@ -197,6 +200,7 @@ private fun MapChromeLayers(
     overlayState: MapOverlayState,
     isMapModesOpen: Boolean,
     isRecordingActive: Boolean,
+    isOnHome: Boolean,
     topChromeInset: Dp,
     cameraChrome: MapCameraChromeState,
     walkChrome: MapWalkChromeState,
@@ -256,6 +260,7 @@ private fun MapChromeLayers(
             ),
             overlayState = overlayState,
             isRecordingActive = isRecordingActive,
+            isOnHome = isOnHome,
             activityChrome = activityChrome,
             myLocationChrome = myLocationChrome,
             scaleFlow = cameraChrome.scaleFlow,
@@ -422,8 +427,8 @@ private data class MapBottomDock(
 /**
  * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
  * pill, and the Record tip, with the scale bar floating just above the stack while zooming; the
- * trailing stack holds My Location above the primary Record button, where the thumb rests and
- * where hikers coming from Google Maps look for them.
+ * trailing stack holds My Location above the primary Record button (on the home map alone), where
+ * the thumb rests and where hikers coming from Google Maps look for them.
  *
  * Both stacks rest on the same baseline, so the Record tip at the bottom of the leading stack
  * lines up with the Record button without measuring either of them.
@@ -433,6 +438,7 @@ private fun BoxScope.MapBottomChrome(
     dock: MapBottomDock,
     overlayState: MapOverlayState,
     isRecordingActive: Boolean,
+    isOnHome: Boolean,
     activityChrome: MapActivityChromeState,
     myLocationChrome: MapMyLocationChromeState,
     scaleFlow: StateFlow<MapScaleReading>,
@@ -491,7 +497,7 @@ private fun BoxScope.MapBottomChrome(
     ) {
         MapTrailingActions(
             dock = dock,
-            showRecordButton = !isRecordingActive,
+            showRecordButton = isOnHome && !isRecordingActive,
             isRecordWaitingFlow = activityChrome.isRecordWaitingFlow,
             myLocationChrome = myLocationChrome,
             onOpenRecording = onOpenRecording,
@@ -525,7 +531,7 @@ private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpaci
  *
  * When the sheet climbs so high, or the window is so short, that both buttons no longer fit
  * between the toolbar and that edge, only the one hikers came for stays: Record, or My Location
- * while a recording is under way. When not even that fits, the buttons step aside entirely, as
+ * where there is no Record. When not even that fits, the buttons step aside entirely, as
  * they do for the fully expanded sheet, rather than covering the toolbar or sliding under the
  * sheet. The decision is made while placing, so dragging the sheet never recomposes map chrome.
  */

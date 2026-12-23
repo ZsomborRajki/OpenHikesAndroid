@@ -207,8 +207,8 @@ class OpenHikesDevice(
     }
 
     /**
-     * Leaves the hike's details with Back and checks it lands on the home sheet's My Hikes: the
-     * details are gone, not merely joined by the Record button that also shows beside them.
+     * Leaves the hike's details with Back and checks it lands on the home sheet's My Hikes, with the
+     * Record button that only the home map has.
      */
     fun closeHikeDetails() {
         device.pressBack()

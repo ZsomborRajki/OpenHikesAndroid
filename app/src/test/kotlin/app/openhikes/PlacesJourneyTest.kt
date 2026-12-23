@@ -281,6 +281,8 @@ class PlacesJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
 
             // Start a live recording + emit a GPS fix -> floating Add Place opens RecordingAddPlaceRoute.
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_SCREEN),
