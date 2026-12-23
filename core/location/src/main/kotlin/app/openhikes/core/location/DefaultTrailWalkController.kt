@@ -965,11 +965,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     /**
      * Starts [record] only once its first checkpoint is on disk, the way pause and resume treat
      * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
-     * write leaves nothing shown, posted, or running, and so does a recording asked for while it was
-     * under way; a foreground service that then cannot start takes the checkpoint back off disk. The
-     * start is felt only once the service runs; a start [byHand] that could not happen is felt as
-     * refused, while an automatic one the hiker never asked for stays silent. With [serviceRunning],
-     * the service already runs for an arrival and is not asked for again.
+     * write leaves nothing shown, posted, or running; a foreground service that then cannot start
+     * takes the checkpoint back off disk. The start is felt only once the service runs; a start
+     * [byHand] that could not happen is felt as refused, while an automatic one the hiker never
+     * asked for stays silent. With [serviceRunning], the service already runs for an arrival and
+     * is not asked for again.
      */
     private suspend fun activateFollowingWalkLocked(
         record: TrailWalkRecord,
@@ -989,7 +989,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.clearArrival()
         var isStored = false
         try {
-            isStored = runtime.persistMilestone(record, now) && !takenBackForRecordingLocked(record)
+            isStored = runtime.persistMilestone(record, now)
         } finally {
             // Also when the start was cancelled meanwhile, as by the closing of the hike's sheet.
             if (!isStored) letGoOfUnstoredWalkLocked(wasArriving, now)
@@ -1026,13 +1026,6 @@ internal class DefaultTrailWalkController @Inject constructor(
             else -> if (byHand) WalkActivation.NOT_STARTED else WalkActivation.SERVICE_REFUSED
         }
     }
-
-    /**
-     * Whether the walk just stored was taken back for a recording the hiker asked for meanwhile, which
-     * outranks it. One that cannot be taken back goes on, as a relaunch would bring it back anyway.
-     */
-    private suspend fun takenBackForRecordingLocked(record: TrailWalkRecord): Boolean = runtime.recordingComesFirst() &&
-        withContext(NonCancellable) { hikeRepository.saveWalkInProgress(HikeId(record.hikeId), null).isSuccess }
 
     /** No walk came of a start: lets go of the clock, and of the service and GPS an arrival had running for it. */
     private fun letGoOfUnstoredWalkLocked(wasArriving: Boolean, now: Long) {
