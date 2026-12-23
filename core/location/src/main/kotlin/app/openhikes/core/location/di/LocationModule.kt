@@ -31,7 +31,6 @@ import app.openhikes.core.location.DefaultRecordingController
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
-import app.openhikes.core.location.FailedStartNotice
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
@@ -95,9 +94,6 @@ abstract class LocationBindingsModule {
 
     @Binds
     abstract fun bindRecordingScreenSeen(impl: InterruptedHikeNotice): RecordingScreenSeen
-
-    @Binds
-    abstract fun bindFailedStartNotice(impl: InterruptedHikeNotice): FailedStartNotice
 
     @Binds
     internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm

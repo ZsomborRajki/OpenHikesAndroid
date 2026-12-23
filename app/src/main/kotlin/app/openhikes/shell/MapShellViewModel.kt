@@ -21,7 +21,6 @@ import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
-import app.openhikes.core.location.FailedStartNotice
 import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
@@ -206,8 +205,7 @@ class MapShellViewModel internal constructor(
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate(),
     private val routeShadingState: RouteShadingState = RouteShadingState(),
-    mapStyleIdUntilRead: String = MapStyleCatalog.default.id,
-    private val failedStartNotice: FailedStartNotice = FailedStartNotice.None
+    mapStyleIdUntilRead: String = MapStyleCatalog.default.id
 ) : ViewModel() {
     @Inject
     constructor(
@@ -246,7 +244,6 @@ class MapShellViewModel internal constructor(
         mapFocusGate: MapFocusGate,
         routeShadingState: RouteShadingState,
         darkModeAtLaunch: DarkModeAtLaunch,
-        failedStartNotice: FailedStartNotice,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -284,8 +281,7 @@ class MapShellViewModel internal constructor(
         communityStagingManager = communityStagingManager as CommunityStagingManager?,
         mapFocusGate = mapFocusGate,
         routeShadingState = routeShadingState,
-        mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId,
-        failedStartNotice = failedStartNotice
+        mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
@@ -504,7 +500,14 @@ class MapShellViewModel internal constructor(
     val capsuleWalkPrompt: StateFlow<WalkEndPromptState> = activityCapsuleCoordinator.walkPrompt
     val capsuleWalkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> =
         activityCapsuleCoordinator.walkPermissionIssue
-    val isFailedStartUnseen: StateFlow<Boolean> = failedStartNotice.isFailedStartUnseen
+    val isStartLost: StateFlow<Boolean> = recordingController.state
+        .map { it.isStartLost }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = recordingController.state.value.isStartLost
+        )
     val activityEndingEvent: StateFlow<ActivityEndingEvent?> = activityCapsuleCoordinator.endingEvent
     val isRecordingActive: StateFlow<Boolean> = recordingController.state
         .map { it.holdsRecording }
@@ -1024,7 +1027,7 @@ class MapShellViewModel internal constructor(
             onDismissWalkEndRefused = activityCapsuleCoordinator::onDismissWalkEndRefused,
             onDismissWalkPhaseRefused = activityCapsuleCoordinator::onDismissWalkPhaseRefused,
             onDismissWalkPermissionIssue = activityCapsuleCoordinator::onDismissWalkPermissionIssue,
-            onFailedStartSeen = failedStartNotice::onFailedStartSeen
+            onDismissLostStart = recordingController::dismissFailure
         )
 
     fun onConsumeActivityEndingEvent(token: Long) {

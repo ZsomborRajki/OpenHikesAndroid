@@ -13,9 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.location.InterruptedHikeNotice
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
@@ -53,9 +53,6 @@ class RecordThenBackJourneyTest {
     lateinit var recordingController: RecordingController
 
     @Inject
-    lateinit var interruptedHikeNotice: InterruptedHikeNotice
-
-    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -68,8 +65,6 @@ class RecordThenBackJourneyTest {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
-        // As the app's own Application does in every process.
-        interruptedHikeNotice.start()
     }
 
     @After
@@ -94,9 +89,7 @@ class RecordThenBackJourneyTest {
 
     @Test
     fun aStartThatFailsAsTheHikerGoesBackIsSaidOnTheMapUntilRead() {
-        // No session can be written into a folder that is a file.
-        journalDir.deleteRecursively()
-        journalDir.writeText("")
+        makeEveryStartFail()
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             recordThenBack(scenario)
 
@@ -114,6 +107,32 @@ class RecordThenBackJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
             composeRule.onNode(said).assertDoesNotExist()
         }
+    }
+
+    /** Its sheet may be lowered to the header, so that it stayed open says nothing of what was read. */
+    @Test
+    fun aStartThatFailedOnTheOpenRecordingScreenIsStillSaidOnceItIsClosed() {
+        makeEveryStartFail()
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.phase == RecordingPhase.FAILED }
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeBy(LONG_ENOUGH_TO_READ_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG).assertDoesNotExist()
+
+            scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG),
+                JOURNEY_WAIT_MILLIS
+            )
+        }
+    }
+
+    /** No session can be written into a folder that is a file. */
+    private fun makeEveryStartFail() {
+        journalDir.deleteRecursively()
+        journalDir.writeText("")
     }
 
     /** Back while the recording screen is still coming in. */
@@ -143,5 +162,6 @@ class RecordThenBackJourneyTest {
         /** Well inside the crossfade a new screen comes in with. */
         const val SCREEN_FIRST_SEEN_MILLIS = 300L
         const val FRAMES_BEFORE_BACK = 5
+        const val LONG_ENOUGH_TO_READ_MILLIS = 10_000L
     }
 }

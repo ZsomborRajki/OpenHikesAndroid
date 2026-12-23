@@ -6,10 +6,8 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -99,20 +97,5 @@ class RecordingSeedRetryTest {
         )
         runCurrent()
         return engine
-    }
-
-    /** Puts off what is dispatched while [isHolding], as a busy phone may, until [release]. */
-    private class HoldingDispatcher(private val dispatcher: CoroutineDispatcher) : CoroutineDispatcher() {
-        var isHolding = false
-        private val held = ArrayList<Pair<CoroutineContext, Runnable>>()
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            if (isHolding) held += context to block else dispatcher.dispatch(context, block)
-        }
-
-        fun release() {
-            held.forEach { (context, block) -> dispatcher.dispatch(context, block) }
-            held.clear()
-        }
     }
 }

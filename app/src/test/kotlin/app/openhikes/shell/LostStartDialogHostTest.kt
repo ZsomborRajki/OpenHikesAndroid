@@ -17,22 +17,22 @@ import org.robolectric.RobolectricTestRunner
 
 /** A recording that never began has no capsule on the map, so the map says it in a dialog. */
 @RunWith(RobolectricTestRunner::class)
-class FailedStartDialogHostTest {
+class LostStartDialogHostTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private var isUnseen by mutableStateOf(false)
+    private var isStartLost by mutableStateOf(false)
     private var isRecordingOnTop by mutableStateOf(true)
 
     @Test
-    fun theMapSaysItOnceTheRecordingScreenIsClosedAndUntilItIsRead() {
+    fun theMapSaysItOnceTheRecordingScreenIsClosedAndUntilItIsDismissed() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                FailedStartDialogHost(isUnseen, isRecordingOnTop, onSeen = { isUnseen = false })
+                LostStartDialogHost(isStartLost, isRecordingOnTop, onDismiss = { isStartLost = false })
             }
         }
         // The recording screen shows the failure itself, with why and Try again.
-        isUnseen = true
+        isStartLost = true
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG).assertDoesNotExist()
 
         isRecordingOnTop = false

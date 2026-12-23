@@ -59,7 +59,12 @@ data class RecordingSessionState(
      * Whether Android took the request for fixes since the recording last started or went on. A
      * capturing [phase] is published a moment earlier, while the start can still be refused.
      */
-    val isLocationConfirmed: Boolean = false
+    val isLocationConfirmed: Boolean = false,
+    /**
+     * Tells a start that failed before it had a session from the next one: that may fail in the same
+     * way before anyone saw that there was a next ([isStartLost]).
+     */
+    val failedStartId: Int? = null
 ) {
     val isActive: Boolean
         get() = when (phase) {
@@ -82,6 +87,17 @@ data class RecordingSessionState(
 
     val isCapturingFixes: Boolean
         get() = isActive && phase.isCapturingFixes
+
+    /**
+     * A Start came to nothing: there is no recording, and only this says so until the hiker dismisses
+     * it ([RecordingController.dismissFailure]) or starts again. Not one that ended on a location
+     * question: that no was the hiker's own, given where they were asked.
+     */
+    val isStartLost: Boolean
+        get() = phase == RecordingPhase.FAILED &&
+            sessionId == null &&
+            failure != RecordingFailure.LocationDenied &&
+            failure != RecordingFailure.PreciseLocationRequired
 
     /** Capturing, with the service and location behind it: no longer a start that may yet fail. */
     val isRunning: Boolean

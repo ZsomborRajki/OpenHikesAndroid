@@ -125,63 +125,21 @@ class InterruptedHikeNoticeTest {
         }
     }
 
+    /** The recording screen's sheet may be lowered to its header, with the words out of sight. */
     @Test
-    fun aStartThatFailsBehindTheMapWaitsToBeReadThere() = runTest {
+    fun aStartThatFailedBehindTheRecordingScreenIsToldUntilTheHikerDismissesIt() = runTest {
         val notice = startedNotice()
         notice.onAppForegrounded()
-
-        publish(notStarted(RecordingFailure.Save("database or disk is full")))
-        assertThat(notice.isFailedStartUnseen.value).isTrue()
-        assertThat(shade.told).isEmpty()
-
-        notice.onFailedStartSeen()
-        assertThat(notice.isFailedStartUnseen.value).isFalse()
-        notice.onAppBackgrounded()
-        assertThat(shade.told).isEmpty()
-    }
-
-    /** Without notifications allowed the app is the only one to tell, so it tells whatever was posted. */
-    @Test
-    fun aFailedStartToldInANotificationStillWaitsToBeReadInTheApp() = runTest {
-        val notice = startedNotice()
-        publish(notStarted(RecordingFailure.StartRefused))
-        assertThat(shade.recording).isEqualTo(HikeInterruption.NOT_STARTED)
-
-        notice.onAppForegrounded()
-        assertThat(notice.isFailedStartUnseen.value).isTrue()
-
-        notice.onFailedStartSeen()
-        assertThat(notice.isFailedStartUnseen.value).isFalse()
-        assertThat(shade.recording).isNull()
-    }
-
-    @Test
-    fun aFailedStartReadOnTheRecordingScreenOrTriedAgainHasNoMoreToSay() = runTest {
-        val notice = startedNotice()
-        notice.onAppForegrounded()
-
         publish(notStarted(RecordingFailure.StartRefused))
         notice.onRecordingScreenSeen(recording.state.value)
-        assertThat(notice.isFailedStartUnseen.value).isFalse()
 
+        notice.onAppBackgrounded()
+        assertThat(shade.recording).isEqualTo(HikeInterruption.NOT_STARTED)
+
+        notice.onRecordingScreenSeen(recording.state.value)
+        assertThat(shade.recording).isEqualTo(HikeInterruption.NOT_STARTED)
         publish(NOTHING_LEFT)
-        publish(notStarted(RecordingFailure.StartRefused))
-        assertThat(notice.isFailedStartUnseen.value).isTrue()
-        publish(RUNNING)
-        assertThat(notice.isFailedStartUnseen.value).isFalse()
-    }
-
-    @Test
-    fun aRecordingThatBeganIsNoFailedStart() = runTest {
-        val notice = startedNotice()
-        notice.onAppForegrounded()
-
-        publish(failed(STORAGE_FULL))
-        assertThat(notice.isFailedStartUnseen.value).isFalse()
-
-        publish(NOTHING_LEFT)
-        publish(notStarted(RecordingFailure.LocationDenied))
-        assertThat(notice.isFailedStartUnseen.value).isFalse()
+        assertThat(shade.recording).isNull()
     }
 
     /** Denied where the hiker was asked, for a recording that never was: the screen has said it. */

@@ -1,8 +1,6 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.HikeId
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * A hike that stopped without the hiker asking, as [InterruptedHikeNotice] tells of it: a recording,
@@ -47,24 +45,6 @@ interface InterruptedHikeNotifier {
     fun withdrawRecording()
 
     fun withdrawWalk()
-}
-
-/**
- * A Start that came to nothing, for the map to say to a hiker who went Back before the recording
- * screen could: there is no recording, so the activity capsule has nothing to show.
- */
-interface FailedStartNotice {
-    /** A Start came to nothing, and the hiker has not read so in the app yet. */
-    val isFailedStartUnseen: StateFlow<Boolean>
-
-    /** The hiker has read it on the map. */
-    fun onFailedStartSeen()
-
-    /** Nothing ever failed. */
-    object None : FailedStartNotice {
-        override val isFailedStartUnseen: StateFlow<Boolean> = MutableStateFlow(false)
-        override fun onFailedStartSeen() = Unit
-    }
 }
 
 /** What the recording screen says to [InterruptedHikeNotice] once the hiker has had the time to read it. */

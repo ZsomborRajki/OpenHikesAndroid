@@ -149,6 +149,7 @@ internal class RecordingSessionRuntime(
     /** The seed of a start that failed before any session took it. */
     val seedRetry = SeedRetry()
     private var carriedSeedAskedAt: Int = 0
+    private var failedStarts: Int = 0
 
     /**
      * Hands [seed] to the start asked for at [askedAt] ([SeedRetry.markAsked]), letting go of any seed
@@ -304,7 +305,8 @@ internal class RecordingSessionRuntime(
             isAutoPaused = false,
             isLocationOff = false,
             failure = failure,
-            canRetrySave = pendingPreparedSave != null
+            canRetrySave = pendingPreparedSave != null,
+            failedStartId = if (previous.sessionId == null) ++failedStarts else null
         )
         notificationController.endRecording()
         onRecordingFailed?.invoke()

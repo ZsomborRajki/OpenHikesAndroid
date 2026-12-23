@@ -608,8 +608,10 @@ decision diverges them:
   recording that fails in a living process, is told in one dismissible
   notification while the app is off screen (`InterruptedHikeNotice`), except
   what the hiker had paused or has seen waiting on the recording screen. So is a
-  Start that came to nothing, which the map also says in a dialog once the
-  recording screen is closed: there is no activity capsule to say it. After a
+  Start that came to nothing (`RecordingSessionState.isStartLost`), which the
+  map also says in a dialog once the recording screen is closed: there is no
+  activity capsule to say it. It is over only once dismissed or started anew.
+  After a
   reboot or an app update, which restart no service,
   `InterruptedHikeCheckReceiver` only tells. `RecordingForegroundService`’s KDoc
   says what Android allows and why.
