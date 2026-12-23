@@ -19,7 +19,8 @@ internal fun dormantPlaceSources(): TrailMakerPlaceSources = TrailMakerPlaceSour
 
 /**
  * [TrailDraftPhotoStaging] in a temporary directory of its own: each drawing a directory in it,
- * deleted at once when discarded, after cancelling any search still writing there.
+ * deleted when discarded, after cancelling any search still writing there: at once, or as soon as
+ * a save still copying out of it ends.
  */
 internal class TemporaryPhotoStaging : TrailDraftPhotoStaging {
     val root: File = Files.createTempDirectory("trail-draft-photos").toFile()
@@ -27,8 +28,12 @@ internal class TemporaryPhotoStaging : TrailDraftPhotoStaging {
 
     override suspend fun createDirectory(): File = Files.createTempDirectory(root.toPath(), "maker").toFile()
 
-    override fun discard(directory: File, pending: Job?) {
+    override fun discard(directory: File, pending: Job?, save: Job?) {
         pending?.cancel()
+        if (save == null) delete(directory) else save.invokeOnCompletion { delete(directory) }
+    }
+
+    private fun delete(directory: File) {
         directory.deleteRecursively()
         discarded.add(directory)
     }

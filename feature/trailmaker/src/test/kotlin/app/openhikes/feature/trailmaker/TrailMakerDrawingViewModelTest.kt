@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -215,7 +216,7 @@ class TrailMakerDrawingViewModelTest {
         maker.onAction(TrailMakerAction.OpenSaveDialog)
         var savedId: HikeId? = null
         maker.onConfirmSave { savedId = it }
-        advanceUntilIdle()
+        runCurrent()
         assertThat(savedId).isNull()
         gate.complete(Unit)
         advanceUntilIdle()
