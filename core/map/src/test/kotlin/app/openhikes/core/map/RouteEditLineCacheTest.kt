@@ -1,11 +1,7 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.RouteBoundary
-import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
-import app.openhikes.core.model.RouteProfile
-import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimSpan
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -53,16 +49,69 @@ class RouteEditLineCacheTest {
             val updated = cache.update(line, line.keptBetween(start, end), picked = null).parts()
             val sent = updated.filterNot { it in parts }
             assertThat(sent).isNotEmpty()
-            // At most the block the handle left, now whole, and the kept and cut parts of the one it is in.
-            assertThat(sent.sumOf { it.pointCount }).isAtMost(2 * RouteEditLineCache.DEFAULT_LEGS_PER_BLOCK + 4)
+            // At most the block the handle left, now whole, the kept and cut parts of the one it is in,
+            // and those of the overview.
+            assertThat(sent.sumOf { it.pointCount })
+                .isAtMost(2 * LONG_WALK_POINTS / RouteEditLineCache.MAX_BLOCKS + RouteEditLineCache.OVERVIEW_POINTS + 9)
             parts = updated
         }
     }
 
     @Test
+    fun aMoveOnALongRecordingKeepsEveryBlockItsHandleIsNotIn() {
+        val line = lineOfRuns(LONG_WALK_POINTS)
+        val cache = RouteEditLineCache()
+        val total = line.totalDistanceMeters
+        val before = cache.update(line, line.keptBetween(total * 0.2, total * 0.9), picked = null).blocks
+        val after = cache.update(line, line.keptBetween(total * 0.21, total * 0.9), picked = null).blocks
+
+        assertThat(before).hasSize(RouteEditLineCache.MAX_BLOCKS)
+        assertThat(before.indices.filter { after[it] !== before[it] }).containsExactly(1)
+    }
+
+    @Test
+    fun aLineInSeveralBlocksIsDrawnOnceMoreInOneLineForEachRunThroughFewOfItsPoints() {
+        val line = lineOfRuns(3_000, 1, 6_000)
+        val cache = RouteEditLineCache()
+        val total = line.totalDistanceMeters
+
+        for ((start, end) in listOf(0.0 to total, 12.3 to total - 45.6, total / 2 + 3.0 to total / 2 + 9.0)) {
+            val overview = requireNotNull(cache.update(line, line.keptBetween(start, end), picked = null).overview)
+            val kept = requireNotNull(overview.kept).lines
+            val cut = overview.cut?.lines.orEmpty()
+
+            assertThat(kept.size).isAtMost(line.trailRuns.walkedRuns.size)
+            assertThat((kept + cut).sumOf { it.size }).isAtMost(RouteEditLineCache.OVERVIEW_POINTS + 10)
+            assertThat(kept.sumOf(::lengthMeters)).isWithin(0.5).of(end - start)
+            assertThat((kept + cut).sumOf(::lengthMeters)).isWithin(0.5).of(total)
+            for (drawn in kept + cut) assertThat(drawn.map { it.longitude }.distinct()).hasSize(1)
+        }
+    }
+
+    @Test
+    fun aLineShortEnoughForOneBlockIsDrawnFromItAtEveryZoom() {
+        val line = lineOfRuns(RouteEditLineCache.MIN_LEGS_PER_BLOCK + 1)
+        val geometry = RouteEditLineCache().update(line, RouteTrimSpan.whole(line), picked = null)
+
+        assertThat(geometry.overview).isNull()
+        assertThat(geometry.blocks.single().zooms).isEqualTo(MapZoomRange())
+    }
+
+    @Test
+    fun aTrimThatKeepsNothingLeavesTheWholeLineCut() {
+        val line = lineOfRuns(12, 12)
+        val geometry = RouteEditLineCache(minLegsPerBlock = 8).update(line, kept = null, picked = null)
+
+        assertThat(geometry.blocks.mapNotNull { it.kept }).isEmpty()
+        assertThat(geometry.keptPauses).isNull()
+        assertThat(geometry.blocks.sumOf { block -> block.cut!!.lines.sumOf(::lengthMeters) })
+            .isWithin(1e-3).of(line.totalDistanceMeters)
+    }
+
+    @Test
     fun aSnapshotThatMovedNoHandleSendsNothing() {
         val line = lineOfRuns(30, 30)
-        val cache = RouteEditLineCache(legsPerBlock = 8)
+        val cache = RouteEditLineCache(minLegsPerBlock = 8)
         val total = line.totalDistanceMeters
         val before = cache.update(line, line.keptBetween(50.0, total - 50.0), picked = null)
         val after = cache.update(line, line.keptBetween(50.0, total - 50.0), picked = null)
@@ -75,7 +124,7 @@ class RouteEditLineCacheTest {
     @Test
     fun theKeptLineAndTheCutEndsAreTheWholeLineAndNeitherBridgesAPause() {
         val line = lineOfRuns(12, 1, 9, 20)
-        val cache = RouteEditLineCache(legsPerBlock = 8)
+        val cache = RouteEditLineCache(minLegsPerBlock = 8)
         val total = line.totalDistanceMeters
         val runStarts = line.trailRuns.walkedRuns.map { line.distances[it.first] }
         val spots = runStarts.flatMap { listOf(it, it - 0.3, it + 0.3, it - 7.0, it + 7.0, it + 31.0) } + total
@@ -113,7 +162,7 @@ class RouteEditLineCacheTest {
     @Test
     fun aPickedStretchIsDrawnOverAWholeLineAndMovesByItsOwnBlocks() {
         val line = lineOfRuns(64)
-        val cache = RouteEditLineCache(legsPerBlock = 16)
+        val cache = RouteEditLineCache(minLegsPerBlock = 16)
         val whole = RouteTrimSpan.whole(line)
         fun pick(start: Double, end: Double) = cache.update(line, whole, line.keptBetween(start, end)).blocks
 
@@ -132,7 +181,7 @@ class RouteEditLineCacheTest {
     fun aStretchBetweenTwoPointsIsDrawnBetweenItsCuts() {
         val line = lineOfRuns(5)
         val from = line.distances[2] + 4.0
-        val cache = RouteEditLineCache(legsPerBlock = 2)
+        val cache = RouteEditLineCache(minLegsPerBlock = 2)
         val geometry = cache.update(line, line.keptBetween(from, from + 8.0), picked = null)
 
         val kept = geometry.blocks.mapNotNull { it.kept }.single().lines.single()
@@ -142,7 +191,7 @@ class RouteEditLineCacheTest {
 
     @Test
     fun anotherLineIsSplitAnew() {
-        val cache = RouteEditLineCache(legsPerBlock = 8)
+        val cache = RouteEditLineCache(minLegsPerBlock = 8)
         val long = lineOfRuns(60)
         val short = lineOfRuns(10)
         cache.update(long, long.keptBetween(100.0, 300.0), picked = null)
@@ -155,12 +204,9 @@ class RouteEditLineCacheTest {
             .isWithin(1e-3).of(short.totalDistanceMeters)
     }
 
-    private fun RouteProfile.keptBetween(start: Double, end: Double): RouteTrimSpan =
-        requireNotNull(RouteTrim.span(this, start, end))
-
     private fun RouteEditGeometry.parts(): Set<RouteEditLinePart> =
         Collections.newSetFromMap(IdentityHashMap<RouteEditLinePart, Boolean>()).also { parts ->
-            blocks.forEach { parts.addAll(listOfNotNull(it.kept, it.cut, it.picked)) }
+            (blocks + listOfNotNull(overview)).forEach { parts.addAll(listOfNotNull(it.kept, it.cut, it.picked)) }
         }
 
     private val RouteEditLinePart.pointCount: Int
@@ -174,22 +220,6 @@ class RouteEditLineCacheTest {
     }
 
     private fun GeoCoordinate.toPosition() = Position(longitude = longitude, latitude = latitude)
-
-    /** A walk due north with a pause before every run but the first, each run on a longitude of its own. */
-    private fun lineOfRuns(vararg pointCounts: Int): RouteProfile {
-        var latitude = 47.0
-        val route = pointCounts.flatMapIndexed { run, points ->
-            List(points) { index ->
-                latitude += 0.0002
-                RouteCoordinate(
-                    latitude = latitude,
-                    longitude = 12.0 + run * 0.01,
-                    boundary = if (run > 0 && index == 0) RouteBoundary.PAUSED else null
-                )
-            }
-        }
-        return RouteProfile.from(route)
-    }
 
     private companion object {
         const val LONG_WALK_POINTS = 20_000

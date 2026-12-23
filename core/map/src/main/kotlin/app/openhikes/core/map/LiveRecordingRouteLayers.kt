@@ -136,6 +136,14 @@ internal class LiveSealedGeoJsonCache(val chunksPerBlock: Int = DEFAULT_CHUNKS_P
 /** The layers of a hike's line that is drawn in blocks, each from its own source, bottom to top. */
 internal enum class RouteBlockLayerKind { BORDER, LINE, CHEVRONS, PAUSED }
 
+/** The zooms a layer is drawn at: from [min] up to [max], but not at it. */
+internal data class MapZoomRange(val min: Float = MIN, val max: Float = MAX) {
+    companion object {
+        const val MIN: Float = 0f
+        const val MAX: Float = 24f
+    }
+}
+
 /** The layers of [RouteBlockLayerKind] a walked stretch drawn as this plan says takes. */
 internal fun WalkedRouteRenderPlan.walkedLayerKinds(): List<RouteBlockLayerKind> = listOfNotNull(
     RouteBlockLayerKind.BORDER.takeIf { drawsLine && borderColor != null && borderWidthDp != null },
@@ -256,12 +264,15 @@ internal fun RouteBlockLayer(
     id: String,
     kind: RouteBlockLayerKind,
     plan: WalkedRouteRenderPlan,
-    source: GeoJsonSource
+    source: GeoJsonSource,
+    zooms: MapZoomRange = MapZoomRange()
 ) {
     when (kind) {
         RouteBlockLayerKind.BORDER -> LineLayer(
             id = id,
             source = source,
+            minZoom = zooms.min,
+            maxZoom = zooms.max,
             color = const(requireNotNull(plan.borderColor)),
             width = const(requireNotNull(plan.borderWidthDp).dp),
             opacity = const(SELECTED_OPACITY),
@@ -272,6 +283,8 @@ internal fun RouteBlockLayer(
         RouteBlockLayerKind.LINE -> LineLayer(
             id = id,
             source = source,
+            minZoom = zooms.min,
+            maxZoom = zooms.max,
             color = const(plan.lineColor),
             width = const(plan.lineWidthDp.dp),
             opacity = const(SELECTED_OPACITY),
@@ -279,29 +292,13 @@ internal fun RouteBlockLayer(
             join = const(LineJoin.Round),
             dasharray = plan.lineDashArray?.let { const(it) }
         )
-        RouteBlockLayerKind.CHEVRONS -> {
-            val chevron = requireNotNull(plan.chevronSpec)
-            val chevronPainter = remember(chevron) { RouteChevronPainter(chevron) }
-            SymbolLayer(
-                id = id,
-                source = source,
-                placement = const(SymbolPlacement.Line),
-                spacing = const(chevron.spacingDp.dp),
-                iconImage = image(
-                    value = chevronPainter,
-                    size = DpSize(chevron.iconWidthDp.dp, chevron.iconHeightDp.dp)
-                ),
-                iconOpacity = const(SELECTED_OPACITY),
-                iconRotationAlignment = const(IconRotationAlignment.Map),
-                iconPitchAlignment = const(IconPitchAlignment.Map),
-                iconKeepUpright = const(false),
-                iconAllowOverlap = const(true),
-                iconIgnorePlacement = const(true)
-            )
-        }
+        RouteBlockLayerKind.CHEVRONS ->
+            RouteBlockChevronLayer(id = id, chevron = requireNotNull(plan.chevronSpec), source = source, zooms = zooms)
         RouteBlockLayerKind.PAUSED -> LineLayer(
             id = id,
             source = source,
+            minZoom = zooms.min,
+            maxZoom = zooms.max,
             color = const(plan.lineColor),
             width = const(plan.lineWidthDp.dp),
             opacity = const(PAUSED_SEGMENT_OPACITY),
@@ -310,6 +307,35 @@ internal fun RouteBlockLayer(
             dasharray = const(listOf<Number>(PAUSED_DASH_LENGTH, PAUSED_GAP_LENGTH))
         )
     }
+}
+
+@Composable
+@MaplibreComposable
+private fun RouteBlockChevronLayer(
+    id: String,
+    chevron: RouteChevronRenderSpec,
+    source: GeoJsonSource,
+    zooms: MapZoomRange
+) {
+    val chevronPainter = remember(chevron) { RouteChevronPainter(chevron) }
+    SymbolLayer(
+        id = id,
+        source = source,
+        minZoom = zooms.min,
+        maxZoom = zooms.max,
+        placement = const(SymbolPlacement.Line),
+        spacing = const(chevron.spacingDp.dp),
+        iconImage = image(
+            value = chevronPainter,
+            size = DpSize(chevron.iconWidthDp.dp, chevron.iconHeightDp.dp)
+        ),
+        iconOpacity = const(SELECTED_OPACITY),
+        iconRotationAlignment = const(IconRotationAlignment.Map),
+        iconPitchAlignment = const(IconPitchAlignment.Map),
+        iconKeepUpright = const(false),
+        iconAllowOverlap = const(true),
+        iconIgnorePlacement = const(true)
+    )
 }
 
 internal fun toPositionLines(segments: List<List<GeoCoordinate>>): List<List<Position>> =

@@ -20,7 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * [line] is one instance until a step, an undo, or an answered check makes another line. A handle
  * moves at drag rate and only changes which of the line's points are [kept], or [picked] while a
- * stretch is chosen: no point is copied, and two snapshots are compared without reading one.
+ * stretch is chosen: no point is copied, and two snapshots are compared without reading one. A saved
+ * trim whose two ends fall on one spot keeps nothing: [kept] is `null`, and its handles still show.
  */
 @Immutable
 data class MapRouteEditOverlay(
@@ -30,7 +31,7 @@ data class MapRouteEditOverlay(
     val widthDp: Float,
     val linePattern: RouteLinePattern = RouteLinePattern.Default,
     val line: RouteProfile,
-    val kept: RouteTrimSpan = RouteTrimSpan.whole(line),
+    val kept: RouteTrimSpan? = RouteTrimSpan.whole(line),
     val picked: RouteTrimSpan? = null,
     val focusedCheckSegments: List<List<GeoCoordinate>> = emptyList(),
     val pullCoverSegments: List<List<GeoCoordinate>> = emptyList(),

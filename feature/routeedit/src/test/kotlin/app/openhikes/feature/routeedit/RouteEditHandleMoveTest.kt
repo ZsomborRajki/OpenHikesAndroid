@@ -7,6 +7,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RouteTrimSpan
@@ -31,6 +32,8 @@ class RouteEditHandleMoveTest {
     private val overlayState = RouteEditOverlayState()
     private val overlay: MapRouteEditOverlay
         get() = requireNotNull(overlayState.overlay.value)
+    private val kept: RouteTrimSpan
+        get() = requireNotNull(overlay.kept)
 
     /** Three runs of ten points, paused at points 10 and 20. */
     private val route = List(30) { index ->
@@ -50,14 +53,15 @@ class RouteEditHandleMoveTest {
         val handler = requireNotNull(overlayState.interactionHandler)
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = 160.0))
         val before = overlay
-        assertThat(before.kept.firstIndex).isEqualTo(2)
-        assertThat(before.kept.startSpot).isEqualTo(before.startHandle)
+        val keptBefore = kept
+        assertThat(keptBefore.firstIndex).isEqualTo(2)
+        assertThat(keptBefore.startSpot).isEqualTo(before.startHandle)
 
         for (point in listOf(27, 24)) {
             handler.onDragHandle(RouteTrimHandle.END, route[point].coordinate)
 
             assertThat(overlay.line).isSameInstanceAs(before.line)
-            assertThat(overlay.kept).isEqualTo(before.kept.copy(lastIndex = point))
+            assertThat(overlay.kept).isEqualTo(keptBefore.copy(lastIndex = point))
             assertThat(overlay.endHandle).isEqualTo(route[point].coordinate)
         }
     }
@@ -69,16 +73,16 @@ class RouteEditHandleMoveTest {
         val pauseAt = line.distances[20]
 
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = false, meters = pauseAt + 30.0))
-        assertThat(overlay.kept.lastIndex).isEqualTo(20)
-        assertThat(overlay.kept.endSpot).isEqualTo(overlay.endHandle)
+        assertThat(kept.lastIndex).isEqualTo(20)
+        assertThat(kept.endSpot).isEqualTo(overlay.endHandle)
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = false, meters = pauseAt))
         assertThat(overlay.kept).isEqualTo(RouteTrimSpan(firstIndex = 0, lastIndex = 19))
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = false, meters = pauseAt - 30.0))
-        assertThat(overlay.kept.lastIndex).isEqualTo(18)
+        assertThat(kept.lastIndex).isEqualTo(18)
 
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = line.distances[10]))
-        assertThat(overlay.kept.firstIndex).isEqualTo(10)
-        assertThat(overlay.kept.startSpot).isNull()
+        assertThat(kept.firstIndex).isEqualTo(10)
+        assertThat(kept.startSpot).isNull()
         assertThat(overlay.line).isSameInstanceAs(line)
     }
 
@@ -100,7 +104,7 @@ class RouteEditHandleMoveTest {
         assertThat(overlay.line.coordinates).isEqualTo(cut.line.coordinates)
         val restored = overlay.line
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = 0.0))
-        assertThat(overlay.kept).isEqualTo(cut.kept.copy(firstIndex = 0, startSpot = null))
+        assertThat(overlay.kept).isEqualTo(requireNotNull(cut.kept).copy(firstIndex = 0, startSpot = null))
         assertThat(overlay.line).isSameInstanceAs(restored)
     }
 
@@ -122,13 +126,31 @@ class RouteEditHandleMoveTest {
         }
     }
 
-    private fun TestScope.openEditor(): RouteEditViewModel {
+    @Test
+    fun aSavedTrimWhoseEndsFallOnOneSpotStillShowsTheHandlesThatOpenItAgain() = runTest(testDispatcher) {
+        val total = RouteGeometry.routeLengthMeters(route)
+        val viewModel = openEditor(RouteEdit(trimStartMeters = total + 100.0, trimEndMeters = total + 400.0))
+
+        assertThat(overlay.kept).isNull()
+        assertThat(overlay.startHandle).isEqualTo(route.last().coordinate)
+        assertThat(overlay.endHandle).isEqualTo(route.last().coordinate)
+
+        val line = overlay.line
+        requireNotNull(overlayState.interactionHandler).onDragHandle(RouteTrimHandle.START, route[23].coordinate)
+        assertThat(kept).isEqualTo(RouteTrimSpan(firstIndex = 23, lastIndex = route.lastIndex))
+        assertThat(overlay.line).isSameInstanceAs(line)
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = 0.0))
+        assertThat(overlay.kept).isEqualTo(RouteTrimSpan.whole(line))
+    }
+
+    private fun TestScope.openEditor(edit: RouteEdit? = null): RouteEditViewModel {
         val hike = Hike(
             id = HikeId("three-runs"),
             title = "Three Runs",
             distanceMeters = RouteGeometry.routeLengthMeters(route),
             dateEpochMillis = 1_780_000_000_000L,
-            route = route
+            route = route,
+            routeEdit = edit
         )
         return RouteEditViewModel(
             rawHikeId = hike.id.value,

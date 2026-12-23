@@ -135,14 +135,14 @@ class RouteEditJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_START_HANDLE).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_END_HANDLE).assertIsDisplayed()
             val overlayBefore = requireNotNull(renderer.lastRouteEditOverlay.value)
-            val keptBefore = overlayBefore.kept
+            val keptBefore = requireNotNull(overlayBefore.kept)
             val midCoordinate = overlayBefore.line.coordinates[(keptBefore.firstIndex + keptBefore.lastIndex) / 2]
             composeRule.runOnIdle {
                 renderer.simulateHandleDrag(RouteTrimHandle.START, midCoordinate)
             }
             composeRule.waitForIdle()
             val overlayAfter = requireNotNull(renderer.lastRouteEditOverlay.value)
-            assertThat(overlayAfter.kept.firstIndex).isGreaterThan(keptBefore.firstIndex)
+            assertThat(requireNotNull(overlayAfter.kept).firstIndex).isGreaterThan(keptBefore.firstIndex)
         }
     }
 

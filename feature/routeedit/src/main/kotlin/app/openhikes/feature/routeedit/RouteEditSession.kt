@@ -644,24 +644,23 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         val startHandle = spotOf(RouteTrimHandle.START)
         val endHandle = spotOf(RouteTrimHandle.END)
         if (profile == null || startHandle == null || endHandle == null) return null
-        return keptSpan(profile)?.let { kept ->
-            MapRouteEditOverlay(
-                hikeId = hikeId,
-                tintHex = tintHex,
-                borderHex = borderHex,
-                widthDp = routeWidthDp,
-                linePattern = linePattern,
-                line = profile,
-                kept = kept,
-                picked = if (isSelectingStretch) RouteTrim.span(profile, startMeters, endMeters) else null,
-                focusedCheckSegments = if (isSelectingStretch) emptyList() else focusedCheckSegments,
-                startHandle = startHandle,
-                endHandle = endHandle,
-                isSelectingStretch = isSelectingStretch
-            )
-        }
+        return MapRouteEditOverlay(
+            hikeId = hikeId,
+            tintHex = tintHex,
+            borderHex = borderHex,
+            widthDp = routeWidthDp,
+            linePattern = linePattern,
+            line = profile,
+            kept = keptSpan(profile),
+            picked = if (isSelectingStretch) RouteTrim.span(profile, startMeters, endMeters) else null,
+            focusedCheckSegments = if (isSelectingStretch) emptyList() else focusedCheckSegments,
+            startHandle = startHandle,
+            endHandle = endHandle,
+            isSelectingStretch = isSelectingStretch
+        )
     }
 
+    /** What the cuts keep of [profile]: `null` for a saved trim whose ends fall on one spot of it. */
     private fun keptSpan(profile: RouteProfile): RouteTrimSpan? = if (isSelectingStretch || !isTrimmed) {
         RouteTrimSpan.whole(profile)
     } else {
