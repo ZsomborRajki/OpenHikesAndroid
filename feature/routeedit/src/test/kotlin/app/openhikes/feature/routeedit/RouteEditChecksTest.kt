@@ -9,6 +9,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteEditOverlayState
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
@@ -19,6 +20,7 @@ import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteTrimSpan
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.toTrailRuns
 import app.openhikes.core.testing.FakeRouteStretchRouter
@@ -99,6 +101,27 @@ class RouteEditChecksTest {
         val saved = hikeRepository.observeHike(hike.id).first()!!
         assertThat(saved.routeEdit?.isOwedALook).isFalse()
         assertThat(saved.route.map { it.coordinate }).isEqualTo(TestFixtures.REVIEWABLE_TRACE)
+    }
+
+    @Test
+    fun aHandleMovedWhileACheckIsLookedAtLeavesItsStretchAsItWas() = runTest(testDispatcher) {
+        val pastThePath = List(6) { GeoCoordinate(latitude = 47.7190 + it * 0.0002, longitude = 12.83180) }
+        val (hike, rawRoute, edit) = matchedHikeFixture(TestFixtures.REVIEWABLE_TRACE + pastThePath)
+        val hikeRepository = FakeHikeRepository(listOf(hike))
+        hikeRepository.seedRawRouteForTest(hike.id, rawRoute)
+        hikeRepository.seedRouteEditForTest(hike.id, edit)
+        val overlayState = RouteEditOverlayState()
+        val viewModel = createEditViewModel(hike.id, hikeRepository, overlayState)
+        advanceUntilIdle()
+        viewModel.onAction(RouteEditAction.FocusCheck(viewModel.uiState.value.checks.first().check.id))
+        val focused = requireNotNull(overlayState.overlay.value)
+        assertThat(focused.focusedCheckSegments).isNotEmpty()
+
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = 20.0))
+
+        val moved = requireNotNull(overlayState.overlay.value)
+        assertThat(moved.kept).isNotEqualTo(focused.kept)
+        assertThat(moved.focusedCheckSegments).isSameInstanceAs(focused.focusedCheckSegments)
     }
 
     @Test
@@ -240,9 +263,10 @@ class RouteEditChecksTest {
     ) {
         testScheduler.advanceUntilIdle()
         val overlay = requireNotNull(overlayState.overlay.value)
-        assertThat(overlay.keptWalkedSegments).hasSize(2)
-        assertThat(overlay.keptPausedSegments).hasSize(1)
-        assertThat(overlay.keptWalkedSegments.flatten().map { it.longitude }).isEqualTo(expectedWalkedLongitudes)
+        assertThat(overlay.line.trailRuns.walkedRuns).hasSize(2)
+        assertThat(overlay.line.trailRuns.pausedStretches).hasSize(1)
+        assertThat(overlay.line.coordinates.map { it.longitude }).isEqualTo(expectedWalkedLongitudes)
+        assertThat(overlay.kept).isEqualTo(RouteTrimSpan(firstIndex = 0, lastIndex = 3))
         assertThat(viewModel.rangeState.value.displayedDistanceMeters).isWithin(0.05).of(22.24)
     }
 
@@ -271,7 +295,7 @@ class RouteEditChecksTest {
         assertThat(secondVisit.uiState.value.checks.map { it.check.choice })
             .containsExactly(RouteCheck.Choice.Matched, RouteCheck.Choice.Gps)
             .inOrder()
-        assertThat(overlayState.overlay.value?.keptWalkedSegments?.flatten()?.map { it.longitude })
+        assertThat(overlayState.overlay.value?.line?.coordinates?.map { it.longitude })
             .containsExactly(12.8317, 12.8317, 12.8318, 12.8318)
             .inOrder()
 
@@ -298,7 +322,7 @@ class RouteEditChecksTest {
         assertThat(thirdVisit.uiState.value.hasOriginal).isFalse()
         thirdVisit.onAction(RouteEditAction.ChooseCheck(checkId = 1, choice = RouteCheck.Choice.Gps))
         testScheduler.advanceUntilIdle()
-        assertThat(overlayState.overlay.value?.keptWalkedSegments?.flatten()?.map { it.longitude })
+        assertThat(overlayState.overlay.value?.line?.coordinates?.map { it.longitude })
             .containsExactly(12.8317, 12.8317, 12.8318, 12.8318)
             .inOrder()
     }
@@ -343,13 +367,15 @@ class RouteEditChecksTest {
             ).prepared
     }
 
-    private fun matchedHikeFixture(): Triple<Hike, List<app.openhikes.core.model.RouteCoordinate>, RouteEdit> {
+    private fun matchedHikeFixture(
+        trace: List<GeoCoordinate> = TestFixtures.REVIEWABLE_TRACE
+    ): Triple<Hike, List<app.openhikes.core.model.RouteCoordinate>, RouteEdit> {
         val graph = fixtureJson.decodeFromString(
             TrailGraph.serializer(),
             TestFixtures.thumseeRidgePathGraphJson()
         )
         val baseMillis = 1_780_000_000_000L
-        val points = TestFixtures.REVIEWABLE_TRACE.mapIndexed { idx, coord ->
+        val points = trace.mapIndexed { idx, coord ->
             RecordingPoint(
                 latitude = coord.latitude,
                 longitude = coord.longitude,

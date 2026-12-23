@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,6 +48,7 @@ import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.overlay.MapOverlayScope
+import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.Position
@@ -77,44 +79,73 @@ internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEdi
     val overlay by routeEditOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
 
-    val cutSegments = remember(current.cutLeadingSegments, current.cutTrailingSegments) {
-        current.cutLeadingSegments + current.cutTrailingSegments
+    val lineCache = remember { RouteEditLineCache() }
+    val geometry = remember(current.line, current.kept, current.picked) {
+        lineCache.update(line = current.line, kept = current.kept, picked = current.picked)
     }
-    if (cutSegments.isNotEmpty()) {
-        RouteEditLineLayer(
-            id = "route-edit-cut-ends",
-            segments = cutSegments,
-            color = CutOverlayColor,
-            widthDp = current.widthDp + CUT_WIDTH_BONUS_DP,
-            opacity = CUT_OVERLAY_OPACITY,
-            cap = LineCap.Butt
-        )
+    geometry.blocks.forEachIndexed { index, block ->
+        block.cut?.let { cut ->
+            key("cut", index) {
+                RouteEditLineLayer(
+                    id = "route-edit-cut-ends-$index",
+                    data = cut.data,
+                    color = CutOverlayColor,
+                    widthDp = current.widthDp + CUT_WIDTH_BONUS_DP,
+                    opacity = CUT_OVERLAY_OPACITY,
+                    cap = LineCap.Butt
+                )
+            }
+        }
     }
-
-    if (current.keptWalkedSegments.isNotEmpty() || current.keptPausedSegments.isNotEmpty()) {
-        val keptRoute = remember(current) { current.keptRouteOverlay() }
-        RouteOverlayLayers(routes = listOf(keptRoute), outline = outline, idPrefix = "edit-kept-")
-    }
+    KeptLineLayers(current, geometry, outline)
 
     if (current.pullCoverSegments.isNotEmpty()) {
         val coverWidthDp = remember(current, outline) { routeEditPullCoverWidthDp(current, outline) }
         RouteEditLineLayer(
             id = "route-edit-pull-cover",
-            segments = current.pullCoverSegments,
+            data = rememberLineData(current.pullCoverSegments),
             color = CutOverlayColor,
             widthDp = coverWidthDp,
             opacity = 1f,
             cap = LineCap.Butt
         )
     }
-    RouteEditHighlightLayers(current)
+    RouteEditHighlightLayers(current, geometry)
 }
 
-/** The line kept, drawn as the selected hike's line is. */
-private fun MapRouteEditOverlay.keptRouteOverlay(): MapRouteOverlay = MapRouteOverlay(
+/** Draws the line kept, block by block and each kind of layer over all of them before the next kind. */
+@Composable
+@MaplibreComposable
+private fun KeptLineLayers(current: MapRouteEditOverlay, geometry: RouteEditGeometry, outline: MapLineOutline) {
+    val plan = remember(current.tintHex, current.borderHex, current.widthDp, current.linePattern, outline) {
+        buildWalkedRouteRenderPlan(current.keptRouteStyle(), outline)
+    }
+    val sources = geometry.blocks.mapIndexed { index, block ->
+        key(index) { block.kept?.let { rememberGeoJsonSource(data = it.data) } }
+    }
+    for (kind in plan.walkedLayerKinds()) {
+        sources.forEachIndexed { index, source ->
+            if (source != null) {
+                val id = "route-edit-kept-${kind.name.lowercase()}-$index"
+                key(id) { RouteBlockLayer(id = id, kind = kind, plan = plan, source = source) }
+            }
+        }
+    }
+    geometry.keptPauses?.let { pauses ->
+        RouteBlockLayer(
+            id = "route-edit-kept-pauses",
+            kind = RouteBlockLayerKind.PAUSED,
+            plan = plan,
+            source = rememberGeoJsonSource(data = pauses.data)
+        )
+    }
+}
+
+/** The kept line's look, the selected hike's line's, without its points: only a plan is made of it. */
+private fun MapRouteEditOverlay.keptRouteStyle(): MapRouteOverlay = MapRouteOverlay(
     hikeId = hikeId,
-    walkedSegments = keptWalkedSegments,
-    pausedSegments = keptPausedSegments,
+    walkedSegments = emptyList(),
+    pausedSegments = emptyList(),
     tintHex = tintHex,
     borderHex = borderHex,
     widthDp = widthDp,
@@ -129,7 +160,7 @@ private fun MapRouteEditOverlay.keptRouteOverlay(): MapRouteOverlay = MapRouteOv
  * and in white once a line nobody picked a border for was outlined white over a dark map.
  */
 internal fun routeEditPullCoverWidthDp(overlay: MapRouteEditOverlay, outline: MapLineOutline): Float {
-    val plan = buildWalkedRouteRenderPlan(overlay.keptRouteOverlay(), outline)
+    val plan = buildWalkedRouteRenderPlan(overlay.keptRouteStyle(), outline)
     val lineExtentDp = if (plan.drawsLine) plan.borderWidthDp ?: plan.lineWidthDp else 0f
     val chevronExtentDp = plan.chevronSpec?.let { chevron ->
         chevron.halfWidthDp * 2f + (chevron.borderStrokeWidthDp ?: chevron.strokeWidthDp)
@@ -139,21 +170,25 @@ internal fun routeEditPullCoverWidthDp(overlay: MapRouteEditOverlay, outline: Ma
 
 @Composable
 @MaplibreComposable
-private fun RouteEditHighlightLayers(current: MapRouteEditOverlay) {
-    if (current.pickedStretchSegments.isNotEmpty()) {
-        RouteEditLineLayer(
-            id = "route-edit-picked-stretch",
-            segments = current.pickedStretchSegments,
-            color = StretchAccentColor,
-            widthDp = STRETCH_LINE_WIDTH_DP,
-            dashed = true
-        )
+private fun RouteEditHighlightLayers(current: MapRouteEditOverlay, geometry: RouteEditGeometry) {
+    geometry.blocks.forEachIndexed { index, block ->
+        block.picked?.let { picked ->
+            key("picked", index) {
+                RouteEditLineLayer(
+                    id = "route-edit-picked-stretch-$index",
+                    data = picked.data,
+                    color = StretchAccentColor,
+                    widthDp = STRETCH_LINE_WIDTH_DP,
+                    dashed = true
+                )
+            }
+        }
     }
 
     if (current.pullBandCoordinates.size >= 2) {
         RouteEditLineLayer(
             id = "route-edit-pull-band",
-            segments = listOf(current.pullBandCoordinates),
+            data = rememberLineData(listOf(current.pullBandCoordinates)),
             color = StretchAccentColor,
             widthDp = PULL_BAND_WIDTH_DP,
             dashed = true
@@ -163,7 +198,7 @@ private fun RouteEditHighlightLayers(current: MapRouteEditOverlay) {
     if (current.focusedCheckSegments.isNotEmpty()) {
         RouteEditLineLayer(
             id = "route-edit-focused-check",
-            segments = current.focusedCheckSegments,
+            data = rememberLineData(current.focusedCheckSegments),
             color = StretchAccentColor,
             widthDp = STRETCH_LINE_WIDTH_DP,
             dashed = true
@@ -172,17 +207,20 @@ private fun RouteEditHighlightLayers(current: MapRouteEditOverlay) {
 }
 
 @Composable
+private fun rememberLineData(segments: List<List<GeoCoordinate>>): GeoJsonData =
+    remember(segments) { buildMultiLineFeatureCollection(segments) }
+
+@Composable
 @MaplibreComposable
 private fun RouteEditLineLayer(
     id: String,
-    segments: List<List<GeoCoordinate>>,
+    data: GeoJsonData,
     color: Color,
     widthDp: Float,
     opacity: Float = 1f,
     cap: LineCap = LineCap.Round,
     dashed: Boolean = false
 ) {
-    val data = remember(segments) { buildMultiLineFeatureCollection(segments) }
     val source = rememberGeoJsonSource(data = data)
     if (dashed) {
         LineLayer(

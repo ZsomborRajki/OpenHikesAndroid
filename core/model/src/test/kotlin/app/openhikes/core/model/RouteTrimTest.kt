@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class RouteTrimTest {
@@ -95,6 +96,37 @@ class RouteTrimTest {
         )
         assertThat(stripped).hasSize(2)
         assertThat(stripped.last().latitude).isWithin(1e-6).of(47.71942)
+    }
+
+    @Test
+    fun aSpanNamesExactlyThePointsATrimKeeps() {
+        val route = List(9) { index ->
+            RouteCoordinate(
+                latitude = 47.71842 + index * 0.0005,
+                longitude = 12.83177 + if (index >= 4) 0.01 else 0.0,
+                timestampEpochMillis = baseMillis + index * 60_000L,
+                boundary = if (index == 1 || index == 4 || index == 5) RouteBoundary.PAUSED else null
+            )
+        }
+        val line = RouteProfile.from(route)
+        val distances = line.distances
+        val spots = distances.flatMap { listOf(it, it - 0.3, it + 0.3, it + 20.0, it + 35.0) }.distinct()
+
+        for (takingOff in listOf(RouteTrim.EndPauses.NONE, RouteTrim.EndPauses.START)) {
+            for (start in spots) {
+                for (end in spots) {
+                    val span = RouteTrim.span(line, start, end, takingOff)
+                    val named = span?.run {
+                        val whole = (firstIndex..lastIndex).map(line.coordinates::get)
+                        listOfNotNull(startSpot) + whole + listOfNotNull(endSpot)
+                    }
+                    assertWithMessage("$start m to $end m, $takingOff")
+                        .that(named.orEmpty())
+                        .isEqualTo(RouteTrim.trimmed(route, start, end, distances, takingOff).map { it.coordinate })
+                    assertThat(span?.pointCount ?: 0).isEqualTo(named.orEmpty().size)
+                }
+            }
+        }
     }
 
     @Test

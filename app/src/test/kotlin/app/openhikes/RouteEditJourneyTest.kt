@@ -135,13 +135,14 @@ class RouteEditJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_START_HANDLE).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_END_HANDLE).assertIsDisplayed()
             val overlayBefore = requireNotNull(renderer.lastRouteEditOverlay.value)
-            val midCoordinate = overlayBefore.keptWalkedSegments.first().let { it[it.size / 2] }
+            val keptBefore = overlayBefore.kept
+            val midCoordinate = overlayBefore.line.coordinates[(keptBefore.firstIndex + keptBefore.lastIndex) / 2]
             composeRule.runOnIdle {
                 renderer.simulateHandleDrag(RouteTrimHandle.START, midCoordinate)
             }
             composeRule.waitForIdle()
             val overlayAfter = requireNotNull(renderer.lastRouteEditOverlay.value)
-            assertThat(overlayAfter.cutLeadingSegments).isNotEmpty()
+            assertThat(overlayAfter.kept.firstIndex).isGreaterThan(keptBefore.firstIndex)
         }
     }
 
@@ -241,7 +242,7 @@ class RouteEditJourneyTest {
 
             // Pull the line on the map through a new spot.
             val overlay = requireNotNull(renderer.lastRouteEditOverlay.value)
-            val routePoint = overlay.keptWalkedSegments.first().let { it[it.size / 2] }
+            val routePoint = overlay.line.coordinates.let { it[it.size / 2] }
             val pulledTo = GeoCoordinate(routePoint.latitude + 0.004, routePoint.longitude)
             composeRule.runOnIdle {
                 assertThat(renderer.simulateRoutePull(routePoint, pulledTo)).isTrue()
