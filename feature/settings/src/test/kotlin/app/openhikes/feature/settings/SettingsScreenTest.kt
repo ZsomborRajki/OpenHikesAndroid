@@ -41,6 +41,7 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
@@ -63,6 +64,7 @@ class SettingsScreenTest {
         var category by mutableStateOf(SettingsCategory.HIKING)
         var wentBack = false
         var autoPauseChanged: Boolean? = null
+        var junctionWarningsChanged: Boolean? = null
         var savePhotosChanged: Boolean? = null
         var commonsPhotosChanged: Boolean? = null
 
@@ -77,6 +79,7 @@ class SettingsScreenTest {
                     ),
                     onBack = { wentBack = true },
                     onAutoPauseChange = { autoPauseChanged = it },
+                    onJunctionWarningsChange = { junctionWarningsChanged = it },
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
@@ -93,6 +96,13 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOn().performClick()
         assertThat(autoPauseChanged).isFalse()
+
+        // Off until the hiker turns it on, for the voice on the phone and the taps on the watch alike.
+        composeRule.onNodeWithTag(OpenHikesTestTags.JUNCTION_WARNINGS_TOGGLE)
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        assertThat(junctionWarningsChanged).isTrue()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE).performScrollTo().assertIsOff()
 
@@ -154,6 +164,7 @@ class SettingsScreenTest {
 
         assertThat(offeredSwitches).containsExactly(
             OpenHikesTestTags.AUTO_PAUSE_TOGGLE,
+            OpenHikesTestTags.JUNCTION_WARNINGS_TOGGLE,
             OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
             OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
             OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
@@ -353,7 +364,8 @@ class SettingsScreenTest {
             healthConnectGateway = FakeHealthConnectGateway(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            trailWalkController = FakeTrailWalkController()
         )
 
         composeRule.setContent {

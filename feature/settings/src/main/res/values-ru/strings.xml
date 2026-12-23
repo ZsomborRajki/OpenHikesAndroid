@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Не сейчас</string>
     <string name="settings_live_updates_title">Обновления в реальном времени</string>
     <string name="settings_live_updates_summary">Показывает расстояние, время и прогресс на тропе в постоянном уведомлении во время записи или движения по тропе.</string>
+    <string name="settings_junction_warnings_summary">Подсказывает, куда идти, перед каждым перекрестком, пока вы идете по тропе. На часах вы почувствуете легкое постукивание по запястью.</string>
     <string name="settings_keep_screen_awake_title">Не выключать экран</string>
     <string name="settings_keep_screen_awake_summary">Не дает экрану погаснуть, пока поход активен на переднем плане. Расходует больше заряда.</string>
     <string name="settings_offline_maps_title">Офлайн-карты</string>

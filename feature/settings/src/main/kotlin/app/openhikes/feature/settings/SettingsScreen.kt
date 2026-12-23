@@ -51,6 +51,7 @@ import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.legalPages
@@ -115,6 +116,7 @@ internal fun SettingsCategoryRoute(
         uiState = uiState,
         onBack = onBack,
         onAutoPauseChange = viewModel::onAutoPauseChange,
+        onJunctionWarningsChange = viewModel::onJunctionWarningsChange,
         onHikeRemindersChange = viewModel::onHikeRemindersChange,
         onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
         onKeepScreenAwakeChange = viewModel::onKeepScreenAwakeChange,
@@ -198,6 +200,7 @@ fun SettingsCategoryScreen(
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onJunctionWarningsChange: (Boolean) -> Unit = {},
     onOpenOfflineMaps: () -> Unit = {},
     onRetrySave: () -> Unit = {},
     onDismissSaveError: () -> Unit = {},
@@ -227,6 +230,7 @@ fun SettingsCategoryScreen(
                 uiState = uiState,
                 onAutoPauseChange = onAutoPauseChange,
                 onMotionSensorsClick = onMotionSensorsClick,
+                onJunctionWarningsChange = onJunctionWarningsChange,
                 onKeepScreenAwakeChange = onKeepScreenAwakeChange
             )
             SettingsCategory.NOTIFICATIONS -> SettingsNotificationsSection(
@@ -311,6 +315,7 @@ private fun SettingsHikingSection(
     uiState: SettingsUiState,
     onAutoPauseChange: (Boolean) -> Unit,
     onMotionSensorsClick: () -> Unit,
+    onJunctionWarningsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit
 ) {
     val settings = uiState.settings
@@ -332,6 +337,14 @@ private fun SettingsHikingSection(
                 opensSystemSettings = tap == MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS
             )
         }
+        SectionDivider()
+        SettingsSwitchRow(
+            title = stringResource(CoreUiR.string.sheet_action_junction_warnings),
+            summary = stringResource(R.string.settings_junction_warnings_summary),
+            checked = settings.junctionWarningsEnabled,
+            onCheckedChange = onJunctionWarningsChange,
+            testTag = OpenHikesTestTags.JUNCTION_WARNINGS_TOGGLE
+        )
         SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_keep_screen_awake_title),

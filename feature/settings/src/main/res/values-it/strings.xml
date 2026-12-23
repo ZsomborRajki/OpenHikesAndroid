@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Non ora</string>
     <string name="settings_live_updates_title">Aggiornamenti in tempo reale</string>
     <string name="settings_live_updates_summary">Mostra distanza, tempo trascorso e avanzamento sul sentiero in una notifica continua mentre registri o segui un sentiero.</string>
+    <string name="settings_junction_warnings_summary">Indica da che parte andare prima di ogni incrocio mentre segui un sentiero. Sull’orologio senti un tocco al polso.</string>
     <string name="settings_keep_screen_awake_title">Mantieni lo schermo acceso</string>
     <string name="settings_keep_screen_awake_summary">Mantiene acceso lo schermo mentre un’escursione è attiva in primo piano. Consuma più batteria.</string>
     <string name="settings_offline_maps_title">Mappe offline</string>

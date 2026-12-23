@@ -39,6 +39,7 @@
     <string name="settings_background_tracking_disclosure_steps">To turn it on, allow location and notifications when Android asks, then choose “%1$s” in the settings it opens.</string>
     <string name="settings_background_tracking_disclosure_continue">Continue</string>
     <string name="settings_background_tracking_disclosure_not_now">Not Now</string>
+    <string name="settings_junction_warnings_summary">Says which way to go before each junction while you follow a trail. On your watch, you feel a tap on your wrist.</string>
     <string name="settings_keep_screen_awake_title">Keep the Screen On</string>
     <string name="settings_keep_screen_awake_summary">Keeps the display awake while a hike is active in the foreground. Uses more battery.</string>
 

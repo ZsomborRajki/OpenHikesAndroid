@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Teď ne</string>
     <string name="settings_live_updates_title">Živé aktualizace</string>
     <string name="settings_live_updates_summary">Během záznamu nebo sledování zobrazuje vzdálenost, uplynulý čas a postup na trase v trvalém oznámení.</string>
+    <string name="settings_junction_warnings_summary">Při sledování trasy řekne před každým rozcestím, kudy jít. Na hodinkách ucítíte klepnutí na zápěstí.</string>
     <string name="settings_keep_screen_awake_title">Nechat obrazovku zapnutou</string>
     <string name="settings_keep_screen_awake_summary">Nechá displej zapnutý, dokud je túra aktivní v popředí. Spotřebovává více baterie.</string>
     <string name="settings_offline_maps_title">Offline mapy</string>
