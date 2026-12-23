@@ -370,6 +370,13 @@ decision diverges them:
   renders OpenHikes’s PMTiles vector tiles, custom Carto/outdoor styles,
   on-device shaded relief and contour overlays, Waymarked-style hiking-route
   overlays, and offline country archives natively on GPU.
+- **Light and dark maps:** a launch in dark mode opens OpenHikes Dark, and one in
+  light mode OpenHikes, until the hiker picks a map. A pick is saved with the
+  phone’s theme at that moment (`MapStyleChoice`): one that went along with the
+  theme switches to its light or dark counterpart at the next launch in the
+  other theme, one made against it stays, as do the maps drawn one way only.
+  `DarkModeAtLaunch` says what counts as a launch; the map never switches while
+  the app is open. Every reader gets the outcome as `UserSettings.mapStyleId`.
 - **Terrain styles (shaded relief & contours):** Android’s *OpenHikes Terrain*
   and *OpenHikes Terrain Dark* styles do not raise a 3D terrain surface when
   the camera pitches; the map remains flat. Instead, `OpenHikesVectorBaseLayers`

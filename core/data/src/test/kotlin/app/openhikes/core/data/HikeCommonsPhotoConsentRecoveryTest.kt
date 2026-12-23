@@ -196,7 +196,8 @@ class HikeCommonsPhotoConsentRecoveryTest {
         val repo = OfflineFirstUserSettingsRepository(
             OpenHikesPreferencesDataSource(dataStore),
             dispatcher,
-            RegionalUnitsSource(flowOf(RegionalUnits()))
+            RegionalUnitsSource(flowOf(RegionalUnits())),
+            DarkModeAtLaunch { false }
         )
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
         if (::photosDir.isInitialized) photosDir.deleteRecursively()

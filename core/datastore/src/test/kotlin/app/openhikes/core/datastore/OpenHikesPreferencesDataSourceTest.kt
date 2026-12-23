@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStoreFactory
 import app.openhikes.core.datastore.di.DataStoreModule
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.model.MapStyleChoice
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.UserSettings
@@ -53,7 +54,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.autoSaveTilesEnabled).isFalse()
         assertThat(settings.savePhotosToLibrary).isFalse()
         assertThat(settings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
-        assertThat(settings.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        assertThat(settings.mapStyleChoice).isNull()
         assertThat(settings.hikeListSort).isEqualTo(HikeListSort.NEWEST)
         assertThat(settings.routeColoring).isEqualTo(RouteColoring.ELEVATION)
         assertThat(settings.offlineCountriesExtraDetail).isTrue()
@@ -81,6 +82,19 @@ class OpenHikesPreferencesDataSourceTest {
     }
 
     @Test
+    fun aMapPickedBeforeThePhonesThemeWasKeptIsReadWithoutOne() = runTest {
+        val dataStore = createDataStore(backgroundScope, tempFolder.newFile("prefs_map_style.pb"))
+        dataStore.updateData { it.copy { mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK } }
+        val dataSource = OpenHikesPreferencesDataSource(dataStore)
+
+        assertThat(dataSource.userSettings.first().mapStyleChoice)
+            .isEqualTo(MapStyleChoice(MapStyleId.OPENHIKES_TERRAIN_DARK, pickedInDarkMode = null))
+
+        dataSource.setMapStyleChoice(MapStyleChoice(MapStyleId.OPENHIKES_TERRAIN_DARK, pickedInDarkMode = true))
+        assertThat(dataSource.userSettings.first().mapStyleChoice?.pickedInDarkMode).isTrue()
+    }
+
+    @Test
     fun distinguishesUnsetFromExplicitFalseOnDefaultTrueSettings() = runTest {
         val file = tempFolder.newFile("prefs_false.pb")
         val writerScope = CoroutineScope(coroutineContext + Job())
@@ -94,7 +108,7 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setKeepScreenAwake(true)
         firstSource.setAutoSaveTilesEnabled(true)
         firstSource.setSavePhotosToLibrary(true)
-        firstSource.setMapStyleId("custom-topo")
+        firstSource.setMapStyleChoice(MapStyleChoice("custom-topo", pickedInDarkMode = false))
         firstSource.setHikeListSort(HikeListSort.HILLIEST)
         firstSource.setRouteColoring(RouteColoring.DIFFICULTY)
         firstSource.setOfflineCountriesExtraDetail(false)
@@ -134,7 +148,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.motionDisclosureAcceptedVersion).isEqualTo(2)
         assertThat(reloaded.commonsPhotosEnabled).isFalse()
         assertThat(reloaded.backgroundTrailTrackingEnabled).isTrue()
-        assertThat(reloaded.mapStyleId).isEqualTo("custom-topo")
+        assertThat(reloaded.mapStyleChoice).isEqualTo(MapStyleChoice("custom-topo", pickedInDarkMode = false))
         assertThat(reloaded.hikeListSort).isEqualTo(HikeListSort.HILLIEST)
         assertThat(reloaded.routeColoring).isEqualTo(RouteColoring.DIFFICULTY)
         assertThat(reloaded.offlineCountriesExtraDetail).isFalse()

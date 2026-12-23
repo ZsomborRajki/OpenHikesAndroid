@@ -203,6 +203,7 @@ class WidgetWeatherPublisherTest {
         override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
         override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit
         override suspend fun setMapStyleId(styleId: String) = Unit
+        override suspend fun useOpenHikesMap() = Unit
         override suspend fun setShowsHikingRoutes(enabled: Boolean) = Unit
         override suspend fun setJunctionWarningsEnabled(enabled: Boolean) = Unit
         override suspend fun setShowsPlacePins(enabled: Boolean) = Unit
