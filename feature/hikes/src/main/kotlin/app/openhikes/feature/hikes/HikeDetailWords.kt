@@ -25,13 +25,13 @@ internal object HikeDetailWords {
         val started = statistics?.startEpochMillis
             ?: return HikeMetricsFormatter.formatDate(dateEpochMillis, locale, zoneId)
         val start = HikeMetricsFormatter.formatDateTime(started, locale, zoneId, is24Hour)
-        val ended = statistics.endEpochMillis?.takeIf { it > started } ?: return start
-        val end = if (started.dayIn(zoneId) == ended.dayIn(zoneId)) {
-            HikeMetricsFormatter.formatTimeOfDay(ended, locale, zoneId, is24Hour)
-        } else {
-            HikeMetricsFormatter.formatDateTime(ended, locale, zoneId, is24Hour)
+        val ended = statistics.endEpochMillis
+        return when {
+            ended == null || ended <= started -> start
+            started.dayIn(zoneId) == ended.dayIn(zoneId) ->
+                "$start – ${HikeMetricsFormatter.formatTimeOfDay(ended, locale, zoneId, is24Hour)}"
+            else -> "$start – ${HikeMetricsFormatter.formatDateTime(ended, locale, zoneId, is24Hour)}"
         }
-        return "$start – $end"
     }
 
     private fun Long.dayIn(zoneId: ZoneId) = Instant.ofEpochMilli(this).atZone(zoneId).toLocalDate()

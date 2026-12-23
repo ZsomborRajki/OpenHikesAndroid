@@ -1,9 +1,7 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -44,7 +41,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
@@ -66,8 +62,6 @@ import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.isDrawnDark
-import app.openhikes.core.ui.theme.parseHexColorOrDefault
-import app.openhikes.core.ui.theme.toOpaque
 import java.time.ZoneId
 
 private val SectionPaddingHorizontal = 16.dp
@@ -78,8 +72,6 @@ private val CardSpacing = 12.dp
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
 private val HeaderLineSpacing = 4.dp
-private val HeaderDotSize = 10.sp
-private val HeaderDotSpacing = 6.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 private val RouteSwatchWidth = 44.dp
 private val RouteSwatchHeight = 24.dp
@@ -150,48 +142,6 @@ internal fun HikeDetailHeader(
                 onCancel = onCancelRename
             )
         }
-    }
-}
-
-/**
- * The line under a hike's name, as on iOS: a dot of the hike's colour, what kind of line it is, then
- * when it was hiked.
- */
-@Composable
-private fun HikeHeaderSubtitle(
-    hike: Hike,
-    shape: RouteShape?,
-    statistics: HikeRouteStatistics?,
-    zoneId: ZoneId,
-    is24Hour: Boolean
-) {
-    val whenHiked = HikeDetailWords.whenHiked(
-        dateEpochMillis = hike.dateEpochMillis,
-        statistics = statistics,
-        locale = LocalConfiguration.current.locales[0],
-        zoneId = zoneId,
-        is24Hour = is24Hour
-    )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(HeaderDotSpacing),
-        modifier = Modifier.testTag(OpenHikesTestTags.HIKE_DETAIL_SUBTITLE).semantics(mergeDescendants = true) {}
-    ) {
-        Box(
-            modifier = Modifier
-                // Stands on the first line of the text and grows with it, about a capital's height.
-                .alignBy { it.measuredHeight }
-                .size(with(LocalDensity.current) { HeaderDotSize.toDp() })
-                .background(
-                    color = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque(),
-                    shape = CircleShape
-                )
-        )
-        Text(
-            text = listOfNotNull(shape?.let { stringResource(it.label) }, whenHiked).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.alignByBaseline()
-        )
     }
 }
 
