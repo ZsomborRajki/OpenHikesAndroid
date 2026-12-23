@@ -193,32 +193,6 @@ class LibraryArchiveReaderTest {
             .isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
     }
 
-    @Test
-    fun theLeadingManifestIsThatOfTheBackupAFileBeginsWithHoweverItEnds() {
-        val whole = writeArchive(hikes = listOf(hike("alpha", photos = listOf(photo("p1", file = "photos/1.jpeg")))))
-        fun manifestOf(bytes: ByteArray) = LibraryArchiveReader.readLeadingManifest(ByteArrayInputStream(bytes))
-        val zippedAgain = zipOf(*entriesOf(whole).map { (name, bytes) -> "My Backup/$name" to bytes }.toTypedArray())
-
-        assertThat(manifestOf(whole)).isEqualTo(manifest().copy(hikeCount = 1))
-        assertThat(manifestOf(whole.copyOf(whole.size / 2))).isEqualTo(manifest().copy(hikeCount = 1))
-        for (other in listOf(whole.copyOf(60), zippedAgain, ByteArray(0), "not a zip".toByteArray())) {
-            assertThat(manifestOf(other)).isNull()
-        }
-    }
-
-    /** A picked file can be any size, and hold far more than it seems to. */
-    @Test
-    fun lookingForTheLeadingManifestReadsNoFurther() {
-        val zeros = ByteArray(32 * 1024 * 1024)
-        val bomb = zipOf("photo.jpeg" to zeros, LibraryArchiveLayout.MANIFEST_FILE_NAME to ByteArray(10))
-        val large = writeArchive(hikes = emptyList()) + zeros
-        for (archive in listOf(bomb, large)) {
-            val input = ByteArrayInputStream(archive)
-            LibraryArchiveReader.readLeadingManifest(input)
-            assertThat(archive.size - input.available()).isLessThan(4 * 1024)
-        }
-    }
-
     private fun entriesOf(archive: ByteArray): List<Pair<String, ByteArray>> =
         ZipInputStream(ByteArrayInputStream(archive)).use { input ->
             generateSequence { input.nextEntry }.map { it.name to input.readAllBytes() }.toList()

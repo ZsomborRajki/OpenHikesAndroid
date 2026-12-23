@@ -12,16 +12,13 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class LibraryTransferRecord(val backup: Backup? = null) {
     /**
-     * A backup to the document at [uri]. [createdAtEpochMillis] is the time in the manifest it begins
-     * with, which tells what this backup wrote from what any other did. [name] is what the document is
-     * called and [replacesFile] whether it held something before, both `null` until its provider has
-     * answered. [fate] is what the launch that found this record did about it, kept until the hiker
-     * has been told.
+     * A backup to the document at [uri]. [name] is what the document is called and [replacesFile]
+     * whether it held something before, each `null` when its provider has not said. [fate] is what
+     * the launch that found this record did about it, kept until the hiker has been told.
      */
     @Serializable
     data class Backup(
         val uri: String,
-        val createdAtEpochMillis: Long,
         val name: String? = null,
         val replacesFile: Boolean? = null,
         val stage: Stage = Stage.PICKED,
@@ -37,11 +34,8 @@ data class LibraryTransferRecord(val backup: Backup? = null) {
         /** Nothing has been written to the document, though opening it may have emptied it. */
         OPENING,
 
-        /** The document holds part of the backup at most: its end has not been written. */
-        WRITING,
-
-        /** The end is being written, so the document may hold the whole backup. */
-        FINISHING
+        /** The backup is being written to the document, which may hold any part of it, or all. */
+        WRITING
     }
 
     fun encode(): String = Json.encodeToString(serializer(), this)

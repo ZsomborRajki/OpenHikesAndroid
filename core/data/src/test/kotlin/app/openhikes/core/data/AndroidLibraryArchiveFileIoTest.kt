@@ -12,25 +12,27 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.backup.LibraryArchiveManifest
-import app.openhikes.core.common.backup.LibraryArchiveWriter
 import app.openhikes.core.data.PickedArchiveDocument.Contents
 import com.google.common.truth.Truth.assertThat
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
@@ -58,48 +60,65 @@ class AndroidLibraryArchiveFileIoTest {
     ).get()
 
     @Test
-    fun tellsAnEmptyDocumentFromABackupAndFromAnyOtherFile() = runTest {
+    fun tellsAnEmptyDocumentFromOneThatHoldsSomething() = runTest {
         val fileIo = fileIo()
-        val whole = backup()
+        val empty = document("New.zip", ByteArray(0))
+        val older = document("Old.zip", ByteArray(3))
 
-        assertThat(fileIo.describe(document("New.zip", ByteArray(0))))
-            .isEqualTo(PickedArchiveDocument("New.zip", Contents.Nothing))
-        assertThat(fileIo.describe(document("Old.zip", ByteArray(3))))
-            .isEqualTo(PickedArchiveDocument("Old.zip", Contents.Bytes(null)))
+        for (bySize in listOf(true, false)) {
+            assertThat(fileIo.describe(empty, bySize)).isEqualTo(PickedArchiveDocument("New.zip", Contents.NOTHING))
+            assertThat(fileIo.describe(older, bySize)).isEqualTo(PickedArchiveDocument("Old.zip", Contents.SOMETHING))
+        }
         provider.listedName = "Shown.zip"
-        assertThat(fileIo.describe(uriOf("Old.zip")).name).isEqualTo("Shown.zip")
-        provider.listedName = null
-        for (bytes in listOf(whole, whole.copyOf(whole.size - 40))) {
-            assertThat(fileIo.describe(document("Mine.zip", bytes)))
-                .isEqualTo(PickedArchiveDocument("Mine.zip", Contents.Bytes(MANIFEST.createdAtEpochMillis)))
-        }
+        assertThat(fileIo.describe(older, bySize = true).name).isEqualTo("Shown.zip")
     }
 
     @Test
-    fun saysThatItDoesNotKnowWhatADocumentHoldsWhenItIsNotShown() = runTest {
+    fun opensADocumentListedAsHoldingSomethingOnlyWhenTheSizeIsNotToBeTrusted() = runTest {
         val fileIo = fileIo()
-
-        assertThat(fileIo.describe(uriOf("Gone.zip"))).isEqualTo(PickedArchiveDocument("Gone.zip", Contents.Unknown))
+        val emptied = document("InTheCloud.zip", ByteArray(0))
         provider.listedSize = 900L
-        assertThat(fileIo.describe(document("InTheCloud.zip", ByteArray(0))).contents).isEqualTo(Contents.Unknown)
+        var opened = 0
+        provider.beforeOpening = { opened += 1 }
+
+        assertThat(fileIo.describe(emptied, bySize = true).contents).isEqualTo(Contents.SOMETHING)
+        assertThat(opened).isEqualTo(0)
+        assertThat(fileIo.describe(emptied, bySize = false).contents).isEqualTo(Contents.UNKNOWN)
+        assertThat(opened).isEqualTo(1)
     }
 
     @Test
-    fun givesUpOnAProviderThatNeverAnswers() = runBlocking {
-        val threads = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
-        val testIsOver = CountDownLatch(1)
-        val app = CoroutineScope(SupervisorJob())
-        val fileIo = AndroidLibraryArchiveFileIo(context, app, threads).apply { answerLimit = 50.milliseconds }
+    fun saysThatItDoesNotKnowWhatADocumentHoldsOrIsCalledWhenItIsNotShown() = runTest {
+        assertThat(fileIo().describe(uriOf("Gone.zip"), bySize = true))
+            .isEqualTo(PickedArchiveDocument(name = null, contents = Contents.UNKNOWN))
+    }
+
+    @Test
+    fun givesUpOnAProviderThatWasAskedWhatADocumentHoldsAndNeverAnswers() = runStalled { stalled ->
         val uri = document("Slow.zip", ByteArray(3))
-        provider.beforeOpening = { testIsOver.await(WAIT_SECONDS, TimeUnit.SECONDS) }
-        try {
-            val described = withTimeout((WAIT_SECONDS / 2).seconds) { fileIo.describe(uri) }
-            assertThat(described).isEqualTo(PickedArchiveDocument("Slow.zip", Contents.Unknown))
-        } finally {
-            testIsOver.countDown()
-            app.cancel()
-            threads.close()
-        }
+        provider.beforeOpening = stalled::hold
+
+        val described = stalled.answerAfterTheLimit { stalled.fileIo.describe(uri, bySize = false) }
+
+        assertThat(described).isEqualTo(PickedArchiveDocument("Slow.zip", Contents.UNKNOWN))
+    }
+
+    /** It may still go through with it, and would then take whatever was written there since. */
+    @Test
+    fun writesNothingToADocumentWhoseProviderMayStillDeleteIt() = runStalled { stalled ->
+        val uri = document("Slow.zip", ByteArray(0))
+        provider.beforeDeleting = stalled::hold
+
+        assertThat(stalled.answerAfterTheLimit { stalled.fileIo.delete(uri) }).isFalse()
+        val written = runCatching { stalled.fileIo.write(uri) { it.write(ByteArray(3)) } }
+        assertThat(written.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(File(folder.root, "Slow.zip").length()).isEqualTo(0L)
+
+        stalled.letGo()
+        assertThat(folder.root.list()).isEmpty()
+        document("Slow.zip", ByteArray(0))
+        stalled.fileIo.write(uri) { it.write(ByteArray(3)) }
+        assertThat(File(folder.root, "Slow.zip").length()).isEqualTo(3L)
     }
 
     @Test
@@ -130,6 +149,15 @@ class AndroidLibraryArchiveFileIoTest {
         assertThat(context.contentResolver.persistedUriPermissions).isEmpty()
     }
 
+    private fun runStalled(test: suspend (StalledProvider) -> Unit) = runBlocking {
+        val stalled = StalledProvider(context)
+        try {
+            test(stalled)
+        } finally {
+            stalled.close()
+        }
+    }
+
     private fun TestScope.fileIo() =
         AndroidLibraryArchiveFileIo(context, backgroundScope, StandardTestDispatcher(testScheduler))
 
@@ -141,19 +169,53 @@ class AndroidLibraryArchiveFileIoTest {
 
     private fun uriOf(name: String): String = DocumentsContract.buildDocumentUri(AUTHORITY, name).toString()
 
-    private fun backup(): ByteArray {
-        val out = ByteArrayOutputStream()
-        LibraryArchiveWriter(out).use { writer ->
-            writer.writeManifest(MANIFEST)
-            writer.writeCompletion()
-        }
-        return out.toByteArray()
+    private companion object {
+        const val AUTHORITY = "com.example.files.documents"
+    }
+}
+
+/**
+ * A provider that is asked something and does not answer. The clock of whoever asks is the test's
+ * own, and moves on only once the question has arrived.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+private class StalledProvider(context: Context) {
+    private val clock = TestCoroutineScheduler()
+    private val threads = Executors.newCachedThreadPool().asCoroutineDispatcher()
+    private val app = CoroutineScope(threads + SupervisorJob())
+    private val asked = CountDownLatch(1)
+    private val mayAnswer = CountDownLatch(1)
+    val fileIo = AndroidLibraryArchiveFileIo(context, app, threads)
+
+    /** Keeps the provider's thread. */
+    fun hold() {
+        asked.countDown()
+        mayAnswer.await(WAIT_SECONDS, TimeUnit.SECONDS)
+    }
+
+    suspend fun <T> answerAfterTheLimit(question: suspend () -> T): T {
+        val answer = CoroutineScope(UnconfinedTestDispatcher(clock)).async { question() }
+        assertThat(asked.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue()
+        clock.advanceTimeBy(AndroidLibraryArchiveFileIo.ANSWER_LIMIT)
+        assertThat(answer.isCompleted).isFalse()
+        clock.runCurrent()
+        return withTimeout(WAIT_SECONDS.seconds) { answer.await() }
+    }
+
+    /** Lets the provider go through with what it was asked. */
+    suspend fun letGo() {
+        mayAnswer.countDown()
+        app.coroutineContext.job.children.forEach { it.join() }
+    }
+
+    fun close() {
+        mayAnswer.countDown()
+        app.cancel()
+        threads.close()
     }
 
     private companion object {
         const val WAIT_SECONDS = 20L
-        const val AUTHORITY = "com.example.files.documents"
-        val MANIFEST = LibraryArchiveManifest(createdAtEpochMillis = 1_780_000_000_000L, hikeCount = 0)
     }
 }
 
@@ -165,6 +227,7 @@ internal class FolderDocumentsProvider : DocumentsProvider() {
     var listedSize: Long? = null
     var listedName: String? = null
     var beforeOpening: () -> Unit = {}
+    var beforeDeleting: () -> Unit = {}
 
     override fun onCreate(): Boolean = true
 
@@ -180,6 +243,7 @@ internal class FolderDocumentsProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
+        beforeDeleting()
         if (!fileOf(documentId).delete()) throw FileNotFoundException(documentId)
     }
 

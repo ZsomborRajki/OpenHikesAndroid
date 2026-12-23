@@ -226,7 +226,7 @@ class LibraryBackupRepositoryTest {
     }
 
     @Test
-    fun backupThatFailsPartWayIsDeletedInsteadOfLeftTruncated() = runTest {
+    fun backupThatFailsPartWayIsNamedAndLeftForTheHikerToDelete() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)
         seedLibrary(source)
@@ -235,10 +235,14 @@ class LibraryBackupRepositoryTest {
         val outcome = source.backup.backUp(BACKUP_URI)
 
         assertThat(outcome).isEqualTo(
-            LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.WRITE_FAILED)
+            LibraryBackupOutcome.Failed(
+                LibraryBackupOperation.BACK_UP,
+                LibraryBackupFailure.WRITE_FAILED,
+                incompleteFile = BACKUP_URI.substringAfterLast('/')
+            )
         )
-        assertThat(fileIo.deleted).containsExactly(BACKUP_URI)
-        assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+        assertThat(fileIo.deleted).isEmpty()
+        assertThat(fileIo.documents.getValue(BACKUP_URI)).hasLength(2_000)
     }
 
     @Test

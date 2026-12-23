@@ -366,7 +366,7 @@ class LibraryBackupRouteIntegrityTest {
     }
 
     @Test
-    fun backupDeletesPartialFileWhenRouteBecomesUnreadableAfterPreflight() = runTest {
+    fun backupNamesThePartialFileWhenRouteBecomesUnreadableAfterPreflight() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)
         val fivePoints = fivePointRouteWithPause()
@@ -388,10 +388,10 @@ class LibraryBackupRouteIntegrityTest {
         val outcome = source.backup.backUp(BACKUP_URI)
         fileIo.onWriteOpen = null
 
-        assertThat(outcome).isEqualTo(UNREADABLE_TEST_HIKE)
+        assertThat(outcome).isEqualTo(UNREADABLE_TEST_HIKE.copy(incompleteFile = BACKUP_URI.substringAfterLast('/')))
         assertThat(fileIo.opened).containsExactly(BACKUP_URI)
-        assertThat(fileIo.deleted).containsExactly(BACKUP_URI)
-        assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+        assertThat(fileIo.deleted).isEmpty()
+        assertThat(fileIo.documents).containsKey(BACKUP_URI)
         assertThat(source.db.hikeDao().getHikeById(hike.id)).isEqualTo(hike)
     }
 

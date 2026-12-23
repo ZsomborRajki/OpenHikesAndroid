@@ -1,11 +1,12 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.Room
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.common.backup.LibraryArchiveReader
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.data.PickedArchiveDocument.Contents
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
@@ -138,10 +139,19 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     /** While set, Android ends the process there. */
     var processEnd: ProcessEnd? = null
 
-    /** Documents their provider lets nobody delete, and those it lets nobody read. */
+    /** Documents their provider lets nobody delete, those it does not show, and those it lists with an old size. */
     val undeletable = mutableSetOf<String>()
     val unreadable = mutableSetOf<String>()
+    val listedWithOldSize = mutableSetOf<String>()
+
+    /** What documents were renamed to, and those whose provider answers nothing until told to. */
+    val renamed = mutableMapOf<String, String>()
+    val stalled = mutableMapOf<String, CompletableDeferred<Unit>>()
     val accessKept = mutableSetOf<String>()
+
+    /** Documents opened to see what they hold, and what another app does right after a look. */
+    val lookedInside = mutableListOf<String>()
+    var onLooked: () -> Unit = {}
 
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
         opened.add(uriString)
@@ -169,20 +179,21 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
         return block(ByteArrayInputStream(bytes))
     }
 
-    override suspend fun describe(uriString: String): PickedArchiveDocument {
+    override suspend fun describe(uriString: String, bySize: Boolean): PickedArchiveDocument {
         endAt(ProcessEnd.Moment.ASKING)
+        stalled[uriString]?.await()
         val bytes = documents[uriString]
+        if (uriString in unreadable || (bytes == null && uriString in deleted)) {
+            return PickedArchiveDocument(name = null, contents = Contents.UNKNOWN)
+        }
+        // One not here yet counts as empty: the save dialog makes the document it hands over.
+        val isListedAsHolding = uriString in listedWithOldSize || (bytes != null && bytes.isNotEmpty())
+        if (!bySize || !isListedAsHolding) lookedInside.add(uriString)
+        val holdsSomething = if (bySize) isListedAsHolding else bytes != null && bytes.isNotEmpty()
+        onLooked()
         return PickedArchiveDocument(
-            name = uriString.substringAfterLast('/'),
-            contents = when {
-                uriString in unreadable || (bytes == null && uriString in deleted) ->
-                    PickedArchiveDocument.Contents.Unknown
-                // Not here yet: the save dialog makes the document it hands over.
-                bytes == null || bytes.isEmpty() -> PickedArchiveDocument.Contents.Nothing
-                else -> PickedArchiveDocument.Contents.Bytes(
-                    LibraryArchiveReader.readLeadingManifest(ByteArrayInputStream(bytes))?.createdAtEpochMillis
-                )
-            }
+            name = renamed[uriString] ?: Uri.decode(uriString).substringAfterLast('/'),
+            contents = if (holdsSomething) Contents.SOMETHING else Contents.NOTHING
         )
     }
 
@@ -193,6 +204,7 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     override suspend fun releaseAccess() = accessKept.clear()
 
     override suspend fun delete(uriString: String): Boolean {
+        stalled[uriString]?.await()
         if (uriString in undeletable) return false
         deleted.add(uriString)
         return documents.remove(uriString) != null
@@ -207,11 +219,10 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
 }
 
 /**
- * Android ending the process at [moment], after which nothing of it runs. For a write that is once
- * the document holds [bytes] bytes, or all but [bytes] of them for [Moment.ENDING]. [record] is the
- * app's own record of the backup, put back to what it was at that moment.
+ * Android ending the process at [moment], after which nothing of it runs: for a write, once the
+ * document holds [bytes] bytes.
  */
-internal class ProcessEnd(val moment: Moment, private val bytes: Int = 0, private val record: File? = null) {
+internal class ProcessEnd(val moment: Moment, private val bytes: Int = 0) {
     enum class Moment {
         /** Its provider has not said yet what the picked document holds. */
         ASKING,
@@ -222,7 +233,6 @@ internal class ProcessEnd(val moment: Moment, private val bytes: Int = 0, privat
         /** The document has been opened, which emptied it. */
         OPENED,
         WRITING,
-        ENDING,
         READING
     }
 
@@ -230,20 +240,7 @@ internal class ProcessEnd(val moment: Moment, private val bytes: Int = 0, privat
 
     suspend fun write(block: suspend (OutputStream) -> Any?): ByteArray {
         val sink = ByteArrayOutputStream()
-        if (moment == Moment.ENDING) {
-            block(sink)
-            return sink.toByteArray().copyOf(sink.size() - bytes)
-        }
-        var recorded: String? = null
-        block(
-            object : FilterOutputStream(sink) {
-                override fun write(b: ByteArray, off: Int, len: Int) {
-                    out.write(b, off, len)
-                    if (recorded == null && sink.size() >= bytes) recorded = checkNotNull(record).readText()
-                }
-            }
-        )
-        checkNotNull(record).writeText(checkNotNull(recorded) { "The backup is smaller than $bytes bytes" })
+        block(sink)
         return sink.toByteArray().copyOf(bytes)
     }
 }

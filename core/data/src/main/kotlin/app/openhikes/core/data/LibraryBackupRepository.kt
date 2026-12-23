@@ -108,7 +108,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     hikePhotoDao: HikePhotoDao,
     hikeLocalStateDao: HikeLocalStateDao,
     photoStore: HikePhotoStore,
-    private val fileIo: LibraryArchiveFileIo,
+    fileIo: LibraryArchiveFileIo,
     private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -141,10 +141,11 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         hikeWalkDao = hikeWalkDao,
         hikePhotoDao = hikePhotoDao,
         photoStore = photoStore,
+        clock = clock,
         defaultDispatcher = defaultDispatcher,
         limits = { archiveLimits }
     )
-    internal val backupWriter = LibraryBackupWriter(exporter, fileIo, journal, stagedBackup, clock, ioDispatcher)
+    internal val backupWriter = LibraryBackupWriter(exporter, fileIo, journal, stagedBackup, ioDispatcher)
     private val importer = LibraryArchiveImporter(
         database = database,
         hikeDao = hikeDao,
@@ -180,7 +181,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         if (interrupted == null && libraryStorage.isDurable()) {
             backUp(uriString)
         } else {
-            withContext(NonCancellable) { fileIo.deleteIfEmpty(uriString) }
+            withContext(NonCancellable) { journal.removePlaceholder(uriString) }
             interrupted ?: libraryUnavailable(LibraryBackupOperation.BACK_UP)
         }
     }
@@ -196,7 +197,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
 
     override fun checkUnfinished() {
         applicationScope.launch {
-            val interrupted = journal.interruption() ?: return@launch
+            val interrupted = journal.cleanUp() ?: return@launch
             mutableState.compareAndSet(LibraryBackupState.Idle, LibraryBackupState.Finished(interrupted))
         }
     }

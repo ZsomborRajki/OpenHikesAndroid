@@ -15,13 +15,11 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.time.Duration
-import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -53,39 +51,52 @@ class LibraryBackupInterruptionTest {
         phones.forEach(BackupTestPhone::close)
     }
 
-    @Test
-    fun theNextLaunchRemovesACutOffBackupAndSaysSoUntilTheHikerDismissesIt() = runTest {
-        endProcess(Moment.WRITING)
-        assertThat(fileIo.documents.getValue(BACKUP_URI)).hasLength(CUT_OFF_BYTES)
-        assertThat(fileIo.accessKept).containsExactly(BACKUP_URI)
-
-        assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.REMOVED))
-        assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
-        assertThat(fileIo.accessKept).isEmpty()
-
-        // That launch ended before the hiker read it.
-        val next = launchApp()
-        assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.REMOVED))
-        next.backup.dismissOutcome()
-        runCurrent()
-
-        assertThat(next.backup.state.value).isEqualTo(LibraryBackupState.Idle)
-        assertSaysNothingAtLaunch()
-    }
-
     /** Also while a slow provider is still asked about the file, which the save dialog has made by then. */
     @Test
-    fun theFileMadeForABackupThatWroteNothingIsRemoved() = runTest {
+    fun theNextLaunchRemovesTheFileOfABackupThatWroteNothingAndSaysSoUntilDismissed() = runTest {
         for (moment in listOf(Moment.ASKING, Moment.OPENING, Moment.OPENED)) {
             fileIo.documents[BACKUP_URI] = ByteArray(0)
             endProcess(moment)
+            assertThat(fileIo.accessKept).containsExactly(BACKUP_URI)
 
+            assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.REMOVED))
+            assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+            assertThat(fileIo.accessKept).isEmpty()
+
+            // That launch ended before the hiker read it.
             val next = launchApp()
             assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.REMOVED))
-            assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
-            next.backup.dismissOutcome()
-            runCurrent()
+            dismissOutcome(next)
+            assertThat(next.backup.state.value).isEqualTo(LibraryBackupState.Idle)
+            assertSaysNothingAtLaunch()
         }
+    }
+
+    @Test
+    fun aCutOffBackupIsNamedAndLeftForTheHikerToDelete() = runTest {
+        endProcess(Moment.WRITING)
+
+        val next = launchApp()
+
+        assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
+        assertThat(fileIo.documents.getValue(BACKUP_URI)).hasLength(CUT_OFF_BYTES)
+        assertThat(fileIo.accessKept).isEmpty()
+        dismissOutcome(next)
+        assertSaysNothingAtLaunch()
+    }
+
+    /** Another device that backs up to the same folder on the same day uses the same name, and the folder is synced. */
+    @Test
+    fun aWholeBackupThatTakesThePlaceOfTheCutOffOneDuringTheCleanupIsNotRemoved() = runTest {
+        val whole = backUpEarlier()
+        fileIo.documents[BACKUP_URI] = ByteArray(0)
+        endProcess(Moment.WRITING)
+        fileIo.onLooked = { fileIo.documents[BACKUP_URI] = whole }
+
+        assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
+
+        assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(whole)
+        assertThat(launchApp().backup.restore(BACKUP_URI)).isEqualTo(RESTORED_ONE)
     }
 
     @Test
@@ -98,15 +109,15 @@ class LibraryBackupInterruptionTest {
             assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.OLDER_FILE_KEPT))
             assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(older)
             assertThat(context.cacheDir.resolve("library_backup.zip").exists()).isFalse()
-            next.backup.dismissOutcome()
-            runCurrent()
+            dismissOutcome(next)
         }
         assertThat(launchApp().backup.restore(BACKUP_URI)).isEqualTo(RESTORED_ONE)
     }
 
-    /** Emptied, or partly written over: the document was the hiker's before it was the backup's. */
+    /** Emptied, whatever size its provider still lists, or partly written over: it was the hiker's before. */
     @Test
     fun aFileThatHeldSomethingBeforeIsNamedAndNeverRemovedOnceItWasOpened() = runTest {
+        fileIo.listedWithOldSize.add(BACKUP_URI)
         for (moment in listOf(Moment.OPENED, Moment.WRITING)) {
             backUpEarlier()
             endProcess(moment)
@@ -114,64 +125,7 @@ class LibraryBackupInterruptionTest {
             val next = launchApp()
             assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
             assertThat(fileIo.documents).containsKey(BACKUP_URI)
-            next.backup.dismissOutcome()
-            runCurrent()
-        }
-        assertThat(fileIo.deleted).isEmpty()
-    }
-
-    /**
-     * A cloud provider can go back to the older file when an upload breaks off: as the app wrote it,
-     * zipped again under a folder, or made by a phone whose clock runs ahead of this one's.
-     */
-    @Test
-    fun anOlderBackupItsProviderWentBackToIsNeverTakenForTheNewOne() = runTest {
-        val written = backUpEarlier()
-        clock.advanceBy(Duration.ofDays(30))
-        val madeLater = backUpEarlier()
-        clock.advanceBy(Duration.ofDays(-60))
-
-        for (older in listOf(written, zippedAgainUnderAFolder(written), madeLater)) {
-            fileIo.documents[BACKUP_URI] = older
-            endProcess(Moment.WRITING)
-            fileIo.documents[BACKUP_URI] = older
-
-            val next = launchApp()
-            assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
-            assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(older)
-            next.backup.dismissOutcome()
-            runCurrent()
-            assertThat(launchApp().backup.restore(BACKUP_URI)).isEqualTo(RESTORED_ONE)
-        }
-        assertThat(fileIo.deleted).isEmpty()
-    }
-
-    /** The file was made for the backup, but what it holds now came from somewhere else. */
-    @Test
-    fun anotherBackupInTheFileMadeForThisOneIsNotRemoved() = runTest {
-        val another = backUpEarlier()
-        fileIo.documents[BACKUP_URI] = ByteArray(0)
-        endProcess(Moment.WRITING)
-        fileIo.documents[BACKUP_URI] = another
-
-        assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
-
-        assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(another)
-    }
-
-    /** Whole, or without the zip's own directory: from the outside nobody can tell which without reading it all. */
-    @Test
-    fun aBackupWhoseEndWasBeingWrittenIsKeptAndNamed() = runTest {
-        for (missingBytes in listOf(0, ZIP_END_BYTES)) {
-            fileIo.documents[BACKUP_URI] = ByteArray(0)
-            endProcess(Moment.ENDING, missingBytes)
-            val left = fileIo.documents.getValue(BACKUP_URI)
-
-            val next = launchApp()
-            assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
-            assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(left)
-            next.backup.dismissOutcome()
-            runCurrent()
+            dismissOutcome(next)
         }
         assertThat(fileIo.deleted).isEmpty()
     }
@@ -180,41 +134,86 @@ class LibraryBackupInterruptionTest {
     fun aFileItsProviderNeitherRemovesNorShowsIsNamedForTheHikerToDelete() = runTest {
         for (unhelpful in listOf(fileIo.undeletable, fileIo.unreadable)) {
             fileIo.documents[BACKUP_URI] = ByteArray(0)
-            endProcess(Moment.WRITING)
+            endProcess(Moment.OPENED)
             unhelpful.add(BACKUP_URI)
 
             val next = launchApp()
             assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
-            next.backup.dismissOutcome()
-            runCurrent()
+            dismissOutcome(next)
             unhelpful.clear()
         }
         assertThat(fileIo.deleted).isEmpty()
     }
 
+    /** Its old name may be another file's by now. */
+    @Test
+    fun aFileRenamedSinceIsNamedAsItIsCalledNow() = runTest {
+        endProcess(Moment.WRITING)
+        fileIo.renamed[BACKUP_URI] = "Half a backup.zip"
+
+        assertThat(launchApp().outcomeAtLaunch()).isEqualTo(
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("Half a backup.zip", Fate.MAY_BE_INCOMPLETE))
+        )
+    }
+
+    /**
+     * Neither the word of the interruption nor another backup waits for it. What it answers after
+     * the hiker was told no longer counts: they may be using the file again.
+     */
+    @Test
+    fun aProviderThatDoesNotAnswerHoldsNothingUp() = runTest {
+        fileIo.documents[BACKUP_URI] = ByteArray(0)
+        endProcess(Moment.OPENED)
+        val answer = CompletableDeferred<Unit>()
+        fileIo.stalled[BACKUP_URI] = answer
+        fileIo.documents[OTHER_URI] = ByteArray(0)
+
+        val phone = launchApp()
+        phone.backup.checkUnfinished()
+        phone.backup.startBackup(OTHER_URI)
+        assertThat(phone.backup.finishedOutcome()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
+        assertThat(fileIo.documents).doesNotContainKey(OTHER_URI)
+        dismissOutcome(phone)
+        fileIo.documents[OTHER_URI] = ByteArray(0)
+        phone.backup.startBackup(OTHER_URI)
+        assertThat(phone.backup.finishedOutcome()).isEqualTo(BACKED_UP_NONE)
+        dismissOutcome(phone)
+
+        answer.complete(Unit)
+        runCurrent()
+
+        assertThat(phone.backup.state.value).isEqualTo(LibraryBackupState.Idle)
+        assertThat(fileIo.documents).containsKey(BACKUP_URI)
+        assertThat(record.exists()).isFalse()
+    }
+
     /** The launch that removed the file ended before it could write that down, and access went with the file. */
     @Test
     fun aFileRemovedByALaunchThatEndedAtOnceIsNotSaidToBeThere() = runTest {
-        endProcess(Moment.WRITING)
+        endProcess(Moment.OPENED)
         fileIo.delete(BACKUP_URI)
 
         assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
     }
 
     @Test
-    fun aLaunchOnTemporaryStorageLeavesTheCutOffFileAndItsRecordForALaterOne() = runTest {
-        endProcess(Moment.WRITING)
+    fun aLaunchOnTemporaryStorageLeavesTheFileAndItsRecordForALaterOne() = runTest {
+        fileIo.documents[BACKUP_URI] = ByteArray(0)
+        endProcess(Moment.OPENED)
         val recorded = record.readText()
 
         val temporary = launchApp(LibraryStorage { LibraryStorageState.TEMPORARY })
         temporary.backup.checkUnfinished()
         runCurrent()
-        temporary.backup.startBackup(OTHER_URI)
-        assertThat(temporary.backup.finishedOutcome()).isEqualTo(
-            LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.LIBRARY_UNAVAILABLE)
-        )
+        for (picked in listOf(OTHER_URI, BACKUP_URI)) {
+            temporary.backup.startBackup(picked)
+            assertThat(temporary.backup.finishedOutcome()).isEqualTo(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.LIBRARY_UNAVAILABLE)
+            )
+            dismissOutcome(temporary)
+        }
 
-        assertThat(fileIo.documents.getValue(BACKUP_URI)).hasLength(CUT_OFF_BYTES)
+        assertThat(fileIo.documents).containsKey(BACKUP_URI)
         assertThat(fileIo.accessKept).containsExactly(BACKUP_URI)
         assertThat(record.readText()).isEqualTo(recorded)
         assertThat(launchApp().outcomeAtLaunch()).isEqualTo(interrupted(Fate.REMOVED))
@@ -223,21 +222,37 @@ class LibraryBackupInterruptionTest {
     /** Its record would be overwritten, and the cut-off file with it forgotten. */
     @Test
     fun aNewBackupDoesNotStartOverAnInterruptionTheHikerHasNotBeenToldOf() = runTest {
-        endProcess(Moment.WRITING)
-        fileIo.documents[OTHER_URI] = ByteArray(0)
-
+        fileIo.documents[BACKUP_URI] = ByteArray(0)
+        endProcess(Moment.OPENED)
         val next = launchApp()
-        next.backup.startBackup(OTHER_URI)
+        assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.REMOVED))
 
-        assertThat(next.backup.finishedOutcome()).isEqualTo(interrupted(Fate.REMOVED))
-        assertThat(fileIo.documents).isEmpty()
-        next.backup.dismissOutcome()
-        runCurrent()
+        // The second is a new file under the address of the removed one.
+        for (picked in listOf(OTHER_URI, BACKUP_URI)) {
+            fileIo.documents[picked] = ByteArray(0)
+            next.backup.startBackup(picked)
+            assertThat(next.backup.finishedOutcome()).isEqualTo(interrupted(Fate.REMOVED))
+            assertThat(fileIo.documents).isEmpty()
+        }
+        dismissOutcome(next)
         fileIo.documents[OTHER_URI] = ByteArray(0)
         next.backup.startBackup(OTHER_URI)
-        assertThat(
-            next.backup.finishedOutcome()
-        ).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 0, photoCount = 0))
+        assertThat(next.backup.finishedOutcome()).isEqualTo(BACKED_UP_NONE)
+    }
+
+    /** It is only empty because it was opened, and its provider may still have the older backup. */
+    @Test
+    fun anOlderFileLeftEmptyIsNotTakenForTheOneOfABackupThatDoesNotStart() = runTest {
+        backUpEarlier()
+        endProcess(Moment.OPENED)
+        val next = launchApp()
+        assertThat(next.outcomeAtLaunch()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
+
+        next.backup.startBackup(BACKUP_URI)
+
+        assertThat(next.backup.finishedOutcome()).isEqualTo(interrupted(Fate.MAY_BE_INCOMPLETE))
+        assertThat(fileIo.documents).containsKey(BACKUP_URI)
+        assertThat(fileIo.deleted).isEmpty()
     }
 
     @Test
@@ -298,18 +313,22 @@ class LibraryBackupInterruptionTest {
         assertThat(launchApp().backup.restore(BACKUP_URI)).isEqualTo(RESTORED_ONE)
     }
 
+    /** The document may be on this phone too, and its old contents are gone once the copying starts. */
     @Test
-    fun aPhoneWithoutRoomForASecondCopyWritesStraightIntoTheOlderBackup() = runTest {
-        val older = backUpEarlier()
+    fun aPhoneWithoutRoomForBothCopiesWritesStraightIntoTheOlderBackup() = runTest {
         val phone = launchApp()
         phone.importHike()
-        phone.backup.backupWriter.freeBytes = { 0L }
-        fileIo.onWriteOpen = { assertThat(context.cacheDir.resolve("library_backup.zip").exists()).isFalse() }
+        phone.backup.backUp(BACKUP_URI)
+        val roomForBoth = LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES +
+            2 * unpackedBytes(fileIo.documents.getValue(BACKUP_URI))
 
-        phone.backup.startBackup(BACKUP_URI)
-
-        assertThat(phone.backup.finishedOutcome()).isEqualTo(BACKED_UP_ONE)
-        assertThat(fileIo.documents.getValue(BACKUP_URI)).isNotEqualTo(older)
+        for ((freeBytes, isStaged) in listOf(0L to false, roomForBoth - 1 to false, roomForBoth to true)) {
+            phone.backup.backupWriter.freeBytes = { freeBytes }
+            fileIo.onWriteOpen = {
+                assertThat(context.cacheDir.resolve("library_backup.zip").exists()).isEqualTo(isStaged)
+            }
+            assertThat(phone.backup.backUp(BACKUP_URI)).isEqualTo(BACKED_UP_ONE)
+        }
     }
 
     /** Refused before it was opened, or never opened at all: whatever its provider shows, it is as it was. */
@@ -359,27 +378,18 @@ class LibraryBackupInterruptionTest {
     }
 
     /** Backs a hike up to [BACKUP_URI] and lets the process end at [moment]. */
-    private suspend fun TestScope.endProcess(moment: Moment, bytes: Int = CUT_OFF_BYTES) {
+    private suspend fun TestScope.endProcess(moment: Moment) {
         val phone = launchApp()
         phone.importHike()
-        val end = ProcessEnd(moment, bytes, record)
+        val end = ProcessEnd(moment, CUT_OFF_BYTES)
         fileIo.processEnd = end
         assertThat(phone.backup.startBackup(BACKUP_URI)).isTrue()
         end.reached.await()
         fileIo.processEnd = null
     }
 
-    private fun zippedAgainUnderAFolder(archive: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zipped ->
-            ZipInputStream(ByteArrayInputStream(archive)).use { entries ->
-                generateSequence { entries.nextEntry }.forEach { entry ->
-                    zipped.putNextEntry(ZipEntry("My Backup/${entry.name}"))
-                    entries.copyTo(zipped)
-                }
-            }
-        }
-        return out.toByteArray()
+    private fun unpackedBytes(archive: ByteArray): Long = ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
+        generateSequence { zip.nextEntry }.sumOf { zip.readBytes().size.toLong() }
     }
 
     /** An older, whole backup at [BACKUP_URI], made a day before anything else. */
@@ -408,6 +418,11 @@ class LibraryBackupInterruptionTest {
     private suspend fun LibraryBackupRepository.finishedOutcome(): LibraryBackupOutcome =
         (state.first { it is LibraryBackupState.Finished } as LibraryBackupState.Finished).outcome
 
+    private fun TestScope.dismissOutcome(phone: BackupTestPhone) {
+        phone.backup.dismissOutcome()
+        runCurrent()
+    }
+
     private suspend fun BackupTestPhone.importHike() {
         repository.importGpxBytes(TestFixtures.thumseeLoopFastGpxBytes(), "Only.gpx")
     }
@@ -429,9 +444,7 @@ class LibraryBackupInterruptionTest {
         const val BACKUP_URI = "content://picked/$FILE_NAME"
         const val OTHER_URI = "content://picked/Other.zip"
         const val CUT_OFF_BYTES = 500
-
-        /** The record a zip ends with, without which most apps refuse it. */
-        const val ZIP_END_BYTES = 22
+        val BACKED_UP_NONE = LibraryBackupOutcome.BackedUp(hikeCount = 0, photoCount = 0)
         val BACKED_UP_ONE = LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 0)
         val RESTORED_ONE =
             LibraryBackupOutcome.Restored(restoredHikeCount = 1, alreadyPresentCount = 0, unreadableCount = 0)

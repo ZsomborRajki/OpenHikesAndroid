@@ -27,7 +27,7 @@ enum class LibraryBackupFailure {
     /** A saved hike, named by the outcome, has a damaged route that could not be decoded for backup. */
     UNREADABLE_ROUTE,
 
-    /** The backup file could not be written. A partial file was removed, or is named by the outcome. */
+    /** The backup file could not be written; a file it may have left incomplete is named by the outcome. */
     WRITE_FAILED,
 
     /** Restored hikes could not be saved on this phone; hikes saved before the failure stay. */
@@ -44,15 +44,15 @@ enum class LibraryBackupFailure {
 /** The file called [name] that an interrupted backup was to be written to, and its [fate]. */
 data class InterruptedBackupFile(val name: String, val fate: Fate) {
     enum class Fate {
-        /** The file made for the backup was removed: it was cut off, or nothing had been written to it. */
+        /** The file made for the backup was removed: nothing had been written to it. */
         REMOVED,
 
         /** The older file the hiker chose to replace is as it was. */
         OLDER_FILE_KEPT,
 
         /**
-         * Not removed, because it could not be, or because it may hold more than this backup's
-         * beginning: the hiker's older file, or the whole backup. It may also be gone already.
+         * Not removed, because it could not be, or because it holds something, or did before: part of
+         * the backup or all of it, or the hiker's older file. It may also be gone already.
          */
         MAY_BE_INCOMPLETE
     }

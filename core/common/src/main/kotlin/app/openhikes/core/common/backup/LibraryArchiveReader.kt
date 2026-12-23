@@ -3,12 +3,10 @@ package app.openhikes.core.common.backup
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.LibraryBackupFailure
 import java.io.ByteArrayOutputStream
-import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
 /**
@@ -68,7 +66,6 @@ sealed interface LibraryArchiveReadResult {
  */
 object LibraryArchiveReader {
     private const val STREAM_BUFFER_BYTES = 64 * 1024
-    private const val MAX_LEADING_MANIFEST_BYTES = LibraryArchiveLimits.STANDARD_MAX_MANIFEST_BYTES.toInt()
     private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
     private const val RECORD_DEPTH = 3
     private const val PHOTO_DEPTH = 4
@@ -85,26 +82,6 @@ object LibraryArchiveReader {
     } catch (_: IllegalArgumentException) {
         // ZipInputStream rejects entry names that are not valid in its charset this way.
         LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
-    }
-
-    /**
-     * The manifest [input] begins with, as every backup [LibraryArchiveWriter] writes does, or `null`
-     * when it begins with anything else or breaks off inside it. Reads nothing after it, so it says
-     * nothing about the rest and costs the same however large that is. Throws [IOException] only
-     * when [input] itself cannot be read.
-     */
-    fun readLeadingManifest(input: InputStream): LibraryArchiveManifest? = try {
-        ZipInputStream(input).use { zip ->
-            val isManifest = zip.nextEntry?.name == LibraryArchiveLayout.MANIFEST_FILE_NAME
-            if (isManifest) LibraryArchiveCodec.decodeManifest(zip.readNBytes(MAX_LEADING_MANIFEST_BYTES)) else null
-        }
-    } catch (_: EOFException) {
-        null
-    } catch (_: ZipException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        // An entry name that is not valid in the zip's charset.
-        null
     }
 
     /**

@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import androidx.room.withTransaction
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.LibraryArchiveHikeWriteResult
 import app.openhikes.core.common.backup.LibraryArchiveLayout
@@ -41,6 +42,7 @@ internal class LibraryArchiveExporter(
     private val hikeWalkDao: HikeWalkDao,
     private val hikePhotoDao: HikePhotoDao,
     private val photoStore: HikePhotoStore,
+    private val clock: OpenHikesClock,
     private val defaultDispatcher: CoroutineDispatcher,
     private val limits: () -> LibraryArchiveLimits = { LibraryArchiveLimits() }
 ) {
@@ -51,11 +53,11 @@ internal class LibraryArchiveExporter(
      * Whether the library can be backed up within [limits], and how large that backup is: the same
      * accounting [export] does, sizing originals from disk instead of reading them, writing nothing.
      */
-    suspend fun preflight(createdAtEpochMillis: Long): Measured {
+    suspend fun preflight(): Measured {
         val activeLimits = limits()
         val hikeIds = hikeDao.getAllFinishedHikes().map { it.id }
         val writer = LibraryArchiveWriter.measuring(activeLimits)
-        var failure = writer.writeManifest(manifest(createdAtEpochMillis, hikeIds.size))?.let(::failed)
+        var failure = writer.writeManifest(manifest(hikeIds.size))?.let(::failed)
         for (hikeId in hikeIds) {
             if (failure != null) break
             currentCoroutineContext().ensureActive()
@@ -76,22 +78,13 @@ internal class LibraryArchiveExporter(
         return Measured(byteCount = writer.totalBytes, refusal = failure)
     }
 
-    /**
-     * Streams the library into [output], which must be called on an I/O thread, and closes it. The
-     * backup begins with [createdAtEpochMillis], and [onEnding] runs once all but its end is written.
-     */
-    suspend fun export(
-        output: OutputStream,
-        createdAtEpochMillis: Long,
-        onProgress: (completed: Int, total: Int) -> Unit,
-        onEnding: suspend () -> Unit = {}
-    ): LibraryBackupOutcome {
+    /** Streams the library into [output], which must be called on an I/O thread, and closes it. */
+    suspend fun export(output: OutputStream, onProgress: (completed: Int, total: Int) -> Unit): LibraryBackupOutcome {
         val activeLimits = limits()
         val hikeIds = hikeDao.getAllFinishedHikes().map { it.id }
         onProgress(0, hikeIds.size)
         return LibraryArchiveWriter(output, activeLimits).use { writer ->
-            val failure = writer.writeManifest(manifest(createdAtEpochMillis, hikeIds.size))
-            failure?.let(::failed) ?: exportToWriter(writer, hikeIds, activeLimits, onProgress, onEnding)
+            exportToWriter(writer, hikeIds, activeLimits, onProgress)
         }
     }
 
@@ -99,10 +92,9 @@ internal class LibraryArchiveExporter(
         writer: LibraryArchiveWriter,
         hikeIds: List<String>,
         activeLimits: LibraryArchiveLimits,
-        onProgress: (completed: Int, total: Int) -> Unit,
-        onEnding: suspend () -> Unit
+        onProgress: (completed: Int, total: Int) -> Unit
     ): LibraryBackupOutcome {
-        var failure: LibraryBackupOutcome.Failed? = null
+        var failure = writer.writeManifest(manifest(hikeIds.size))?.let(::failed)
         val totals = ExportTotals()
         for ((index, hikeId) in hikeIds.withIndex()) {
             if (failure != null) break
@@ -124,9 +116,7 @@ internal class LibraryArchiveExporter(
             }
             if (failure == null) onProgress(index + 1, hikeIds.size)
         }
-        failure?.let { return it }
-        onEnding()
-        return when (val completion = writer.writeCompletion()) {
+        return failure ?: when (val completion = writer.writeCompletion()) {
             is LibraryArchiveWriteResult.Failure -> failed(completion.reason)
             // The completion record also counts truncated entries; the hiker hears about whole originals.
             is LibraryArchiveWriteResult.Completed -> LibraryBackupOutcome.BackedUp(
@@ -141,8 +131,8 @@ internal class LibraryArchiveExporter(
     private fun failed(reason: LibraryBackupFailure, hikeTitle: String? = null) =
         LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, reason, hikeTitle)
 
-    private fun manifest(createdAtEpochMillis: Long, hikeCount: Int) =
-        LibraryArchiveManifest(createdAtEpochMillis = createdAtEpochMillis, hikeCount = hikeCount)
+    private fun manifest(hikeCount: Int) =
+        LibraryArchiveManifest(createdAtEpochMillis = clock.nowEpochMillis(), hikeCount = hikeCount)
 
     /** `null` when the hike was deleted after the backup listed it. */
     private suspend fun readSnapshot(hikeId: String): LibraryHikeSnapshot? = database.withTransaction {

@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.net.Uri
 import app.openhikes.core.common.backup.LibraryTransferRecord
 import app.openhikes.core.common.backup.LibraryTransferRecord.Stage
 import app.openhikes.core.common.storage.LibraryStorage
@@ -25,15 +26,19 @@ import kotlinx.coroutines.withContext
  * down in [recordFile] before it touches anything and struck off once it has an outcome. A record
  * found at launch is a transfer that never got one.
  *
- * A file is only ever removed when it is sure to hold nothing but the beginning of this very backup
- * ([settle]); any other is left alone and named to the hiker. A partial file too many is a nuisance,
- * and a backup too few cannot be undone.
+ * What an unfinished backup left is only ever removed while it is empty and was before ([leftEmpty]);
+ * any other file is left alone and named to the hiker. Nor is one removed that begins as this very
+ * backup does: a folder the hiker keeps in step with another device can put that device's whole
+ * backup, which goes by the same name on the same day, in its place between the look and the
+ * removal. A partial file too many is a nuisance, and a backup too few cannot be undone.
  *
  * What was found stays on record until the hiker dismisses it ([told]), so a launch that ends before
  * they see it does not lose it. A launch on temporary storage leaves the record and the document for
  * a later one: with the library out of reach, even a cut-off backup may be worth something.
  *
- * [syncDirectory] is called after every change to which files there are; tests watch it.
+ * A document's provider can take long to answer, so it is never asked anything under [mutex], which
+ * a new transfer needs. [syncDirectory] is called after every change to which files there are; tests
+ * watch it.
  */
 internal class LibraryTransferJournal(
     private val recordFile: File,
@@ -46,18 +51,37 @@ internal class LibraryTransferJournal(
     private val mutex = Mutex()
     private var hasLooked = false
     private var untold: LibraryBackupOutcome.Interrupted? = null
+
+    /** What [recordFile] holds, or was to hold when the phone had no room for it. */
     private var current: LibraryTransferRecord? = null
 
     /**
-     * The transfer an earlier process left unfinished, until the hiker has been [told]. The first
-     * call of a process cleans up after it; no transfer may [begin][beginBackup] before that.
+     * The transfer an earlier process left unfinished, until the hiker has been [told]; no transfer
+     * may [begin][beginBackup] before that. Before [cleanUp] is done it says what the record alone
+     * can: that holds whatever the cleanup finds.
      */
     suspend fun interruption(): LibraryBackupOutcome.Interrupted? = locked {
-        if (!hasLooked) {
-            hasLooked = true
-            if (libraryStorage.isDurable()) untold = cleanUp()
-        }
+        lookOnce()
         untold
+    }
+
+    /** The [interruption], after a look at its document, which is removed if nothing was written to it. */
+    suspend fun cleanUp(): LibraryBackupOutcome.Interrupted? {
+        interruption()
+        val backup = locked { current?.backup?.takeIf { untold != null && it.fate == null } }
+        val file = backup?.let { settle(it) }
+        return locked {
+            if (file != null && current?.backup === backup) {
+                untold = LibraryBackupOutcome.Interrupted(file)
+                try {
+                    record(LibraryTransferRecord(backup.copy(name = file.name, fate = file.fate)))
+                } catch (_: IOException) {
+                    // The hiker is still told now; only a process that ends before they read it looks again.
+                }
+                fileIo.releaseAccess()
+            }
+            untold
+        }
     }
 
     /** Forgets the [interruption] the hiker has read. */
@@ -72,19 +96,24 @@ internal class LibraryTransferJournal(
     suspend fun beginRestore() = locked { record(LibraryTransferRecord()) }
 
     /**
-     * Puts the backup made at [createdAtEpochMillis] on record and answers whether the document at
-     * [uriString] already holds something, as far as anyone can say. Throws [IOException] when it
-     * cannot be written down, and so must not start.
+     * Puts the backup to [uriString] on record and answers whether the document may already hold
+     * something. Throws [IOException] when it cannot be written down, and so must not start.
      */
-    suspend fun beginBackup(uriString: String, createdAtEpochMillis: Long): Boolean = locked {
+    suspend fun beginBackup(uriString: String): Boolean {
         // On record before its provider is asked, which can take as long as a download.
-        val backup = LibraryTransferRecord.Backup(uri = uriString, createdAtEpochMillis = createdAtEpochMillis)
-        record(LibraryTransferRecord(backup))
-        fileIo.keepAccess(uriString)
-        val document = fileIo.describe(uriString)
-        val replacesFile = document.contents != Contents.Nothing
-        record(LibraryTransferRecord(backup.copy(name = document.name, replacesFile = replacesFile)))
-        replacesFile
+        val backup = LibraryTransferRecord.Backup(uri = uriString)
+        locked {
+            record(LibraryTransferRecord(backup))
+            fileIo.keepAccess(uriString)
+        }
+        val document = fileIo.describe(uriString, bySize = true)
+        val replacesFile = when (document.contents) {
+            Contents.NOTHING -> false
+            Contents.SOMETHING -> true
+            Contents.UNKNOWN -> null
+        }
+        locked { record(LibraryTransferRecord(backup.copy(name = document.name, replacesFile = replacesFile))) }
+        return replacesFile != false
     }
 
     /** The backup under way goes on to [stage] once this returns. */
@@ -95,67 +124,54 @@ internal class LibraryTransferJournal(
 
     /**
      * The transfer under way has its outcome. A backup that failed is cleaned up after, and the
-     * answer is what its file is called if that may have been left incomplete.
+     * answer is what its file is called if the backup may have left that incomplete.
      */
-    suspend fun end(backupFailed: Boolean = false): String? = locked {
-        val leftover = if (backupFailed) current?.backup?.let { settle(it) } else null
-        current = null
-        strikeOff()
-        // A process that ends right here still has access and no record of it: see [cleanUp].
-        fileIo.releaseAccess()
-        leftover?.takeIf { it.fate == Fate.MAY_BE_INCOMPLETE }?.name
+    suspend fun end(backupFailed: Boolean = false): String? {
+        val backup = locked { current?.backup }
+        val leftover = if (backupFailed) backup?.let { settle(it) } else null
+        locked { strikeOff() }
+        return leftover?.takeIf { it.fate == Fate.MAY_BE_INCOMPLETE && backup?.stage != Stage.PICKED }?.name
+    }
+
+    /**
+     * Removes the empty file the save dialog made at [uriString] for a backup that does not start,
+     * but not the one an interrupted backup left: that may be empty because the backup emptied it,
+     * and its provider may still have what it held before.
+     */
+    suspend fun removePlaceholder(uriString: String) {
+        // Read again: a launch on temporary storage has not looked at the record.
+        val left = locked { read()?.backup?.takeIf { it.fate != Fate.REMOVED } }
+        if (uriString != left?.uri) fileIo.deleteIfEmpty(uriString)
     }
 
     private suspend fun <T> locked(block: suspend () -> T): T = withContext(ioDispatcher) { mutex.withLock { block() } }
 
-    private suspend fun cleanUp(): LibraryBackupOutcome.Interrupted? {
-        val record = read()
-        if (record != null) stagedFiles.forEach(File::deleteRecursively)
-        val file = record?.backup?.let { backup ->
-            backup.fate?.let { InterruptedBackupFile(name = backup.name.orEmpty(), fate = it) }
-                ?: settle(backup).also { keepUntilTold(backup, it) }
+    private suspend fun lookOnce() {
+        if (hasLooked) return
+        hasLooked = true
+        if (!libraryStorage.isDurable()) return
+        current = read()
+        untold = current?.let { record ->
+            stagedFiles.forEach(File::deleteRecursively)
+            LibraryBackupOutcome.Interrupted(record.backup?.let(::asRecorded))
         }
         // Also without a record: the process may have ended between striking off and letting go.
-        fileIo.releaseAccess()
-        return record?.let { LibraryBackupOutcome.Interrupted(file) }
+        val isForCleanUp = untold?.backupFile != null && current?.backup?.fate == null
+        if (!isForCleanUp) fileIo.releaseAccess()
     }
 
-    private fun keepUntilTold(backup: LibraryTransferRecord.Backup, file: InterruptedBackupFile) {
-        try {
-            write(LibraryTransferRecord(backup.copy(name = file.name, fate = file.fate)))
-        } catch (_: IOException) {
-            // The hiker is still told now; only a process that ends before they read it looks again.
-        }
-    }
-
-    /**
-     * Removes the document of [backup] if it is sure to hold nothing worth keeping: it was empty
-     * when the backup began, and now it is empty again or begins as this backup does, whose end was
-     * never written. A document that held something before is the hiker's own and never removed,
-     * whatever it holds now: a cloud provider may yet go back to the older file, or offer it among
-     * the document's versions.
-     */
+    /** Looks what became of the document of [backup], and removes it if the backup left it as empty as it was. */
     private suspend fun settle(backup: LibraryTransferRecord.Backup): InterruptedBackupFile {
-        val document = fileIo.describe(backup.uri)
-        val contents = document.contents
-        val isUntouched = when (backup.stage) {
-            Stage.PICKED -> backup.replacesFile == true || contents is Contents.Bytes
-            // Opening empties a document, so only one that still holds something was left as it was.
-            Stage.OPENING -> contents is Contents.Bytes
-            Stage.WRITING, Stage.FINISHING -> false
-        }
-        val isOnlyItsBeginning = backup.stage != Stage.FINISHING &&
-            when (contents) {
-                Contents.Nothing -> backup.replacesFile != true
-                is Contents.Bytes ->
-                    backup.replacesFile == false && contents.backupCreatedAtEpochMillis == backup.createdAtEpochMillis
-                Contents.Unknown -> false
-            }
+        // Only opening it can have made the size its provider lists untrue.
+        val document = fileIo.describe(backup.uri, bySize = backup.stage != Stage.OPENING)
         return InterruptedBackupFile(
-            name = backup.name ?: document.name,
+            name = document.name ?: backup.name ?: nameIn(backup.uri),
             fate = when {
-                isUntouched -> Fate.OLDER_FILE_KEPT
-                isOnlyItsBeginning && fileIo.delete(backup.uri) -> Fate.REMOVED
+                backup.leftUntouched(document.contents) -> Fate.OLDER_FILE_KEPT
+                // Off the record, the hiker was told, and may be backing up to the same document again.
+                backup.leftEmpty(document.contents) &&
+                    locked { current?.backup === backup } &&
+                    fileIo.delete(backup.uri) -> Fate.REMOVED
                 else -> Fate.MAY_BE_INCOMPLETE
             }
         )
@@ -189,12 +205,46 @@ internal class LibraryTransferJournal(
         recordFile.parentFile?.let(syncDirectory)
     }
 
-    private fun strikeOff() {
+    private suspend fun strikeOff() {
+        current = null
         recordFile.delete()
         recordFile.parentFile?.let(syncDirectory)
+        // A process that ends right here still has access and no record of it: see [lookOnce].
+        fileIo.releaseAccess()
     }
 
     companion object {
         const val FILE_NAME = "library_transfer.json"
     }
 }
+
+/** What became of the document of [backup] as far as the record says. */
+private fun asRecorded(backup: LibraryTransferRecord.Backup) = InterruptedBackupFile(
+    name = backup.name ?: nameIn(backup.uri),
+    fate = backup.fate ?: if (backup.stage == Stage.PICKED && backup.replacesFile == true) {
+        Fate.OLDER_FILE_KEPT
+    } else {
+        Fate.MAY_BE_INCOMPLETE
+    }
+)
+
+/** Whether the document still holds what it held before the backup, given its [contents] now. */
+private fun LibraryTransferRecord.Backup.leftUntouched(contents: Contents): Boolean = when (stage) {
+    Stage.PICKED -> replacesFile == true || contents == Contents.SOMETHING
+    Stage.OPENING -> contents == Contents.SOMETHING
+    Stage.WRITING -> false
+}
+
+/**
+ * Whether the document is as empty as it was before the backup, given its [contents] now. One that
+ * opening may have emptied is not: a cloud provider may yet go back to the older file, or offer it
+ * among the document's versions.
+ */
+private fun LibraryTransferRecord.Backup.leftEmpty(contents: Contents): Boolean = when (stage) {
+    Stage.PICKED -> contents == Contents.NOTHING
+    Stage.OPENING -> contents == Contents.NOTHING && replacesFile == false
+    Stage.WRITING -> false
+}
+
+/** The last resort for a document its provider never named: what it is called in its address. */
+private fun nameIn(uriString: String): String = Uri.decode(uriString).substringAfterLast('/')

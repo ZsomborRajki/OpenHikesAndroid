@@ -279,26 +279,29 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     it. `LibraryTransferJournal` instead writes each one down in
     `noBackupFilesDir/library_transfer.json` before its document's provider is
     asked anything, and strikes it off with its outcome. The record holds how
-    far the backup got (`Stage`: picked, opening, writing, finishing) and the
-    creation time its manifest begins with, which tells what this attempt wrote
-    from what any other did. A record found at the next launch that opens the
-    library is a transfer that never finished, and the shell says so
-    (`InterruptedLibraryTransferHost`), at each launch until the hiker
-    dismisses it.
-  - A document is only deleted after a backup that did not finish when it is
-    sure to hold nothing but that backup's beginning: it was empty when the
-    backup began, and now it is empty again or begins with that very manifest,
-    whose end was never being written. Any other is left alone and named to the
-    hiker, after a failed write as after an ended process: one that held
-    something before, one its provider does not show, one that may be whole.
-    Only the first entry is ever read to tell, for at most 20 seconds.
+    far the backup got (`Stage`: picked, opening, writing). A record found at
+    the next launch that opens the library is a transfer that never finished,
+    and the shell says so (`InterruptedLibraryTransferHost`), at each launch
+    until the hiker dismisses it.
+  - A document that holds anything is never deleted after a backup that did not
+    finish, only named to the hiker, whether the write failed or the process
+    ended. Android has no way to delete it only if it is still what was looked
+    at, and a folder kept in step with another device can put that device's
+    whole backup in its place, under the name the save dialog offers on both.
+    Deleted is only a document that is empty, was empty when the backup began,
+    and that the backup wrote nothing to.
+  - Each question to a document's provider, a deletion included, is given up on
+    after 20 seconds, and none is asked while holding what a new transfer needs.
+    A deletion given up on may still happen, so nothing is written to its
+    document until its provider has answered.
   - Access to the document is persisted until the backup ends or that launch has
     dealt with it. Nothing else in the app persists access to a document, so
     each such launch lets go of all that is left.
   - Opening a picked document empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
     and copied over it only then, from a stream opened before the document is.
-    Without room for that copy, it is written straight into the document.
+    Without room for both copies, which may share this phone's storage, it is
+    written straight into the document.
 
 ## Health Connect (`:core:data`)
 

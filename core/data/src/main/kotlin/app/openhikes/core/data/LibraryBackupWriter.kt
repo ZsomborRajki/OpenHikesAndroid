@@ -2,7 +2,6 @@ package app.openhikes.core.data
 
 import android.annotation.SuppressLint
 import android.database.SQLException
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.backup.LibraryTransferRecord.Stage
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
@@ -21,17 +20,13 @@ import kotlinx.coroutines.withContext
  * second file beside it nor a swap. So when the hiker picks a file that already holds something, the
  * new backup is built whole in [stagedBackup] first, and theirs is opened only to copy it in: a
  * library that cannot be read, or an app that ends meanwhile, leaves it as it was. A phone without
- * room for that second copy writes straight into the document.
- *
- * The backup's creation time also tells it from any other: the record keeps it, and the document
- * begins with it.
+ * room for both copies writes straight into the document.
  */
 internal class LibraryBackupWriter(
     private val exporter: LibraryArchiveExporter,
     private val fileIo: LibraryArchiveFileIo,
     private val journal: LibraryTransferJournal,
     private val stagedBackup: File,
-    private val clock: OpenHikesClock,
     private val ioDispatcher: CoroutineDispatcher
 ) {
     /** Free space for [stagedBackup]; tests lower it. */
@@ -41,7 +36,7 @@ internal class LibraryBackupWriter(
      * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
      * enforces is refused before the document is opened, so only the picker's still-empty file goes
      * and a backup the hiker chose to replace is kept. What a backup that fails later leaves is
-     * removed or named by the outcome, as [LibraryTransferJournal] decides.
+     * named by the outcome, as [LibraryTransferJournal] decides.
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
         var outcome: LibraryBackupOutcome? = null
@@ -74,15 +69,12 @@ internal class LibraryBackupWriter(
         uriString: String,
         onProgress: (completed: Int, total: Int?) -> Unit
     ): LibraryBackupOutcome {
-        val createdAtEpochMillis = clock.nowEpochMillis()
-        val replacesFile = journal.beginBackup(uriString, createdAtEpochMillis)
-        val measured = exporter.preflight(createdAtEpochMillis)
+        val mayReplaceFile = journal.beginBackup(uriString)
+        val measured = exporter.preflight()
         return when {
             measured.refusal != null -> measured.refusal
-            replacesFile && hasRoomFor(measured.byteCount) -> replace(uriString, createdAtEpochMillis, onProgress)
-            else -> writeDocument(uriString) { output ->
-                exporter.export(output, createdAtEpochMillis, onProgress) { journal.reached(Stage.FINISHING) }
-            }
+            mayReplaceFile && hasRoomForTwo(measured.byteCount) -> replace(uriString, onProgress)
+            else -> writeDocument(uriString) { output -> exporter.export(output, onProgress) }
         }
     }
 
@@ -96,12 +88,9 @@ internal class LibraryBackupWriter(
 
     private suspend fun replace(
         uriString: String,
-        createdAtEpochMillis: Long,
         onProgress: (completed: Int, total: Int?) -> Unit
     ): LibraryBackupOutcome = try {
-        val outcome = stagedBackup.outputStream().buffered().use { staged ->
-            exporter.export(staged, createdAtEpochMillis, onProgress)
-        }
+        val outcome = stagedBackup.outputStream().buffered().use { exporter.export(it, onProgress) }
         if (outcome is LibraryBackupOutcome.BackedUp) {
             onProgress(0, null)
             // Opened before the document is, and held: Android may clear the cache at any time.
@@ -118,6 +107,11 @@ internal class LibraryBackupWriter(
     @SuppressLint("UsableSpace")
     private fun usableBytes(): Long = stagedBackup.parentFile?.usableSpace ?: 0L
 
-    private fun hasRoomFor(byteCount: Long): Boolean =
-        freeBytes() - byteCount >= LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES
+    /**
+     * Whether a backup of [byteCount] bytes fits twice. The document may be on this phone too, and
+     * running out of room while the staged copy is written over it would cost the older file that a
+     * backup written straight into it need not have.
+     */
+    private fun hasRoomForTwo(byteCount: Long): Boolean =
+        freeBytes() - 2 * byteCount >= LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES
 }
