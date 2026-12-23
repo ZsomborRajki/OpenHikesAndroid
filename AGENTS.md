@@ -63,7 +63,9 @@ Supporting reference docs:
   and `:wear` the watch's.
 - **No legacy Android baggage.** Target modern Android only. Never add XML
   layouts, Fragments, `Navigation 2` (`NavController`/`NavHost`),
-  `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims.
+  `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims. The one
+  layout there is, `widget_recording_clock.xml`, holds the Trail widget’s
+  running clock: `RemoteViews` takes a `Chronometer` from nowhere else.
 - **No glassmorphism chrome.** Use Material 3 Expressive tonal surface
   containers, dynamic color, and spring motion (`MotionScheme.expressive()`).
 - **Secrets & distributed APK hygiene.** The upload key that signs both Play

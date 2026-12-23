@@ -1,12 +1,19 @@
 package app.openhikes.widget
 
 import android.content.Context
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Chronometer
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.core.view.children
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
@@ -17,8 +24,12 @@ import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.LocalState
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.glance.appwidget.RemoteViewsRoot
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.semantics.SemanticsModifier
+import androidx.glance.semantics.SemanticsProperties
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.glance.text.EmittableText
@@ -64,7 +75,9 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false
+                    isDarkTheme = false,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
             }
         }
@@ -72,14 +85,15 @@ class TrailGlanceWidgetTest {
         onNode(hasText("14°")).assertExists()
         onNode(hasText("420 m")).assertExists()
         onNode(hasText("8.4 km")).assertExists()
-        // Compact size gives up the 3rd chip (current elevation 945 m) and bottom title line.
+        // Compact size gives up the 3rd chip (current elevation 945 m).
         onNode(hasText("945 m")).assertDoesNotExist()
         onNode(hasText("Pine Ridge Loop")).assertDoesNotExist()
         onNode(hasContentDescription("Pine Ridge Loop")).assertExists()
+        onNode(hasText("40m left")).assertExists()
     }
 
     @Test
-    fun mediumTrailShowsThirdElevationChipAndTrailTitle() = runGlanceAppWidgetUnitTest {
+    fun mediumTrailShowsThirdElevationChipTimeLeftAndArrivalButNotTheTitle() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
         setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
         provideComposable {
@@ -87,7 +101,9 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = true
+                    isDarkTheme = true,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
             }
         }
@@ -96,7 +112,62 @@ class TrailGlanceWidgetTest {
         onNode(hasText("420 m")).assertExists()
         onNode(hasText("8.4 km")).assertExists()
         onNode(hasText("945 m")).assertExists()
-        onNode(hasText("Pine Ridge Loop")).assertExists()
+        onNode(hasText("Pine Ridge Loop")).assertDoesNotExist()
+        onNode(hasText("40m left")).assertExists()
+        onNode(hasText("arrive about")).assertExists()
+        onNode(hasContentDescription("40 minutes left, arrive about")).assertExists()
+    }
+
+    @Test
+    fun aTrailNobodyIsOnSaysNothingOnItsBottomLine() = runGlanceAppWidgetUnitTest {
+        setContext(ApplicationProvider.getApplicationContext<Context>())
+        setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
+        provideComposable {
+            GlanceTheme {
+                TrailGlanceWidgetContent(
+                    entry = TrailWidgetPreviewData.idleTrailEntry(),
+                    units = RegionalUnits(),
+                    isDarkTheme = false,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
+                )
+            }
+        }
+
+        onNode(hasText("8.4 km")).assertExists()
+        onNode(hasText("left")).assertDoesNotExist()
+        onNode(hasText("arrive about")).assertDoesNotExist()
+    }
+
+    /** The launcher inflates the clock from the app's layout, and ticks it from the recording's start. */
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    @Test
+    fun aRecordingsClockTicksFromItsStartThroughAPauseAndIsLeftToTheSpokenSummary() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val elapsedRealtimeMillis = SystemClock.elapsedRealtime()
+        for (entry in listOf(
+            TrailWidgetPreviewData.activeRecordingEntry(),
+            TrailWidgetPreviewData.pausedRecordingEntry()
+        )) {
+            val views = GlanceRemoteViews().compose(context, TrailGlanceWidget.COMPACT_SIZE) {
+                GlanceTheme {
+                    TrailGlanceWidgetContent(
+                        entry = entry,
+                        units = RegionalUnits(),
+                        isDarkTheme = false,
+                        is24Hour = true,
+                        elapsedRealtimeMillis = elapsedRealtimeMillis
+                    )
+                }
+            }.remoteViews.apply(context, FrameLayout(context))
+
+            val clock = descendants(views).filterIsInstance<Chronometer>().single()
+            assertThat(clock.base).isEqualTo(elapsedRealtimeMillis - 2_040_000L)
+            assertThat(clock.text.toString()).isEqualTo("34:00")
+            assertThat(clock.isImportantForAccessibility).isFalse()
+            // The compact header has no room for the speed, so it stands beside the clock.
+            assertThat(descendants(views).filterIsInstance<TextView>().map { it.text.toString() }).contains("4.9 km/h")
+        }
     }
 
     @Test
@@ -108,7 +179,9 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.pausedRecordingEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false
+                    isDarkTheme = false,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
             }
         }
@@ -128,7 +201,9 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.emptyEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false
+                    isDarkTheme = false,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
             }
         }
@@ -150,7 +225,9 @@ class TrailGlanceWidgetTest {
                         isPinnedMissing = true
                     ),
                     units = RegionalUnits(),
-                    isDarkTheme = false
+                    isDarkTheme = false,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
             }
         }
@@ -191,7 +268,9 @@ class TrailGlanceWidgetTest {
                         weather = widgetWeather
                     ),
                     units = RegionalUnits(),
-                    isDarkTheme = false
+                    isDarkTheme = false,
+                    is24Hour = true,
+                    elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
             }
         }
@@ -205,26 +284,28 @@ class TrailGlanceWidgetTest {
         val harness = createLiveSessionHarness(StandardTestDispatcher(testScheduler))
         try {
             harness.startAndPump(this)
-            assertThat(collectTexts(harness.root)).containsAtLeast("Pine Ridge Loop", "14°", "8.4 km")
+            assertThat(collectTexts(harness.root)).containsAtLeast("14°", "8.4 km")
+            assertThat(spoken(harness.root)).contains("Pine Ridge Loop")
 
             // 1. Switch pin in Preferences during the same active session.
             val pinnedIdValue = harness.pinnedTrail.hikeId.value
             harness.prefsState.value = preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to pinnedIdValue)
             harness.pump(this)
-            assertThat(collectTexts(harness.root)).contains("Summit Circuit")
-            assertThat(collectTexts(harness.root)).doesNotContain("Pine Ridge Loop")
+            assertThat(spoken(harness.root)).contains("Summit Circuit")
+            assertThat(spoken(harness.root)).doesNotContain("Pine Ridge Loop")
 
             // 2. Start recording during the same active session -> takes over even pinned widget.
             harness.store.saveRecording(checkNotNull(TrailWidgetPreviewData.activeRecordingEntry().recording))
             harness.pump(this)
             assertThat(collectTexts(harness.root)).contains("3.4 km")
-            assertThat(collectTexts(harness.root)).doesNotContain("Summit Circuit")
+            assertThat(spoken(harness.root)).doesNotContain("Summit Circuit")
 
             // 3. Clear recording and unpin -> restores selected trail + weather.
             harness.store.clearRecording()
             harness.prefsState.value = emptyPreferences()
             harness.pump(this)
-            assertThat(collectTexts(harness.root)).containsAtLeast("Pine Ridge Loop", "14°")
+            assertThat(collectTexts(harness.root)).contains("14°")
+            assertThat(spoken(harness.root)).contains("Pine Ridge Loop")
 
             // A region can pair miles with Celsius and change temperature independently.
             harness.settings.changeRegionalUnits(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.CELSIUS))
@@ -238,7 +319,7 @@ class TrailGlanceWidgetTest {
             harness.clock.advanceBy(Duration.ofMillis(SharedWeatherReading.MAXIMUM_AGE_MILLIS + 60_000L))
             harness.refreshSignal.bump()
             harness.pump(this)
-            assertThat(collectTexts(harness.root)).contains("Pine Ridge Loop")
+            assertThat(spoken(harness.root)).contains("Pine Ridge Loop")
             assertThat(collectTexts(harness.root)).doesNotContain("57°")
         } finally {
             harness.dispose()
@@ -341,6 +422,23 @@ class TrailGlanceWidgetTest {
         }
     }
 
+    private fun descendants(view: View): List<View> =
+        listOf(view) + (view as? ViewGroup)?.children?.flatMap(::descendants)?.toList().orEmpty()
+
+    /** The widget's one spoken description. */
+    private fun spoken(node: Emittable): String = descriptions(node).single()
+
+    private fun descriptions(node: Emittable): List<String> {
+        val own = node.modifier.foldIn(emptyList<String>()) { found, element ->
+            if (element is SemanticsModifier) {
+                found + element.configuration.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            } else {
+                found
+            }
+        }
+        return own + (node as? EmittableWithChildren)?.children?.flatMap(::descriptions).orEmpty()
+    }
+
     private fun collectTexts(node: Emittable): List<String> {
         val result = ArrayList<String>()
         if (node is EmittableText) {
@@ -352,5 +450,9 @@ class TrailGlanceWidgetTest {
             }
         }
         return result
+    }
+
+    private companion object {
+        const val ELAPSED_REALTIME_MILLIS = 500_000L
     }
 }

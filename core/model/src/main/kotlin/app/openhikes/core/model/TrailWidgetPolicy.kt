@@ -4,12 +4,18 @@ import kotlin.math.min
 
 /**
  * Responsive widget layout tiers matching Android home screen footprints (2x2 compact, 4x2 medium,
- * 4x4+ large) with shared stroke widths, paddings, and stat-chip limits.
+ * 4x4+ large) with shared stroke widths, paddings, stat-chip limits, and how tall the shape of the
+ * trail's climb stands on the bottom edge.
  */
-enum class TrailWidgetSizeClass(val metricLimit: Int, val routeLineWidthDp: Float, val paddingDp: Int) {
-    COMPACT(metricLimit = 2, routeLineWidthDp = 3f, paddingDp = 12),
-    MEDIUM(metricLimit = 3, routeLineWidthDp = 4f, paddingDp = 14),
-    LARGE(metricLimit = 3, routeLineWidthDp = 4f, paddingDp = 14);
+enum class TrailWidgetSizeClass(
+    val metricLimit: Int,
+    val routeLineWidthDp: Float,
+    val paddingDp: Int,
+    val ribbonHeightDp: Int
+) {
+    COMPACT(metricLimit = 2, routeLineWidthDp = 3f, paddingDp = 12, ribbonHeightDp = 16),
+    MEDIUM(metricLimit = 3, routeLineWidthDp = 4f, paddingDp = 14, ribbonHeightDp = 16),
+    LARGE(metricLimit = 3, routeLineWidthDp = 4f, paddingDp = 14, ribbonHeightDp = 30);
 
     companion object {
         const val MEDIUM_MIN_WIDTH_DP = 240f

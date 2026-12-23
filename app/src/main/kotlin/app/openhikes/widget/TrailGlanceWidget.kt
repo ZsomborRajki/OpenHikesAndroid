@@ -2,7 +2,6 @@ package app.openhikes.widget
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,6 +78,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.widgetPosition
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.ResourceFormatterWords
+import app.openhikes.core.ui.format.TrailWidgetFooter
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.core.ui.format.is24HourClock
 import dagger.hilt.EntryPoint
@@ -96,7 +96,13 @@ import kotlinx.coroutines.withContext
 
 /**
  * Jetpack Glance Home Screen widget displaying the selected (or pinned) trail's rendered shape,
- * progress, and weather temperature — or the live active recording whenever one is underway.
+ * weather temperature and climb — or the live active recording whenever one is underway.
+ *
+ * Laid out as the iOS app's Trail widget: the map keeps the middle, the temperature and the figures
+ * stand on the top line, and the shape of the climb stands on the bottom edge
+ * ([TrailRibbonRenderer]). A line of words stands over it only while something is happening
+ * ([TrailWidgetFooter]): what is left of a walk and when it arrives, or a recording's running clock.
+ * The trail's name is not drawn, and TalkBack says it.
  *
  * Recording always outranks trail following (active or paused, pinned or unconfigured) so the
  * Home Screen, Live Update notification, Quick Settings tile, and Map Activity Capsule never
@@ -110,12 +116,15 @@ class TrailGlanceWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideTrailWidgetSession(context, id) { entry, units, isDarkTheme, _ ->
-            TrailGlanceWidgetContent(entry = entry, units = units, isDarkTheme = isDarkTheme)
-        }
+        provideTrailWidgetSession(context, id, TrailDrawing)
     }
 
-    internal data class LoadedWidgetData(val entry: TrailWidgetEntry, val units: RegionalUnits)
+    /** [elapsedRealtimeMillis] is what the device's own clock read at the entry's date. */
+    internal data class LoadedWidgetData(
+        val entry: TrailWidgetEntry,
+        val units: RegionalUnits,
+        val elapsedRealtimeMillis: Long
+    )
 
     internal data class WidgetLoadKey(val pinnedHikeId: HikeId?, val snapshotVersion: Long, val refreshTick: Long)
 
@@ -159,30 +168,44 @@ class TrailGlanceWidget : GlanceAppWidget() {
                     if (error is IOException) RegionalUnits() else throw error
                 }
                 .getOrDefault(RegionalUnits())
+            val now = clock.mark()
             val entry = TrailWidgetPolicy.resolve(
-                nowEpochMillis = clock.nowEpochMillis(),
+                nowEpochMillis = now.wallEpochMillis,
                 selectedTrail = selectedTrail,
                 pinnedHikeId = pinnedHikeId,
                 pinnedTrail = pinnedTrail,
                 recording = recording,
                 weather = weather
             )
-            LoadedWidgetData(entry = entry, units = units)
+            LoadedWidgetData(entry = entry, units = units, elapsedRealtimeMillis = now.elapsedRealtimeMillis)
         }
     }
 }
 
 /**
  * What a trail widget draws for one entry: the entry the shared policy resolved, the hiker's
- * regional units, whether the launcher is in a dark theme, and whether Android shows clock times on
- * a 24-hour clock, read again at every redraw.
+ * regional units, whether the launcher is in a dark theme, whether Android shows clock times on a
+ * 24-hour clock, read again at every redraw, and the device's elapsed realtime at the entry's date,
+ * which a clock the launcher ticks is counted from.
  */
 internal typealias TrailWidgetDrawing = @Composable (
     entry: TrailWidgetEntry,
     units: RegionalUnits,
     isDarkTheme: Boolean,
-    is24Hour: Boolean
+    is24Hour: Boolean,
+    elapsedRealtimeMillis: Long
 ) -> Unit
+
+/** How a placed Trail widget is drawn in its live session. */
+internal val TrailDrawing: TrailWidgetDrawing = { entry, units, isDarkTheme, is24Hour, elapsedRealtimeMillis ->
+    TrailGlanceWidgetContent(
+        entry = entry,
+        units = units,
+        isDarkTheme = isDarkTheme,
+        is24Hour = is24Hour,
+        elapsedRealtimeMillis = elapsedRealtimeMillis
+    )
+}
 
 /**
  * Runs one placed trail widget's live session: loads its pin and the entry the shared policy
@@ -258,9 +281,7 @@ internal fun TrailGlanceLiveSession(
     clock: OpenHikesClock,
     ioDispatcher: CoroutineDispatcher,
     scheduleRedraw: (atEpochMillis: Long) -> Unit = {},
-    content: TrailWidgetDrawing = { entry, units, isDarkTheme, _ ->
-        TrailGlanceWidgetContent(entry = entry, units = units, isDarkTheme = isDarkTheme)
-    }
+    content: TrailWidgetDrawing = TrailDrawing
 ) {
     val prefs = currentState<Preferences>()
     val pinnedHikeId = prefs[TrailGlanceWidget.PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
@@ -304,7 +325,7 @@ internal fun TrailGlanceLiveSession(
     val is24Hour = LocalContext.current.is24HourClock()
 
     GlanceTheme {
-        content(loaded.entry, units, isDarkTheme, is24Hour)
+        content(loaded.entry, units, isDarkTheme, is24Hour, loaded.elapsedRealtimeMillis)
     }
 }
 
@@ -325,9 +346,12 @@ internal fun TrailGlanceWidgetContent(
     entry: TrailWidgetEntry,
     units: RegionalUnits,
     isDarkTheme: Boolean,
+    is24Hour: Boolean,
+    elapsedRealtimeMillis: Long,
     modifier: GlanceModifier = GlanceModifier
 ) {
     val context = LocalContext.current
+    val words = ResourceFormatterWords(context)
     val size = LocalSize.current
     val sizeClass = TrailWidgetSizeClass.fromDimensionsDp(size.width.value, size.height.value)
     val launchIntent = buildWidgetLaunchIntent(context, entry.deepLink)
@@ -344,6 +368,14 @@ internal fun TrailGlanceWidgetContent(
     when {
         recording != null -> RecordingGlanceContent(
             snapshot = recording,
+            footer = TrailWidgetFooter.ofRecording(
+                snapshot = recording,
+                shown = sizeClass.metricLimit,
+                unit = units.distance,
+                words = words,
+                is24Hour = is24Hour
+            ),
+            clockOffsetMillis = elapsedRealtimeMillis - entry.dateEpochMillis,
             weather = entry.weather,
             units = units,
             size = size,
@@ -353,6 +385,13 @@ internal fun TrailGlanceWidgetContent(
         )
         trail != null -> TrailGlanceContent(
             snapshot = trail,
+            footer = TrailWidgetFooter.ofTrail(
+                snapshot = trail,
+                nowEpochMillis = entry.dateEpochMillis,
+                unit = units.distance,
+                words = words,
+                is24Hour = is24Hour
+            ),
             weather = entry.weather,
             units = units,
             size = size,
@@ -370,6 +409,8 @@ internal fun TrailGlanceWidgetContent(
 @Composable
 private fun RecordingGlanceContent(
     snapshot: SharedRecordingSnapshot,
+    footer: TrailWidgetFooter,
+    clockOffsetMillis: Long,
     weather: SharedWeatherReading?,
     units: RegionalUnits,
     size: DpSize,
@@ -388,9 +429,11 @@ private fun RecordingGlanceContent(
         metrics = metrics,
         weather = weather,
         units = units,
-        words = words
+        words = words,
+        footer = footer
     )
     val density = LocalContext.current.resources.displayMetrics.density
+    val foot = glanceFoot(size, sizeClass, footer)
     val traceBitmap = TrailWidgetBitmapRenderer.renderTrailBitmap(
         polyline = snapshot.polyline,
         pauseIndices = snapshot.pauseIndices,
@@ -399,7 +442,8 @@ private fun RecordingGlanceContent(
         lineWidthPx = sizeClass.routeLineWidthDp * density,
         widthPx = (size.width.value * density).roundToInt(),
         heightPx = (size.height.value * density).roundToInt(),
-        insetPx = (sizeClass.paddingDp + CANVAS_EXTRA_INSET_DP) * density,
+        insetPx = (sizeClass.paddingDp + TrailWidgetFoot.LINE_EXTRA_INSET_DP) * density,
+        insetVerticalPx = foot.lineInsetDp * density,
         isDarkTheme = isDarkTheme
     )
 
@@ -426,6 +470,7 @@ private fun RecordingGlanceContent(
                 }
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
+            GlanceFooterLine(footer = footer, foot = foot, clockOffsetMillis = clockOffsetMillis)
         }
     }
 }
@@ -463,6 +508,7 @@ private fun RecordingHeaderLeading(isCapturingFixes: Boolean, weather: SharedWea
 @Composable
 private fun TrailGlanceContent(
     snapshot: SharedTrailSnapshot,
+    footer: TrailWidgetFooter?,
     weather: SharedWeatherReading?,
     units: RegionalUnits,
     size: DpSize,
@@ -481,16 +527,17 @@ private fun TrailGlanceContent(
         metrics = metrics,
         weather = weather,
         units = units,
-        words = words
+        words = words,
+        footer = footer
     )
-    val density = LocalContext.current.resources.displayMetrics.density
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)
+    val foot = glanceFoot(size, sizeClass, footer, snapshot)
     val trailBitmap = renderTrailWidgetBitmap(
         snapshot = snapshot,
+        foot = foot,
         tintColorArgb = tintColor,
         size = size,
-        sizeClass = sizeClass,
-        density = density,
+        density = LocalContext.current.resources.displayMetrics.density,
         isDarkTheme = isDarkTheme
     )
 
@@ -501,21 +548,28 @@ private fun TrailGlanceContent(
             contentScale = ContentScale.FillBounds,
             modifier = GlanceModifier.fillMaxSize()
         )
+        GlanceRibbon(snapshot = snapshot, tintColor = tintColor, foot = foot)
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(sizeClass.paddingDp.dp)
+                .padding(
+                    start = sizeClass.paddingDp.dp,
+                    top = sizeClass.paddingDp.dp,
+                    end = sizeClass.paddingDp.dp,
+                    bottom = foot.bottomPaddingDp.dp
+                )
         ) {
             WidgetHeaderRow(
                 metrics = metrics,
                 leading = { GlanceWeatherLabel(weather = weather, units = units) }
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
-            TrailGlanceFooter(
+            if (footer != null) GlanceFooterLine(footer = footer, foot = foot)
+            GlanceProgressBar(
                 snapshot = snapshot,
-                size = size,
-                sizeClass = sizeClass,
                 tintColor = tintColor,
+                foot = foot,
+                isUnderWords = footer != null,
                 isDarkTheme = isDarkTheme
             )
         }
@@ -539,9 +593,9 @@ private fun GlanceWeatherLabel(weather: SharedWeatherReading?, units: RegionalUn
 
 private fun renderTrailWidgetBitmap(
     snapshot: SharedTrailSnapshot,
+    foot: TrailWidgetFoot,
     tintColorArgb: Int,
     size: DpSize,
-    sizeClass: TrailWidgetSizeClass,
     density: Float,
     isDarkTheme: Boolean
 ): android.graphics.Bitmap = TrailWidgetBitmapRenderer.renderTrailBitmap(
@@ -549,55 +603,15 @@ private fun renderTrailWidgetBitmap(
     pauseIndices = snapshot.pauseIndices,
     liveFix = snapshot.liveFix?.coordinate,
     tintColorArgb = tintColorArgb,
-    lineWidthPx = sizeClass.routeLineWidthDp * density,
+    lineWidthPx = foot.sizeClass.routeLineWidthDp * density,
     widthPx = (size.width.value * density).roundToInt(),
     heightPx = (size.height.value * density).roundToInt(),
-    insetPx = (sizeClass.paddingDp + CANVAS_EXTRA_INSET_DP) * density,
+    insetPx = (foot.sizeClass.paddingDp + TrailWidgetFoot.LINE_EXTRA_INSET_DP) * density,
+    insetVerticalPx = foot.lineInsetDp * density,
     isDarkTheme = isDarkTheme,
     markEnds = true,
     position = snapshot.widgetPosition
 )
-
-@Composable
-private fun TrailGlanceFooter(
-    snapshot: SharedTrailSnapshot,
-    size: DpSize,
-    sizeClass: TrailWidgetSizeClass,
-    tintColor: Int,
-    isDarkTheme: Boolean
-) {
-    if (sizeClass != TrailWidgetSizeClass.COMPACT && snapshot.title.isNotBlank()) {
-        Text(
-            text = snapshot.title,
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
-                fontSize = TITLE_FONT_SP.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            maxLines = 1
-        )
-        if (snapshot.progressFraction != null) {
-            Spacer(modifier = GlanceModifier.height(PROGRESS_TITLE_GAP_DP.dp))
-        }
-    }
-    val progressFraction = snapshot.progressFraction ?: return
-    val density = LocalContext.current.resources.displayMetrics.density
-    val barBitmap = TrailWidgetBitmapRenderer.renderProgressBarBitmap(
-        fraction = progressFraction,
-        tintColorArgb = tintColor,
-        trackColorArgb = if (isDarkTheme) TRACK_DARK_ARGB else TRACK_LIGHT_ARGB,
-        widthPx = ((size.width.value - sizeClass.paddingDp * 2) * density).roundToInt(),
-        heightPx = (PROGRESS_HEIGHT_DP * density).roundToInt()
-    )
-    Image(
-        provider = ImageProvider(barBitmap),
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(PROGRESS_HEIGHT_DP.dp)
-    )
-}
 
 @Composable
 private fun WidgetHeaderRow(metrics: List<FormattedTrailWidgetMetric>, leading: @Composable () -> Unit) {
@@ -707,19 +721,13 @@ internal fun buildWidgetLaunchIntent(context: Context, destination: TrailWidgetD
 const val EXTRA_WIDGET_DEEP_LINK = "app.openhikes.widget.extra.DEEP_LINK"
 
 private const val WIDGET_CORNER_RADIUS_DP = 24
-private const val CANVAS_EXTRA_INSET_DP = 16
 private const val INDICATOR_ICON_DP = 12
 private const val HEADER_GAP_DP = 5
 private const val TEMP_FONT_SP = 12
-private const val TITLE_FONT_SP = 12
 private const val METRIC_ICON_DP = 11
 private const val METRIC_ICON_GAP_DP = 3
 private const val METRIC_FONT_SP = 11
-private const val PROGRESS_TITLE_GAP_DP = 4
-private const val PROGRESS_HEIGHT_DP = 3
 private const val EMPTY_PADDING_DP = 10
 private const val EMPTY_ICON_DP = 24
 private const val EMPTY_GAP_DP = 4
 private const val EMPTY_FONT_SP = 11
-private val TRACK_LIGHT_ARGB = Color.argb(72, 0, 0, 0)
-private val TRACK_DARK_ARGB = Color.argb(96, 255, 255, 255)

@@ -3,4 +3,6 @@
     <!-- Launcher shortcut icons: the theme’s pine green on a pale tonal disc. -->
     <color name="shortcut_icon_background">#DCEFE2</color>
     <color name="shortcut_icon_glyph">#1B5E3A</color>
+    <!-- The recording clock on the Trail widget: the shade Glance's theme gives the text around it. -->
+    <color name="widget_recording_clock">@android:color/system_neutral1_900</color>
 </resources>

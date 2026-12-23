@@ -21,10 +21,10 @@ import app.openhikes.core.model.TrailStatsProfile
  * for more. A recording has no bar for the reason the Trail widget gives it none: it has no length
  * to be a fraction of. It has no profile either, so its grid is everything it measures, set larger.
  *
- * **A widget cannot tick a clock by itself.** A home screen widget is drawn from `RemoteViews`, and
- * the views that count on their own there (`Chronometer`, `TextClock`) come only from XML layouts,
- * which this app does not add. So a recording's heading is its clock at the redraw, in whole
- * minutes, and the recording redraws the widget as each minute turns while it captures fixes. The
+ * **This heading does not tick.** It is words, measured to fit beside the map before the launcher
+ * draws them, and only a `Chronometer` counts by itself in a widget; the Trail widget's bottom line
+ * has the one there is ([TrailWidgetFooter]). So a recording's heading is its clock at the redraw, in
+ * whole minutes, and the recording redraws the widget as each minute turns while it captures fixes. The
  * line under it says when the clock started: a figure that stays true between two redraws, as a
  * walk's arrival does. A paused recording is not redrawn by the minute, so it leads with the word
  * Paused, which stays true for as long as the pause lasts, and its title says only what is paused.

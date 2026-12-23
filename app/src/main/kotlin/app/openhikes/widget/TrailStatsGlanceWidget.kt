@@ -239,7 +239,7 @@ internal data class TrailStatsMap(
 }
 
 /** How a placed Trail Stats widget is drawn in its live session, on the clock the session read. */
-internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, units, _, is24Hour ->
+internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, units, _, is24Hour, _ ->
     TrailStatsWidgetContent(entry = entry, units = units, is24Hour = is24Hour)
 }
 

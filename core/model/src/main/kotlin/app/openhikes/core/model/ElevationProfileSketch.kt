@@ -2,7 +2,7 @@ package app.openhikes.core.model
 
 /**
  * A route's heights at even steps of its length, each read from the walked piece its step is on,
- * for the Trail Stats widget's elevation profile ([SharedTrailSnapshot.elevationProfileMeters]).
+ * for the shape of the climb both trail widgets draw ([SharedTrailSnapshot.elevationProfileMeters]).
  *
  * A pause, a lift or the jump between two GPX segments has no length ([RouteBoundary]), so the
  * heights either side of one stand at one distance, and the nearest sample to a step beside it can

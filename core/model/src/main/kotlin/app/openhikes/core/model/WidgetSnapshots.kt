@@ -11,9 +11,9 @@ import kotlin.math.roundToLong
  * itself: what a widget shows is in here.
  *
  * [elevationProfileMeters] and [elevationProfilePauseIndices] are the route's heights at even steps
- * of its length and the steps a pause arrives at ([ElevationProfileSketch]), drawn by the Trail
- * Stats widget's elevation profile. Both are optional so a payload written before they existed still
- * decodes; the next rewrite of the trail fills them in.
+ * of its length and the steps a pause arrives at ([ElevationProfileSketch]), drawn as the Trail
+ * widget's ribbon and the Trail Stats widget's elevation profile. Both are optional so a payload
+ * written before they existed still decodes; the next rewrite of the trail fills them in.
  */
 data class SharedTrailSnapshot(
     val hikeId: HikeId,

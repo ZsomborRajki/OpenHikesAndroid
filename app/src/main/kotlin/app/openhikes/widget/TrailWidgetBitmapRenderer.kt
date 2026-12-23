@@ -75,7 +75,8 @@ object TrailWidgetBitmapRenderer {
 
     /**
      * Renders a transparent [Bitmap] with subtle cartographic grid lines, dotted paused stretches,
-     * cased walked trail runs, and an optional live position marker.
+     * cased walked trail runs, and an optional live position marker. The line keeps [insetPx] from
+     * the sides and [insetVerticalPx] from the top and the bottom.
      */
     @Suppress("LongParameterList")
     fun renderTrailBitmap(
@@ -88,6 +89,7 @@ object TrailWidgetBitmapRenderer {
         heightPx: Int,
         insetPx: Float,
         isDarkTheme: Boolean,
+        insetVerticalPx: Float = insetPx,
         markEnds: Boolean = false,
         position: TrailWidgetPosition? = null
     ): Bitmap {
@@ -104,6 +106,7 @@ object TrailWidgetBitmapRenderer {
             widthPx = safeWidth,
             heightPx = safeHeight,
             insetPx = insetPx,
+            insetVerticalPx = insetVerticalPx,
             isDarkTheme = isDarkTheme,
             markEnds = markEnds,
             position = position
@@ -127,6 +130,7 @@ object TrailWidgetBitmapRenderer {
         heightPx: Int,
         insetPx: Float,
         isDarkTheme: Boolean,
+        insetVerticalPx: Float = insetPx,
         markEnds: Boolean = false,
         position: TrailWidgetPosition? = null
     ) {
@@ -141,6 +145,7 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx,
             heightPx = heightPx,
             insetPx = insetPx,
+            insetVerticalPx = insetVerticalPx,
             casingArgb = when {
                 markEnds -> trailCasing(tintColorArgb)
                 isDarkTheme -> DARK_CASING_ARGB
@@ -168,6 +173,7 @@ object TrailWidgetBitmapRenderer {
         heightPx: Int,
         insetPx: Float,
         @ColorInt casingArgb: Int?,
+        insetVerticalPx: Float = insetPx,
         markEnds: Boolean = false,
         position: TrailWidgetPosition? = null
     ) {
@@ -178,6 +184,7 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx.toDouble(),
             heightPx = heightPx.toDouble(),
             insetPx = insetPx.toDouble(),
+            insetVerticalPx = insetVerticalPx.toDouble(),
             position = position
         ) ?: return
 
@@ -405,7 +412,7 @@ internal fun trailCasing(@ColorInt tint: Int): Int =
 
 /** Pale route colors supply the light side of the contrast when the casing and marks are dark. */
 @ColorInt
-private fun trailMarkGround(@ColorInt tint: Int): Int =
+internal fun trailMarkGround(@ColorInt tint: Int): Int =
     if (ColorUtils.calculateContrast(tint or Color.BLACK, Color.WHITE) >= MARK_MIN_CONTRAST) {
         Color.WHITE
     } else {

@@ -5,16 +5,16 @@ import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailStatsFigures
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.WalkTimeLeft
-import app.openhikes.core.model.arrivalEpochMillis
-import app.openhikes.core.model.isWalkLiveAt
+import app.openhikes.core.model.arrivalStatedAt
+import app.openhikes.core.model.secondsLeftStatedAt
 import app.openhikes.core.model.statsProfile
 import app.openhikes.core.model.widgetPosition
 import java.time.ZoneId
 import java.util.Locale
 
 /**
- * The unit, words, locale and zone one [TrailStatsPresentation] is made in, and the trail's slots
- * [TrailWidgetFormatter.trailStats] fills with them.
+ * The unit, words, locale and zone one [TrailStatsPresentation] or [TrailWidgetFooter] is made in,
+ * and the trail's slots [TrailWidgetFormatter.trailStats] fills with them.
  */
 internal class TrailStatsFormat(
     private val unit: DistanceUnit,
@@ -33,6 +33,11 @@ internal class TrailStatsFormat(
 
     fun timeOfDay(epochMillis: Long): String =
         HikeMetricsFormatter.formatTimeOfDay(epochMillis, locale, zoneId, is24Hour)
+
+    fun timeLeft(seconds: Double): String = HikeMetricsFormatter.formatWalkTimeLeft(seconds, locale)
+
+    fun spokenTimeLeft(seconds: Double): String =
+        HikeMetricsFormatter.formatSpokenDuration(WalkTimeLeft.minutesLeft(seconds) * SECONDS_PER_MINUTE, locale)
 
     /** The parts there are, with a dot between them, or `null` for none. */
     fun joined(parts: List<String?>): String? = parts.filterNotNull().reduceOrNull(words::statsJoined)
@@ -100,12 +105,6 @@ internal class TrailStatsFormat(
         val spokenDetail: List<String>
     )
 
-    // Only an active walk has a deadline. A paused walk keeps its frozen estimate.
-    private fun SharedTrailSnapshot.Walk.currentEstimate(isLive: Boolean, deadline: Long?): Double? {
-        if (state == SharedTrailSnapshot.Walk.State.ACTIVE && deadline == null) return null
-        return secondsLeft?.takeIf { isLive && it.isFinite() && it > 0.0 }
-    }
-
     /**
      * The heading is the time left, or the distance left without an estimate, or the route's length
      * before a fix places the hiker. The distance stands under a time, beside the arrival, and the
@@ -116,18 +115,14 @@ internal class TrailStatsFormat(
         val remainingMeters = walk?.metersLeft?.takeIf { it.isFinite() }?.coerceAtLeast(0.0)
             ?: snapshot.remainingDistanceMeters
         // A walk no longer live keeps where it got to, but not what runs on with the clock.
-        val isLive = snapshot.isWalkLiveAt(nowEpochMillis)
-        val deadline = snapshot.arrivalEpochMillis?.takeIf { isLive && it > nowEpochMillis }
-        val secondsLeft = walk?.currentEstimate(isLive, deadline)
+        val secondsLeft = snapshot.secondsLeftStatedAt(nowEpochMillis)
         val length = distance(snapshot.totalDistanceMeters)
         val spokenLength = spokenDistance(snapshot.totalDistanceMeters)
         val remaining = remainingMeters?.let(::distance)
         val spokenRemaining = remainingMeters?.let(::spokenDistance)
-        val timeLeft = secondsLeft?.let { HikeMetricsFormatter.formatWalkTimeLeft(it, locale) }
-        val spokenTimeLeft = secondsLeft?.let {
-            HikeMetricsFormatter.formatSpokenDuration(WalkTimeLeft.minutesLeft(it) * SECONDS_PER_MINUTE, locale)
-        }
-        val arrival = deadline?.let { words.statsArrival(timeOfDay(it)) }
+        val timeLeft = secondsLeft?.let(::timeLeft)
+        val spokenTimeLeft = secondsLeft?.let(::spokenTimeLeft)
+        val arrival = snapshot.arrivalStatedAt(nowEpochMillis)?.let { words.statsArrival(timeOfDay(it)) }
         val isFinished = walk?.state == SharedTrailSnapshot.Walk.State.FINISHED
         val left = (timeLeft ?: remaining)?.let(words::statsLeft)
         val spokenLeft = (spokenTimeLeft ?: spokenRemaining)?.let(words::statsLeft)

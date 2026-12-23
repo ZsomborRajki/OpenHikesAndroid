@@ -200,6 +200,39 @@ class TrailStatsFiguresTest {
     }
 
     @Test
+    fun aWidgetStatesTheArrivalAndTheTimeLeftOnlyUntilTheArrivalOrTheWalksLastWord() {
+        val arrival = NOW + 600_000L
+        val nearlyThere = walkingTrail.copy(walk = walk.copy(secondsLeft = 600.0))
+        assertThat(nearlyThere.arrivalStatedAt(arrival - 1L)).isEqualTo(arrival)
+        assertThat(nearlyThere.secondsLeftStatedAt(arrival - 1L)).isEqualTo(600.0)
+        assertThat(nearlyThere.arrivalStatedAt(arrival)).isNull()
+        assertThat(nearlyThere.secondsLeftStatedAt(arrival)).isNull()
+
+        val goesQuiet = NOW + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS
+        assertThat(walkingTrail.arrivalStatedAt(goesQuiet - 1L)).isEqualTo(NOW + 2_400_000L)
+        assertThat(walkingTrail.arrivalStatedAt(goesQuiet)).isNull()
+        assertThat(walkingTrail.secondsLeftStatedAt(goesQuiet)).isNull()
+
+        val paused = walkingTrail.copy(walk = walk.copy(state = SharedTrailSnapshot.Walk.State.PAUSED))
+        assertThat(paused.arrivalStatedAt(NOW)).isNull()
+        assertThat(paused.secondsLeftStatedAt(arrival + 86_400_000L)).isEqualTo(2_400.0)
+        assertThat(idleTrail.secondsLeftStatedAt(NOW)).isNull()
+    }
+
+    @Test
+    fun theGroundBehindTheHikerFollowsWhereTheyAreAndWhichWayTheyGo() {
+        val position = 5_200.0 / 8_400.0
+        assertThat(idleTrail.shareBehind).isNull()
+        assertThat(walkingTrail.copy(walk = null).shareBehind).isEqualTo(0.0..position)
+        assertThat(walkingTrail.copy(walk = walk.copy(direction = TrailWalkDirection.TOWARDS_END)).shareBehind)
+            .isEqualTo(0.0..position)
+        assertThat(walkingTrail.copy(walk = walk.copy(direction = TrailWalkDirection.TOWARDS_START)).shareBehind)
+            .isEqualTo(position..1.0)
+        // Where they are, and not how much of the trail they have covered.
+        assertThat(walkingTrail.copy(walk = walk.copy(coveredFraction = 0.9)).shareBehind).isEqualTo(0.0..position)
+    }
+
+    @Test
     fun aTrailIsUnderWayWithAFixOrAWalk() {
         assertThat(idleTrail.isUnderWay).isFalse()
         assertThat(walkingTrail.isUnderWay).isTrue()
