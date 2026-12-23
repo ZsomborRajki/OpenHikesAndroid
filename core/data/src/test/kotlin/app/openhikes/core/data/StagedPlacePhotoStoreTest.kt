@@ -6,6 +6,7 @@ import androidx.core.graphics.createBitmap
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -160,6 +161,34 @@ class StagedPlacePhotoStoreTest {
         )
         assertThat(nextLaunchStore.sweepAbandoned()).isEqualTo(1)
         assertThat(store.fileForId(keep.id).exists()).isFalse()
+    }
+
+    @Test
+    fun photosOfARestoredDraftAreReclaimedFromTheProcessBefore() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val rootDir = tempFolder.newFolder("staged_reclaim")
+        fun aProcess(previewRenderer: (File) -> ByteArray?) = DiskStagedPlacePhotoStore(
+            rootDir = rootDir,
+            photoFileIo = TestPhotoFileIo(),
+            cleanupScope = backgroundScope,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            previewRenderer = previewRenderer
+        )
+        val earlier = aProcess { null }
+        val ofTheDraft = requireNotNull(earlier.stageCameraBytes(TINY_JPEG))
+        val ofNoDraft = requireNotNull(earlier.stageCameraBytes(TINY_JPEG))
+
+        val store = aProcess(File::readBytes)
+        store.reclaim(listOf(ofTheDraft.id, "committed"))
+
+        assertThat(store.sweepAbandoned()).isEqualTo(1)
+        assertThat(store.hasOriginal(ofNoDraft.id)).isFalse()
+        assertThat(store.hasOriginal("committed")).isFalse()
+        assertThat(store.hasOriginal(ofTheDraft.id)).isTrue()
+        assertThat(store.readOriginalBytes(ofTheDraft.id)).isEqualTo(TINY_JPEG)
+        assertThat(store.drawPreview(ofTheDraft.id)).isEqualTo(TINY_JPEG)
+        assertThat(aProcess { throw IOException("No such file") }.drawPreview("committed")).isNull()
     }
 
     private fun encodeTestJpeg(width: Int, height: Int): ByteArray {

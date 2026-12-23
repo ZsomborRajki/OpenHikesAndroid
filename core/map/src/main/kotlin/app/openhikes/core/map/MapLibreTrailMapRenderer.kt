@@ -691,7 +691,7 @@ private fun BindTrailMapEffects(
 
     LaunchedEffect(cameraCommand?.id) {
         val command = cameraCommand ?: return@LaunchedEffect
-        executeCameraCommand(mapState, command, focusPadding.value)
+        moveUnlessTakenOver { executeCameraCommand(mapState, command, focusPadding.value) }
         onCameraCommandHandled(command.id)
     }
 }

@@ -52,13 +52,26 @@ data class StagedPhotoFile(
  *
  * Full-size originals are streamed off-main into individual files so aggregate RAM stays bounded
  * across repeated picks and camera captures. Each staged entry is marked active while owned by a
- * live draft, deleted individually on removal or successful commit, released in bulk when a draft
- * is abandoned, and swept on a later launch if a previous process died before releasing it.
+ * live draft, deleted individually on removal or successful commit, and released in bulk when a draft
+ * is abandoned.
+ *
+ * A process that ends leaves its drafts' files behind. The form Android restores takes its own back
+ * ([reclaim]), and [sweepAbandoned] deletes the rest, which this store can't tell apart from those of
+ * a form that is still to be restored: call it only while no such form is left on the back stack.
  */
 interface StagedPlacePhotoStore {
     suspend fun stagePickedUri(uriString: String): StagedPhotoFile?
 
     suspend fun stageCameraBytes(bytes: ByteArray): StagedPhotoFile?
+
+    /** Marks [ids], staged by an earlier process, active again for the draft that was restored with them. */
+    fun reclaim(ids: Collection<String>)
+
+    /** Whether the original of [id] is on disk: not committed, removed, or swept. */
+    suspend fun hasOriginal(id: String): Boolean
+
+    /** Draws the bounded preview of a [reclaim]ed original again, or `null` when that can't be done. */
+    suspend fun drawPreview(id: String): ByteArray?
 
     suspend fun readOriginalBytes(id: String): ByteArray?
 
@@ -174,6 +187,20 @@ class DiskStagedPlacePhotoStore(
             // The staged original is already on disk. Keep it even if the optional preview cannot be encoded.
             null
         }
+    }
+
+    override fun reclaim(ids: Collection<String>) {
+        activeIds.addAll(ids)
+    }
+
+    override suspend fun hasOriginal(id: String): Boolean = withContext(ioDispatcher) { fileForId(id).isFile }
+
+    override suspend fun drawPreview(id: String): ByteArray? = try {
+        renderPreview(fileForId(id))
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
     }
 
     override suspend fun readOriginalBytes(id: String): ByteArray? = withContext(ioDispatcher) {
