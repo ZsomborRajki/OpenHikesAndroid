@@ -566,6 +566,9 @@ data class AssembledTrailGraph(
 
 /**
  * Seam providing [TrailGraph] regions covering a corridor of coordinates.
+ *
+ * Reading the regions and merging them into one graph happen off the caller's thread, so a caller
+ * switches dispatchers only for its own work on the graph it gets.
  */
 interface TrailGraphProvider {
     val isAvailable: Boolean

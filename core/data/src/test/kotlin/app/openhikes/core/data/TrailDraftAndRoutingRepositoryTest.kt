@@ -442,7 +442,8 @@ class TrailDraftAndRoutingRepositoryTest {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            offlineArchives = OfflineCountryArchives()
+            offlineArchives = OfflineCountryArchives(),
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
         )
         val router = OsmTrailLegRouter(provider, UnconfinedTestDispatcher(testScheduler))
         val ends = TrailLegEnds(n1.coordinate, n4.coordinate)
