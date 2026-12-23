@@ -182,6 +182,22 @@ class CommunityTrailPreviewViewModelTest {
     }
 
     @Test
+    fun aSecondTapOnAPhotoPinClosesItsPreview() = runTest {
+        val harness = createHarness()
+        val route = CommunityTrailPreviewRoute(harness.trail.listingId)
+        advanceUntilIdle()
+        val claim = requireNotNull(harness.photosOverlayState.claimFor(route))
+        val handler = requireNotNull(claim.handler)
+        val pin = claim.overlay.pins.first()
+
+        handler.onTapPhotoPin(pin.id)
+        assertThat(harness.photosOverlayState.claimFor(route)?.overlay?.selectedPin).isEqualTo(pin)
+
+        handler.onTapPhotoPin(pin.id)
+        assertThat(harness.photosOverlayState.claimFor(route)?.overlay?.selectedPin).isNull()
+    }
+
+    @Test
     fun partialSaveStaysOnThePreviewAndRetryOffersThisVisitsDownloads() = runTest {
         val harness = createHarness()
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }

@@ -11,6 +11,7 @@ import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapWalkTimeLeft
@@ -20,6 +21,7 @@ import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
@@ -27,8 +29,10 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MapLaunchCamera
 import app.openhikes.core.model.OfflineCountriesState
+import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteColoring
@@ -57,16 +61,21 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
+import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
+import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -298,6 +307,112 @@ class MapShellViewModelTest {
     }
 
     @Test
+    fun aTapOnTheMapClosesAnOpenPhotoPreviewAndDoesNothingElseOnEveryScreenThatPinsPhotos() = runTest {
+        val claimCoordinator = MapClaimCoordinator()
+        val photosOverlayState = TrailPhotosOverlayState()
+        val shellVm = shellBesideATrail(claimCoordinator, photosOverlayState)
+        val screens = listOf(
+            HikeDetailRoute(PHOTOS_HIKE),
+            HikePlaceDetailRoute(PHOTOS_HIKE, placeId = "place"),
+            CommunityTrailPreviewRoute(listingId = "listing"),
+            RecordingRoute
+        )
+
+        screens.forEach { route ->
+            openPhotoPreview(shellVm, claimCoordinator, photosOverlayState, route)
+            val handedOnBefore = claimCoordinator.pendingMapTap.value
+
+            val usedTap = shellVm.onMapTap(ON_TRAIL)
+
+            advanceUntilIdle()
+            assertWithMessage("$route uses the tap").that(usedTap).isTrue()
+            assertWithMessage("$route keeps its pin").that(shellVm.trailPhotosOverlay.value?.pins).hasSize(1)
+            assertWithMessage("$route closes").that(shellVm.trailPhotosOverlay.value?.selectedPinId).isNull()
+            assertWithMessage("$route opens no trail").that(shellVm.openHikeFromMapRequest.value).isNull()
+            assertWithMessage("$route hands no tap on")
+                .that(claimCoordinator.pendingMapTap.value).isEqualTo(handedOnBefore)
+            // The next tap on bare map means what it did before the preview opened.
+            assertWithMessage("$route").that(shellVm.onMapTap(OFF_TRAIL)).isFalse()
+        }
+    }
+
+    @Test
+    fun theTapRightAfterTheOneThatClosedAPhotoPreviewOpensTheTrailItLandsOn() = runTest {
+        val claimCoordinator = MapClaimCoordinator()
+        val photosOverlayState = TrailPhotosOverlayState()
+        val shellVm = shellBesideATrail(claimCoordinator, photosOverlayState)
+        openPhotoPreview(shellVm, claimCoordinator, photosOverlayState, HikeDetailRoute(PHOTOS_HIKE))
+
+        // Nothing runs between the two, so the map still draws the preview at the second.
+        shellVm.onMapTap(OFF_TRAIL)
+        val usedSecondTap = shellVm.onMapTap(ON_TRAIL)
+
+        assertThat(usedSecondTap).isTrue()
+        assertThat(shellVm.openHikeFromMapRequest.value?.second).isEqualTo(TRAIL_HIKE)
+    }
+
+    @Test
+    fun aPhotoPreviewTakesNoTapOnceItsPhotoIsDeletedOrItsScreenIsLeft() = runTest {
+        val claimCoordinator = MapClaimCoordinator()
+        val photosOverlayState = TrailPhotosOverlayState()
+        val shellVm = shellBesideATrail(claimCoordinator, photosOverlayState)
+        val route = HikeDetailRoute(PHOTOS_HIKE)
+
+        openPhotoPreview(shellVm, claimCoordinator, photosOverlayState, route)
+        val handler = requireNotNull(shellVm.trailPhotosHandler())
+        photosOverlayState.setPins(route, pins = emptyList(), handler = handler)
+        shellVm.onMapTap(ON_TRAIL)
+        val afterDeletion = requireNotNull(shellVm.openHikeFromMapRequest.value)
+        assertThat(afterDeletion.second).isEqualTo(TRAIL_HIKE)
+
+        openPhotoPreview(shellVm, claimCoordinator, photosOverlayState, route)
+        shellVm.syncBackStack(listOf(MapHomeRoute))
+        shellVm.onMapTap(ON_TRAIL)
+        assertThat(shellVm.openHikeFromMapRequest.value).isEqualTo(afterDeletion.first + 1 to TRAIL_HIKE)
+    }
+
+    /** A shell whose map shows one finished trail, through [ON_TRAIL], at a zoom where a tap there hits it. */
+    private fun TestScope.shellBesideATrail(
+        claimCoordinator: MapClaimCoordinator,
+        photosOverlayState: TrailPhotosOverlayState
+    ): MapShellViewModel {
+        val trail = sampleHike(TRAIL_HIKE, GeoCoordinate(47.750, 12.850), GeoCoordinate(47.755, 12.855))
+        val shellVm = createShellViewModel(
+            hikes = listOf(trail),
+            claimCoordinator = claimCoordinator,
+            editOverlayState = RouteEditOverlayState(),
+            trailPhotosOverlayState = photosOverlayState
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { shellVm.chromeUiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { shellVm.trailPhotosOverlay.collect {} }
+        shellVm.onCameraChanged(MapCameraState(center = ON_TRAIL, zoom = 14.0))
+        return shellVm
+    }
+
+    private fun TestScope.openPhotoPreview(
+        shellVm: MapShellViewModel,
+        claimCoordinator: MapClaimCoordinator,
+        photosOverlayState: TrailPhotosOverlayState,
+        route: OpenHikesRoute
+    ) {
+        val photo = HikePhoto(
+            id = "photo",
+            hikeId = PHOTOS_HIKE,
+            capturedAtEpochMillis = 1_000L,
+            coordinate = GeoCoordinate(47.720, 12.830)
+        )
+        val pins = PhotoMapPin.pinsFor(listOf(photo)).map { pin ->
+            MapPhotoPinItem(pin = pin, tintHex = RouteTint.DEFAULT_HEX, spokenLabel = "Photo")
+        }
+        shellVm.syncBackStack(listOf(MapHomeRoute, route))
+        claimCoordinator.registerClaim(MapClaim(routeKey = route, depth = 1))
+        photosOverlayState.setPins(route, pins, object : TrailPhotosMapInteractionHandler {})
+        assertThat(photosOverlayState.openPhotoPin(route, photo.id, pin = null)).isTrue()
+        advanceUntilIdle()
+        assertThat(shellVm.trailPhotosOverlay.value?.selectedPin?.id).isEqualTo(photo.id)
+    }
+
+    @Test
     fun selectedRouteGuardUsesFullResolutionGeometryOnThinnedBendVertices() = runTest {
         val selectedId = HikeId("h-selected-dense")
         val crossingId = HikeId("h-crossing-faint")
@@ -484,7 +599,7 @@ class MapShellViewModelTest {
         assertThat(shellVm.mapWalkTimeLeft.value).isNull()
     }
 
-    private fun kotlinx.coroutines.test.TestScope.showHikeDetail(
+    private fun TestScope.showHikeDetail(
         shellVm: MapShellViewModel,
         claimCoordinator: MapClaimCoordinator,
         hikeId: HikeId
@@ -515,7 +630,8 @@ class MapShellViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         weatherRepository: FakeWeatherRepository = FakeWeatherRepository(),
         locationFeed: FakeLocationFeed = FakeLocationFeed(),
-        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository()
+        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
+        trailPhotosOverlayState: TrailPhotosOverlayState = TrailPhotosOverlayState()
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
@@ -530,7 +646,7 @@ class MapShellViewModelTest {
         trailDraftOverlayState = draftOverlayState,
         mapCameraTracker = MapCameraTracker(),
         trailPlacesOverlayState = TrailPlacesOverlayState(),
-        trailPhotosOverlayState = TrailPhotosOverlayState(),
+        trailPhotosOverlayState = trailPhotosOverlayState,
         communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
@@ -773,5 +889,12 @@ class MapShellViewModelTest {
         override fun onMovePull(coordinate: GeoCoordinate) = Unit
         override fun onEndPull(coordinate: GeoCoordinate, movedEnough: Boolean) = Unit
         override fun onCancelPull() = Unit
+    }
+
+    private companion object {
+        val TRAIL_HIKE = HikeId("h-trail")
+        val PHOTOS_HIKE = HikeId("h-photos")
+        val ON_TRAIL = GeoCoordinate(47.7525, 12.8525)
+        val OFF_TRAIL = GeoCoordinate(47.7600, 12.8000)
     }
 }
