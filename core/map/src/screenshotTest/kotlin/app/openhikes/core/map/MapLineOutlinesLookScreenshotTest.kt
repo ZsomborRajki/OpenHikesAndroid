@@ -77,10 +77,7 @@ private data class SampleLine(
 )
 
 private fun sampleLines(outline: MapLineOutline): List<SampleLine> {
-    val library = buildLibraryLineRenderPlan(
-        MapLibraryLineOverlay(HikeId("library"), tintHex = "#D85A17", runs = listOf(SampleRun)),
-        outline
-    )
+    val (libraryBorder, libraryLine) = libraryLineLayerSpecs(outline)
     val community = listOf(false, true).map { isPreviewed ->
         buildCommunityRouteRenderPlan(
             MapCommunityRouteItem("listing", SampleRun, tintHex = "#1E64B4", isPreviewed = isPreviewed),
@@ -94,11 +91,12 @@ private fun sampleLines(outline: MapLineOutline): List<SampleLine> {
     return buildList {
         add(
             SampleLine(
-                library.lineColor,
-                library.lineWidthDp,
-                library.opacity,
-                library.borderColor,
-                library.borderWidthDp
+                lineColor = Color(0xFFD85A17),
+                lineWidthDp = libraryLine.widthDp,
+                lineOpacity = libraryLine.opacity,
+                borderColor = libraryBorder.color,
+                borderWidthDp = libraryBorder.widthDp,
+                borderOpacity = libraryBorder.opacity
             )
         )
         community.forEach { plan ->
