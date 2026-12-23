@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.datastore.OpenHikesPreferencesDataSource
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
@@ -20,13 +21,15 @@ import kotlinx.coroutines.withContext
 internal class OfflineFirstUserSettingsRepository @Inject constructor(
     private val preferencesDataSource: OpenHikesPreferencesDataSource,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    regionalUnits: RegionalUnitsSource
+    regionalUnits: RegionalUnitsSource,
+    private val darkModeAtLaunch: DarkModeAtLaunch
 ) : UserSettingsRepository {
     override val userSettings: Flow<UserSettings> = combine(
         preferencesDataSource.userSettings,
-        regionalUnits.changes
-    ) { settings, units ->
-        settings.copy(units = units)
+        regionalUnits.changes,
+        darkModeAtLaunch.launch
+    ) { settings, units, launch ->
+        settings.copy(units = units, mapStyleId = launch.styleId(settings.mapStyleChoice))
     }
 
     override suspend fun setShowsHikingRoutes(enabled: Boolean) = withContext(ioDispatcher) {
@@ -69,8 +72,12 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
         preferencesDataSource.setCommonsPhotosEnabled(enabled)
     }
 
-    override suspend fun setMapStyleId(styleId: String) = withContext(ioDispatcher) {
-        preferencesDataSource.setMapStyleId(styleId)
+    override suspend fun setMapStyleId(styleId: String) = saveMapStyle { styleId }
+
+    override suspend fun useOpenHikesMap() = saveMapStyle { darkMode -> MapStyleCatalog.defaultFor(darkMode).id }
+
+    private suspend fun saveMapStyle(styleId: (darkMode: Boolean) -> String) = withContext(ioDispatcher) {
+        preferencesDataSource.setMapStyleChoice(darkModeAtLaunch.pick(styleId))
     }
 
     override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = withContext(ioDispatcher) {

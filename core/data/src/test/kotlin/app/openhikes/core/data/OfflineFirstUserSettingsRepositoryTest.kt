@@ -34,7 +34,8 @@ class OfflineFirstUserSettingsRepositoryTest {
         val repository: UserSettingsRepository = OfflineFirstUserSettingsRepository(
             preferencesDataSource = OpenHikesPreferencesDataSource(dataStore),
             ioDispatcher = dispatcher,
-            regionalUnits = RegionalUnitsSource(units)
+            regionalUnits = RegionalUnitsSource(units),
+            darkModeAtLaunch = DarkModeAtLaunch { false }
         )
 
         repository.userSettings.test {

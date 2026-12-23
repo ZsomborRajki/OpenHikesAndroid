@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.Flow
  */
 @Suppress("TooManyFunctions")
 interface UserSettingsRepository {
-    /** Stored preferences with display units resolved from Android’s current region. */
+    /**
+     * Stored preferences with display units resolved from Android’s current region, and the map
+     * style from the hiker’s pick and the phone’s dark mode at launch.
+     */
     val userSettings: Flow<UserSettings>
 
     suspend fun setShowsHikingRoutes(enabled: Boolean)
@@ -35,7 +38,11 @@ interface UserSettingsRepository {
 
     suspend fun setCommonsPhotosEnabled(enabled: Boolean)
 
+    /** Saves the hiker’s pick of a map, which [DarkModeAtLaunch] holds against the phone’s theme. */
     suspend fun setMapStyleId(styleId: String)
+
+    /** Picks the OpenHikes map for the phone’s theme now: OpenHikes Dark in dark mode. */
+    suspend fun useOpenHikesMap()
 
     suspend fun setOfflineCountriesExtraDetail(enabled: Boolean)
 

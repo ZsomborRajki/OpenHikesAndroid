@@ -390,6 +390,7 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
 
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
     override suspend fun setMapStyleId(styleId: String) = Unit
+    override suspend fun useOpenHikesMap() = Unit
     override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
     override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit
 

@@ -11,6 +11,7 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.CommunityStagingManager
+import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
@@ -199,7 +200,8 @@ class MapShellViewModel internal constructor(
     private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
     private val communityStagingManager: CommunityStagingManager? = null,
     private val libraryBackupRepository: LibraryBackupRepository? = null,
-    internal val mapFocusGate: MapFocusGate = MapFocusGate()
+    internal val mapFocusGate: MapFocusGate = MapFocusGate(),
+    mapStyleIdUntilRead: String = MapStyleCatalog.default.id
 ) : ViewModel() {
     @Inject
     constructor(
@@ -236,6 +238,7 @@ class MapShellViewModel internal constructor(
         stagedPlacePhotoStore: StagedPlacePhotoStore,
         communityStagingManager: CommunityStagingManager,
         mapFocusGate: MapFocusGate,
+        darkModeAtLaunch: DarkModeAtLaunch,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -271,7 +274,8 @@ class MapShellViewModel internal constructor(
         libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
         communityStagingManager = communityStagingManager as CommunityStagingManager?,
-        mapFocusGate = mapFocusGate
+        mapFocusGate = mapFocusGate,
+        mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
@@ -878,7 +882,7 @@ class MapShellViewModel internal constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = MapChromeUiState()
+        initialValue = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleIdUntilRead))
     )
 
     /**

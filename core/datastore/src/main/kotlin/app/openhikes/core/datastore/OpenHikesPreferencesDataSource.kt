@@ -2,7 +2,7 @@ package app.openhikes.core.datastore
 
 import androidx.datastore.core.DataStore
 import app.openhikes.core.model.HikeListSort
-import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.MapStyleChoice
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
@@ -114,9 +114,17 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
-    suspend fun setMapStyleId(styleId: String) {
+    suspend fun setMapStyleChoice(choice: MapStyleChoice) {
         userPreferences.updateData { prefs ->
-            prefs.copy { mapStyleId = styleId }
+            prefs.copy {
+                mapStyleId = choice.styleId
+                val pickedInDarkMode = choice.pickedInDarkMode
+                if (pickedInDarkMode == null) {
+                    clearMapStylePickedInDarkMode()
+                } else {
+                    mapStylePickedInDarkMode = pickedInDarkMode
+                }
+            }
         }
     }
 
@@ -207,7 +215,12 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     savePhotosToLibrary = savePhotosToLibrary,
     savesHikesToHealthConnect = savesHikesToHealthConnect,
     backgroundTrailTrackingEnabled = backgroundTrailTrackingEnabled,
-    mapStyleId = mapStyleId.ifBlank { MapStyleId.OPENHIKES },
+    mapStyleChoice = mapStyleId.takeIf { it.isNotBlank() }?.let { styleId ->
+        MapStyleChoice(
+            styleId = styleId,
+            pickedInDarkMode = mapStylePickedInDarkMode.takeIf { hasMapStylePickedInDarkMode() }
+        )
+    },
     offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
         offlineCountriesExtraDetail
     } else {

@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
@@ -133,6 +134,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var screenInFront: ScreenInFront
 
+    @Inject
+    lateinit var darkModeAtLaunch: DarkModeAtLaunch
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -155,7 +159,10 @@ class MainActivity : ComponentActivity() {
             // Nothing is restored, so whatever an earlier activity showed is no screen this one
             // moved away from, and a file this launch opens may still take the map.
             mapFocusGate.startFresh()
+            darkModeAtLaunch.onAppOpened()
             handleLaunchNavigationIntent(intent)
+        } else {
+            darkModeAtLaunch.onScreenRestored()
         }
         observeTrustedQuickSettingsCommands()
         weatherWarningRelay.restoreFrom(savedInstanceState)
@@ -186,6 +193,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Android keeps the app's screen after Back or Home, so a tap on the icon is most launches.
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            darkModeAtLaunch.onAppOpened()
+        }
         handleLaunchNavigationIntent(intent)
     }
 

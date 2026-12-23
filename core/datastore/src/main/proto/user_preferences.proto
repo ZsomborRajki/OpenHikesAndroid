@@ -32,4 +32,7 @@ message UserPreferences {
     bool background_trail_tracking_enabled = 22;
     int32 motion_disclosure_accepted_version = 23;
     bool notifications_declined = 24;
+    // Whether the phone was in dark mode when map_style_id was picked. Unset for a style picked
+    // before this was kept.
+    optional bool map_style_picked_in_dark_mode = 25;
 }

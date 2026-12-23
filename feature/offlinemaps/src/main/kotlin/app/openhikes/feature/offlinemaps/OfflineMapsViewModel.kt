@@ -18,7 +18,6 @@ import app.openhikes.core.map.toMapCountryOutline
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountryDirectoryBuilder
 import app.openhikes.core.model.OfflineCountryDownload
@@ -369,7 +368,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
         offlineCountryRepository.setIncludesElevation(enabled).toSaveOutcome()
 
     private suspend fun saveOpenHikesMap(): ControlSaveOutcome = try {
-        userSettingsRepository.setMapStyleId(MapStyleId.OPENHIKES)
+        userSettingsRepository.useOpenHikesMap()
         ControlSaveOutcome.SAVED
     } catch (cancelled: CancellationException) {
         throw cancelled

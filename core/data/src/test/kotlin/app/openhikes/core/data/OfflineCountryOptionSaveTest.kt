@@ -222,7 +222,8 @@ class OfflineCountryOptionSaveTest {
             OfflineFirstUserSettingsRepository(
                 preferencesDataSource = OpenHikesPreferencesDataSource(dataStore),
                 ioDispatcher = dispatcher,
-                regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits()))
+                regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits())),
+                darkModeAtLaunch = DarkModeAtLaunch { false }
             )
         )
         return Harness(
