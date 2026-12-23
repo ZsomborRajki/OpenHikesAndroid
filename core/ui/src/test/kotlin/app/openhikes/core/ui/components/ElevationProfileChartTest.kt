@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,7 +37,9 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartCoverage
 import app.openhikes.core.model.ElevationChartShade
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteShade
@@ -194,6 +197,40 @@ class ElevationProfileChartTest {
         composeRule.waitForIdle()
         assertThat(scrubDistance).isGreaterThan(half)
         assertThat(chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]).endsWith(", Not hiked")
+    }
+
+    @Test
+    fun graphInTheMapsColorsSaysWhatTheColorUnderTheTrackerStandsFor() {
+        val profile = sampleProfile()
+        val half = profile.totalDistanceMeters / 2.0
+        val shades = listOf(ElevationChartShade(meters = 0.0..half, shade = RouteShade.EASY))
+        var coloring by mutableStateOf(RouteColoring.ELEVATION)
+        var scrubDistance by mutableDoubleStateOf(0.0)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                ElevationProfileChart(
+                    profile = profile,
+                    distanceUnit = DistanceUnit.METRIC,
+                    tintHex = HIKE_TINT,
+                    scrubDistanceProvider = { scrubDistance },
+                    onScrubDistance = {},
+                    shading = ElevationChartShading(coloring, shades)
+                )
+            }
+        }
+        fun spoken() = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+        assertThat(spoken()).endsWith("along the trail, Grade from 10 to 15%")
+
+        composeRule.runOnIdle { coloring = RouteColoring.DIFFICULTY }
+        composeRule.waitForIdle()
+        assertThat(spoken()).endsWith("along the trail, Mountain Hiking")
+
+        // Nothing was measured there, and the graph is in the hike's own color.
+        composeRule.runOnIdle { scrubDistance = half * 1.5 }
+        composeRule.waitForIdle()
+        assertThat(spoken()).endsWith("along the trail")
     }
 
     @Test
@@ -370,9 +407,12 @@ class ElevationProfileChartTest {
         val meters = profile.totalDistanceMeters
         setChart(
             profile = profile,
-            shades = listOf(
-                ElevationChartShade(meters = 0.0..meters * 0.3, shade = RouteShade.EASIEST),
-                ElevationChartShade(meters = meters * 0.3..meters * 0.6, shade = RouteShade.HARD)
+            shading = ElevationChartShading(
+                coloring = RouteColoring.ELEVATION,
+                shades = listOf(
+                    ElevationChartShade(meters = 0.0..meters * 0.3, shade = RouteShade.EASIEST),
+                    ElevationChartShade(meters = meters * 0.3..meters * 0.6, shade = RouteShade.HARD)
+                )
             )
         )
 
@@ -392,7 +432,7 @@ class ElevationProfileChartTest {
         profile: RouteProfile,
         scrubDistance: Double = 0.0,
         fontScale: Float = 1f,
-        shades: List<ElevationChartShade> = emptyList()
+        shading: ElevationChartShading? = null
     ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
@@ -404,7 +444,7 @@ class ElevationProfileChartTest {
                             tintHex = HIKE_TINT,
                             scrubDistanceProvider = { scrubDistance },
                             onScrubDistance = {},
-                            shades = shades
+                            shading = shading
                         )
                     }
                 }

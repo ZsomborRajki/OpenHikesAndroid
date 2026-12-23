@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s a %2$s, a %3$d%% da trilha</string>
     <string name="elevation_chart_hiked">Percorrido</string>
     <string name="elevation_chart_not_hiked">Não percorrido</string>
+    <string name="elevation_chart_grade_range">Inclinação de %1$d a %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Inclinação de %1$d%% ou mais</string>
     <string name="elevation_placeholder_reading">Lendo a elevação…</string>
     <string name="elevation_placeholder_empty">Sem dados de elevação para esta trilha</string>
     <string name="hike_segments_section_title">Segmentos</string>

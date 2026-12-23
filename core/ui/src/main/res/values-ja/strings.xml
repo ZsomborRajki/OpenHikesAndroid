@@ -15,6 +15,8 @@
     <string name="elevation_chart_state_description">%2$s地点の標高は%1$s、トレイルの%3$d%%地点</string>
     <string name="elevation_chart_hiked">歩いた区間</string>
     <string name="elevation_chart_not_hiked">歩いていない区間</string>
+    <string name="elevation_chart_grade_range">勾配%1$d～%2$d%%</string>
+    <string name="elevation_chart_grade_or_more">勾配%1$d%%以上</string>
     <string name="elevation_placeholder_reading">標高を読み込み中…</string>
     <string name="elevation_placeholder_empty">このハイキングには標高データがありません</string>
     <string name="hike_segments_section_title">セグメント</string>

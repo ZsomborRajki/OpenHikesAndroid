@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s bij %2$s, %3$d%% van het pad</string>
     <string name="elevation_chart_hiked">Gewandeld</string>
     <string name="elevation_chart_not_hiked">Niet gewandeld</string>
+    <string name="elevation_chart_grade_range">Helling van %1$d tot %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Helling van %1$d%% of meer</string>
     <string name="elevation_placeholder_reading">Hoogte lezen…</string>
     <string name="elevation_placeholder_empty">Geen hoogtegegevens voor deze wandeling</string>
     <string name="hike_segments_section_title">Segmenten</string>

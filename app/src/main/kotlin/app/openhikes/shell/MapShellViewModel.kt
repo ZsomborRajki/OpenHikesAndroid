@@ -759,6 +759,7 @@ class MapShellViewModel internal constructor(
                             hikeId = key.hikeId,
                             routeRevision = key.routeRevision,
                             elevationRevision = key.elevationRevision,
+                            coloring = key.coloring,
                             stretches = stretches
                         )
                     )

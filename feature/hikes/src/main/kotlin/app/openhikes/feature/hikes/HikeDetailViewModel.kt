@@ -45,6 +45,7 @@ import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.ElevationChartShade
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -280,11 +281,15 @@ class HikeDetailViewModel @AssistedInject constructor(
      * is off, and none from an edit until the map has measured the new line.
      */
     private val preparedAndShadesFlow = combine(preparedFlow, routeShadingState.shading) { prepared, shading ->
-        val shades = shading
+        val chartShading = shading
             ?.takeIf { prepared != null && it.describes(hikeId, prepared.routeRevision, prepared.elevationRevision) }
-            ?.stretches
-            ?.map { ElevationChartShade(meters = it.meters, shade = it.shade) }
-        prepared to shades.orEmpty()
+            ?.let { measured ->
+                ElevationChartShading(
+                    coloring = measured.coloring,
+                    shades = measured.stretches.map { ElevationChartShade(meters = it.meters, shade = it.shade) }
+                )
+            }
+        prepared to chartShading
     }.distinctUntilChanged()
 
     private val editUiStateFlow = combine(
@@ -453,12 +458,12 @@ class HikeDetailViewModel @AssistedInject constructor(
         settingsAndKeptTiles,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, (prepared, chartShades), (settings, keptTileUsage), transient, bundle ->
+    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
             profile = prepared?.profile,
-            chartShades = chartShades,
+            chartShading = chartShading,
             shape = prepared?.shape,
             statistics = prepared?.statistics,
             routeSegments = prepared?.segments.orEmpty(),

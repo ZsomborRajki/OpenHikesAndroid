@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s itt: %2$s, az útvonal %3$d%%-ánál</string>
     <string name="elevation_chart_hiked">Bejárva</string>
     <string name="elevation_chart_not_hiked">Nincs bejárva</string>
+    <string name="elevation_chart_grade_range">Meredekség %1$d és %2$d%% között</string>
+    <string name="elevation_chart_grade_or_more">Meredekség legalább %1$d%%</string>
     <string name="elevation_placeholder_reading">Magasság beolvasása…</string>
     <string name="elevation_placeholder_empty">Ehhez a túrához nincsenek magassági adatok</string>
     <string name="hike_segments_section_title">Szegmensek</string>

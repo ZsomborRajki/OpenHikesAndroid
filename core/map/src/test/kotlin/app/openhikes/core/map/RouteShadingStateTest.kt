@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteColoring
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -9,6 +10,7 @@ class RouteShadingStateTest {
         hikeId = HikeId("h1"),
         routeRevision = "line-1",
         elevationRevision = "heights-1",
+        coloring = RouteColoring.ELEVATION,
         stretches = emptyList()
     )
 

@@ -20,9 +20,11 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartShade
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRouteStatistics
+import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
@@ -169,12 +171,15 @@ private fun HikeDetailPreviewSurface(
                     hike = hike,
                     shape = RouteShape.of(route),
                     profile = RouteProfile.from(route),
-                    chartShades = chartShadeShares.map { (share, shade) ->
-                        ElevationChartShade(
-                            meters = share.start * distance..share.endInclusive * distance,
-                            shade = shade
-                        )
-                    },
+                    chartShading = ElevationChartShading(
+                        coloring = RouteColoring.ELEVATION,
+                        shades = chartShadeShares.map { (share, shade) ->
+                            ElevationChartShade(
+                                meters = share.start * distance..share.endInclusive * distance,
+                                shade = shade
+                            )
+                        }
+                    ),
                     statistics = HikeRouteStatistics.from(distance, route),
                     distanceUnit = DistanceUnit.METRIC,
                     isLoaded = true

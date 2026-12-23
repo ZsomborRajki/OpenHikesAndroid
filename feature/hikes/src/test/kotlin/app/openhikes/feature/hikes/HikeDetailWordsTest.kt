@@ -26,6 +26,13 @@ class HikeDetailWordsTest {
     }
 
     @Test
+    fun aClockThatRunsAgainstThePointsIsStillReadInItsOwnOrder() {
+        assertThat(whenHiked(noon + 45 * MINUTE, noon)).isEqualTo("Jan 1, 2026, 12:00 PM – 12:45 PM")
+        assertThat(whenHiked(noon + 13 * HOUR, noon + 11 * HOUR))
+            .isEqualTo("Jan 1, 2026, 11:00 PM – Jan 2, 2026, 1:00 AM")
+    }
+
+    @Test
     fun aSingleMomentIsTheDayAndThatMoment() {
         assertThat(whenHiked(noon, null)).isEqualTo("Jan 1, 2026, 12:00 PM")
     }

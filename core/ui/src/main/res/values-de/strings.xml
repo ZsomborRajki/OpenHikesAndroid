@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s bei %2$s, %3$d %% des Weges</string>
     <string name="elevation_chart_hiked">Gewandert</string>
     <string name="elevation_chart_not_hiked">Nicht gewandert</string>
+    <string name="elevation_chart_grade_range">Steigung von %1$d bis %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Steigung ab %1$d %%</string>
     <string name="elevation_placeholder_reading">Höhe wird gelesen …</string>
     <string name="elevation_placeholder_empty">Keine Höhendaten für diese Wanderung</string>
     <string name="hike_segments_section_title">Segmente</string>

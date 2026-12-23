@@ -13,8 +13,10 @@ import app.openhikes.core.map.RouteShadingState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.ElevationChartShade
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteShade
@@ -63,6 +65,7 @@ class HikeDetailChartShadesViewModelTest {
         hikeId = hike.id,
         routeRevision = TrailWalkRecord.routeRevision(hike.route),
         elevationRevision = RouteElevationRevision.of(hike.route),
+        coloring = RouteColoring.DIFFICULTY,
         stretches = listOf(
             RouteShadeStretch(
                 shade = RouteShade.EASY,
@@ -79,17 +82,21 @@ class HikeDetailChartShadesViewModelTest {
         createViewModel(map).uiState.test {
             advanceUntilIdle()
             val plain = expectMostRecentItem()
-            assertThat(plain.chartShades).isEmpty()
+            assertThat(plain.chartShading).isNull()
             assertThat(plain.shape).isEqualTo(RouteShape.of(hike.route))
 
             map.publish(shading)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().chartShades)
-                .containsExactly(ElevationChartShade(meters = 0.0..270.0, shade = RouteShade.EASY))
+            assertThat(expectMostRecentItem().chartShading).isEqualTo(
+                ElevationChartShading(
+                    coloring = RouteColoring.DIFFICULTY,
+                    shades = listOf(ElevationChartShade(meters = 0.0..270.0, shade = RouteShade.EASY))
+                )
+            )
 
             map.publish(null)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().chartShades).isEmpty()
+            assertThat(expectMostRecentItem().chartShading).isNull()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -108,7 +115,7 @@ class HikeDetailChartShadesViewModelTest {
                 advanceUntilIdle()
                 val state = expectMostRecentItem()
                 assertThat(state.profile).isNotNull()
-                assertThat(state.chartShades).isEmpty()
+                assertThat(state.chartShading).isNull()
                 cancelAndIgnoreRemainingEvents()
             }
         }

@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteShadeStretch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -9,13 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The stretches the map colours [hikeId]'s line in, measured along the line that [routeRevision] and
+ * The stretches the map colours [hikeId]'s line in by [coloring], measured along the line that [routeRevision] and
  * [elevationRevision] name. A line edited since has others, so they hold for that one alone.
  */
 data class RouteShading(
     val hikeId: HikeId,
     val routeRevision: String,
     val elevationRevision: String,
+    val coloring: RouteColoring,
     val stretches: List<RouteShadeStretch>
 ) {
     fun describes(hikeId: HikeId, routeRevision: String, elevationRevision: String): Boolean = this.hikeId == hikeId &&

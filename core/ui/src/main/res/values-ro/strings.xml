@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s la %2$s, la %3$d %% din traseu</string>
     <string name="elevation_chart_hiked">Parcurs</string>
     <string name="elevation_chart_not_hiked">Neparcurs</string>
+    <string name="elevation_chart_grade_range">Pantă între %1$d și %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Pantă de %1$d %% sau mai mult</string>
     <string name="elevation_placeholder_reading">Se citește altitudinea…</string>
     <string name="elevation_placeholder_empty">Nu există date de altitudine pentru această drumeție</string>
     <string name="hike_segments_section_title">Segmente</string>

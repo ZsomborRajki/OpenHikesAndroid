@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s v %2$s, %3$d %% trasy</string>
     <string name="elevation_chart_hiked">Projito</string>
     <string name="elevation_chart_not_hiked">Neprojito</string>
+    <string name="elevation_chart_grade_range">Sklon %1$d až %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Sklon %1$d %% a více</string>
     <string name="elevation_placeholder_reading">Načítá se nadmořská výška…</string>
     <string name="elevation_placeholder_empty">Pro tuto túru nejsou výšková data</string>
     <string name="hike_segments_section_title">Segmenty</string>

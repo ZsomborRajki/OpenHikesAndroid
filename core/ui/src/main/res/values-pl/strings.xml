@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s przy %2$s, %3$d%% szlaku</string>
     <string name="elevation_chart_hiked">Przebyto</string>
     <string name="elevation_chart_not_hiked">Nie przebyto</string>
+    <string name="elevation_chart_grade_range">Nachylenie od %1$d do %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Nachylenie od %1$d%%</string>
     <string name="elevation_placeholder_reading">Odczytywanie wysokości…</string>
     <string name="elevation_placeholder_empty">Brak danych o wysokości dla tej wędrówki</string>
     <string name="hike_segments_section_title">Segmenty</string>

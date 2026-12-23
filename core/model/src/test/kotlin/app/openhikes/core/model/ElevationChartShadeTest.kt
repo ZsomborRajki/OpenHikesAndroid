@@ -74,6 +74,19 @@ class ElevationChartShadeTest {
         assertThat(ElevationChartShade.bands(listOf(shade(300.0, 300.0, RouteShade.EASY)), 1_000.0)).isEmpty()
     }
 
+    @Test
+    fun aPointIsInTheBandItLiesInAndWhereTwoMeetInTheOneThatBegins() {
+        val bands = ElevationChartShade.bands(
+            shades = listOf(shade(0.0, 250.0, RouteShade.EASIEST), shade(250.0, 500.0, RouteShade.HARD)),
+            totalMeters = 1_000.0
+        )
+
+        assertThat(ElevationChartShade.shadeAt(bands, 0.0)).isEqualTo(RouteShade.EASIEST)
+        assertThat(ElevationChartShade.shadeAt(bands, 0.25)).isEqualTo(RouteShade.HARD)
+        assertThat(ElevationChartShade.shadeAt(bands, 1.0)).isNull()
+        assertThat(ElevationChartShade.shadeAt(emptyList(), 0.5)).isNull()
+    }
+
     private fun shade(start: Double, end: Double, shade: RouteShade) =
         ElevationChartShade(meters = start..end, shade = shade)
 }

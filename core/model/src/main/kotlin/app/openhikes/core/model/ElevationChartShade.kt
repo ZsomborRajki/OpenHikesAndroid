@@ -4,6 +4,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * The colours an elevation graph is drawn in and what they stand for: how steep the trail is with
+ * [RouteColoring.ELEVATION], how hard with [RouteColoring.DIFFICULTY]. The two share one scale, so the
+ * colours alone do not tell.
+ */
+data class ElevationChartShading(val coloring: RouteColoring, val shades: List<ElevationChartShade>)
+
+/**
  * One stretch of an elevation graph drawn in a colour of the map's scale.
  *
  * With *Color By* on, a hike's graph draws its profile over the map's own stretches in the map's own
@@ -50,5 +57,9 @@ data class ElevationChartShade(val meters: ClosedFloatingPointRange<Double>, val
             reach(1.0, shade = null)
             return if (bands.any { it.shade != null }) bands else emptyList()
         }
+
+        /** The shade of [bands] at [fraction] of the graph's width; where two meet, the one that begins. */
+        fun shadeAt(bands: List<Band>, fraction: Double): RouteShade? =
+            bands.lastOrNull { it.startFraction <= fraction }?.shade
     }
 }

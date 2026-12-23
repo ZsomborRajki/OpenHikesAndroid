@@ -42,6 +42,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -81,7 +82,8 @@ class HikeDetailScreenTest {
                     onCancelRename = { uiState = uiState.copy(isRenaming = false) },
                     onRequestDelete = { uiState = uiState.copy(showDeleteDialog = true) },
                     onConfirmDelete = {},
-                    onCancelDelete = { uiState = uiState.copy(showDeleteDialog = false) }
+                    onCancelDelete = { uiState = uiState.copy(showDeleteDialog = false) },
+                    zoneId = ZoneId.of("UTC")
                 )
             }
         }

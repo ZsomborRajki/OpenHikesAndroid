@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -280,7 +279,7 @@ fun HikeDetailScreen(
     onPhotoAction: (HikePhotoAction) -> Unit = {},
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
     watchSend: HikeWatchSendControl = HikeWatchSendControl.None,
-    zoneId: ZoneId = remember { ZoneId.systemDefault() },
+    zoneId: ZoneId = rememberCurrentZone(),
     is24Hour: Boolean = rememberIs24HourClock()
 ) {
     val hike = uiState.hike
@@ -591,7 +590,7 @@ private fun HikeRouteOverview(uiState: HikeDetailUiState, callbacks: DetailListC
             tintHex = hike.tintHex,
             scrubDistanceProvider = callbacks.scrubDistanceProvider,
             onScrubDistance = callbacks.onScrubDistance,
-            shades = uiState.chartShades
+            shading = uiState.chartShading
         )
     } else {
         ElevationPlaceholderCard(
