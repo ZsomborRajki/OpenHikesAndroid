@@ -184,8 +184,9 @@ time, and only in that build. Two journeys therefore launch it.
   (verifying its title, rotation/resize, and Back), hosts the app's trail
   widget (`TrailGlanceWidgetReceiver`, found by its manifest name among the
   app's widgets) in an `AppWidgetHost` of its own, picks the hike on the
-  widget's setup screen, and waits until the widget shows its title. Any crash
-  the app logged on the way fails the journey, even one the next screen hid.
+  widget's setup screen, and waits until the widget's spoken description, the
+  only place it gives a title, names it. Any crash the app logged on the way
+  fails the journey, even one the next screen hid.
 - **What `MinifiedReleaseNetworkJourneyTest` does:** clears the app's data,
   grants its permissions, takes the device out of signal, brings up the closed
   network (below), starts the walking GPS, and launches the app. It waits

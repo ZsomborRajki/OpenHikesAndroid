@@ -18,18 +18,17 @@ import org.robolectric.annotation.Config
 class TrailStatsWidgetReceiverTest {
     /**
      * This receiver asks Hilt itself, where the app's other receivers have theirs injected, and only
-     * for a time change, which only Android may send.
+     * for a new time or time zone, which only Android may send.
      */
     @Test
     fun aTimeChangeBeforeAnInstrumentedTestHasItsComponentIsDropped() {
-        val receiver = TrailStatsWidgetReceiver()
-        val failure = assertThrows(IllegalStateException::class.java) {
-            receiver.onReceive(
-                ApplicationProvider.getApplicationContext<Context>(),
-                Intent(Intent.ACTION_TIME_CHANGED)
-            )
-        }
+        for (action in listOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
+            val receiver = TrailStatsWidgetReceiver()
+            val failure = assertThrows(action, IllegalStateException::class.java) {
+                receiver.onReceive(ApplicationProvider.getApplicationContext<Context>(), Intent(action))
+            }
 
-        assertThat(OpenHikesTestRunner().onException(receiver, failure)).isTrue()
+            assertThat(OpenHikesTestRunner().onException(receiver, failure)).isTrue()
+        }
     }
 }

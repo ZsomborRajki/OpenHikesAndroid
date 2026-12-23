@@ -48,6 +48,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.time.Instant
 import java.util.TimeZone
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -396,13 +397,16 @@ class TrailStatsGlanceWidgetTest {
     }
 
     @Test
-    fun androidsClockSettingBroadcastReachesTheTrailStatsWidget() {
-        val receivers = context.packageManager.queryBroadcastReceivers(
-            Intent(Intent.ACTION_TIME_CHANGED).setPackage(context.packageName),
-            0
-        )
+    fun androidsClockSettingAndTimeZoneBroadcastsReachTheTrailStatsWidget() {
+        for (action in listOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
+            val receivers = context.packageManager.queryBroadcastReceivers(
+                Intent(action).setPackage(context.packageName),
+                0
+            )
 
-        assertThat(receivers.map { it.activityInfo.name }).contains(TrailStatsWidgetReceiver::class.java.name)
+            assertWithMessage(action).that(receivers.map { it.activityInfo.name })
+                .contains(TrailStatsWidgetReceiver::class.java.name)
+        }
     }
 
     /** The recording's start line as drawn, with the narrow spaces some clocks use made plain. */

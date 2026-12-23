@@ -52,4 +52,23 @@ class TrailWidgetProjectionTest {
         assertThat(fixX).isGreaterThan(firstRun[0].x)
         assertThat(fixX).isLessThan(firstRun[1].x)
     }
+
+    @Test
+    fun aLineKeepsItsOwnInsetsFromTheTopAndTheBottom() {
+        val projected = checkNotNull(
+            TrailWidgetProjection.project(
+                polyline = listOf(GeoCoordinate(47.60, 12.86), GeoCoordinate(47.70, 12.86)),
+                liveFix = null,
+                widthPx = 200.0,
+                heightPx = 100.0,
+                insetPx = 10.0,
+                insetTopPx = 15.0,
+                insetBottomPx = 40.0
+            )
+        )
+
+        val heights = projected.walkedRuns.single().map { it.y }
+        assertThat(heights.min()).isWithin(1e-3).of(15.0)
+        assertThat(heights.max()).isWithin(1e-3).of(60.0)
+    }
 }

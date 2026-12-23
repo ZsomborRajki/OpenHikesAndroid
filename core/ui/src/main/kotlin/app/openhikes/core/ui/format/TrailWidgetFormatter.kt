@@ -128,37 +128,44 @@ object TrailWidgetFormatter {
         locale: Locale = Locale.getDefault()
     ): String = WeatherReadingFormatter.formatTemperatureSpoken(reading.temperatureCelsius, unit, locale)
 
+    /**
+     * The Trail widget's one accessibility element for a trail: its name, which the widget does not
+     * draw, where the walk stands with what the bottom line ([footer]) adds to that, the chips, then
+     * the temperature.
+     */
     fun trailAccessibilityDescription(
         snapshot: SharedTrailSnapshot,
         metrics: List<FormattedTrailWidgetMetric>,
         weather: SharedWeatherReading?,
         units: RegionalUnits,
         words: TrailWidgetWords,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        footer: TrailWidgetFooter? = null
     ): String = joinSpeechParts(
-        listOf(
-            snapshot.title,
-            progressStatusText(snapshot, units.distance, words, locale),
-            snapshot.widgetPosition?.direction?.let(words::walkDirection),
-            metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
+        listOf(snapshot.title, progressStatusText(snapshot, units.distance, words, locale)) +
+            footer?.spoken.orEmpty() +
+            snapshot.widgetPosition?.direction?.let(words::walkDirection) +
+            metrics.map { it.accessibilityPhrase } +
             weather?.let { temperatureSpoken(it, units.temperature, locale) }
-        )
     )
 
+    /** [trailAccessibilityDescription] for a recording; [footer]'s chip is said after the header's. */
     fun recordingAccessibilityDescription(
         snapshot: SharedRecordingSnapshot,
         metrics: List<FormattedTrailWidgetMetric>,
         weather: SharedWeatherReading?,
         units: RegionalUnits,
         words: TrailWidgetWords,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        footer: TrailWidgetFooter? = null
     ): String = joinSpeechParts(
         listOf(
             recordingTitle(snapshot, words),
-            if (snapshot.pointCount > 0) pointCountText(snapshot.pointCount, words, locale) else null,
-            metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
+            if (snapshot.pointCount > 0) pointCountText(snapshot.pointCount, words, locale) else null
+        ) +
+            footer?.spoken.orEmpty() +
+            (metrics + listOfNotNull(footer?.metric)).map { it.accessibilityPhrase } +
             weather?.let { temperatureSpoken(it, units.temperature, locale) }
-        )
     )
 
     /**

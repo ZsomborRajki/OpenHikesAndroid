@@ -199,8 +199,9 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <!-- Glance redraws placed widgets on it, so they take a new language at once. -->
                 <action android:name="android.intent.action.LOCALE_CHANGED" />
-                <!-- Sent for the 12/24-hour switch too: the widget's clock times are drawn again. -->
+                <!-- Sent for the 12/24-hour switch too: both widgets' clock times are drawn again. -->
                 <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
