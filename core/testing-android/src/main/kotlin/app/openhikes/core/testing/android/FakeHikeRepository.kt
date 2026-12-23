@@ -124,6 +124,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var drawnTrailCommonsPhotos: List<CommonsTrailPhoto> = emptyList()
         private set
 
+    /** Holds a drawn trail's save once its hike is in the library, as while its photos are still copied. */
+    var drawnTrailSaveGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** Whether every one of [drawnTrailCommonsPhotos] still had its staged file when the save was asked. */
     var drawnTrailCommonsPhotoFilesPresent: Boolean = false
         private set
@@ -1065,15 +1068,32 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         commonsPhotos: List<CommonsTrailPhoto>
     ): Result<Hike> {
         drawnTrailCommonsPhotos = commonsPhotos
-        drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
-            photo.localFilePath?.let { java.io.File(it).isFile } == true
-        }
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
+        }.also { saved ->
+            drawnTrailSaveGate?.await()
+            val copied = commonsPhotos.filter { photo -> photo.localFilePath?.let { java.io.File(it).isFile } == true }
+            drawnTrailCommonsPhotoFilesPresent = copied.size == commonsPhotos.size
+            saved.onSuccess { hike -> keepFakeCommonsPhotos(hike.id, copied) }
         }
+    }
+
+    /** Puts the staged [photos] on the hike, as the store does once the hike itself is written. */
+    private fun keepFakeCommonsPhotos(hikeId: HikeId, photos: List<CommonsTrailPhoto>) {
+        val kept = photos.map { photo ->
+            HikePhoto(
+                id = "${hikeId.value}/${photo.id}",
+                hikeId = hikeId,
+                capturedAtEpochMillis = photo.capturedAtEpochMillis,
+                coordinate = photo.coordinate,
+                importedAuthorName = photo.credit.author,
+                license = photo.toHikePhotoLicense()
+            )
+        }
+        hikesState.update { list -> list.map { if (it.id == hikeId) it.copy(photos = it.photos + kept) else it } }
     }
 
     override suspend fun saveWatchWalk(

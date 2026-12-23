@@ -205,6 +205,22 @@ class TrailDraftEngine {
         return current
     }
 
+    /**
+     * Flags the legs of strokes still held for matching as refused, each keeping the shape it was
+     * drawn in as the way chosen for it, so asking again offers a path and never straightens it.
+     */
+    internal fun refuseHeldWays(outage: TrailLegOutage) {
+        val held = heldWays.toMap()
+        heldWays.clear()
+        publish(
+            _legs.map { leg ->
+                val way = held[leg.ends] ?: return@map leg
+                choices[leg.ends] = way.copy(hasUncheckedAccess = true)
+                leg.copy(snap = TrailLegSnap.Refused(outage))
+            }
+        )
+    }
+
     fun append(coordinate: GeoCoordinate, name: String = "") {
         _waypoints = _waypoints + TrailWaypoint.at(coordinate, name = name)
         _startIsOpen = false
