@@ -341,9 +341,9 @@ interface TrailWalkController {
     /**
      * Stores whether junction warnings are on and, only once the setting is saved, applies it to
      * the walk: a failed write leaves warnings, their spoken prompt and the trail-data note as
-     * they were. Returns whether the setting was saved; cancellation still propagates. A saved
-     * setting outranks any read of the settings the walk hears of later, which may have been read
-     * before it was saved.
+     * they were. Returns whether the setting was saved; cancellation still propagates, but a save
+     * already begun is finished and applied first. A saved setting outranks any read of the settings
+     * the walk hears of later, which may have been read before it was saved.
      */
     suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean
 

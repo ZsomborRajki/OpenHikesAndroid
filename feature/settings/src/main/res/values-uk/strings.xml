@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Не зараз</string>
     <string name="settings_live_updates_title">Оновлення в реальному часі</string>
     <string name="settings_live_updates_summary">Показує відстань, час і поступ на стежці в постійному сповіщенні під час запису чи руху стежкою.</string>
+    <string name="settings_junction_warnings_summary">Підказує, куди йти, перед кожним перехрестям, поки ви йдете стежкою. На годиннику ви відчуєте легкий дотик до зап’ястя.</string>
     <string name="settings_keep_screen_awake_title">Не вимикати екран</string>
     <string name="settings_keep_screen_awake_summary">Не дає екрану згаснути, поки похід активний на передньому плані. Витрачає більше заряду.</string>
     <string name="settings_offline_maps_title">Офлайн-карти</string>

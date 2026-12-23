@@ -86,6 +86,7 @@ class WatchRecorderLocationEndTest {
 
                 override fun stop() = Unit
             },
+            junctionWarnings = { flowOf(true) },
             clock = hikeClock,
             scope = backgroundScope
         )

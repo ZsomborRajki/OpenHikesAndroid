@@ -36,6 +36,7 @@
     <string name="settings_background_tracking_disclosure_steps">オンにするには、Androidから求められたときに位置情報と通知を許可し、開いた設定で「%1$s」を選択します。</string>
     <string name="settings_background_tracking_disclosure_continue">続ける</string>
     <string name="settings_background_tracking_disclosure_not_now">今はしない</string>
+    <string name="settings_junction_warnings_summary">トレイルをたどっている間、各分岐点の手前で進む方向を伝えます。ウォッチでは手首へのタップで知らせます。</string>
     <string name="settings_keep_screen_awake_title">画面をオンのままにする</string>
     <string name="settings_keep_screen_awake_summary">アプリを表示してハイキング中は画面をオンのままにします。バッテリーの消費が増えます。</string>
     <string name="settings_section_health">健康</string>

@@ -133,6 +133,7 @@ class TrailFollowServiceTest {
             location = location,
             tapper = { taps += it },
             service = SystemFollowServiceStarter(refusingContext),
+            junctionWarnings = { flowOf(true) },
             clock = HikeClock(clock),
             scope = backgroundScope
         )
@@ -168,6 +169,7 @@ class TrailFollowServiceTest {
             location = location,
             tapper = { taps += it },
             service = SystemFollowServiceStarter(refusingContext),
+            junctionWarnings = { flowOf(true) },
             clock = HikeClock(clock),
             scope = backgroundScope
         )
@@ -192,6 +194,7 @@ class TrailFollowServiceTest {
             location = location,
             tapper = { taps += it },
             service = SystemFollowServiceStarter(startContext),
+            junctionWarnings = { flowOf(true) },
             clock = HikeClock(clock),
             scope = backgroundScope
         )

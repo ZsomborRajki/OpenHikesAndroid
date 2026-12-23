@@ -23,6 +23,7 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.SettingsCategory
 import com.google.common.truth.Truth.assertThat
@@ -74,6 +75,31 @@ class SettingsViewModelTest {
 
             viewModel.onCommonsPhotosChange(false)
             assertThat(awaitItem().settings.commonsPhotosEnabled).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** A walk under way goes by what it stored itself, so the switch must never be written past it. */
+    @Test
+    fun junctionWarningsAreStoredByTheWalkAndAFailedSaveIsOfferedAgain() = runTest {
+        val walk = FakeTrailWalkController().apply { nextJunctionWarningsSaveFails = true }
+        val repository = FakeUserSettingsRepository()
+        val viewModel = createViewModel(repository, trailWalkController = walk)
+
+        viewModel.uiState.test {
+            awaitState { it.isLoaded }
+
+            viewModel.onJunctionWarningsChange(true)
+            assertThat(awaitState { it.saveError != null }.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.JUNCTION_WARNINGS)
+            assertThat(walk.junctionWarningsSaves).isEmpty()
+
+            viewModel.onRetrySave()
+            awaitState { it.saveError == null }
+            assertThat(walk.junctionWarningsSaves).containsExactly(true)
+            assertThat(walk.sessionState.value.isJunctionWarningsEnabled).isTrue()
+            assertThat(repository.currentSettings.junctionWarningsEnabled).isFalse()
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -513,7 +539,8 @@ class SettingsViewModelTest {
         hikeRepository: FakeHikeRepository = FakeHikeRepository(),
         libraryBackupRepository: FakeLibraryBackupRepository = FakeLibraryBackupRepository(),
         healthConnectGateway: FakeHealthConnectGateway = FakeHealthConnectGateway(),
-        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess()
+        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess(),
+        trailWalkController: FakeTrailWalkController = FakeTrailWalkController()
     ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = repository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
@@ -524,7 +551,8 @@ class SettingsViewModelTest {
         healthConnectGateway = healthConnectGateway,
         motionSensorAccess = motionSensorAccess,
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = FakeKeptTileStore()
+        keptTileStore = FakeKeptTileStore(),
+        trailWalkController = trailWalkController
     )
 
     @Test

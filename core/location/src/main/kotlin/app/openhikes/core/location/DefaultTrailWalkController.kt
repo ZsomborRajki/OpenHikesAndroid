@@ -713,16 +713,22 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean = withContext(engineContext) {
         // One write at a time, so the walk applies settings in the order they were stored.
         junctionWarningsWriteMutex.withLock {
-            if (!userSettingsRepository.trySetJunctionWarningsEnabled(enabled)) return@withLock false
-            mutex.withLock {
-                choices.junctionWarningsChanged(enabled)
-                runtime.isJunctionWarningsEnabled = enabled
-                if (enabled) junctionSupport.onWarningsEnabledLocked()
-                junctionSupport.syncLocked()
-                publishFlowsLocked(clock.now().toEpochMilli())
+            // Begun, it is finished even if its screen closes: stored but not applied, the choice before it
+            // would outrank the store until the next launch.
+            withContext(NonCancellable) {
+                userSettingsRepository.trySetJunctionWarningsEnabled(enabled)
+                    .also { isStored -> if (isStored) applyStoredJunctionWarnings(enabled) }
             }
-            true
         }
+    }
+
+    /** Remembers and applies a junction warnings value just stored; called holding [junctionWarningsWriteMutex]. */
+    private suspend fun applyStoredJunctionWarnings(enabled: Boolean) = mutex.withLock {
+        choices.junctionWarningsChanged(enabled)
+        runtime.isJunctionWarningsEnabled = enabled
+        if (enabled) junctionSupport.onWarningsEnabledLocked()
+        junctionSupport.syncLocked()
+        publishFlowsLocked(clock.now().toEpochMilli())
     }
 
     override fun retryJunctionSpeech() {

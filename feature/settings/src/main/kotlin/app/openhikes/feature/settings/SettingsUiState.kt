@@ -11,6 +11,7 @@ import app.openhikes.core.model.UserSettings
  */
 enum class SettingsPreference {
     AUTO_PAUSE,
+    JUNCTION_WARNINGS,
     HIKE_REMINDERS,
     LIVE_UPDATES,
     KEEP_SCREEN_AWAKE,

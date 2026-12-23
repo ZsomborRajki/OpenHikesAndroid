@@ -29,6 +29,7 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.navigation.SettingsCategory
@@ -181,7 +182,8 @@ class SettingsMenuRunsTest {
             healthConnectGateway = FakeHealthConnectGateway(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            trailWalkController = FakeTrailWalkController()
         )
     }
 

@@ -61,6 +61,8 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         routeDistanceMeters = profile.totalDistanceMeters
     )
     private var anchor: FollowAnchor? = null
+
+    /** Follows the way walked with warnings off too: the next junction on screen goes by it. */
     private val announcer = JunctionAnnouncer(trail.junctions)
     private var isJunctionFeedParked = false
 
@@ -131,14 +133,21 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         isJunctionFeedParked = false
     }
 
-    private fun junctionCue(along: Double, offRoute: Double, onTrail: Boolean, enabled: Boolean): JunctionCue? = when {
-        !enabled || isJunctionFeedParked -> null
-        offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS -> {
-            isJunctionFeedParked = true
-            announcer.forgetPosition()
-            null
+    private fun junctionCue(along: Double, offRoute: Double, onTrail: Boolean, enabled: Boolean): JunctionCue? {
+        val isFarOff = offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS
+        if (isFarOff) announcer.forgetPosition()
+        return when {
+            !enabled -> {
+                announcer.track(along, onTrail)
+                null
+            }
+            isJunctionFeedParked -> null
+            isFarOff -> {
+                isJunctionFeedParked = true
+                null
+            }
+            else -> announcer.advance(along, onTrail)
         }
-        else -> announcer.advance(along, onTrail)
     }
 
     private fun readingAt(onTrail: Boolean, reachedEnd: Boolean): WatchFollowReading {

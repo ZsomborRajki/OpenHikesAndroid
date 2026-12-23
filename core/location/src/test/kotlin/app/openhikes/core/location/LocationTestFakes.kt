@@ -397,12 +397,19 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     /** Thrown, once, by the next junction warnings write instead of storing it. */
     var nextJunctionWarningsWriteFailure: Exception? = null
 
+    /** Awaited, once, by the next junction warnings write after storing it: the store has it, its caller not yet. */
+    var nextJunctionWarningsReply: CompletableDeferred<Unit>? = null
+
     override suspend fun setJunctionWarningsEnabled(enabled: Boolean) {
         nextJunctionWarningsWriteFailure?.let { failure ->
             nextJunctionWarningsWriteFailure = null
             throw failure
         }
         state.update { it.copy(junctionWarningsEnabled = enabled) }
+        nextJunctionWarningsReply?.let { reply ->
+            nextJunctionWarningsReply = null
+            reply.await()
+        }
     }
 
     override suspend fun setShowsPlacePins(enabled: Boolean) {

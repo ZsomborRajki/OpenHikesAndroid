@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Rule
@@ -47,7 +48,15 @@ class TrailMapRouteTest {
     private val link = FakeWearableMessageLink()
     private val trails =
         WatchTrailRepository(link, InMemoryWatchTrailStore(shelfOf(watchTrail())), clock, scope).also { it.load() }
-    private val follow = TrailFollowController(trails, FakeWatchLocationSource(), {}, AlwaysStarts, clock, scope)
+    private val follow = TrailFollowController(
+        trails = trails,
+        location = FakeWatchLocationSource(),
+        tapper = {},
+        service = AlwaysStarts,
+        junctionWarnings = { flowOf(true) },
+        clock = clock,
+        scope = scope
+    )
     private val viewModel = TrailMapViewModel(
         maps = WatchTrailMapRepository(link, InMemoryWatchMapPictureStore(), trails, { false }, scope),
         compass = NoCompass,

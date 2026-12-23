@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Agora Não</string>
     <string name="settings_live_updates_title">Atualizações ao Vivo</string>
     <string name="settings_live_updates_summary">Mostra a distância, o tempo decorrido e o progresso na trilha em uma notificação contínua durante a gravação ou o acompanhamento.</string>
+    <string name="settings_junction_warnings_summary">Informa para onde ir antes de cada cruzamento enquanto você segue uma trilha. No relógio, você sente um toque no pulso.</string>
     <string name="settings_keep_screen_awake_title">Manter a Tela Ligada</string>
     <string name="settings_keep_screen_awake_summary">Mantém a tela ligada enquanto uma trilha está ativa em primeiro plano. Gasta mais bateria.</string>
     <string name="settings_offline_maps_title">Mapas Off-line</string>

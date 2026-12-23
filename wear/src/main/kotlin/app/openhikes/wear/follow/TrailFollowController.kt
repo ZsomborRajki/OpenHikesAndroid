@@ -52,7 +52,8 @@ interface FollowServiceStarter {
 
 /**
  * Follows one kept trail with the watch's own location, by the phone's rules
- * ([WatchTrailFollower]), and taps the wrist before each junction.
+ * ([WatchTrailFollower]), and taps the wrist before each junction while the phone's Junction Warnings
+ * switch is on ([WatchJunctionWarningsSwitch]).
  *
  * Follows and records nothing: nothing of the walk is written, and nothing crosses to the phone.
  * Location is asked for only between [start] and [stop], and stops at the end of the trail. A
@@ -65,6 +66,7 @@ class TrailFollowController @Inject constructor(
     private val location: WatchLocationSource,
     private val tapper: WristTapper,
     private val service: FollowServiceStarter,
+    private val junctionWarnings: WatchJunctionWarningsSwitch,
     private val clock: HikeClock,
     @ApplicationScope private val scope: CoroutineScope
 ) {
@@ -91,9 +93,12 @@ class TrailFollowController @Inject constructor(
     /** When the junction warning on screen came up; read and written only under [lock]. */
     private var cueRaisedAtMillis = 0L
 
-    /** One follow: its rules and the collection of its fixes, which ends with it. */
+    /** One follow: its rules and the collection of its fixes and of the phone's switch, which ends with it. */
     private class Session(val id: Long, val follower: WatchTrailFollower) {
         var fixes: Job? = null
+
+        /** The phone's switch as last heard; read and written only under [lock]. */
+        var warnsOfJunctions = false
     }
 
     val state: StateFlow<TrailFollowState?> = mutableState.asStateFlow()
@@ -166,6 +171,7 @@ class TrailFollowController @Inject constructor(
             mutableState.value =
                 TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
             started.fixes = scope.launch {
+                launch { junctionWarnings.isOn().collect { isOn -> onJunctionWarningsTurned(started, isOn) } }
                 location.fixes().collect { fix -> onFix(started, fix) }
                 // The fixes ended by themselves (Location switched off, no location provider, or
                 // permission gone): a follow that can no longer move is over rather than left on
@@ -243,12 +249,23 @@ class TrailFollowController @Inject constructor(
         service.stop()
     }
 
+    /** Turned off, a warning on screen goes too. */
+    private fun onJunctionWarningsTurned(following: Session, isOn: Boolean) {
+        synchronized(lock) {
+            if (session !== following) return
+            following.warnsOfJunctions = isOn
+            if (!isOn) mutableState.update { current -> current?.copy(cue = null) }
+        }
+    }
+
     private fun onFix(following: Session, fix: LocationFix) {
-        val cue = synchronized(lock) {
+        synchronized(lock) {
             if (session !== following) return
             val follower = following.follower
-            val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), junctionWarningsEnabled = true)
+            val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), following.warnsOfJunctions)
             val shown = cue?.let(::raiseLocked)
+            // Under the lock, so a switch turned off or a follow stopped meanwhile is never followed by a tap.
+            cue?.let(tapper::tap)
             // With the wrist down the watch sleeps from fix to fix, and the wait in [raiseLocked] with it.
             val isOver = clock.monotonicMillis() - cueRaisedAtMillis >= CUE_SHOWN_MILLIS
             mutablePosition.value = follower.position
@@ -260,9 +277,7 @@ class TrailFollowController @Inject constructor(
                 following.fixes?.cancel()
                 service.stop()
             }
-            cue
         }
-        cue?.let(tapper::tap)
     }
 
     /**

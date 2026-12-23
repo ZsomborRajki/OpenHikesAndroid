@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ErrorBannerCornerRadius = 24.dp
@@ -104,6 +105,7 @@ private fun saveErrorMessage(saveError: SettingsSaveError): String {
 @StringRes
 private fun SettingsPreference.titleResId(): Int = when (this) {
     SettingsPreference.AUTO_PAUSE -> R.string.settings_auto_pause_title
+    SettingsPreference.JUNCTION_WARNINGS -> CoreUiR.string.sheet_action_junction_warnings
     SettingsPreference.HIKE_REMINDERS -> R.string.settings_hike_reminders_title
     SettingsPreference.LIVE_UPDATES -> R.string.settings_live_updates_title
     SettingsPreference.KEEP_SCREEN_AWAKE -> R.string.settings_keep_screen_awake_title

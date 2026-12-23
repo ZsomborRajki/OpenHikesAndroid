@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Nicht jetzt</string>
     <string name="settings_live_updates_title">Live-Updates</string>
     <string name="settings_live_updates_summary">Zeigt Distanz, Dauer und Fortschritt auf dem Weg als laufende Benachrichtigung, während du aufzeichnest oder einem Weg folgst.</string>
+    <string name="settings_junction_warnings_summary">Sagt vor jeder Abzweigung, wohin es geht, während du einem Weg folgst. Auf deiner Uhr spürst du ein Tippen am Handgelenk.</string>
     <string name="settings_keep_screen_awake_title">Bildschirm eingeschaltet lassen</string>
     <string name="settings_keep_screen_awake_summary">Hält das Display an, während eine Wanderung im Vordergrund aktiv ist. Verbraucht mehr Akku.</string>
     <string name="settings_offline_maps_title">Offlinekarten</string>

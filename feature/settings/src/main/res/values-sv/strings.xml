@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_steps">För att aktivera funktionen behöver du tillåta platsåtkomst och aviseringar när Android frågar. Välj sedan ”%1$s” i inställningarna som öppnas.</string>
     <string name="settings_background_tracking_disclosure_continue">Fortsätt</string>
     <string name="settings_background_tracking_disclosure_not_now">Inte nu</string>
+    <string name="settings_junction_warnings_summary">Säger vilket håll du ska gå före varje korsning medan du följer en led. På klockan känner du en lätt knackning på handleden.</string>
     <string name="settings_keep_screen_awake_title">Håll skärmen på</string>
     <string name="settings_keep_screen_awake_summary">Håller skärmen tänd under en pågående vandring när appen visas. Det drar mer batteri.</string>
     <string name="settings_section_health">Hälsa</string>

@@ -616,8 +616,8 @@ first upload.
   accurate to a few meters, which gives its distance, elevation and pauses. A hike recorded on the
   watch goes to the phone app when the phone is in reach.
 - **Navigation.** Following a saved trail, on the phone or on a Wear OS watch: progress along it,
-  the warning when the hiker is about 150 m off it, and the spoken cue or wrist tap before each
-  junction. Also My Location, which follows the hiker and turns the map to their heading.
+  the warning when the hiker is about 150 m off it, and, with Junction Warnings on, the spoken cue
+  or wrist tap before each junction. Also My Location, which follows the hiker and turns the map to their heading.
 - **Area specific actions** (Google’s “triggering an action when a user enters or leaves a
   specific area (geofencing)”). Background Trail Tracking: noticing the hiker is within about
   150 m of the trail they last opened.
@@ -704,7 +704,7 @@ One type covers both apps. Fill in one entry for each task:
 |---|---|---|---|
 | Recording a hike (phone) | Background Location Updates: Navigation (Google’s text is “active navigation or ride tracking”) | The user starts a recording. The service records the GPS track with the screen off until the user pauses or stops it, and shows elapsed time and distance in its notification. If Android ends the app’s process meanwhile and starts the service again shortly after, a recording that was running goes on under the same notification, and one that cannot go on is told of in a notification. | The hike’s track, distance and elevation would have gaps or be lost. A hike happens in real time, so it cannot be recorded later. |
 | Recording a hike (watch) | Background Location Updates: Navigation | The user taps **Start hike** on the Wear OS watch, with or without the phone nearby. The service records the watch’s GPS track with the screen off, under an ongoing activity and its notification, until the user pauses or stops it, or switches off Location on the watch, which pauses it. With Auto-Pause on in the phone app’s settings, as it is by default, the hike pauses itself when the user stands still for five minutes, and the service goes on reading the position under the same notification, which says so, to resume the hike when they walk on. A pause by the user ends the service’s use of location until they resume. The hike is kept on the watch and handed to the phone app when the phone is in reach. | The hike’s track, distance and elevation would have gaps or be lost, as on the phone. |
-| Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. The service shows progress, warns when the user leaves the trail or may finish after dark, and gives a cue before each junction. On the phone, if Android ends the app’s process and starts the service again, following goes on under the same notification, or a notification says that it stopped. | The user would lose their progress and the off-trail and junction guidance mid-hike. |
+| Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. The service shows progress, warns when the user leaves the trail or may finish after dark, and, with Junction Warnings on in the phone app’s settings, gives a cue before each junction. On the phone, if Android ends the app’s process and starts the service again, following goes on under the same notification, or a notification says that it stopped. | The user would lose their progress and the off-trail and junction guidance mid-hike. |
 | Background Trail Tracking’s arrival check (phone) | Geofencing | After the user turned on Background Trail Tracking and arrived at their trail, GPS runs for at most 15 minutes, under a “Near the trail” notification with Not Now, to see whether they set off along it. | Following would not start, and the user would have to start it themselves. |
 
 **Approval risk:** Google allows a location foreground service as the continuation of a
@@ -808,7 +808,7 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (2,804 of 4,000 characters, leaving room for languages that run longer
+**Full description** (2,838 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
@@ -840,7 +840,7 @@ Maps
 
 Wear OS
 • Record a hike on your watch, with or without your phone; it goes to your phone when it’s in reach.
-• See and control your phone’s recording from a tile, and follow a trail with a tap on your wrist before each junction.
+• See and control your phone’s recording from a tile, and follow a trail on your wrist, with a tap before each junction if you turn on Junction Warnings.
 
 And more
 • Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.

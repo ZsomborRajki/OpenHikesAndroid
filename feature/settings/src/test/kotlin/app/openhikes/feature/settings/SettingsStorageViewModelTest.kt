@@ -16,6 +16,7 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.SettingsCategory
 import com.google.common.truth.Truth.assertThat
@@ -207,7 +208,8 @@ class SettingsStorageViewModelTest {
         healthConnectGateway = FakeHealthConnectGateway(),
         motionSensorAccess = FakeMotionSensorAccess(),
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = keptTiles
+        keptTileStore = keptTiles,
+        trailWalkController = FakeTrailWalkController()
     )
 
     private suspend fun ReceiveTurbine<SettingsUiState>.awaitState(

@@ -52,7 +52,8 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
   watch, in the watch app, a tile, a watch face complication, and an ongoing
   activity, and pause, resume, or stop it from your wrist. Send a hike’s trail
   to the watch and follow it there on its map, even without the phone, with the
-  watch’s own location and a tap before each junction. Or record a hike on the watch alone, with or without the
+  watch’s own location and, with **Junction Warnings** on in the phone’s
+  settings, a tap before each junction. Or record a hike on the watch alone, with or without the
   phone: it reaches your phone’s library once the phone is back in reach.
 - **Adaptive layout:** Map-first shell with a persistent bottom sheet on phones
   and a docked side panel on landscape windows, foldables, and tablets.
@@ -131,7 +132,8 @@ To check the link:
    the phone, then tap resume and confirm it’s recording again.
 4. Open a saved hike on the phone and tap **Send to Watch**. The phone says
    it was sent once the watch confirms; the trail appears under **Trails from
-   your phone** on the watch, where **Follow** shows what’s left and taps
+   your phone** on the watch, where **Follow** shows what’s left. With
+   **Junction Warnings** on in the phone’s Settings → Hiking, it also taps
    your wrist before each junction.
 5. With nothing recording on the phone, tap **Record a hike** on the watch,
    then **Start hike**, walk a little, and stop it. The watch says the hike

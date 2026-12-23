@@ -21,11 +21,13 @@ import app.openhikes.wear.complication.ComplicationRefresher
 import app.openhikes.wear.complication.ElapsedTimer
 import app.openhikes.wear.complication.SystemComplicationRefresher
 import app.openhikes.wear.follow.FollowServiceStarter
+import app.openhikes.wear.follow.PhoneJunctionWarningsSwitch
 import app.openhikes.wear.follow.PlatformWatchLocationSource
 import app.openhikes.wear.follow.SensorWatchCompass
 import app.openhikes.wear.follow.SystemFollowServiceStarter
 import app.openhikes.wear.follow.VibratorWristTapper
 import app.openhikes.wear.follow.WatchCompass
+import app.openhikes.wear.follow.WatchJunctionWarningsSwitch
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
@@ -157,11 +159,15 @@ interface WatchSurfacesModule {
     @Binds
     @IntoSet
     fun bindAutoPauseSwitchReceiver(impl: PhoneAutoPauseSwitch): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindJunctionWarningsSwitchReceiver(impl: PhoneJunctionWarningsSwitch): WearableLinkReceiver
 }
 
 /**
  * Following a trail on the watch: where its trails and their map pictures are kept, its location and
- * compass, the wrist taps, and the foreground service.
+ * compass, the wrist taps and whether there are any, and the foreground service.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -180,6 +186,9 @@ interface WatchFollowModule {
 
     @Binds
     fun bindWristTapper(impl: VibratorWristTapper): WristTapper
+
+    @Binds
+    fun bindJunctionWarningsSwitch(impl: PhoneJunctionWarningsSwitch): WatchJunctionWarningsSwitch
 
     @Binds
     fun bindFollowServiceStarter(impl: SystemFollowServiceStarter): FollowServiceStarter

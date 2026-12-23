@@ -13,6 +13,7 @@ import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.BackgroundTrailTracking
+import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.HealthConnectAvailability
@@ -57,7 +58,8 @@ class SettingsViewModel @Inject constructor(
     private val healthConnectGateway: HealthConnectGateway,
     private val keptTileStore: KeptTileStore,
     private val motionSensorAccess: MotionSensorAccess,
-    private val backgroundTrailTracking: BackgroundTrailTracking
+    private val backgroundTrailTracking: BackgroundTrailTracking,
+    private val trailWalkController: TrailWalkController
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -180,6 +182,18 @@ class SettingsViewModel @Inject constructor(
     fun onAutoPauseChange(enabled: Boolean) {
         persistPreference(SettingsPreference.AUTO_PAUSE) {
             userSettingsRepository.setAutoPauseEnabled(enabled)
+        }
+    }
+
+    /**
+     * Stored by the walk, as the chip on a followed trail is: a walk under way goes by what it stored
+     * itself over any read of the settings, so a write past it would change nothing until the next launch.
+     */
+    fun onJunctionWarningsChange(enabled: Boolean) {
+        persistPreference(SettingsPreference.JUNCTION_WARNINGS) {
+            if (!trailWalkController.setJunctionWarningsEnabled(enabled)) {
+                throw IOException("Junction warnings could not be saved")
+            }
         }
     }
 

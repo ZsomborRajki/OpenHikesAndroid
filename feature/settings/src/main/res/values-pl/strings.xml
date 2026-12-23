@@ -37,6 +37,7 @@
     <string name="settings_background_tracking_disclosure_not_now">Nie teraz</string>
     <string name="settings_live_updates_title">Aktualizacje na żywo</string>
     <string name="settings_live_updates_summary">Pokazuje dystans, czas i postęp na szlaku w stałym powiadomieniu podczas nagrywania lub podążania szlakiem.</string>
+    <string name="settings_junction_warnings_summary">Mówi, którędy iść, przed każdym skrzyżowaniem, gdy idziesz szlakiem. Na zegarku poczujesz stuknięcie w nadgarstek.</string>
     <string name="settings_keep_screen_awake_title">Nie wygaszaj ekranu</string>
     <string name="settings_keep_screen_awake_summary">Nie wygasza ekranu, gdy wędrówka jest aktywna na pierwszym planie. Zużywa więcej baterii.</string>
     <string name="settings_offline_maps_title">Mapy offline</string>

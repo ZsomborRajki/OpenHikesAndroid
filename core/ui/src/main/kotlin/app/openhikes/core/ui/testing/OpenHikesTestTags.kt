@@ -65,6 +65,7 @@ object OpenHikesTestTags {
     const val SETTINGS_SAVE_ERROR = "settings-save-error"
     const val SETTINGS_RETRY_SAVE = "settings-retry-save"
     const val AUTO_PAUSE_TOGGLE = "auto-pause-toggle"
+    const val JUNCTION_WARNINGS_TOGGLE = "junction-warnings-toggle"
     const val MOTION_SENSORS_ROW = "motion-sensors-row"
     const val MOTION_SENSORS_CHIP = "motion-sensors-chip"
     const val MOTION_SENSORS_DISCLOSURE = "motion-sensors-disclosure"
