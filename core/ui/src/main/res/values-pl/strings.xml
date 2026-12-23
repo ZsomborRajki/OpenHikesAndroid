@@ -285,4 +285,7 @@
     <string name="location_off_body">Wędrówka wznowi się sama, gdy lokalizacja znów będzie włączona. Wszystko do tej pory zostaje zachowane.</string>
     <string name="location_off_turn_on">Włącz lokalizację</string>
     <string name="community_photos_retry_failed">Niektórych zdjęć nie udało się dodać. Spróbuj dodać je ponownie.</string>
+    <string name="route_shape_loop">Pętla</string>
+    <string name="route_shape_out_and_back">Tam i z powrotem</string>
+    <string name="route_shape_point_to_point">Z punktu do punktu</string>
 </resources>

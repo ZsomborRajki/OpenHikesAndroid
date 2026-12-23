@@ -281,4 +281,7 @@
     <string name="location_off_body">Sua trilha é retomada sozinha quando a localização voltar a ser ativada. Tudo até aqui é mantido.</string>
     <string name="location_off_turn_on">Ativar Localização</string>
     <string name="community_photos_retry_failed">Algumas fotos não puderam ser adicionadas. Tente adicioná-las novamente.</string>
+    <string name="route_shape_loop">Circular</string>
+    <string name="route_shape_out_and_back">Ida e volta</string>
+    <string name="route_shape_point_to_point">Ponto a ponto</string>
 </resources>

@@ -285,4 +285,7 @@
     <string name="location_off_body">Поход продолжится сам, как только геолокация снова будет включена. Все, что уже записано, сохраняется.</string>
     <string name="location_off_turn_on">Включить геолокацию</string>
     <string name="community_photos_retry_failed">Некоторые фото не удалось добавить. Попробуйте добавить их еще раз.</string>
+    <string name="route_shape_loop">Кольцевой</string>
+    <string name="route_shape_out_and_back">Туда и обратно</string>
+    <string name="route_shape_point_to_point">Линейный</string>
 </resources>

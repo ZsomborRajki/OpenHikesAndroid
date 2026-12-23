@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Staze iz OpenStreetMapa ograničene · pokušajte ponovno uskoro</string>
     <string name="community_notice_unavailable">Staze iz OpenStreetMapa nisu dostupne</string>
     <string name="community_notice_incomplete">Neke staze iz OpenStreetMapa nisu dostupne</string>
-    <string name="community_shape_loop">Kružna</string>
-    <string name="community_shape_point_to_point">Od točke do točke</string>
     <string name="community_waymark_color_black">Crna</string>
     <string name="community_waymark_color_blue">Plava</string>
     <string name="community_waymark_color_brown">Smeđa</string>

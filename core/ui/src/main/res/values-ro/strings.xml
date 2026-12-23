@@ -281,4 +281,7 @@
     <string name="location_off_body">Drumeția continuă automat imediat ce locația este activată din nou. Tot ce s-a înregistrat până acum se păstrează.</string>
     <string name="location_off_turn_on">Activați locația</string>
     <string name="community_photos_retry_failed">Unele poze nu au putut fi adăugate. Încercați să le adăugați din nou.</string>
+    <string name="route_shape_loop">Circuit</string>
+    <string name="route_shape_out_and_back">Dus-întors</string>
+    <string name="route_shape_point_to_point">Între două puncte</string>
 </resources>

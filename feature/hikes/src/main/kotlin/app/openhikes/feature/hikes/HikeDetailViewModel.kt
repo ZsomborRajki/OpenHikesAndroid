@@ -37,12 +37,14 @@ import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.RouteShadingState
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.ElevationChartShade
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -50,7 +52,6 @@ import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
 import app.openhikes.core.model.HikeRouteStatistics
@@ -71,6 +72,7 @@ import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.model.RouteSegments
+import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailPlaceOrder
@@ -151,7 +153,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val appReviewPrompt: AppReviewPrompt,
     private val keptTileStore: KeptTileStore,
     savedState: SavedStateHandle,
-    mapFocusGate: MapFocusGate = MapFocusGate()
+    mapFocusGate: MapFocusGate = MapFocusGate(),
+    routeShadingState: RouteShadingState = RouteShadingState()
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -255,9 +258,11 @@ class HikeDetailViewModel @AssistedInject constructor(
                 val segments = RouteSegments.segments(route, distanceMeters)
                 PreparedDetailData(
                     profile = profile,
-                    lineSketch = HikeLineSketch.fitRoute(route),
+                    shape = RouteShape.of(route),
                     statistics = stats,
-                    segments = segments
+                    segments = segments,
+                    routeRevision = TrailWalkRecord.routeRevision(route),
+                    elevationRevision = RouteElevationRevision.of(route)
                 )
             }
         }
@@ -269,6 +274,18 @@ class HikeDetailViewModel @AssistedInject constructor(
                 mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
             }
         }
+
+    /**
+     * The line as prepared, and the colours the map draws it in for the chart: none while *Color By*
+     * is off, and none from an edit until the map has measured the new line.
+     */
+    private val preparedAndShadesFlow = combine(preparedFlow, routeShadingState.shading) { prepared, shading ->
+        val shades = shading
+            ?.takeIf { prepared != null && it.describes(hikeId, prepared.routeRevision, prepared.elevationRevision) }
+            ?.stretches
+            ?.map { ElevationChartShade(meters = it.meters, shade = it.shade) }
+        prepared to shades.orEmpty()
+    }.distinctUntilChanged()
 
     private val editUiStateFlow = combine(
         isRenamingState,
@@ -432,16 +449,17 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     val uiState: StateFlow<HikeDetailUiState> = combine(
         hikeFlow,
-        preparedFlow,
+        preparedAndShadesFlow,
         settingsAndKeptTiles,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, prepared, (settings, keptTileUsage), transient, bundle ->
+    ) { hike: Hike?, (prepared, chartShades), (settings, keptTileUsage), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
             profile = prepared?.profile,
-            lineSketch = prepared?.lineSketch,
+            chartShades = chartShades,
+            shape = prepared?.shape,
             statistics = prepared?.statistics,
             routeSegments = prepared?.segments.orEmpty(),
             distanceUnit = settings.distanceUnit,
@@ -1441,9 +1459,11 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private data class PreparedDetailData(
         val profile: RouteProfile,
-        val lineSketch: HikeLineSketch?,
+        val shape: RouteShape?,
         val statistics: HikeRouteStatistics,
-        val segments: List<RouteSegment>
+        val segments: List<RouteSegment>,
+        val routeRevision: String,
+        val elevationRevision: String
     )
 
     private data class ExportAndElevationTransient(

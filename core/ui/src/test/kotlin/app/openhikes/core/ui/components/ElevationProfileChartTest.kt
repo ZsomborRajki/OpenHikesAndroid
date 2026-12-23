@@ -35,10 +35,13 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartCoverage
+import app.openhikes.core.model.ElevationChartShade
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.RouteShade
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -359,7 +362,38 @@ class ElevationProfileChartTest {
         assertThat(line.average()).isWithin(1.0).of((halo.first() + halo.last()) / 2.0)
     }
 
-    private fun setChart(profile: RouteProfile, scrubDistance: Double = 0.0, fontScale: Float = 1f) {
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun drawsTheProfileInTheMapsColorsAndTheHikesOwnWhereNothingWasMeasured() {
+        // Level, so the line is at one height all the way and each band can be read off it.
+        val profile = profileOf(*DoubleArray(11) { 500.0 }, stepDegrees = 0.001)
+        val meters = profile.totalDistanceMeters
+        setChart(
+            profile = profile,
+            shades = listOf(
+                ElevationChartShade(meters = 0.0..meters * 0.3, shade = RouteShade.EASIEST),
+                ElevationChartShade(meters = meters * 0.3..meters * 0.6, shade = RouteShade.HARD)
+            )
+        )
+
+        val picture = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).captureToImage().toPixelMap()
+
+        fun isDrawnAt(share: Float, hex: String): Boolean {
+            val column = (picture.width * share).toInt()
+            return (0 until picture.height).any { picture[column, it] == parseHexColorOrDefault(hex, Color.Black) }
+        }
+        assertThat(isDrawnAt(0.2f, RouteShade.EASIEST.hexColor)).isTrue()
+        assertThat(isDrawnAt(0.45f, RouteShade.HARD.hexColor)).isTrue()
+        assertThat(isDrawnAt(0.45f, HIKE_TINT)).isFalse()
+        assertThat(isDrawnAt(0.8f, HIKE_TINT)).isTrue()
+    }
+
+    private fun setChart(
+        profile: RouteProfile,
+        scrubDistance: Double = 0.0,
+        fontScale: Float = 1f,
+        shades: List<ElevationChartShade> = emptyList()
+    ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                 OpenHikesTheme(dynamicColor = false) {
@@ -367,9 +401,10 @@ class ElevationProfileChartTest {
                         ElevationProfileChart(
                             profile = profile,
                             distanceUnit = DistanceUnit.METRIC,
-                            tintHex = "#1B7F3B",
+                            tintHex = HIKE_TINT,
                             scrubDistanceProvider = { scrubDistance },
-                            onScrubDistance = {}
+                            onScrubDistance = {},
+                            shades = shades
                         )
                     }
                 }
@@ -410,5 +445,6 @@ class ElevationProfileChartTest {
 
     private companion object {
         const val HEIGHT_TOLERANCE = 0.001
+        const val HIKE_TINT = "#1B7F3B"
     }
 }

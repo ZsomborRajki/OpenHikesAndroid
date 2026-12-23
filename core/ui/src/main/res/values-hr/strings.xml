@@ -281,4 +281,7 @@
     <string name="location_off_body">Tura se sama nastavlja čim se lokacija ponovno uključi. Sve dosad ostaje sačuvano.</string>
     <string name="location_off_turn_on">Uključi lokaciju</string>
     <string name="community_photos_retry_failed">Neke fotografije nisu se mogle dodati. Pokušajte ih ponovno dodati.</string>
+    <string name="route_shape_loop">Kružna</string>
+    <string name="route_shape_out_and_back">Tamo i natrag</string>
+    <string name="route_shape_point_to_point">Od točke do točke</string>
 </resources>

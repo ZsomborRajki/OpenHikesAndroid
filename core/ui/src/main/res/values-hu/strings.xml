@@ -277,4 +277,7 @@
     <string name="location_off_body">A túra magától folytatódik, amint a Tartózkodási hely újra be van kapcsolva. Minden eddigi megmarad.</string>
     <string name="location_off_turn_on">Tartózkodási hely bekapcsolása</string>
     <string name="community_photos_retry_failed">Néhány fotót nem sikerült hozzáadni. Próbálja újra hozzáadni őket.</string>
+    <string name="route_shape_loop">Körtúra</string>
+    <string name="route_shape_out_and_back">Oda-vissza</string>
+    <string name="route_shape_point_to_point">Pontból pontba</string>
 </resources>

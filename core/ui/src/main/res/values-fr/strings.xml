@@ -281,4 +281,7 @@
     <string name="location_off_body">Votre randonnée reprend d’elle-même dès que la localisation est réactivée. Tout ce qui précède est conservé.</string>
     <string name="location_off_turn_on">Activer la localisation</string>
     <string name="community_photos_retry_failed">Certaines photos n’ont pas pu être ajoutées. Réessayez de les ajouter.</string>
+    <string name="route_shape_loop">Boucle</string>
+    <string name="route_shape_out_and_back">Aller-retour</string>
+    <string name="route_shape_point_to_point">D’un point à un autre</string>
 </resources>

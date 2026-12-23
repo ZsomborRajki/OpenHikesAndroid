@@ -275,12 +275,14 @@ typealias TrailDifficultyBreakdown = TrailBreakdown<TrailDifficulty>
  * One unbroken stretch of a route belonging to a single OpenStreetMap category.
  *
  * [joinsPrevious] is `true` only when this stretch continues directly from the previous run within
- * the same walked segment (never across a pause or GPX `<trkseg>` boundary).
+ * the same walked segment (never across a pause or GPX `<trkseg>` boundary). [meters] is where along
+ * the route it runs, from the start and with paused legs left out.
  */
 data class TrailCategoryRun<C : TrailCategory>(
     val category: C,
     val coordinates: List<GeoCoordinate>,
-    val joinsPrevious: Boolean = false
+    val joinsPrevious: Boolean = false,
+    val meters: ClosedFloatingPointRange<Double> = 0.0..0.0
 )
 
 /**

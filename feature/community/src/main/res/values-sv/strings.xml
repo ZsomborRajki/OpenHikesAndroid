@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">OpenStreetMap begränsar antalet förfrågningar om leder · Försök igen om en stund</string>
     <string name="community_notice_unavailable">Leder från OpenStreetMap är inte tillgängliga</string>
     <string name="community_notice_incomplete">Vissa leder från OpenStreetMap är inte tillgängliga</string>
-    <string name="community_shape_loop">Slinga</string>
-    <string name="community_shape_point_to_point">Punkt till punkt</string>
     <string name="community_waymark_color_black">Svart</string>
     <string name="community_waymark_color_blue">Blå</string>
     <string name="community_waymark_color_brown">Brun</string>

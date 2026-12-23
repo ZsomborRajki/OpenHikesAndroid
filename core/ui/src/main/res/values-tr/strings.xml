@@ -277,4 +277,7 @@
     <string name="location_off_body">Konum yeniden açıldığında yürüyüşünüz kendiliğinden sürer. Şimdiye kadarki her şey korunur.</string>
     <string name="location_off_turn_on">Konum’u Aç</string>
     <string name="community_photos_retry_failed">Bazı fotoğraflar eklenemedi. Yeniden eklemeyi deneyin.</string>
+    <string name="route_shape_loop">Döngü</string>
+    <string name="route_shape_out_and_back">Gidiş-dönüş</string>
+    <string name="route_shape_point_to_point">Noktadan noktaya</string>
 </resources>

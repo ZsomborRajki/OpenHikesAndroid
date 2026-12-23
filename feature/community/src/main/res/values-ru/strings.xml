@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Тропы OpenStreetMap ограничены · повторите попытку чуть позже</string>
     <string name="community_notice_unavailable">Тропы OpenStreetMap недоступны</string>
     <string name="community_notice_incomplete">Некоторые тропы OpenStreetMap недоступны</string>
-    <string name="community_shape_loop">Кольцевой</string>
-    <string name="community_shape_point_to_point">Линейный</string>
     <string name="community_waymark_color_black">Черная</string>
     <string name="community_waymark_color_blue">Синяя</string>
     <string name="community_waymark_color_brown">Коричневая</string>

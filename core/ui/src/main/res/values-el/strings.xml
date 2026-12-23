@@ -277,4 +277,7 @@
     <string name="location_off_body">Η πεζοπορία σας συνεχίζεται αυτόματα μόλις ενεργοποιηθεί ξανά η Τοποθεσία. Ό,τι έχει καταγραφεί ως τώρα διατηρείται.</string>
     <string name="location_off_turn_on">Ενεργοποίηση Τοποθεσίας</string>
     <string name="community_photos_retry_failed">Δεν ήταν δυνατή η προσθήκη ορισμένων φωτογραφιών. Δοκιμάστε να τις προσθέσετε ξανά.</string>
+    <string name="route_shape_loop">Κυκλική</string>
+    <string name="route_shape_out_and_back">Με επιστροφή</string>
+    <string name="route_shape_point_to_point">Από σημείο σε σημείο</string>
 </resources>

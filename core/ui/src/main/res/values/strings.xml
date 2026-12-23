@@ -295,4 +295,7 @@
     <string name="location_off_body">Your hike resumes by itself once Location is back on. Everything so far is kept.</string>
     <string name="location_off_turn_on">Turn On Location</string>
     <string name="community_photos_retry_failed">Some photos couldn’t be added. Try adding them again.</string>
+    <string name="route_shape_loop">Loop</string>
+    <string name="route_shape_out_and_back">Out and back</string>
+    <string name="route_shape_point_to_point">Point to point</string>
 </resources>

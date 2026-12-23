@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartCoverage
+import app.openhikes.core.model.ElevationChartShade
 import app.openhikes.core.model.ElevationSample
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.ui.R
@@ -113,6 +114,9 @@ private val GridLineRatios = floatArrayOf(0f, GRID_MIDPOINT_RATIO, 1f)
  * Interactive elevation profile chart separating static plot rendering from draw-phase
  * scrub overlays so dragging or brisk tapping never recomposes the plot or parent detail card.
  *
+ * With [shades], as a hike's own screen draws it while *Color By* is on, the profile is in the colours
+ * the map draws the same stretches in. Without any it is in the hike's colour alone.
+ *
  * With [coverage], as a walk's summary draws it, the stretches the walk covered are in the hike's
  * colour and the rest in a fainter gray, and the spoken position ends with whether the walk covered
  * the point under the tracker, which the colour alone would not tell.
@@ -126,7 +130,8 @@ fun ElevationProfileChart(
     onScrubDistance: (Double) -> Unit,
     modifier: Modifier = Modifier,
     onScrubbingChanged: (Boolean) -> Unit = {},
-    coverage: ElevationChartCoverage? = null
+    coverage: ElevationChartCoverage? = null,
+    shades: List<ElevationChartShade> = emptyList()
 ) {
     if (profile.samples.size <= 1) return
 
@@ -156,6 +161,7 @@ fun ElevationProfileChart(
                 domainMax = domain.endInclusive,
                 plotTopPx = plotTopPx,
                 coverage = coverage,
+                shades = shades,
                 modifier = Modifier.fillMaxSize()
             )
             ElevationTouchAndAccessibilityOverlay(
@@ -247,13 +253,16 @@ private fun ElevationProfilePlot(
     domainMax: Double,
     plotTopPx: () -> Float,
     coverage: ElevationChartCoverage?,
+    shades: List<ElevationChartShade>,
     modifier: Modifier = Modifier
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = GRID_ALPHA)
     val pauseRuleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = PAUSE_RULE_ALPHA)
     val mutedColor = MaterialTheme.colorScheme.outline
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(PAUSE_DASH_ON_PX, PAUSE_DASH_OFF_PX), 0f) }
+    val casingColor = MaterialTheme.colorScheme.onSurface
     val bands = remember(coverage, profile) { coverage?.bands(profile.totalDistanceMeters) }
+    val shadeBands = remember(shades, profile) { ElevationChartShade.bands(shades, profile.totalDistanceMeters) }
 
     Canvas(modifier = modifier) {
         val topPad = plotTopPx()
@@ -276,16 +285,20 @@ private fun ElevationProfilePlot(
             endY = baseY
         )
 
-        if (bands == null) {
-            drawPath(areaPath, accentArea)
-            drawPath(path = linePath, color = accentColor, style = lineStroke)
-        } else {
-            drawCoverageBands(
+        val shape = ElevationShape(linePath = linePath, areaPath = areaPath, lineStroke = lineStroke)
+        when {
+            bands != null -> drawCoverageBands(
                 bands = bands,
-                shape = ElevationShape(linePath = linePath, areaPath = areaPath, lineStroke = lineStroke),
+                shape = shape,
                 covered = ElevationShapeColors(line = accentColor, area = accentArea),
                 leftOut = ElevationShapeColors.muted(mutedColor)
             )
+            shadeBands.isNotEmpty() ->
+                drawShadeBands(bands = shadeBands, shape = shape, tint = accentColor, casing = casingColor)
+            else -> {
+                drawPath(areaPath, accentArea)
+                drawPath(path = linePath, color = accentColor, style = lineStroke)
+            }
         }
 
         for (pauseDist in profile.pauseDistances) {

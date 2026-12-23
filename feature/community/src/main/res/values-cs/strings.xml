@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Trasy z OpenStreetMap omezeny · zkuste to brzy znovu</string>
     <string name="community_notice_unavailable">Trasy OpenStreetMap nejsou k dispozici</string>
     <string name="community_notice_incomplete">Některé trasy z OpenStreetMap nejsou k dispozici</string>
-    <string name="community_shape_loop">Okruh</string>
-    <string name="community_shape_point_to_point">Z bodu do bodu</string>
     <string name="community_waymark_color_black">Černá</string>
     <string name="community_waymark_color_blue">Modrá</string>
     <string name="community_waymark_color_brown">Hnědá</string>

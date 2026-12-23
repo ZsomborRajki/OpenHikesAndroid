@@ -149,7 +149,8 @@ internal class TrailDraftShadingController(
                         RouteShadeStretch(
                             shade = shade,
                             coordinates = run.coordinates,
-                            joinsPrevious = run.joinsPrevious
+                            joinsPrevious = run.joinsPrevious,
+                            meters = run.meters
                         )
                     }
                 }

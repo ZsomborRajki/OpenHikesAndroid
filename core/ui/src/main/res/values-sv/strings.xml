@@ -274,4 +274,7 @@
     <string name="location_off_body">Vandringen återupptas automatiskt när Plats är på igen. Allt hittills finns kvar.</string>
     <string name="location_off_turn_on">Aktivera Plats</string>
     <string name="community_photos_retry_failed">Vissa bilder kunde inte läggas till. Försök att lägga till dem igen.</string>
+    <string name="route_shape_loop">Slinga</string>
+    <string name="route_shape_out_and_back">Fram och tillbaka</string>
+    <string name="route_shape_point_to_point">Punkt till punkt</string>
 </resources>

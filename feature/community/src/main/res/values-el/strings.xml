@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Περιορισμός στα μονοπάτια του OpenStreetMap · δοκιμάστε ξανά σε λίγο</string>
     <string name="community_notice_unavailable">Τα μονοπάτια του OpenStreetMap δεν είναι διαθέσιμα</string>
     <string name="community_notice_incomplete">Ορισμένα μονοπάτια του OpenStreetMap δεν είναι διαθέσιμα</string>
-    <string name="community_shape_loop">Κυκλική</string>
-    <string name="community_shape_point_to_point">Από σημείο σε σημείο</string>
     <string name="community_waymark_color_black">Μαύρο</string>
     <string name="community_waymark_color_blue">Μπλε</string>
     <string name="community_waymark_color_brown">Καφέ</string>

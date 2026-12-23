@@ -25,8 +25,6 @@
     <string name="community_notice_rate_limited">Trilhos do OpenStreetMap limitados · volte a tentar em breve</string>
     <string name="community_notice_unavailable">Trilhos do OpenStreetMap indisponíveis</string>
     <string name="community_notice_incomplete">Alguns trilhos do OpenStreetMap indisponíveis</string>
-    <string name="community_shape_loop">Circular</string>
-    <string name="community_shape_point_to_point">Ponto a ponto</string>
     <string name="community_waymark_color_black">preta</string>
     <string name="community_waymark_color_blue">azul</string>
     <string name="community_waymark_color_brown">castanha</string>

@@ -75,7 +75,7 @@ class PhotoJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
             val expanded = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
             assertThat(camera.bottom).isAtMost(expanded.top)
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_LINE).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SUBTITLE).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).performScrollTo().assertIsDisplayed()
 
             RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")

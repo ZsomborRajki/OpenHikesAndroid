@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.map.RouteShadingState
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteShade
@@ -52,6 +53,9 @@ class RouteColoringAndTrailAnalysisJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var routeShadingState: RouteShadingState
 
     @Before
     fun setUp() {
@@ -132,6 +136,10 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             val shades = selectedRouteShades(renderer)
             RouteShade.EASIEST in shades && RouteShade.EASY in shades
         }
+        // The elevation chart draws in the same colors, from the same stretches.
+        val shaded = checkNotNull(routeShadingState.shading.value).stretches
+        assertThat(shaded.map { it.shade }.toSet()).isEqualTo(selectedRouteShades(renderer))
+        assertThat(shaded.all { it.meters.endInclusive > it.meters.start }).isTrue()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.routeColoringOption("off"))
             .performScrollTo()
@@ -141,6 +149,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.waitUntilMainLooperShows { selectedRouteShades(renderer).isEmpty() }
+        assertThat(routeShadingState.shading.value).isNull()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.routeColoringOption("difficulty"))
             .performScrollTo()

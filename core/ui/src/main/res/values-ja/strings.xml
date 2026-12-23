@@ -269,4 +269,7 @@
     <string name="location_off_body">位置情報がオンに戻ると、ハイキングは自動で再開されます。ここまでの内容は残っています。</string>
     <string name="location_off_turn_on">位置情報をオンにする</string>
     <string name="community_photos_retry_failed">一部の写真を追加できませんでした。もう一度追加してみてください。</string>
+    <string name="route_shape_loop">周回</string>
+    <string name="route_shape_out_and_back">往復</string>
+    <string name="route_shape_point_to_point">片道</string>
 </resources>

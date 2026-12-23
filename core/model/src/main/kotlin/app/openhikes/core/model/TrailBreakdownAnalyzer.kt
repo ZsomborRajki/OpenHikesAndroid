@@ -266,6 +266,8 @@ private class TrailCategoryRunBuilder<C : TrailCategory> {
     private var currentJoinsPrevious: Boolean = false
     private val coordinates = ArrayList<GeoCoordinate>()
     private var pendingEnd: GeoCoordinate? = null
+    private var runStartMeters = 0.0
+    private var walkedMeters = 0.0
 
     fun add(sample: TrailCategorySample<C>) {
         if (sample.category != currentCategory || sample.resumesAfterPause) {
@@ -274,7 +276,9 @@ private class TrailCategoryRunBuilder<C : TrailCategory> {
             currentJoinsPrevious = emittedPrevious && !sample.resumesAfterPause
             coordinates.clear()
             coordinates.add(sample.start)
+            runStartMeters = walkedMeters
         }
+        walkedMeters += sample.meters
         if (sample.endsSegment) {
             coordinates.add(sample.to)
             pendingEnd = null
@@ -297,7 +301,8 @@ private class TrailCategoryRunBuilder<C : TrailCategory> {
                 TrailCategoryRun(
                     category = category,
                     coordinates = coordinates.toList(),
-                    joinsPrevious = currentJoinsPrevious
+                    joinsPrevious = currentJoinsPrevious,
+                    meters = runStartMeters..walkedMeters
                 )
             )
         }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -27,13 +28,13 @@ import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailBreakdown
 import app.openhikes.core.model.TrailDifficulty
 import app.openhikes.core.model.TrailSurface
@@ -89,10 +90,13 @@ class HikeDetailScreenTest {
         val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val toggle = composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).getUnclippedBoundsInRoot()
-        val line = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_LINE).assertIsDisplayed()
+        val line = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SUBTITLE).assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertThat(chart.top).isAtLeast(toggle.bottom)
         assertThat(line.top).isAtLeast(chart.bottom)
+        // The kind of line it is, then the day and hours of the line's own clock.
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SUBTITLE)
+            .assertTextContains("Point to point · Jan 1, 1970", substring = true)
         list.performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performClick()
         assertThat(zoomed).isTrue()
@@ -648,7 +652,7 @@ class HikeDetailScreenTest {
             hikeId = hike.id,
             hike = hike,
             profile = RouteProfile.from(route),
-            lineSketch = HikeLineSketch.fitRoute(route),
+            shape = RouteShape.of(route),
             statistics = HikeRouteStatistics.from(hike.distanceMeters, route),
             isLoaded = true
         )

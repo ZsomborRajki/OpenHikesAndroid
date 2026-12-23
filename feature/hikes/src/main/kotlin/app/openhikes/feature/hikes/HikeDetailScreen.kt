@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +49,12 @@ import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -276,7 +279,9 @@ fun HikeDetailScreen(
     onPlaceAction: (HikePlaceAction) -> Unit = {},
     onPhotoAction: (HikePhotoAction) -> Unit = {},
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
-    watchSend: HikeWatchSendControl = HikeWatchSendControl.None
+    watchSend: HikeWatchSendControl = HikeWatchSendControl.None,
+    zoneId: ZoneId = remember { ZoneId.systemDefault() },
+    is24Hour: Boolean = rememberIs24HourClock()
 ) {
     val hike = uiState.hike
     val listState = rememberLazyListState()
@@ -307,6 +312,8 @@ fun HikeDetailScreen(
             HikeDetailContentList(
                 uiState = uiState,
                 titleDraft = titleDraft,
+                zoneId = zoneId,
+                is24Hour = is24Hour,
                 listState = listState,
                 callbacks = DetailListCallbacks(
                     scrubDistanceProvider = scrubDistanceProvider,
@@ -434,6 +441,8 @@ private data class DetailListCallbacks(
 private fun HikeDetailContentList(
     uiState: HikeDetailUiState,
     titleDraft: () -> String,
+    zoneId: ZoneId,
+    is24Hour: Boolean,
     listState: LazyListState,
     callbacks: DetailListCallbacks,
     modifier: Modifier = Modifier
@@ -465,7 +474,10 @@ private fun HikeDetailContentList(
         item(key = "header") {
             HikeDetailHeader(
                 hike = hike,
-                lineSketch = uiState.lineSketch,
+                shape = uiState.shape,
+                statistics = uiState.statistics,
+                zoneId = zoneId,
+                is24Hour = is24Hour,
                 isRenaming = uiState.isRenaming,
                 titleDraft = titleDraft,
                 onTitleDraftChange = callbacks.onTitleDraftChange,
@@ -578,7 +590,8 @@ private fun HikeRouteOverview(uiState: HikeDetailUiState, callbacks: DetailListC
             distanceUnit = uiState.distanceUnit,
             tintHex = hike.tintHex,
             scrubDistanceProvider = callbacks.scrubDistanceProvider,
-            onScrubDistance = callbacks.onScrubDistance
+            onScrubDistance = callbacks.onScrubDistance,
+            shades = uiState.chartShades
         )
     } else {
         ElevationPlaceholderCard(
