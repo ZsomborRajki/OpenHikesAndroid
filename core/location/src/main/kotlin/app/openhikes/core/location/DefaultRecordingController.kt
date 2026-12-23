@@ -115,6 +115,7 @@ internal class DefaultRecordingController @Inject constructor(
         notificationController = notificationController,
         serviceBridge = takenService
     )
+    private val starts = RecordingStarts(runtime, engineMutex, applicationScope)
     private val liveTrailMatcher = RecordingLiveTrailMatcher(
         runtime = runtime,
         engineMutex = engineMutex,
@@ -326,73 +327,55 @@ internal class DefaultRecordingController @Inject constructor(
     }
 
     override val unclaimedSeed: RecordingSeed?
-        get() = runtime.unclaimedSeed
+        get() = runtime.seedRetry.seed
 
-    override fun letGoOfUnclaimedWalk() {
-        applicationScope.launch {
-            engineMutex.withLock { runtime.unclaimedSeed = null }
-        }
-    }
+    override fun letGoOfUnclaimedWalk() = runtime.seedRetry.letGo()
+
+    override val isStartPending: Boolean
+        get() = starts.isPending
 
     override suspend fun start() = start(carrying = null)
 
-    /**
-     * In the application scope, as [stop] is: a hiker who goes straight Back closes the screen that
-     * asked, and a start cut off halfway would leave them walking on unrecorded, with an open, empty
-     * session in the journal for the next start to go on with.
-     */
     override suspend fun start(carrying: RecordingSeed?) {
-        applicationScope.async {
-            engineMutex.withLock {
-                val current = runtime.stateFlow.value
-                if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
-                    runtime.resetSession()
-                }
-                settleJournalBeforeStartLocked()
-                if (!canStartLocked()) return@withLock
-                runtime.completedSaveFlow.value = null
-                runtime.takeSeedForStart(carrying)
-                runtime.startRequested = true
-                lifecycleSupport.activateSessionIfPossible()
-            }
-        }.await()
+        val askedAt = runtime.seedRetry.markAsked()
+        starts.carryThrough { startLocked(carrying, askedAt) }
     }
 
     override suspend fun onPermissionResult(grantedFine: Boolean) = onPermissionResult(grantedFine, carrying = null)
 
-    /** In the application scope, for the same reason as [start]. */
     override suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
-        applicationScope.async {
-            engineMutex.withLock {
-                locationFeed.refreshPermissionStatus()
-                val current = runtime.stateFlow.value
-                if (grantedFine && locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE) {
-                    if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
-                        runtime.resetSession()
-                    }
-                    settleJournalBeforeStartLocked()
-                    if (canStartLocked()) {
-                        runtime.completedSaveFlow.value = null
-                        runtime.takeSeedForStart(carrying)
-                        runtime.startRequested = true
-                        lifecycleSupport.activateSessionIfPossible()
-                    }
-                } else if (
-                    current.sessionId == null ||
-                    runtime.startRequested ||
-                    current.phase == RecordingPhase.WAITING_FOR_FIX
-                ) {
-                    val failure = if (locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_COARSE) {
-                        RecordingFailure.PreciseLocationRequired
-                    } else {
-                        RecordingFailure.LocationDenied
-                    }
-                    // The refused start's seed stays for the recording screen's retry.
-                    if (current.sessionId == null) runtime.takeSeedForStart(carrying)
-                    runtime.fail(failure, endLocationUpdates = current.sessionId != null)
+        val askedAt = runtime.seedRetry.markAsked()
+        starts.carryThrough {
+            locationFeed.refreshPermissionStatus()
+            val current = runtime.stateFlow.value
+            if (grantedFine && locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE) {
+                startLocked(carrying, askedAt)
+            } else if (
+                current.sessionId == null ||
+                runtime.startRequested ||
+                current.phase == RecordingPhase.WAITING_FOR_FIX
+            ) {
+                val failure = if (locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_COARSE) {
+                    RecordingFailure.PreciseLocationRequired
+                } else {
+                    RecordingFailure.LocationDenied
                 }
+                // The refused start's seed stays for the recording screen's retry.
+                if (current.sessionId == null) runtime.takeSeedForStart(carrying, askedAt)
+                runtime.fail(failure, endLocationUpdates = current.sessionId != null)
             }
-        }.await()
+        }
+    }
+
+    private suspend fun startLocked(carrying: RecordingSeed?, askedAt: Int) {
+        val current = runtime.stateFlow.value
+        if (current.phase == RecordingPhase.FAILED && current.sessionId == null) runtime.resetSession()
+        settleJournalBeforeStartLocked()
+        if (!canStartLocked()) return
+        runtime.completedSaveFlow.value = null
+        runtime.takeSeedForStart(carrying, askedAt)
+        runtime.startRequested = true
+        lifecycleSupport.activateSessionIfPossible()
     }
 
     override suspend fun pause(expectedSessionId: String?) = withContext(engineContext) {

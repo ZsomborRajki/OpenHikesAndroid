@@ -565,11 +565,9 @@ internal class RecordingLifecycleSupport(
         startedAtMillis: Long,
         draftTitle: String
     ): Boolean {
-        val draftResult = hikeRepository.createOrClaimRecordingDraft(
-            hikeId = HikeId(sessionId),
-            startedAtEpochMillis = startedAtMillis,
-            title = draftTitle
-        )
+        val draftResult = unforeseenAsFailure {
+            hikeRepository.createOrClaimRecordingDraft(HikeId(sessionId), startedAtMillis, draftTitle)
+        }
         val claimed = draftResult.isSuccess && isActivationStillWanted(activationId)
         if (!claimed) {
             runCatching { journal.discardIfSessionIs(sessionId) }

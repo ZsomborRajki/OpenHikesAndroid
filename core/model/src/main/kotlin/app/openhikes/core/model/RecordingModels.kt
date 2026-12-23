@@ -145,7 +145,8 @@ sealed interface RecordingFailure {
 
     /**
      * Android would not let the location service run for a recording just begun, with nothing in it
-     * yet. No recording is left of it, and trying again starts one.
+     * yet, or something unforeseen kept it from beginning. No recording is left of it, and trying
+     * again starts one.
      */
     data object StartRefused : RecordingFailure
 

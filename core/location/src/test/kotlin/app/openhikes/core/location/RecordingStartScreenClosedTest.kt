@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
@@ -11,6 +12,7 @@ import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -94,6 +96,49 @@ class RecordingStartScreenClosedTest {
         assertThatNothingIsLeft()
     }
 
+    /** What the tile and the map's Stop do: ask what a stop comes to, then end that very recording. */
+    @Test
+    fun aStopThatArrivesDuringTheStartEndsTheRecordingThatComesOfIt() = recording {
+        val draft = holdDraft()
+        val screen = testScope.launch { controller.start() }
+        testScope.runCurrent()
+        screen.cancel()
+        val stop = testScope.async {
+            controller.settledStopDecision()?.let { controller.discardSessionIfEmpty(it.sessionId) }
+        }
+        testScope.runCurrent()
+        assertThat(stop.isCompleted).isFalse()
+
+        draft.complete(Unit)
+        testScope.runCurrent()
+
+        assertThat(stop.getCompleted()).isEqualTo(EmptySessionDiscardResult.Discarded)
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(serviceBridge.isRunning).isFalse()
+        assertThatNothingIsLeft()
+    }
+
+    @Test
+    fun aSaveAskedForDuringTheStartIsAnsweredByTheRecordingThatComesOfIt() = recording {
+        val draft = holdDraft()
+        val screen = testScope.launch { controller.start() }
+        testScope.runCurrent()
+        screen.cancel()
+        val stop = testScope.async { controller.stop(customName = "Ridge") }
+        testScope.runCurrent()
+        assertThat(stop.isCompleted).isFalse()
+
+        draft.complete(Unit)
+        testScope.runCurrent()
+
+        // Nothing walked yet makes no hike, and the stop says so rather than find no recording.
+        assertThat(stop.getCompleted().isFailure).isTrue()
+        assertThat(controller.state.value.failure).isEqualTo(RecordingFailure.TooShort)
+        assertThat(controller.state.value.sessionId).isNotNull()
+        assertThat(locationFeed.activeProfile.value).isNull()
+    }
+
     @Test
     fun aSecondStartWhileTheFirstIsUnderWayAddsNoRecording() = recording {
         val draft = holdDraft()
@@ -138,13 +183,38 @@ class RecordingStartScreenClosedTest {
         testScope.runCurrent()
 
         assertThat(screen.isCancelled).isTrue()
-        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+        assertThat(controller.state.value.failure).isEqualTo(RecordingFailure.StartRefused)
         assertThat(engineScopeIsActive()).isTrue()
         assertThatNothingIsLeft()
 
         openHandle = ::FileTrackJournalHandle
         controller.start()
         assertThatItRecords()
+    }
+
+    @Test
+    fun aDraftThatFailsInAnUnforeseenWayLeavesNoOpenJournal() = recording {
+        val draft = holdDraft()
+        val screen = testScope.launch { controller.start() }
+        testScope.runCurrent()
+        screen.cancel()
+        draft.completeExceptionally(UnsupportedOperationException("No such table"))
+        testScope.runCurrent()
+
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+        assertThatNothingIsLeft()
+    }
+
+    /** Its session shows a moment before Android is asked for the service and for fixes. */
+    @Test
+    fun aRecordingThatShowsAlreadyButNeverRanIsFailedToo() = recording {
+        serviceBridge.nextEnsureStartedError = UnsupportedOperationException("No such service")
+        startAndCloseTheScreen { controller.start() }
+
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+        assertThat(controller.state.value.sessionId).isNotNull()
+        assertThat(engineScopeIsActive()).isTrue()
     }
 
     private class Launch(val testScope: TestScope, private val engine: RecordingEngineLaunch) {

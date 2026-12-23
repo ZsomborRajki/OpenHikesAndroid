@@ -173,6 +173,16 @@ interface RecordingController {
 
     fun consumeCompletedSave(hikeId: HikeId)
 
+    /**
+     * Whether a start asked for has yet to come to anything: [state] still reads idle until its
+     * recording is published or has failed, which may be long after the screen that asked closed.
+     *
+     * It is up before the start is under way and goes down only once [state] says what came of it,
+     * so whoever may begin nothing beside a recording reads this first and [state] after.
+     */
+    val isStartPending: Boolean
+        get() = false
+
     suspend fun start()
 
     /**
