@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStateAtLeast
 import kotlinx.coroutines.launch
 
 /**
@@ -28,9 +29,9 @@ import kotlinx.coroutines.launch
  * allowed by now, the tap goes on; if not, the question comes back the next time the app is in
  * front, for as long as [requests] still waits for it.
  *
- * A question waits until its screen is in front. A tap with nothing to ask waits only for the app to
- * be: a screen still coming in is not in front yet, and going straight Back would take it away, and
- * the tap with it, before it ever was.
+ * It waits until its screen is in front, with one exception: a tap handed over from the screen before
+ * that has nothing to ask waits only for the app to be. Its screen is not in front while it is still
+ * coming in, and going straight Back would take it away, and the tap with it, before it ever was.
  */
 @Composable
 fun PreciseLocationRequestEffect(
@@ -57,10 +58,12 @@ fun PreciseLocationRequestEffect(
 
     LaunchedEffect(requests, request, lifecycleOwner, appLifecycleOwner) {
         if (request == null) return@LaunchedEffect
-        // In front, as Android 16 wants an app that starts a location foreground service to be.
-        launch {
-            appLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                if (requests.isQuestionDue && context.holds(Manifest.permission.ACCESS_FINE_LOCATION)) answer()
+        if (requests.takeHandedOver() && context.holds(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            launch {
+                // In front, as Android 16 wants an app that starts a location foreground service to be.
+                appLifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {
+                    if (requests.isQuestionDue) answer()
+                }
             }
         }
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {

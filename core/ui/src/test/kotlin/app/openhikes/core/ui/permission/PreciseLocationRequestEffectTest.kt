@@ -21,6 +21,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -266,10 +267,10 @@ class PreciseLocationRequestEffectTest {
     }
 
     @Test
-    fun withLocationAllowedATapGoesOnThoughItsScreenIsStillComingIn() {
+    fun withLocationAllowedATapHandedOverGoesOnThoughItsScreenIsStillComingIn() {
         allow(*LOCATION)
         moveTo(Lifecycle.State.STARTED)
-        tap()
+        tap(isHandedOver = true)
         assertThat(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
 
         moveTo(Lifecycle.State.RESUMED)
@@ -278,9 +279,44 @@ class PreciseLocationRequestEffectTest {
     }
 
     @Test
-    fun aQuestionWaitsUntilItsScreenIsInFront() {
+    fun aTapOnTheScreenItselfWaitsUntilThatScreenIsInFront() {
+        allow(*LOCATION)
         moveTo(Lifecycle.State.STARTED)
         tap()
+        assertThat(answers).isEmpty()
+
+        moveTo(Lifecycle.State.RESUMED)
+        assertThat(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
+    }
+
+    /** A screen the Back gesture only shows is composed, and never in front unless the hiker goes there. */
+    @Test
+    fun aTapStillWaitingDoesNotGoOnBecauseTheBackGestureShowsItsScreen() {
+        for (isHandedOver in listOf(false, true)) {
+            answers.clear()
+            shadowOf(app).denyPermissions(*LOCATION)
+            moveTo(Lifecycle.State.STARTED)
+            tap(isHandedOver)
+            cover()
+            allow(*LOCATION)
+
+            uncover()
+            assertWithMessage("shown, handed over: $isHandedOver").that(answers).isEmpty()
+            cover()
+            assertWithMessage("let go of, handed over: $isHandedOver").that(answers).isEmpty()
+
+            uncover()
+            moveTo(Lifecycle.State.RESUMED)
+            assertWithMessage("gone back to, handed over: $isHandedOver")
+                .that(answers).containsExactly(Answer(TAP, fine = true, coarse = true))
+        }
+        assertThat(questions.asked).isEmpty()
+    }
+
+    @Test
+    fun aQuestionWaitsUntilItsScreenIsInFront() {
+        moveTo(Lifecycle.State.STARTED)
+        tap(isHandedOver = true)
         assertThat(questions.asked).isEmpty()
 
         moveTo(Lifecycle.State.RESUMED)
@@ -294,8 +330,19 @@ class PreciseLocationRequestEffectTest {
         isStillWanted
     }
 
-    private fun tap() {
-        composeRule.runOnUiThread { requests.ask(TAP) }
+    private fun tap(isHandedOver: Boolean = false) {
+        composeRule.runOnUiThread { requests.ask(TAP, isHandedOver) }
+        composeRule.waitForIdle()
+    }
+
+    /** Another screen opens over this one, which leaves the composition; its view model stays. */
+    private fun cover() {
+        isScreenOpen = false
+        composeRule.waitForIdle()
+    }
+
+    private fun uncover() {
+        isScreenOpen = true
         composeRule.waitForIdle()
     }
 
