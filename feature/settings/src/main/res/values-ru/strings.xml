@@ -164,9 +164,8 @@
     <string name="settings_restore_interrupted_title">Восстановление не завершено</string>
     <string name="settings_backup_interrupted">Последнее резервное копирование библиотеки не завершилось, потому что приложение OpenHikes закрылось.</string>
     <string name="settings_backup_interrupted_removed">Неполный файл удален.</string>
-    <string name="settings_backup_interrupted_older_lost">Неполный файл удален. Более старого файла, который он заменял, тоже больше нет.</string>
     <string name="settings_backup_interrupted_older_kept">Более старый файл, который вы выбрали для замены, сохранен.</string>
-    <string name="settings_backup_interrupted_left_behind">Файл «%1$s» может быть неполным, и его не удалось удалить. Не полагайтесь на него и удалите его, когда у вас будет новая резервная копия.</string>
+    <string name="settings_backup_may_be_incomplete">Если файл «%1$s» еще существует, он может быть неполным. Не полагайтесь на него и удалите его, когда у вас будет новая резервная копия.</string>
     <string name="settings_backup_interrupted_again">Создайте резервную копию снова и не закрывайте OpenHikes до завершения.</string>
     <string name="settings_restore_interrupted">Последнее восстановление библиотеки не завершилось, потому что приложение OpenHikes закрылось. Восстановите ту же резервную копию снова, чтобы добавить недостающие походы, и не закрывайте OpenHikes до завершения.</string>
     <string name="settings_remove_recovery_files">Удалить исходные файлы библиотеки</string>

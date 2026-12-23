@@ -141,7 +141,6 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         hikeWalkDao = hikeWalkDao,
         hikePhotoDao = hikePhotoDao,
         photoStore = photoStore,
-        clock = clock,
         defaultDispatcher = defaultDispatcher,
         limits = { archiveLimits }
     )

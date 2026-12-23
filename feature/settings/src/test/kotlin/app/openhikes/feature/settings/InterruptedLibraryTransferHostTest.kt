@@ -42,9 +42,8 @@ class InterruptedLibraryTransferHostTest {
 
         val sentences = mapOf(
             Fate.REMOVED to text(R.string.settings_backup_interrupted_removed),
-            Fate.OLDER_FILE_LOST to text(R.string.settings_backup_interrupted_older_lost),
             Fate.OLDER_FILE_KEPT to text(R.string.settings_backup_interrupted_older_kept),
-            Fate.LEFT_BEHIND to text(R.string.settings_backup_interrupted_left_behind, FILE_NAME)
+            Fate.MAY_BE_INCOMPLETE to text(R.string.settings_backup_may_be_incomplete, FILE_NAME)
         )
         assertThat(sentences.keys).containsExactlyElementsIn(Fate.entries)
         for ((fate, sentence) in sentences) {
@@ -52,7 +51,8 @@ class InterruptedLibraryTransferHostTest {
             composeRule.onNodeWithText(text(R.string.settings_backup_interrupted_title)).assertIsDisplayed()
             composeRule.onNodeWithText(sentence, substring = true).assertIsDisplayed()
         }
-        assertThat(sentences.getValue(Fate.LEFT_BEHIND)).contains(FILE_NAME)
+        // Nobody may have been able to look: the file can be gone, whole, or still the older one.
+        assertThat(sentences.getValue(Fate.MAY_BE_INCOMPLETE)).startsWith("If “$FILE_NAME” is still there, it may be")
     }
 
     @Test

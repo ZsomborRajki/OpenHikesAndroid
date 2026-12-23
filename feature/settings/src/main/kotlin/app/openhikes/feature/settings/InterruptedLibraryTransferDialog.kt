@@ -65,12 +65,10 @@ internal fun interruptedMessage(outcome: LibraryBackupOutcome.Interrupted): Stri
         stringResource(R.string.settings_backup_interrupted),
         when (file.fate) {
             InterruptedBackupFile.Fate.REMOVED -> stringResource(R.string.settings_backup_interrupted_removed)
-            InterruptedBackupFile.Fate.OLDER_FILE_LOST ->
-                stringResource(R.string.settings_backup_interrupted_older_lost)
             InterruptedBackupFile.Fate.OLDER_FILE_KEPT ->
                 stringResource(R.string.settings_backup_interrupted_older_kept)
-            InterruptedBackupFile.Fate.LEFT_BEHIND ->
-                stringResource(R.string.settings_backup_interrupted_left_behind, file.name)
+            InterruptedBackupFile.Fate.MAY_BE_INCOMPLETE ->
+                stringResource(R.string.settings_backup_may_be_incomplete, file.name)
         },
         stringResource(R.string.settings_backup_interrupted_again)
     ).joinToString(" ")

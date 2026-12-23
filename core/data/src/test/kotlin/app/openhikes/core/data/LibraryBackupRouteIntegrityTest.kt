@@ -302,6 +302,7 @@ class LibraryBackupRouteIntegrityTest {
             if (!isCounted) source.forgetRawPointCount("lost")
             source.db.hikeDao().deleteRawRouteChunks("lost")
             fileIo.opened.clear()
+            fileIo.documents[BACKUP_URI] = ByteArray(0)
 
             assertThat(source.backup.backUp(BACKUP_URI))
                 .isEqualTo(UNREADABLE_TEST_HIKE.copy(hikeTitle = "Sunday ridge"))

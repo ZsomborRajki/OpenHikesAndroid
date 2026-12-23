@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.common.backup.LibraryArchiveManifest
 import app.openhikes.core.common.backup.LibraryArchiveReader
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
@@ -133,7 +132,10 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     var failWritesAfterBytes: Int? = null
     var onWriteOpen: (suspend () -> Unit)? = null
 
-    /** While set, Android ends the process during a write. */
+    /** A cloud provider that goes back to what a document held when a write to it fails. */
+    var dropsFailedWrites = false
+
+    /** While set, Android ends the process there. */
     var processEnd: ProcessEnd? = null
 
     /** Documents their provider lets nobody delete, and those it lets nobody read. */
@@ -144,48 +146,51 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
         opened.add(uriString)
         onWriteOpen?.invoke()
-        val sink = ByteArrayOutputStream()
+        endAt(ProcessEnd.Moment.OPENING)
+        if (processEnd?.moment == ProcessEnd.Moment.OPENED) documents[uriString] = ByteArray(0)
+        endAt(ProcessEnd.Moment.OPENED)
         processEnd?.let { end ->
-            if (end.afterBytes != null) {
-                block(sink)
-                documents[uriString] = sink.toByteArray().copyOf(minOf(end.afterBytes, sink.size()))
-            }
-            end.reached.complete(Unit)
-            awaitCancellation()
+            documents[uriString] = end.write(block)
+            endAt(end.moment)
         }
+        val sink = ByteArrayOutputStream()
+        val before = documents[uriString]
+        var failed = true
         try {
-            return block(FailingOutputStream(sink, failWritesAfterBytes))
+            return block(FailingOutputStream(sink, failWritesAfterBytes)).also { failed = false }
         } finally {
-            documents[uriString] = sink.toByteArray()
+            documents[uriString] = if (failed && dropsFailedWrites && before != null) before else sink.toByteArray()
         }
     }
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T {
-        processEnd?.let { end ->
-            end.reached.complete(Unit)
-            awaitCancellation()
-        }
+        endAt(ProcessEnd.Moment.READING)
         val bytes = documents[uriString] ?: throw FileNotFoundException(uriString)
         return block(ByteArrayInputStream(bytes))
     }
 
-    override suspend fun describe(uriString: String) = PickedArchiveDocument(
-        name = uriString.substringAfterLast('/'),
-        holdsContents = documents[uriString]?.isNotEmpty() == true
-    )
-
-    override suspend fun wholeBackup(uriString: String): Result<LibraryArchiveManifest?> = runCatching {
-        if (uriString in unreadable) throw IOException("Offline")
-        read(uriString) { LibraryArchiveReader.readWholeManifest(it) }
+    override suspend fun describe(uriString: String): PickedArchiveDocument {
+        endAt(ProcessEnd.Moment.ASKING)
+        val bytes = documents[uriString]
+        return PickedArchiveDocument(
+            name = uriString.substringAfterLast('/'),
+            contents = when {
+                uriString in unreadable || (bytes == null && uriString in deleted) ->
+                    PickedArchiveDocument.Contents.Unknown
+                // Not here yet: the save dialog makes the document it hands over.
+                bytes == null || bytes.isEmpty() -> PickedArchiveDocument.Contents.Nothing
+                else -> PickedArchiveDocument.Contents.Bytes(
+                    LibraryArchiveReader.readLeadingManifest(ByteArrayInputStream(bytes))?.createdAtEpochMillis
+                )
+            }
+        )
     }
 
     override suspend fun keepAccess(uriString: String) {
         accessKept.add(uriString)
     }
 
-    override suspend fun releaseAccess(uriString: String) {
-        accessKept.remove(uriString)
-    }
+    override suspend fun releaseAccess() = accessKept.clear()
 
     override suspend fun delete(uriString: String): Boolean {
         if (uriString in undeletable) return false
@@ -193,16 +198,54 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
         return documents.remove(uriString) != null
     }
 
-    override suspend fun deleteIfEmpty(uriString: String): Boolean =
-        documents[uriString]?.isEmpty() == true && delete(uriString)
+    private suspend fun endAt(moment: ProcessEnd.Moment) {
+        processEnd?.takeIf { it.moment == moment }?.let { end ->
+            end.reached.complete(Unit)
+            awaitCancellation()
+        }
+    }
 }
 
 /**
- * Android ending the process during a write or read: once the document holds [afterBytes] bytes of the new
- * backup, or just before it is opened when `null`. The write never returns, so nothing after it runs.
+ * Android ending the process at [moment], after which nothing of it runs. For a write that is once
+ * the document holds [bytes] bytes, or all but [bytes] of them for [Moment.ENDING]. [record] is the
+ * app's own record of the backup, put back to what it was at that moment.
  */
-internal class ProcessEnd(val afterBytes: Int?) {
+internal class ProcessEnd(val moment: Moment, private val bytes: Int = 0, private val record: File? = null) {
+    enum class Moment {
+        /** Its provider has not said yet what the picked document holds. */
+        ASKING,
+
+        /** The document is about to be opened for writing. */
+        OPENING,
+
+        /** The document has been opened, which emptied it. */
+        OPENED,
+        WRITING,
+        ENDING,
+        READING
+    }
+
     val reached = CompletableDeferred<Unit>()
+
+    suspend fun write(block: suspend (OutputStream) -> Any?): ByteArray {
+        val sink = ByteArrayOutputStream()
+        if (moment == Moment.ENDING) {
+            block(sink)
+            return sink.toByteArray().copyOf(sink.size() - bytes)
+        }
+        var recorded: String? = null
+        block(
+            object : FilterOutputStream(sink) {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    out.write(b, off, len)
+                    if (recorded == null && sink.size() >= bytes) recorded = checkNotNull(record).readText()
+                }
+            }
+        )
+        checkNotNull(record).writeText(checkNotNull(recorded) { "The backup is smaller than $bytes bytes" })
+        return sink.toByteArray().copyOf(bytes)
+    }
 }
 
 private class FailingOutputStream(output: OutputStream, private val failAfterBytes: Int?) :

@@ -260,8 +260,11 @@ private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss
 private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcome) {
     is LibraryBackupOutcome.BackedUp -> backedUpMessage(outcome)
     is LibraryBackupOutcome.Restored -> restoredMessage(outcome)
-    // Only the damaged-route message has a place for the hike's name; the others ignore it.
-    is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome), outcome.hikeTitle.orEmpty())
+    is LibraryBackupOutcome.Failed -> listOfNotNull(
+        // Only the damaged-route message has a place for the hike's name; the others ignore it.
+        stringResource(failureMessage(outcome), outcome.hikeTitle.orEmpty()),
+        outcome.incompleteFile?.let { stringResource(R.string.settings_backup_may_be_incomplete, it) }
+    ).joinToString(" ")
     is LibraryBackupOutcome.Interrupted -> interruptedMessage(outcome)
 }
 

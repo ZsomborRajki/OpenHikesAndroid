@@ -277,18 +277,28 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   - Nothing keeps the process running for a backup or restore: Android may end
     the app in the background, and no foreground service type is declared for
     it. `LibraryTransferJournal` instead writes each one down in
-    `noBackupFilesDir/library_transfer.json` before the document is opened, and
-    strikes it off with its outcome. A record found at the next launch that
-    opens the library is one that never finished: a document the backup had
-    opened is read, kept if it is whole and otherwise deleted, and the shell
-    says so (`InterruptedLibraryTransferHost`), at each launch until the hiker
-    dismisses it. A document that cannot be read or deleted is named instead.
-    Access to the document is persisted until the backup ends or that launch has
-    dealt with the document.
+    `noBackupFilesDir/library_transfer.json` before its document's provider is
+    asked anything, and strikes it off with its outcome. The record holds how
+    far the backup got (`Stage`: picked, opening, writing, finishing) and the
+    creation time its manifest begins with, which tells what this attempt wrote
+    from what any other did. A record found at the next launch that opens the
+    library is a transfer that never finished, and the shell says so
+    (`InterruptedLibraryTransferHost`), at each launch until the hiker
+    dismisses it.
+  - A document is only deleted after a backup that did not finish when it is
+    sure to hold nothing but that backup's beginning: it was empty when the
+    backup began, and now it is empty again or begins with that very manifest,
+    whose end was never being written. Any other is left alone and named to the
+    hiker, after a failed write as after an ended process: one that held
+    something before, one its provider does not show, one that may be whole.
+    Only the first entry is ever read to tell, for at most 20 seconds.
+  - Access to the document is persisted until the backup ends or that launch has
+    dealt with it. Nothing else in the app persists access to a document, so
+    each such launch lets go of all that is left.
   - Opening a picked document empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
-    and copied over it only then. Without room for that copy, it is written
-    straight into the document.
+    and copied over it only then, from a stream opened before the document is.
+    Without room for that copy, it is written straight into the document.
 
 ## Health Connect (`:core:data`)
 

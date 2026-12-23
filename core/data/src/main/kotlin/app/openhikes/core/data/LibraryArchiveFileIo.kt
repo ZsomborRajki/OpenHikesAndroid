@@ -6,19 +6,33 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
-import app.openhikes.core.common.backup.LibraryArchiveManifest
 import app.openhikes.core.common.backup.LibraryArchiveReader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** A picked document's [name], and whether it [holdsContents]: an older file the hiker chose to replace. */
-data class PickedArchiveDocument(val name: String, val holdsContents: Boolean)
+/** What a picked document is called, and what it holds right now. */
+data class PickedArchiveDocument(val name: String, val contents: Contents) {
+    sealed interface Contents {
+        data object Nothing : Contents
+
+        /** Bytes, beginning with the manifest of the backup made at [backupCreatedAtEpochMillis] unless `null`. */
+        data class Bytes(val backupCreatedAtEpochMillis: Long?) : Contents
+
+        /** Nobody can say: it is gone, access to it is, or its provider does not answer. */
+        data object Unknown : Contents
+    }
+}
 
 /**
  * Injectable seam streaming a library backup to and from a document the hiker picked in the
@@ -32,35 +46,39 @@ interface LibraryArchiveFileIo {
     /** Opens [uriString] for reading and hands the stream to [block]. */
     suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T
 
-    /** What the document at [uriString] is called and holds; one that cannot be read counts as holding something. */
+    /** Looks at the document at [uriString], reading no more of it than how it begins. */
     suspend fun describe(uriString: String): PickedArchiveDocument
-
-    /**
-     * The manifest of the backup at [uriString], or `null` when what it holds is not a backup
-     * written to its end; a failure when it cannot be read, which says nothing about what it holds.
-     */
-    suspend fun wholeBackup(uriString: String): Result<LibraryArchiveManifest?>
 
     /** Keeps access to [uriString] until [releaseAccess], even across launches, if its provider allows that. */
     suspend fun keepAccess(uriString: String)
 
-    suspend fun releaseAccess(uriString: String)
+    /** Lets go of every document [keepAccess] was ever asked for. */
+    suspend fun releaseAccess()
 
-    /** Removes the document at [uriString], used to drop a backup that failed half-way; whether it did. */
+    /** Removes the document at [uriString]; whether it did. */
     suspend fun delete(uriString: String): Boolean
 
     /**
      * Removes the document at [uriString] only while it holds no bytes: the empty file the save
      * picker created for a backup refused before writing began. A file the hiker chose to replace
-     * still has its old contents and is kept. Answers whether it was removed.
+     * still has its old contents and is kept.
      */
-    suspend fun deleteIfEmpty(uriString: String): Boolean
+    suspend fun deleteIfEmpty(uriString: String) {
+        if (describe(uriString).contents == PickedArchiveDocument.Contents.Nothing) delete(uriString)
+    }
 }
 
 internal class AndroidLibraryArchiveFileIo @Inject constructor(
     @ApplicationContext private val context: Context,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : LibraryArchiveFileIo {
+    /** As in [AndroidGpxFileSource]: a provider that never answers keeps a thread of its own, not the app's. */
+    private val providerCalls = ioDispatcher.limitedParallelism(MAX_PROVIDER_CALLS)
+
+    /** For each question [describe] asks, because a new backup may be waiting for the answer; tests lower it. */
+    internal var answerLimit = 20.seconds
+
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T =
         withContext(ioDispatcher) {
             val uri = uriString.toUri()
@@ -77,31 +95,59 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
         stream.buffered().use { input -> block(input) }
     }
 
-    override suspend fun describe(uriString: String): PickedArchiveDocument = withContext(ioDispatcher) {
+    override suspend fun describe(uriString: String): PickedArchiveDocument {
         val uri = uriString.toUri()
-        var name: String? = null
-        var size = 0L
-        runCatching {
-            val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-            context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    name = cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
-                    size = cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE))
-                }
-            }
-        }
-        PickedArchiveDocument(
-            name = name ?: uri.lastPathSegment ?: uriString,
-            // A provider may not know the size, and answers nothing or zero.
-            holdsContents = size > 0L || !isEmpty(uri)
+        val (name, size) = answerOrNull { call -> queryNameAndSize(uri, call) } ?: (null to 0L)
+        val contents = answerOrNull { call -> readContents(uri, size, call) }
+        return PickedArchiveDocument(
+            name = name ?: uri.lastPathSegment?.substringAfterLast('/') ?: uriString,
+            contents = contents ?: PickedArchiveDocument.Contents.Unknown
         )
     }
 
-    override suspend fun wholeBackup(uriString: String): Result<LibraryArchiveManifest?> = withContext(ioDispatcher) {
-        runCatching {
-            val stream = context.contentResolver.openInputStream(uriString.toUri())
-                ?: throw IOException("Unable to open the backup for reading")
-            stream.buffered().use(LibraryArchiveReader::readWholeManifest)
+    /**
+     * What [call] answers, or `null` when it fails or its provider takes too long. It is asked in
+     * the application's scope because a provider may take no notice of being cancelled, and whoever
+     * asks here must not wait for it all the same.
+     */
+    private suspend fun <T> answerOrNull(call: (DocumentCall) -> T): T? {
+        val answer = applicationScope.async {
+            documentCall(calls = providerCalls, cleanup = ioDispatcher) { runCatching { call(it) } }.getOrNull()
+        }
+        return try {
+            withTimeoutOrNull(answerLimit) { answer.await() }
+        } finally {
+            answer.cancel()
+        }
+    }
+
+    private fun queryNameAndSize(uri: Uri, call: DocumentCall): Pair<String?, Long>? {
+        val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        return context.contentResolver.query(uri, columns, null, call.signal)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) to
+                    cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE))
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun readContents(uri: Uri, size: Long, call: DocumentCall): PickedArchiveDocument.Contents {
+        val opened = context.contentResolver.openAssetFileDescriptor(uri, "r", call.signal)?.createInputStream()
+            ?: return PickedArchiveDocument.Contents.Unknown
+        return call.reading(opened.buffered()) { input ->
+            input.mark(1)
+            val isEmpty = input.read() < 0
+            input.reset()
+            when {
+                !isEmpty -> PickedArchiveDocument.Contents.Bytes(
+                    LibraryArchiveReader.readLeadingManifest(input)?.createdAtEpochMillis
+                )
+                // A provider that lists bytes and hands over none has not shown what it holds.
+                size > 0L -> PickedArchiveDocument.Contents.Unknown
+                else -> PickedArchiveDocument.Contents.Nothing
+            }
         }
     }
 
@@ -111,27 +157,22 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
         }
     }
 
-    override suspend fun releaseAccess(uriString: String) {
+    /** Backups are the only documents the app keeps access to, so whatever it still has is let go. */
+    override suspend fun releaseAccess() {
         withContext(ioDispatcher) {
-            runCatching { context.contentResolver.releasePersistableUriPermission(uriString.toUri(), READ_AND_WRITE) }
+            val resolver = context.contentResolver
+            for (uri in resolver.persistedUriPermissions.map { it.uri }) {
+                runCatching { resolver.releasePersistableUriPermission(uri, READ_AND_WRITE) }
+            }
         }
     }
 
-    override suspend fun delete(uriString: String): Boolean = withContext(ioDispatcher) { delete(uriString.toUri()) }
-
-    override suspend fun deleteIfEmpty(uriString: String): Boolean = withContext(ioDispatcher) {
-        val uri = uriString.toUri()
-        isEmpty(uri) && delete(uri)
+    override suspend fun delete(uriString: String): Boolean = withContext(ioDispatcher) {
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uriString.toUri()) }.getOrDefault(false)
     }
-
-    private fun isEmpty(uri: Uri): Boolean = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.read() < 0 }
-    }.getOrNull() == true
-
-    private fun delete(uri: Uri): Boolean =
-        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
 
     private companion object {
         const val READ_AND_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        const val MAX_PROVIDER_CALLS = 64
     }
 }

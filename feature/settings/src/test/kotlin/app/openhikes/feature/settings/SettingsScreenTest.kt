@@ -515,6 +515,19 @@ class SettingsScreenTest {
             )
 
         libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Failed(
+                LibraryBackupOperation.BACK_UP,
+                LibraryBackupFailure.WRITE_FAILED,
+                incompleteFile = "Old.zip"
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Couldn’t save the backup. Make sure the place you picked has room, then try again. If “Old.zip” " +
+                    "is still there, it may be incomplete. Don’t rely on it, and delete it once you have a new backup."
+            )
+
+        libraryBackup = LibraryBackupState.Finished(
             LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)

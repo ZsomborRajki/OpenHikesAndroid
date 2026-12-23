@@ -142,9 +142,8 @@
     <string name="settings_restore_interrupted_title">A visszaállítás nem fejeződött be</string>
     <string name="settings_backup_interrupted">A könyvtára legutóbbi mentése nem fejeződött be, mert az OpenHikes bezárult.</string>
     <string name="settings_backup_interrupted_removed">A hiányos fájl törölve lett.</string>
-    <string name="settings_backup_interrupted_older_lost">A hiányos fájl törölve lett. Az a régebbi fájl sincs már meg, amelyet felülírt.</string>
     <string name="settings_backup_interrupted_older_kept">A felülírásra kiválasztott régebbi fájl megmaradt.</string>
-    <string name="settings_backup_interrupted_left_behind">A(z) „%1$s” fájl hiányos lehet, és nem sikerült törölni. Ne hagyatkozzon rá, és törölje, amint van új mentése.</string>
+    <string name="settings_backup_may_be_incomplete">Ha a(z) „%1$s” fájl még megvan, hiányos lehet. Ne hagyatkozzon rá, és törölje, amint van új mentése.</string>
     <string name="settings_backup_interrupted_again">Készítsen új mentést, és hagyja nyitva az OpenHikes alkalmazást, amíg be nem fejeződik.</string>
     <string name="settings_restore_interrupted">A könyvtára legutóbbi visszaállítása nem fejeződött be, mert az OpenHikes bezárult. Állítsa vissza újra ugyanazt a mentést a hiányzó túrák hozzáadásához, és hagyja nyitva az OpenHikes alkalmazást, amíg be nem fejeződik.</string>
     <string name="settings_remove_recovery_files">Eredeti könyvtárfájlok törlése</string>

@@ -142,9 +142,8 @@
     <string name="settings_restore_interrupted_title">Wiederherstellung nicht abgeschlossen</string>
     <string name="settings_backup_interrupted">Das letzte Backup deiner Bibliothek wurde nicht abgeschlossen, weil OpenHikes geschlossen wurde.</string>
     <string name="settings_backup_interrupted_removed">Die unvollständige Datei wurde entfernt.</string>
-    <string name="settings_backup_interrupted_older_lost">Die unvollständige Datei wurde entfernt. Die ältere Datei, die sie ersetzen sollte, ist ebenfalls weg.</string>
     <string name="settings_backup_interrupted_older_kept">Die ältere Datei, die du ersetzen wolltest, ist noch da.</string>
-    <string name="settings_backup_interrupted_left_behind">„%1$s“ ist möglicherweise unvollständig und konnte nicht entfernt werden. Verlass dich nicht darauf und lösche die Datei, sobald du ein neues Backup hast.</string>
+    <string name="settings_backup_may_be_incomplete">Falls „%1$s“ noch vorhanden ist, ist die Datei möglicherweise unvollständig. Verlass dich nicht darauf und lösche sie, sobald du ein neues Backup hast.</string>
     <string name="settings_backup_interrupted_again">Sichere deine Bibliothek erneut und lass OpenHikes geöffnet, bis der Vorgang fertig ist.</string>
     <string name="settings_restore_interrupted">Die letzte Wiederherstellung deiner Bibliothek wurde nicht abgeschlossen, weil OpenHikes geschlossen wurde. Stelle dasselbe Backup erneut wieder her, um fehlende Wanderungen hinzuzufügen, und lass OpenHikes geöffnet, bis der Vorgang fertig ist.</string>
     <string name="settings_remove_recovery_files">Originaldateien der Bibliothek löschen</string>

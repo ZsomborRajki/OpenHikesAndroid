@@ -68,7 +68,7 @@ sealed interface LibraryArchiveReadResult {
  */
 object LibraryArchiveReader {
     private const val STREAM_BUFFER_BYTES = 64 * 1024
-    private const val MAX_OWN_RECORD_BYTES = LibraryArchiveLimits.STANDARD_MAX_MANIFEST_BYTES.toInt()
+    private const val MAX_LEADING_MANIFEST_BYTES = LibraryArchiveLimits.STANDARD_MAX_MANIFEST_BYTES.toInt()
     private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
     private const val RECORD_DEPTH = 3
     private const val PHOTO_DEPTH = 4
@@ -88,24 +88,15 @@ object LibraryArchiveReader {
     }
 
     /**
-     * The manifest of the backup [input] holds, or `null` when it is not one written to its end:
-     * the completion record, always the last entry, is missing. Stages nothing, and throws
-     * [IOException] only when [input] itself cannot be read.
+     * The manifest [input] begins with, as every backup [LibraryArchiveWriter] writes does, or `null`
+     * when it begins with anything else or breaks off inside it. Reads nothing after it, so it says
+     * nothing about the rest and costs the same however large that is. Throws [IOException] only
+     * when [input] itself cannot be read.
      */
-    fun readWholeManifest(input: InputStream): LibraryArchiveManifest? = try {
+    fun readLeadingManifest(input: InputStream): LibraryArchiveManifest? = try {
         ZipInputStream(input).use { zip ->
-            var manifest: LibraryArchiveManifest? = null
-            var completion: LibraryArchiveCompletion? = null
-            while (completion == null) {
-                val entry = zip.nextEntry ?: break
-                when (entry.name) {
-                    LibraryArchiveLayout.MANIFEST_FILE_NAME ->
-                        manifest = LibraryArchiveCodec.decodeManifest(zip.readNBytes(MAX_OWN_RECORD_BYTES))
-                    LibraryArchiveLayout.COMPLETION_FILE_NAME ->
-                        completion = LibraryArchiveCodec.decodeCompletion(zip.readNBytes(MAX_OWN_RECORD_BYTES))
-                }
-            }
-            manifest.takeIf { completion != null }
+            val isManifest = zip.nextEntry?.name == LibraryArchiveLayout.MANIFEST_FILE_NAME
+            if (isManifest) LibraryArchiveCodec.decodeManifest(zip.readNBytes(MAX_LEADING_MANIFEST_BYTES)) else null
         }
     } catch (_: EOFException) {
         null
