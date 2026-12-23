@@ -582,6 +582,7 @@ private fun rememberNavigationContent(
     val currentHomeContent by rememberUpdatedState(homeContent)
     val currentOnBrowseTrailsAround by rememberUpdatedState(onBrowseTrailsAround)
     val currentShellLayout by rememberUpdatedState(shellLayout)
+    val transitions = remember { FullWindowTransitions(shellLayout = { currentShellLayout }) }
     val backStack = controllers.backStack
     val navigator = controllers.navigator
 
@@ -597,9 +598,9 @@ private fun rememberNavigationContent(
                     rememberViewModelStoreNavEntryDecorator(stores),
                     remember(stores) { parentViewModelStoreDecorator(stores) }
                 ),
-                transitionSpec = FullWindowTransitions.push,
-                popTransitionSpec = FullWindowTransitions.pop,
-                predictivePopTransitionSpec = FullWindowTransitions.predictivePop,
+                transitionSpec = transitions.push,
+                popTransitionSpec = transitions.pop,
+                predictivePopTransitionSpec = transitions.predictivePop,
                 entryProvider = entryProvider<NavKey> {
                     entry<MapHomeRoute> {
                         // Never measured taller than its own sheet, under a route too; see FitHomeToItsSheet.
@@ -619,7 +620,7 @@ private fun rememberNavigationContent(
                         )
                     }
                     entryProviderInstallers.forEach { install -> install(navigator) }
-                }.markingFullWindowEntries(currentShellLayout)
+                }.markingFullWindowEntries()
             )
         }
     }

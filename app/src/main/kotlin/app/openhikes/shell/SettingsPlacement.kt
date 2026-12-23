@@ -6,10 +6,15 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +36,7 @@ import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.openhikes.core.designsystem.theme.mapSheetSurface
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.ui.navigation.FullWindowRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.SettingsCategoryRoute
@@ -128,15 +134,29 @@ private class LeaveForMapHandler(
 /**
  * Dims the map and what floats on it while Settings is open in the side panel, and keeps every touch
  * from them. As in Google Maps, a tap on it does nothing: Settings closes with its own button or Back.
+ *
+ * The status bar has one colour of icons for the panel and the map, and it is the panel's. Where the
+ * map of [mapStyleId] is dark beside a light panel, or light beside a dark one, the panel's surface
+ * goes on over the map behind the status bar, so that the clock and the battery both read.
  */
 @Composable
-internal fun SettingsMapScrim(isVisible: Boolean) {
+internal fun SettingsMapScrim(isVisible: Boolean, mapStyleId: String) {
+    val isSystemDark = isSystemInDarkTheme()
     AnimatedVisibility(visible = isVisible, enter = fadeIn(), exit = fadeOut()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = MAP_SCRIM_ALPHA))
                 .pointerInput(Unit) {}
-        )
+        ) {
+            if (MapStyleCatalog.style(mapStyleId).chrome.resolveDarkTheme(isSystemDark) != isSystemDark) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.mapSheetSurface)
+                )
+            }
+        }
     }
 }

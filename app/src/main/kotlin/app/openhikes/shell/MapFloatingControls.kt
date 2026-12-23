@@ -109,7 +109,8 @@ data class MapCameraChromeState(
  * explaining them may go.
  *
  * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
- * way, for the hiker who tapped the map to see it bare, and while Settings dims it.
+ * way, for the hiker who tapped the map to see it bare. [isDimmed], beside Settings, does the same,
+ * and what stays can then be read but not used, by touch, TalkBack, or keyboard.
  */
 @Composable
 fun MapFloatingControls(
@@ -138,7 +139,8 @@ fun MapFloatingControls(
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
     myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
-    isChromeHidden: Boolean = false
+    isChromeHidden: Boolean = false,
+    isDimmed: Boolean = false
 ) {
     val chromeDarkTheme = MapStyleCatalog.style(overlayState.mapStyleId)
         .chrome
@@ -171,7 +173,8 @@ fun MapFloatingControls(
                 communityChrome = communityChrome
             ),
             myLocationChrome = myLocationChrome,
-            isChromeHidden = isChromeHidden,
+            isChromeHidden = isChromeHidden || isDimmed,
+            isDimmed = isDimmed,
             onOpenRecording = onOpenRecording,
             onOpenMapModes = onOpenMapModes,
             onOpenAttributionDialog = onOpenAttributionDialog,
@@ -207,6 +210,7 @@ private fun MapChromeLayers(
     tipSlot: MapTipSlotState,
     myLocationChrome: MapMyLocationChromeState,
     isChromeHidden: Boolean,
+    isDimmed: Boolean,
     onOpenRecording: () -> Unit,
     onOpenMapModes: () -> Unit,
     onOpenAttributionDialog: () -> Unit,
@@ -261,6 +265,7 @@ private fun MapChromeLayers(
             scaleFlow = cameraChrome.scaleFlow,
             tipSlot = tipSlot,
             isChromeHidden = isChromeHidden,
+            isDimmed = isDimmed,
             onOpenRecording = onOpenRecording,
             onOpenAttributionDialog = onOpenAttributionDialog
         )
@@ -438,6 +443,7 @@ private fun BoxScope.MapBottomChrome(
     scaleFlow: StateFlow<MapScaleReading>,
     tipSlot: MapTipSlotState,
     isChromeHidden: Boolean,
+    isDimmed: Boolean,
     onOpenRecording: () -> Unit,
     onOpenAttributionDialog: () -> Unit
 ) {
@@ -458,19 +464,13 @@ private fun BoxScope.MapBottomChrome(
         modifier = Modifier.matchParentSize()
     ) {
         Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset)) {
-            Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
-                if (mayShowCapsule) {
-                    MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
-                }
-                if (overlayState.attribution.credits.isNotEmpty()) {
-                    AttributionPill(
-                        compactText = overlayState.attribution.compactText,
-                        onClick = onOpenAttributionDialog,
-                        modifier = Modifier.mapMarkerObstruction()
-                    )
-                }
-                if (!isChromeHidden) RecordTipSlot(slot = tipSlot)
-            }
+            MapBottomLeadingStack(
+                overlayState = overlayState,
+                activityChrome = activityChrome.takeIf { mayShowCapsule },
+                tipSlot = tipSlot.takeIf { !isChromeHidden },
+                isDimmed = isDimmed,
+                onOpenAttributionDialog = onOpenAttributionDialog
+            )
             MapScaleBarSlot(
                 readingFlow = scaleFlow,
                 distanceUnit = overlayState.distanceUnit,
@@ -499,6 +499,35 @@ private fun BoxScope.MapBottomChrome(
                 .fillMaxSize()
                 .padding(end = endPadding, bottom = trailingBottomPadding)
         )
+    }
+}
+
+/** The bottom leading stack: the capsule of [activityChrome] and the tip of [tipSlot], where given, and the credits. */
+@Composable
+private fun MapBottomLeadingStack(
+    overlayState: MapOverlayState,
+    activityChrome: MapActivityChromeState?,
+    tipSlot: MapTipSlotState?,
+    isDimmed: Boolean,
+    onOpenAttributionDialog: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
+        if (activityChrome != null) {
+            MapActivityCapsuleSlot(
+                activityChrome = activityChrome,
+                distanceUnit = overlayState.distanceUnit,
+                isEnabled = !isDimmed
+            )
+        }
+        if (overlayState.attribution.credits.isNotEmpty()) {
+            AttributionPill(
+                compactText = overlayState.attribution.compactText,
+                onClick = onOpenAttributionDialog,
+                isEnabled = !isDimmed,
+                modifier = Modifier.mapMarkerObstruction()
+            )
+        }
+        if (tipSlot != null) RecordTipSlot(slot = tipSlot)
     }
 }
 

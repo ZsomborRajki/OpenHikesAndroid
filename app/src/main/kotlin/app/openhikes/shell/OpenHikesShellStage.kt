@@ -153,6 +153,7 @@ internal fun OpenHikesShellStage(
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
+            mapStyleId = chromeUiState.overlayState.mapStyleId,
             navHostState = navHostState,
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
@@ -317,7 +318,7 @@ private fun ShellMapLayer(
             isRecordingActive = isRecordingActive,
             chromeBundle = chromeBundle,
             attributionActions = attributionActions,
-            isChromeHidden = isChromeHidden || navHostState.dimsMap
+            isChromeHidden = isChromeHidden
         )
     }
 }
@@ -381,6 +382,7 @@ private fun ShellFloatingControlsOverlay(
         },
         onOpenMapModes = navHostState.onOpenMapModes,
         isChromeHidden = isChromeHidden,
+        isDimmed = navHostState.dimsMap,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         onOpenUrl = attributionActions.onOpenUrl
@@ -697,6 +699,7 @@ internal fun bareMapTapOutcome(sheetDetent: SheetDetent, isChromeHidden: Boolean
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
+    mapStyleId: String,
     navHostState: ShellNavigationHostState,
     isSheetHidden: Boolean,
     sheetExpandedTop: Dp,
@@ -713,7 +716,7 @@ private fun AdaptiveChromeHost(
         )
         navHostState.fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent(NoHomeShortfall) }
         shellLayout == ShellLayout.SIDE_PANEL -> {
-            SettingsMapScrim(isVisible = navHostState.dimsMap)
+            SettingsMapScrim(isVisible = navHostState.dimsMap, mapStyleId = mapStyleId)
             MapSidePanel(
                 fillsHeight = navHostState.dimsMap,
                 onPanelEdgeChanged = onPanelEdgeChanged,

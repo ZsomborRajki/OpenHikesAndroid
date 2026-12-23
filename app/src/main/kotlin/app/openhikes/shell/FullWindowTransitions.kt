@@ -15,19 +15,18 @@ import androidx.navigation3.ui.defaultPopTransitionSpec
 import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
 import androidx.navigation3.ui.defaultTransitionSpec
 
-/** Entry metadata marking a route the shell draws over the whole window. */
-private const val FULL_WINDOW_ENTRY = "openhikes.fullWindowEntry"
+/** Entry metadata naming the route of an entry the shell draws over the whole window in some layout. */
+private const val FULL_WINDOW_ROUTE = "openhikes.fullWindowRoute"
 
 /**
- * Marks the entries of the routes drawn over the whole window in [shellLayout] (see [fillsWindow]) so
- * [FullWindowTransitions] can tell them from the sheet's screens.
+ * Names the routes drawn over the whole window in some layout (see [fillsWindow]) on their entries, so
+ * [FullWindowTransitions] can tell them from the sheet's screens. Not whether they fill it now: the
+ * navigation display keeps an entry for as long as the back stack stays, through a change of layout.
  */
-internal fun ((NavKey) -> NavEntry<NavKey>).markingFullWindowEntries(
-    shellLayout: ShellLayout
-): (NavKey) -> NavEntry<NavKey> = { key ->
+internal fun ((NavKey) -> NavEntry<NavKey>).markingFullWindowEntries(): (NavKey) -> NavEntry<NavKey> = { key ->
     val entry = this(key)
-    if (key.fillsWindow(shellLayout)) {
-        NavEntry(key = key, contentKey = entry.contentKey, metadata = entry.metadata + (FULL_WINDOW_ENTRY to true)) {
+    if (ShellLayout.entries.any { key.fillsWindow(it) }) {
+        NavEntry(key = key, contentKey = entry.contentKey, metadata = entry.metadata + (FULL_WINDOW_ROUTE to key)) {
             entry.Content()
         }
     } else {
@@ -35,8 +34,9 @@ internal fun ((NavKey) -> NavEntry<NavKey>).markingFullWindowEntries(
     }
 }
 
-private val Scene<NavKey>.fillsWindow: Boolean
-    get() = entries.lastOrNull()?.metadata?.containsKey(FULL_WINDOW_ENTRY) == true
+/** Whether this entry, once marked by [markingFullWindowEntries], takes the whole window in [shellLayout]. */
+internal fun NavEntry<NavKey>.fillsWindow(shellLayout: ShellLayout): Boolean =
+    metadata[FULL_WINDOW_ROUTE].fillsWindow(shellLayout)
 
 /**
  * Transitions of the one `NavDisplay` the shell moves out of the sheet or side panel into the
@@ -48,8 +48,10 @@ private val Scene<NavKey>.fillsWindow: Boolean
  * and closing one cuts straight back to the sheet. The full-window screen plays its own way out,
  * as the photo viewer does when dragged down or followed by the back gesture, and [SettingsWindow]
  * for the latter.
+ *
+ * [shellLayout] is asked as each transition begins, because Settings fills the window in one layout only.
  */
-internal object FullWindowTransitions {
+internal class FullWindowTransitions(private val shellLayout: () -> ShellLayout) {
     private val defaultPush = defaultTransitionSpec<NavKey>()
     private val defaultPop = defaultPopTransitionSpec<NavKey>()
     private val defaultPredictivePop = defaultPredictivePopTransitionSpec<NavKey>()
@@ -57,7 +59,7 @@ internal object FullWindowTransitions {
     val push: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = {
         when {
             !crossesWindowEdge() -> defaultPush()
-            targetState.fillsWindow -> fadeIn() togetherWith fadeOut(animationSpec = snap())
+            targetState.fillsWindow() -> fadeIn() togetherWith fadeOut(animationSpec = snap())
             else -> cut()
         }
     }
@@ -71,7 +73,9 @@ internal object FullWindowTransitions {
     }
 
     private fun AnimatedContentTransitionScope<Scene<NavKey>>.crossesWindowEdge(): Boolean =
-        initialState.fillsWindow != targetState.fillsWindow
+        initialState.fillsWindow() != targetState.fillsWindow()
+
+    private fun Scene<NavKey>.fillsWindow(): Boolean = entries.lastOrNull()?.fillsWindow(shellLayout()) == true
 
     private fun cut(): ContentTransform = EnterTransition.None togetherWith ExitTransition.None
 }

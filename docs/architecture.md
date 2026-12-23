@@ -1130,7 +1130,9 @@ own crash-safe journal and hands it to the phone's library.
     `MapSidePanel` grows to the window’s edges and `SettingsMapScrim` dims the
     map. Both hold the one `NavDisplay`, so turning the phone keeps the page. The
     map is hidden from TalkBack in either. Map credits and an activity under way
-    stay up beside the panel.
+    stay up beside the panel, with their buttons disabled. A dark map beside a
+    light panel, or a light one beside a dark panel, is covered by the panel’s
+    surface behind the status bar, whose icons have one color for both.
   - A place picked from search opens `SearchedPlaceRoute` (`:feature:map`):
     `SheetHeader` with the place’s name and address, *Weather* and *Trails
     nearby* buttons, and its coordinates. Its ViewModel pins the place through

@@ -6,6 +6,8 @@ import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -117,7 +119,7 @@ class SettingsPlacementJourneyTest {
             assertThat(full.right.value).isWithin(1f).of(floating.right.value)
 
             // The dimmed map keeps its credits, and nothing on it can be used.
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsDisplayed().assertIsNotEnabled()
             MAP_BUTTONS.forEach { tag -> composeRule.onNodeWithTag(tag).assertDoesNotExist() }
             composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT)
                 .performTouchInput { click(Offset(right - 1f, center.y)) }
@@ -131,6 +133,7 @@ class SettingsPlacementJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
             composeRule.waitForIdle()
             MAP_BUTTONS.forEach { tag -> composeRule.onNodeWithTag(tag).assertIsDisplayed() }
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsEnabled()
             assertThat(bounds(OpenHikesTestTags.MAP_SIDE_PANEL).top.value).isWithin(1f).of(floating.top.value)
         }
     }

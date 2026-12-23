@@ -17,7 +17,8 @@ import app.openhikes.core.model.MapStyleCatalog
  * based on whichever surface currently sits behind it:
  * - Full-screen dark photo viewer -> always light icons.
  * - Full-window routes, an expanded portrait bottom sheet, or Settings at full height in the side
- *   panel (all rendered in system theme) -> match [isSystemDark].
+ *   panel (all rendered in system theme) -> match [isSystemDark]. Beside that panel [SettingsMapScrim]
+ *   keeps the icons legible over the map.
  * - Otherwise the live map draws behind the status bar -> follow the active map style's
  *   [app.openhikes.core.model.MapChrome].
  */
