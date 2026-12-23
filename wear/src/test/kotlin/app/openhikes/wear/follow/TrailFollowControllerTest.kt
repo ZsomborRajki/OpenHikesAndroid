@@ -20,6 +20,7 @@ import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +45,9 @@ class TrailFollowControllerTest {
     private val location = FakeLocation()
     private val taps = mutableListOf<JunctionCue>()
     private val service = FakeService()
+
+    /** Run as the wrist is tapped. */
+    private var onTap: () -> Unit = {}
 
     /** The phone's Junction Warnings switch, on but where a test turns it. */
     private val warnings = MutableStateFlow(true)
@@ -109,7 +113,10 @@ class TrailFollowControllerTest {
     private fun TestScope.controller(trails: WatchTrailRepository) = TrailFollowController(
         trails = trails,
         location = location,
-        tapper = { taps += it },
+        tapper = {
+            taps += it
+            onTap()
+        },
         service = service,
         junctionWarnings = { warnings },
         clock = HikeClock(clock),
@@ -362,6 +369,23 @@ class TrailFollowControllerTest {
         }
         assertThat(taps).isEmpty()
         assertThat(controller.state.value?.reading?.isOnTrail).isTrue()
+    }
+
+    /** The switch, a stop and the end of the follow wait their turn, so none is overtaken by a tap it rules out. */
+    @Test
+    fun nothingComesBetweenRaisingAWarningAndItsTap() = runTest {
+        val controller = controller(keptTrails())
+        var whileTapping: Thread.State? = null
+        onTap = {
+            // Takes the same turn as the switch does, from another thread.
+            val other = thread { controller.onAppForegrounded() }
+            while (other.state != Thread.State.BLOCKED && other.state != Thread.State.TERMINATED) Thread.onSpinWait()
+            whileTapping = other.state
+        }
+
+        warned(controller)
+
+        assertThat(whileTapping).isEqualTo(Thread.State.BLOCKED)
     }
 
     @Test

@@ -259,11 +259,13 @@ class TrailFollowController @Inject constructor(
     }
 
     private fun onFix(following: Session, fix: LocationFix) {
-        val cue = synchronized(lock) {
+        synchronized(lock) {
             if (session !== following) return
             val follower = following.follower
             val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), following.warnsOfJunctions)
             val shown = cue?.let(::raiseLocked)
+            // Under the lock, so a switch turned off or a follow stopped meanwhile is never followed by a tap.
+            cue?.let(tapper::tap)
             // With the wrist down the watch sleeps from fix to fix, and the wait in [raiseLocked] with it.
             val isOver = clock.monotonicMillis() - cueRaisedAtMillis >= CUE_SHOWN_MILLIS
             mutablePosition.value = follower.position
@@ -275,9 +277,7 @@ class TrailFollowController @Inject constructor(
                 following.fixes?.cancel()
                 service.stop()
             }
-            cue
         }
-        cue?.let(tapper::tap)
     }
 
     /**
