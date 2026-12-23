@@ -422,7 +422,8 @@ contracts across every slice:
   carries only its simplified line, pause breaks, and junction turns, and then
   the map pictures along that line, which the phone draws at the watch's ask:
   the watch itself never fetches or renders a map. Following the trail there
-  records nothing. The watch's own recording pauses and
+  records nothing, and taps before junctions only with the phone's Junction
+  Warnings switch on, off until the phone has said so. The watch's own recording pauses and
   resumes itself by the phone's rule (`AutoPauseWatch`) and the phone's
   Auto-Pause switch; any other pause ends only with the hiker's Resume. A hike
   the watch records alone stays on the watch until the phone answers that it

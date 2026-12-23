@@ -2,6 +2,7 @@ package app.openhikes.watch
 
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.model.WatchPhoneSettings
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -24,9 +25,9 @@ class WatchSettingsLinkTest {
     }
 
     /** What each watch was told, in order. */
-    private fun told(): List<Pair<String, Boolean?>> = link.sent.map { message ->
+    private fun told(): List<Pair<String, WatchPhoneSettings?>> = link.sent.map { message ->
         assertThat(message.path).isEqualTo(WatchLinkPaths.SETTINGS)
-        message.nodeId to WatchLinkCodec.decodeAutoPauseSetting(message.payload)
+        message.nodeId to WatchLinkCodec.decodeSettings(message.payload)
     }
 
     private suspend fun TestScope.ask(from: String) {
@@ -35,16 +36,22 @@ class WatchSettingsLinkTest {
     }
 
     @Test
-    fun aNearbyWatchHearsTheSwitchAsTheAppStartsAndEachTimeItIsTurned() = runTest {
+    fun aNearbyWatchHearsTheSwitchesAsTheAppStartsAndEachTimeOneIsTurned() = runTest {
         startLink()
-        assertThat(told()).containsExactly(WATCH to true)
+        assertThat(told()).containsExactly(WATCH to AS_INSTALLED)
 
         settings.setAutoPauseEnabled(false)
         runCurrent()
         settings.setHikeRemindersEnabled(false)
         runCurrent()
+        settings.setJunctionWarningsEnabled(true)
+        runCurrent()
 
-        assertThat(told()).containsExactly(WATCH to true, WATCH to false).inOrder()
+        assertThat(told()).containsExactly(
+            WATCH to AS_INSTALLED,
+            WATCH to WatchPhoneSettings(autoPauseEnabled = false, junctionWarningsEnabled = false),
+            WATCH to WatchPhoneSettings(autoPauseEnabled = false, junctionWarningsEnabled = true)
+        ).inOrder()
     }
 
     @Test
@@ -58,7 +65,7 @@ class WatchSettingsLinkTest {
 
         ask(from = WATCH)
 
-        assertThat(told()).containsExactly(WATCH to false)
+        assertThat(told()).containsExactly(WATCH to NO_AUTO_PAUSE)
     }
 
     /** The one message Play services starts the phone app for: a start tells every nearby watch too. */
@@ -72,7 +79,25 @@ class WatchSettingsLinkTest {
         link.deliver(WATCH, WatchLinkPaths.WALK_OFFER, ByteArray(0))
         runCurrent()
 
-        assertThat(told()).containsExactly(WATCH to false)
+        assertThat(told()).containsExactly(WATCH to NO_AUTO_PAUSE)
+    }
+
+    /** So a trail followed without the phone goes by its switch, though the watch was out of reach before. */
+    @Test
+    fun aWatchThatKeepsATrailHearsTheSwitchesToo() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+        settings.setJunctionWarningsEnabled(true)
+        startLink()
+        assertThat(told()).isEmpty()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, listOf(OTHER_WATCH, WATCH))
+
+        for (path in listOf(WatchLinkPaths.TRAIL_RECEIVED, WatchLinkPaths.TRAIL_CHECK)) {
+            link.clearSent()
+            link.deliver(WATCH, path, ByteArray(0))
+            runCurrent()
+
+            assertThat(told()).containsExactly(WATCH to AS_INSTALLED.copy(junctionWarningsEnabled = true))
+        }
     }
 
     @Test
@@ -90,5 +115,7 @@ class WatchSettingsLinkTest {
     private companion object {
         const val WATCH = "watch-1"
         const val OTHER_WATCH = "watch-2"
+        val AS_INSTALLED = WatchPhoneSettings(autoPauseEnabled = true, junctionWarningsEnabled = false)
+        val NO_AUTO_PAUSE = AS_INSTALLED.copy(autoPauseEnabled = false)
     }
 }

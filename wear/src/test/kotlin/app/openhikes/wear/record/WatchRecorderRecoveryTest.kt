@@ -66,6 +66,7 @@ class WatchRecorderRecoveryTest {
 
                 override fun stop() = Unit
             },
+            junctionWarnings = { flowOf(true) },
             clock = hikeClock,
             scope = backgroundScope
         )

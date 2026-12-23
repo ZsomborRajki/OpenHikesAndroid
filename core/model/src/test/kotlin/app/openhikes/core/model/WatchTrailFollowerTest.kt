@@ -112,6 +112,33 @@ class WatchTrailFollowerTest {
     }
 
     @Test
+    fun warningsTurnedOnCloseToAJunctionWarnOfItAtTheNextFix() {
+        val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)
+        follower.walk(0.0, 900.0, warnings = false)
+
+        val cue = follower.onFix(fixAt(910.0), now, junctionWarningsEnabled = true)
+
+        assertThat(cue?.maneuver).isEqualTo(JunctionManeuver.TURN_LEFT)
+        assertThat(cue?.isImminent).isFalse()
+    }
+
+    /** What the warnings knew of the way walked is of no use once they no longer hear of it. */
+    @Test
+    fun turningBackAfterWarningsWentOffShowsAndLaterWarnsOfTheTurnThatWay() {
+        val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)
+        follower.walk(0.0, 1_400.0)
+        for (at in 1_390 downTo 1_130 step 10) {
+            follower.onFix(fixAt(at.toDouble()), now, junctionWarningsEnabled = false)
+        }
+
+        assertThat(follower.reading.nextJunction?.maneuver).isEqualTo(JunctionManeuver.TURN_RIGHT)
+        assertThat(follower.reading.nextJunction!!.metersAhead).isWithin(5.0).of(130.0 * 1.1)
+
+        val cue = follower.onFix(fixAt(1_120.0), now, junctionWarningsEnabled = true)
+        assertThat(cue?.maneuver).isEqualTo(JunctionManeuver.TURN_RIGHT)
+    }
+
+    @Test
     fun aFixFarOffTheLineIsOffTrailAndShowsNoJunction() {
         val follower = WatchTrailFollower(trail, startedAtEpochMillis = now)
         follower.walk(0.0, 300.0)

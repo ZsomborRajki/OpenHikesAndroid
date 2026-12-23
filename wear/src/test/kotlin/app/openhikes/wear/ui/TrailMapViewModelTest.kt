@@ -27,6 +27,7 @@ import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -67,7 +68,7 @@ class TrailMapViewModelTest {
             override fun stop() = Unit
         }
         val hikeClock = HikeClock(clock)
-        follow = TrailFollowController(trails, location, {}, service, hikeClock, backgroundScope)
+        follow = TrailFollowController(trails, location, {}, service, { flowOf(true) }, hikeClock, backgroundScope)
         trails.load()
         runCurrent()
         return TrailMapViewModel(

@@ -5,6 +5,7 @@ import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchPhoneSettings
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import app.openhikes.core.model.WatchTrail
@@ -37,8 +38,9 @@ import kotlinx.serialization.json.Json
  *   ([app.openhikes.core.model.WatchTrailMap]), and [TRAIL_MAP_PICTURE] the phone's answer, one
  *   picture in each message ([WatchTrailMapCodec]). The phone's manifest listens for the request
  *   too, so the map can follow a trail whose phone app has since closed.
- * - [SETTINGS] is the phone telling the watch which of its switches count there too: Auto-Pause.
- *   Sent as the phone app starts, when the switch changes, and at every [RECORDING_REQUEST] and
+ * - [SETTINGS] is the phone telling the watch which of its switches count there too: Auto-Pause and
+ *   Junction Warnings ([app.openhikes.core.model.WatchPhoneSettings]). Sent as the phone app starts,
+ *   when one of them changes, and at every [RECORDING_REQUEST], [TRAIL_RECEIVED], [TRAIL_CHECK] and
  *   [WALK_OFFER], so one missed out of reach is made up for. A path of its own rather than a field of [RECORDING],
  *   because a reading also starts and ends the phone's hike on the watch.
  */
@@ -204,12 +206,19 @@ object WatchLinkCodec {
 
     fun isRecordingRequest(payload: ByteArray): Boolean = decode<RequestWire>(payload)?.schemaVersion == SCHEMA_VERSION
 
-    /** The phone's Auto-Pause switch, which the watch's own recordings follow. */
-    fun encodeAutoPauseSetting(isOn: Boolean): ByteArray =
-        encode(SettingsWire(schemaVersion = SCHEMA_VERSION, autoPauseEnabled = isOn))
+    /** The phone's switches that the watch's own recordings and the trails it follows go by. */
+    fun encodeSettings(settings: WatchPhoneSettings): ByteArray = encode(
+        SettingsWire(
+            schemaVersion = SCHEMA_VERSION,
+            autoPauseEnabled = settings.autoPauseEnabled,
+            junctionWarningsEnabled = settings.junctionWarningsEnabled
+        )
+    )
 
-    fun decodeAutoPauseSetting(payload: ByteArray): Boolean? =
-        decode<SettingsWire>(payload)?.takeIf { it.schemaVersion == SCHEMA_VERSION }?.autoPauseEnabled
+    fun decodeSettings(payload: ByteArray): WatchPhoneSettings? =
+        decode<SettingsWire>(payload)?.takeIf { it.schemaVersion == SCHEMA_VERSION }?.let { wire ->
+            WatchPhoneSettings(wire.autoPauseEnabled, wire.junctionWarningsEnabled)
+        }
 
     private inline fun <reified T> encode(value: T): ByteArray = json.encodeToString(value).encodeToByteArray()
 
@@ -315,7 +324,11 @@ private data class OutcomeWire(
 private data class RequestWire(val schemaVersion: Int)
 
 @Serializable
-private data class SettingsWire(val schemaVersion: Int, val autoPauseEnabled: Boolean)
+private data class SettingsWire(
+    val schemaVersion: Int,
+    val autoPauseEnabled: Boolean,
+    val junctionWarningsEnabled: Boolean? = null
+)
 
 @Serializable
 private data class TrailReceiptWire(val schemaVersion: Int, val hikeId: String, val revision: String)

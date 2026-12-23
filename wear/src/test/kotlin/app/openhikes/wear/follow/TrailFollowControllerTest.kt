@@ -24,6 +24,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -43,6 +44,9 @@ class TrailFollowControllerTest {
     private val location = FakeLocation()
     private val taps = mutableListOf<JunctionCue>()
     private val service = FakeService()
+
+    /** The phone's Junction Warnings switch, on but where a test turns it. */
+    private val warnings = MutableStateFlow(true)
 
     private class FakeLocation : WatchLocationSource {
         var precise = true
@@ -102,8 +106,15 @@ class TrailFollowControllerTest {
         return repository
     }
 
-    private fun TestScope.controller(trails: WatchTrailRepository) =
-        TrailFollowController(trails, location, { taps += it }, service, HikeClock(clock), backgroundScope)
+    private fun TestScope.controller(trails: WatchTrailRepository) = TrailFollowController(
+        trails = trails,
+        location = location,
+        tapper = { taps += it },
+        service = service,
+        junctionWarnings = { warnings },
+        clock = HikeClock(clock),
+        scope = backgroundScope
+    )
 
     private fun walkTo(metersNorth: Double, course: Double = NORTH, afterMillis: Long = STEP_MILLIS) {
         clock.set(clock.now().plusMillis(afterMillis))
@@ -305,6 +316,66 @@ class TrailFollowControllerTest {
 
         controller.dismissCue(checkNotNull(state.cue).id)
         assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** The trail's screen goes on naming the next junction: only the warning is the switch's. */
+    @Test
+    fun withThePhonesSwitchOffNothingTapsAndTheNextJunctionIsStillShown() = runTest {
+        warnings.value = false
+        val controller = controller(keptTrails())
+
+        val followed = follow(controller, northward(from = 0, to = 1_050))
+
+        assertThat(followed.taps).isEmpty()
+        assertThat(controller.state.value?.cue).isNull()
+        assertThat(followed.readings[90].nextJunction?.metersAhead).isWithin(15.0).of(100.0)
+    }
+
+    @Test
+    fun aSwitchTurnedOnDuringTheFollowWarnsOfTheJunctionAhead() = runTest {
+        warnings.value = false
+        val controller = controller(keptTrails())
+        assertThat(follow(controller, northward(from = 0, to = 900)).taps).isEmpty()
+
+        warnings.value = true
+        runCurrent()
+        walkTo(910.0)
+        runCurrent()
+
+        assertThat(taps.map { it.isImminent }).containsExactly(false)
+        assertThat(controller.state.value?.cue?.cue).isEqualTo(taps.single())
+    }
+
+    @Test
+    fun aSwitchTurnedOffDuringTheFollowTakesTheWarningAwayAndTapsNoMore() = runTest {
+        val controller = controller(keptTrails())
+        warned(controller)
+
+        warnings.value = false
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+
+        taps.clear()
+        for (step in northward(from = 960, to = 1_050)) {
+            walkTo(step.north)
+            runCurrent()
+        }
+        assertThat(taps).isEmpty()
+        assertThat(controller.state.value?.reading?.isOnTrail).isTrue()
+    }
+
+    @Test
+    fun theSwitchIsListenedToOnlyWhileFollowing() = runTest {
+        val controller = controller(keptTrails())
+        assertThat(warnings.subscriptionCount.value).isEqualTo(0)
+
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        assertThat(warnings.subscriptionCount.value).isEqualTo(1)
+
+        controller.stop()
+        runCurrent()
+        assertThat(warnings.subscriptionCount.value).isEqualTo(0)
     }
 
     /** A warning is over when its time is, whether or not a screen shows it. */

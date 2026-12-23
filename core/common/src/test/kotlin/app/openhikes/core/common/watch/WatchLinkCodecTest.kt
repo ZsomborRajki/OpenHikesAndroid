@@ -5,6 +5,7 @@ import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchPhoneSettings
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import com.google.common.truth.Truth.assertThat
@@ -72,14 +73,22 @@ class WatchLinkCodecTest {
     }
 
     @Test
-    fun theAutoPauseSwitchRoundTripsAndAMessageThatDoesNotSayItIsIgnored() {
-        assertThat(WatchLinkCodec.decodeAutoPauseSetting(WatchLinkCodec.encodeAutoPauseSetting(true))).isTrue()
-        assertThat(WatchLinkCodec.decodeAutoPauseSetting(WatchLinkCodec.encodeAutoPauseSetting(false))).isFalse()
-        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarnings":true}"""
-        assertThat(WatchLinkCodec.decodeAutoPauseSetting(later.encodeToByteArray())).isFalse()
-        listOf("""{"schemaVersion":1}""", """{"schemaVersion":2,"autoPauseEnabled":false}""", "nope").forEach {
-            assertThat(WatchLinkCodec.decodeAutoPauseSetting(it.encodeToByteArray())).isNull()
+    fun thePhonesSwitchesRoundTripAndAMessageThatDoesNotSayThemIsIgnored() {
+        for (settings in listOf(WatchPhoneSettings(true, false), WatchPhoneSettings(false, true))) {
+            assertThat(WatchLinkCodec.decodeSettings(WatchLinkCodec.encodeSettings(settings))).isEqualTo(settings)
         }
+        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarningsEnabled":true,"flying":true}"""
+        assertThat(WatchLinkCodec.decodeSettings(later.encodeToByteArray())).isEqualTo(WatchPhoneSettings(false, true))
+        listOf("""{"schemaVersion":1}""", """{"schemaVersion":2,"autoPauseEnabled":false}""", "nope").forEach {
+            assertThat(WatchLinkCodec.decodeSettings(it.encodeToByteArray())).isNull()
+        }
+    }
+
+    /** A phone app from before Junction Warnings went to the watch: its Auto-Pause switch still counts. */
+    @Test
+    fun aPhoneThatDoesNotSayWhetherItWarnsOfJunctionsStillSaysTheRest() {
+        val before = """{"schemaVersion":1,"autoPauseEnabled":false}"""
+        assertThat(WatchLinkCodec.decodeSettings(before.encodeToByteArray())).isEqualTo(WatchPhoneSettings(false, null))
     }
 
     @Test

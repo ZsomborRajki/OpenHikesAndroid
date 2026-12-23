@@ -832,8 +832,11 @@ own crash-safe journal and hands it to the phone's library.
   `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
   `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
   offer what it keeps). `settings` tells the watch whether the phone's
-  Auto-Pause switch is on (`WatchSettingsLink`): as the phone app starts, when
-  the switch is turned, and at each `recording/request` and `walk/offer`. Only
+  Auto-Pause and Junction Warnings switches are on (`WatchSettingsLink`): as the
+  phone app starts, when one is turned, and at each `recording/request`,
+  `trail/received`, `trail/check`, and `walk/offer`. The watch keeps each as it
+  last heard it (`KeptPhoneSwitch`), and until then as the phone's starts out:
+  Auto-Pause on, Junction Warnings off. Only
   the walk transfer and `trail/map/request` start a phone app that is not running, so a watch that was out of
   reach of a change can hold the old switch until then, or until the phone app
   is next opened.
@@ -913,7 +916,9 @@ own crash-safe journal and hands it to the phone's library.
   `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
   inside a `location` foreground service (`TrailFollowService`, not exported)
   that runs only while following and stops at the trail's end. Following
-  records nothing. Its ongoing activity steps aside while the phone or the
+  records nothing. It taps before junctions only with the phone's Junction
+  Warnings switch on (`WatchJunctionWarningsSwitch`); the next junction is on
+  screen either way. Its ongoing activity steps aside while the phone or the
   watch records. `TrailMapScreen` shows the hiker on the trail's map with their
   heading (`WatchCompass`, listened to only there, lit). It draws the line even
   with no pictures, never joins it across a pause, names the map's sources

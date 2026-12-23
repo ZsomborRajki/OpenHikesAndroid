@@ -95,6 +95,7 @@ class WatchRecorderTapTest {
 
                     override fun stop() = Unit
                 },
+                junctionWarnings = { flowOf(true) },
                 clock = hikeClock,
                 scope = scope
             ),

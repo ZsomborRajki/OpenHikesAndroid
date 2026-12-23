@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.takeWhile
@@ -89,6 +90,7 @@ class WatchRecorderAutoPauseTest {
 
                     override fun stop() = Unit
                 },
+                junctionWarnings = { flowOf(true) },
                 clock = hikeClock,
                 scope = scope
             ),
