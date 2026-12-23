@@ -1,5 +1,6 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.common.binary.zigZag
 import app.openhikes.core.model.CARTO_ZOOM_OFFSET
 import app.openhikes.core.model.TileAddress
 import kotlin.math.hypot
@@ -283,6 +284,4 @@ private fun decodePoints(geometry: IntArray): List<Pair<Int, Int>> {
 }
 
 private fun encodePoint(x: Int, y: Int): IntArray =
-    intArrayOf(MvtGeometryCodec.command(ADDRESS_MOVE_TO, 1), zigZagEncode(x), zigZagEncode(y))
-
-private fun zigZagEncode(value: Int): Int = (value shl 1) xor (value shr Int.SIZE_BITS - 1)
+    intArrayOf(MvtGeometryCodec.command(ADDRESS_MOVE_TO, 1), zigZag(x), zigZag(y))

@@ -365,8 +365,8 @@ object RouteTurnJunctionDetector {
             runEndDist - dist >= LOOK_DISTANCE_METERS
         val spacedOut = dist - lastJunctionDistance >= MIN_JUNCTION_SPACING_METERS
         if (!withinRun || !spacedOut) return null
-        val before = coordinateInRun(profile, run, dist - LOOK_DISTANCE_METERS)
-        val after = coordinateInRun(profile, run, dist + LOOK_DISTANCE_METERS)
+        val before = profile.coordinateInRun(run, dist - LOOK_DISTANCE_METERS)
+        val after = profile.coordinateInRun(run, dist + LOOK_DISTANCE_METERS)
         val signedTurn = signedTurnDegrees(before, profile.coordinates[index], after)
         return if (abs(signedTurn) < TURN_ANGLE_MIN_DEGREES) {
             null
@@ -376,38 +376,6 @@ object RouteTurnJunctionDetector {
                 towardsEnd = maneuverForSignedAngle(signedTurn),
                 towardsStart = maneuverForSignedAngle(-signedTurn)
             )
-        }
-    }
-
-    private fun coordinateInRun(profile: RouteProfile, run: IntRange, targetDistance: Double): GeoCoordinate {
-        val startDist = profile.distances[run.first]
-        val endDist = profile.distances[run.last]
-        return when {
-            targetDistance <= startDist -> profile.coordinates[run.first]
-            targetDistance >= endDist -> profile.coordinates[run.last]
-            else -> interpolateInRun(profile, run, targetDistance)
-        }
-    }
-
-    private fun interpolateInRun(profile: RouteProfile, run: IntRange, targetDistance: Double): GeoCoordinate {
-        var low = run.first
-        var high = run.last
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (profile.distances[mid] < targetDistance) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        val upper = low.coerceIn(run.first + 1, run.last)
-        val lower = upper - 1
-        val span = profile.distances[upper] - profile.distances[lower]
-        return if (span <= 0.0) {
-            profile.coordinates[upper]
-        } else {
-            val fraction = (targetDistance - profile.distances[lower]) / span
-            RouteGeometry.interpolate(profile.coordinates[lower], profile.coordinates[upper], fraction)
         }
     }
 

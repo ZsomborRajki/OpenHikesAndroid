@@ -1,5 +1,6 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.common.binary.zigZag
 import app.openhikes.core.model.TileAddress
 import kotlin.math.roundToLong
 import kotlin.math.sign
@@ -266,6 +267,4 @@ object MvtOverzoom {
     }
 
     private fun Double.roundToInt(): Int = roundToLong().toInt()
-
-    private fun zigZag(value: Int): Int = (value shl 1) xor (value shr Int.SIZE_BITS - 1)
 }

@@ -271,7 +271,7 @@ private object SteepnessSmoothing {
     }
 
     private fun areaUpTo(distance: Double, along: DoubleArray, heights: DoubleArray, areas: DoubleArray): Double {
-        val next = upperBound(along, distance)
+        val next = along.partitionPoint { it <= distance }
         return when {
             next >= along.size -> areas[areas.lastIndex]
             next <= 0 -> 0.0
@@ -287,16 +287,6 @@ private object SteepnessSmoothing {
                 }
             }
         }
-    }
-
-    private fun upperBound(values: DoubleArray, target: Double): Int {
-        var low = 0
-        var high = values.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (values[mid] <= target) low = mid + 1 else high = mid
-        }
-        return low
     }
 }
 

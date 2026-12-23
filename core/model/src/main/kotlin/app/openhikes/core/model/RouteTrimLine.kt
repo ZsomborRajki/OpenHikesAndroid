@@ -168,8 +168,8 @@ class RouteTrimLine private constructor(
         val lowDist = (referenceDistance - RouteProfile.CONTINUITY_WINDOW_METERS).coerceAtLeast(0.0)
         val highDist = (referenceDistance + RouteProfile.CONTINUITY_WINDOW_METERS).coerceAtMost(totalMeters)
         val lastSeg = profile.coordinates.lastIndex - 1
-        val startIdx = (RouteTrim.lowerBound(distances, lowDist) - 1).coerceIn(0, lastSeg)
-        val endIdx = RouteTrim.lowerBound(distances, highDist).coerceIn(startIdx, lastSeg)
+        val startIdx = (distances.partitionPoint { it < lowDist } - 1).coerceIn(0, lastSeg)
+        val endIdx = distances.partitionPoint { it < highDist }.coerceIn(startIdx, lastSeg)
         return startIdx..endIdx
     }
 
@@ -183,8 +183,8 @@ class RouteTrimLine private constructor(
 
     private fun bracket(meters: Double, handle: RouteTrimHandle): Bracket {
         val past = when (handle) {
-            RouteTrimHandle.START -> RouteTrim.upperBound(distances, meters)
-            RouteTrimHandle.END -> RouteTrim.lowerBound(distances, meters)
+            RouteTrimHandle.START -> distances.partitionPoint { it <= meters }
+            RouteTrimHandle.END -> distances.partitionPoint { it < meters }
         }
         val upper = min(past, distances.lastIndex)
         val lower = max(upper - 1, 0)
@@ -439,36 +439,14 @@ private object RouteTrimRuns {
             emptyList()
         } else {
             ArrayList<GeoCoordinate>().apply {
-                add(coordinateInRun(profile, run, start))
+                add(profile.coordinateInRun(run, start))
                 for (index in run) {
                     val dist = profile.distances[index]
                     if (dist > start && dist < end) {
                         add(profile.coordinates[index])
                     }
                 }
-                add(coordinateInRun(profile, run, end))
-            }
-        }
-    }
-
-    private fun coordinateInRun(profile: RouteProfile, run: IntRange, distanceMeters: Double): GeoCoordinate = when {
-        distanceMeters <= profile.distances[run.first] -> profile.coordinates[run.first]
-        distanceMeters >= profile.distances[run.last] -> profile.coordinates[run.last]
-        else -> {
-            var low = run.first + 1
-            var high = run.last
-            while (low < high) {
-                val mid = (low + high) ushr 1
-                if (profile.distances[mid] < distanceMeters) low = mid + 1 else high = mid
-            }
-            val upper = low
-            val lower = upper - 1
-            val span = profile.distances[upper] - profile.distances[lower]
-            if (span <= 0.0) {
-                profile.coordinates[upper]
-            } else {
-                val fraction = (distanceMeters - profile.distances[lower]) / span
-                RouteGeometry.interpolate(profile.coordinates[lower], profile.coordinates[upper], fraction)
+                add(profile.coordinateInRun(run, end))
             }
         }
     }

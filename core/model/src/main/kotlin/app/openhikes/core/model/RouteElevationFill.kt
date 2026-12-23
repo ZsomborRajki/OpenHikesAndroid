@@ -166,8 +166,8 @@ data class RouteHeightSamples(
         endHeight: Double
     ) {
         if (endIndex - startIndex <= 1) return
-        val firstPausedPos = lowerBound(pausedLegs, startIndex)
-        val pastPausedPos = lowerBound(pausedLegs, endIndex)
+        val firstPausedPos = pausedLegs.partitionPoint { it < startIndex }
+        val pastPausedPos = pausedLegs.partitionPoint { it < endIndex }
         if (firstPausedPos < pastPausedPos) {
             fillPausedSpanEnds(
                 filled = filled,
@@ -229,20 +229,6 @@ data class RouteHeightSamples(
             val targetIndex = startIndex + offset
             filled[targetIndex] = filled[targetIndex].copy(elevationMeters = interpolated)
         }
-    }
-
-    private fun lowerBound(sorted: List<Int>, target: Int): Int {
-        var low = 0
-        var high = sorted.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (sorted[mid] < target) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return low
     }
 }
 

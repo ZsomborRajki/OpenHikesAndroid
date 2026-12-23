@@ -64,8 +64,8 @@ data class LibraryFootprint(
 
         private fun pointsPassed(stretch: ClosedFloatingPointRange<Double>): IntRange {
             val distances = profile.distances
-            val first = lowerBound(distances, stretch.start)
-            val past = upperBound(distances, stretch.endInclusive)
+            val first = distances.partitionPoint { it < stretch.start }
+            val past = distances.partitionPoint { it <= stretch.endInclusive }
             return first until past
         }
 
@@ -101,26 +101,6 @@ data class LibraryFootprint(
                     start = end
                 }
                 return result
-            }
-
-            fun lowerBound(sorted: List<Double>, target: Double): Int {
-                var low = 0
-                var high = sorted.size
-                while (low < high) {
-                    val mid = (low + high) ushr 1
-                    if (sorted[mid] < target) low = mid + 1 else high = mid
-                }
-                return low
-            }
-
-            fun upperBound(sorted: List<Double>, target: Double): Int {
-                var low = 0
-                var high = sorted.size
-                while (low < high) {
-                    val mid = (low + high) ushr 1
-                    if (sorted[mid] <= target) low = mid + 1 else high = mid
-                }
-                return low
             }
         }
     }

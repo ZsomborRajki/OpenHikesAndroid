@@ -99,19 +99,9 @@ class HikePhotoTimeline private constructor(private val fixes: List<TimedFix>) {
         }
     }
 
-    private fun findFloorIndex(targetEpochMillis: Long): Int {
-        var low = 0
-        var high = fixes.lastIndex
-        while (low < high) {
-            val mid = (low + high + 1) ushr 1
-            if (fixes[mid].timestampEpochMillis <= targetEpochMillis) {
-                low = mid
-            } else {
-                high = mid - 1
-            }
-        }
-        return low
-    }
+    /** The last fix at or before [targetEpochMillis], or the first one when none is. */
+    private fun findFloorIndex(targetEpochMillis: Long): Int =
+        (fixes.partitionPoint { it.timestampEpochMillis <= targetEpochMillis } - 1).coerceAtLeast(0)
 
     companion object {
         const val GRACE_INTERVAL_MILLIS = 300_000L

@@ -9,6 +9,7 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteShadeBlend
 import app.openhikes.core.model.RouteShadeStretch
+import app.openhikes.core.model.partitionPoint
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonObject
@@ -384,7 +385,7 @@ private class WalkedTrack(val coordinates: List<GeoCoordinate>, val cumulativeMe
 
     fun pointAt(distanceMeters: Double): GeoCoordinate {
         val target = distanceMeters.coerceIn(0.0, totalMeters)
-        val next = upperBound(cumulativeMeters, target)
+        val next = cumulativeMeters.partitionPoint { it <= target }
         return when {
             next <= 0 -> coordinates.first()
             next >= coordinates.size -> coordinates.last()
@@ -442,16 +443,6 @@ private class WalkedTrack(val coordinates: List<GeoCoordinate>, val cumulativeMe
                 cum[i] = cum[i - 1] + RouteGeometry.distanceMeters(coordinates[i - 1], coordinates[i])
             }
             return if (cum.last() > 0.0) WalkedTrack(coordinates, cum) else null
-        }
-
-        private fun upperBound(values: DoubleArray, target: Double): Int {
-            var low = 0
-            var high = values.size
-            while (low < high) {
-                val mid = (low + high) ushr 1
-                if (values[mid] <= target) low = mid + 1 else high = mid
-            }
-            return low
         }
     }
 }

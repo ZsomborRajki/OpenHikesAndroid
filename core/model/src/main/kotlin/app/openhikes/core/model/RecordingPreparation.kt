@@ -200,18 +200,9 @@ object RecordingPreparation {
 
     private fun hasNearbyTimestamp(sortedTimestamps: List<Long>, targetMillis: Long): Boolean {
         if (sortedTimestamps.isEmpty()) return false
-        var low = 0
-        var high = sortedTimestamps.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (sortedTimestamps[mid] < targetMillis) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        val atOrAfter = sortedTimestamps.getOrNull(low)
-        val before = sortedTimestamps.getOrNull(low - 1)
+        val next = sortedTimestamps.partitionPoint { it < targetMillis }
+        val atOrAfter = sortedTimestamps.getOrNull(next)
+        val before = sortedTimestamps.getOrNull(next - 1)
         val closeAfter = atOrAfter != null && abs(atOrAfter - targetMillis) <= WIDGET_DUPLICATE_TOLERANCE_MILLIS
         val closeBefore = before != null && abs(before - targetMillis) <= WIDGET_DUPLICATE_TOLERANCE_MILLIS
         return closeAfter || closeBefore
