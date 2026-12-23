@@ -169,7 +169,7 @@ internal class TrailWalkRuntimeState(
     }
 
     /** A recording is under way, or was asked for and may yet be: asked in this order, none slips through. */
-    private fun recordingComesFirst(): Boolean = isRecordingStarting() || isRecordingActive()
+    fun recordingComesFirst(): Boolean = isRecordingStarting() || isRecordingActive()
 
     fun canAutoStart(hike: Hike): Boolean = activeRecord == null &&
         !recordingComesFirst() &&
