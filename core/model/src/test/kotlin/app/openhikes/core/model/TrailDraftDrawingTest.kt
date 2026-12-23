@@ -133,4 +133,23 @@ class TrailDraftDrawingTest {
         assertThat(engine.chosenLegs.first().hasUncheckedAccess).isTrue()
         assertThat(engine.chosenLegs.all { it.distanceMeters < 8_000 }).isTrue()
     }
+
+    @Test
+    fun aRefusedHeldLineKeepsItsBendsBesideALaterStopAndWhenAskedForAgain() {
+        drawing.hold(stroke)
+        engine.append(end.copy(longitude = 12.02))
+        drawing.refuseHeld(TrailLegOutage.UNAVAILABLE)
+
+        val drawn = engine.legs.first()
+        assertThat(drawn.coordinates).isEqualTo(stroke.coordinates)
+        assertThat(drawn.snap).isEqualTo(TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE))
+        assertThat(drawing.next).isNull()
+        assertThat(engine.legsAwaitingRoutes(retryingRefusals = true)).contains(drawn.ends)
+
+        engine.beginRouting(listOf(drawn.ends))
+        engine.applyRoute(drawn.ends, TrailLegRoute.straight(drawn.ends, TrailLegSnap.Snapped))
+        assertThat(engine.legs.first().coordinates).isEqualTo(stroke.coordinates)
+        assertThat(engine.legs.first().alternatives.single().coordinates).containsExactly(start, end).inOrder()
+        assertThat(engine.toStoredDraft().chosenLegs.single().coordinates).isEqualTo(stroke.coordinates)
+    }
 }
