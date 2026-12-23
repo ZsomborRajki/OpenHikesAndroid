@@ -59,7 +59,8 @@ class TrailStopLookupNetworkRefusedTest {
             trailGraphProvider = graph,
             elevationSource = elevation,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
-            ioDispatcher = io
+            ioDispatcher = io,
+            defaultDispatcher = io
         )
         val stopSearch = AndroidStopPlaceSearchSource(
             context = ApplicationProvider.getApplicationContext<Context>(),

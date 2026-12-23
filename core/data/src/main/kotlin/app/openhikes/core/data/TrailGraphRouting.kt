@@ -34,7 +34,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,13 +68,20 @@ internal class AssetBundledTrailGraphFixtureSource @Inject constructor(
 /**
  * Assembles OSM trail graphs covering a corridor from either a bundled test fixture or pre-built
  * z12 routing squares, read from downloaded offline areas before the cache and `tiles.openhikes.app`.
+ *
+ * Merging the squares is switched to [defaultDispatcher] here, so a caller may ask from the main
+ * thread: twelve squares around Berchtesgaden hold 185,000 nodes and 190,000 edges, each put in a map
+ * and then sorted. Every call merges into a builder of its own, so legs asked for at the same time
+ * share nothing that changes. A caller that leaves ends its merge at the next square, and gets a
+ * cancellation, never a graph.
  */
 @Singleton
 internal class ArchiveTrailGraphProvider @Inject constructor(
     private val routingSquareDataSource: RoutingGraphSquareDataSource,
     private val bundledFixtureSource: BundledTrailGraphFixtureSource,
     private val launchConfigHolder: LaunchConfigHolder,
-    private val offlineArchives: OfflineTileArchiveSource
+    private val offlineArchives: OfflineTileArchiveSource,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : TrailGraphProvider {
     /** Downloaded areas answer before the cache and the server, so their changes change the graph. */
     override val coverageRevision: Long
@@ -141,7 +147,7 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
     private suspend fun assembleFromNetworkSquares(
         runs: List<List<GeoCoordinate>>,
         marginMeters: Double
-    ): AssembledTrailGraph {
+    ): AssembledTrailGraph = withContext(defaultDispatcher) {
         val rawRegions = TrailGraphCorridor.regionsCoveringRuns(
             runs = runs,
             marginMeters = marginMeters,
@@ -154,7 +160,7 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         var firstOutage: TrailLegOutage? = null
         val missingRegions = LinkedHashSet<TrailGraphRegion>()
         for ((index, region) in regions.withIndex()) {
-            currentCoroutineContext().ensureActive()
+            ensureActive()
             if (index < TrailGraphProvider.MAX_NETWORK_REGIONS) {
                 when (val answer = routingSquareDataSource.readRegion(region)) {
                     is RoutingSquareReadResult.Graph -> {
@@ -176,8 +182,9 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
                 }
             }
         }
+        ensureActive()
         val combined = builder.build()
-        return AssembledTrailGraph(
+        AssembledTrailGraph(
             graph = when {
                 !combined.isEmpty -> combined
                 readAnyRegion -> TrailGraph.Empty
@@ -189,19 +196,21 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         )
     }
 
-    private suspend fun assembleCachedOnly(runs: List<List<GeoCoordinate>>, marginMeters: Double): TrailGraph? {
-        val regions = TrailGraphCorridor.regionsCoveringRuns(
-            runs = runs,
-            marginMeters = marginMeters,
-            maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS
-        )
-        val builder = TrailGraph.Builder()
-        for (region in regions) {
-            currentCoroutineContext().ensureActive()
-            routingSquareDataSource.readCachedRegion(region)?.let(builder::add)
+    private suspend fun assembleCachedOnly(runs: List<List<GeoCoordinate>>, marginMeters: Double): TrailGraph? =
+        withContext(defaultDispatcher) {
+            val regions = TrailGraphCorridor.regionsCoveringRuns(
+                runs = runs,
+                marginMeters = marginMeters,
+                maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS
+            )
+            val builder = TrailGraph.Builder()
+            for (region in regions) {
+                ensureActive()
+                routingSquareDataSource.readCachedRegion(region)?.let(builder::add)
+            }
+            ensureActive()
+            builder.build().takeUnless { it.isEmpty }
         }
-        return builder.build().takeUnless { it.isEmpty }
-    }
 
     private suspend fun loadFixture(name: String): TrailGraph? = fixtureMutex.withLock {
         if (cachedFixtureName != name) {
@@ -347,26 +356,28 @@ internal class TrailGraphRouteStretchRouter @Inject constructor(
      * cache before the network. A line crossing more regions than one graph is assembled from gets
      * none: which of its ground went unread would be unknown.
      *
-     * All of it runs on [defaultDispatcher], merging the regions into one graph included: a whole
-     * line's graph is far larger than a pulled leg's, and is never merged on the caller's thread.
+     * Finding the regions and looking for forks both go over the whole line, on [defaultDispatcher].
      */
-    override suspend fun forksAlong(profile: RouteProfile): LineForks? = withContext(defaultDispatcher) {
-        val runs = profile.trailRuns.walkedRuns.map { run -> profile.coordinates.subList(run.first, run.last + 1) }
-        val fits = graphProvider.isAvailable &&
-            runs.isNotEmpty() &&
-            TrailGraphCorridor.regionsCoveringRuns(
-                runs = runs,
-                marginMeters = TrailForks.NODE_REACH_METERS,
-                maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS + 1
-            ).size <= TrailGraphProvider.MAX_ASSEMBLED_REGIONS
-        if (fits) {
-            TrailForks.along(
-                profile,
-                graphProvider.assembledGraphForRuns(runs, marginMeters = TrailForks.NODE_REACH_METERS)
-            )
+    override suspend fun forksAlong(profile: RouteProfile): LineForks? {
+        val runs = if (graphProvider.isAvailable) {
+            withContext(defaultDispatcher) { runsOneGraphCovers(profile) }
         } else {
             null
         }
+        if (runs == null) return null
+        val assembled = graphProvider.assembledGraphForRuns(runs, marginMeters = TrailForks.NODE_REACH_METERS)
+        return withContext(defaultDispatcher) { TrailForks.along(profile, assembled) }
+    }
+
+    /** The walked runs of [profile], or `null` where there are none or they cross too many regions for one graph. */
+    private fun runsOneGraphCovers(profile: RouteProfile): List<List<GeoCoordinate>>? {
+        val runs = profile.trailRuns.walkedRuns.map { run -> profile.coordinates.subList(run.first, run.last + 1) }
+        val regions = TrailGraphCorridor.regionsCoveringRuns(
+            runs = runs,
+            marginMeters = TrailForks.NODE_REACH_METERS,
+            maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS + 1
+        )
+        return runs.takeIf { it.isNotEmpty() && regions.size <= TrailGraphProvider.MAX_ASSEMBLED_REGIONS }
     }
 
     /**
