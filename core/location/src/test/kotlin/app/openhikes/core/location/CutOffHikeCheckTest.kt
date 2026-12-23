@@ -67,7 +67,7 @@ class CutOffHikeCheckTest {
     @Test
     fun aRecordingSeenWaitingIsNotToldAgainUntilItWentOn() = runTest {
         val journal = startRecording()
-        check().markRecordingSeen()
+        check().markRecordingSeen(checkNotNull(journal.openSession()).sessionId)
         assertThat(find()).isNull()
 
         clock.advanceBy(Duration.ofSeconds(1))
