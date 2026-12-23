@@ -50,11 +50,6 @@ import kotlinx.coroutines.withContext
  * had paused by itself or had written nothing for longer, and any restart Android refuses the
  * foreground. What the hiker had paused lost nothing, so nothing is said of it.
  *
- * What the hiker had paused must not go on by itself either, and only the disk can tell the next
- * process that they did. While a phone that takes no write at all keeps their pause off it
- * ([CutOffHikeCheck.wouldMissHikersPause]), the service is [Service.START_NOT_STICKY], and sticky
- * again as soon as the pause is written or over.
- *
  * A process that keeps ending is not kept alive for ever: Android waits longer before each restart
  * of a service that did not run for a minute, and gives it up when it keeps crashing; a recording goes on
  * only within those five minutes of its last write, and a walk only until it counts as abandoned.
@@ -103,17 +98,11 @@ class RecordingForegroundService : Service() {
     private var stateObservationJob: Job? = null
     private var latestStartId: Int = 0
     private var isRunningForeground: Boolean = false
-
-    /** Whether the last answer to Android asked for a restart. */
-    private var isSticky: Boolean = false
-    private val isWorthRestarting: Boolean
-        get() = isRunningForeground && !cutOffHikes.wouldMissHikersPause.value
     private val actionsInFlight = AtomicInteger(0)
 
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + mainDispatcher)
-        serviceScope?.launch { cutOffHikes.wouldMissHikersPause.collect { answerAgainIfChanged() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -124,23 +113,11 @@ class RecordingForegroundService : Service() {
             NotificationActionDispatch.isTargetedAction(action) ->
                 handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(intent))
             action == ACTION_STOP_SERVICE -> stopForegroundService()
-            action == ACTION_ANSWER_AGAIN -> if (!isRunningForeground) stopSelf(startId)
             else -> handleStart(startId, intent.getStringExtra(EXTRA_START_REQUEST_ID))
         }
         // The latest answer counts for the whole service, so a notification action must not take back
         // what the start before it asked for, nor a restart that is still looking at what it left.
-        isSticky = intent == null || isWorthRestarting
-        return if (isSticky) START_STICKY else START_NOT_STICKY
-    }
-
-    /** Android asks whether to restart the service only at a start, so a new answer takes another one. */
-    private fun answerAgainIfChanged() {
-        if (!isRunningForeground || isSticky == isWorthRestarting) return
-        try {
-            startService(Intent(this, RecordingForegroundService::class.java).setAction(ACTION_ANSWER_AGAIN))
-        } catch (_: IllegalStateException) {
-            // Refused, as an app in the background can be: the last answer stands.
-        }
+        return if (isRunningForeground || intent == null) START_STICKY else START_NOT_STICKY
     }
 
     private fun handleTargetedAction(action: String?, startId: Int, target: LiveUpdateActionTarget?) = launchAction {
@@ -170,22 +147,24 @@ class RecordingForegroundService : Service() {
      * the hiker is still to be told.
      */
     private fun carryOnAfterRestart(startId: Int) = launchAction {
-        withContext(NonCancellable) {
-            val cutOff = cutOffHikes.find()
-            val mayEnter = cutOff?.canGoOn == true && !isRunningForeground
-            val entered = mayEnter && enterForeground(startNotification.build()) == null
-            if (entered) {
-                recordingController.recoverOpenSession()
-                trailWalkController.restoreAtLaunch()
-            }
-            if (isAnyActivityGoingOn()) {
-                if (isRunningForeground) observeSessionCompletion()
-            } else {
-                cutOff?.let { interruptedHikeNotice.tellCutOff(it.hike) }
-                if (entered) stopForegroundService()
-            }
-            if (!isRunningForeground) stopSelf(startId)
+        withContext(NonCancellable) { carryOnOrTell(startId) }
+    }
+
+    private suspend fun carryOnOrTell(startId: Int) {
+        val cutOff = cutOffHikes.find()
+        val mayEnter = cutOff?.canGoOn == true && !isRunningForeground
+        val entered = mayEnter && enterForeground(startNotification.build()) == null
+        if (entered) {
+            recordingController.recoverOpenSession()
+            trailWalkController.restoreAtLaunch()
         }
+        if (isAnyActivityGoingOn()) {
+            if (isRunningForeground) observeSessionCompletion()
+        } else {
+            cutOff?.let { interruptedHikeNotice.tellCutOff(it.hike) }
+            if (entered) stopForegroundService()
+        }
+        if (!isRunningForeground) stopSelf(startId)
     }
 
     /** Running, or waiting only for Location to come back on; not waiting for the hiker. */
@@ -293,7 +272,6 @@ class RecordingForegroundService : Service() {
         const val ACTION_PAUSE = "app.openhikes.location.action.PAUSE_RECORDING"
         const val ACTION_RESUME = "app.openhikes.location.action.RESUME_RECORDING"
         const val ACTION_STOP_SERVICE = "app.openhikes.location.action.STOP_SERVICE"
-        private const val ACTION_ANSWER_AGAIN = "app.openhikes.location.action.ANSWER_AGAIN"
         const val ACTION_DISMISS_ARRIVAL = "app.openhikes.location.action.DISMISS_ARRIVAL"
 
         /** Which request to [RecordingServicePromotionGate] a start answers. */

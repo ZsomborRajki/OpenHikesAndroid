@@ -15,7 +15,7 @@ import kotlin.math.roundToLong
  * Failure raised when reading or mutating [TrackJournal] files.
  */
 sealed class TrackJournalException(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    /** The journal still holds what it could not write, and a retry is scheduled ([TrackJournal]). */
+    /** The recording may go on: the journal holds what it could not write, for a scheduled retry ([TrackJournal]). */
     open val isKeptForRetry: Boolean get() = false
 
     class InvalidHeader(message: String) : TrackJournalException(message)

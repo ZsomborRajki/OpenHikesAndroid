@@ -53,6 +53,26 @@ class RecordingEndedDuringOutageTest {
         assertWaitsForTheHiker()
     }
 
+    /** Shown as paused, it would go on by itself in the next process, which could not know. */
+    @Test
+    fun aPauseThatCanBeWrittenNowhereEndsTheRecordingAndSaysSo() = runTest {
+        recordUntilTheProcessEnds { launch ->
+            outage.blockMetadata()
+            outage.blockTrack()
+            launch.controller.pause()
+            runCurrent()
+            assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+            assertThat(launch.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
+            assertThat(launch.serviceBridge.isRunning).isFalse()
+
+            // The journal still tries: once there is room, the next process knows of the pause.
+            outage.end()
+            pass(seconds = 6)
+        }
+
+        assertWaitsForTheHiker()
+    }
+
     @Test
     fun anAutoPauseTheHikerMadeTheirOwnOnAFullPhoneWaitsForThemToo() = runTest {
         recordUntilTheProcessEnds { launch ->
@@ -83,6 +103,23 @@ class RecordingEndedDuringOutageTest {
             runCurrent()
             outage.blockMetadata()
             pass(seconds = 5)
+            launch.controller.resume()
+            walkTo(launch, 47.71900, afterSeconds = 6)
+            assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            pass(seconds = 5)
+        }
+
+        assertGoesOn(pointCount = 3)
+    }
+
+    /** The last write of the metadata was before the break, and what says of its end is as fresh as that. */
+    @Test
+    fun aLongBreakTheHikerEndedOnAFullPhoneGoesOnToo() = runTest {
+        recordUntilTheProcessEnds { launch ->
+            launch.controller.pause()
+            runCurrent()
+            outage.blockMetadata()
+            pass(seconds = 600)
             launch.controller.resume()
             walkTo(launch, 47.71900, afterSeconds = 6)
             assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)

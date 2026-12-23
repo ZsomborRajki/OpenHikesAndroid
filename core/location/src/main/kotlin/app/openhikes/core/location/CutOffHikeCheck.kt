@@ -6,7 +6,6 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
 import javax.inject.Inject
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * A hike that was under way when the process carrying it ended. [canGoOn] says whether it may go on
@@ -33,12 +32,6 @@ class CutOffHikeCheck @Inject constructor(
     private val locationFeed: LocationFeed,
     private val clock: HikeClock
 ) {
-    /**
-     * While `true`, [find] would take a recording the hiker has paused for one still running, should
-     * the process end now: nothing at all could be written to say otherwise.
-     */
-    internal val wouldMissHikersPause: StateFlow<Boolean> = journal.isHikersPauseUnwritten
-
     suspend fun find(): CutOffHike? {
         val recording = journal.openSession()
         val walk = if (recording == null) cutOffWalk() else null

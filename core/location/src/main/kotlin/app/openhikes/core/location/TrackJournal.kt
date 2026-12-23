@@ -7,7 +7,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
-import app.openhikes.core.model.withPauseOpenAt
+import app.openhikes.core.model.withPauseClosedAt
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,7 +43,7 @@ import kotlinx.serialization.json.Json
  * in memory with what comes after it. It is tried again up to [MAX_FLUSH_RETRY_ATTEMPTS] times, and
  * one write that succeeds takes it all. The failed call throws all the same, and
  * [TrackJournalException.isKeptForRetry] tells its caller that nothing is lost yet. A cut whose
- * points could not be read from the track file waits the same way.
+ * points could not be read from the track file waits the same way; [cutsMade] says when it is made.
  *
  * Whatever is asked of the journal before a retry is due tries the write too, but spends no retry:
  * a hiker who walks on would use them up within seconds. Retries that run out are reported on
@@ -57,13 +57,13 @@ import kotlinx.serialization.json.Json
  * - **Points, then a pause.** The track goes first, so it may be ahead of the metadata by the last
  *   points or by an Auto-Pause's cut. The recording then looks as if it still went on, which one that
  *   paused by itself may.
- * - **A resume, then points.** Points taken after a resume wait in memory until it is on disk, so the
- *   track never holds one from after the pause or the stop the session is found with.
- * - **What the hiker decided** does not wait for a retry alone. A pause of theirs, a resume or a stop
- *   that the metadata could not take is marked in the track file at once ([TrackHoldMark]), and every
- *   read of the metadata takes that mark in. So nothing they paused goes on by itself, though points
- *   from before the pause may be missing. While not even the mark can be written,
- *   [isHikersPauseUnwritten] says so.
+ * - **A resume, then points.** Points taken after a resume wait in memory until it is on disk, so a
+ *   session found paused or stopped holds none from after that.
+ * - **What the hiker decided** does not wait for a retry alone. When the metadata cannot take a pause,
+ *   a resume or a stop, the track file is marked at once with whether the hiker holds the recording
+ *   ([TrackHoldMark]), and every read of the metadata takes that mark in. With room for neither, a
+ *   pause of theirs or their going on is not kept for a retry, which ends the recording and tells
+ *   them: the next process would do the opposite of what they asked.
  * - **A stop comes last**, once all the rest is on disk. One that fails is told to the hiker at once and
  *   leaves the recording paused, for them to stop again.
  */
@@ -108,15 +108,12 @@ class TrackJournal(
     /** [metadata] says more than its file: a pause or a resume, or the time of the last points written. */
     private var isMetadataUnsaved: Boolean = false
 
-    /** What the hiker last decided, while neither [metadata]'s file nor [holdMark] has it. */
-    private var unwrittenHold: RecordingHold? = null
-    private val hikersPauseUnwritten = MutableStateFlow(false)
+    /** Neither [metadata]'s file nor [holdMark] says yet that the recording goes on again. */
+    private var isResumeUnwritten: Boolean = false
+    private val cutCount = MutableStateFlow(0)
 
-    /**
-     * The hiker paused the recording and nothing on disk says so, because nothing can be written: a
-     * new process would take it for one still running.
-     */
-    internal val isHikersPauseUnwritten: StateFlow<Boolean> = hikersPauseUnwritten.asStateFlow()
+    /** Counts the times points were taken back, each of which leaves [takenPoints] without them. */
+    internal val cutsMade: StateFlow<Int> = cutCount.asStateFlow()
     private var lastFlushAtMonotonicMillis: Long? = null
     private var scheduledFlushJob: Job? = null
 
@@ -175,14 +172,14 @@ class TrackJournal(
                             TrackJournalCodec.encodePoints(carryingPoints)
                     }
                     writeAtomicFile(journalFile, initialBytes)
-                    val newTrack = OpenTrack(journalFile, handleFactory.open(journalFile)).also { track = it }
+                    val newTrack = openTrackFile().also { track = it }
                     newTrack.seekToEnd()
                     sessionGeneration += 1
                     consecutiveFlushFailures = 0
 
                     metadata = newMetadata
                     isMetadataUnsaved = false
-                    forgetHold()
+                    isResumeUnwritten = false
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
                     cancelScheduledFlush()
                     writeMetadata(newMetadata)
@@ -235,8 +232,9 @@ class TrackJournal(
     suspend fun resume(atEpochMillis: Long) = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {
-                openTrack().holdFromHere()
-                writeBoundary(RecordingHold(atEpochMillis, isHeld = false)) { it.goingOnFrom(atEpochMillis) }
+                openTrack().breaksBeforeNext = true
+                isResumeUnwritten = true
+                writeBoundary(atEpochMillis) { it.goingOnFrom(atEpochMillis) }
             }
         }
     }
@@ -438,7 +436,7 @@ class TrackJournal(
                     throw TrackJournalException.InvalidHeader("Journal header does not match metadata")
                 }
 
-                val reopened = OpenTrack(journalFile, handleFactory.open(journalFile))
+                val reopened = openTrackFile()
                 try {
                     val fileSize = reopened.seekToEnd()
                     val completeSize = TrackJournalCodec.HEADER_BYTE_COUNT +
@@ -458,7 +456,7 @@ class TrackJournal(
                     track = reopened
                     metadata = recoveredMeta
                     isMetadataUnsaved = false
-                    forgetHold()
+                    isResumeUnwritten = false
                     sessionGeneration += 1
                     consecutiveFlushFailures = 0
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
@@ -498,37 +496,47 @@ class TrackJournal(
         }
     }
 
+    private fun openTrackFile() = OpenTrack(journalFile, handleFactory.open(journalFile), onCut = { cutCount.value++ })
+
     private fun openTrack(): OpenTrack = track ?: throw TrackJournalException.Io("The recording journal is closed.")
 
     private fun pauseInternal(atEpochMillis: Long, byHiker: Boolean = false) =
-        writeBoundary(if (byHiker) RecordingHold(atEpochMillis, isHeld = true) else unwrittenHold) { current ->
-            current.copy(pausedIntervals = current.pausedIntervals.withPauseOpenAt(atEpochMillis, byHiker))
-        }
+        writeBoundary(atEpochMillis) { it.pausedFrom(atEpochMillis, byHiker) }
 
     /**
-     * Writes what waits, then the [change] a pause or a resume makes to the metadata. [hold] is what the
-     * hiker decided last, which must be on disk one way or the other.
+     * Writes what waits, then the [change] a pause or a resume makes to the metadata. What the hiker
+     * decided is on disk one way or the other when this answers, or it is not kept.
      */
-    private fun writeBoundary(hold: RecordingHold?, change: (TrackJournalMetadata) -> TrackJournalMetadata) {
+    private fun writeBoundary(atEpochMillis: Long, change: (TrackJournalMetadata) -> TrackJournalMetadata) {
         openTrack()
-        metadata = change(metadata ?: throw TrackJournalException.Io("No recording session is open."))
+        val before = metadata ?: throw TrackJournalException.Io("No recording session is open.")
+        val after = change(before)
+        metadata = after
         isMetadataUnsaved = true
-        unwrittenHold = hold
-        flushInternal()
+        try {
+            flushInternal()
+        } catch (error: TrackJournalException) {
+            val hold = RecordingHold(after.boundaryCount, atEpochMillis, isHeld = after.isHeldByHiker)
+            val isMarked = runCatching { holdMark.put(hold) }.isSuccess
+            if (isMarked) isResumeUnwritten = false
+            val isHikers = before.isHeldByHiker || after.isHeldByHiker
+            throw if (isMarked || !isHikers) {
+                error
+            } else {
+                TrackJournalException.Io(error.message ?: "Journal IO failed", error)
+            }
+        }
     }
+
+    private val TrackJournalMetadata.isHeldByHiker: Boolean
+        get() = isPausedByHiker || endedAtEpochMillis != null
 
     private fun saveMetadata(changed: TrackJournalMetadata) {
         val updated = changed.updatedNow()
         writeMetadata(updated)
         metadata = updated
         isMetadataUnsaved = false
-        unwrittenHold = null
-        track?.release()
-    }
-
-    private fun forgetHold() {
-        unwrittenHold = null
-        hikersPauseUnwritten.value = false
+        isResumeUnwritten = false
     }
 
     private fun hasUnsaved(): Boolean = track?.hasUnwritten == true || isMetadataUnsaved
@@ -555,33 +563,22 @@ class TrackJournal(
         try {
             runIo { writeUnsaved(openTrack) }
         } catch (error: TrackJournalException) {
-            markUnwrittenHold(openTrack)
             throw keptForRetryOrReported(error, retryDueAtMillis)
-        } finally {
-            hikersPauseUnwritten.value = unwrittenHold?.isHeld == true
         }
         consecutiveFlushFailures = 0
         savedBatchCount += 1
     }
 
-    /** Points, then the metadata, and once that says of a resume the points that waited for it. */
+    /** Points, then the metadata, and once that says of a resume the points taken since. */
     private fun writeUnsaved(openTrack: OpenTrack) {
         do {
-            if (openTrack.write()) {
+            if (openTrack.write(upToBreak = isResumeUnwritten)) {
                 metadata = metadata?.copy(tornTailBreakOffset = null)
                 isMetadataUnsaved = true
                 lastFlushAtMonotonicMillis = clock.monotonicMillis()
             }
             metadata?.let(::saveMetadata)
         } while (openTrack.hasUnwritten)
-    }
-
-    private fun markUnwrittenHold(openTrack: OpenTrack) {
-        val hold = unwrittenHold ?: return
-        if (runCatching { holdMark.put(hold) }.isSuccess) {
-            unwrittenHold = null
-            openTrack.release()
-        }
     }
 
     /**
@@ -693,7 +690,7 @@ class TrackJournal(
         sessionGeneration += 1
         track = null
         isMetadataUnsaved = false
-        forgetHold()
+        isResumeUnwritten = false
         metadata = null
         lastFlushAtMonotonicMillis = null
         consecutiveFlushFailures = 0

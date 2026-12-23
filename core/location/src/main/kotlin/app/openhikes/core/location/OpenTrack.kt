@@ -10,7 +10,12 @@ import java.io.IOException
  * The track file of the session under way, and the points on their way into it. [TrackJournal] says
  * when to write; nothing here is let go of by a write or a read that fails: it waits for the next.
  */
-internal class OpenTrack(private val file: File, private val handle: TrackJournalHandle) : Closeable {
+internal class OpenTrack(
+    private val file: File,
+    private val handle: TrackJournalHandle,
+    /** The points a cut takes back are gone from [points], perhaps long after it was asked for. */
+    private val onCut: () -> Unit
+) : Closeable {
     /** How much of the file is the session's. With [hasTornTail] the rest goes at the next write. */
     var byteCount: Long = 0L
         private set
@@ -18,10 +23,7 @@ internal class OpenTrack(private val file: File, private val handle: TrackJourna
     private val waiting = ArrayList<RecordingPoint>()
     private var waitingCut: WaitingCut? = null
 
-    /** How many of [waiting] were taken before the resume that the rest is held back for ([holdFromHere]). */
-    private var countBeforeResume: Int? = null
-
-    /** The next point begins a segment, for one before it was lost. */
+    /** The next point begins a segment: after a resume, or because one before it was lost. */
     var breaksBeforeNext: Boolean = false
 
     val waitingCount: Int get() = waiting.size
@@ -41,15 +43,6 @@ internal class OpenTrack(private val file: File, private val handle: TrackJourna
         breaksBeforeNext = false
     }
 
-    /** Holds back every point added from now on, until [release]. */
-    fun holdFromHere() {
-        if (countBeforeResume == null) countBeforeResume = waiting.size
-    }
-
-    fun release() {
-        countBeforeResume = null
-    }
-
     /**
      * Takes back every point so far after [cutoffEpochMillis]: from memory at once if the file can be
      * read, which says where they begin, else with the next write or read. Should another cut wait
@@ -59,14 +52,14 @@ internal class OpenTrack(private val file: File, private val handle: TrackJourna
         waitingCut = WaitingCut(cutoffEpochMillis, waiting.size)
     }
 
-    /** Writes and syncs what waits and is not held back; `false` with nothing to write. */
-    fun write(): Boolean {
+    /** Writes and syncs what waits, or only [upToBreak] if there is one; `false` with nothing to write. */
+    fun write(upToBreak: Boolean): Boolean {
         makeWaitingCut()
-        val count = countBeforeResume ?: waiting.size
-        if (count == 0 && !hasTornTail) return false
-        append(TrackJournalCodec.encodePoints(waiting.subList(0, count)))
-        waiting.subList(0, count).clear()
-        if (countBeforeResume != null) countBeforeResume = 0
+        val breakIndex = if (upToBreak) waiting.indexOfFirst { it.hasFlag(RecordingPointFlags.RESUMED) } else -1
+        val written = waiting.subList(0, if (breakIndex < 0) waiting.size else breakIndex)
+        if (written.isEmpty() && !hasTornTail) return false
+        append(TrackJournalCodec.encodePoints(written))
+        written.clear()
         return true
     }
 
@@ -108,6 +101,7 @@ internal class OpenTrack(private val file: File, private val handle: TrackJourna
         val taken = waiting.subList(0, cut.waitingCount)
         val found = TrackJournalCodec.decodeIndexedRecords(bytesWith(taken)).cutAfter(cut.cutoffEpochMillis)
         waitingCut = null
+        onCut()
         if (found == null) return
         val writtenCount = TrackJournalCodec.pointCount(byteCount)
         if (found.physicalIndex < writtenCount) {
@@ -118,14 +112,6 @@ internal class OpenTrack(private val file: File, private val handle: TrackJourna
         val leftCount = (found.physicalIndex - writtenCount).coerceAtLeast(0)
         taken.subList(leftCount, taken.size).clear()
         waiting.addAll(leftCount, found.retained)
-        countBeforeResume = countBeforeResume?.let { count ->
-            // A resume after the cut stays behind what it leaves; before it, all that it leaves is held back.
-            if (count < cut.waitingCount) {
-                count.coerceAtMost(leftCount)
-            } else {
-                count - cut.waitingCount + leftCount + found.retained.size
-            }
-        }
     }
 
     /** [waitingCount] of the points that waited when it was asked for; those added since are not its. */

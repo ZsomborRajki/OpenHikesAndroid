@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -296,6 +297,9 @@ internal class DefaultRecordingController @Inject constructor(
                     distanceUnit = settings.distanceUnit
                 )
             }
+        }
+        applicationScope.launch {
+            journal.cutsMade.drop(1).collect { engineMutex.withLock { autoPauseSupport.showWhatTheCutLeft() } }
         }
         applicationScope.launch {
             journal.backgroundFlushFailures.collect { failure ->

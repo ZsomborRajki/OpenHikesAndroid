@@ -196,6 +196,43 @@ class RecordingStorageOutageTest {
             assertThat(onDisk.points.map { it.hasFlag(RecordingPointFlags.RESUMED) }.indexOf(true)).isEqualTo(2)
         }
 
+    /** The points of the stand leave the map when they leave the journal, though nobody walks on. */
+    @Test
+    fun standingPointsTakenBackByARetryLeaveTheMapThen() = runRecording(autoPauseSeconds = 30.0) { launch ->
+        val outage = standUntilAutoPausedWithTheTrackUnreadable(launch)
+        assertThat(launch.controller.stats.value.pointCount).isEqualTo(4)
+
+        outage.end()
+        pass(seconds = 10)
+
+        assertGoesOn(launch, RecordingPhase.PAUSED)
+        assertJournalHoldsWhatIsShown(launch, pointCount = 2)
+    }
+
+    @Test
+    fun standingPointsLeaveTheMapToo_whenTheHikerResumedBeforeTheRetry() =
+        runRecording(autoPauseSeconds = 30.0) { launch ->
+            val outage = standUntilAutoPausedWithTheTrackUnreadable(launch)
+            pass(seconds = 1)
+            launch.controller.resume()
+            runCurrent()
+            walkTo(launch, 47.71890, afterSeconds = 2)
+            assertGoesOn(launch, RecordingPhase.RECORDING)
+            assertThat(launch.controller.stats.value.pointCount).isEqualTo(5)
+
+            outage.end()
+            pass(seconds = 10)
+            assertJournalHoldsWhatIsShown(launch, pointCount = 3)
+
+            // The next point follows the last one kept, not the one before the pause.
+            walkTo(launch, 47.71900, afterSeconds = 6)
+            pass(seconds = 6)
+            assertGoesOn(launch, RecordingPhase.RECORDING)
+            val onDisk = assertJournalHoldsWhatIsShown(launch, pointCount = 4)
+            assertThat(onDisk.points.map { it.hasFlag(RecordingPointFlags.RESUMED) })
+                .containsExactly(false, false, true, false).inOrder()
+        }
+
     @Test
     fun aStopWhileARetryWaitsSavesEveryPoint() = runRecording { launch ->
         walkTo(launch, 47.71842, afterSeconds = 6)
@@ -249,6 +286,19 @@ class RecordingStorageOutageTest {
         } finally {
             relaunched.end()
         }
+    }
+
+    /** Two points walked and two standing, which the Auto-Pause cannot take back yet. */
+    private suspend fun TestScope.standUntilAutoPausedWithTheTrackUnreadable(
+        launch: RecordingEngineLaunch
+    ): JournalOutage {
+        walkTo(launch, 47.71842, afterSeconds = 6)
+        walkTo(launch, 47.71882, afterSeconds = 12)
+        repeat(2) { walkTo(launch, 47.71882, afterSeconds = 12) }
+        val outage = JournalOutage(journalDir).apply { blockTrack() }
+        walkTo(launch, 47.71882, afterSeconds = 12)
+        assertGoesOn(launch, RecordingPhase.PAUSED)
+        return outage
     }
 
     private fun runRecording(

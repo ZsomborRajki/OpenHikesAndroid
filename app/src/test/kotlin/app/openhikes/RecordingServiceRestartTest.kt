@@ -139,31 +139,6 @@ class RecordingServiceRestartTest {
         Unit
     }
 
-    /** With nothing on disk to say that the hiker paused, a restart would go on recording. */
-    @Test
-    fun aServiceWhosePauseIsNowhereOnDiskAsksForNoRestartUntilItIsOrIsOver() = runBlocking {
-        val service = restarted.get()
-        recordingController.start()
-        assertThat(service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, 1))
-            .isEqualTo(Service.START_STICKY)
-
-        blockEveryWrite()
-        recordingController.pause()
-        assertThat(answerAskedForAgain(service, startId = 2)).isEqualTo(Service.START_NOT_STICKY)
-        assertThat(shadowOf(service).isStoppedBySelf).isFalse()
-        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-
-        // The hiker's Resume ends it before the disk takes anything.
-        recordingController.resume()
-        assertThat(answerAskedForAgain(service, startId = 3)).isEqualTo(Service.START_STICKY)
-
-        recordingController.pause()
-        assertThat(answerAskedForAgain(service, startId = 4)).isEqualTo(Service.START_NOT_STICKY)
-        allowWrites()
-        recordingController.flushJournal()
-        assertThat(answerAskedForAgain(service, startId = 5)).isEqualTo(Service.START_STICKY)
-    }
-
     @Test
     fun aRecordingGoesOnUnderItsNotificationWithTheTimeBetweenLeftOut() = runBlocking {
         leaveARecordingUnderWay()
@@ -423,35 +398,13 @@ class RecordingServiceRestartTest {
             )
             clock.advanceBy(Duration.ofSeconds(10))
         }
-        if (isPhoneFull) check(metadataCopy.mkdirs())
+        // Each write of the metadata makes a new copy first; a folder in its place refuses it.
+        if (isPhoneFull) check(File(journalDir, "${TrackJournal.METADATA_FILE_NAME}.tmp").mkdirs())
         val failure = runCatching {
             if (paused) journal.pause(clock.now().toEpochMilli(), byHiker = true)
             journal.close()
         }.exceptionOrNull()
         assertThat(failure != null).isEqualTo(isPhoneFull)
-    }
-
-    /** The new copy each write of the journal's metadata makes: a folder in its place refuses it. */
-    private val metadataCopy get() = File(journalDir, "${TrackJournal.METADATA_FILE_NAME}.tmp")
-    private val track get() = File(journalDir, TrackJournal.JOURNAL_FILE_NAME)
-    private val trackAside get() = File(journalDir, "track.aside")
-
-    private fun blockEveryWrite() {
-        check(metadataCopy.mkdirs() && track.renameTo(trackAside) && track.mkdirs())
-    }
-
-    private fun allowWrites() {
-        check(metadataCopy.delete() && track.delete() && trackAside.renameTo(track))
-    }
-
-    /** What the service answers the start it asks of itself, which Android would deliver. */
-    private suspend fun answerAskedForAgain(service: RecordingForegroundService, startId: Int): Int {
-        var asked: Intent? = null
-        waitUntil {
-            asked = asked ?: shadowOf(application).nextStartedService
-            asked != null
-        }
-        return service.onStartCommand(checkNotNull(asked) { "No new answer was offered" }, 0, startId)
     }
 
     private suspend fun leaveATrailBeingFollowed(): HikeId {

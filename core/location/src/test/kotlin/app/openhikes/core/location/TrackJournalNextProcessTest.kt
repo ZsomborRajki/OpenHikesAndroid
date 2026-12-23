@@ -59,6 +59,43 @@ class TrackJournalNextProcessTest {
         assertThat(nextProcess().points).isEmpty()
     }
 
+    /** A new process would record on, so nobody may take the recording for paused. */
+    @Test
+    fun aHikersPauseThatIsNowhereOnDiskIsNotKept() = runTest {
+        val journal = startJournal()
+        journal.append(pointAt(second = 1))
+        outage.blockMetadata()
+        outage.blockTrack()
+        assertThat(failureOf { journal.pause(at(second = 2), byHiker = true) }.isKeptForRetry).isFalse()
+
+        // Nobody waits for it, but the journal still writes it once it can.
+        outage.end()
+        journal.flush()
+        assertThat(nextProcess().metadata.isPausedByHiker).isTrue()
+    }
+
+    /** A new process would find it paused, and say nothing of a hike the hiker had paused. */
+    @Test
+    fun aResumeThatIsNowhereOnDiskIsNotKept() = runTest {
+        val journal = startJournal()
+        journal.pause(at(second = 2), byHiker = true)
+        outage.blockMetadata()
+        outage.blockTrack()
+
+        assertThat(failureOf { journal.resume(at(second = 5)) }.isKeptForRetry).isFalse()
+    }
+
+    /** Whatever a new process makes of those, it records nothing on against the hiker's word. */
+    @Test
+    fun anAutoPauseAndItsEndThatAreNowhereOnDiskAreKept() = runTest {
+        val journal = startJournal()
+        outage.blockMetadata()
+        outage.blockTrack()
+
+        assertThat(failureOf { journal.pause(at(second = 2)) }.isKeptForRetry).isTrue()
+        assertThat(failureOf { journal.resume(at(second = 5)) }.isKeptForRetry).isTrue()
+    }
+
     @Test
     fun anAutoPauseTheHikerMadeTheirOwnIsFoundAsTheirs() = runTest {
         val journal = startJournal()
@@ -116,6 +153,22 @@ class TrackJournalNextProcessTest {
         assertThat(found.metadata.goesOnByItself(clock.now().toEpochMilli())).isTrue()
         assertThat(found.metadata.pausedIntervals.single().endedAtEpochMillis).isEqualTo(at(second = 5))
         assertThat(found.points.map(::second)).containsExactly(1L, 6L).inOrder()
+    }
+
+    @Test
+    fun theEndOfAnAutoPauseIsFoundWithThePointsSinceToo() = runTest {
+        val journal = startJournal()
+        journal.append(pointAt(second = 1))
+        outage.blockMetadata()
+        failureOf { journal.pause(at(second = 2)) }
+        failureOf { journal.resume(at(second = 5)) }
+        failureOf {
+            journal.append(pointAt(second = 6, flags = RecordingPointFlags.RESUMED))
+            journal.flush()
+        }
+
+        assertThat(nextProcess().metadata.goesOnByItself(clock.now().toEpochMilli())).isTrue()
+        assertThat(nextProcess().points.map(::second)).containsExactly(1L, 6L).inOrder()
     }
 
     @Test
@@ -200,6 +253,50 @@ class TrackJournalNextProcessTest {
         journal.finish(at(second = 9))
         assertThat(nextProcess().metadata.endedAtEpochMillis).isEqualTo(at(second = 9))
         assertThat(openInNextProcess()).isNull()
+    }
+
+    /** Which came last is the order they were written in, whatever the clock says. */
+    @Test
+    fun aResumeInTheMillisecondOfThePauseIsFoundWithThePointsSince() = runTest {
+        val journal = startJournal()
+        journal.append(pointAt(second = 1))
+        journal.pause(at(second = 2), byHiker = true)
+        outage.blockMetadata()
+        failureOf { journal.resume(at(second = 2)) }
+        failureOf {
+            journal.append(pointAt(second = 6, flags = RecordingPointFlags.RESUMED))
+            journal.flush()
+        }
+
+        val found = nextProcess()
+        assertThat(found.points.map(::second)).containsExactly(1L, 6L).inOrder()
+        assertThat(found.metadata.goesOnByItself(clock.now().toEpochMilli())).isTrue()
+    }
+
+    @Test
+    fun aPauseInTheMillisecondOfTheResumeIsFoundToo() = runTest {
+        val journal = startJournal()
+        journal.pause(at(second = 2), byHiker = true)
+        journal.resume(at(second = 5))
+        outage.blockMetadata()
+        failureOf { journal.pause(at(second = 5), byHiker = true) }
+
+        assertThat(nextProcess().metadata.isPausedByHiker).isTrue()
+    }
+
+    @Test
+    fun aRecordingFromBeforePausesWereCountedIsReadAndTakesAMark() = runTest {
+        startJournal().close()
+        val metadataFile = File(dir, TrackJournal.METADATA_FILE_NAME)
+        val withoutCount = metadataFile.readText().replace(Regex(",\"boundaryCount\":\\d+"), "")
+        assertThat(withoutCount).isNotEqualTo(metadataFile.readText())
+        metadataFile.writeText(withoutCount)
+        assertThat(nextProcess().metadata.goesOnByItself(clock.now().toEpochMilli())).isTrue()
+
+        val journal = journal().also { it.reopenForAppending() }
+        outage.blockMetadata()
+        failureOf { journal.pause(at(second = 2), byHiker = true) }
+        assertThat(nextProcess().metadata.isPausedByHiker).isTrue()
     }
 
     @Test

@@ -220,8 +220,9 @@ internal class RecordingSessionRuntime(
             recordRecentPoint(point)
         }
         rawTraceDirty = true
-        lastAcceptedPoint = points.lastOrNull()
-        latestHorizontalAccuracyMeters = lastAcceptedPoint?.horizontalAccuracyMeters
+        // The next point begins a segment after a resume, so it does not follow the last one.
+        lastAcceptedPoint = points.lastOrNull().takeUnless { pendingResumeFlag }
+        latestHorizontalAccuracyMeters = points.lastOrNull()?.horizontalAccuracyMeters
         publishSnapshots()
     }
 

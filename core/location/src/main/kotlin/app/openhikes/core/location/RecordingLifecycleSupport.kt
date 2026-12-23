@@ -193,8 +193,7 @@ internal class RecordingLifecycleSupport(
         when {
             autoPauseSupport.isAutoPaused -> {
                 autoPauseSupport.takeOverAsManualPause()
-                val takenOverAtMillis = clock.now().toEpochMilli()
-                journalQueue.enqueue { journal.pauseSafely(takenOverAtMillis, byHiker = true) }
+                locationOffPause.pauseJournal(clock.now().toEpochMilli(), byHiker = true)
             }
             current.isCapturingFixes || current.isLocationOff -> pauseCapture(current)
             current.phase == RecordingPhase.PAUSED && current.recoveryState is RecordingRecoveryState.NeedsDecision ->
@@ -328,7 +327,6 @@ internal class RecordingLifecycleSupport(
         return if (hasLiveDrawableLeg) {
             RecordingStopStep.resolve(hasDrawableLeg = true, holdsKeepsakes = holdsKeepsakes)
         } else {
-            autoPauseSupport.cancelRefresh()
             journalQueue.drain()
             runCatching {
                 val points = journal.loadSession()?.points.orEmpty()
@@ -827,9 +825,9 @@ private class RecordingRegistrationGuard(
     }
 }
 
-private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long, byHiker: Boolean = false) {
+private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long) {
     try {
-        pause(atEpochMillis, byHiker)
+        pause(atEpochMillis)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: TrackJournalException) {
