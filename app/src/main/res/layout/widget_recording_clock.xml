@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The app's one XML layout: a clock that ticks by itself in a home screen widget exists only as
-     this view, and RemoteViews takes it only from a layout. See RecordingClock in TrailGlanceWidget.kt. -->
+     this view, and RemoteViews takes it only from a layout. See RecordingClock in TrailWidgetGlanceFoot.kt. -->
 <Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_recording_clock"
     android:layout_width="match_parent"
