@@ -178,6 +178,9 @@ interface RecordingController {
     /**
      * Starts a recording that begins with [carrying], the ground a walk handed over covered, or an
      * ordinary one for `null`. Either lets go of [unclaimedSeed]: a seed is one start's.
+     *
+     * Returns once it runs or has failed ([RecordingSessionState.failure]). A caller cancelled
+     * meanwhile, as when its screen closes, cancels only its own wait: the start is carried through.
      */
     suspend fun start(carrying: RecordingSeed?) {
         start()
@@ -188,6 +191,7 @@ interface RecordingController {
     /**
      * [onPermissionResult] for a start asked for with [carrying], which the start it lets through
      * begins with, and which a refusal keeps as [unclaimedSeed] for the recording screen's retry.
+     * Carried through like [start] when the caller is cancelled meanwhile.
      */
     suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
         onPermissionResult(grantedFine)

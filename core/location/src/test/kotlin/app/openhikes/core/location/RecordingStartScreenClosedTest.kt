@@ -1,0 +1,215 @@
+package app.openhikes.core.location
+
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingFailure
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * A start is carried through once asked for, though the hiker goes straight Back: closing the
+ * recording screen ends the coroutine that asked, and nothing else.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class RecordingStartScreenClosedTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private lateinit var journalDir: File
+    private val clock = TestClock()
+    private var openHandle: (File) -> TrackJournalHandle = ::FileTrackJournalHandle
+
+    @Before
+    fun setUp() {
+        journalDir = tempFolder.newFolder("journal")
+    }
+
+    @Test
+    fun aStartRunsThoughTheScreenClosedWhileItsDraftWasBeingMade() = recording {
+        startAndCloseTheScreen { controller.start() }
+
+        assertThatItRecords()
+    }
+
+    @Test
+    fun aStartLetThroughByThePermissionAnswerRunsThoughTheScreenClosed() = recording {
+        startAndCloseTheScreen { controller.onPermissionResult(grantedFine = true) }
+
+        assertThatItRecords()
+    }
+
+    @Test
+    fun aStartThatFailsAfterTheScreenClosedLeavesNothingForTheNextOneToResume() = recording {
+        hikeRepository.failingDraftClaims = 1
+        startAndCloseTheScreen { controller.start() }
+
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+        assertThat(controller.state.value.failure).isInstanceOf(RecordingFailure.Save::class.java)
+        assertThatNothingIsLeft()
+
+        clock.advanceBy(Duration.ofMinutes(2))
+        controller.start()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
+        assertThat(controller.state.value.sessionStartedAtEpochMillis).isEqualTo(clock.now().toEpochMilli())
+    }
+
+    @Test
+    fun aDiscardThatArrivesDuringTheStartEndsIt() = recording {
+        val draft = holdDraft()
+        val screen = testScope.launch { controller.start() }
+        testScope.runCurrent()
+        screen.cancel()
+        val discard = testScope.launch { controller.discard() }
+        testScope.runCurrent()
+        assertThat(discard.isCompleted).isFalse()
+
+        draft.complete(Unit)
+        testScope.runCurrent()
+
+        assertThat(discard.isCompleted).isTrue()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(serviceBridge.isRunning).isFalse()
+        assertThatNothingIsLeft()
+    }
+
+    @Test
+    fun aSecondStartWhileTheFirstIsUnderWayAddsNoRecording() = recording {
+        val draft = holdDraft()
+        val closed = testScope.launch { controller.start() }
+        testScope.runCurrent()
+        closed.cancel()
+        clock.advanceBy(Duration.ofSeconds(5))
+        val reopened = testScope.launch { controller.start() }
+        testScope.runCurrent()
+        val firstStartedAt = clock.now().minusSeconds(5).toEpochMilli()
+
+        draft.complete(Unit)
+        testScope.runCurrent()
+
+        assertThat(reopened.isCompleted).isTrue()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(controller.state.value.sessionStartedAtEpochMillis).isEqualTo(firstStartedAt)
+        assertThatItRecords()
+    }
+
+    @Test
+    fun anUnforeseenFailureReachesTheCallerThatWaits() = recording {
+        val unforeseen = UnsupportedOperationException("No such file system")
+        openHandle = { throw unforeseen }
+
+        val heard = runCatching { controller.start() }.exceptionOrNull()
+
+        assertThat(heard).isInstanceOf(UnsupportedOperationException::class.java)
+        assertThat(heard).hasMessageThat().isEqualTo(unforeseen.message)
+        assertThatNothingIsLeft()
+    }
+
+    /** The test fails on any exception that nothing catches, as the app would crash on it. */
+    @Test
+    fun anUnforeseenFailureWithNobodyWaitingEndsOnlyThatStart() = recording {
+        lateinit var screen: Job
+        openHandle = {
+            screen.cancel()
+            throw UnsupportedOperationException("No such file system")
+        }
+        screen = testScope.launch { controller.start() }
+        testScope.runCurrent()
+
+        assertThat(screen.isCancelled).isTrue()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(engineScopeIsActive()).isTrue()
+        assertThatNothingIsLeft()
+
+        openHandle = ::FileTrackJournalHandle
+        controller.start()
+        assertThatItRecords()
+    }
+
+    private class Launch(val testScope: TestScope, private val engine: RecordingEngineLaunch) {
+        val controller = engine.controller
+        val hikeRepository = engine.hikeRepository
+        val serviceBridge = engine.serviceBridge
+        val locationFeed = engine.locationFeed
+        private val journal = engine.journal
+
+        fun engineScopeIsActive(): Boolean = engine.scope.isActive
+
+        /** Holds a start between the journal it has written and the session it has yet to publish. */
+        fun holdDraft() = CompletableDeferred<Unit>().also { hikeRepository.createDraftGate = it }
+
+        suspend fun startAndCloseTheScreen(start: suspend () -> Unit) {
+            val draft = holdDraft()
+            val screen = testScope.launch { start() }
+            testScope.runCurrent()
+            assertThat(journal.openSession()).isNotNull()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+
+            screen.cancel()
+            testScope.runCurrent()
+            assertThat(screen.isCompleted).isTrue()
+
+            draft.complete(Unit)
+            testScope.runCurrent()
+        }
+
+        suspend fun assertThatItRecords() {
+            val started = controller.state.value
+            assertThat(started.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
+            assertThat(started.isRunning).isTrue()
+            assertThat(serviceBridge.isRunning).isTrue()
+            assertThat(locationFeed.activeProfile.value).isNotNull()
+            val sessionId = checkNotNull(started.sessionId)
+            assertThat(checkNotNull(journal.openSession()).sessionId).isEqualTo(sessionId)
+            assertThat(hikeRepository.getHike(HikeId(sessionId))?.isRecording).isTrue()
+
+            engine.emitFix(47.71842)
+            testScope.runCurrent()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(checkNotNull(journal.loadSession()).points).hasSize(1)
+        }
+
+        suspend fun assertThatNothingIsLeft() {
+            assertThat(controller.state.value.sessionId).isNull()
+            assertThat(controller.hasUnsettledRecording()).isFalse()
+            assertThat(journal.loadSession()).isNull()
+            assertThat(hikeRepository.drafts).isEmpty()
+        }
+    }
+
+    private fun recording(body: suspend Launch.() -> Unit) = runTest {
+        val engine = launchRecordingEngine(
+            dispatcher = StandardTestDispatcher(testScheduler),
+            journalDir = journalDir,
+            libraryStorage = LibraryStorage.Durable,
+            clock = clock,
+            journalHandles = { file -> openHandle(file) }
+        )
+        try {
+            Launch(this, engine).body()
+        } finally {
+            engine.end()
+        }
+    }
+}
