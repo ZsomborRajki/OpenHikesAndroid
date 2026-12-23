@@ -461,7 +461,8 @@ class OpenHikesWaterTileProviderTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempFolder.root, "vector-archives-state-${System.nanoTime()}.json"),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
         if (policy.allowsInteractiveRequests.value) {
             archivesManager.refresh()

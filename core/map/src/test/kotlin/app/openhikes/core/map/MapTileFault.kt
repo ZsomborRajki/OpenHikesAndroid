@@ -74,7 +74,8 @@ internal class MapTileFault(scope: TestScope, folder: File) {
             clock = clock,
             serverBaseUrl = "https://tiles.example",
             stateFile = folder.resolve("archives.json"),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = scope.backgroundScope
         ),
         tileNetworkPolicy = policy,
         browsedTiles = BrowsedVectorTiles(folder.resolve("browsed"), clock),

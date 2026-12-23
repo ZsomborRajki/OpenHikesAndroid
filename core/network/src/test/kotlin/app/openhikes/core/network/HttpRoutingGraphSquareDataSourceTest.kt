@@ -362,6 +362,7 @@ class HttpRoutingGraphSquareDataSourceTest {
             ),
             routing = listOf(VectorTileArchiveManifest.SquareArchive(routingArchive, generation = 1, zoom = 12))
         )
+        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val manager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
                 override suspend fun fetchManifest(): VectorTileArchiveManifest {
@@ -373,9 +374,9 @@ class HttpRoutingGraphSquareDataSourceTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempDir, "archives.json"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            applicationScope = scope
         )
-        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val dataSource = HttpRoutingGraphSquareDataSource(
             httpClient = OkHttpClient(),
             archivesManager = manager,

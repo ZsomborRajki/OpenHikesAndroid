@@ -21,6 +21,7 @@ import app.openhikes.core.network.PlaceSquaresAnswer
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -80,6 +81,17 @@ class LocalTrailStopGroundTest {
     }
 
     @Test
+    fun thePathUnderTheStopIsLookedForOnTheDefaultDispatcher() = runTest(dispatcher) {
+        val defaultDispatcher = WatchedDispatcher(StandardTestDispatcher(testScheduler))
+        val searchedOnDefault = mutableListOf<Boolean>()
+        val path = shorePath().watched { searchedOnDefault += defaultDispatcher.isRunning }
+        val ground = ground(graph = FakeTrailGraphProvider(graph = path), defaultDispatcher = defaultDispatcher)
+
+        assertThat(ground.trail(hut)).isEqualTo(TrailStopTrail.Named("Thumsee Shore Path"))
+        assertThat(searchedOnDefault.toSet()).containsExactly(true)
+    }
+
+    @Test
     fun aGraphNotYetOnTheDeviceIsUnreadAndNoGraphAtAllIsUnnamed() = runTest(dispatcher) {
         val notYet = FakeTrailGraphProvider(graph = null, cachedGraph = null)
         assertThat(ground(graph = notYet).trail(hut)).isEqualTo(TrailStopTrail.Unread)
@@ -130,13 +142,15 @@ class LocalTrailStopGroundTest {
         squares: PlaceSquareDataSource = RecordingPlaceSquares(PlaceSquaresAnswer.Uncovered),
         graph: FakeTrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         elevation: FakeRouteElevationSource = FakeRouteElevationSource(isAvailable = false),
-        config: LaunchConfig = LaunchConfig.Production
+        config: LaunchConfig = LaunchConfig.Production,
+        defaultDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
     ) = LocalTrailStopGround(
         placeSquares = squares,
         trailGraphProvider = graph,
         elevationSource = elevation,
         launchConfigHolder = LaunchConfigHolder(config),
-        ioDispatcher = StandardTestDispatcher(testScheduler)
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+        defaultDispatcher = defaultDispatcher
     )
 
     private fun place(name: String, at: GeoCoordinate) =
