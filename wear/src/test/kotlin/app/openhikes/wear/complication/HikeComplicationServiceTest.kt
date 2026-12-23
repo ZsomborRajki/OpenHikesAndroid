@@ -21,6 +21,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
@@ -41,6 +42,7 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [36], application = Application::class)
 class HikeComplicationServiceTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
+    private val units = FakeWatchDistanceUnitSource(DistanceUnit.IMPERIAL)
 
     @Test
     fun theServiceIsCreatedThroughHiltsBaseClass() {
@@ -51,11 +53,12 @@ class HikeComplicationServiceTest {
     private fun TestScope.service(watch: WatchRecordingState) = HikeComplicationService().also {
         val time = TestClock(WatchRecordingFixtures.START_MILLIS)
         it.clock = HikeClock(time)
-        it.units = { DistanceUnit.IMPERIAL }
+        it.units = units
         it.glances = WatchGlances(
             PhoneRecordingRepository(FakeWearableMessageLink(), time, backgroundScope),
             MutableStateFlow(watch),
             MutableStateFlow(null),
+            units,
             it.clock
         )
         ReflectionHelpers.callInstanceMethod<Unit>(
@@ -74,7 +77,7 @@ class HikeComplicationServiceTest {
         val hike = recording.timelineEntries.single().complicationData as ShortTextComplicationData
         val after = recording.defaultComplicationData as ShortTextComplicationData
         val now = Instant.ofEpochMilli(WatchRecordingFixtures.START_MILLIS)
-        assertThat(hike.text.getTextAt(context.resources, now).toString()).isEqualTo("5.4\u00A0km")
+        assertThat(hike.text.getTextAt(context.resources, now).toString()).isEqualTo("3.4\u00A0mi")
         assertThat(after.text.getTextAt(context.resources, now).toString()).isEqualTo("Hike")
     }
 

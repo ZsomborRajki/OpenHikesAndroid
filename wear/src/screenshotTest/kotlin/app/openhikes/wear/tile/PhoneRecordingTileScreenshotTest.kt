@@ -81,9 +81,9 @@ fun watchInterruptedTilePreview(context: Context): TilePreviewData = TilePreview
         resources = context.resources,
         watch = WatchRecordingState.Interrupted(
             distanceMeters = 5_230.0,
-            distanceUnit = DistanceUnit.METRIC,
             stoppedAtEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS
-        )
+        ),
+        distanceUnit = DistanceUnit.METRIC
     )
     val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
         phoneRecordingTileLayout(content = content, openApp = clickable(id = "open"), primary = null)
@@ -99,6 +99,7 @@ private fun phoneRecordingTilePreview(context: Context, state: WatchPhoneLinkSta
     val content = PhoneRecordingTileContent.from(
         resources = context.resources,
         state = state,
+        distanceUnit = DistanceUnit.METRIC,
         nowMonotonicMillis = WatchScreenshotFixtures.NOW_MONOTONIC_MILLIS
     )
     val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
@@ -116,6 +117,7 @@ private fun watchRecordingTilePreview(context: Context, walk: WatchRecordingStat
     val content = PhoneRecordingTileContent.fromWatch(
         resources = context.resources,
         active = walk,
+        distanceUnit = DistanceUnit.METRIC,
         nowEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS
     )
     val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {

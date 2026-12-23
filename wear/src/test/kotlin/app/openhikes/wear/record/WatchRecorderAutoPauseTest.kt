@@ -2,7 +2,6 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchWalkSender
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
@@ -103,7 +102,6 @@ class WatchRecorderAutoPauseTest {
                 UnconfinedTestDispatcher(test.testScheduler),
                 scope
             ),
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { isSwitchOn },
             clock = hikeClock,
             ioDispatcher = UnconfinedTestDispatcher(test.testScheduler),

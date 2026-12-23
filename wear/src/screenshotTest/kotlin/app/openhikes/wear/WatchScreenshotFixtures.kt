@@ -58,7 +58,6 @@ object WatchScreenshotFixtures {
             isRunning = !isPaused
         ),
         distanceMeters = 5_230.0,
-        distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
         hasFix = true,
         climbMeters = 342.0,
@@ -81,7 +80,6 @@ object WatchScreenshotFixtures {
     fun following(trail: WatchTrail = loopTrail, cue: ShownJunctionCue? = null): TrailFollowState = TrailFollowState(
         hikeId = trail.hikeId,
         title = trail.title,
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = true,
             coveredFraction = 0.25,

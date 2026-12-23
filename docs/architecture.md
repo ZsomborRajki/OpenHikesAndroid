@@ -832,14 +832,26 @@ own crash-safe journal and hands it to the phone's library.
   `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
   `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
   offer what it keeps). `settings` tells the watch whether the phone's
-  Auto-Pause and Junction Warnings switches are on (`WatchSettingsLink`): as the
-  phone app starts, when one is turned, and at each `recording/request`,
-  `trail/received`, `trail/check`, and `walk/offer`. The watch keeps each as it
-  last heard it (`KeptPhoneSwitch`), and until then as the phone's starts out:
+  Auto-Pause and Junction Warnings switches are on, and which unit the phone
+  shows distances in (`WatchSettingsLink`): as the phone app starts, when one
+  changes, and at each `recording/request`, `trail/received`, `trail/check`, and
+  `walk/offer`. The watch keeps each as it last heard it (`KeptPhoneSetting`,
+  in `noBackupFilesDir`), a message that leaves one out changes nothing of it,
+  and until the watch has heard the switches they are as the phone's start out:
   Auto-Pause on, Junction Warnings off. Only
   the walk transfer and `trail/map/request` start a phone app that is not running, so a watch that was out of
-  reach of a change can hold the old switch until then, or until the phone app
-  is next opened.
+  reach of a change can hold the old settings until then, or until the phone app
+  next runs. A new region starts it by itself (`LocaleChangedReceiver`), so a
+  watch in reach hears of a new unit with the phone app closed too.
+- **One distance unit on the watch (`WatchDistanceUnitSource`):** every figure
+  there is measured in meters and drawn in the unit of `settings`, whatever
+  unit came with a `recording` reading or a `trail`: the watch's own hike, the
+  phone's, the kept trails, the one followed, the tile, the watch face, the
+  ongoing activities, and what TalkBack reads. A new unit redraws them all. A
+  phone app from before `settings` said the unit still names one with each
+  reading of a hike under way and each trail, so the newer of those stands in
+  (`WatchDistanceUnit`); a watch that has never heard from a phone uses its own
+  region's.
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through

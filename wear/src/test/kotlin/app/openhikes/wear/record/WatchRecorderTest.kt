@@ -8,7 +8,6 @@ import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecording
@@ -83,7 +82,6 @@ class WatchRecorderTest {
             phone = phone,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,

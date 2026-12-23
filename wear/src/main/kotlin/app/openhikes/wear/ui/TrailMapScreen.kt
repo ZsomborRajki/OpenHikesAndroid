@@ -46,6 +46,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
 import app.openhikes.core.model.CompassPoint
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchMapPoint
@@ -69,6 +70,7 @@ internal fun TrailMapScreen(
     map: WatchTrailMap,
     pictures: TrailMapPictures,
     following: TrailFollowState?,
+    distanceUnit: DistanceUnit,
     position: State<WatchFollowPosition?>,
     heading: State<Double?>,
     onDismissCue: (Int) -> Unit,
@@ -99,20 +101,21 @@ internal fun TrailMapScreen(
                     // An old fix says nothing of where the hiker is now, as the gray dot shows.
                     val current = shownPosition.value?.takeUnless { isStale.value }
                     val direction = facing?.takeUnless { isStale.value }
-                    contentDescription = TrailMapSpeech.describe(resources, title, following, current, direction)
+                    contentDescription =
+                        TrailMapSpeech.describe(resources, title, following, distanceUnit, current, direction)
                 }
         )
         if (!isAmbient) {
             MapCredit(isShown = { drawn.isNotEmpty() })
             MapActionButton(camera, position)
-            if (following != null) MapNotice(following, onDismissCue)
+            if (following != null) MapNotice(following, distanceUnit, onDismissCue)
         }
     }
 }
 
 /** What the hiker has to know over the map: a turn coming up, or else that they are off the trail. */
 @Composable
-private fun BoxScope.MapNotice(following: TrailFollowState, onDismissCue: (Int) -> Unit) {
+private fun BoxScope.MapNotice(following: TrailFollowState, distanceUnit: DistanceUnit, onDismissCue: (Int) -> Unit) {
     val reading = following.reading
     val status = when {
         reading.hasReachedEnd -> R.string.follow_reached_end
@@ -129,7 +132,7 @@ private fun BoxScope.MapNotice(following: TrailFollowState, onDismissCue: (Int) 
     ) {
         val cue = following.cue
         if (cue != null) {
-            JunctionCueCard(cue, following, onDismissCue)
+            JunctionCueCard(cue, distanceUnit, onDismissCue)
         } else if (status != null) {
             Text(
                 text = stringResource(status),

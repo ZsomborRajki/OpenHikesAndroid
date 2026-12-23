@@ -27,14 +27,13 @@ class PhoneRecordingTileContentTest {
         state: WatchPhoneRecordingState,
         trail: String? = "Rinnkendlsteig",
         stale: Boolean = false,
-        meters: Double = 5_430.0,
-        unit: DistanceUnit = DistanceUnit.METRIC
+        meters: Double = 5_430.0
     ) = WatchPhoneLinkState().received(
         WatchPhoneRecording(
             state = state,
             elapsedSeconds = 3_900.0,
             distanceMeters = meters,
-            distanceUnit = unit,
+            distanceUnit = DistanceUnit.METRIC,
             trailName = trail,
             isTrailNameStale = stale,
             updatedAtEpochMillis = 1L
@@ -44,7 +43,12 @@ class PhoneRecordingTileContentTest {
 
     @Test
     fun aRecordingHikeShowsItsClockDistanceTrailAndPause() {
-        val content = PhoneRecordingTileContent.from(resources, held(WatchPhoneRecordingState.RECORDING), 60_000L)
+        val content = PhoneRecordingTileContent.from(
+            resources,
+            held(WatchPhoneRecordingState.RECORDING),
+            DistanceUnit.METRIC,
+            60_000L
+        )
 
         assertThat(content.title).isEqualTo("On phone")
         assertThat(content.headline).isEqualTo("1\u00A0h 06\u00A0min")
@@ -60,19 +64,21 @@ class PhoneRecordingTileContentTest {
     }
 
     /**
-     * The phone's unit is the one drawn and the one read: a hiker who walks in miles never sees
-     * `3.4 mi` and hears kilometers, nor sees feet and hears meters.
+     * The unit asked for is the one drawn and the one read, whatever unit came with the reading: a hiker
+     * who walks in miles never sees `3.4 mi` and hears kilometers, nor sees feet and hears meters.
      */
     @Test
     fun aHikeInMilesIsDrawnAndReadInMilesAndFeet() {
         val long = PhoneRecordingTileContent.from(
             resources,
-            held(WatchPhoneRecordingState.RECORDING, meters = 5_430.0, unit = DistanceUnit.IMPERIAL),
+            held(WatchPhoneRecordingState.RECORDING, meters = 5_430.0),
+            DistanceUnit.IMPERIAL,
             0L
         )
         val short = PhoneRecordingTileContent.from(
             resources,
-            held(WatchPhoneRecordingState.PAUSED, meters = 140.0, unit = DistanceUnit.IMPERIAL),
+            held(WatchPhoneRecordingState.PAUSED, meters = 140.0),
+            DistanceUnit.IMPERIAL,
             0L
         )
 
@@ -87,6 +93,7 @@ class PhoneRecordingTileContentTest {
         val content = PhoneRecordingTileContent.from(
             resources,
             held(WatchPhoneRecordingState.PAUSED, stale = true),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 600_000L
         )
 
@@ -105,7 +112,7 @@ class PhoneRecordingTileContentTest {
         val state = held(WatchPhoneRecordingState.RECORDING)
         val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = "s"))
 
-        val content = PhoneRecordingTileContent.from(resources, state.copy(wait = wait), 0L)
+        val content = PhoneRecordingTileContent.from(resources, state.copy(wait = wait), DistanceUnit.METRIC, 0L)
 
         assertThat(content.primaryAction).isNull()
         assertThat(content.primaryLabel).isEqualTo("Pausing…")
@@ -118,7 +125,7 @@ class PhoneRecordingTileContentTest {
         val state = held(WatchPhoneRecordingState.RECORDING)
             .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.FINISH_ON_PHONE))
 
-        val content = PhoneRecordingTileContent.from(resources, state, 0L)
+        val content = PhoneRecordingTileContent.from(resources, state, DistanceUnit.METRIC, 0L)
 
         assertThat(content.detail).isEqualTo("Finish this hike on your phone.")
         assertThat(content.trail).isNull()
@@ -128,8 +135,13 @@ class PhoneRecordingTileContentTest {
 
     @Test
     fun withoutAHikeTheTileExplainsAndOpensTheApp() {
-        val notRecording = PhoneRecordingTileContent.from(resources, WatchPhoneLinkState().checking().silent(), 0L)
-        val away = PhoneRecordingTileContent.from(resources, WatchPhoneLinkState().phoneLost(), 0L)
+        val notRecording = PhoneRecordingTileContent.from(
+            resources,
+            WatchPhoneLinkState().checking().silent(),
+            DistanceUnit.METRIC,
+            0L
+        )
+        val away = PhoneRecordingTileContent.from(resources, WatchPhoneLinkState().phoneLost(), DistanceUnit.METRIC, 0L)
 
         assertThat(notRecording.title).isEqualTo("OpenHikes")
         assertThat(notRecording.headline)
@@ -156,6 +168,7 @@ class PhoneRecordingTileContentTest {
             resources = resources,
             watch = walk,
             state = held(WatchPhoneRecordingState.RECORDING),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 0L,
             nowEpochMillis = WatchRecordingFixtures.START_MILLIS + 3_146_000L
         )
@@ -176,7 +189,13 @@ class PhoneRecordingTileContentTest {
     fun aPausedWatchHikeOffersResumeWithItsClockStill() {
         val walk = WatchRecordingFixtures.active(isPaused = true)
 
-        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+        val content = PhoneRecordingTileContent.fromWatch(
+            resources,
+            walk,
+            DistanceUnit.METRIC,
+            nowEpochMillis =
+            Long.MAX_VALUE / 2
+        )
 
         assertThat(content.title).isEqualTo("Watch paused")
         assertThat(content.headline).isEqualTo("12\u00A0min")
@@ -190,7 +209,13 @@ class PhoneRecordingTileContentTest {
     fun aWatchHikeThatPausedItselfSaysSoAndOffersResume() {
         val walk = WatchRecordingFixtures.active(isAutoPaused = true)
 
-        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+        val content = PhoneRecordingTileContent.fromWatch(
+            resources,
+            walk,
+            DistanceUnit.METRIC,
+            nowEpochMillis =
+            Long.MAX_VALUE / 2
+        )
 
         assertThat(content.title).isEqualTo("Auto-paused")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
@@ -202,7 +227,13 @@ class PhoneRecordingTileContentTest {
     fun aWatchHikePausedForEndedLocationOpensTheAppToResume() {
         val walk = WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true)
 
-        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+        val content = PhoneRecordingTileContent.fromWatch(
+            resources,
+            walk,
+            DistanceUnit.METRIC,
+            nowEpochMillis =
+            Long.MAX_VALUE / 2
+        )
 
         assertThat(content.title).isEqualTo("Watch paused")
         assertThat(content.primaryAction).isNull()
@@ -215,7 +246,13 @@ class PhoneRecordingTileContentTest {
     fun aWatchHikePausedWithTheStorageFullOpensTheAppThatSaysSo() {
         val walk = WatchRecordingFixtures.active(isPaused = true).copy(storageFull = true)
 
-        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+        val content = PhoneRecordingTileContent.fromWatch(
+            resources,
+            walk,
+            DistanceUnit.METRIC,
+            nowEpochMillis =
+            Long.MAX_VALUE / 2
+        )
 
         assertThat(content.title).isEqualTo("Watch paused")
         assertThat(content.headline).isEqualTo("12\u00A0min")
@@ -229,7 +266,13 @@ class PhoneRecordingTileContentTest {
     fun aWatchHikePausedForItsLostServiceOpensTheAppThatCanStartItAgain() {
         val walk = WatchRecordingFixtures.active(isPaused = true).copy(serviceRefused = true)
 
-        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+        val content = PhoneRecordingTileContent.fromWatch(
+            resources,
+            walk,
+            DistanceUnit.METRIC,
+            nowEpochMillis =
+            Long.MAX_VALUE / 2
+        )
 
         assertThat(content.primaryAction).isNull()
         assertThat(content.primaryLabel).isEqualTo("Open")
@@ -240,7 +283,7 @@ class PhoneRecordingTileContentTest {
     fun aWatchHikeRecordingWithTheStorageFullCanStillBePaused() {
         val walk = WatchRecordingFixtures.active().copy(storageFull = true)
 
-        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = 0L)
+        val content = PhoneRecordingTileContent.fromWatch(resources, walk, DistanceUnit.METRIC, nowEpochMillis = 0L)
 
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.PAUSE)
     }
@@ -251,6 +294,7 @@ class PhoneRecordingTileContentTest {
             resources = resources,
             watch = WatchRecordingState.Idle(),
             state = held(WatchPhoneRecordingState.RECORDING),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 60_000L,
             nowEpochMillis = 0L
         )
@@ -263,7 +307,6 @@ class PhoneRecordingTileContentTest {
     fun aWalkInterruptedWhenTheAppDiedShowsAndOpensTheAppOnIt() {
         val interrupted = WatchRecordingState.Interrupted(
             distanceMeters = 2_414.0,
-            distanceUnit = DistanceUnit.METRIC,
             stoppedAtEpochMillis = WatchRecordingFixtures.START_MILLIS
         )
 
@@ -271,6 +314,7 @@ class PhoneRecordingTileContentTest {
             resources = resources,
             watch = interrupted,
             state = WatchPhoneLinkState(),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 0L,
             nowEpochMillis = 0L
         )
@@ -289,8 +333,9 @@ class PhoneRecordingTileContentTest {
     fun aWalkThatWaitsOnTheHikerShowsWhateverKeptItWaiting() {
         val unsaved = PhoneRecordingTileContent.from(
             resources,
-            WatchRecordingState.Unsaved(1_000.0, DistanceUnit.METRIC),
+            WatchRecordingState.Unsaved(1_000.0),
             WatchPhoneLinkState(),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 0L,
             nowEpochMillis = 0L
         )
@@ -298,6 +343,7 @@ class PhoneRecordingTileContentTest {
             resources,
             WatchRecordingState.Unreadable(),
             WatchPhoneLinkState(),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 0L,
             nowEpochMillis = 0L
         )
@@ -315,8 +361,9 @@ class PhoneRecordingTileContentTest {
     fun aPhoneRecordingOutranksAnInterruptedWatchWalk() {
         val content = PhoneRecordingTileContent.from(
             resources = resources,
-            watch = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L),
+            watch = WatchRecordingState.Interrupted(1_000.0, 0L),
             state = held(WatchPhoneRecordingState.RECORDING),
+            distanceUnit = DistanceUnit.METRIC,
             nowMonotonicMillis = 60_000L,
             nowEpochMillis = 0L
         )
