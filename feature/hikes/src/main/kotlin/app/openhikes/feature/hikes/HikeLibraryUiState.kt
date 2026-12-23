@@ -33,7 +33,9 @@ data class HikeLibraryUiState(
     val importSummary: GpxImportBatchSummary? = null,
     val trackChoice: GpxTrackChoiceState? = null,
     val actionError: String? = null,
-    val pendingDeleteHike: HikeSummary? = null
+    val pendingDeleteHike: HikeSummary? = null,
+    /** Whether [pendingDeleteHike] has a link that deleting it stops. */
+    val pendingDeleteHasLink: Boolean = false
 )
 
 /**

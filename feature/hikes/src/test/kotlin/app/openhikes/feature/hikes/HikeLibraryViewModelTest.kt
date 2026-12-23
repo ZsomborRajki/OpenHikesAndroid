@@ -20,6 +20,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeHikeLinkRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -58,6 +59,7 @@ class HikeLibraryViewModelTest {
             mapClaimCoordinator = coordinator,
             routeHighlightState = RouteHighlightState(),
             mapFocusGate = MapFocusGate(),
+            hikeLinks = FakeHikeLinkRepository(),
             importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedState = SavedStateHandle()
@@ -112,6 +114,7 @@ class HikeLibraryViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             mapFocusGate = MapFocusGate(),
+            hikeLinks = FakeHikeLinkRepository(),
             importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedState = SavedStateHandle()
@@ -164,6 +167,7 @@ class HikeLibraryViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             mapFocusGate = MapFocusGate(),
+            hikeLinks = FakeHikeLinkRepository(),
             importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedState = SavedStateHandle()
@@ -270,6 +274,7 @@ class HikeLibraryViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = highlightState,
             mapFocusGate = MapFocusGate(),
+            hikeLinks = FakeHikeLinkRepository(),
             importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedState = SavedStateHandle()
@@ -398,6 +403,7 @@ class HikeLibraryViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             mapFocusGate = MapFocusGate(),
+            hikeLinks = FakeHikeLinkRepository(),
             importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedState = SavedStateHandle()
@@ -456,6 +462,7 @@ class HikeLibraryViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             mapFocusGate = gate,
+            hikeLinks = FakeHikeLinkRepository(),
             importLandings = landings,
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedState = SavedStateHandle()
@@ -636,6 +643,7 @@ class HikeLibraryViewModelTest {
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
         mapFocusGate = gate,
+        hikeLinks = FakeHikeLinkRepository(),
         importLandings = landings,
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         savedState = savedState
@@ -652,6 +660,7 @@ class HikeLibraryViewModelTest {
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
         mapFocusGate = MapFocusGate(),
+        hikeLinks = FakeHikeLinkRepository(),
         importLandings = GpxImportLandings(),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         savedState = SavedStateHandle()

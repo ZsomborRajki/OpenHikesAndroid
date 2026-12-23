@@ -40,7 +40,9 @@ package app.openhikes.core.common.storage
  *   a tap on Record or Make a Trail would keep the hiker as a new one for every later launch.
  * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
  *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
- *   page or Settings still works, since the tiles are outside the databases.
+ *   page or Settings still works, since the tiles are outside the databases;
+ * - the links hikes are shared by: none is made or stopped, and none is taken for a deleted hike's,
+ *   since the keys that stop them are kept beside the library;
  * - Trail Maker's stored draft and recent stops: on a temporary launch the draft repository neither
  *   reads from nor writes or clears the stand-in, leaving any real draft on disk untouched and
  *   refusing Keep for Later so the hiker is never led to believe a drawing was stored.

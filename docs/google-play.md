@@ -273,7 +273,7 @@ be shared” is not sharing either.
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
 | `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, the map tiles and elevation squares **around the hiker** for the cards of Map Modes, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. The map’s tiles along a trail sent to the watch are fetched when the watch asks for its map. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
-| `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
+| `openhikes.app` | The developer | Opening a shared link: nothing, only the link’s id. Sharing a hike by link: **the hike’s line and places** | When a shared link is opened; when the hiker taps *Share Link*. *Stop Sharing Link*, deleting a shared hike, and a later opening of the app that finishes either send a link’s id and key alone | First party: collected, not shared. Whoever the hiker sends the link to sees the hike by the hiker’s own action | §8 |
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates of the area shown, and **of the tiles around the hiker** for the cards of Map Modes | The map: only after the hiker picks the Liberty or OpenStreetMap style. The cards: **automatically**, when the hiker opens Map Modes with location allowed and the phone knows a position, whichever style is picked. OpenFreeMap is also asked for that style’s own files (style, symbols, lettering), which name no place. Without location or a position, OpenStreetMap’s card shows a fixed valley and OpenFreeMap is asked for nothing | The map is user-initiated: the hiker chose a style named for its provider. The cards: **shared**: opening Map Modes does not ask for the hiker’s area to be sent to a provider they have not picked | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed, and during a recording or a followed trail also with the app closed, and beside the forecast of a place looked up while following (not for following that Background Trail Tracking started, or that Android’s restart of the service brought back, until the app is opened); a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
 | `api.weather.gov` | U.S. National Weather Service | The same positions, in and near the United States | With each of those forecasts | **Shared**, for the same reason; a public government service is not the developer’s processor | §3 |
@@ -348,12 +348,12 @@ answers to the questions as they appear.
 | Topic | Answer | Why |
 |---|---|---|
 | Violence, sexuality, language, controlled substances, crude humor, gambling | No | None in the app. |
-| Users interact or exchange content | **Yes** (conservative) | A hike someone shared as a link shows its title, place names and notes as the sender wrote them, without moderation. Community trails show OpenStreetMap names and Wikimedia Commons photos from their contributors. ESRB defines *Users Interact* as “possible exposure to unfiltered/uncensored user-generated content”. |
-| Shares the user’s location with other users | No | Nothing shows a hiker’s location to anyone else. The Android app cannot create a shared link. |
+| Users interact or exchange content | **Yes** | A hiker can share a hike as a link, and a hike someone shared as a link shows its title, place names and notes as the sender wrote them, without moderation. Community trails show OpenStreetMap names and Wikimedia Commons photos from their contributors. ESRB defines *Users Interact* as “possible exposure to unfiltered/uncensored user-generated content”. |
+| Shares the user’s location with other users | **Yes** (conservative) | *Share Link* shows a saved hike’s line, places and day to anyone the hiker gives the link to. It never shows where the hiker is now, and nothing is shared until the hiker taps it. |
 | Digital purchases | No | The app sells nothing. |
 | Unrestricted internet access (a browser or search engine) | No | Links open in the device’s browser. The app’s own requests go only to the hosts in section 4. |
 
-Expected outcome: Everyone / PEGI 3, with *Users Interact*.
+Expected outcome: Everyone / PEGI 3, with *Users Interact* and *Shares Location*.
 
 ### 5.5 Target audience and content
 
@@ -387,9 +387,9 @@ Google’s definitions decide each answer (section 12, *Data safety section*):
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
 | Location → Approximate location | Yes | Yes | No | Optional | App functionality | Shared: the map tiles around the hiker, asked of OpenFreeMap and OpenStreetMap for their cards when Map Modes opens (section 4). Collected, not shared: map tile and grid-square coordinates sent to the developer, its processors, and the map providers the hiker picked. They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, Commons searched along a saved hike’s line, and Map Modes’ card tiles where one covers less than 3 km² (section 4, judgment 1). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §17 |
-| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §9, §12, §17 |
-| App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §12, §14, §17 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, Commons searched along a saved hike’s line, and Map Modes’ card tiles where one covers less than 3 km² (section 4, judgment 1). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, the line and places of a hike shared by link (judgment 9), a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §8, §9, §10, §17 |
+| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5); and the distance, climb and times of a hike shared by link (judgment 9). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §8, §9, §12, §17 |
+| App activity → Other user-generated content | Yes | No | No | Optional | App functionality | The title, place names and place notes of a hike shared by link (judgment 9), a hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §8, §12, §14, §17 |
 
 On the listing this reads: **data shared** — location, and health and fitness; **data collected**
 — location, health and fitness, and app activity. With the favorable Health Connect answer (judgment 6), health and fitness
@@ -403,8 +403,9 @@ leaves *data shared*.
   fact only the owner knows: **are the request logs of `tiles.openhikes.app` and `openhikes.app`
   (the servers’ own, and any CDN’s in front of them) deleted or anonymized within 90 days?**
   Google lets an app select the deletion badge if it provides a way to ask, or if it “automatically
-  initiate[s] deletion or anonymization of collected data within 90 days of collection”. Those logs
-  are all the developer holds: no account, no identifiers, and no hike ever reaches the developer.
+  initiate[s] deletion or anonymization of collected data within 90 days of collection”. Besides
+  those logs the developer holds only the hikes shared by link, with no account and no identifier:
+  *Stop Sharing Link* deletes one from the app, and the support address takes one down on request.
   The rest of what is collected reaches the hiker’s own devices,
   where the hiker deletes it, or the third parties in section 4.
   Kept map tiles (#338’s *Auto-Save Tiles*, and the recently viewed ones) are not collected data:
@@ -517,6 +518,14 @@ leaves *data shared*.
 8. **The review card is declared.** Google’s Play Core data safety note says the In-App Review
    library collects the rating and review the user enters, and Google publishes the review. Under
    Other user-generated content, that costs nothing more on the label.
+9. **A hike shared by link is collected, not shared.** *Share Link* sends the hike to
+   `openhikes.app`, the developer’s own server, and Cloudflare, which stores it, processes it on the
+   developer’s behalf. It is not ephemeral: it stays until the hiker stops the link. Whoever opens
+   the link sees the hike because the hiker sent it to them, a “specific user-initiated action,
+   where the user reasonably expects the data to be shared”, and the menu says beforehand that
+   anyone with the link can see it. The line is precise location, the figures and times are fitness
+   info, and the title, place names and notes are user-generated content. All three are declared as
+   collected already, so the label does not change.
 
 **Not declared, and why**
 
@@ -545,7 +554,9 @@ leaves *data shared*.
 - **Spoken junction cues** go to the device’s text-to-speech engine. They are generic directions
   such as “Keep left at the fork in 50 m” and carry no user data.
 - **Widgets, launcher shortcuts and notifications** stay on the device (§13).
-- **The shared-link id** names a hike someone else shared, not data of the person opening it.
+- **The id of a link the hiker opens** names a hike someone else shared, not data of the person
+  opening it. **The key of a link the hiker makes** is random, made for that link alone, and names
+  neither the hiker nor the phone.
 
 **Agreement with the privacy policy.** Each row above matches the privacy policy sections it names,
 and the policy names every host in section 4 with what it is sent and when. Checking it for this
@@ -781,7 +792,7 @@ and [Google Play’s photo and video permissions policy](https://support.google.
 does today. In particular:
 
 - there is no satellite map;
-- the app cannot publish a hike to community trails from the hiker’s account;
+- the app cannot publish a hike to community trails: a hike is shared as a file or by link;
 - there is no sync;
 - a hike recorded on the watch goes to the phone app, not to Health Connect.
 

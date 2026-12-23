@@ -44,3 +44,7 @@ OpenHikes for Android is free. It has no subscriptions or in-app purchases, sell
 ## 4. Source Code & License
 
 OpenHikes for Android is developed in the [OpenHikesAndroid repository](https://github.com/ZsomborRajki/OpenHikesAndroid).
+
+## 5. Sharing a Hike by Link
+
+**Share Link** on a hike makes a link that shows it at `openhikes.app` to anybody who has it, without review. Share only what you have the right to share, and nothing unlawful or that puts someone at risk. You choose who receives the link, and **Stop Sharing Link** on the hike deletes it. The developer may take down a link that breaks these terms. What a link holds is in the [privacy policy](privacy-policy.md), section 8. The Android app cannot publish a hike to the community trails.

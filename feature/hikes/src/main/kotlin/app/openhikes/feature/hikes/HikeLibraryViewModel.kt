@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
@@ -26,6 +27,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,6 +37,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -52,6 +56,7 @@ import kotlinx.coroutines.launch
  * as the hiker chose nothing else while the files were read: the moment they picked them is claimed
  * from [MapFocusGate] when the picker answers, so the trip to the picker and back is not a move.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 @Suppress("LongParameterList", "TooManyFunctions")
 class HikeLibraryViewModel @Inject constructor(
@@ -63,6 +68,7 @@ class HikeLibraryViewModel @Inject constructor(
     private val routeHighlightState: RouteHighlightState,
     private val mapFocusGate: MapFocusGate,
     private val importLandings: GpxImportLandings,
+    hikeLinks: HikeLinkRepository,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
     private val savedState: SavedStateHandle
 ) : ViewModel() {
@@ -92,16 +98,20 @@ class HikeLibraryViewModel @Inject constructor(
         status.copy(trackChoice = choice)
     }
 
+    private val pendingDelete = pendingDeleteHikeState.flatMapLatest { hike ->
+        if (hike == null) flowOf(null) else hikeLinks.observeHasLinks(hike.id).map { PendingDelete(hike, hasLink = it) }
+    }
+
     private val dialogAndModeState = combine(
         importState,
         actionErrorState,
-        pendingDeleteHikeState,
+        pendingDelete,
         isReorderingState
     ) { importing, actionError, pendingDelete, isReordering ->
         TransientLibraryState(
             importing = importing,
             actionError = actionError,
-            pendingDeleteHike = pendingDelete,
+            pendingDelete = pendingDelete,
             isReordering = isReordering
         )
     }
@@ -153,7 +163,8 @@ class HikeLibraryViewModel @Inject constructor(
             importSummary = transient.importing.summary,
             trackChoice = transient.importing.trackChoice,
             actionError = transient.actionError,
-            pendingDeleteHike = transient.pendingDeleteHike
+            pendingDeleteHike = transient.pendingDelete?.hike,
+            pendingDeleteHasLink = transient.pendingDelete?.hasLink == true
         )
     }.stateIn(
         scope = viewModelScope,
@@ -395,10 +406,12 @@ class HikeLibraryViewModel @Inject constructor(
         val trackChoice: GpxTrackChoiceState? = null
     )
 
+    private data class PendingDelete(val hike: HikeSummary, val hasLink: Boolean)
+
     private data class TransientLibraryState(
         val importing: ImportStatus,
         val actionError: String?,
-        val pendingDeleteHike: HikeSummary?,
+        val pendingDelete: PendingDelete?,
         val isReordering: Boolean
     )
 

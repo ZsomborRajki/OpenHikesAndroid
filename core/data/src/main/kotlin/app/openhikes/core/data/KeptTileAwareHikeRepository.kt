@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * [HealthConnectAwareHikeRepository], with the map tiles kept around a hike let go of when it no
- * longer needs them. [DurableLibraryHikeRepository] wraps it.
+ * longer needs them. [LinkAwareHikeRepository] wraps it.
  *
  * A deleted hike lets go of every tile it kept. An edited or reverted line lets go of the tiles
  * that no longer lie near it, as its corridor moved with it. Either way a tile another hike also

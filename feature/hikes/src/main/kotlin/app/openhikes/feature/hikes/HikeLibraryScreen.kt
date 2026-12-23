@@ -304,6 +304,7 @@ fun HikeLibraryScreen(
     uiState.pendingDeleteHike?.let { hike ->
         DeleteHikeConfirmationDialog(
             hikeTitle = hike.displayTitle,
+            hasLink = uiState.pendingDeleteHasLink,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
         )
@@ -783,12 +784,22 @@ internal fun LibraryBanner(
 }
 
 @Composable
-internal fun DeleteHikeConfirmationDialog(hikeTitle: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun DeleteHikeConfirmationDialog(
+    hikeTitle: String,
+    hasLink: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.HIKE_DELETE_DIALOG),
         title = { Text(text = stringResource(R.string.hikes_delete_dialog_title)) },
-        text = { Text(text = stringResource(R.string.hikes_delete_dialog_body, hikeTitle)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = stringResource(R.string.hikes_delete_dialog_body, hikeTitle))
+                if (hasLink) Text(text = stringResource(R.string.hike_link_delete_note))
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,

@@ -17,6 +17,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.HikeHealthExport
+import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderActionHandler
@@ -112,6 +113,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var hikeHealthExport: HikeHealthExport
+
+    @Inject
+    lateinit var hikeLinks: HikeLinkRepository
 
     @Inject
     lateinit var recordingCommandCoordinator: QuickSettingsRecordingCoordinator
@@ -216,6 +220,7 @@ class MainActivity : ComponentActivity() {
         hikeReminderController.onAppForegrounded()
         interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        hikeLinks.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()

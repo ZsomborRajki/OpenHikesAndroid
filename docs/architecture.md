@@ -185,8 +185,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   only the device-local database was damaged, the replacement starts with a
   copy of the healthy portable library and its photos. If only the portable
   database was damaged, recovery keeps the device’s Trail Maker drawing, recent
-  stops, and Health Connect links. Hike-local state is rebuilt from the restored
-  trails, and queued Health Connect changes from the damaged library are cleared.
+  stops, Health Connect links, and the keys of hikes shared by link. Hike-local
+  state is rebuilt from the restored trails, and queued Health Connect changes
+  from the damaged library are cleared.
   OpenHikes opens and checks the replacements before a journaled swap. An
   interrupted swap rolls back before the next Room open, and a committed swap
   opens the replacement on the next process launch. Both original databases,
@@ -201,12 +202,13 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   folder of their own in the cache, the recording engine records into its
   journal alone and keeps a stopped recording there, untouched, for the first
   launch that can save it (see below), Health Connect is neither filed with
-  nor written to, the Trail widget's selected and pinned snapshots and the
-  launcher's recent-hike shortcuts are left as they are, a paired watch is
-  offered no trail and its trail check goes unanswered, and *Back Up Library*
-  and *Restore Library* say the saved hikes can't be opened, and the first-run
-  tips do not take the hiker for a new one. Nor is a hike added to the
-  stand-in, where it would look saved and be gone at the next launch: GPX and
+  nor written to, no link to a hike is made or stopped, the Trail widget's
+  selected and pinned snapshots and the launcher's recent-hike shortcuts are
+  left as they are, a paired watch is offered no trail and its trail check goes
+  unanswered, and *Back Up Library* and *Restore Library* say the saved hikes
+  can't be opened, and the first-run tips do not take the hiker for a new one.
+  Nor is a hike added to the stand-in, where it would look saved and be gone at
+  the next launch: GPX and
   hike-archive imports, shared links, community trails and Trail Maker saves
   are refused, each saying so. A recording is the exception, because a hike
   under way cannot wait for a fixed library: `DefaultRecordingController`
@@ -784,6 +786,16 @@ decision diverges them:
   `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
   `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
+- **Sharing a hike by link:** `HikeLinkDocument` (`:core:common`) writes the
+  "openhikes.share" document whose specification OpenHikesWeb owns
+  (`src/lib/hikes/share-document.ts` there), held to its golden documents.
+  `HikeLinkKey` (`:core:model`) makes a link's key and works its id out from it.
+  `HttpHikeLinkPublisher` (`:core:network`) saves with `PUT` and stops with
+  `DELETE` at `/api/hikes/<id>`, the key as the bearer token.
+  `HikeLinkRepository` (`:core:data`) decides what is sent and stopped, and when
+  (its KDoc has the argument), over the device-local `hike_links` table.
+  `LinkAwareHikeRepository` stops a deleted hike's links, and `MainActivity`'s
+  `onStart` finishes the stops that could not reach the site.
 - **Google Play rating prompt:** `AppReviewPolicy` (`:core:model`) decides the
   two moments; callers ask through `AppReviewPrompt` (`:core:common`) with its
   `walkWasKept` and `walkWasEndedAndSaved` helpers. The recording screen and the
