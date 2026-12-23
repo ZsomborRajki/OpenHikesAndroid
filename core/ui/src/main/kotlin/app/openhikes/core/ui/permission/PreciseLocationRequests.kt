@@ -31,13 +31,28 @@ class PreciseLocationRequests(private val savedState: SavedStateHandle, private 
     internal var isQuestionDue = false
         private set
 
-    fun ask(action: String) {
+    /** Whether the tap was made on the screen before, and nothing here has looked at it yet. */
+    private var isHandedOver = false
+
+    /**
+     * [isHandedOver] for a tap made on another screen, which opened this one to do it: with nothing to
+     * ask, it goes on without waiting for this screen to have come in.
+     */
+    fun ask(action: String, isHandedOver: Boolean = false) {
         savedState[ACTION_KEY] = action
         questionsLeft = MAXIMUM_QUESTIONS
         isStillWanted = { true }
         isQuestionDue = true
+        this.isHandedOver = isHandedOver
         requestState.value = UUID.randomUUID().toString()
     }
+
+    /**
+     * Whether the tap was handed over, as only the first look at it is told. A screen that is shown
+     * again may be no more than what the Back gesture uncovers, and a tap still waiting on it goes on
+     * only once the hiker is there.
+     */
+    internal fun takeHandedOver(): Boolean = isHandedOver.also { isHandedOver = false }
 
     /** What waited for the answer that has come, and waits no longer: `null` when nothing did. */
     fun takeAnswered(): String? {
@@ -73,6 +88,7 @@ class PreciseLocationRequests(private val savedState: SavedStateHandle, private 
         savedState.remove<String>(ACTION_KEY)
         isStillWanted = { true }
         isQuestionDue = false
+        isHandedOver = false
         requestState.value = null
     }
 

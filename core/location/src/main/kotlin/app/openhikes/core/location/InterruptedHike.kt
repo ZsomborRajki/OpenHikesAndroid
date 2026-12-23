@@ -22,7 +22,7 @@ enum class HikeInterruption {
     /** Precise location is allowed, and Android took no request for it. */
     NO_LOCATION,
 
-    /** Android refused the service to a recording that had only just begun: there is none, and nothing to keep. */
+    /** A Start came to nothing, whatever kept it from beginning: there is no recording, and nothing to keep. */
     NOT_STARTED,
 
     /**

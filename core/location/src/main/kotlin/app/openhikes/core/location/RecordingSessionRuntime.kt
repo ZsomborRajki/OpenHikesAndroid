@@ -146,17 +146,23 @@ internal class RecordingSessionRuntime(
     @Volatile
     var carriedSeed: RecordingSeed? = null
 
-    /** A seed whose start failed before any session took it; see [RecordingController.unclaimedSeed]. */
-    @Volatile
-    var unclaimedSeed: RecordingSeed? = null
+    /** The session the start under way opened: the only one it may take back. */
+    var sessionOpenedByStart: String? = null
+
+    /** The seed of a start that failed before any session took it. */
+    val seedRetry = SeedRetry()
+    private var carriedSeedAskedAt: Int = 0
+    private var failedStarts: Int = 0
 
     /**
-     * Hands [seed] to the start about to be asked for, letting go of any seed an earlier start left
-     * unclaimed: every start is either that handoff's retry, passing it back in, or one of its own.
+     * Hands [seed] to the start asked for at [askedAt] ([SeedRetry.markAsked]), letting go of any seed
+     * an earlier start left unclaimed: every start is either that handoff's retry, passing it back in,
+     * or one of its own.
      */
-    fun takeSeedForStart(seed: RecordingSeed?) {
+    fun takeSeedForStart(seed: RecordingSeed?, askedAt: Int) {
         carriedSeed = seed?.takeIf { it.points.isNotEmpty() }
-        unclaimedSeed = null
+        carriedSeedAskedAt = askedAt
+        seedRetry.forget()
     }
 
     fun recordRecentPoint(point: RecordingPoint) {
@@ -309,7 +315,7 @@ internal class RecordingSessionRuntime(
         val previous = stateFlow.value
         if (previous.sessionId == null) {
             // A start that failed before a session took its seed keeps it for a retry.
-            carriedSeed?.let { unclaimedSeed = it }
+            carriedSeed?.let { seedRetry.keep(it, carriedSeedAskedAt) }
         }
         carriedSeed = null
         stateFlow.value = previous.copy(
@@ -317,7 +323,8 @@ internal class RecordingSessionRuntime(
             isAutoPaused = false,
             isLocationOff = false,
             failure = failure,
-            canRetrySave = pendingPreparedSave != null
+            canRetrySave = pendingPreparedSave != null,
+            failedStartId = if (previous.sessionId == null) ++failedStarts else null
         )
         notificationController.endRecording()
         onRecordingFailed?.invoke()

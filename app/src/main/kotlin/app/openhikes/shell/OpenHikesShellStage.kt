@@ -173,7 +173,7 @@ internal fun OpenHikesShellStage(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-        ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks)
+        ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks, navHostState)
     }
 }
 

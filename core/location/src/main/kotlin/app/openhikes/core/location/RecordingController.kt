@@ -59,7 +59,12 @@ data class RecordingSessionState(
      * Whether Android took the request for fixes since the recording last started or went on. A
      * capturing [phase] is published a moment earlier, while the start can still be refused.
      */
-    val isLocationConfirmed: Boolean = false
+    val isLocationConfirmed: Boolean = false,
+    /**
+     * Tells a start that failed before it had a session from the next one: that may fail in the same
+     * way before anyone saw that there was a next ([isStartLost]).
+     */
+    val failedStartId: Int? = null
 ) {
     val isActive: Boolean
         get() = when (phase) {
@@ -82,6 +87,17 @@ data class RecordingSessionState(
 
     val isCapturingFixes: Boolean
         get() = isActive && phase.isCapturingFixes
+
+    /**
+     * A Start came to nothing: there is no recording, and only this says so until the hiker dismisses
+     * it ([RecordingController.dismissFailure]) or starts again. Not one that ended on a location
+     * question: that no was the hiker's own, given where they were asked.
+     */
+    val isStartLost: Boolean
+        get() = phase == RecordingPhase.FAILED &&
+            sessionId == null &&
+            failure != RecordingFailure.LocationDenied &&
+            failure != RecordingFailure.PreciseLocationRequired
 
     /** Capturing, with the service and location behind it: no longer a start that may yet fail. */
     val isRunning: Boolean
@@ -173,11 +189,24 @@ interface RecordingController {
 
     fun consumeCompletedSave(hikeId: HikeId)
 
+    /**
+     * Whether a start asked for has yet to come to anything: [state] still reads idle until its
+     * recording is published or has failed, which may be long after the screen that asked closed.
+     *
+     * It is up before the start is under way and goes down only once [state] says what came of it,
+     * so whoever may begin nothing beside a recording reads this first and [state] after.
+     */
+    val isStartPending: Boolean
+        get() = false
+
     suspend fun start()
 
     /**
      * Starts a recording that begins with [carrying], the ground a walk handed over covered, or an
      * ordinary one for `null`. Either lets go of [unclaimedSeed]: a seed is one start's.
+     *
+     * Returns once it runs or has failed ([RecordingSessionState.failure]). A caller cancelled
+     * meanwhile, as when its screen closes, cancels only its own wait: the start is carried through.
      */
     suspend fun start(carrying: RecordingSeed?) {
         start()
@@ -188,6 +217,7 @@ interface RecordingController {
     /**
      * [onPermissionResult] for a start asked for with [carrying], which the start it lets through
      * begins with, and which a refusal keeps as [unclaimedSeed] for the recording screen's retry.
+     * Carried through like [start] when the caller is cancelled meanwhile.
      */
     suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
         onPermissionResult(grantedFine)
