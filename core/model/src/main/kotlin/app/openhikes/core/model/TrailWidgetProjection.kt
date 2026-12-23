@@ -37,7 +37,8 @@ object TrailWidgetProjection {
         widthPx: Double,
         heightPx: Double,
         insetPx: Double,
-        insetVerticalPx: Double = insetPx,
+        insetTopPx: Double = insetPx,
+        insetBottomPx: Double = insetPx,
         position: TrailWidgetPosition? = null
     ): ProjectedTrailGlyph? {
         val finitePolyline = if (widthPx > 0.0 && heightPx > 0.0) {
@@ -70,11 +71,12 @@ object TrailWidgetProjection {
         val boundsWidth = max(actualWidth, MIN_BOUNDS_EXTENT)
         val boundsHeight = max(actualHeight, MIN_BOUNDS_EXTENT)
         val availableWidth = max(widthPx - insetPx.coerceAtLeast(0.0) * HALF, 1.0)
-        val availableHeight = max(heightPx - insetVerticalPx.coerceAtLeast(0.0) * HALF, 1.0)
+        val top = insetTopPx.coerceAtLeast(0.0)
+        val availableHeight = max(heightPx - top - insetBottomPx.coerceAtLeast(0.0), 1.0)
         val scale = min(availableWidth / boundsWidth, availableHeight / boundsHeight)
         // Center on actual drawn extent so standing-still identical points stay centered.
         val originX = (widthPx - actualWidth * scale) / HALF
-        val originY = (heightPx - actualHeight * scale) / HALF
+        val originY = top + (availableHeight - actualHeight * scale) / HALF
 
         fun fit(point: WalkSharePoint): WalkSharePoint = WalkSharePoint(
             x = originX + (point.x - minX) * scale,

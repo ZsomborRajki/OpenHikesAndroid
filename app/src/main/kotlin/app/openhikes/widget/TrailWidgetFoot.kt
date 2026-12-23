@@ -6,7 +6,6 @@ import app.openhikes.core.model.statsProfile
 import app.openhikes.core.ui.format.TrailWidgetFooter
 import app.openhikes.widget.TrailStatsTextMeasure.Weight
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * The Trail widget's foot at one size and text scale: how tall the ribbon ([TrailRibbonRenderer])
@@ -18,8 +17,9 @@ import kotlin.math.min
  * up the arrival's words for its clock time, then the arrival, and then sets the lead smaller, down
  * to [LEAST_LEAD_SCALE]. A recording gives up its chip before its clock. TalkBack hears all of it.
  *
- * The trail's line is fitted clear of the foot and as far off the head, so it stays in the middle
- * ([lineInsetDp]). Sizes are in dp, and [leadSp] in sp.
+ * The trail's line is fitted clear of the foot and as far off the head, so it stays in the middle. A
+ * widget too short for that, or its words set too large, keeps it clear of the foot and lets it
+ * nearer the head ([lineTopInsetDp], [lineBottomInsetDp]). Sizes are in dp, and [leadSp] in sp.
  */
 internal data class TrailWidgetFoot(
     val sizeClass: TrailWidgetSizeClass,
@@ -31,8 +31,14 @@ internal data class TrailWidgetFoot(
     val arrival: ArrivalForm?,
     /** Whether the chip the header had no room for fits beside the clock. */
     val showsMetric: Boolean,
-    /** How far the trail's line keeps from the widget's top and bottom. */
-    val lineInsetDp: Float
+    /** How far the trail's line keeps from the widget's top. */
+    val lineTopInsetDp: Float,
+    /** How far the trail's line keeps from the widget's bottom: always clear of the foot. */
+    val lineBottomInsetDp: Float,
+    /** The width text has between the content's sides, and the height between its top and the foot. */
+    val contentWidthDp: Float,
+    val headHeightDp: Float,
+    val textScale: Float
 ) {
     /** How the arrival is written, longest first. */
     enum class ArrivalForm {
@@ -62,9 +68,9 @@ internal data class TrailWidgetFoot(
         /** The longest a clock reads on any hike the widget is likely to draw. */
         private const val WIDEST_CLOCK = "00:00:00"
 
-        /** The bottom line's height at standard text, and a line of text's height over its size. */
+        /** A line of text's height over its size, and the bottom line's height at standard text. */
+        const val LINE_HEIGHT_FACTOR = 1.35f
         private const val LINE_HEIGHT_DP = 20f
-        private const val LINE_HEIGHT_FACTOR = 1.35f
 
         /** Room for the launcher's rounding of each glyph, as [TrailStatsLayout] leaves. */
         private const val ROOM_SHARE = 0.97f
@@ -72,8 +78,8 @@ internal data class TrailWidgetFoot(
         /** What the trail's line keeps from the foot, in widths of its stroke: its end mark reaches 1.45. */
         private const val LINE_CLEARANCE_WIDTHS = 2f
 
-        /** However tall the foot, the trail's line keeps a quarter of the widget. */
-        private const val MOST_LINE_INSET_SHARE = 0.375f
+        /** The trail's line takes room from the head before it has less than this share of the widget. */
+        private const val LEAST_LINE_SHARE = 0.25f
 
         @Suppress("LongParameterList")
         fun of(
@@ -97,7 +103,11 @@ internal data class TrailWidgetFoot(
             val foot = if (hasRibbon && footer == null) ribbon.toFloat() else bottomPadding + bar + words
             val clear = foot + sizeClass.routeLineWidthDp * LINE_CLEARANCE_WIDTHS
             val leastInset = (sizeClass.paddingDp + LINE_EXTRA_INSET_DP).toFloat()
-            val line = LineFit(measure, scale, (widthDp - 2 * sizeClass.paddingDp) * ROOM_SHARE)
+            val lineBottomInset = max(leastInset, clear)
+            val lineTopInset = (heightDp * (1f - LEAST_LINE_SHARE) - lineBottomInset)
+                .coerceIn(leastInset, lineBottomInset)
+            val contentWidth = (widthDp - 2 * sizeClass.paddingDp) * ROOM_SHARE
+            val line = LineFit(measure, scale, contentWidth)
             return TrailWidgetFoot(
                 sizeClass = sizeClass,
                 ribbonHeightDp = ribbon,
@@ -105,7 +115,11 @@ internal data class TrailWidgetFoot(
                 leadSp = footer?.let(line::leadSp) ?: LEAD_SP,
                 arrival = footer?.let(line::arrival),
                 showsMetric = footer != null && line.fitsMetric(footer),
-                lineInsetDp = max(leastInset, min(clear, heightDp * MOST_LINE_INSET_SHARE))
+                lineTopInsetDp = lineTopInset,
+                lineBottomInsetDp = lineBottomInset,
+                contentWidthDp = contentWidth,
+                headHeightDp = heightDp - sizeClass.paddingDp - foot,
+                textScale = scale
             )
         }
 

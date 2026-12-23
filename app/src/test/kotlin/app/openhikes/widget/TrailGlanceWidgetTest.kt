@@ -27,6 +27,7 @@ import androidx.glance.LocalState
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.glance.appwidget.RemoteViewsRoot
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.semantics.SemanticsModifier
 import androidx.glance.semantics.SemanticsProperties
@@ -139,10 +140,19 @@ class TrailGlanceWidgetTest {
         onNode(hasText("arrive about")).assertDoesNotExist()
     }
 
-    /** The launcher inflates the clock from the app's layout, and ticks it from the recording's start. */
+    /** The bottom line is measured against the widget's width, which no fixed set of sizes tells. */
+    @Test
+    fun theWidgetIsDrawnToTheSizeItIsPlacedAt() {
+        assertThat(TrailGlanceWidget().sizeMode).isEqualTo(SizeMode.Exact)
+    }
+
+    /**
+     * The launcher inflates the clock from the app's layout, and ticks it from the recording's start.
+     * TalkBack can stop on it, and is told the time on it as it stands then.
+     */
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     @Test
-    fun aRecordingsClockTicksFromItsStartThroughAPauseAndIsLeftToTheSpokenSummary() = runTest {
+    fun aRecordingsClockTicksFromItsStartThroughAPauseAndReadsItsTimeToTalkBack() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val elapsedRealtimeMillis = SystemClock.elapsedRealtime()
         for (entry in listOf(
@@ -164,7 +174,10 @@ class TrailGlanceWidgetTest {
             val clock = descendants(views).filterIsInstance<Chronometer>().single()
             assertThat(clock.base).isEqualTo(elapsedRealtimeMillis - 2_040_000L)
             assertThat(clock.text.toString()).isEqualTo("34:00")
-            assertThat(clock.isImportantForAccessibility).isFalse()
+            assertThat(clock.isImportantForAccessibility).isTrue()
+            assertThat(clock.isScreenReaderFocusable).isTrue()
+            assertThat(clock.contentDescription.toString()).isEqualTo("34 minutes, 0 seconds")
+            assertThat(clock.accessibilityLiveRegion).isEqualTo(View.ACCESSIBILITY_LIVE_REGION_NONE)
             // The compact header has no room for the speed, so it stands beside the clock.
             assertThat(descendants(views).filterIsInstance<TextView>().map { it.text.toString() }).contains("4.9 km/h")
         }

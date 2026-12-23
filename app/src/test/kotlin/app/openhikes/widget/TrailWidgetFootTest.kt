@@ -36,8 +36,10 @@ class TrailWidgetFootTest {
         assertThat(bare.ribbonHeightDp).isEqualTo(0)
         assertThat(bare.bottomPaddingDp).isEqualTo(TrailWidgetSizeClass.COMPACT.paddingDp)
         // The trail's line keeps the place it has beside the sides.
-        assertThat(bare.lineInsetDp).isEqualTo(28f)
-        assertThat(ribbon.lineInsetDp).isEqualTo(28f)
+        for (foot in listOf(bare, ribbon)) {
+            assertThat(foot.lineTopInsetDp).isEqualTo(28f)
+            assertThat(foot.lineBottomInsetDp).isEqualTo(28f)
+        }
     }
 
     @Test
@@ -45,17 +47,26 @@ class TrailWidgetFootTest {
         val foot = foot(walk)
         assertThat(foot.bottomPaddingDp).isEqualTo(20)
         // The ribbon and its gap, the line of words, then twice the stroke.
-        assertThat(foot.lineInsetDp).isEqualTo(46f)
+        assertThat(foot.lineBottomInsetDp).isEqualTo(46f)
+        assertThat(foot.lineTopInsetDp).isEqualTo(46f)
 
         val bar = foot(walk, hasRibbon = false, hasBar = true)
         assertThat(bar.bottomPaddingDp).isEqualTo(TrailWidgetSizeClass.COMPACT.paddingDp)
-        assertThat(bar.lineInsetDp).isEqualTo(45f)
+        assertThat(bar.lineBottomInsetDp).isEqualTo(45f)
+        assertThat(bar.lineTopInsetDp).isEqualTo(45f)
     }
 
     @Test
-    fun theTrailsLineKeepsRoomHoweverTallTheWordsAreSet() {
-        val foot = foot(walk, fontScale = 3f)
-        assertThat(foot.lineInsetDp).isWithin(0.01f).of(COMPACT_DP * 0.375f)
+    fun theTrailsLineStaysClearOfTheWordsInTheSmallestWidgetAtTheLargestText() {
+        for (fontScale in listOf(1f, 2f)) {
+            val foot = foot(walk, widthDp = SMALLEST_DP, heightDp = SMALLEST_DP, fontScale = fontScale)
+            val wordsDp = maxOf(20f, TrailWidgetFoot.LEAD_SP * fontScale * 1.35f)
+            assertThat(foot.lineBottomInsetDp).isWithin(0.01f).of(foot.bottomPaddingDp + wordsDp + 6f)
+            // It takes its room from the head, and no more than the sides leave it.
+            assertThat(foot.lineTopInsetDp).isLessThan(foot.lineBottomInsetDp)
+            assertThat(foot.lineTopInsetDp).isAtLeast(28f)
+            assertThat(SMALLEST_DP - foot.lineTopInsetDp - foot.lineBottomInsetDp).isGreaterThan(20f)
+        }
     }
 
     @Test
@@ -87,19 +98,24 @@ class TrailWidgetFootTest {
         val large = foot(recording, hasRibbon = false, fontScale = 2f)
         assertThat(large.showsMetric).isFalse()
         assertThat(large.leadSp).isEqualTo(TrailWidgetFoot.LEAD_SP)
+        // Nor is there room for both in the smallest widget the launcher may place.
+        val smallest = foot(recording, widthDp = SMALLEST_DP, hasRibbon = false)
+        assertThat(smallest.showsMetric).isFalse()
+        assertThat(smallest.leadSp).isEqualTo(TrailWidgetFoot.LEAD_SP)
         assertThat(foot(walk).showsMetric).isFalse()
     }
 
     private fun foot(
         footer: TrailWidgetFooter?,
         widthDp: Float = COMPACT_DP,
+        heightDp: Float = COMPACT_DP,
         fontScale: Float = 1f,
         hasRibbon: Boolean = true,
         hasBar: Boolean = false
     ) = TrailWidgetFoot.of(
         sizeClass = TrailWidgetSizeClass.COMPACT,
         widthDp = widthDp,
-        heightDp = COMPACT_DP,
+        heightDp = heightDp,
         fontScale = fontScale,
         footer = footer,
         hasRibbon = hasRibbon,
@@ -109,5 +125,8 @@ class TrailWidgetFootTest {
 
     private companion object {
         const val COMPACT_DP = 155f
+
+        /** The least `trail_widget_info.xml` lets the widget be. */
+        const val SMALLEST_DP = 110f
     }
 }

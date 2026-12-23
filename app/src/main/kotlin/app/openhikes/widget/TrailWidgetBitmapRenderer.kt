@@ -76,7 +76,7 @@ object TrailWidgetBitmapRenderer {
     /**
      * Renders a transparent [Bitmap] with subtle cartographic grid lines, dotted paused stretches,
      * cased walked trail runs, and an optional live position marker. The line keeps [insetPx] from
-     * the sides and [insetVerticalPx] from the top and the bottom.
+     * the sides, [insetTopPx] from the top and [insetBottomPx] from the bottom.
      */
     @Suppress("LongParameterList")
     fun renderTrailBitmap(
@@ -89,7 +89,8 @@ object TrailWidgetBitmapRenderer {
         heightPx: Int,
         insetPx: Float,
         isDarkTheme: Boolean,
-        insetVerticalPx: Float = insetPx,
+        insetTopPx: Float = insetPx,
+        insetBottomPx: Float = insetPx,
         markEnds: Boolean = false,
         position: TrailWidgetPosition? = null
     ): Bitmap {
@@ -106,7 +107,8 @@ object TrailWidgetBitmapRenderer {
             widthPx = safeWidth,
             heightPx = safeHeight,
             insetPx = insetPx,
-            insetVerticalPx = insetVerticalPx,
+            insetTopPx = insetTopPx,
+            insetBottomPx = insetBottomPx,
             isDarkTheme = isDarkTheme,
             markEnds = markEnds,
             position = position
@@ -130,7 +132,8 @@ object TrailWidgetBitmapRenderer {
         heightPx: Int,
         insetPx: Float,
         isDarkTheme: Boolean,
-        insetVerticalPx: Float = insetPx,
+        insetTopPx: Float = insetPx,
+        insetBottomPx: Float = insetPx,
         markEnds: Boolean = false,
         position: TrailWidgetPosition? = null
     ) {
@@ -145,7 +148,8 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx,
             heightPx = heightPx,
             insetPx = insetPx,
-            insetVerticalPx = insetVerticalPx,
+            insetTopPx = insetTopPx,
+            insetBottomPx = insetBottomPx,
             casingArgb = when {
                 markEnds -> trailCasing(tintColorArgb)
                 isDarkTheme -> DARK_CASING_ARGB
@@ -173,7 +177,8 @@ object TrailWidgetBitmapRenderer {
         heightPx: Int,
         insetPx: Float,
         @ColorInt casingArgb: Int?,
-        insetVerticalPx: Float = insetPx,
+        insetTopPx: Float = insetPx,
+        insetBottomPx: Float = insetPx,
         markEnds: Boolean = false,
         position: TrailWidgetPosition? = null
     ) {
@@ -184,7 +189,8 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx.toDouble(),
             heightPx = heightPx.toDouble(),
             insetPx = insetPx.toDouble(),
-            insetVerticalPx = insetVerticalPx.toDouble(),
+            insetTopPx = insetTopPx.toDouble(),
+            insetBottomPx = insetBottomPx.toDouble(),
             position = position
         ) ?: return
 

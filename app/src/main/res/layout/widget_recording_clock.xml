@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The app's one XML layout: a clock that ticks by itself in a home screen widget exists only as
-     this view, and RemoteViews takes it only from a layout. See RecordingClock in TrailWidgetGlanceFoot.kt. -->
+     this view, and RemoteViews takes it only from a layout. See RecordingClock in TrailWidgetGlanceFoot.kt.
+     TalkBack can stop on it by itself, and then reads the time on it as Android words it. -->
 <Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_recording_clock"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:ellipsize="end"
     android:fontFeatureSettings="tnum"
-    android:importantForAccessibility="no"
+    android:importantForAccessibility="yes"
     android:maxLines="1"
+    android:screenReaderFocusable="true"
     android:textStyle="bold" />

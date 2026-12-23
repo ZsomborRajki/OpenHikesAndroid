@@ -84,7 +84,7 @@ internal fun TrailWidgetPreviewCard(
     val sizeClass = TrailWidgetSizeClass.fromDimensionsDp(size.width.value, size.height.value)
     val words = rememberFormatterWords()
     Surface(
-        shape = RoundedCornerShape(PREVIEW_CORNER_RADIUS_DP.dp),
+        shape = RoundedCornerShape(WIDGET_CORNER_RADIUS_DP.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
         modifier = modifier.size(size)
@@ -187,7 +187,7 @@ private fun PreviewRecordingContent(
                 .fillMaxSize()
                 .padding(sizeClass.paddingDp.dp)
         ) {
-            PreviewHeaderRow(metrics = metrics) {
+            PreviewHeaderRow(metrics = foot.headerChips(metrics, weather, units.temperature, hasIndicator = true)) {
                 PreviewRecordingLeading(
                     isCapturingFixes = snapshot.isCapturingFixes,
                     weather = weather,
@@ -213,10 +213,10 @@ private fun PreviewRecordingLeading(isCapturingFixes: Boolean, weather: SharedWe
             painter = painterResource(icon),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(PREVIEW_INDICATOR_DP.dp)
+            modifier = Modifier.size(HEADER_INDICATOR_DP.dp)
         )
         if (weather != null) {
-            Spacer(modifier = Modifier.width(PREVIEW_HEADER_GAP_DP.dp))
+            Spacer(modifier = Modifier.width(HEADER_GAP_DP.dp))
             Text(
                 text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -282,7 +282,8 @@ private fun PreviewTrailContent(
                     bottom = foot.bottomPaddingDp.dp
                 )
         ) {
-            PreviewHeaderRow(metrics = metrics) { PreviewWeatherLabel(weather, units) }
+            val chips = foot.headerChips(metrics, weather, units.temperature)
+            PreviewHeaderRow(metrics = chips) { PreviewWeatherLabel(weather, units) }
             Spacer(modifier = Modifier.weight(1f))
             if (footer != null) PreviewFooterLine(footer = footer, foot = foot)
             snapshot.barFraction?.let { fraction ->
@@ -367,7 +368,8 @@ private fun rememberPreviewTrailBitmap(
             widthPx = widthPx,
             heightPx = heightPx,
             insetPx = (sizeClass.paddingDp + TrailWidgetFoot.LINE_EXTRA_INSET_DP) * density,
-            insetVerticalPx = foot.lineInsetDp * density,
+            insetTopPx = foot.lineTopInsetDp * density,
+            insetBottomPx = foot.lineBottomInsetDp * density,
             isDarkTheme = isDarkTheme,
             markEnds = markEnds,
             position = position
@@ -465,13 +467,15 @@ private fun PreviewFooterTrailing(text: String) {
 
 @Composable
 private fun PreviewFooterGlyph(icon: Int, tint: Color) {
-    Icon(
-        painter = painterResource(icon),
-        contentDescription = null,
-        tint = tint,
-        modifier = Modifier.size(TrailWidgetFoot.GLYPH_DP.dp)
-    )
-    Spacer(modifier = Modifier.width(TrailWidgetFoot.GLYPH_GAP_DP.dp))
+    Row {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(TrailWidgetFoot.GLYPH_DP.dp)
+        )
+        Spacer(modifier = Modifier.width(TrailWidgetFoot.GLYPH_GAP_DP.dp))
+    }
 }
 
 @Composable
@@ -512,13 +516,13 @@ private fun PreviewHeaderRow(metrics: List<FormattedTrailWidgetMetric>, leading:
                             painter = painterResource(iconForMetric(metric.kind)),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(PREVIEW_METRIC_ICON_DP.dp)
+                            modifier = Modifier.size(TrailWidgetFoot.GLYPH_DP.dp)
                         )
-                        Spacer(modifier = Modifier.width(PREVIEW_METRIC_GAP_DP.dp))
+                        Spacer(modifier = Modifier.width(TrailWidgetFoot.GLYPH_GAP_DP.dp))
                         Text(
                             text = metric.value,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = PREVIEW_METRIC_SP.sp,
+                                fontSize = TrailWidgetFoot.TRAILING_SP.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -567,12 +571,6 @@ internal fun PreviewEmptyContent(isPinnedMissing: Boolean) {
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val SECONDS_PER_HOUR = 3_600L
-private const val PREVIEW_CORNER_RADIUS_DP = 24
-private const val PREVIEW_INDICATOR_DP = 12
-private const val PREVIEW_HEADER_GAP_DP = 5
-private const val PREVIEW_METRIC_ICON_DP = 11
-private const val PREVIEW_METRIC_GAP_DP = 3
-private const val PREVIEW_METRIC_SP = 11
 private const val PREVIEW_EMPTY_PADDING_DP = 10
 private const val PREVIEW_EMPTY_ICON_DP = 24
 private const val PREVIEW_EMPTY_GAP_DP = 4

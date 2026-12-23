@@ -160,13 +160,15 @@ private fun GlanceFooterTrailing(text: String) {
 
 @Composable
 private fun GlanceFooterGlyph(icon: Int, tint: ColorProvider) {
-    Image(
-        provider = ImageProvider(icon),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(tint),
-        modifier = GlanceModifier.size(TrailWidgetFoot.GLYPH_DP.dp)
-    )
-    Spacer(modifier = GlanceModifier.width(TrailWidgetFoot.GLYPH_GAP_DP.dp))
+    Row {
+        Image(
+            provider = ImageProvider(icon),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(tint),
+            modifier = GlanceModifier.size(TrailWidgetFoot.GLYPH_DP.dp)
+        )
+        Spacer(modifier = GlanceModifier.width(TrailWidgetFoot.GLYPH_GAP_DP.dp))
+    }
 }
 
 /**

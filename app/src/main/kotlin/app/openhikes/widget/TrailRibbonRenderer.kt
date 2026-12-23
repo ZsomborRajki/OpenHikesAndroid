@@ -8,7 +8,10 @@ import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import app.openhikes.core.model.TrailStatsProfile
+import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * Draws the Trail widget's ribbon: the shape of the route's climb as a low silhouette along the
@@ -62,15 +65,13 @@ internal object TrailRibbonRenderer {
         val canvas = Canvas(bitmap)
         val tint = tintColorArgb or Color.BLACK
         geometry.spanOf(behind)?.let { span ->
-            canvas.save()
-            canvas.clipRect(span)
-            draw(canvas, geometry, withAlpha(tint, BEHIND_ALPHA), tint)
-            canvas.restore()
+            canvas.withClip(span) {
+                draw(this, geometry, withAlpha(tint, BEHIND_ALPHA), tint)
+            }
         }
         profile.position?.let { position ->
             val radius = MARK_DIAMETER_DP * density / 2f
-            val x = geometry.markX(position)
-            val y = geometry.y(position)
+            val (x, y) = geometry.mark(position)
             canvas.drawCircle(x, y, geometry.markReach, fill(trailMarkGround(tint)))
             canvas.drawCircle(x, y, radius, fill(tint))
         }
@@ -129,6 +130,7 @@ internal object TrailRibbonRenderer {
         val heightPx = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val edgeWidth = EDGE_WIDTH_DP * density
         val markReach = MARK_RING_DIAMETER_DP * density / 2f
+        private val corner = WIDGET_CORNER_RADIUS_DP * density
         private val inset = sideInsetPx.coerceIn(0f, this.widthPx / 2f)
         private val routeWidth = this.widthPx - inset * 2f
         private val top = TOP_INSET_DP * density
@@ -136,11 +138,23 @@ internal object TrailRibbonRenderer {
 
         fun x(share: Double): Float = inset + share.coerceIn(0.0, 1.0).toFloat() * routeWidth
 
-        fun y(share: Double): Float = top + (1f - profile.levelAt(share).toFloat()) * rise
-
-        /** Held inside the ribbon at either end of it, where half the dot would be cut off. */
-        fun markX(share: Double): Float =
-            if (widthPx > markReach * 2f) x(share).coerceIn(markReach, widthPx - markReach) else x(share)
+        /**
+         * Where the hiker's dot stands: on the line, or as near it as the whole dot fits inside the
+         * widget's edge and its rounded corners. A trail's start is often both its end of the ribbon
+         * and its lowest ground, right in a corner.
+         */
+        fun mark(share: Double): Pair<Float, Float> {
+            val x = x(share)
+            val y = top + (1f - profile.levelAt(share).toFloat()) * rise
+            val side = min(corner, widthPx / 2f)
+            val centerX = x.coerceIn(side, widthPx - side)
+            val centerY = min(y, heightPx - corner)
+            val distance = hypot(x - centerX, y - centerY)
+            val most = corner - markReach
+            if (distance <= most) return x to y
+            val pull = most / distance
+            return centerX + (x - centerX) * pull to centerY + (y - centerY) * pull
+        }
 
         /** The points along the top of each walked piece, level from the route's two ends to the sides. */
         fun runs(): List<List<Pair<Float, Float>>> {

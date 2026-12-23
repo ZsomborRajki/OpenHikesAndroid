@@ -170,12 +170,18 @@ fun SharedTrailSnapshot.secondsLeftStatedAt(nowEpochMillis: Long): Double? {
  * The part of the route behind the hiker, as shares of its length, or `null` with no position on it.
  *
  * By where they are and not by how much they have covered, which says how much was walked and not
- * where. A walk back to the stored start has the rest of the route behind it; a trail followed with
- * no walk, or with no direction decided, reads as going for the stored end.
+ * where. A walk back to the stored start has the rest of the route behind it, and a trail followed
+ * with no walk reads as going for the stored end. A walk whose direction is not decided yet has an
+ * empty part behind it: what is left of it may already be told as the way back ([WalkTimeLeft]).
  */
 val SharedTrailSnapshot.shareBehind: ClosedFloatingPointRange<Double>?
     get() = fractionComplete?.let { position ->
-        if (walk?.direction == TrailWalkDirection.TOWARDS_START) position..1.0 else 0.0..position
+        val walk = walk ?: return@let 0.0..position
+        when (walk.direction) {
+            TrailWalkDirection.TOWARDS_END -> 0.0..position
+            TrailWalkDirection.TOWARDS_START -> position..1.0
+            null -> position..position
+        }
     }
 
 /**

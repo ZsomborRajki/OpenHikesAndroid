@@ -22,8 +22,9 @@ import java.util.Locale
  *
  * **The clock is the one thing here that moves.** The launcher ticks it between two redraws, at no
  * cost to the app. It is the session's clock, which a pause does not stop, as on the recording
- * screen: the glyph that leads the top line says the recording is paused. TalkBack is given when the
- * clock started instead, which stays true however long ago the widget was drawn.
+ * screen: the glyph that leads the top line says the recording is paused. The widget's one spoken
+ * summary is written when it is drawn, so it says when the clock started, which stays true. TalkBack
+ * reads the time on the clock from the clock itself.
  *
  * **The arrival goes when it has passed**, and the time left with it, as on the Trail Stats widget:
  * the line then says the distance left, which claims nothing about the clock.

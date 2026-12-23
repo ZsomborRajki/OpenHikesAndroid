@@ -123,6 +123,24 @@ fun TrailWidgetPausedRecordingMediumDarkPreview() {
     )
 }
 
+/** The least size a launcher may place, with the text at its largest: the route stays off the words. */
+@PreviewTest
+@Preview(
+    name = "Trail Widget Walking Smallest Font Scale 200",
+    showBackground = true,
+    widthDp = 142,
+    heightDp = 142,
+    fontScale = 2.0f
+)
+@Composable
+fun TrailWidgetWalkingSmallestFontScale200Preview() {
+    WidgetPreviewHost(
+        entry = TrailWidgetPreviewData.followedTrailEntry(),
+        size = DpSize(110.dp, 110.dp),
+        darkTheme = false
+    )
+}
+
 @PreviewTest
 @Preview(
     name = "Trail Widget Empty Font Scale 200",

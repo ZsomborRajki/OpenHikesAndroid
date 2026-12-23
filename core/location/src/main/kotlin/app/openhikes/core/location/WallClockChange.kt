@@ -16,8 +16,8 @@ import kotlinx.coroutines.launch
  * fix, which a hiker at rest or a paused recording does not get. Each is posted or written at most
  * once for one change, whether this or the next fix comes first.
  *
- * Android's 12/24-hour switch sends the same word with no change in the time: then the widgets are
- * only drawn again.
+ * Android's 12/24-hour switch sends the same word with no change in the time, and a new time zone
+ * changes only how it reads: then the widgets are only drawn again.
  */
 @Singleton
 class WallClockChange @Inject constructor(

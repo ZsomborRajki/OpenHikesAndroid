@@ -107,13 +107,15 @@ import kotlinx.coroutines.withContext
  * Recording always outranks trail following (active or paused, pinned or unconfigured) so the
  * Home Screen, Live Update notification, Quick Settings tile, and Map Activity Capsule never
  * disagree about which outing is active.
+ *
+ * The sizes are exact rather than responsive, as the Trail Stats widget's are: the map and the
+ * ribbon are bitmaps drawn to the widget's real size, and [TrailWidgetFoot] measures the bottom line
+ * against its real width. The provider lets it be placed as small as 110 by 110 dp.
  */
 class TrailGlanceWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(COMPACT_SIZE, MEDIUM_SIZE, LARGE_SIZE)
-    )
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideTrailWidgetSession(context, id, TrailDrawing)
@@ -148,6 +150,8 @@ class TrailGlanceWidget : GlanceAppWidget() {
 
     companion object {
         val PINNED_HIKE_ID_KEY = stringPreferencesKey("pinned_hike_id")
+
+        /** A size of each class, as the previews and the tests draw it. */
         val COMPACT_SIZE = DpSize(155.dp, 155.dp)
         val MEDIUM_SIZE = DpSize(300.dp, 155.dp)
         val LARGE_SIZE = DpSize(300.dp, 300.dp)
@@ -443,7 +447,8 @@ private fun RecordingGlanceContent(
         widthPx = (size.width.value * density).roundToInt(),
         heightPx = (size.height.value * density).roundToInt(),
         insetPx = (sizeClass.paddingDp + TrailWidgetFoot.LINE_EXTRA_INSET_DP) * density,
-        insetVerticalPx = foot.lineInsetDp * density,
+        insetTopPx = foot.lineTopInsetDp * density,
+        insetBottomPx = foot.lineBottomInsetDp * density,
         isDarkTheme = isDarkTheme
     )
 
@@ -460,7 +465,7 @@ private fun RecordingGlanceContent(
                 .padding(sizeClass.paddingDp.dp)
         ) {
             WidgetHeaderRow(
-                metrics = metrics,
+                metrics = foot.headerChips(metrics, weather, units.temperature, hasIndicator = true),
                 leading = {
                     RecordingHeaderLeading(
                         isCapturingFixes = snapshot.isCapturingFixes,
@@ -488,7 +493,7 @@ private fun RecordingHeaderLeading(isCapturingFixes: Boolean, weather: SharedWea
             provider = ImageProvider(indicatorIcon),
             contentDescription = null,
             colorFilter = ColorFilter.tint(indicatorTint),
-            modifier = GlanceModifier.size(INDICATOR_ICON_DP.dp)
+            modifier = GlanceModifier.size(HEADER_INDICATOR_DP.dp)
         )
         if (weather != null) {
             Spacer(modifier = GlanceModifier.width(HEADER_GAP_DP.dp))
@@ -496,7 +501,7 @@ private fun RecordingHeaderLeading(isCapturingFixes: Boolean, weather: SharedWea
                 text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = TEMP_FONT_SP.sp,
+                    fontSize = HEADER_TEMPERATURE_SP.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 maxLines = 1
@@ -560,7 +565,7 @@ private fun TrailGlanceContent(
                 )
         ) {
             WidgetHeaderRow(
-                metrics = metrics,
+                metrics = foot.headerChips(metrics, weather, units.temperature),
                 leading = { GlanceWeatherLabel(weather = weather, units = units) }
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
@@ -583,7 +588,7 @@ private fun GlanceWeatherLabel(weather: SharedWeatherReading?, units: RegionalUn
             text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
             style = TextStyle(
                 color = GlanceTheme.colors.onSurface,
-                fontSize = TEMP_FONT_SP.sp,
+                fontSize = HEADER_TEMPERATURE_SP.sp,
                 fontWeight = FontWeight.Medium
             ),
             maxLines = 1
@@ -607,7 +612,8 @@ private fun renderTrailWidgetBitmap(
     widthPx = (size.width.value * density).roundToInt(),
     heightPx = (size.height.value * density).roundToInt(),
     insetPx = (foot.sizeClass.paddingDp + TrailWidgetFoot.LINE_EXTRA_INSET_DP) * density,
-    insetVerticalPx = foot.lineInsetDp * density,
+    insetTopPx = foot.lineTopInsetDp * density,
+    insetBottomPx = foot.lineBottomInsetDp * density,
     isDarkTheme = isDarkTheme,
     markEnds = true,
     position = snapshot.widgetPosition
@@ -629,14 +635,14 @@ private fun WidgetHeaderRow(metrics: List<FormattedTrailWidgetMetric>, leading: 
                             provider = ImageProvider(iconForMetric(metric.kind)),
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-                            modifier = GlanceModifier.size(METRIC_ICON_DP.dp)
+                            modifier = GlanceModifier.size(TrailWidgetFoot.GLYPH_DP.dp)
                         )
-                        Spacer(modifier = GlanceModifier.width(METRIC_ICON_GAP_DP.dp))
+                        Spacer(modifier = GlanceModifier.width(TrailWidgetFoot.GLYPH_GAP_DP.dp))
                         Text(
                             text = metric.value,
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurfaceVariant,
-                                fontSize = METRIC_FONT_SP.sp,
+                                fontSize = TrailWidgetFoot.TRAILING_SP.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             maxLines = 1
@@ -720,13 +726,7 @@ internal fun buildWidgetLaunchIntent(context: Context, destination: TrailWidgetD
 
 const val EXTRA_WIDGET_DEEP_LINK = "app.openhikes.widget.extra.DEEP_LINK"
 
-private const val WIDGET_CORNER_RADIUS_DP = 24
-private const val INDICATOR_ICON_DP = 12
-private const val HEADER_GAP_DP = 5
-private const val TEMP_FONT_SP = 12
-private const val METRIC_ICON_DP = 11
-private const val METRIC_ICON_GAP_DP = 3
-private const val METRIC_FONT_SP = 11
+internal const val WIDGET_CORNER_RADIUS_DP = 24
 private const val EMPTY_PADDING_DP = 10
 private const val EMPTY_ICON_DP = 24
 private const val EMPTY_GAP_DP = 4

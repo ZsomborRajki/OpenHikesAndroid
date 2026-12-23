@@ -229,7 +229,15 @@ class TrailStatsFiguresTest {
         assertThat(walkingTrail.copy(walk = walk.copy(direction = TrailWalkDirection.TOWARDS_START)).shareBehind)
             .isEqualTo(position..1.0)
         // Where they are, and not how much of the trail they have covered.
-        assertThat(walkingTrail.copy(walk = walk.copy(coveredFraction = 0.9)).shareBehind).isEqualTo(0.0..position)
+        val covered = walk.copy(coveredFraction = 0.9, direction = TrailWalkDirection.TOWARDS_END)
+        assertThat(walkingTrail.copy(walk = covered).shareBehind).isEqualTo(0.0..position)
+    }
+
+    @Test
+    fun nothingIsBehindAWalkWhoseDirectionIsNotDecidedYet() {
+        val setOffFromTheEnd = walkingTrail.copy(walk = walk.copy(direction = null))
+        assertThat(setOffFromTheEnd.shareBehind).isEqualTo(5_200.0 / 8_400.0..5_200.0 / 8_400.0)
+        assertThat(setOffFromTheEnd.widgetPosition).isNull()
     }
 
     @Test

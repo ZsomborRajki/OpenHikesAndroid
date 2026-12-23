@@ -129,17 +129,17 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
 /**
  * BroadcastReceiver registering [TrailStatsGlanceWidget] with Android's AppWidgetManager.
  *
- * Android's *Use 24-hour format* switch announces itself as a time change, as a new time or zone
- * does. Either changes the clock times the widget leads with, so it is drawn again at once, even
- * when nothing else would redraw it (a paused recording), and so is its picture in the picker. A
- * new time also reaches the notification and the snapshot of an outing under way, before the widget
- * is drawn ([WallClockChange]).
+ * Android's *Use 24-hour format* switch announces itself as a time change, as a new time does; a new
+ * time zone has a word of its own. Each changes the clock times this widget and the Trail widget
+ * draw, so both are drawn again at once, even when nothing else would redraw them (a paused
+ * recording), and so is this one's picture in the picker. A new time also reaches the notification
+ * and the snapshot of an outing under way, before the widgets are drawn ([WallClockChange]).
  */
 class TrailStatsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TrailStatsGlanceWidget()
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_TIME_CHANGED) {
+        if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 TrailGlanceWidget.TrailWidgetEntryPoint::class.java

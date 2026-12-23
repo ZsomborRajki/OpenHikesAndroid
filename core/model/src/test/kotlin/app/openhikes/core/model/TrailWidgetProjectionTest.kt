@@ -54,7 +54,7 @@ class TrailWidgetProjectionTest {
     }
 
     @Test
-    fun aLineKeepsItsOwnInsetFromTheTopAndBottomAndStaysInTheMiddle() {
+    fun aLineKeepsItsOwnInsetsFromTheTopAndTheBottom() {
         val projected = checkNotNull(
             TrailWidgetProjection.project(
                 polyline = listOf(GeoCoordinate(47.60, 12.86), GeoCoordinate(47.70, 12.86)),
@@ -62,12 +62,13 @@ class TrailWidgetProjectionTest {
                 widthPx = 200.0,
                 heightPx = 100.0,
                 insetPx = 10.0,
-                insetVerticalPx = 30.0
+                insetTopPx = 15.0,
+                insetBottomPx = 40.0
             )
         )
 
         val heights = projected.walkedRuns.single().map { it.y }
-        assertThat(heights.min()).isWithin(1e-3).of(30.0)
-        assertThat(heights.max()).isWithin(1e-3).of(70.0)
+        assertThat(heights.min()).isWithin(1e-3).of(15.0)
+        assertThat(heights.max()).isWithin(1e-3).of(60.0)
     }
 }
