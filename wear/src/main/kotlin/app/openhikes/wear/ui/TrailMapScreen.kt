@@ -55,13 +55,6 @@ import app.openhikes.wear.follow.TrailFollowState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-/** Where a trail's map gets its pictures: those [held], each read with [load]. */
-internal class TrailMapPictures(val held: () -> Set<TileAddress>, val load: suspend (TileAddress) -> ImageBitmap?) {
-    companion object {
-        val None = TrailMapPictures(held = { emptySet() }, load = { null })
-    }
-}
-
 /**
  * A kept trail on its map, with the hiker on it while they follow it ([following]).
  *

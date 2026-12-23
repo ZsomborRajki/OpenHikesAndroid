@@ -19,6 +19,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,7 +110,7 @@ class WatchTrailMapRepository @Inject constructor(
     private fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch { trails.shelf.collect { shelf -> if (shelf != null) letGoOfUnneeded() } }
-        scope.launch { for (ask in asks) round(asked = hikerAsked.getAndSet(false)) }
+        scope.launch { asks.consumeEach { round(asked = hikerAsked.getAndSet(false)) } }
     }
 
     private suspend fun round(asked: Boolean) {

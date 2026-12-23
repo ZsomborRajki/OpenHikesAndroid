@@ -28,20 +28,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TileAddress
-import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchMapPoint
 import app.openhikes.core.model.WatchMapWindow
 import app.openhikes.core.model.WatchTrailMap
 import kotlin.math.max
 import kotlin.math.roundToInt
-
-/** The hiker on a trail's map, read as it is drawn so that a fix or a turn of the wrist only redraws. */
-internal class TrailMapHiker(
-    val position: () -> WatchFollowPosition?,
-    val heading: () -> Double? = { null },
-    /** The last fix is too old to say where the hiker is now. */
-    val isStale: () -> Boolean = { false }
-)
 
 /**
  * The map: the [pictures] there are, the trail over them, its start and finish, and the hiker.

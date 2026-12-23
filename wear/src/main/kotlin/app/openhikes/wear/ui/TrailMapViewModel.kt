@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 @HiltViewModel
 class TrailMapViewModel @Inject constructor(
     private val maps: WatchTrailMapRepository,
-    private val compass: WatchCompass,
+    compass: WatchCompass,
     private val clock: HikeClock,
     follow: TrailFollowController,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher

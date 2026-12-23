@@ -133,6 +133,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val pop: () -> Unit = { stack = stack.dropLast(1) }
     BackHandler(enabled = stack.size > 1, onBack = pop)
     val push: (String) -> Unit = { screen -> stack = stack + screen }
+    val leave: (String) -> Unit = { screen -> if (stack.last() == screen) pop() }
     val screen: @Composable (String) -> Unit = { key ->
         when {
             key == HOME -> HomeRoute(recording, waiting, phone.display, shelf?.trails, following, onOpen = push)
@@ -147,13 +148,8 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     stack = stackAfterFollowGone(stack, followServiceRefusedHikeId ?: followLocationLostHikeId, shelf)
                 }
             )
-            key.startsWith(MAP_PREFIX) -> TrailMapRoute(
-                trail = shelf?.trail(key.removePrefix(MAP_PREFIX)),
-                isShelfLoaded = shelf != null,
-                following = following,
-                onDismissCue = viewModel::dismissCue,
-                onGone = { if (stack.last() == key) pop() }
-            )
+            key.startsWith(MAP_PREFIX) ->
+                TrailMapRoute(key.removePrefix(MAP_PREFIX), shelf, following, viewModel::dismissCue, { leave(key) })
             else -> {
                 val hikeId = key.removePrefix(TRAIL_PREFIX)
                 TrailRoute(
@@ -167,7 +163,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     onOpenMap = { push(MAP_PREFIX + hikeId) },
                     onRemove = { viewModel.remove(hikeId) },
                     onFollowing = { stack = stack.dropLast(1) + FOLLOW },
-                    onGone = { if (stack.last() == key) pop() },
+                    onGone = { leave(key) },
                     locationOff = followLocationLostHikeId == hikeId && !isLocationOn
                 )
             }

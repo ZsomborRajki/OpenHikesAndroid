@@ -79,13 +79,10 @@ class FileWatchMapPictureStore internal constructor(
     private fun nameOf(square: TileAddress) = "${square.z}-${square.x}-${square.y}$EXTENSION"
 
     private fun squareOf(name: String): TileAddress? {
-        if (!name.endsWith(EXTENSION)) return null
-        val numbers = name.removeSuffix(EXTENSION).split('-').map { it.toIntOrNull() ?: return null }
-        return if (numbers.size == ADDRESS_NUMBERS) {
-            TileAddress(numbers[0], numbers[1], numbers[2]).takeIf { it.isValid }
-        } else {
-            null
-        }
+        val numbers = name.removeSuffix(EXTENSION).split('-').mapNotNull(String::toIntOrNull)
+        val square = numbers.takeIf { it.size == ADDRESS_NUMBERS }?.let { (z, x, y) -> TileAddress(z, x, y) }
+        // Written back out it must be the same name: anything else is not a file of this store's.
+        return square?.takeIf { it.isValid && nameOf(it) == name }
     }
 
     companion object {

@@ -129,7 +129,7 @@ class WatchTrailMap(trail: WatchTrail) {
         /** Squares are laid out at MapLibre zoom 15, where footpaths and their names come in. */
         const val FINEST_ZOOM = 16
 
-        /** Most pictures of the ground along one trail: about 25 km at [FINEST_ZOOM]. */
+        /** Most pictures of the ground along one trail: 20 km at [FINEST_ZOOM], more of a winding one. */
         const val DETAIL_BUDGET = 160
 
         /** How far beside the line pictures reach, in squares: what the largest round screen shows. */
@@ -145,11 +145,14 @@ class WatchTrailMap(trail: WatchTrail) {
         private const val HALF_TURN = 180.0
         private const val FULL_TURN = 360.0
 
+        private const val HALF_WORLD = 0.5
+        private val WholeWorld = WatchMapWindow(WatchMapPoint(HALF_WORLD, HALF_WORLD), HALF_WORLD)
+
         internal fun squaresAcross(zoom: Int): Double = (1L shl zoom).toDouble()
 
         /** The middle of [points] and the screen that holds them all; never closer than the close-up. */
         private fun windowAround(points: List<WatchMapPoint>): WatchMapWindow {
-            if (points.isEmpty()) return WatchMapWindow(WatchMapPoint(0.5, 0.5), 0.5)
+            if (points.isEmpty()) return WholeWorld
             val center = WatchMapPoint(
                 x = (points.minOf { it.x } + points.maxOf { it.x }) / 2,
                 y = (points.minOf { it.y } + points.maxOf { it.y }) / 2
@@ -169,16 +172,12 @@ class WatchTrailMap(trail: WatchTrail) {
         private fun placementsAround(window: WatchMapWindow, zoom: Int): List<WatchMapPlacement> {
             val across = squaresAcross(zoom)
             val count = 1 shl zoom
-            val columns = floor(
-                (window.center.x - window.radius) * across
-            ).toInt()..floor((window.center.x + window.radius) * across).toInt()
-            val rows = floor(
-                (window.center.y - window.radius) * across
-            ).toInt().coerceAtLeast(
-                0
-            )..floor((window.center.y + window.radius) * across).toInt().coerceAtMost(count - 1)
-            return rows.flatMap { y ->
-                columns.map { x ->
+            val west = floor((window.center.x - window.radius) * across).toInt()
+            val east = floor((window.center.x + window.radius) * across).toInt()
+            val north = floor((window.center.y - window.radius) * across).toInt().coerceAtLeast(0)
+            val south = floor((window.center.y + window.radius) * across).toInt().coerceAtMost(count - 1)
+            return (north..south).flatMap { y ->
+                (west..east).map { x ->
                     WatchMapPlacement(TileAddress(zoom, Math.floorMod(x, count), y), x / across, y / across, 1 / across)
                 }
             }
