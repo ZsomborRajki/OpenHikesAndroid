@@ -543,11 +543,7 @@ private fun rememberTrailMapState(
     // (see `MapLineOutline.kt`), so choosing another map restyles them all.
     val lineOutline = stylePlan.backdrop.lineOutline()
     CommunityFadedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
-    LibraryLineOverlayLayers(
-        libraryLines = overlayState.libraryLines,
-        outline = lineOutline,
-        dispatcher = libraryLineDispatcher
-    )
+    LibraryLineOverlayLayers(overlayState.libraryLines, lineOutline, libraryLineDispatcher)
     CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
     RouteOverlayLayers(routes = overlayState.routes, outline = lineOutline)
     RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState, outline = lineOutline)
