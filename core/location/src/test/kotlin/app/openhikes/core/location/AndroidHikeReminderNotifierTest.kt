@@ -154,6 +154,7 @@ class AndroidHikeReminderNotifierTest {
         val openWalkIntent = shadowOf(safetyNotification.contentIntent).savedIntent
         assertThat(openWalkIntent.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID))
             .isEqualTo("walk-1")
+        assertThat(openWalkIntent.hasCategory(Intent.CATEGORY_LAUNCHER)).isFalse()
 
         val reminded = LiveUpdateActionTarget.Recording("rec-1")
         val resumeReminder = HikeReminder(

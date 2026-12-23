@@ -50,16 +50,19 @@ class DarkModeAtLaunch internal constructor(private val isDarkModeOn: () -> Bool
         if (!hasOpened) onAppOpened()
     }
 
-    /** Notes a pick made now, before it is saved, so that it is drawn as picked once it is. */
+    /**
+     * Notes a pick made now, before it is saved, so that it is drawn as picked once it is. The picks
+     * before it are kept: one of them is still the saved one until then, and stays it if saving fails.
+     */
     internal fun pick(styleId: (darkMode: Boolean) -> String): MapStyleChoice {
         val isDark = isDarkModeOn()
         val choice = MapStyleChoice(styleId = styleId(isDark), pickedInDarkMode = isDark)
-        launchState.update { it.copy(pickedSince = choice) }
+        launchState.update { it.copy(pickedSince = it.pickedSince + choice) }
         return choice
     }
 
-    internal data class Launch(val isDark: Boolean, val pickedSince: MapStyleChoice? = null) {
-        fun styleId(stored: MapStyleChoice?): String = if (stored != null && stored == pickedSince) {
+    internal data class Launch(val isDark: Boolean, val pickedSince: Set<MapStyleChoice> = emptySet()) {
+        fun styleId(stored: MapStyleChoice?): String = if (stored != null && stored in pickedSince) {
             stored.styleId
         } else {
             MapStyleChoice.styleIdAtLaunch(stored, isDark)

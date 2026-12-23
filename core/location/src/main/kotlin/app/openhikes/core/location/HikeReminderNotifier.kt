@@ -303,8 +303,7 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
     }
 
     private fun createOpenAppIntent(kind: HikeReminderKind, hikeId: HikeId?): PendingIntent {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setPackage(context.packageName)
+        val launchIntent = context.notificationOpenIntent()
         when (kind) {
             HikeReminderKind.AFTER_DARK,
             HikeReminderKind.LEFT_THE_TRAIL,
@@ -317,7 +316,6 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
                 launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, true)
             }
         }
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
             REQUEST_CODE_OPEN_BASE + kind.ordinal,

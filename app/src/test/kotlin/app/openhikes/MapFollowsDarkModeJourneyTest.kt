@@ -1,5 +1,8 @@
 package app.openhikes
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -11,6 +14,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.HikeInterruption
+import app.openhikes.core.location.InterruptedHike
+import app.openhikes.core.location.InterruptedHikeNotifier
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -27,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Which map each launch opens with as the phone goes in and out of dark mode. */
@@ -43,6 +50,11 @@ class MapFollowsDarkModeJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var interruptedHikeNotifier: InterruptedHikeNotifier
+
+    private val application = ApplicationProvider.getApplicationContext<Application>()
 
     private val drawnStyleId: String?
         get() = (trailMapRenderer as FakeTrailMapRenderer).lastOverlayState.value?.mapStyleId
@@ -94,6 +106,28 @@ class MapFollowsDarkModeJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(drawnStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        }
+    }
+
+    @Test
+    fun aNotificationTappedOverTheOpenAppLeavesTheMapAsItIs() {
+        shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        interruptedHikeNotifier.tell(InterruptedHike(HikeInterruption.NOT_WRITTEN))
+        val notification = shadowOf(application.getSystemService(NotificationManager::class.java))
+            .allNotifications.single { it.contentIntent != null }
+
+        ActivityScenario.launch<MainActivity>(launcherIntent()).use { scenario ->
+            composeRule.waitUntilMainLooperShows { drawnStyleId == MapStyleId.OPENHIKES_DARK }
+            RuntimeEnvironment.setQualifiers("+notnight")
+            scenario.recreate()
+
+            scenario.deliverNewIntentKeepingLaunchIntent(shadowOf(notification.contentIntent).savedIntent)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_SCREEN),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitForIdle()
+            assertThat(drawnStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
         }
     }
 
