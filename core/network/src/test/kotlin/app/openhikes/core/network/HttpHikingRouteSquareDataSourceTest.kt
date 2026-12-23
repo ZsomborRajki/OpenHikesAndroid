@@ -451,6 +451,7 @@ class HttpHikingRouteSquareDataSourceTest {
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
                 TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value, simulatesOffline = false)
         }
+        val scope = CoroutineScope(SupervisorJob() + dispatcher).also(scopes::add)
         val manager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
                 override suspend fun fetchManifest(): VectorTileArchiveManifest =
@@ -460,9 +461,9 @@ class HttpHikingRouteSquareDataSourceTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempDir, "archives-${scopes.size}.json"),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = scope
         )
-        val scope = CoroutineScope(SupervisorJob() + dispatcher).also(scopes::add)
         manager.adopt(manifest(routesArchive, revision = 99))
         val source = object : HttpHikingRouteSquareDataSource(
             httpClient = OkHttpClient(),
