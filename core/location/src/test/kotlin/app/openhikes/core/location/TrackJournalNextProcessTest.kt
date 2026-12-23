@@ -7,6 +7,7 @@ import app.openhikes.core.model.TrackJournalSession
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -297,6 +298,23 @@ class TrackJournalNextProcessTest {
         outage.blockMetadata()
         failureOf { journal.pause(at(second = 2), byHiker = true) }
         assertThat(nextProcess().metadata.isPausedByHiker).isTrue()
+    }
+
+    /** The hiker may have paused it there, so whoever looks asks them, or finds a track it cannot read. */
+    @Test
+    fun aRecordingWhoseMarkCannotBeReadDoesNotGoOnByItself() = runTest {
+        val journal = startJournal()
+        outage.blockMetadata()
+        failureOf { journal.pause(at(second = 2), byHiker = true) }
+        val unmarked = checkNotNull(openInNextProcess()).copy(pausedIntervals = emptyList(), boundaryCount = 0)
+        outage.blockTrack()
+
+        assertThat(openInNextProcess()?.goesOnByItself(clock.now().toEpochMilli())).isFalse()
+        val mark = TrackHoldMark(File(dir, TrackJournal.JOURNAL_FILE_NAME))
+        assertThat(runCatching { mark.readInto(unmarked) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+
+        outage.end()
+        assertThat(openInNextProcess()?.isPausedByHiker).isTrue()
     }
 
     @Test

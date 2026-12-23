@@ -39,7 +39,9 @@ internal fun launchRecordingEngine(
     town: FakeRecordingStartTownSource = FakeRecordingStartTownSource(),
     deleteJournalFile: (File) -> Boolean = File::delete,
     journalHandles: TrackJournalHandleFactory = TrackJournalHandleFactory(::FileTrackJournalHandle),
-    launchConfig: LaunchConfig = LaunchConfig.Production
+    launchConfig: LaunchConfig = LaunchConfig.Production,
+    /** What the journal writes on, for a test that needs a write to take its time. */
+    journalDispatcher: CoroutineDispatcher = dispatcher
 ): RecordingEngineLaunch {
     val hikeClock = HikeClock(clock)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -58,7 +60,7 @@ internal fun launchRecordingEngine(
     val journal = TrackJournal(
         directory = journalDir,
         clock = hikeClock,
-        ioDispatcher = dispatcher,
+        ioDispatcher = journalDispatcher,
         handleFactory = journalHandles,
         flushScope = scope,
         deleteFile = deleteJournalFile

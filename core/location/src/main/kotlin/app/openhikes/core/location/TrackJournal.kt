@@ -8,6 +8,7 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
 import app.openhikes.core.model.withPauseClosedAt
+import app.openhikes.core.model.withPauseOpenAt
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -59,9 +60,10 @@ import kotlinx.serialization.json.Json
  *   paused by itself may.
  * - **A resume, then points.** Points taken after a resume wait in memory until it is on disk, so a
  *   session found paused or stopped holds none from after that.
- * - **What the hiker decided** does not wait for a retry alone. When the metadata cannot take a pause,
- *   a resume or a stop, the track file is marked at once with whether the hiker holds the recording
- *   ([TrackHoldMark]), and every read of the metadata takes that mark in. With room for neither, a
+ * - **What the hiker decided** does not wait for a retry alone. When the metadata cannot take their
+ *   pause or stop, or a resume, the track file is marked at once with whether the hiker holds the
+ *   recording ([TrackHoldMark]), and every read of the metadata takes that mark in. A pause of the
+ *   recording's own is not marked: whatever is on disk before it stands. With room for neither, a
  *   pause of theirs or their going on is not kept for a retry, which ends the recording and tells
  *   them: the next process would do the opposite of what they asked.
  * - **A stop comes last**, once all the rest is on disk. One that fails is told to the hiker at once and
@@ -323,18 +325,28 @@ class TrackJournal(
         withContext(ioDispatcher) { holdsUnsavedSessionInternal() }
     }
 
-    /** The session on disk that is neither stopped nor settled, or `null` without one that can be read. */
+    /**
+     * The session on disk that is neither stopped nor settled, or `null` without one that can be read.
+     * With only its [holdMark] unreadable it is found paused: the hiker may have, so it asks them.
+     */
     internal suspend fun openSession(): TrackJournalMetadata? = mutex.withLock {
         withContext(ioDispatcher) {
-            readMetadataOrNull()?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }
+            val session = runCatching { readMetadata() }.getOrElse {
+                readMetadataOrNull()?.run {
+                    copy(pausedIntervals = pausedIntervals.withPauseOpenAt(lastUpdatedAtEpochMillis, byHiker = false))
+                }
+            }
+            session?.takeUnless { it.isSettled || it.endedAtEpochMillis != null }
         }
     }
 
-    private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching { readMetadata() }.getOrNull()
+    private fun readMetadataOrNull(): TrackJournalMetadata? = runCatching { readMetadataFile() }.getOrNull()
 
     /** The metadata on disk, which is what its file says and what that could not take ([holdMark]). */
-    private fun readMetadata(): TrackJournalMetadata =
-        holdMark.readInto(json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText()))
+    private fun readMetadata(): TrackJournalMetadata = holdMark.readInto(readMetadataFile())
+
+    private fun readMetadataFile(): TrackJournalMetadata =
+        json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
 
     private fun holdsUnsavedSessionInternal(): Boolean {
         val journalPresence = presenceOf(journalFile)
@@ -358,7 +370,7 @@ class TrackJournal(
     suspend fun markSaved(sessionId: String): Unit = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {
-                val onDisk = readMetadata()
+                val onDisk = readMetadataFile()
                 if (onDisk.sessionId != sessionId) {
                     throw TrackJournalException.Io("The journal holds another session")
                 }
@@ -517,7 +529,8 @@ class TrackJournal(
             flushInternal()
         } catch (error: TrackJournalException) {
             val hold = RecordingHold(after.boundaryCount, atEpochMillis, isHeld = after.isHeldByHiker)
-            val isMarked = runCatching { holdMark.put(hold) }.isSuccess
+            val isOwnPause = after.isPaused && !after.isHeldByHiker
+            val isMarked = !isOwnPause && runCatching { holdMark.put(hold) }.isSuccess
             if (isMarked) isResumeUnwritten = false
             val isHikers = before.isHeldByHiker || after.isHeldByHiker
             throw if (isMarked || !isHikers) {

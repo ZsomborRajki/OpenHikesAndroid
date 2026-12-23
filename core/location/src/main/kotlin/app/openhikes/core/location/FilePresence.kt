@@ -33,9 +33,12 @@ internal fun presenceOf(file: File): FilePresence = try {
 }
 
 /** Whether the track in [journalFile] starts with [owner]'s header; an unreadable one does not. */
-internal fun trackHeaderMatches(journalFile: File, owner: TrackJournalMetadata): Boolean = runCatching {
+internal fun trackHeaderMatches(journalFile: File, owner: TrackJournalMetadata): Boolean =
+    runCatching { trackHeaderMatches(readTrackHeader(journalFile), owner) }.getOrDefault(false)
+
+internal fun trackHeaderMatches(header: ByteArray, owner: TrackJournalMetadata): Boolean = runCatching {
     TrackJournalCodec.headerMatchesMetadata(
-        TrackJournalCodec.decodeHeader(readTrackHeader(journalFile)),
+        TrackJournalCodec.decodeHeader(header),
         owner.sessionId,
         owner.startedAtEpochMillis
     )

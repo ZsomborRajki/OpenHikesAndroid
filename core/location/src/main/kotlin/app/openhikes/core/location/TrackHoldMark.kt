@@ -7,16 +7,16 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Since when a recording [isHeld] still by the hiker, or goes on; one that paused by itself may do that too. */
+/** Since when a recording [isHeld] still by the hiker, or goes on. */
 internal data class RecordingHold(val boundaryCount: Int, val atEpochMillis: Long, val isHeld: Boolean)
 
 /**
- * The last pause, resume or stop that the journal's metadata file could not take ([TrackJournal]), put
- * into a part of the track file's header that nothing else uses. A full phone has no room for the new
- * copy each write of the metadata makes, but it overwrites these few bytes in place.
+ * The hiker's last pause or stop, or the last resume, that the journal's metadata file could not take
+ * ([TrackJournal]), put into a part of the track file's header that nothing else uses. A full phone has
+ * no room for the new copy each write of the metadata makes, but it overwrites these few bytes in place.
  *
  * It counts until the metadata have taken in as many boundaries ([TrackJournalMetadata.boundaryCount]).
- * One that cannot be read, or that belongs to another session's track, is none.
+ * One in another session's track is none. A track that cannot be read may hold one.
  */
 internal class TrackHoldMark(private val trackFile: File) {
     fun put(hold: RecordingHold) {
@@ -34,10 +34,11 @@ internal class TrackHoldMark(private val trackFile: File) {
         }
     }
 
-    /** What [onDisk] says of the session, together with the mark if that is the later word. */
+    /** What [onDisk] says of the session, with the mark if that is later; fails if the track cannot be read. */
     fun readInto(onDisk: TrackJournalMetadata): TrackJournalMetadata {
-        if (onDisk.isSettled || !trackHeaderMatches(trackFile, onDisk)) return onDisk
-        val hold = runCatching { read() }.getOrNull()
+        if (onDisk.isSettled || presenceOf(trackFile) == FilePresence.ABSENT) return onDisk
+        val header = readTrackHeader(trackFile)
+        val hold = if (trackHeaderMatches(header, onDisk)) holdIn(header) else null
         return if (hold == null || hold.boundaryCount <= onDisk.boundaryCount) onDisk else onDisk.with(hold)
     }
 
@@ -50,12 +51,12 @@ internal class TrackHoldMark(private val trackFile: File) {
         )
     }
 
-    private fun read(): RecordingHold {
-        val header = ByteBuffer.wrap(readTrackHeader(trackFile), OFFSET, BYTE_COUNT).order(ByteOrder.LITTLE_ENDIAN)
+    private fun holdIn(header: ByteArray): RecordingHold {
+        val mark = ByteBuffer.wrap(header, OFFSET, BYTE_COUNT).order(ByteOrder.LITTLE_ENDIAN)
         return RecordingHold(
-            boundaryCount = header.getInt(),
-            isHeld = header.getInt() == HELD,
-            atEpochMillis = header.getLong()
+            boundaryCount = mark.getInt(),
+            isHeld = mark.getInt() == HELD,
+            atEpochMillis = mark.getLong()
         )
     }
 

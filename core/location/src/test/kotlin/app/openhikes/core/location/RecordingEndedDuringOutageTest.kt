@@ -96,6 +96,25 @@ class RecordingEndedDuringOutageTest {
         assertGoesOn(pointCount = 2)
     }
 
+    /** On disk it waits for the hiker, and nothing they or the walk did since says otherwise. */
+    @Test
+    fun locationGoingOffDuringAnAutoPauseOnAFullPhoneLeavesThatPauseStanding() = runTest {
+        recordUntilTheProcessEnds { launch ->
+            standUntilAutoPaused(launch)
+            outage.blockMetadata()
+            launch.locationFeed.isLocationOn = false
+            pass(seconds = 5)
+            assertThat(launch.controller.state.value.isLocationOff).isTrue()
+        }
+
+        assertThat(lookOfTheServiceStartedAgain()?.canGoOn).isFalse()
+        val next = launchEngine()
+        next.controller.recoverOpenSession()
+        runCurrent()
+        assertThat(next.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+        next.end()
+    }
+
     @Test
     fun aPauseTheHikerEndedOnAFullPhoneGoesOn() = runTest {
         recordUntilTheProcessEnds { launch ->

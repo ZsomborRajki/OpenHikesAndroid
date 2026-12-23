@@ -46,6 +46,9 @@ internal class RecordingAutoPauseSupport(
     private val heldFixes = ArrayDeque<HeldFix>()
     private var timerJob: Job? = null
 
+    /** The [TrackJournal.cutsMade] the live recording shows; it is owed the look at any made since. */
+    private var cutsShown = 0
+
     val isAutoPaused: Boolean
         get() = runtime.stateFlow.value.phase == RecordingPhase.PAUSED && runtime.stateFlow.value.isAutoPaused
 
@@ -225,13 +228,16 @@ internal class RecordingAutoPauseSupport(
     /**
      * Shows the recording as its journal has it, now that points were taken back there
      * ([TrackJournal.cutsMade]): at an Auto-Pause, or later if the track could not be read then, and
-     * the hiker may have walked on since. Caller holds [engineMutex].
+     * the hiker may have walked on since. A track that cannot be read now is read again with the next
+     * fix. Caller holds [engineMutex].
      */
     suspend fun showWhatTheCutLeft() {
-        if (runtime.stateFlow.value.sessionId == null) return
+        val cutsMade = journal.cutsMade.value
+        if (cutsMade == cutsShown || runtime.stateFlow.value.sessionId == null) return
         // Every point accepted since is in the journal then too.
         journalQueue.drain()
         val taken = runCatching { journal.takenPoints() }.getOrNull() ?: return
+        cutsShown = cutsMade
         val normalized = RecordingPreparation.normalizedPoints(taken)
         onLiveRebuilt(normalized)
         runtime.rebuildLiveState(normalized)

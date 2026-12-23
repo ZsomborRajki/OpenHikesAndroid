@@ -320,9 +320,7 @@ internal class RecordingRecoverySupport(
  * Whether a recording whose process ended goes on without asking the hiker: it was running, not
  * paused, and what it last wrote is no older than a break they would not have noticed.
  */
-internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean {
-    val wasPaused = pausedIntervals.lastOrNull()?.isOpen == true
-    return !wasPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
-}
+internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean =
+    !isPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
 
 private const val RECENT_RECOVERY_WINDOW_MILLIS = 300_000L

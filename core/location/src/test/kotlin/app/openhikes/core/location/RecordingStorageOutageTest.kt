@@ -13,6 +13,9 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -39,6 +42,7 @@ class RecordingStorageOutageTest {
     private val journalDir: File by lazy { tempFolder.newFolder("journal") }
     private val clock = TestClock()
     private val handles = FaultyHandleFactory()
+    private lateinit var journalIo: HoldingDispatcher
 
     @Test
     fun anOutageOfTwentySecondsDoesNotSpendTheRetriesOnThePointsWalkedMeanwhile() = runRecording { launch ->
@@ -233,6 +237,58 @@ class RecordingStorageOutageTest {
                 .containsExactly(false, false, true, false).inOrder()
         }
 
+    /** The cut is on disk; only the look at what it left failed, and nothing else asks for one. */
+    @Test
+    fun standingPointsLeaveTheMapWithTheNextFix_whenTheTrackCouldNotBeReadRightAfterTheCut() =
+        runRecording(autoPauseSeconds = 30.0) { launch ->
+            val outage = JournalOutage(journalDir)
+            walkTo(launch, 47.71842, afterSeconds = 6)
+            walkTo(launch, 47.71882, afterSeconds = 12)
+            repeat(2) { walkTo(launch, 47.71882, afterSeconds = 12) }
+            handles.onNextTruncate = outage::blockTrack
+            walkTo(launch, 47.71882, afterSeconds = 12)
+            assertGoesOn(launch, RecordingPhase.PAUSED)
+            assertThat(launch.controller.stats.value.pointCount).isEqualTo(4)
+
+            outage.end()
+            walkTo(launch, 47.71882, afterSeconds = 6)
+
+            assertGoesOn(launch, RecordingPhase.PAUSED)
+            assertJournalHoldsWhatIsShown(launch, pointCount = 2)
+        }
+
+    /** The pause ends the recording and its service, which this Resume then must not count on. */
+    @Test
+    fun aResumeWhileThePauseFailsLeavesTheRecordingEndedAndTheNextOneGoesOn() = runRecording { launch ->
+        walkTo(launch, 47.71842, afterSeconds = 6)
+        val outage = JournalOutage(journalDir)
+        outage.blockMetadata()
+        outage.blockTrack()
+        // Only the pause's write fails: what Resume writes after it would succeed.
+        backgroundScope.launch {
+            launch.controller.state.first { it.phase == RecordingPhase.FAILED }
+            outage.end()
+        }
+        journalIo.isHolding = true
+        launch.controller.pause()
+        val answer = backgroundScope.async { launch.controller.resume() }
+        runCurrent()
+        assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+        journalIo.release()
+        runCurrent()
+
+        assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+        assertThat(answer.await()).isInstanceOf(RecordingFailure.Storage::class.java)
+        assertThat(launch.locationFeed.activeProfile.value).isNull()
+        assertThat(launch.serviceBridge.isRunning).isFalse()
+
+        launch.controller.dismissFailure()
+        launch.controller.resume()
+        runCurrent()
+        assertGoesOn(launch, RecordingPhase.RECORDING)
+        assertThat(launch.controller.state.value.isRunning).isTrue()
+    }
+
     @Test
     fun aStopWhileARetryWaitsSavesEveryPoint() = runRecording { launch ->
         walkTo(launch, 47.71842, afterSeconds = 6)
@@ -321,7 +377,8 @@ class RecordingStorageOutageTest {
         LibraryStorage.Durable,
         clock,
         journalHandles = handles,
-        launchConfig = LaunchConfig(isUiTesting = true, autoPauseSecondsOverride = autoPauseSeconds)
+        launchConfig = LaunchConfig(isUiTesting = true, autoPauseSecondsOverride = autoPauseSeconds),
+        journalDispatcher = HoldingDispatcher(StandardTestDispatcher(testScheduler)).also { journalIo = it }
     )
 
     /** Time goes by a second at a time, so that whatever is due then finds the clock at its own second. */

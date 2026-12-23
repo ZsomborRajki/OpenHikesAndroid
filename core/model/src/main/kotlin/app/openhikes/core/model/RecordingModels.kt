@@ -259,8 +259,11 @@ data class TrackJournalMetadata(
     val isSettled: Boolean
         get() = savedAtEpochMillis != null || discardedAtEpochMillis != null || isStarting
 
+    val isPaused: Boolean
+        get() = pausedIntervals.lastOrNull()?.isOpen == true
+
     val isPausedByHiker: Boolean
-        get() = pausedIntervals.lastOrNull()?.let { it.isOpen && it.isByHiker } == true
+        get() = isPaused && pausedIntervals.last().isByHiker
 
     /** With a pause open since [atEpochMillis]; one that is open already goes on, [byHiker] from now on if so. */
     fun pausedFrom(atEpochMillis: Long, byHiker: Boolean): TrackJournalMetadata = copy(
