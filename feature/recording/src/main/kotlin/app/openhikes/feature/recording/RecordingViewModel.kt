@@ -248,7 +248,7 @@ class RecordingViewModel @Inject constructor(
                 if (request != null) {
                     // The shell can begin its launch check between the handoff and this collector.
                     val settled = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
-                    if (settled.canBeginRecording()) dispatchStart(request.seed)
+                    if (settled.canBeginRecording()) dispatchStart(request.seed, isHandedOver = true)
                 }
             }
         }
@@ -499,13 +499,14 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    private fun dispatchStart(carrying: RecordingSeed?) {
+    /** [isHandedOver] for the tap that opened this screen to start the recording. */
+    private fun dispatchStart(carrying: RecordingSeed?, isHandedOver: Boolean = false) {
         if (launchConfigHolder.current.value.enableSimulatedLocation) {
             pendingStartSeed = null
             viewModelScope.launch { recordingController.start(carrying) }
         } else {
             pendingStartSeed = carrying
-            locationRequests.ask(START_ACTION)
+            locationRequests.ask(START_ACTION, isHandedOver)
         }
     }
 

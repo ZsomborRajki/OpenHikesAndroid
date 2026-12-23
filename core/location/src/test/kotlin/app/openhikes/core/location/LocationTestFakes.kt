@@ -664,6 +664,10 @@ internal class LocalFakeHikeRepository : HikeRepository {
 
     fun getHike(hikeId: HikeId): Hike? = hikesState.value.firstOrNull { it.id == hikeId }
 
+    /** The recording drafts there are, which [hikes] leaves out. */
+    val drafts: List<Hike>
+        get() = hikesState.value.filter { it.isRecording }
+
     /** Changes a saved hike as the hiker's rename or deletion would, between two launches. */
     fun replaceHikeForTest(hikeId: HikeId, transform: (Hike) -> Hike?) {
         hikesState.update { hikes -> hikes.mapNotNull { if (it.id == hikeId) transform(it) else it } }

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -38,6 +39,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -161,6 +163,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val basemapCoordinator: MapBasemapCoordinator,
     private val missingReliefTiles: MissingReliefTiles,
     private val tileRetries: LiveMapTileRetries,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -245,6 +248,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = liveSources.spec,
             tileRetries = tileRetries,
+            libraryLineDispatcher = defaultDispatcher,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
             walkCoverageOverlayState = walkCoverageOverlayState,
@@ -479,6 +483,7 @@ private fun rememberTrailMapState(
     hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     tileRetries: LiveMapTileRetries,
+    libraryLineDispatcher: CoroutineDispatcher,
     highlightState: StateFlow<MapRouteHighlight?>,
     liveRecordingOverlayState: StateFlow<MapRouteOverlay?>,
     walkCoverageOverlayState: StateFlow<MapWalkCoverageOverlay?>,
@@ -538,7 +543,7 @@ private fun rememberTrailMapState(
     // (see `MapLineOutline.kt`), so choosing another map restyles them all.
     val lineOutline = stylePlan.backdrop.lineOutline()
     CommunityFadedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
-    LibraryLineOverlayLayers(libraryLines = overlayState.libraryLines, outline = lineOutline)
+    LibraryLineOverlayLayers(overlayState.libraryLines, lineOutline, libraryLineDispatcher)
     CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
     RouteOverlayLayers(routes = overlayState.routes, outline = lineOutline)
     RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState, outline = lineOutline)
