@@ -106,6 +106,8 @@ internal class RecordingLifecycleSupport(
         }
     }
 
+    suspend fun takeBackStart() = registrationGuard.settleBrokenStart(::discard)
+
     private fun failActivationIfWanted(activationId: String, error: Throwable) {
         if (isActivationStillWanted(activationId)) {
             runtime.fail(error.toStorageFailure("Unable to start recording"), endLocationUpdates = false)
@@ -545,6 +547,7 @@ internal class RecordingLifecycleSupport(
             title = draftTitle,
             carryingPoints = seed?.points.orEmpty()
         )
+        runtime.sessionOpenedByStart = sessionId
         if (!isActivationStillWanted(activationId)) {
             runCatching { journal.discardIfSessionIs(sessionId) }
             return
@@ -565,11 +568,9 @@ internal class RecordingLifecycleSupport(
         startedAtMillis: Long,
         draftTitle: String
     ): Boolean {
-        val draftResult = hikeRepository.createOrClaimRecordingDraft(
-            hikeId = HikeId(sessionId),
-            startedAtEpochMillis = startedAtMillis,
-            title = draftTitle
-        )
+        val draftResult = unforeseenAsFailure {
+            hikeRepository.createOrClaimRecordingDraft(HikeId(sessionId), startedAtMillis, draftTitle)
+        }
         val claimed = draftResult.isSuccess && isActivationStillWanted(activationId)
         if (!claimed) {
             runCatching { journal.discardIfSessionIs(sessionId) }
@@ -807,6 +808,14 @@ private class RecordingRegistrationGuard(
                 runtime.fail(RecordingFailure.StartRefused)
             }
         }
+
+    /** As a refused start, for one that something unforeseen broke off once its recording showed. */
+    suspend fun settleBrokenStart(discard: suspend () -> Boolean) {
+        locationFeed.stopUpdates()
+        serviceBridge.stopService()
+        // Only a start that carries points shows as recording before Android took the request for fixes.
+        settleRefusedStart(carriesPoints = runtime.stateFlow.value.phase == RecordingPhase.RECORDING, discard)
+    }
 
     /** Whether the service runs in the foreground now, `false` when Android refused it. */
     suspend fun startForegroundService(): Boolean = try {

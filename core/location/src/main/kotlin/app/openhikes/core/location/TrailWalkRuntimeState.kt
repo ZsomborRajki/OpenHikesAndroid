@@ -47,6 +47,8 @@ internal class TrailWalkRuntimeState(
     private val hikeReminderController: HikeReminderController,
     private val junctionVoice: JunctionVoice,
     private val isRecordingActive: () -> Boolean,
+    /** See [RecordingController.isStartPending]. */
+    private val isRecordingStarting: () -> Boolean,
     /**
      * Told of every walk the store kept, whatever closed it, once it is kept: the rating prompt
      * reads a walk that reached its trail's end there. See [app.openhikes.core.common.walkWasKept].
@@ -166,14 +168,17 @@ internal class TrailWalkRuntimeState(
         )
     }
 
+    /** A recording is under way, or was asked for and may yet be: asked in this order, none slips through. */
+    private fun recordingComesFirst(): Boolean = isRecordingStarting() || isRecordingActive()
+
     fun canAutoStart(hike: Hike): Boolean = activeRecord == null &&
-        !isRecordingActive() &&
+        !recordingComesFirst() &&
         !hike.isRecording &&
         hike.autoFollowEnabled &&
         hike.id !in endedHikeIds
 
     fun canStartByHand(hike: Hike): Boolean = activeRecord == null &&
-        !isRecordingActive() &&
+        !recordingComesFirst() &&
         !hike.isRecording
 
     fun currentSessionState(): TrailWalkSessionState {
