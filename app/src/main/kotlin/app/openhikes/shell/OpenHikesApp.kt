@@ -48,7 +48,6 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
@@ -185,7 +184,6 @@ fun OpenHikesApp(
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     openWarningRequest: OpenWarningRequest? = null,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
@@ -241,7 +239,6 @@ fun OpenHikesApp(
             openSharedHikeRequest,
             openWarningRequest
         ).withShellRequests(state, shellViewModel),
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
         mapFocusGate = shellViewModel.mapFocusGate,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
@@ -379,7 +376,6 @@ internal fun OpenHikesShellContent(
     walkDialogs: ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(),
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     mapFocusGate: MapFocusGate = remember { MapFocusGate() },
     homeContent: @Composable (ShellHomeScope) -> Unit
 ) {
@@ -396,7 +392,6 @@ internal fun OpenHikesShellContent(
         externalRequests = externalRequests,
         defaultAddPlaceCoordinateProvider = placesRuntime.defaultAddPlaceCoordinateProvider,
         latestRecordingCoordinateProvider = placesRuntime.latestRecordingCoordinateProvider,
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         walkDialogs = walkDialogs,
         onSyncBackStack = onSyncBackStack,
         mapFocusGate = mapFocusGate,
@@ -453,7 +448,7 @@ private fun HandleProceedToRecordingRequest(
     LaunchedEffect(requests.proceedToRecordingRequest) {
         val request = requests.proceedToRecordingRequest ?: return@LaunchedEffect
         latestRequests.onConsumeProceedToRecordingRequest(request.token)
-        latestNavHostState.onProceedToRecording(request.seed)
+        latestNavHostState.onProceedToRecording()
     }
 }
 

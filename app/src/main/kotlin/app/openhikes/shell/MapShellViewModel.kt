@@ -26,6 +26,7 @@ import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkPermissionIssue
@@ -207,6 +208,7 @@ class MapShellViewModel internal constructor(
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate(),
     private val routeShadingState: RouteShadingState = RouteShadingState(),
+    recordingEntryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator(),
     mapStyleIdUntilRead: String = MapStyleCatalog.default.id
 ) : ViewModel() {
     @Inject
@@ -245,6 +247,7 @@ class MapShellViewModel internal constructor(
         communityStagingManager: CommunityStagingManager,
         mapFocusGate: MapFocusGate,
         routeShadingState: RouteShadingState,
+        recordingEntryCoordinator: RecordingEntryCoordinator,
         darkModeAtLaunch: DarkModeAtLaunch,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -283,6 +286,7 @@ class MapShellViewModel internal constructor(
         communityStagingManager = communityStagingManager as CommunityStagingManager?,
         mapFocusGate = mapFocusGate,
         routeShadingState = routeShadingState,
+        recordingEntryCoordinator = recordingEntryCoordinator,
         mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId
     )
     private val showAttributionDialog = MutableStateFlow(false)
@@ -310,10 +314,18 @@ class MapShellViewModel internal constructor(
         }
         trailWalkController.restoreAtLaunch()
     }
+    private val recordingStart = MapRecordingStart(
+        recordingController = recordingController,
+        entryCoordinator = recordingEntryCoordinator,
+        locationFeed = locationFeed,
+        launchConfigHolder = launchConfigHolder,
+        scope = viewModelScope
+    )
     private val walkSwitchCoordinator = WalkSwitchRecordingCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
         launchLook = launchLook,
+        recordingStart = recordingStart,
         scope = viewModelScope
     )
     private val myLocationCoordinator = MyLocationCoordinator(
@@ -495,8 +507,7 @@ class MapShellViewModel internal constructor(
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
         walkSwitchCoordinator.endWalkForRecordingPrompt
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion
-    internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> =
-        walkSwitchCoordinator.proceedToRecordingRequest
+    internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> = recordingStart.screenRequest
     val recordingSession: StateFlow<RecordingSessionState> = recordingController.state
     val recordingStats: StateFlow<RecordingStatsSnapshot> = recordingController.stats
     val capsuleRecordingPrompt: StateFlow<RecordingStopPromptState> = activityCapsuleCoordinator.recordingPrompt
@@ -504,7 +515,7 @@ class MapShellViewModel internal constructor(
     val capsuleWalkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> =
         activityCapsuleCoordinator.walkPermissionIssue
     val isStartLost: StateFlow<Boolean> = recordingController.state
-        .map { it.isStartLost }
+        .combine(recordingStart.screenRequest) { recording, opening -> recording.isStartLost && opening == null }
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
@@ -1175,8 +1186,11 @@ class MapShellViewModel internal constructor(
             null
         }
         photoCaptureController.syncBackStack(keysInOrder)
+        recordingStart.onScreensShown(keysInOrder)
         sweepAbandonedPlacePhotos(keysInOrder)
     }
+
+    override fun onCleared() = recordingStart.onShellGone()
 
     /**
      * Deletes the photos an earlier process staged for a new place, once a launch, as soon as no *Add
@@ -1364,7 +1378,7 @@ class MapShellViewModel internal constructor(
     }
 
     fun onConsumeProceedToRecordingRequest(token: Long) {
-        walkSwitchCoordinator.consumeProceedToRecordingRequest(token)
+        recordingStart.consumeScreenRequest(token)
     }
 
     fun onZoomIn() {

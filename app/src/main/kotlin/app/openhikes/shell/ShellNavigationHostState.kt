@@ -33,7 +33,6 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.OpenedWeatherWarning
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
@@ -75,7 +74,7 @@ internal data class ShellNavigationHostState(
     val onOpenRecording: () -> Unit,
     val onOpenActivity: (MapActivity) -> Unit,
     val onAddPlace: () -> Unit,
-    val onProceedToRecording: (RecordingSeed?) -> Unit,
+    val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
@@ -112,7 +111,7 @@ private data class ShellNavActions(
     val onOpenActivity: (MapActivity) -> Unit,
     val onOpenTrailMaker: () -> Unit,
     val onAddPlace: () -> Unit,
-    val onProceedToRecording: (RecordingSeed?) -> Unit,
+    val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
     val onOpenForecast: (OpenedWeatherWarning) -> Unit,
@@ -263,7 +262,6 @@ internal fun rememberShellNavigationHost(
     externalRequests: ShellExternalNavRequests,
     defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
     latestRecordingCoordinateProvider: () -> GeoCoordinate?,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     walkDialogs: ShellWalkDialogCallbacks,
     onSyncBackStack: (List<Any>) -> Unit,
     mapFocusGate: MapFocusGate,
@@ -283,11 +281,9 @@ internal fun rememberShellNavigationHost(
     val actions = rememberShellNavActions(
         controllers = controllers,
         searchQueryState = searchQueryState,
-        isRecordingActive = isRecordingActive,
         activeRecordingHikeId = activeRecordingHikeId,
         defaultAddPlaceCoordinateProvider = defaultAddPlaceCoordinateProvider,
         latestRecordingCoordinateProvider = latestRecordingCoordinateProvider,
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         onRecordTapped = walkDialogs.onRecordTapped,
         onClearSearch = onClearSearch
     )
@@ -412,17 +408,14 @@ private fun buildNavHostState(
 private fun rememberShellNavActions(
     controllers: ShellNavControllers,
     searchQueryState: State<String>,
-    isRecordingActive: Boolean,
     activeRecordingHikeId: HikeId?,
     defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
     latestRecordingCoordinateProvider: () -> GeoCoordinate?,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     onRecordTapped: () -> Unit,
     onClearSearch: () -> Unit
 ): ShellNavActions {
     val focusManager = LocalFocusManager.current
     val clearFocus = { focusManager.clearFocus(force = true) }
-    val currentIsRecordingActive by rememberUpdatedState(isRecordingActive)
     val currentActiveRecordingHikeId by rememberUpdatedState(activeRecordingHikeId)
     val currentDefaultAddPlaceCoordinate by rememberUpdatedState(defaultAddPlaceCoordinateProvider)
     val currentLatestRecordingCoordinate by rememberUpdatedState(latestRecordingCoordinateProvider)
@@ -431,11 +424,6 @@ private fun rememberShellNavActions(
         onClearSearch()
         controllers.isSearchActive = false
         clearFocus()
-    }
-    val proceedToRecording = { carrying: RecordingSeed? ->
-        controllers.proceedToRecordingRoute(currentIsRecordingActive, exitSearch, clearFocus, carrying) {
-            onRequestAutoStartRecording(it)
-        }
     }
     return ShellNavActions(
         exitSearch = exitSearch,
@@ -462,7 +450,7 @@ private fun rememberShellNavActions(
                 { currentLatestRecordingCoordinate() }
             )
         },
-        onProceedToRecording = proceedToRecording,
+        onProceedToRecording = { controllers.proceedToRecordingRoute(exitSearch, clearFocus) },
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
         onBack = { controllers.navigator.pop() },
         onOpenWeather = { controllers.openWeatherDetail(exitSearch, clearFocus) },
