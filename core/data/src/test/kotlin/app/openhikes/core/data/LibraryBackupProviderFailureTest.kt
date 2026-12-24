@@ -2,6 +2,8 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.LibraryBackupFailure
@@ -11,6 +13,7 @@ import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.FileDescriptor
 import java.io.FilterOutputStream
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -113,6 +116,32 @@ class LibraryBackupProviderFailureTest {
         }
     }
 
+    /** A phone that fills up takes every byte, and says that it had no room only when it is asked to sync them. */
+    @Test
+    fun aBackupThatTheStorageHadNoRoomForIsAFailedWriteAndDeletesIt() = runTest {
+        val phone = launchApp(fsync = { throw ErrnoException("fsync", OsConstants.ENOSPC) })
+        phone.importHike()
+        for (older in listOf("", "An older backup")) {
+            document.writeText(older)
+            provider.listed = "My Hikes.zip" to older.length.toLong()
+
+            assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+            assertThat(document.exists()).isFalse()
+            assertSaysNothingAtLaunch()
+        }
+    }
+
+    @Test
+    fun aBackupToAPipeIsFinishedThoughItCannotBeSynced() = runTest {
+        val phone = launchApp(fsync = { throw ErrnoException("fsync", OsConstants.EINVAL) })
+        phone.importHike()
+
+        assertThat(phone.backUp()).isEqualTo(BACKED_UP_ONE)
+
+        assertThat(phone.restore()).isEqualTo(NOTHING_NEW)
+    }
+
     @Test
     fun aRestoreWhoseFileCannotBeOpenedIsUnreadableAndTheNextOneCanStart() = runTest {
         val phone = launchApp()
@@ -151,12 +180,13 @@ class LibraryBackupProviderFailureTest {
         assertThat(next.backup.state.value).isEqualTo(LibraryBackupState.Idle)
     }
 
-    private fun TestScope.launchApp(): BackupTestPhone {
+    private fun TestScope.launchApp(fsync: (FileDescriptor) -> Unit = {}): BackupTestPhone {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        val documents = ExportDocumentWriter(context, dispatcher, fsync = fsync)
         return BackupTestPhone(
             context,
             dispatcher,
-            AndroidLibraryArchiveFileIo(context, dispatcher),
+            AndroidLibraryArchiveFileIo(context, dispatcher, documents),
             applicationScope = this,
             LibraryStorage.Durable
         ).also(phones::add)

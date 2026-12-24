@@ -38,8 +38,8 @@ internal class LibraryBackupWriter(
     /**
      * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
      * enforces is refused before the document is opened, so only the picker's still-empty file goes
-     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started
-     * is deleted, never left truncated.
+     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started,
+     * up to its last byte being stored, is deleted, never left truncated.
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
         var opened = false
