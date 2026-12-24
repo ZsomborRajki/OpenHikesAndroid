@@ -2,7 +2,9 @@ package app.openhikes.wear.ui
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -57,12 +59,12 @@ class TrailMapScreenTest {
     private val following = mutableStateOf<TrailFollowState?>(null)
     private val ambientModeManager = FakeAmbientModeManager()
     private val loads = mutableListOf<TileAddress>()
+    private var unit by mutableStateOf(DistanceUnit.METRIC)
     private var now = NOW
 
     private fun reading(isOnTrail: Boolean?, hasReachedEnd: Boolean = false) = TrailFollowState(
         hikeId = "hike-1",
         title = "Ridge",
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = isOnTrail,
             coveredFraction = 0.25,
@@ -91,6 +93,7 @@ class TrailMapScreenTest {
                     AppScaffold(timeText = {}) {
                         TrailMapScreen(
                             title = "Ridge",
+                            distanceUnit = unit,
                             map = map,
                             pictures = TrailMapPictures(
                                 held = { held.value },
@@ -208,6 +211,11 @@ class TrailMapScreenTest {
         composeRule.waitForIdle()
         mapNode().assertContentDescriptionEquals(
             "Map of Ridge\nOff the trail\nNearest point of the trail: 154 meters, west\nFacing: east"
+        )
+        unit = DistanceUnit.IMPERIAL
+        composeRule.waitForIdle()
+        mapNode().assertContentDescriptionEquals(
+            "Map of Ridge\nOff the trail\nNearest point of the trail: 505 feet, west\nFacing: east"
         )
         composeRule.onNodeWithTag(WatchTestTags.MAP_STATUS).assertTextEquals("Off the trail").assertIsDisplayed()
 

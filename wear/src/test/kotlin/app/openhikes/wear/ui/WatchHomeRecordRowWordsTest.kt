@@ -69,6 +69,7 @@ class WatchHomeRecordRowWordsTest {
                         AppScaffold {
                             WatchHomeScreen(
                                 watch = current.watch,
+                                distanceUnit = DistanceUnit.METRIC,
                                 waitingCount = 0,
                                 phone = WatchPhoneRecordingDisplay.NotRecording,
                                 trails = emptyList(),
@@ -139,8 +140,8 @@ class WatchHomeRecordRowWordsTest {
             WatchRecordingFixtures.active(distanceMeters = 5_230.0),
             WatchRecordingFixtures.active(distanceMeters = 5_230.0, isPaused = true),
             WatchRecordingFixtures.active(distanceMeters = 5_230.0, isAutoPaused = true),
-            WatchRecordingState.Interrupted(5_230.0, DistanceUnit.METRIC, WatchRecordingFixtures.START_MILLIS),
-            WatchRecordingState.Unsaved(5_230.0, DistanceUnit.METRIC)
+            WatchRecordingState.Interrupted(5_230.0, WatchRecordingFixtures.START_MILLIS),
+            WatchRecordingState.Unsaved(5_230.0)
         )
     }
 }

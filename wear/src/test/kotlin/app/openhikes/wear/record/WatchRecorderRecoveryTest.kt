@@ -79,7 +79,6 @@ class WatchRecorderRecoveryTest {
             phone = phone,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
@@ -507,12 +506,20 @@ class WatchRecorderRecoveryTest {
     ): WatchRecorder {
         val recorder = recorder(load = false, walkLink = walkLink)
         val ongoing = object : OngoingRecordingSurface {
-            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
 
             override fun hide() = Unit
         }
         val phone = PhoneRecordingRepository(link, clock, backgroundScope)
-        WatchSurfacesSync(phone, recorder.state, ongoing, notification, {}, backgroundScope).start()
+        WatchSurfacesSync(
+            phone,
+            recorder.state,
+            ongoing,
+            notification,
+            FakeWatchDistanceUnitSource(),
+            {},
+            backgroundScope
+        ).start()
         recorder.load()
         runCurrent()
         return recorder

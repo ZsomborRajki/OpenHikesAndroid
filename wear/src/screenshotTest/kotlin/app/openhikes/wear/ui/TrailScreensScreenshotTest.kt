@@ -1,6 +1,7 @@
 package app.openhikes.wear.ui
 
 import androidx.compose.runtime.Composable
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -18,6 +19,7 @@ fun WatchHomeFollowingPreview() {
     WatchScreenshotHost {
         WatchHomeScreen(
             watch = WatchRecordingState.Idle(),
+            distanceUnit = DistanceUnit.METRIC,
             waitingCount = 0,
             phone = WatchPhoneRecordingDisplay.NotRecording,
             trails = listOf(WatchScreenshotFixtures.loopTrail, WatchScreenshotFixtures.ridgeTrail),
@@ -37,6 +39,7 @@ fun WatchHomeWatchRecordingPreview() {
     WatchScreenshotHost {
         WatchHomeScreen(
             watch = WatchScreenshotFixtures.watchWalk(),
+            distanceUnit = DistanceUnit.METRIC,
             waitingCount = 0,
             phone = WatchPhoneRecordingDisplay.NotRecording,
             trails = listOf(WatchScreenshotFixtures.loopTrail, WatchScreenshotFixtures.ridgeTrail),
@@ -56,6 +59,7 @@ fun TrailDetailPreview() {
     WatchScreenshotHost {
         TrailDetailScreen(
             trail = WatchScreenshotFixtures.ridgeTrail,
+            distanceUnit = DistanceUnit.METRIC,
             isFollowing = false,
             needsPermission = false,
             serviceRefused = false,
@@ -74,6 +78,7 @@ fun TrailDetailLocationOffPreview() {
     WatchScreenshotHost {
         TrailDetailScreen(
             trail = WatchScreenshotFixtures.loopTrail,
+            distanceUnit = DistanceUnit.METRIC,
             isFollowing = false,
             needsPermission = false,
             serviceRefused = false,
@@ -93,7 +98,8 @@ fun TrailFollowJunctionAheadPreview() {
     // The long name, so the heading's full wrap is pinned.
     val state = WatchScreenshotFixtures.following(WatchScreenshotFixtures.ridgeTrail)
     WatchScreenshotHost {
-        TrailFollowScreen(state = state, onOpenMap = {}, onStop = {}, onDismissCue = {})
+        TrailFollowScreen(state = state, distanceUnit = DistanceUnit.METRIC, onOpenMap = {
+        }, onStop = {}, onDismissCue = {})
     }
 }
 
@@ -105,6 +111,7 @@ fun TrailFollowJunctionCuePreview() {
     WatchScreenshotHost {
         TrailFollowScreen(
             state = WatchScreenshotFixtures.following(cue = cue),
+            distanceUnit = DistanceUnit.METRIC,
             onOpenMap = {},
             onStop = {},
             onDismissCue = {}

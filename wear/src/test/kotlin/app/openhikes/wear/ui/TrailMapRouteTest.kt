@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailShelf
@@ -76,7 +77,15 @@ class TrailMapRouteTest {
         composeRule.setContent {
             OpenHikesWatchTheme(useDynamicColor = false) {
                 AppScaffold(timeText = {}) {
-                    TrailMapRoute("hike-1", redrawn, following = null, {}, {}, viewModel = viewModel)
+                    TrailMapRoute(
+                        hikeId = "hike-1",
+                        shelf = redrawn,
+                        following = null,
+                        distanceUnit = DistanceUnit.METRIC,
+                        onDismissCue = {},
+                        onGone = {},
+                        viewModel = viewModel
+                    )
                 }
             }
         }

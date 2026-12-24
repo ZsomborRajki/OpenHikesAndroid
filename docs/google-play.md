@@ -461,7 +461,8 @@ leaves *data shared*.
    OpenHikes Pro (#398).
 5. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
    in both directions: the phone sends a recording’s figures and state (including when it ends),
-   trails, and whether its Auto-Pause switch is on, to the watch (§12), and the watch sends a hike
+   trails, and whether its Auto-Pause and Junction Warnings switches are on with the hiker’s distance
+   unit, to the watch (§12), and the watch sends a hike
    it recorded on its own, with every kept position, its times and its pause marks, to the phone
    (§17). They go only to the hiker’s own nearby device, never to the developer
    or a server. Google defines collection as transmitting data off the device, and its only

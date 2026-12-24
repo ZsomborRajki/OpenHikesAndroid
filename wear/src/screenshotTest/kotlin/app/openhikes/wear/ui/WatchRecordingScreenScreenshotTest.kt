@@ -95,7 +95,7 @@ fun WatchRecordingIdleWaitingPreview() {
 @Composable
 fun WatchRecordingKeptPreview() {
     WatchRecordingPreview(
-        state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 5_230.0, DistanceUnit.METRIC)),
+        state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 5_230.0)),
         waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
     )
 }
@@ -107,7 +107,6 @@ fun WatchRecordingInterruptedPreview() {
     WatchRecordingPreview(
         WatchRecordingState.Interrupted(
             distanceMeters = 5_230.0,
-            distanceUnit = DistanceUnit.METRIC,
             stoppedAtEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS - TWO_HOURS_MILLIS
         )
     )
@@ -123,6 +122,7 @@ private fun WatchRecordingPreview(
     WatchScreenshotHost {
         WatchRecordingScreen(
             state = state,
+            distanceUnit = DistanceUnit.METRIC,
             waiting = waiting,
             needsPermission = false,
             actions = WatchRecordingActions(),

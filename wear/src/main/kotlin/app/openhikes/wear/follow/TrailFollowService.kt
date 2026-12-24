@@ -17,10 +17,12 @@ import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 import app.openhikes.core.common.MainDispatcher
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.ui.MainActivity
@@ -54,6 +56,9 @@ class TrailFollowService : Service() {
 
     @Inject
     lateinit var recorder: WatchRecorder
+
+    @Inject
+    lateinit var units: WatchDistanceUnitSource
 
     @Inject
     @MainDispatcher
@@ -98,7 +103,8 @@ class TrailFollowService : Service() {
         if (state == null) {
             stopFollowService()
         } else if (notificationJob?.isActive != true) {
-            notificationJob = serviceScope?.launch { keepNotificationCurrent() }
+            val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
+            notificationJob = scope.launch { keepNotificationCurrent() }
         }
         return START_NOT_STICKY
     }
@@ -109,7 +115,7 @@ class TrailFollowService : Service() {
             state?.let {
                 val recordingOutranks = phone.state.value.display is WatchPhoneRecordingDisplay.Active ||
                     recorder.state.value is WatchRecordingState.Active
-                notification(it, recordingOutranks)
+                notification(Shown(it, recordingOutranks, units.current()))
             } ?: endingNotification()
         )
         true
@@ -126,14 +132,16 @@ class TrailFollowService : Service() {
     }
 
     private suspend fun keepNotificationCurrent() {
-        combine(controller.state, phone.state, recorder.state) { follow, phoneLink, watch ->
+        combine(controller.state, phone.state, recorder.state, units.unit) { follow, phoneLink, watch, _ ->
             follow?.let {
-                it to (phoneLink.display is WatchPhoneRecordingDisplay.Active || watch is WatchRecordingState.Active)
+                val recordingOutranks =
+                    phoneLink.display is WatchPhoneRecordingDisplay.Active || watch is WatchRecordingState.Active
+                Shown(it, recordingOutranks, units.current())
             }
         }
             .distinctUntilChanged { old, new -> old?.let { notificationKey(it) } == new?.let { notificationKey(it) } }
             .collect { current ->
-                if (current == null || current.first.reading.hasReachedEnd) {
+                if (current == null || current.follow.reading.hasReachedEnd) {
                     stopFollowService()
                 } else if (ContextCompat.checkSelfPermission(
                         this@TrailFollowService,
@@ -141,7 +149,7 @@ class TrailFollowService : Service() {
                     ) == PackageManager.PERMISSION_GRANTED
                 ) {
                     NotificationManagerCompat.from(this@TrailFollowService)
-                        .notify(NOTIFICATION_ID, notification(current.first, current.second))
+                        .notify(NOTIFICATION_ID, notification(current))
                 }
             }
     }
@@ -156,14 +164,12 @@ class TrailFollowService : Service() {
     }
 
     /** Redrawn only when its words change, not on every fix. */
-    private fun notificationKey(current: Pair<TrailFollowState, Boolean>): Any {
-        val (state, recordingOutranks) = current
-        return listOf(state.title, distanceLeft(state), state.reading.isOnTrail, recordingOutranks)
-    }
+    private fun notificationKey(shown: Shown): Any =
+        listOf(shown.follow.title, distanceLeft(shown), shown.follow.reading.isOnTrail, shown.recordingOutranks)
 
-    private fun distanceLeft(state: TrailFollowState): String = getString(
+    private fun distanceLeft(shown: Shown): String = getString(
         R.string.follow_left,
-        WatchFigureFormatter.distance(resources, state.reading.metersLeft, state.distanceUnit)
+        WatchFigureFormatter.distance(resources, shown.follow.reading.metersLeft, shown.distanceUnit)
     )
 
     /** Shown for the moment a start that came after the follow ended takes to stop again. */
@@ -178,7 +184,7 @@ class TrailFollowService : Service() {
             .build()
     }
 
-    private fun notification(state: TrailFollowState, recordingOutranks: Boolean): Notification {
+    private fun notification(shown: Shown): Notification {
         ensureChannel(this)
         val openFollow = PendingIntent.getActivity(
             this,
@@ -186,8 +192,8 @@ class TrailFollowService : Service() {
             Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_FOLLOW, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val title = getString(R.string.follow_notification_title, state.title)
-        val text = distanceLeft(state)
+        val title = getString(R.string.follow_notification_title, shown.follow.title)
+        val text = distanceLeft(shown)
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_hiking_24)
             .setContentTitle(title)
@@ -200,7 +206,7 @@ class TrailFollowService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openFollow)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        if (!recordingOutranks) {
+        if (!shown.recordingOutranks) {
             OngoingActivity.Builder(this, NOTIFICATION_ID, builder)
                 .setStaticIcon(R.drawable.ic_hiking_24)
                 .setTouchIntent(openFollow)
@@ -211,6 +217,13 @@ class TrailFollowService : Service() {
         }
         return builder.build()
     }
+
+    /** What the notification is drawn from. */
+    private data class Shown(
+        val follow: TrailFollowState,
+        val recordingOutranks: Boolean,
+        val distanceUnit: DistanceUnit
+    )
 
     companion object {
         const val CHANNEL_ID = "trail_following"

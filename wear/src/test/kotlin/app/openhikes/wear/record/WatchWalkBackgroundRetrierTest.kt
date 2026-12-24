@@ -7,7 +7,6 @@ import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchPhoneRecording
@@ -144,7 +143,6 @@ class WatchWalkBackgroundRetrierTest {
             phone = mirror,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,

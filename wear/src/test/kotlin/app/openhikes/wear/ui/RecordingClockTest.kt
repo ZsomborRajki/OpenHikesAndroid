@@ -56,6 +56,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = WatchRecordingFixtures.active(isPaused = false),
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -117,6 +118,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = WatchRecordingFixtures.active(isPaused = true),
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -157,6 +159,7 @@ class RecordingClockTest {
             WatchHost {
                 PhoneRecordingScreen(
                     state = phoneState(WatchPhoneRecordingState.RECORDING),
+                    distanceUnit = DistanceUnit.METRIC,
                     onPress = { _, _ -> },
                     onAcknowledgeRefusal = {},
                     nowMonotonicMillis = {
@@ -215,6 +218,7 @@ class RecordingClockTest {
             WatchHost {
                 PhoneRecordingScreen(
                     state = phoneState(WatchPhoneRecordingState.PAUSED),
+                    distanceUnit = DistanceUnit.METRIC,
                     onPress = { _, _ -> },
                     onAcknowledgeRefusal = {},
                     nowMonotonicMillis = { nowMonotonicMillis }
@@ -254,6 +258,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = state,
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -319,6 +324,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = state,
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -366,6 +372,7 @@ class RecordingClockTest {
             WatchHost {
                 PhoneRecordingScreen(
                     state = state,
+                    distanceUnit = DistanceUnit.METRIC,
                     onPress = { _, _ -> },
                     onAcknowledgeRefusal = {},
                     nowMonotonicMillis = {
@@ -413,12 +420,7 @@ class RecordingClockTest {
 
         // A new recording on the phone reads its own clock at once.
         state = state.received(
-            phoneReading(
-                WatchPhoneRecordingState.RECORDING,
-                elapsedSeconds = 60.0,
-                updatedAt = 11L,
-                token = "session-b"
-            ),
+            phoneReading(WatchPhoneRecordingState.RECORDING, 60.0, updatedAt = 11L, token = "session-b"),
             atMonotonicMillis = nowMonotonicMillis
         )
         composeRule.waitForIdle()
@@ -432,6 +434,7 @@ class RecordingClockTest {
             WatchRoot(ambientModeManager = ambientModeManager) {
                 WatchRecordingScreen(
                     state = WatchRecordingFixtures.active(isPaused = false),
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
