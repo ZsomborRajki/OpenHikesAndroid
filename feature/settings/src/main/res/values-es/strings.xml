@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Continuar</string>
     <string name="settings_background_tracking_disclosure_not_now">Ahora no</string>
     <string name="settings_live_updates_title">Actualizaciones en directo</string>
-    <string name="settings_live_updates_summary">Muestra la distancia, el tiempo y el progreso en el sendero en una notificación continua mientras grabas o sigues un sendero.</string>
+    <string name="settings_live_updates_summary">Pide a Android 16 o posterior que destaque la notificación de tu excursión en la barra de estado y en la pantalla de bloqueo mientras grabas o sigues un sendero. Si la opción está desactivada o no está disponible, una notificación continua normal sigue mostrando la distancia, el tiempo y el progreso.</string>
     <string name="settings_junction_warnings_summary">Dice hacia dónde ir antes de cada cruce mientras sigues un sendero. En tu reloj, notas un toque en la muñeca.</string>
     <string name="settings_keep_screen_awake_title">Mantener la pantalla encendida</string>
     <string name="settings_keep_screen_awake_summary">Mantiene la pantalla encendida mientras una excursión está activa en primer plano. Gasta más batería.</string>

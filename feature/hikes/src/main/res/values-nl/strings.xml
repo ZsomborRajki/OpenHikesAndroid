@@ -63,9 +63,9 @@
     <string name="hikes_search_clear_button">Wis zoekopdracht</string>
     <string name="hikes_import_error_multiple_tracks">Dit GPX-bestand bevat meer dan één track.</string>
     <string name="hikes_import_error_no_usable_points">Er zijn geen bruikbare trackpunten in dit bestand gevonden.</string>
-    <string name="hikes_import_error_too_large">Dit GPX-bestand is te groot om te importeren.</string>
+    <string name="hikes_import_error_too_large">Dit bestand is te groot om te importeren.</string>
     <string name="hikes_import_error_too_short">Deze wandeling heeft minstens twee punten nodig om een route te vormen.</string>
-    <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een geldig .gpx-bestand is.</string>
+    <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een .gpx-bestand is of een wandeling die met foto’s is gedeeld.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes kon zijn bewaarde wandelingen niet openen, dus importeren staat voorlopig uit. Er is niets geïmporteerd.</string>
     <string name="hikes_error_dismiss">Sluit</string>
     <string name="hikes_delete_dialog_title">Wandeling verwijderen?</string>

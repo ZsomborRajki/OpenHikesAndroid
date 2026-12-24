@@ -64,9 +64,9 @@
     <string name="hikes_search_clear_button">Ștergeți căutarea</string>
     <string name="hikes_import_error_multiple_tracks">Acest fișier GPX conține mai multe trasee.</string>
     <string name="hikes_import_error_no_usable_points">În acest fișier nu s-au găsit puncte de traseu utilizabile.</string>
-    <string name="hikes_import_error_too_large">Acest fișier GPX este prea mare pentru a fi importat.</string>
+    <string name="hikes_import_error_too_large">Acest fișier este prea mare pentru a fi importat.</string>
     <string name="hikes_import_error_too_short">Această drumeție are nevoie de cel puțin două puncte pentru a forma o rută.</string>
-    <string name="hikes_import_error_unreadable">Acest fișier nu a putut fi citit. Verificați dacă este un fișier .gpx valid.</string>
+    <string name="hikes_import_error_unreadable">Acest fișier nu a putut fi citit. Verificați dacă este un fișier .gpx sau o drumeție partajată cu poze.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes nu a putut deschide drumețiile salvate, deci importul este oprit deocamdată. Nu s-a importat nimic.</string>
     <string name="hikes_error_dismiss">Închideți</string>
     <string name="hikes_delete_dialog_title">Ștergeți drumeția?</string>

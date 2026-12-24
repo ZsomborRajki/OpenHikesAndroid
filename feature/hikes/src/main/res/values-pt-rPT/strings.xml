@@ -64,9 +64,9 @@
     <string name="hikes_search_clear_button">Limpar pesquisa</string>
     <string name="hikes_import_error_multiple_tracks">Este ficheiro GPX contém mais do que um traçado.</string>
     <string name="hikes_import_error_no_usable_points">Não foram encontrados pontos de traçado utilizáveis neste ficheiro.</string>
-    <string name="hikes_import_error_too_large">Este ficheiro GPX é demasiado grande para importar.</string>
+    <string name="hikes_import_error_too_large">Este ficheiro é demasiado grande para importar.</string>
     <string name="hikes_import_error_too_short">Esta caminhada precisa de pelo menos dois pontos para formar um percurso.</string>
-    <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx válido.</string>
+    <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx ou uma caminhada partilhada com as fotografias.</string>
     <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a importação está desativada por agora. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a caminhada?</string>

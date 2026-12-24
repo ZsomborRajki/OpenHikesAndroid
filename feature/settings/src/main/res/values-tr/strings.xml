@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Devam Et</string>
     <string name="settings_background_tracking_disclosure_not_now">Şimdi Değil</string>
     <string name="settings_live_updates_title">Canlı Güncellemeler</string>
-    <string name="settings_live_updates_summary">Kayıt veya takip sırasında mesafeyi, geçen süreyi ve parkur ilerlemesini sürekli bir bildirim olarak gösterir.</string>
+    <string name="settings_live_updates_summary">Android 16 veya sonraki bir sürümden, kayıt veya takip sırasında yürüyüş bildiriminizi durum çubuğunda ve kilit ekranında öne çıkarmasını ister. Kapalıyken veya kullanılamadığında normal bir sürekli bildirim mesafeyi, süreyi ve ilerlemeyi göstermeye devam eder.</string>
     <string name="settings_junction_warnings_summary">Bir parkuru takip ederken her kavşaktan önce hangi yöne gideceğinizi söyler. Saatiniz bileğinize hafifçe dokunur.</string>
     <string name="settings_keep_screen_awake_title">Ekranı Açık Tut</string>
     <string name="settings_keep_screen_awake_summary">Bir yürüyüş ön planda etkinken ekranı açık tutar. Daha fazla pil kullanır.</string>

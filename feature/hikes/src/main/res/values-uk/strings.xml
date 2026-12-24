@@ -65,9 +65,9 @@
     <string name="hikes_search_clear_button">Очистити пошук</string>
     <string name="hikes_import_error_multiple_tracks">Цей файл GPX містить більше одного треку.</string>
     <string name="hikes_import_error_no_usable_points">У цьому файлі не знайдено придатних точок треку.</string>
-    <string name="hikes_import_error_too_large">Цей файл GPX завеликий для імпорту.</string>
+    <string name="hikes_import_error_too_large">Цей файл завеликий для імпорту.</string>
     <string name="hikes_import_error_too_short">Для маршруту цього походу потрібно щонайменше дві точки.</string>
-    <string name="hikes_import_error_unreadable">Не вдалося прочитати цей файл. Переконайтеся, що це правильний файл .gpx.</string>
+    <string name="hikes_import_error_unreadable">Не вдалося прочитати цей файл. Переконайтеся, що це файл .gpx або похід, поширений разом із фото.</string>
     <string name="hikes_import_error_library_unavailable">Не вдалося відкрити збережені походи, тому імпорт поки вимкнено. Нічого не імпортовано.</string>
     <string name="hikes_error_dismiss">Закрити</string>
     <string name="hikes_delete_dialog_title">Видалити похід?</string>
