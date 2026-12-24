@@ -77,7 +77,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -562,6 +561,22 @@ class TrailMakerViewModel @Inject constructor(
         closeCompleted = false
         isClosing = false
         publishUiState()
+    }
+
+    /**
+     * Trail Maker was asked for while other screens covered it. One that had finished meanwhile
+     * stays, as a newly opened one would be: with the drawing kept for later, or an empty one. One
+     * that is still drawing or saving goes on.
+     */
+    fun onReturnedTo() {
+        if (savedHikeId == null && !closeCompleted) return
+        consumeNavigation()
+        drawingEnabled = false
+        // How the finished trail was made, its travel mode for one, goes with it.
+        if (engine.isEmpty) engine.replace(StoredTrailDraft.Empty)
+        drawing.resume()
+        publishAll()
+        resolveLegs(retryingRefusals = false)
     }
 
     fun onCloseRequested() {
@@ -1495,7 +1510,6 @@ class TrailMakerViewModel @Inject constructor(
         savedHikeWatch = viewModelScope.launch {
             hikeRepository.observeHike(hikeId)
                 .catch { error -> if (error !is IOException) throw error }
-                .dropWhile { it == null }
                 .collect { hike ->
                     if (hike == null) {
                         savedHikeId = null

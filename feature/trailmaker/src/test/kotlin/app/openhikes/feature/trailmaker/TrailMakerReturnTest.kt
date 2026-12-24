@@ -29,6 +29,7 @@ import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -333,10 +334,78 @@ class TrailMakerReturnTest {
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
     }
 
-    /** The save ends with another hike's screen, as a widget opens it, all the way over Trail Maker. */
-    private fun saveUnderAnotherScreen() {
+    @Test
+    fun askingForTrailMakerAfterASaveEndedUnderAnotherScreenStartsANewTrail() {
+        saveUnderAnotherScreen {
+            viewModel.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
+            viewModel.onAction(TrailMakerAction.ToggleDrawing)
+        }
+
+        composeRule.runOnIdle { navigator.returnTo(TrailMakerRoute) }
+
+        assertTrailMakerIsOpen()
+        with(viewModel.uiState.value) {
+            assertThat(savedHikeId).isNull()
+            assertThat(isEmpty).isTrue()
+            assertThat(isEditingEnabled).isTrue()
+            // As a newly opened one is, with nothing left of how the saved trail was made.
+            assertThat(travelMode).isEqualTo(TrailTravelMode.HIKING)
+            assertThat(drawing).isFalse()
+        }
+        pressBack()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+        assertThat(savedHikes()).hasSize(1)
+    }
+
+    @Test
+    fun aTrailMakerAskedForWhileItStillSavesOpensTheSavedHikeAfterwards() {
         hikes.drawnTrailSaveGate = gate
         openTrailMaker()
+        saveTrail()
+        composeRule.runOnIdle { navigator.returnTo(askedHike) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { navigator.returnTo(TrailMakerRoute) }
+        assertTrailMakerIsOpen()
+
+        gate.complete(Unit)
+
+        waitUntilShown { backStack.lastOrNull() is HikeDetailRoute }
+        assertThat(backStack.toList())
+            .containsExactly(MapHomeRoute, RecordingRoute, HikeDetailRoute(savedHikes().single().id))
+            .inOrder()
+    }
+
+    @Test
+    fun askingForTrailMakerAfterADrawingWasKeptUnderAnotherScreenGoesOnWithIt() {
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                gate.await()
+                return drafts.saveDraft(draft)
+            }
+        }
+        openTrailMaker(slowDrafts)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_KEEP_LATER).performClick()
+        waitUntilShown { viewModel.uiState.value.isClosing }
+        composeRule.runOnIdle { navigator.returnTo(askedHike) }
+        composeRule.waitForIdle()
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.closeCompleted }
+
+        composeRule.runOnIdle { navigator.returnTo(TrailMakerRoute) }
+
+        assertTrailMakerIsOpen()
+        assertThat(viewModel.uiState.value.isEditingEnabled).isTrue()
+        assertThat(viewModel.uiState.value.canBeSaved).isTrue()
+        assertThat(drafts.currentStoredDraft.waypoints).hasSize(2)
+    }
+
+    /** The save ends with another hike's screen, as a widget opens it, all the way over Trail Maker. */
+    private fun saveUnderAnotherScreen(beforeSaving: () -> Unit = {}) {
+        hikes.drawnTrailSaveGate = gate
+        openTrailMaker()
+        composeRule.runOnIdle(beforeSaving)
+        waitUntilShown { viewModel.uiState.value.canBeSaved }
         saveTrail()
         composeRule.runOnIdle { navigator.returnTo(askedHike) }
         composeRule.waitForIdle()
@@ -397,6 +466,7 @@ class TrailMakerReturnTest {
                             onBack = { navigator.removeRoutesMatching { it == route } },
                             onSaved = { hikeId -> navigator.replace(route, HikeDetailRoute(hikeId)) },
                             isBackRequested = navigator.backRequestedOn == route,
+                            isReturnedTo = navigator.returnedTo == route,
                             onBackRequestTaken = navigator::onBackRequestTaken,
                             viewModel = viewModel { createViewModel(draftRepository) }
                         )

@@ -245,6 +245,7 @@ class TrailMakerRecreationTest {
                                 onBack = { navigator.removeRoutesMatching { it == route } },
                                 onSaved = { hikeId -> navigator.replace(route, HikeDetailRoute(hikeId)) },
                                 isBackRequested = navigator.backRequestedOn == route,
+                                isReturnedTo = navigator.returnedTo == route,
                                 onBackRequestTaken = navigator::onBackRequestTaken,
                                 viewModel = viewModel { createViewModel() }
                             )

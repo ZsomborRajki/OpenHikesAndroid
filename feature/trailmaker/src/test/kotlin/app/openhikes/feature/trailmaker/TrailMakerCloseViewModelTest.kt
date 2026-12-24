@@ -1,10 +1,13 @@
 package app.openhikes.feature.trailmaker
 
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
@@ -24,7 +27,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -209,6 +215,35 @@ class TrailMakerCloseViewModelTest {
     }
 
     @Test
+    fun aSavedHikeDeletedBeforeItIsFirstReadIsNotOpened() = runTest(testDispatcher) {
+        val backing = FakeHikeRepository()
+        val firstRead = CompletableDeferred<Unit>()
+        val slowHikes = object : HikeRepository by backing {
+            override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+                firstRead.await()
+                emitAll(backing.observeHike(hikeId))
+            }
+        }
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(FakeTrailDraftRepository(), hikeRepository = slowHikes, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+        vm.onConfirmSave()
+        advanceUntilIdle()
+        val saved = requireNotNull(vm.uiState.value.savedHikeId)
+
+        backing.deleteHike(saved)
+        firstRead.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.savedHikeId).isNull()
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
+    }
+
+    @Test
     fun savingTheUnchangedDrawingAgainAfterKeepDrawingFinishesTheClearInsteadOfASecondHike() = runTest(testDispatcher) {
         val draftRepo = FakeTrailDraftRepository()
         val hikeRepo = FakeHikeRepository()
@@ -307,7 +342,7 @@ class TrailMakerCloseViewModelTest {
 
     private fun createViewModel(
         draftRepository: TrailDraftRepository,
-        hikeRepository: FakeHikeRepository = FakeHikeRepository(),
+        hikeRepository: HikeRepository = FakeHikeRepository(),
         overlayState: TrailDraftOverlayState
     ): TrailMakerViewModel = TrailMakerViewModel(
         trailDraftRepository = draftRepository,
