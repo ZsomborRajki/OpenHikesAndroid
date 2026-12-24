@@ -88,8 +88,8 @@ class TrailFollowController @Inject constructor(
     private var refusableHikeId: String? = null
     private var cueCount = 0
 
-    /** When the junction warning on screen came up; read and written only under [lock]. */
-    private var cueRaisedAtMillis = 0L
+    /** When the junction warning last raised is over; read and written only under [lock]. */
+    private var cueEndsAtMillis = 0L
 
     /** One follow: its rules and the collection of its fixes and of the phone's switch, which ends with it. */
     private class Session(val id: Long, val follower: WatchTrailFollower) {
@@ -260,11 +260,11 @@ class TrailFollowController @Inject constructor(
             if (session !== following) return
             val follower = following.follower
             val cue = follower.onFix(clock.placed(fix), clock.now().toEpochMilli(), following.warnsOfJunctions)
-            val shown = cue?.let(::raiseLocked)
+            val shown = cue?.let { raiseLocked(it, readFrom = follower.position) }
             // Under the lock, so a switch turned off or a follow stopped meanwhile is never followed by a tap.
             cue?.let(tapper::tap)
             // With the wrist down the watch sleeps from fix to fix, and the wait in [raiseLocked] with it.
-            val isOver = clock.monotonicMillis() - cueRaisedAtMillis >= CUE_SHOWN_MILLIS
+            val isOver = clock.monotonicMillis() >= cueEndsAtMillis
             mutableState.update { current ->
                 current?.copy(reading = follower.reading, cue = shown ?: current.cue?.takeUnless { isOver })
             }
@@ -280,13 +280,16 @@ class TrailFollowController @Inject constructor(
 
     /**
      * [cue] as it is shown, for [CUE_SHOWN_MILLIS] from now, whatever screen is up and whether or not it
-     * is lit: raised later, the wrist must not show a turn that is behind the hiker as one ahead.
+     * is lit: raised later, the wrist must not show a turn that is behind the hiker as one ahead. It is
+     * over sooner once the position it was [readFrom] is too old, as one that came late soon is.
      */
-    private fun raiseLocked(cue: JunctionCue): ShownJunctionCue {
+    private fun raiseLocked(cue: JunctionCue, readFrom: WatchFollowPosition?): ShownJunctionCue {
         val shown = ShownJunctionCue(++cueCount, cue)
-        cueRaisedAtMillis = clock.monotonicMillis()
+        val now = clock.monotonicMillis()
+        val shownFor = minOf(CUE_SHOWN_MILLIS, readFrom?.millisUntilStale(now) ?: CUE_SHOWN_MILLIS)
+        cueEndsAtMillis = now + shownFor
         scope.launch {
-            delay(CUE_SHOWN_MILLIS)
+            delay(shownFor)
             dismissCue(shown.id)
         }
         return shown
@@ -317,7 +320,7 @@ class TrailFollowController @Inject constructor(
     }
 
     companion object {
-        /** How long a junction warning stays up unless it is tapped away. */
+        /** The longest a junction warning stays up unless it is tapped away. */
         const val CUE_SHOWN_MILLIS = 8_000L
     }
 }

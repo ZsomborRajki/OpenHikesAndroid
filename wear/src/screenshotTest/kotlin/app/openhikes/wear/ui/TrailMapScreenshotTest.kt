@@ -62,11 +62,24 @@ fun TrailMapLocationLostPreview() {
 @WatchScreenPreviews
 @Composable
 fun TrailMapAmbientPreview() {
+    AmbientMapPreview(secondsAgo = 0)
+}
+
+/** The same place a minute after the last fix: where the hiker was, no longer where they are. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun TrailMapAmbientLocationLostPreview() {
+    AmbientMapPreview(secondsAgo = 60)
+}
+
+@Composable
+private fun AmbientMapPreview(secondsAgo: Int) {
     CompositionLocalProvider(LocalAmbientModeManager provides WristDown) {
         MapPreview(
             look = TrailMapLook.WHOLE_TRAIL,
             following = WatchScreenshotFixtures.following(MAP_TRAIL),
-            position = hiker(longitude = 12.81, offTrailMeters = 0.0)
+            position = hiker(longitude = 12.81, offTrailMeters = 0.0, secondsAgo = secondsAgo)
         )
     }
 }

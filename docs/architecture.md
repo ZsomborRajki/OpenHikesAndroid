@@ -1036,7 +1036,8 @@ own crash-safe journal and hands it to the phone's library.
   there, lit). It draws the line even with no pictures, never joins it across a
   pause, names the map's sources whenever a picture is drawn (their full credits
   end the two screens it opens from), and with the wrist down shows thin lines
-  on black, moving the hiker at the ambient tick.
+  on black, moving the hiker, or the dashed ring where they last were, at the
+  ambient tick.
 - **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
   Start to Stop. Start asks the phone first and refuses while it records or has
   not answered (`WatchStartRefusal`), so there are never two owners of one

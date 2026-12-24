@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -262,6 +264,32 @@ class TrailMapScreenTest {
         ambientModeManager.dispatchAmbientTick()
         composeRule.waitForIdle()
         assertThat(mapNode().captureToImage().toPixelMap().buffer).isNotEqualTo(before.buffer)
+    }
+
+    /** Color says nothing there, and only the tick may light the screen again. */
+    @Test
+    fun withTheWristDownALostHikerIsMarkedAsLostFromTheNextTickAndNoBrighter() {
+        following.value = reading(isOnTrail = true)
+        position.value = hikerAt(46.009)
+        show()
+        ambientModeManager.enterAmbient()
+        composeRule.waitForIdle()
+        val fresh = mapNode().captureToImage().toPixelMap()
+        fun lit(pixels: PixelMap) = pixels.buffer.count { Color(it).luminance() > 0f }
+
+        composeRule.mainClock.advanceTimeBy(31_000)
+        assertThat(mapNode().captureToImage().toPixelMap().buffer).isEqualTo(fresh.buffer)
+
+        ambientModeManager.dispatchAmbientTick()
+        composeRule.waitForIdle()
+        val lost = mapNode().captureToImage().toPixelMap()
+        assertThat(lost.buffer).isNotEqualTo(fresh.buffer)
+        assertThat(lit(lost)).isAtMost(lit(fresh))
+
+        position.value = hikerAt(46.009)
+        ambientModeManager.dispatchAmbientTick()
+        composeRule.waitForIdle()
+        assertThat(mapNode().captureToImage().toPixelMap().buffer).isEqualTo(fresh.buffer)
     }
 
     @Test

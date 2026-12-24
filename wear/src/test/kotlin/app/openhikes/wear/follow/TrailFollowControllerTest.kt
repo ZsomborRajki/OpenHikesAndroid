@@ -446,6 +446,38 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value?.cue).isNull()
     }
 
+    /** Read 29 s late, the turn is as far ahead as it said for a second more, however soon the next fix comes. */
+    @Test
+    fun aWarningIsNotKeptByTheNextFixOnceItsOwnIsTooOld() = runTest {
+        val controller = controller(keptTrails())
+        val raised = warnedLate(controller)
+
+        clock.advanceBy(Duration.ofSeconds(1))
+        fixAt(890.0, secondsAgo = 0)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isEqualTo(raised)
+
+        clock.advanceBy(Duration.ofSeconds(1))
+        fixAt(895.0, secondsAgo = 0)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+        assertThat(taps).hasSize(1)
+    }
+
+    @Test
+    fun aWarningEndsByItselfOnceItsFixIsTooOld() = runTest {
+        val controller = controller(keptTrails())
+        val raised = warnedLate(controller)
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isEqualTo(raised)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+    }
+
     /** Fixes are matched against the line the follow began with, so the map has to show that one. */
     @Test
     fun aNewerCopyOfTheTrailLeavesTheFollowedOneAsItWas() = runTest {
@@ -464,6 +496,29 @@ class TrailFollowControllerTest {
         assertThat(controller.trail.value?.title).isEqualTo(watchTrail().title)
         controller.stop()
         assertThat(controller.trail.value).isNull()
+    }
+
+    private fun fixAt(metersNorth: Double, secondsAgo: Long) {
+        location.fixes.tryEmit(
+            LocationFix(
+                latitude = 46.0 + metersNorth / METERS_PER_DEGREE,
+                longitude = 8.0,
+                timestampEpochMillis = 0L,
+                horizontalAccuracyMeters = 5.0,
+                courseDegrees = NORTH,
+                speedMps = 1.4,
+                elapsedRealtimeMillis = clock.monotonicMillis() - Duration.ofSeconds(secondsAgo).toMillis()
+            )
+        )
+    }
+
+    /** Warned of the junction by a fix that came 29 s after it was taken. */
+    private fun TestScope.warnedLate(controller: TrailFollowController): ShownJunctionCue {
+        assertThat(follow(controller, northward(from = 0, to = 800)).taps).isEmpty()
+        clock.advanceBy(Duration.ofSeconds(60))
+        fixAt(870.0, secondsAgo = 29)
+        runCurrent()
+        return checkNotNull(controller.state.value?.cue)
     }
 
     /** Walks up to the junction until the follow warns of it. */

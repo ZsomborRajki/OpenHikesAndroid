@@ -61,8 +61,8 @@ import kotlinx.coroutines.flow.collectLatest
  *
  * It opens on the whole trail; the one button goes close up on the hiker, where a finger moves the
  * map, and back. Pictures the phone has not sent yet leave the line on black: the trail can be
- * followed all the same. With the wrist down the ground goes black, and the hiker moves only as often
- * as the time of day does.
+ * followed all the same. With the wrist down the ground goes black, and the hiker moves, or is marked
+ * as lost, only as often as the time of day does.
  */
 @Composable
 internal fun TrailMapScreen(
