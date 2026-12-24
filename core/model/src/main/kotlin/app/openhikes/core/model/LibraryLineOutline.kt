@@ -110,6 +110,11 @@ internal data class LibraryLineHitBounds(
  * outline's first point as the start, and a map line that began further on would misplace it.
  */
 object LibraryLineOutline {
+    /**
+     * Raised with every change to what [runs] answers for some route: outlines are kept from one
+     * launch to the next, and those thinned by an older rule are thinned again.
+     */
+    const val RULE_VERSION = 1
     const val MAXIMUM_POINTS = 256
     const val PAUSE_BUDGET = 32
     const val MINIMUM_SPACING_METERS = 4.0

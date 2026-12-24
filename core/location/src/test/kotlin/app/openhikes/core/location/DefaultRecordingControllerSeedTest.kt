@@ -270,7 +270,7 @@ class DefaultRecordingControllerSeedTest {
                 poster = notificationPoster,
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = DefaultHikeReminderController(
                 LocalFakeHikeReminderNotifier(),
                 userSettingsRepository,

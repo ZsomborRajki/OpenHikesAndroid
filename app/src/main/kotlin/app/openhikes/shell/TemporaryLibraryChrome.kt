@@ -29,6 +29,7 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import app.openhikes.feature.recording.R as RecordingR
 import app.openhikes.feature.settings.InterruptedLibraryTransferHost
 import app.openhikes.feature.settings.R as SettingsR
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +37,11 @@ import kotlinx.coroutines.flow.StateFlow
 private val TemporaryLibraryTouchTarget = 48.dp
 private val TemporaryLibraryParagraphSpacing = 12.dp
 
+/** What this launch says once about where the library is kept, and about a phone with no storage left. */
 internal class TemporaryLibraryChrome(
     val showsNotice: StateFlow<Boolean>,
+    /** Null until this launch has asked. */
+    val isPhoneFull: StateFlow<Boolean?>,
     val canRecover: StateFlow<Boolean>,
     val recovery: StateFlow<LibraryRecoveryState>,
     val onSourcePicked: (String?) -> Unit,
@@ -53,20 +57,27 @@ internal class LibraryNoticeChrome(
 )
 
 /**
- * While [isStartLost], an unfinished backup or restore is not told yet, so that neither dialog lies
- * over the other: a hiker who believes they are being recorded has to know first, and the transfer
- * stays on record until it is dismissed.
+ * One dialog at a time, so that none lies over another. While [isStartLost] nothing is told here yet: a
+ * hiker who believes they are being recorded has to know first. Then comes the storage, since a new
+ * backup needs the room, and last an unfinished backup or restore, which stays on record until it is
+ * dismissed.
  */
 @Composable
 internal fun LibraryNoticeHosts(chrome: LibraryNoticeChrome, isStartLost: Boolean) {
+    if (isStartLost) return
     TemporaryLibraryNoticeHost(chrome.temporaryLibrary)
-    if (!isStartLost) InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
+    val isPhoneFull by chrome.temporaryLibrary.isPhoneFull.collectAsStateWithLifecycle()
+    if (isPhoneFull == false) InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
 }
 
 @Composable
 internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
     val showsNotice by chrome.showsNotice.collectAsStateWithLifecycle()
-    if (!showsNotice) return
+    val isPhoneFull by chrome.isPhoneFull.collectAsStateWithLifecycle()
+    if (!showsNotice) {
+        if (isPhoneFull == true) FullPhoneDialog(onDismiss = chrome.onDismiss)
+        return
+    }
     val canRecover by chrome.canRecover.collectAsStateWithLifecycle()
     val recovery by chrome.recovery.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -79,15 +90,35 @@ internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
         } else {
             null
         },
+        isPhoneFull = isPhoneFull == true,
         recovery = recovery
     )
 }
 
-/** On temporary launches the hiker can record. Confirmed corruption also offers backup recovery. */
+/** The saved hikes opened, but nothing can be saved: the phone has no storage left. */
+@Composable
+internal fun FullPhoneDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            Text(
+                text = stringResource(RecordingR.string.recording_failure_storage_full),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
+        },
+        confirmButton = { TemporaryLibraryDismissButton(onDismiss) }
+    )
+}
+
+/**
+ * On temporary launches the hiker can record. Confirmed corruption also offers backup recovery, and a
+ * phone with no storage left ([isPhoneFull]) is named first, since freeing some is what helps.
+ */
 @Composable
 internal fun TemporaryLibraryDialog(
     onDismiss: () -> Unit,
     onPickBackup: (() -> Unit)? = null,
+    isPhoneFull: Boolean = false,
     recovery: LibraryRecoveryState = LibraryRecoveryState.Idle
 ) {
     val working = recovery == LibraryRecoveryState.Restoring
@@ -100,7 +131,7 @@ internal fun TemporaryLibraryDialog(
                 verticalArrangement = Arrangement.spacedBy(TemporaryLibraryParagraphSpacing),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                TemporaryLibraryMessage(recovery, offersRecovery = onPickBackup != null)
+                TemporaryLibraryMessage(recovery, offersRecovery = onPickBackup != null, isPhoneFull = isPhoneFull)
             }
         },
         confirmButton = {
@@ -126,7 +157,7 @@ internal fun TemporaryLibraryDialog(
 }
 
 @Composable
-private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecovery: Boolean) {
+private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecovery: Boolean, isPhoneFull: Boolean) {
     when (recovery) {
         LibraryRecoveryState.Restoring -> {
             Text(text = stringResource(SettingsR.string.settings_restore_running))
@@ -155,6 +186,7 @@ private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecove
             }
         }
         else -> {
+            if (isPhoneFull) Text(text = stringResource(RecordingR.string.recording_failure_storage_full))
             Text(text = stringResource(R.string.library_storage_temporary_body))
             if (offersRecovery) Text(text = stringResource(R.string.library_recovery_offer))
             Text(text = stringResource(R.string.library_storage_temporary_recording))

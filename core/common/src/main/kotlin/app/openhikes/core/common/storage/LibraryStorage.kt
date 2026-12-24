@@ -42,6 +42,9 @@ package app.openhikes.core.common.storage
  * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
  *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
  *   page or Settings still works, since the tiles are outside the databases.
+ * - the thinned map lines kept from one launch to the next, which are neither read, replaced, nor
+ *   deleted: they are the kept hikes', and the stand-in has none of those hikes. Only a hiker who has
+ *   the original files of a recovered library removed takes them along: they can be made again.
  * - Trail Maker's stored draft and recent stops: on a temporary launch the draft repository neither
  *   reads from nor writes or clears the stand-in, leaving any real draft on disk untouched and
  *   refusing Keep for Later so the hiker is never led to believe a drawing was stored.
@@ -76,6 +79,13 @@ fun interface LibraryStorage {
 
     /** Whether SQLite reported corruption and recovery from a verified backup is available. */
     suspend fun canRecoverCorruption(): Boolean = false
+
+    /**
+     * Whether the phone has no storage left to speak of. That alone can keep the databases from
+     * opening, and on a launch that did open them nothing can be saved, so the hiker is told of it
+     * on either. Space comes and goes while the app runs: each call looks again.
+     */
+    suspend fun isPhoneFull(): Boolean = false
 
     companion object {
         const val PHOTO_DIRECTORY_NAME = "hike_photos"

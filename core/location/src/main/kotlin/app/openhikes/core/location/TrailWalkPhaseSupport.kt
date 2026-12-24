@@ -137,7 +137,7 @@ internal class TrailWalkPhaseSupport(
             runtime.location.disarmPausedWalkWatch()
             runtime.publishLiveUpdate(now)
             runtime.syncLocationFeed()
-            runtime.location.stopServiceIfUnused()
+            runtime.location.letGoOfService()
             publishFlows(now)
             false
         }

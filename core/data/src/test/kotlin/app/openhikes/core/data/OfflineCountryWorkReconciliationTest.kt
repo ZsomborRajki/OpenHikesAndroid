@@ -393,6 +393,49 @@ class OfflineCountryWorkReconciliationTest {
         }
     }
 
+    /**
+     * A phone with no storage left: WorkManager cannot be asked at the launch, and by the time there is
+     * room it has emptied its queue. Nothing starts by itself then, in the space the hiker just freed.
+     */
+    @Test
+    fun aRequestLostOnAFullPhoneFailsWithoutStartingAgainAndARetryGoesOnFromItsPartialFile() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = buildArchive("austria-lost-request".encodeToByteArray())
+        val austria = buildCountry("AT", "20261117", archive)
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria)),
+            payloads = mapOf(austria.files.single().fileName to archive)
+        )
+        val harness = createHarness(server, dispatcher)
+        val sliceBudget = 40L
+        try {
+            harness.executor.maxAttemptBytes = sliceBudget
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+            assertThat(harness.repository.runScheduledDownload("AT"))
+                .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+            val askedFor = harness.scheduler.enqueuedIds.toList()
+            harness.scheduler.failingLookups = Int.MAX_VALUE
+            val reopened = harness.newRepository()
+            reopened.start()
+            assertThat(reopened.state.value.downloads["AT"]?.failure).isNull()
+
+            harness.scheduler.failingLookups = 0
+            harness.scheduler.workStates.clear()
+            reopened.refreshCatalog()
+            assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+            assertThat(harness.scheduler.enqueuedIds).isEqualTo(askedFor)
+
+            reopened.retryDownload("AT")
+            assertThat(harness.scheduler.enqueuedIds).hasSize(askedFor.size + 1)
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(server.recordedStartOffsets.last()).isEqualTo(sliceBudget)
+            assertThat(reopened.state.value.installed.keys).containsExactly("AT")
+        } finally {
+            harness.archives.close()
+        }
+    }
+
     @Test
     fun failedWorkLookupAtLaunchLetsTheOriginalRequestRunAndInstallOnce() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

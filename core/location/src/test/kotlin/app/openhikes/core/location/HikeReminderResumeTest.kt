@@ -268,20 +268,20 @@ class HikeReminderResumeTest {
     }
 
     @Test
-    fun aWalkBesideAPausedRecordingLeavesBothPaused() = runTest {
+    fun aWalkBesideAPausedRecordingEndsAndLeavesItPaused() = runTest {
         val recording = pausedRecordingOfAClosedApp()
         val walk = PausedWalkFixture(clock)
 
         inNewProcess(walk) { app ->
-            // Before the app's own start has brought the two back, and after.
+            // Before the app's own start has brought the recording back, and after.
             repeat(2) {
                 assertThat(app.handler.resume(walk.target)).isEqualTo(HikeReminderLanding.Hike(walk.hike.id))
 
                 app.openShell()
                 assertThat(app.recording.state.value.sessionId).isEqualTo(recording.sessionId)
                 assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-                assertThat(app.walk.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
-                assertThat(app.withdrawnReminders()).doesNotContain(HikeReminderKind.RESUME_WALK)
+                assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+                assertThat(app.withdrawnReminders()).contains(HikeReminderKind.RESUME_WALK)
             }
         }
     }

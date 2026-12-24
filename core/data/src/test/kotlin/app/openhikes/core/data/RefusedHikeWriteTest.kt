@@ -232,6 +232,20 @@ class RefusedHikeWriteTest {
         assertThat(localDb.hikeLocalStateDao().getOwnedRecordingDraftIds()).containsExactly(DRAFT.value)
     }
 
+    /** The next launch claims an interrupted recording's draft again: on a full phone, with nothing to write. */
+    @Test
+    fun aDraftThisDeviceOwnsIsClaimedAgainWhileNothingCanBeWritten() = runTest {
+        val repository = createRepository()
+        repository.createOrClaimRecordingDraft(DRAFT, clock.nowEpochMillis(), "Morning hike").getOrThrow()
+        refuseWrites(portableDb)
+        refuseWrites(localDb)
+
+        val claimed = repository.createOrClaimRecordingDraft(DRAFT, clock.nowEpochMillis(), "Morning hike")
+
+        assertThat(claimed.getOrNull()?.id).isEqualTo(DRAFT)
+        assertThat(localDb.hikeLocalStateDao().getOwnedRecordingDraftIds()).containsExactly(DRAFT.value)
+    }
+
     /** The draft is read first to know whether its tiles go too, and a library that fails the read has no say. */
     @Test
     fun aDraftTheLibraryCannotReadIsDiscardedAndItsMapTilesStay() = runTest {

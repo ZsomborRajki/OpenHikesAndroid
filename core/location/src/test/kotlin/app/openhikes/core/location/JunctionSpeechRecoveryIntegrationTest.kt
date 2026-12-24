@@ -264,7 +264,7 @@ class JunctionSpeechRecoveryIntegrationTest {
             locationFeed = locationFeed,
             recordingController = recordingController,
             notificationController = notificationController,
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge),
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(

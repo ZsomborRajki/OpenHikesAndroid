@@ -11,7 +11,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * Seam decoupling recording engine lifecycle from [RecordingForegroundService] intent dispatch.
+ * Seam decoupling recording engine lifecycle from [RecordingForegroundService] intent dispatch. Only
+ * [OutingOwner] calls it: each engine has a handle of its own there, so that neither stops the
+ * service the other needs.
  */
 interface RecordingServiceBridge {
     /**
