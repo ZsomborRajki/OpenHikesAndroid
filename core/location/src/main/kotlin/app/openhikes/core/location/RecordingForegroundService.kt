@@ -66,9 +66,10 @@ import kotlinx.coroutines.withContext
  * - after a restart of the phone or an update of the app, which [InterruptedHikeCheckReceiver] tells
  *   the hiker of;
  * - when the hiker stopped the app themselves, by *Force stop* or *Stop* in the list of active apps:
- *   nothing of it may run then, and the hike is brought back when they open it;
+ *   nothing of it may run then, and the hike is brought back when they open it. *Stop* leaves an alarm
+ *   in place, so [AutoPauseReminderReceiver] asks [EndedProcesses] and stays silent;
  * - when the app keeps crashing, or a phone maker's battery saver forbids it. The next restart of the
- *   phone, update, or launch is then the next chance to tell.
+ *   phone, update, or launch is then the next chance to tell, or the alarm of a long Auto-Pause.
  */
 @AndroidEntryPoint
 class RecordingForegroundService : Service() {

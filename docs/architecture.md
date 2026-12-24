@@ -693,8 +693,9 @@ decision diverges them:
   activity capsule to say it. It is over only once dismissed or started anew.
   After a
   reboot or an app update, which restart no service,
-  `InterruptedHikeCheckReceiver` only tells. `RecordingForegroundService`’s KDoc
-  says what Android allows and why.
+  `InterruptedHikeCheckReceiver` only tells, as does the alarm of a long
+  Auto-Pause where Android did not get to a restart.
+  `RecordingForegroundService`’s KDoc says what Android allows and why.
 - **Location switched off on the phone:** Android keeps the request for fixes and
   delivers again once Location is on, so `LocationFeed` reports the switch
   (`isLocationOff`) rather than a failed registration. It relies on no single
@@ -843,6 +844,13 @@ decision diverges them:
   (`HikeReminderResumeScreen`). An outing without location access, or whose
   service Android refuses, stays paused, its reminder still up. *Pause* never
   needs a screen and stays a broadcast, which ends once the pause is on disk.
+- **The reminder of a long Auto-Pause** is an inexact `AlarmManager` wake-up
+  (`AutoPauseReminderAlarm`), so it comes while the phone sleeps. Only the
+  process that records reminds. One begun for the alarm brings back neither the
+  recording nor its service: that recording stopped, and `InterruptedHikeNotice`
+  says so, unless the hiker stopped the app themselves (`EndedProcesses`).
+  Whatever ends the pause cancels the alarm, and so does that notice, so the
+  hiker is told once.
 - **Launcher shortcuts & Assistant links:** The static shortcuts in
   `res/xml/shortcuts.xml` (*Record a hike*, *Make a trail*) target the
   non-exported `QuickSettingsCommandActivity` trampoline with

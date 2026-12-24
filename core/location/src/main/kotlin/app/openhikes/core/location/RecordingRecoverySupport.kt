@@ -62,6 +62,8 @@ internal class RecordingRecoverySupport(
         val current = runtime.stateFlow.value
         val canRecover = current.phase == RecordingPhase.IDLE || current.phase == RecordingPhase.RECOVERING
         if (!canRecover) return
+        // Whatever the recording comes back as, it is not auto-paused, so the alarm set for that is done with.
+        hikeReminderController.recordingAutoPauseDidEnd()
         runtime.stateFlow.value = current.copy(phase = RecordingPhase.RECOVERING)
         val loadedSession = try {
             journal.loadSession()

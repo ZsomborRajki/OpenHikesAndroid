@@ -2,8 +2,11 @@ package app.openhikes.di
 
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.motion.StepCountSensor
+import app.openhikes.core.location.ArrivalGiveUpAlarm
+import app.openhikes.core.location.AutoPauseReminderAlarm
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DevicePowerMonitor
+import app.openhikes.core.location.EndedProcesses
 import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.JunctionVoice
@@ -12,13 +15,16 @@ import app.openhikes.core.location.MinuteTicks
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingServiceBridge
+import app.openhikes.core.location.di.LocationAlarmModule
 import app.openhikes.core.location.di.LocationHardwareModule
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.FakeStepCountSensor
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeAutoPauseReminderAlarm
 import app.openhikes.core.testing.android.FakeBarometerFeed
 import app.openhikes.core.testing.android.FakeDevicePowerMonitor
+import app.openhikes.core.testing.android.FakeEndedProcesses
 import app.openhikes.core.testing.android.FakeHikeReminderNotifier
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeJunctionVoice
@@ -43,12 +49,18 @@ import javax.inject.Singleton
 @Module
 @TestInstallIn(
     components = [SingletonComponent::class],
-    replaces = [LocationHardwareModule::class]
+    replaces = [LocationHardwareModule::class, LocationAlarmModule::class]
 )
 interface TestLocationModule {
     @Binds
     @Singleton
     fun bindLocationFeed(impl: FakeLocationFeed): LocationFeed
+
+    @Binds
+    fun bindAutoPauseReminderAlarm(impl: FakeAutoPauseReminderAlarm): AutoPauseReminderAlarm
+
+    @Binds
+    fun bindEndedProcesses(impl: FakeEndedProcesses): EndedProcesses
 
     @Binds
     fun bindMinuteTicks(impl: FakeMinuteTicks): MinuteTicks
@@ -86,6 +98,9 @@ interface TestLocationModule {
     fun bindHikeReminderNotifier(impl: FakeHikeReminderNotifier): HikeReminderNotifier
 
     companion object {
+        @Provides
+        fun provideArrivalGiveUpAlarm(): ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None
+
         /** Allowed already, so no journey meets the system prompt; the feeds are fakes either way. */
         @Provides
         @Singleton
