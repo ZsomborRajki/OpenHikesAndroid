@@ -26,8 +26,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import app.openhikes.feature.settings.InterruptedLibraryTransferHost
 import app.openhikes.feature.settings.R as SettingsR
 import kotlinx.coroutines.flow.StateFlow
 
@@ -41,6 +43,25 @@ internal class TemporaryLibraryChrome(
     val onSourcePicked: (String?) -> Unit,
     val onDismiss: () -> Unit
 )
+
+/** What a launch has to say about the library itself, over whatever the shell shows. */
+internal class LibraryNoticeChrome(
+    val temporaryLibrary: TemporaryLibraryChrome,
+    /** Shown only when an earlier launch left a backup or restore unfinished. */
+    val transfer: StateFlow<LibraryBackupState>,
+    val onDismissInterruptedTransfer: () -> Unit
+)
+
+/**
+ * While [isStartLost], an unfinished backup or restore is not told yet, so that neither dialog lies
+ * over the other: a hiker who believes they are being recorded has to know first, and the transfer
+ * stays on record until it is dismissed.
+ */
+@Composable
+internal fun LibraryNoticeHosts(chrome: LibraryNoticeChrome, isStartLost: Boolean) {
+    TemporaryLibraryNoticeHost(chrome.temporaryLibrary)
+    if (!isStartLost) InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
+}
 
 @Composable
 internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {

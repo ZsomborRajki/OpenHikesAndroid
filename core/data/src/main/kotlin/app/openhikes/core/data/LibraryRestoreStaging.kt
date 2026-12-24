@@ -61,7 +61,8 @@ internal class LibraryRestoreStaging(
         return (usable - FREE_SPACE_RESERVE_BYTES).coerceIn(0L, LibraryArchiveLimits.STANDARD_MAX_TOTAL_BYTES)
     }
 
-    private companion object {
+    companion object {
+        /** Kept free on the phone by whatever stages a library in the cache. */
         const val FREE_SPACE_RESERVE_BYTES = 256L * 1024L * 1024L
     }
 }

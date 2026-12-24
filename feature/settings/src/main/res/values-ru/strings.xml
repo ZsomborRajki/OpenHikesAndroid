@@ -159,6 +159,14 @@
     <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
     <string name="settings_restore_error_unreadable">Не удалось прочитать резервную копию. Возможно, она повреждена или неполная.</string>
     <string name="settings_restore_error_save">Не удалось сохранить все восстановленные походы. Проверьте свободное место и восстановите снова, чтобы добавить остальные.</string>
+    <string name="settings_backup_keep_open">Не закрывайте OpenHikes до завершения.</string>
+    <string name="settings_backup_interrupted_title">Резервное копирование не завершено</string>
+    <string name="settings_restore_interrupted_title">Восстановление не завершено</string>
+    <string name="settings_backup_interrupted">Последнее резервное копирование библиотеки не завершилось, потому что приложение OpenHikes закрылось.</string>
+    <string name="settings_backup_interrupted_older_unchanged">Приложение OpenHikes не изменило более старый файл, который вы выбрали для замены.</string>
+    <string name="settings_backup_may_be_incomplete">Если файл «%1$s» еще существует, он может быть неполным. Не полагайтесь на него.</string>
+    <string name="settings_backup_interrupted_again">Создайте резервную копию снова и не закрывайте OpenHikes до завершения.</string>
+    <string name="settings_restore_interrupted">Последнее восстановление библиотеки не завершилось, потому что приложение OpenHikes закрылось. Восстановите ту же резервную копию снова, чтобы добавить недостающие походы, и не закрывайте OpenHikes до завершения.</string>
     <string name="settings_remove_recovery_files">Удалить исходные файлы библиотеки</string>
     <string name="settings_recovery_files_summary">Эти файлы были сохранены при восстановлении библиотеки из резервной копии.</string>
     <string name="settings_remove_recovery_confirm">Навсегда удалить исходные базы данных и фотографии, сохранённые при восстановлении?</string>
