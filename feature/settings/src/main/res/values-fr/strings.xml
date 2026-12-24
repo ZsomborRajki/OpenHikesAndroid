@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Continuer</string>
     <string name="settings_background_tracking_disclosure_not_now">Plus tard</string>
     <string name="settings_live_updates_title">Mises à jour en direct</string>
-    <string name="settings_live_updates_summary">Affiche la distance, la durée et la progression sur le sentier dans une notification permanente pendant l’enregistrement ou le suivi.</string>
+    <string name="settings_live_updates_summary">Demande à Android 16 ou version ultérieure de mettre en avant la notification de votre randonnée dans la barre d’état et sur l’écran de verrouillage pendant l’enregistrement ou le suivi. Si l’option est désactivée ou indisponible, une notification permanente ordinaire affiche toujours la distance, la durée et la progression.</string>
     <string name="settings_junction_warnings_summary">Indique la direction à prendre avant chaque intersection lorsque vous suivez un sentier. Sur votre montre, vous sentez une légère tape au poignet.</string>
     <string name="settings_keep_screen_awake_title">Garder l’écran allumé</string>
     <string name="settings_keep_screen_awake_summary">Garde l’écran allumé tant qu’une randonnée est active au premier plan. Consomme plus de batterie.</string>

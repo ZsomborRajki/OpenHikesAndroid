@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Nastavi</string>
     <string name="settings_background_tracking_disclosure_not_now">Ne sad</string>
     <string name="settings_live_updates_title">Ažuriranja uživo</string>
-    <string name="settings_live_updates_summary">Prikazuje udaljenost, proteklo vrijeme i napredak na stazi u stalnoj obavijesti tijekom snimanja ili praćenja.</string>
+    <string name="settings_live_updates_summary">Traži od Androida 16 ili novijeg da tijekom snimanja ili praćenja istakne obavijest o vašoj turi na traci statusa i zaključanom zaslonu. Kad je opcija isključena ili nedostupna, obična stalna obavijest i dalje prikazuje udaljenost, vrijeme i napredak.</string>
     <string name="settings_junction_warnings_summary">Prije svakog raskrižja govori kojim smjerom ići dok pratite stazu. Na satu osjetite lagani dodir na zapešću.</string>
     <string name="settings_keep_screen_awake_title">Drži zaslon uključenim</string>
     <string name="settings_keep_screen_awake_summary">Drži zaslon uključenim dok je tura aktivna u prvom planu. Troši više baterije.</string>

@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Continuar</string>
     <string name="settings_background_tracking_disclosure_not_now">Agora não</string>
     <string name="settings_live_updates_title">Atualizações em direto</string>
-    <string name="settings_live_updates_summary">Mostra a distância, o tempo decorrido e o progresso no trilho numa notificação contínua durante a gravação ou o seguimento.</string>
+    <string name="settings_live_updates_summary">Pede ao Android 16 ou posterior que destaque a notificação da sua caminhada na barra de estado e no ecrã de bloqueio durante a gravação ou o seguimento. Quando a opção está desativada ou indisponível, uma notificação contínua normal continua a mostrar a distância, o tempo e o progresso.</string>
     <string name="settings_junction_warnings_summary">Indica para onde ir antes de cada cruzamento enquanto segue um trilho. No relógio, sente um toque no pulso.</string>
     <string name="settings_keep_screen_awake_title">Manter o ecrã ligado</string>
     <string name="settings_keep_screen_awake_summary">Mantém o ecrã ligado enquanto uma caminhada está ativa em primeiro plano. Gasta mais bateria.</string>

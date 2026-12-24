@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Folytatás</string>
     <string name="settings_background_tracking_disclosure_not_now">Most nem</string>
     <string name="settings_live_updates_title">Élő frissítések</string>
-    <string name="settings_live_updates_summary">Rögzítés vagy követés közben folyamatos értesítésben mutatja a távolságot, az eltelt időt és az útvonalon való haladást.</string>
+    <string name="settings_live_updates_summary">Arra kéri az Android 16-os vagy újabb rendszert, hogy rögzítés vagy követés közben emelje ki a túra értesítését az állapotsoron és a lezárási képernyőn. Ha ki van kapcsolva vagy nem érhető el, a szokásos folyamatos értesítés továbbra is mutatja a távolságot, az időt és a haladást.</string>
     <string name="settings_junction_warnings_summary">Minden elágazás előtt elmondja, merre menjen, amíg egy útvonalat követ. Az órája koppintással jelez a csuklóján.</string>
     <string name="settings_keep_screen_awake_title">Képernyő bekapcsolva tartása</string>
     <string name="settings_keep_screen_awake_summary">Bekapcsolva tartja a kijelzőt, amíg egy túra az előtérben aktív. Több akkumulátort használ.</string>
