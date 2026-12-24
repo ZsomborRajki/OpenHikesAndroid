@@ -6,9 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.entity.HikeLocalStateEntity
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.PreparedRecording
@@ -26,23 +29,33 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LibraryMetricsStoreTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private lateinit var portableDb: OpenHikesDatabase
     private lateinit var localDb: OpenHikesLocalDatabase
     private val utc = ZoneOffset.UTC
@@ -461,6 +474,61 @@ class LibraryMetricsStoreTest {
     }
 
     @Test
+    fun aDeletedHikeTakesItsKeptLineWithItThoughNobodyWatchesTheLibrary() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val keptLines = KeptLibraryLines(File(folder.root, "lines"), LibraryStorage.Durable, dispatcher)
+        val repo = createRepository(
+            LaunchConfig.Production,
+            dispatcher,
+            libraryLineStore = LibraryLineStore(portableDb.hikeDao(), dispatcher, keptLines = keptLines)
+        )
+        val ridge = repo.saveDrawnTrail("Ridge", 4_000.0, climbingRoute(), 1_760_000_000_000L).getOrThrow()
+        val lake = repo.saveDrawnTrail("Lake", 4_000.0, climbingRoute(), 1_760_100_000_000L).getOrThrow()
+        for (hike in listOf(ridge, lake)) keptLines.keep(hike.id.value, FINGERPRINT, LINE) { true }
+
+        assertThat(repo.deleteHike(ridge.id).isSuccess).isTrue()
+
+        assertThat(keptLines.read(listOf(ridge, lake).associate { it.id.value to FINGERPRINT }))
+            .containsExactly(lake.id.value, LINE)
+    }
+
+    /** The screen that asks for the deletion closes with it, and its scope ends. */
+    @Test
+    fun aDeletionWhoseCallerIsGoneOnceTheHikeIsStillTakesAllThatWasTheHikes() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val keptLines = KeptLibraryLines(File(folder.root, "lines"), LibraryStorage.Durable, dispatcher)
+        lateinit var deletion: Job
+        val hikeDao = object : HikeDao by portableDb.hikeDao() {
+            // As Room answers: the deletion is committed, but a caller cancelled meanwhile is not told.
+            override suspend fun deleteHikeById(hikeId: String): Int {
+                val deleted = portableDb.hikeDao().deleteHikeById(hikeId)
+                deletion.cancel()
+                currentCoroutineContext().ensureActive()
+                return deleted
+            }
+        }
+        val repo = createRepository(
+            LaunchConfig.Production,
+            dispatcher,
+            libraryLineStore = LibraryLineStore(hikeDao, dispatcher, keptLines = keptLines),
+            hikeDao = hikeDao
+        )
+        val ridge = repo.saveDrawnTrail("Ridge", 4_000.0, climbingRoute(), 1_760_000_000_000L).getOrThrow()
+        val photo = repo.addCameraPhoto(ridge.id, SeededPhotoGenerator.generateJpeg(1)).getOrThrow()
+        keptLines.keep(ridge.id.value, FINGERPRINT, LINE) { true }
+        assertThat(repo.hasPhotoFile(photo)).isTrue()
+
+        deletion = launch { repo.deleteHike(ridge.id) }
+        deletion.join()
+
+        assertThat(deletion.isCancelled).isTrue()
+        assertThat(portableDb.hikeDao().getHikeById(ridge.id.value)).isNull()
+        assertThat(keptLines.read(mapOf(ridge.id.value to FINGERPRINT))).isEmpty()
+        assertThat(localDb.hikeLocalStateDao().getByHikeId(ridge.id.value)).isNull()
+        assertThat(repo.hasPhotoFile(photo)).isFalse()
+    }
+
+    @Test
     fun whatAnOutingIsReadFromIgnoresALookAndKeepsANameApartForTotals() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(LaunchConfig.Production, dispatcher)
@@ -495,14 +563,16 @@ class LibraryMetricsStoreTest {
     private fun createRepository(
         config: LaunchConfig,
         dispatcher: CoroutineDispatcher,
-        localStateDao: app.openhikes.core.database.dao.HikeLocalStateDao = localDb.hikeLocalStateDao()
+        localStateDao: app.openhikes.core.database.dao.HikeLocalStateDao = localDb.hikeLocalStateDao(),
+        libraryLineStore: LibraryLineStore = LibraryLineStore(portableDb.hikeDao(), dispatcher),
+        hikeDao: HikeDao = portableDb.hikeDao()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
         return OfflineFirstHikeRepository(
             context = context,
             database = portableDb,
-            hikeDao = portableDb.hikeDao(),
+            hikeDao = hikeDao,
             trailPointDao = portableDb.trailPointDao(),
             hikePhotoDao = portableDb.hikePhotoDao(),
             hikeWalkDao = portableDb.hikeWalkDao(),
@@ -531,7 +601,8 @@ class LibraryMetricsStoreTest {
             launchConfigHolder = LaunchConfigHolder(config),
             clock = TestClock(Instant.parse("2026-06-01T12:00:00Z")),
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            libraryLineStore = libraryLineStore
         )
     }
 
@@ -548,5 +619,10 @@ class LibraryMetricsStoreTest {
             }
             return snapshot
         }
+    }
+
+    private companion object {
+        val FINGERPRINT = ByteArray(32) { it.toByte() }
+        val LINE = listOf(listOf(GeoCoordinate(47.0, 12.0), GeoCoordinate(47.1, 12.1)))
     }
 }

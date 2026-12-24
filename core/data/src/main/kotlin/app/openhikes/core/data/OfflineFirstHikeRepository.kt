@@ -116,7 +116,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     recordingDraftPlacesJournal: RecordingDraftPlacesJournal = RecordingDraftPlacesJournal { _, _ ->
         Result.success(false)
     },
-    libraryStorage: LibraryStorage = LibraryStorage.Durable
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher)
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -278,9 +279,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         .map { rows -> rows.toMapRoutes() }
         .flowOn(defaultDispatcher)
 
-    override val libraryLines: Flow<List<LibraryLine>> = hikeDao.observeAllMapRouteChunks()
-        .map { rows -> libraryMetricsStore.toLibraryLines(rows) }
-        .flowOn(defaultDispatcher)
+    override val libraryLines: Flow<List<LibraryLine>> = libraryLineStore.lines
 
     private val walkCountChanges: Flow<Int> = hikeWalkDao.observeTotalWalkCount()
 
@@ -586,13 +585,17 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             return@writeResult Result.failure(IOException("Hike deletion refused by launch configuration"))
         }
         val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
-        val deleted = hikeDao.deleteHikeById(hikeId.value)
-        if (deleted > 0) {
-            localStateRepairer.deleteBestEffort(hikeId.value)
-            photoStore.deleteFiles(photos)
-            Result.success(Unit)
-        } else {
-            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+        // The screen that asked closes with the hike, and what is left of the hike still has to go.
+        withContext(NonCancellable) {
+            val deleted = hikeDao.deleteHikeById(hikeId.value)
+            if (deleted > 0) {
+                localStateRepairer.deleteBestEffort(hikeId.value)
+                libraryLineStore.forget(hikeId)
+                photoStore.deleteFiles(photos)
+                Result.success(Unit)
+            } else {
+                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            }
         }
     }
 

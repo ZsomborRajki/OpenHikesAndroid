@@ -19,6 +19,7 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryRecoveryState
+import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
@@ -47,6 +48,7 @@ class LibraryRecoveryRepositoryTest {
     private val portable = context.getDatabasePath(OpenHikesDatabases.PORTABLE_DB_NAME)
     private val local = File(context.noBackupFilesDir, OpenHikesDatabases.LOCAL_DB_NAME)
     private val photos = File(context.noBackupFilesDir, HikePhotoStore.DIRECTORY_NAME)
+    private val lines = File(context.noBackupFilesDir, KeptLibraryLines.DIRECTORY_NAME)
     private val journal = File(context.noBackupFilesDir, "recording/recording.json")
     private val fileIo = InMemoryLibraryArchiveFileIo()
     private val libraries = mutableListOf<OpenHikesDatabases>()
@@ -98,6 +100,52 @@ class LibraryRecoveryRepositoryTest {
         assertThat(retained.exists()).isFalse()
         assertThat(photos.resolve(restoredPhoto.toDomain().fileName).readBytes()).isEqualTo(PHOTO_BYTES)
         assertThat(journal.readText()).isEqualTo("kept synthetic recording")
+    }
+
+    /** The launch that recovered the library stays a temporary one, whose readings delete no kept line. */
+    @Test
+    fun removingTheOriginalsRightAfterTheRecoveryTakesTheLinesOfTheirHikesAlong() = runTest {
+        seedLibraryThenDamage(portable)
+        lines.mkdirs()
+        lines.resolve("original.line").writeText("where the original hike went")
+        fileIo.documents[BACKUP_URI] = backup(hike("restored"))
+        val launch = openLibrary()
+        val repository = repository(launch)
+        assertThat(recover(repository)).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        assertThat(launch.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(lines.listFiles()).hasLength(1)
+
+        repository.deleteRetainedLibrary()
+        repository.retainedLibrary.first { !it.isDeleting }
+
+        assertThat(repository.retainedLibrary.value).isEqualTo(RetainedLibraryState())
+        assertThat(lines.exists()).isFalse()
+    }
+
+    @Test
+    fun linesThatCannotBeDeletedLeaveTheOriginalsToTryAgainWith() = runTest {
+        seedLibraryThenDamage(portable)
+        lines.mkdirs()
+        lines.resolve("original.line").writeText("where the original hike went")
+        fileIo.documents[BACKUP_URI] = backup(hike("restored"))
+        val repository = repository(openLibrary())
+        recover(repository)
+
+        lines.setWritable(false)
+        try {
+            repository.deleteRetainedLibrary()
+            repository.retainedLibrary.first { !it.isDeleting }
+            assertThat(repository.retainedLibrary.value)
+                .isEqualTo(RetainedLibraryState(hasFiles = true, deleteFailed = true))
+        } finally {
+            lines.setWritable(true)
+        }
+        runCurrent()
+
+        repository.deleteRetainedLibrary()
+        repository.retainedLibrary.first { !it.isDeleting }
+        assertThat(repository.retainedLibrary.value).isEqualTo(RetainedLibraryState())
+        assertThat(lines.exists()).isFalse()
     }
 
     @Test
@@ -280,7 +328,8 @@ class LibraryRecoveryRepositoryTest {
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher,
             libraryStorage = library.storage,
-            recoveryDatabases = library
+            recoveryDatabases = library,
+            keptLines = KeptLibraryLines(lines, library.storage, dispatcher)
         )
     }
 

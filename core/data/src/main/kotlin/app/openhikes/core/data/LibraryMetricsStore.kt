@@ -7,16 +7,12 @@ import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.ElevationMetricsRowUpdate
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
-import app.openhikes.core.database.dao.HikeMapRouteChunkRow
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.entity.HikeWalkEntity
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryFootprint
 import app.openhikes.core.model.LibraryHikeFacts
 import app.openhikes.core.model.LibraryHistory
-import app.openhikes.core.model.LibraryLine
-import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.LibraryTotals
 import app.openhikes.core.model.LibraryWalkFacts
 import app.openhikes.core.model.RouteCoordinate
@@ -29,15 +25,13 @@ import app.openhikes.core.model.climb
 import app.openhikes.core.model.highestMeters
 import java.io.IOException
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
  * Off-main coordinator for custom hike ordering, Hilliest elevation validation, [LibraryTotals]
- * aggregation and the [LibraryHistory] that lists what it counts, thinned [LibraryLine] outlines,
- * and debug library fixtures.
+ * aggregation and the [LibraryHistory] that lists what it counts, and debug library fixtures.
  */
 @Suppress("LongParameterList")
 internal class LibraryMetricsStore(
@@ -51,10 +45,6 @@ internal class LibraryMetricsStore(
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
-    private data class CachedOutline(val chunkHash: Int, val runs: List<List<GeoCoordinate>>)
-
-    private val outlineCache = ConcurrentHashMap<String, CachedOutline>()
-
     suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             return@withContext Result.failure(IOException("Simulated custom order save failure"))
@@ -193,44 +183,6 @@ internal class LibraryMetricsStore(
             }
         }
 
-    /**
-     * Builds thinned [LibraryLine] outlines from route chunk rows, reusing cached outlines per
-     * hike whenever its encoded route chunks are unchanged (so tint or title edits never re-thin).
-     */
-    fun toLibraryLines(rows: List<HikeMapRouteChunkRow>): List<LibraryLine> {
-        if (rows.isEmpty()) {
-            outlineCache.clear()
-            return emptyList()
-        }
-        val grouped = LinkedHashMap<String, MutableList<HikeMapRouteChunkRow>>()
-        for (row in rows) {
-            grouped.getOrPut(row.hikeId) { ArrayList() }.add(row)
-        }
-        outlineCache.keys.retainAll(grouped.keys)
-        return grouped.entries.mapNotNull { (hikeId, chunks) ->
-            val sorted = chunks.sortedBy { it.chunkIndex }
-            val chunkHash = computeChunksHash(sorted)
-            val cached = outlineCache[hikeId]
-            val runs = if (cached != null && cached.chunkHash == chunkHash) {
-                cached.runs
-            } else {
-                val decoded = RouteBlobCodec.decodeChunksOrEmpty(sorted.map { it.chunkBlob })
-                val thinned = LibraryLineOutline.runs(decoded)
-                outlineCache[hikeId] = CachedOutline(chunkHash, thinned)
-                thinned
-            }
-            if (runs.isEmpty()) {
-                null
-            } else {
-                LibraryLine(
-                    hikeId = HikeId(hikeId),
-                    tintHex = sorted.first().tintHex,
-                    runs = runs
-                )
-            }
-        }
-    }
-
     suspend fun seedLibraryFixtures(config: LaunchConfig) {
         if (config.seedHikeCount > 0) {
             seedHikeBatch(config.seedHikeCount)
@@ -332,15 +284,6 @@ internal class LibraryMetricsStore(
         }
     }
 
-    private fun computeChunksHash(chunks: List<HikeMapRouteChunkRow>): Int {
-        var hash = 1
-        for (chunk in chunks) {
-            hash = HASH_MULTIPLIER * hash + chunk.chunkIndex
-            hash = HASH_MULTIPLIER * hash + chunk.chunkBlob.contentHashCode()
-        }
-        return hash
-    }
-
     private suspend fun <T> runStorageCatching(block: suspend () -> T): Result<T> = try {
         Result.success(block())
     } catch (cancelled: CancellationException) {
@@ -354,7 +297,6 @@ internal class LibraryMetricsStore(
     }
 
     private companion object {
-        const val HASH_MULTIPLIER = 31
         const val SEED_DAY_MILLIS = 86_400_000L
         const val SEED_DEFAULT_GPX_FIXTURE = "ThumseeLoopFast.gpx"
 
