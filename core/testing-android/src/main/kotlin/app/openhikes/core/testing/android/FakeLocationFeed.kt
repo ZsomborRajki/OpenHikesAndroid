@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.onSubscription
  * the clock makes the fix look older than it is to whatever judges its age when it handles it.
  */
 @Singleton
+@Suppress("TooManyFunctions")
 class FakeLocationFeed @Inject constructor() : LocationFeed {
     private val permissionFlow = MutableStateFlow(LocationPermissionStatus.GRANTED_FINE)
     private val fixesFlow = MutableSharedFlow<NumberedFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)

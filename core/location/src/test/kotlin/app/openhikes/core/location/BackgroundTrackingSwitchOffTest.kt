@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** *Background Trail Tracking* turned off after an arrival: what it has going ends, what became the hiker's does not. */
+/** *Background Trail Tracking* turned off after an arrival: the check ends, a walk it has become goes on. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
