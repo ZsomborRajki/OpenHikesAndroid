@@ -234,11 +234,17 @@ internal class DefaultTrailWalkController @Inject constructor(
     override fun activeSeconds(): Double = runtime.activeRecord?.activeSeconds(clock.now().toEpochMilli()) ?: 0.0
 
     override suspend fun restoreAtLaunch() = withContext(engineContext) {
-        mutex.withLock {
-            if (!hasRestoredAtLaunch) {
-                hasRestoredAtLaunch = true
-                recoverySupport.restoreAtLaunchLocked()
-            }
+        mutex.withLock { restoreOnceLocked() }
+    }
+
+    /**
+     * Once begun it is carried through, though the screen that asked closes meanwhile: nobody asks
+     * again, and the walk would be left on disk, unseen, for the next one to write over.
+     */
+    private suspend fun restoreOnceLocked() = withContext(NonCancellable) {
+        if (!hasRestoredAtLaunch) {
+            hasRestoredAtLaunch = true
+            recoverySupport.restoreAtLaunchLocked()
         }
     }
 
@@ -341,10 +347,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex.withLock {
             // Read outside the lock: the hiker's Follow choice remembered since wins over that copy.
             val current = choices.applyTo(hike)
-            if (!hasRestoredAtLaunch) {
-                hasRestoredAtLaunch = true
-                recoverySupport.restoreAtLaunchLocked()
-            }
+            restoreOnceLocked()
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
             when {
@@ -649,7 +652,10 @@ internal class DefaultTrailWalkController @Inject constructor(
                     runtime.location.letGoOfService()
                     runtime.syncLocationFeed()
                 }
+                // Said first: with the database busy, the map would go on offering a walk whose hike is gone.
                 publishFlowsLocked(clock.now().toEpochMilli())
+                // A checkpoint written while the hike went has put its row back.
+                hikeRepository.saveWalkInProgress(hikeId, null)
             }
         }
     }
@@ -965,7 +971,9 @@ internal class DefaultTrailWalkController @Inject constructor(
      * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
      * write leaves nothing shown, posted, or running; a foreground service that then cannot start
      * takes the checkpoint back off disk. So does a recording asked for while the checkpoint was
-     * being written: it comes first ([OutingOwner]), and the walk never shows. The start is felt
+     * being written: it comes first ([OutingOwner]), and the walk never shows. Nor does one whose
+     * caller was canceled by then, such as by the closing of the hike's sheet; once the checkpoint
+     * is stored, the start is carried through whoever is still there to see it. The start is felt
      * only once the service runs; a start [byHand] that could not happen is felt as refused, while
      * an automatic one the hiker never asked for stays silent, and so does one that gave way to a
      * recording, whose own start is felt. With [serviceRunning], the service already runs for an
@@ -1001,7 +1009,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 if (outings.mayWalk()) {
                     rollbackFailedActivationLocked(record, hike, profile, registration, byHand, now)
                 } else {
-                    takeBackForRecordingLocked(record, now)
+                    takeBackLocked(record, now)
                 }
             }
         }
@@ -1022,30 +1030,34 @@ internal class DefaultTrailWalkController @Inject constructor(
         arrivalGiveUpJob?.cancel()
         arrivalGiveUpJob = null
         runtime.clearArrival()
-        var isStored = false
+        // Stays null when the start is canceled during the write. Cut off early, the write leaves nothing on
+        // disk; cut off late, it has stored the walk and only the word of it is lost. It is not shielded from
+        // that: behind another write it would still put a walk on disk that the hiker has long taken back,
+        // for the next launch to follow should the process end before it is off again.
+        var isStored: Boolean? = null
         try {
             isStored = runtime.persistMilestone(record, now)
         } finally {
-            // Also when the start was cancelled meanwhile, as by the closing of the hike's sheet.
-            if (!isStored) letGoOfUnstoredWalkLocked(wasArriving, now)
+            if (isStored == null) withContext(NonCancellable) { takeBackLocked(record, now) }
         }
-        val mayBegin = isStored && outings.mayWalk()
-        if (!isStored) {
+        val mayBegin = isStored == true && outings.mayWalk()
+        if (isStored == false) {
+            letGoOfUnstoredWalkLocked(wasArriving, now)
             if (byHand) runtime.signal(ActivityHaptic.FAILED)
             publishFlowsLocked(now)
         } else if (!mayBegin) {
-            withContext(NonCancellable) { takeBackForRecordingLocked(record, now) }
+            withContext(NonCancellable) { takeBackLocked(record, now) }
         }
         return mayBegin
     }
 
-    /** Nothing is left of the walk [record] began: a recording was asked for meanwhile ([OutingOwner]). */
-    private suspend fun takeBackForRecordingLocked(record: TrailWalkRecord, now: Long) {
-        runtime.takeBackForRecording(record)
+    /** Nothing is left of the walk [record] began, on disk or running; see [TrailWalkRuntimeState.takeBack]. */
+    private suspend fun takeBackLocked(record: TrailWalkRecord, now: Long) {
+        runtime.takeBack(record)
         publishFlowsLocked(now)
     }
 
-    /** No walk came of a start: lets go of the clock, and of the service and GPS an arrival had running for it. */
+    /** The store refused a start: lets go of the clock, and of the service and GPS an arrival had running for it. */
     private fun letGoOfUnstoredWalkLocked(wasArriving: Boolean, now: Long) {
         if (wasArriving) {
             notificationController.endFollowing()
@@ -1101,6 +1113,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (current.isAbandoned(nowEpochMillis)) {
             runtime.finishWalk(TrailWalkEndReason.ABANDONED, nowEpochMillis)
             junctionSupport.cancelLocked()
+            // Said at once: a start that found it can be canceled before it says anything itself.
+            publishFlowsLocked(nowEpochMillis)
         }
     }
 

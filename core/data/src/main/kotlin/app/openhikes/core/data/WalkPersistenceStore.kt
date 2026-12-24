@@ -60,9 +60,7 @@ internal class WalkPersistenceStore(
         runStorageCatching {
             val rows = hikeLocalStateDao.getWithWalkInProgress()
             val decoded = rows.mapNotNull { row ->
-                row.walkInProgressJson?.let { raw ->
-                    runCatching { json.decodeFromString<TrailWalkRecord>(raw) }.getOrNull()
-                }
+                row.walkInProgressJson?.let(::decodeOrNull)
             }
             Result.success(decoded)
         }
@@ -89,7 +87,7 @@ internal class WalkPersistenceStore(
                     hikeWalkDao.insert(walkEntity)
                 }
             }
-            val cleared = clearWalkInProgress(record.hikeId)
+            val cleared = clearCheckpointOf(record)
             if (cleared.isFailure) {
                 if (walkEntity != null && existingWalk == null) {
                     runCatching { hikeWalkDao.deleteById(walkEntity.id) }
@@ -121,10 +119,20 @@ internal class WalkPersistenceStore(
         }
     }
 
-    private suspend fun clearWalkInProgress(hikeId: String): Result<Unit> = runStorageCatching {
-        hikeLocalStateDao.clearWalkInProgress(hikeId)
+    /**
+     * Nothing to clear is fine: a start can be canceled before its checkpoint was written, and an
+     * ending asked for again finds its own gone. What is there then is another walk's, such as one
+     * the launch could not read, or cannot be read at all; it is not this walk's to clear.
+     */
+    private suspend fun clearCheckpointOf(record: TrailWalkRecord): Result<Unit> = runStorageCatching {
+        hikeLocalStateDao.clearWalkInProgressIf(record.hikeId) { stored ->
+            decodeOrNull(stored)?.durableWalkId == record.durableWalkId
+        }
         Result.success(Unit)
     }
+
+    private fun decodeOrNull(stored: String): TrailWalkRecord? =
+        runCatching { json.decodeFromString<TrailWalkRecord>(stored) }.getOrNull()
 
     private fun buildWalkEntity(
         record: TrailWalkRecord,
