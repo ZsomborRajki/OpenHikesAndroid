@@ -37,6 +37,7 @@ import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.CommunityRowMark
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.PlaceSearchRow
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -54,7 +55,7 @@ private val FallbackSpinnerStroke = 2.dp
 
 /**
  * Stateless Material 3 Expressive unified search results list combining:
- * 1. Matching personal hikes (*Your Hikes*)
+ * 1. Matching personal hikes (*Your Hikes*), or that this launch could not open them
  * 2. Matching OpenStreetMap waymarked trails (*Community Hikes* + OSM attribution)
  * 3. Region-biased map places (*Maps*)
  * 4. *Search Maps for “…”* fallback offer when none of the three has matched yet
@@ -84,6 +85,9 @@ fun MapSearchResultsPane(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.MAP_SEARCH_RESULTS)
     ) {
+        if (uiState.isLibraryUnavailable && trimmedQuery.isNotEmpty()) {
+            item(key = "library-unavailable") { LibraryUnavailableNotice() }
+        }
         hikeMatchesSection(uiState = uiState, lines = lines, onSelectHike = onSelectHike)
         communityMatchesSection(
             uiState = uiState,

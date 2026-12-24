@@ -290,4 +290,5 @@
     <string name="route_shape_loop">Okruh</string>
     <string name="route_shape_out_and_back">Tam a zpět</string>
     <string name="route_shape_point_to_point">Z bodu do bodu</string>
+    <string name="library_unavailable_notice">Uložené túry se nepodařilo otevřít. Uložené túry zůstaly nedotčené.</string>
 </resources>

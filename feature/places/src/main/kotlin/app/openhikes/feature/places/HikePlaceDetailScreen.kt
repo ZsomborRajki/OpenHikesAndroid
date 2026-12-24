@@ -44,6 +44,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
@@ -80,7 +81,7 @@ fun HikePlaceDetailRoute(
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(uiState.isLoaded, uiState.row) {
-        if (uiState.isLoaded && uiState.row == null) {
+        if (uiState.isLoaded && uiState.row == null && !uiState.isLibraryUnavailable) {
             onBack()
         }
     }
@@ -183,7 +184,9 @@ fun HikePlaceDetailScreen(
             PlaceDetailTopBar(canEdit = row?.place?.isHikersOwn == true, onBack = onBack, onStartEdit = onStartEdit)
             if (row == null) {
                 // Until the hike is read, an empty body: "Place not found" would flash before every place.
-                if (uiState.isLoaded) {
+                if (uiState.isLibraryUnavailable) {
+                    LibraryUnavailableNotice(modifier = Modifier.padding(PlaceScreenPadding))
+                } else if (uiState.isLoaded) {
                     PlaceDetailMissingState(modifier = Modifier.weight(1f))
                 } else {
                     Spacer(modifier = Modifier.weight(1f))

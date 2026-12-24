@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.links.SharedHikeText
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.SharedHikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -105,7 +107,9 @@ data class SharedHikeUiState(
     val isAdding: Boolean = false,
     val addFailed: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
-    val pendingOpenHikeId: HikeId? = null
+    val pendingOpenHikeId: HikeId? = null,
+    /** This launch could not open the saved hikes: whether this is one of them is not known. */
+    val isLibraryUnavailable: Boolean = false
 ) {
     val summary: SharedHikeSummary?
         get() = (phase as? SharedHikePhase.Loaded)?.summary
@@ -134,7 +138,8 @@ class SharedHikeViewModel @AssistedInject constructor(
     private val sharedHikeRepository: SharedHikeRepository,
     userSettingsRepository: UserSettingsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -164,15 +169,17 @@ class SharedHikeViewModel @AssistedInject constructor(
         contentState,
         savedCopyFlow,
         addState,
-        distanceUnitFlow
-    ) { content, savedCopyId, add, distanceUnit ->
+        distanceUnitFlow,
+        libraryStorage.unavailability().onStart { emit(false) }
+    ) { content, savedCopyId, add, distanceUnit, isLibraryUnavailable ->
         SharedHikeUiState(
             phase = content.phase,
             savedCopyId = savedCopyId,
             isAdding = add.isAdding,
             addFailed = add.addFailed,
             distanceUnit = distanceUnit,
-            pendingOpenHikeId = add.pendingOpenHikeId
+            pendingOpenHikeId = add.pendingOpenHikeId,
+            isLibraryUnavailable = isLibraryUnavailable
         )
     }.stateIn(
         scope = viewModelScope,

@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
@@ -449,6 +450,8 @@ internal fun RouteEditRefusalDialog(refusal: RouteEditRefusal, onDismiss: () -> 
     val (titleRes, messageRes) = when (refusal) {
         RouteEditRefusal.LINE_CHANGED ->
             R.string.route_edit_refusal_not_saved_title to R.string.route_edit_refusal_line_changed_message
+        RouteEditRefusal.LIBRARY_UNAVAILABLE ->
+            R.string.route_edit_refusal_not_here_title to CoreUiR.string.library_unavailable_notice
         RouteEditRefusal.NOT_SAVED ->
             R.string.route_edit_refusal_not_saved_title to R.string.route_edit_refusal_not_saved_message
         RouteEditRefusal.NO_ORIGINAL ->

@@ -68,6 +68,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -237,7 +238,7 @@ fun HikeLibraryScreen(
             Spacer(modifier = Modifier.height(ContentSpacing))
         }
         LibraryActionsHeader(
-            totalCount = uiState.hikes.size,
+            totalCount = uiState.savedHikeCount,
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
             onStopImport = onStopImport,
@@ -364,6 +365,12 @@ private fun HikeLibraryBody(
     modifier: Modifier = Modifier
 ) {
     when {
+        !uiState.isLoaded -> Spacer(modifier = modifier)
+        filteredHikes.isEmpty() && uiState.isLibraryUnavailable -> {
+            Column(modifier = modifier.fillMaxWidth()) {
+                LibraryUnavailableNotice()
+            }
+        }
         searchQuery.isNotBlank() && filteredHikes.isEmpty() -> {
             Column(modifier = modifier.fillMaxWidth()) {
                 SearchEmptyResultsCard(query = searchQuery, onClearSearch = onClearSearch)
@@ -504,11 +511,12 @@ private fun rememberLibraryListState(
 
 /**
  * Title of the home sheet: what the sheet holds and how much of it, so the peeking sheet reads as
- * *My Hikes* the way a Google Maps sheet names what it lists.
+ * *My Hikes* the way a Google Maps sheet names what it lists. [totalCount] is null while how many
+ * there are is not known, which keeps the line empty.
  */
 @Composable
 private fun LibraryActionsHeader(
-    totalCount: Int,
+    totalCount: Int?,
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
     onStopImport: () -> Unit,
@@ -536,7 +544,7 @@ private fun LibraryActionsHeader(
                 } else if (isImporting) {
                     stringResource(R.string.hikes_importing)
                 } else {
-                    pluralStringResource(R.plurals.hikes_library_count, totalCount, totalCount)
+                    totalCount?.let { pluralStringResource(R.plurals.hikes_library_count, it, it) }.orEmpty()
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

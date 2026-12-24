@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
@@ -202,8 +203,14 @@ private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> 
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            SharedHikeAddButton(isAdding = uiState.isAdding, onAdd = onAddOrOpen)
-            if (uiState.addFailed) {
+            SharedHikeAddButton(
+                isAdding = uiState.isAdding,
+                enabled = !uiState.isLibraryUnavailable,
+                onAdd = onAddOrOpen
+            )
+            if (uiState.isLibraryUnavailable) {
+                LibraryUnavailableNotice()
+            } else if (uiState.addFailed) {
                 Text(
                     text = stringResource(R.string.shared_hike_add_failed),
                     style = MaterialTheme.typography.bodyMedium,
@@ -224,11 +231,11 @@ private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> 
 }
 
 @Composable
-private fun SharedHikeAddButton(isAdding: Boolean, onAdd: () -> Unit) {
+private fun SharedHikeAddButton(isAdding: Boolean, enabled: Boolean, onAdd: () -> Unit) {
     val addingDescription = stringResource(R.string.shared_hike_adding)
     Button(
         onClick = onAdd,
-        enabled = !isAdding,
+        enabled = enabled && !isAdding,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (isAdding) Modifier.semantics { contentDescription = addingDescription } else Modifier)

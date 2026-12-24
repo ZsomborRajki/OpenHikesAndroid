@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.ui.R as UiR
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -44,7 +45,8 @@ internal fun CommunityPreviewImportSection(
     onRetryFailedPhotos: () -> Unit,
     modifier: Modifier = Modifier,
     photoRetryFailed: Boolean = false,
-    onSaveResultSeen: () -> Unit = {}
+    onSaveResultSeen: () -> Unit = {},
+    isLibraryUnavailable: Boolean = false
 ) {
     // This section is the end of a long page: what it says of a save is seen once it is on screen.
     val saysSaveResult = Modifier.onVisibilityChanged { isVisible -> if (isVisible) onSaveResultSeen() }
@@ -55,8 +57,10 @@ internal fun CommunityPreviewImportSection(
         CommunityImportPrimaryButton(
             isSaved = isSaved,
             isImporting = isImporting,
+            enabled = !isLibraryUnavailable,
             onImport = onImport
         )
+        if (isLibraryUnavailable) LibraryUnavailableNotice()
         if (isSaved && failedPhotoCount == 0) {
             Text(
                 text = stringResource(R.string.community_preview_already_in_list),
@@ -85,10 +89,15 @@ internal fun CommunityPreviewImportSection(
 }
 
 @Composable
-private fun CommunityImportPrimaryButton(isSaved: Boolean, isImporting: Boolean, onImport: () -> Unit) {
+private fun CommunityImportPrimaryButton(
+    isSaved: Boolean,
+    isImporting: Boolean,
+    enabled: Boolean,
+    onImport: () -> Unit
+) {
     Button(
         onClick = onImport,
-        enabled = !isImporting,
+        enabled = enabled && !isImporting,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(OpenHikesTestTags.COMMUNITY_IMPORT_BUTTON)

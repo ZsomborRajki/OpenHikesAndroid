@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.links.SharedHikeDocument
 import app.openhikes.core.common.links.SharedHikeDocumentRead
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.SharedHikeRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
@@ -53,13 +55,15 @@ class SharedHikeViewModelTest {
 
     private fun TestScope.viewModel(
         linkId: String = id.value,
-        settings: FakeUserSettingsRepository = FakeUserSettingsRepository()
+        settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): SharedHikeViewModel = SharedHikeViewModel(
         linkIdText = linkId,
         sharedHikeRepository = repository,
         userSettingsRepository = settings,
         mapClaimCoordinator = coordinator,
-        defaultDispatcher = StandardTestDispatcher(testScheduler)
+        defaultDispatcher = StandardTestDispatcher(testScheduler),
+        libraryStorage = libraryStorage
     ).also { store.put("shared-$linkId", it) }
 
     @Test
@@ -91,6 +95,20 @@ class SharedHikeViewModelTest {
         // The walk's pause stays a break: two walked runs, never one line across it.
         assertThat(line.walkedSegments).hasSize(2)
         assertThat(coordinator.pendingCameraCommand.value).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+    }
+
+    @Test
+    fun aLaunchThatCouldNotOpenTheLibrarySaysSoBesideTheHike() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val viewModel = viewModel(libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY })
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertThat(state.summary?.title).isEqualTo("Thumsee Loop")
+            assertThat(state.isLibraryUnavailable).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

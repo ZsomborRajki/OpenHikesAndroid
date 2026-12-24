@@ -3,6 +3,8 @@ package app.openhikes.feature.routeedit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.TrailWalkController
@@ -62,7 +64,8 @@ class RouteEditViewModel @AssistedInject constructor(
     private val routeStretchRouter: RouteStretchRouter,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val routeEditOverlayState: RouteEditOverlayState,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -319,6 +322,7 @@ class RouteEditViewModel @AssistedInject constructor(
         val hike = hikeRepository.observeHike(hikeId).first()
         val sources = hikeRepository.loadRouteEditSources(hikeId)
         return when {
+            hike == null && !libraryStorage.isDurable() -> RouteEditRefusal.LIBRARY_UNAVAILABLE
             hike == null || sources == null || sources.current.size <= 1 -> RouteEditRefusal.LINE_CHANGED
             sources.isMissingOriginal || sources.isMissingTrace || sources.isUnreadable ->
                 RouteEditRefusal.NOT_HERE_YET

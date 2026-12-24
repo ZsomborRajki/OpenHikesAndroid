@@ -2,6 +2,8 @@ package app.openhikes.feature.places
 
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
@@ -141,6 +143,25 @@ class HikePlaceDetailViewModelTest {
     }
 
     @Test
+    fun aPlaceOfAHikeThatCouldNotBeOpenedIsNotCalledMissing() = runTest {
+        val viewModel = createViewModel(
+            hikeId = HikeId("h1"),
+            placeId = "p-own",
+            places = emptyList(),
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val loaded = expectMostRecentItem()
+            assertThat(loaded.row).isNull()
+            assertThat(loaded.isLoaded).isTrue()
+            assertThat(loaded.isLibraryUnavailable).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun loadsWikidataAndRefusesEditForOsmPlace() = runTest {
         val hikeId = HikeId("h1")
         val summit = TrailPoint(
@@ -176,7 +197,8 @@ class HikePlaceDetailViewModelTest {
         coordinator: MapClaimCoordinator = MapClaimCoordinator(),
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
         photos: List<HikePhoto> = emptyList(),
-        photosOverlayState: TrailPhotosOverlayState = TrailPhotosOverlayState()
+        photosOverlayState: TrailPhotosOverlayState = TrailPhotosOverlayState(),
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): HikePlaceDetailViewModel = HikePlaceDetailViewModel(
         rawHikeId = hikeId.value,
         photoPinWords = EnglishPhotoPinWords,
@@ -188,7 +210,8 @@ class HikePlaceDetailViewModelTest {
         trailPlacesOverlayState = overlayState,
         trailPhotosOverlayState = photosOverlayState,
         photoCaptureController = PhotoCaptureController(),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        libraryStorage = libraryStorage
     )
 
     private fun sampleOwnPlace(hikeId: HikeId): TrailPoint = TrailPoint(

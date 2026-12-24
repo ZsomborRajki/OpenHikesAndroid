@@ -11,6 +11,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
@@ -23,6 +24,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
@@ -148,6 +150,21 @@ class WalkSummaryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHOW_ON_MAP).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).assertDoesNotExist()
+    }
+
+    @Test
+    fun aWalkThatCouldNotBeOpenedSaysSo() {
+        setSummary(
+            WalkSummaryUiState(
+                hikeId = HikeId("h1"),
+                walkId = "walk",
+                isLoaded = true,
+                isLibraryUnavailable = true
+            )
+        )
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithText("This hike summary is no longer available.").assertDoesNotExist()
     }
 
     private fun setSummary(

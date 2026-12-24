@@ -3,6 +3,8 @@ package app.openhikes.feature.walks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -72,7 +74,8 @@ class WalkSummaryViewModel @AssistedInject constructor(
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val walkOverlayState: WalkOverlayState,
     routeHighlightState: RouteHighlightState,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -156,6 +159,9 @@ class WalkSummaryViewModel @AssistedInject constructor(
     ) { hike: Hike?, walk: HikeWalk?, trail: WalkSummaryTrail?, settings: UserSettings, photos: List<HikePhoto> ->
         summaryState(hike = hike, walk = walk, trail = trail, settings = settings, photos = photos)
     }
+        .combine(libraryStorage.unavailability()) { state, isUnavailable ->
+            state.copy(isLibraryUnavailable = isUnavailable)
+        }
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,

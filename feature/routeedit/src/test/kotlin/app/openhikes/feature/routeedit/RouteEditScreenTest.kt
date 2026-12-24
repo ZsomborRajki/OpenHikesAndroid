@@ -215,6 +215,19 @@ class RouteEditScreenTest {
     }
 
     @Test
+    fun aHikeThatCouldNotBeOpenedSaysSoRatherThanThatItsRouteChanged() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RouteEditRefusalDialog(refusal = RouteEditRefusal.LIBRARY_UNAVAILABLE, onDismiss = {})
+            }
+        }
+
+        composeRule
+            .onNodeWithText("OpenHikes couldn’t open its saved hikes. Your saved hikes were left untouched.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun refusalDialogAndRevertDialogEmitCallbacks() {
         val actions = mutableListOf<RouteEditAction>()
         var revertConfirmed = false

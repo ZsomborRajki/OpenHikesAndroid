@@ -274,4 +274,5 @@
     <string name="route_shape_loop">周回</string>
     <string name="route_shape_out_and_back">往復</string>
     <string name="route_shape_point_to_point">片道</string>
+    <string name="library_unavailable_notice">保存済みのハイキングを開けませんでした。保存済みのハイキングはそのまま残っています。</string>
 </resources>

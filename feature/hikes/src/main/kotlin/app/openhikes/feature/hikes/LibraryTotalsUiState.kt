@@ -13,6 +13,9 @@ sealed interface LibraryTotalsLoadState {
 
     data object Error : LibraryTotalsLoadState
 
+    /** This launch could not open the saved hikes: totals of none would read as the hiker's own. */
+    data object Unavailable : LibraryTotalsLoadState
+
     data class Loaded(val totals: LibraryTotals) : LibraryTotalsLoadState
 }
 
