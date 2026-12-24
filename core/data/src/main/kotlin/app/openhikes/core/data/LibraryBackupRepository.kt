@@ -72,7 +72,10 @@ interface LibraryBackupRepository {
     /** Refreshes whether original files kept by recovery are available to remove. */
     suspend fun refreshRetainedLibrary()
 
-    /** Deletes only originals kept by a completed recovery. */
+    /**
+     * Deletes only the originals kept by a completed recovery, and the map lines kept from earlier
+     * launches, which may be of hikes that only the originals hold.
+     */
     fun deleteRetainedLibrary()
 
     /**
@@ -114,7 +117,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     private val libraryStorage: LibraryStorage = LibraryStorage.Durable,
-    private val recoveryDatabases: OpenHikesDatabases? = null
+    private val recoveryDatabases: OpenHikesDatabases? = null,
+    private val keptLines: KeptLibraryLines? = null
 ) : LibraryBackupRepository {
     private val restoreDirectory = File(context.cacheDir, "library_restore")
     private val stagedBackup = File(context.cacheDir, "library_backup.zip")
@@ -230,7 +234,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         applicationScope.launch {
             try {
                 withContext(ioDispatcher) {
-                    val deleted = recovery.deleteRetainedLibraries()
+                    // The lines first: Settings offers to try again only while there are originals.
+                    val deleted = keptLines?.deleteAll() != false && recovery.deleteRetainedLibraries()
                     mutableRetainedLibrary.value = RetainedLibraryState(
                         hasFiles = recovery.hasRetainedLibrary(),
                         deleteFailed = !deleted
