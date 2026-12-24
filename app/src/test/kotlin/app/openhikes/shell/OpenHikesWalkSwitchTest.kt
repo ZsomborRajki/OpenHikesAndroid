@@ -237,7 +237,7 @@ class OpenHikesWalkSwitchTest {
     fun keepFollowingDismissesRefusalWithoutEndingWalkForBothEntryPoints() {
         val walkController = FakeTrailWalkController()
         val recordingController = FakeRecordingController()
-        val harness = launchShell(walkController, recordingController)
+        launchShell(walkController, recordingController)
 
         walkController.emitStartNotice(trailA, "Ridge Loop")
         walkController.dismissStartNotice()
