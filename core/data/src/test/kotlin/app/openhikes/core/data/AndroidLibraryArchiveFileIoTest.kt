@@ -12,26 +12,20 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
-/** The documents a backup is written to, through the real `ContentResolver` and `DocumentsContract`. */
+/** What a documents provider lists, through the real `ContentResolver`. */
 @RunWith(RobolectricTestRunner::class)
 class AndroidLibraryArchiveFileIoTest {
-    @get:Rule
-    val folder = TemporaryFolder()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val provider = Robolectric.buildContentProvider(FolderDocumentsProvider::class.java).create(
+    private val provider = Robolectric.buildContentProvider(ListingDocumentsProvider::class.java).create(
         ProviderInfo().apply {
             authority = AUTHORITY
             exported = true
@@ -41,71 +35,50 @@ class AndroidLibraryArchiveFileIoTest {
         }
     ).get()
 
+    /** A cloud provider may fetch the whole older backup only to open it, or never answer. */
     @Test
-    fun tellsAnEmptyDocumentFromOneThatHoldsSomething() = runTest {
-        val empty = document("New.zip", ByteArray(0))
-        val older = document("Old.zip", ByteArray(3))
+    fun tellsFromTheListingAloneWhetherADocumentHoldsSomething() = runTest {
+        for ((listedSize, holdsSomething) in listOf(900L to true, 0L to false, null to null, -1L to null)) {
+            provider.listed = "My Hikes.zip" to listedSize
 
-        assertThat(fileIo().describe(empty)).isEqualTo(PickedArchiveDocument("New.zip", holdsSomething = false))
-        for (listedSize in listOf(null, 0L)) {
-            provider.listedSize = listedSize
-            assertThat(fileIo().describe(older)).isEqualTo(PickedArchiveDocument("Old.zip", holdsSomething = true))
+            assertThat(describe()).isEqualTo(PickedArchiveDocument("My Hikes.zip", holdsSomething))
         }
-        provider.listedName = "Shown.zip"
-        assertThat(fileIo().describe(older).name).isEqualTo("Shown.zip")
-    }
-
-    /** A cloud provider may fetch the whole older backup only to open it. */
-    @Test
-    fun doesNotOpenADocumentListedAsHoldingSomething() = runTest {
-        val inTheCloud = document("InTheCloud.zip", ByteArray(0))
-        provider.listedSize = 900L
-        provider.beforeOpening = { error("Opened") }
-
-        assertThat(fileIo().describe(inTheCloud).holdsSomething).isTrue()
+        assertThat(provider.opened).isEmpty()
     }
 
     @Test
-    fun saysThatItDoesNotKnowWhatADocumentHoldsOrIsCalledWhenItIsNotShown() = runTest {
-        assertThat(fileIo().describe(uriOf("Gone.zip")))
-            .isEqualTo(PickedArchiveDocument(name = null, holdsSomething = null))
+    fun saysThatItDoesNotKnowWhatADocumentHoldsOrIsCalledWhenItIsNotListed() = runTest {
+        provider.listed = null
+        assertThat(describe()).isEqualTo(PickedArchiveDocument(name = null, holdsSomething = null))
+
+        provider.listed = null to 900L
+        assertThat(describe()).isEqualTo(PickedArchiveDocument(name = null, holdsSomething = true))
+        assertThat(provider.opened).isEmpty()
     }
 
-    private fun TestScope.fileIo() = AndroidLibraryArchiveFileIo(context, StandardTestDispatcher(testScheduler))
-
-    private fun document(name: String, bytes: ByteArray): String {
-        provider.root = folder.root
-        File(folder.root, name).writeBytes(bytes)
-        return uriOf(name)
-    }
-
-    private fun uriOf(name: String): String = DocumentsContract.buildDocumentUri(AUTHORITY, name).toString()
+    private suspend fun TestScope.describe(): PickedArchiveDocument =
+        AndroidLibraryArchiveFileIo(context, StandardTestDispatcher(testScheduler))
+            .describe(DocumentsContract.buildDocumentUri(AUTHORITY, "msf:7").toString())
 
     private companion object {
         const val AUTHORITY = "com.example.files.documents"
     }
 }
 
-/** The files in [root] as Android's own file provider serves them, by name. */
-internal class FolderDocumentsProvider : DocumentsProvider() {
-    var root: File? = null
-
-    /** What it lists as the size and name of every file, instead of the real ones. */
-    var listedSize: Long? = null
-    var listedName: String? = null
-    var beforeOpening: () -> Unit = {}
+/** Has one document, listed under a name and with a size, in columns of its own choice. */
+internal class ListingDocumentsProvider : DocumentsProvider() {
+    var listed: Pair<String?, Long?>? = null
+    val opened = mutableListOf<String>()
 
     override fun onCreate(): Boolean = true
 
-    override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
-        val file = fileOf(documentId)
-        return MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_SIZE, Document.COLUMN_DISPLAY_NAME))
-            .apply { addRow(arrayOf<Any>(documentId, listedSize ?: file.length(), listedName ?: file.name)) }
-    }
+    override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
+        MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_SIZE, Document.COLUMN_DISPLAY_NAME))
+            .apply { listed?.let { (name, size) -> addRow(arrayOf<Any?>(documentId, size, name)) } }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
-        beforeOpening()
-        return ParcelFileDescriptor.open(fileOf(documentId), ParcelFileDescriptor.parseMode(mode))
+        opened += documentId
+        throw FileNotFoundException(documentId)
     }
 
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(emptyArray())
@@ -115,7 +88,4 @@ internal class FolderDocumentsProvider : DocumentsProvider() {
         projection: Array<out String>?,
         sortOrder: String?
     ): Cursor = MatrixCursor(emptyArray())
-
-    private fun fileOf(documentId: String): File =
-        File(root, documentId).takeIf(File::exists) ?: throw FileNotFoundException(documentId)
 }

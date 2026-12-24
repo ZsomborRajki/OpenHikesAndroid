@@ -153,7 +153,7 @@
     <string name="settings_restore_interrupted_title">Restaurarea nu s-a încheiat</string>
     <string name="settings_backup_interrupted">Ultimul backup al bibliotecii tale nu s-a încheiat, deoarece OpenHikes a fost închis.</string>
     <string name="settings_backup_interrupted_older_unchanged">OpenHikes nu a modificat fișierul mai vechi pe care ai ales să îl înlocuiești.</string>
-    <string name="settings_backup_may_be_incomplete">Dacă „%1$s” mai există, poate fi incomplet. Nu te baza pe el și șterge-l după ce ai un backup nou.</string>
+    <string name="settings_backup_may_be_incomplete">Dacă „%1$s” mai există, poate fi incomplet. Nu te baza pe el.</string>
     <string name="settings_backup_interrupted_again">Fă din nou backup și ține OpenHikes deschis până se termină.</string>
     <string name="settings_restore_interrupted">Ultima restaurare a bibliotecii tale nu s-a încheiat, deoarece OpenHikes a fost închis. Restaurează din nou același backup ca să adaugi drumețiile care lipsesc și ține OpenHikes deschis până se termină.</string>
     <string name="settings_remove_recovery_files">Elimină fișierele originale ale bibliotecii</string>

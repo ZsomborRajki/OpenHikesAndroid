@@ -153,7 +153,7 @@
     <string name="settings_restore_interrupted_title">A restauração não foi concluída</string>
     <string name="settings_backup_interrupted">O último backup da sua biblioteca não foi concluído porque o OpenHikes foi fechado.</string>
     <string name="settings_backup_interrupted_older_unchanged">O OpenHikes não alterou o arquivo anterior que você escolheu substituir.</string>
-    <string name="settings_backup_may_be_incomplete">Se “%1$s” ainda existir, pode estar incompleto. Não conte com ele e exclua-o quando tiver um novo backup.</string>
+    <string name="settings_backup_may_be_incomplete">Se “%1$s” ainda existir, pode estar incompleto. Não conte com ele.</string>
     <string name="settings_backup_interrupted_again">Faça o backup de novo e mantenha o OpenHikes aberto até terminar.</string>
     <string name="settings_restore_interrupted">A última restauração da sua biblioteca não foi concluída porque o OpenHikes foi fechado. Restaure o mesmo backup de novo para adicionar as trilhas que faltam e mantenha o OpenHikes aberto até terminar.</string>
     <string name="settings_remove_recovery_files">Remover arquivos originais da biblioteca</string>

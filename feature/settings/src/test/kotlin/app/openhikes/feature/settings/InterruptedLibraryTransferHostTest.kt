@@ -40,14 +40,20 @@ class InterruptedLibraryTransferHostTest {
         composeRule.onNodeWithTag(LibraryStorageTestTags.INTERRUPTED_TRANSFER_DISMISS).assertDoesNotExist()
 
         val sentences = mapOf(
-            InterruptedBackupFile(FILE_NAME) to "If “$FILE_NAME” is still there, it may be incomplete.",
+            // Not to delete it: the hiker may have saved the next backup over it.
+            InterruptedBackupFile(FILE_NAME) to
+                "If “$FILE_NAME” is still there, it may be incomplete. Don’t rely on it. ",
+            InterruptedBackupFile(name = null) to "",
             InterruptedBackupFile(FILE_NAME, isUntouchedOlderFile = true) to
-                "OpenHikes didn’t change the older file you chose to replace."
+                "OpenHikes didn’t change the older file you chose to replace. "
         )
         for ((file, sentence) in sentences) {
             state.value = interrupted(file)
             composeRule.onNodeWithText(text(R.string.settings_backup_interrupted_title)).assertIsDisplayed()
-            composeRule.onNodeWithText(sentence, substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Your last library backup didn’t finish because OpenHikes was closed. " + sentence +
+                    "Back up again, and keep OpenHikes open until it’s done."
+            ).assertIsDisplayed()
         }
     }
 

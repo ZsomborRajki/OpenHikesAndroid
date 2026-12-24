@@ -289,6 +289,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         if (recovery == null || !libraryStorage.canRecoverCorruption()) {
             return LibraryRecoveryState.Failed(LibraryBackupFailure.LIBRARY_UNAVAILABLE)
         }
+        // Clears what an earlier process staged, before this stages in the same place.
+        journal.interruption()
         return restoreStaging.read(uriString, archiveLimits, LibraryRecoveryState::Failed) { staged, limits ->
             try {
                 recovery.withStage { stage ->

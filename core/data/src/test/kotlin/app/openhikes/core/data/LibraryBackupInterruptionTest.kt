@@ -57,7 +57,7 @@ class LibraryBackupInterruptionTest {
     @Test
     fun theFileOfACutOffBackupIsNamedAtEachLaunchUntilDismissedAndNothingIsDeleted() = runTest {
         for (pickedOlderFile in listOf(false, true)) {
-            for (moment in listOf(Moment.ASKING, Moment.OPENING, Moment.OPENED, Moment.WRITING)) {
+            for (moment in listOf(Moment.OPENING, Moment.OPENED, Moment.WRITING)) {
                 if (pickedOlderFile) backUpEarlier() else fileIo.documents[BACKUP_URI] = ByteArray(0)
                 endProcess(moment)
                 val left = fileIo.documents.getValue(BACKUP_URI)
@@ -77,6 +77,13 @@ class LibraryBackupInterruptionTest {
     }
 
     @Test
+    fun aBackupThatEndedWhileItsProviderWasAskedTouchedNothingAndIsNotSaid() = runTest {
+        endProcess(Moment.ASKING)
+
+        assertSaysNothingAtLaunch()
+    }
+
+    @Test
     fun anOlderBackupIsSaidToBeUnchangedWhileTheNewOneIsStillBuiltBesideIt() = runTest {
         val older = backUpEarlier()
 
@@ -89,26 +96,31 @@ class LibraryBackupInterruptionTest {
         assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(older)
     }
 
-    /** Built beside it in case it holds something, but there may never have been an older file. */
+    /** Built beside it in case it holds something, but there may never have been one. Its address is no name for it. */
     @Test
-    fun aFileItsProviderDidNotShowIsNotSaidToBeAnOlderOne() = runTest {
+    fun aFileItsProviderDidNotShowIsNeitherNamedNorSaidToBeAnOlderOne() = runTest {
         val older = backUpEarlier()
         fileIo.unreadable.add(BACKUP_URI)
 
         endProcessWhileBuilding(older)
 
-        assertThat(launchApp().outcomeAtLaunch()).isEqualTo(CUT_OFF)
+        assertThat(launchApp().outcomeAtLaunch())
+            .isEqualTo(LibraryBackupOutcome.Interrupted(InterruptedBackupFile(name = null)))
     }
 
     @Test
-    fun aLaunchOnTemporaryStorageLeavesTheRecordForALaterOne() = runTest {
+    fun aLaunchOnTemporaryStorageLeavesTheRecordForALaterOneAndClearsWhatWasStaged() = runTest {
         endProcess(Moment.WRITING)
         val recorded = record.readText()
+        val stagedRestore = context.cacheDir.resolve("library_restore").apply { resolve("left").mkdirs() }
+        stagedBackup.writeText("left")
 
         val temporary = launchApp(LibraryStorage { LibraryStorageState.TEMPORARY })
         temporary.backup.checkUnfinished()
         runCurrent()
         assertThat(temporary.backup.state.value).isEqualTo(LibraryBackupState.Idle)
+        assertThat(stagedRestore.exists()).isFalse()
+        assertThat(stagedBackup.exists()).isFalse()
         temporary.backup.startBackup(OTHER_URI)
         assertThat(temporary.backup.finishedOutcome()).isEqualTo(
             LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.LIBRARY_UNAVAILABLE)
@@ -201,6 +213,28 @@ class LibraryBackupInterruptionTest {
             }
             assertThat(phone.backup.backUp(BACKUP_URI)).isEqualTo(BACKED_UP_ONE)
         }
+    }
+
+    /** Another app may fill the phone while the new backup is built, and copying it would cost the older one. */
+    @Test
+    fun anOlderBackupIsNotOpenedWhenTheRoomForTheCopyIsGoneByThen() = runTest {
+        val older = backUpEarlier()
+        val phone = launchApp()
+        phone.importHike()
+        for ((spareBytes, outcome) in listOf(-1L to WRITE_FAILED, 0L to BACKED_UP_ONE)) {
+            fileIo.opened.clear()
+            phone.backup.backupWriter.freeBytes = {
+                val copy = stagedBackup.length()
+                if (copy == 0L) Long.MAX_VALUE else LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES + copy + spareBytes
+            }
+
+            assertThat(phone.backup.backUp(BACKUP_URI)).isEqualTo(outcome)
+
+            assertThat(fileIo.opened.isEmpty()).isEqualTo(outcome == WRITE_FAILED)
+            assertThat(fileIo.documents.getValue(BACKUP_URI).contentEquals(older)).isEqualTo(outcome == WRITE_FAILED)
+            assertThat(stagedBackup.exists()).isFalse()
+        }
+        assertThat(fileIo.deleted).isEmpty()
     }
 
     @Test

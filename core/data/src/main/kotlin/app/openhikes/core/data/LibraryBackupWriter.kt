@@ -2,7 +2,6 @@ package app.openhikes.core.data
 
 import android.annotation.SuppressLint
 import android.database.SQLException
-import android.net.Uri
 import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
@@ -76,22 +75,19 @@ internal class LibraryBackupWriter(
         onProgress: (completed: Int, total: Int?) -> Unit,
         writeDocument: DocumentWriter
     ): LibraryBackupOutcome {
-        // On record before its provider is asked, which can take as long as a download.
-        val unnamed = InterruptedBackupFile(name = Uri.decode(uriString).substringAfterLast('/'))
-        journal.record(unnamed)
         val document = fileIo.describe(uriString)
-        val file = unnamed.copy(name = document.name ?: unnamed.name)
-        journal.record(file.copy(isUntouchedOlderFile = document.holdsSomething == true))
+        val file = InterruptedBackupFile(document.name, isUntouchedOlderFile = document.holdsSomething == true)
+        journal.record(file)
         val measured = exporter.preflight()
         // The record changes before the document is opened and never after: a phone with no room left
         // for it must not make a backup fail, and be deleted, that would have been written whole.
         val openAndWrite: DocumentWriter = { block ->
-            journal.record(file)
+            journal.record(file.copy(isUntouchedOlderFile = false))
             writeDocument(block)
         }
         return when {
             measured.refusal != null -> measured.refusal
-            document.holdsSomething != false && hasRoomForTwo(measured.byteCount) -> replace(onProgress, openAndWrite)
+            document.holdsSomething != false && hasRoomFor(2 * measured.byteCount) -> replace(onProgress, openAndWrite)
             else -> openAndWrite { output -> exporter.export(output, onProgress) }
         }
     }
@@ -102,6 +98,8 @@ internal class LibraryBackupWriter(
     ): LibraryBackupOutcome = try {
         val built = stagedBackup.outputStream().buffered().use { exporter.export(it, onProgress) }
         if (built is LibraryBackupOutcome.BackedUp) {
+            // Asked again: another app may have filled the phone while this was built.
+            if (!hasRoomFor(stagedBackup.length())) throw IOException("No room left to copy the backup")
             onProgress(0, null)
             // Opened before the document is, and held: Android may clear the cache at any time.
             stagedBackup.inputStream().use { staged ->
@@ -122,10 +120,10 @@ internal class LibraryBackupWriter(
     private fun usableBytes(): Long = stagedBackup.parentFile?.usableSpace ?: 0L
 
     /**
-     * Whether a backup of [byteCount] bytes fits twice. The document may be on this phone too, and
-     * running out of room while the staged copy is written over it would cost the older file that a
-     * backup written straight into it need not have.
+     * Whether [byteCount] more bytes fit. The document may be on this phone too, and running out of
+     * room while the staged copy is written over it would cost the older file that a backup written
+     * straight into it need not have.
      */
-    private fun hasRoomForTwo(byteCount: Long): Boolean =
-        freeBytes() - 2 * byteCount >= LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES
+    private fun hasRoomFor(byteCount: Long): Boolean =
+        freeBytes() - byteCount >= LibraryRestoreStaging.FREE_SPACE_RESERVE_BYTES
 }

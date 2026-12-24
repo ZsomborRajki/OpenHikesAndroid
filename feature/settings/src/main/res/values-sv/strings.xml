@@ -129,7 +129,7 @@
     <string name="settings_restore_interrupted_title">Återställningen blev inte klar</string>
     <string name="settings_backup_interrupted">Den senaste säkerhetskopieringen av biblioteket blev inte klar eftersom OpenHikes stängdes.</string>
     <string name="settings_backup_interrupted_older_unchanged">OpenHikes har inte ändrat den äldre filen som du valde att ersätta.</string>
-    <string name="settings_backup_may_be_incomplete">Om ”%1$s” finns kvar kan den vara ofullständig. Lita inte på den och ta bort den när du har en ny säkerhetskopia.</string>
+    <string name="settings_backup_may_be_incomplete">Om ”%1$s” finns kvar kan den vara ofullständig. Lita inte på den.</string>
     <string name="settings_backup_interrupted_again">Säkerhetskopiera igen och håll OpenHikes öppet tills det är klart.</string>
     <string name="settings_restore_interrupted">Den senaste återställningen av biblioteket blev inte klar eftersom OpenHikes stängdes. Återställ samma säkerhetskopia igen för att lägga till vandringar som saknas och håll OpenHikes öppet tills det är klart.</string>
     <string name="settings_remove_recovery_files">Ta bort bibliotekets originalfiler</string>

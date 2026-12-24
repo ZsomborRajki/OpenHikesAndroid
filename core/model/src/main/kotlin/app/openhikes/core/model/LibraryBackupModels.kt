@@ -44,12 +44,13 @@ enum class LibraryBackupFailure {
 }
 
 /**
- * The file called [name] that an interrupted backup was to be written to. It may hold any part of the
- * backup, or all of it, unless it [isUntouchedOlderFile]: one the hiker chose to replace, which had
- * not been opened. Nobody has looked since whether it is still there.
+ * The file called [name], or `null` when its provider did not say, that an interrupted backup was to
+ * be written to. It may hold any part of the backup, or all of it, unless it [isUntouchedOlderFile]:
+ * one the hiker chose to replace, which had not been opened. Nobody has looked since whether it is
+ * still there.
  */
 @Serializable
-data class InterruptedBackupFile(val name: String, val isUntouchedOlderFile: Boolean = false)
+data class InterruptedBackupFile(val name: String?, val isUntouchedOlderFile: Boolean = false)
 
 /**
  * Finished result of a library backup or restore, kept until the hiker dismisses it.

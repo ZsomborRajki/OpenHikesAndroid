@@ -142,7 +142,7 @@
     <string name="settings_restore_interrupted_title">Η επαναφορά δεν ολοκληρώθηκε</string>
     <string name="settings_backup_interrupted">Το τελευταίο αντίγραφο ασφαλείας της βιβλιοθήκης σας δεν ολοκληρώθηκε, επειδή το OpenHikes έκλεισε.</string>
     <string name="settings_backup_interrupted_older_unchanged">Το OpenHikes δεν άλλαξε το παλαιότερο αρχείο που επιλέξατε να αντικαταστήσετε.</string>
-    <string name="settings_backup_may_be_incomplete">Αν το «%1$s» υπάρχει ακόμη, μπορεί να είναι ελλιπές. Μη βασίζεστε σε αυτό και διαγράψτε το μόλις έχετε νέο αντίγραφο ασφαλείας.</string>
+    <string name="settings_backup_may_be_incomplete">Αν το «%1$s» υπάρχει ακόμη, μπορεί να είναι ελλιπές. Μη βασίζεστε σε αυτό.</string>
     <string name="settings_backup_interrupted_again">Δημιουργήστε ξανά αντίγραφο ασφαλείας και κρατήστε το OpenHikes ανοιχτό μέχρι να ολοκληρωθεί.</string>
     <string name="settings_restore_interrupted">Η τελευταία επαναφορά της βιβλιοθήκης σας δεν ολοκληρώθηκε, επειδή το OpenHikes έκλεισε. Επαναφέρετε ξανά το ίδιο αντίγραφο για να προστεθούν οι πεζοπορίες που λείπουν και κρατήστε το OpenHikes ανοιχτό μέχρι να ολοκληρωθεί.</string>
     <string name="settings_remove_recovery_files">Αφαίρεση αρχικών αρχείων βιβλιοθήκης</string>

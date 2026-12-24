@@ -23,8 +23,8 @@ import kotlinx.serialization.json.Json
  *
  * That launch touches no document. What is at the picked address by then may no longer be what this
  * app left there: a folder the hiker keeps in step with another device can hold that device's whole
- * backup, which goes by the same name on the same day. So a cut-off file is named to the hiker, who
- * can delete it, and nothing is claimed of it that the record does not prove.
+ * backup, which goes by the same name on the same day. So a cut-off file is only named to the
+ * hiker, and nothing is claimed of it that the record does not prove.
  *
  * The record stays until the hiker dismisses the message ([told]), so a launch that ends before they
  * see it does not lose it. A launch on temporary storage leaves it for a later one: the library
@@ -43,13 +43,14 @@ internal class LibraryTransferJournal(
 
     /**
      * What an earlier process left unfinished, until [told]. No transfer may start before that: it
-     * would write over the record.
+     * would write over the record. Asked first, this clears what that process staged, whatever the
+     * storage, so nothing may be staged before that either.
      */
     suspend fun interruption(): Interrupted? = locked {
         if (!hasLooked) {
             hasLooked = true
+            stagedFiles.forEach(File::deleteRecursively)
             untold = if (libraryStorage.isDurable()) read() else null
-            if (untold != null) stagedFiles.forEach(File::deleteRecursively)
         }
         untold
     }

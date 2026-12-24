@@ -3,6 +3,8 @@ package app.openhikes.core.data
 import android.content.Context
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.database.getLongOrNull
+import androidx.core.database.getStringOrNull
 import androidx.core.net.toUri
 import app.openhikes.core.common.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,8 +33,8 @@ interface LibraryArchiveFileIo {
     suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T
 
     /**
-     * Looks at the document at [uriString]. It is opened only when its provider lists no size, since
-     * a cloud provider may download the whole of it for that.
+     * Says what the provider lists of the document at [uriString]. It is never opened for that: a
+     * cloud provider may download the whole of it first, or never answer.
      */
     suspend fun describe(uriString: String): PickedArchiveDocument
 
@@ -68,25 +70,20 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     }
 
     override suspend fun describe(uriString: String): PickedArchiveDocument = withContext(ioDispatcher) {
-        val uri = uriString.toUri()
-        val resolver = context.contentResolver
         val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-        val listed = runCatching {
-            resolver.query(uri, columns, null, null)?.use { row ->
+        runCatching {
+            context.contentResolver.query(uriString.toUri(), columns, null, null)?.use { row ->
                 // By name: a provider may list other columns than it was asked for.
                 val name = row.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
                 val size = row.getColumnIndexOrThrow(OpenableColumns.SIZE)
-                if (row.moveToFirst()) row.getString(name) to row.getLong(size) else null
+                if (!row.moveToFirst()) return@use null
+                PickedArchiveDocument(
+                    name = row.getStringOrNull(name),
+                    // Some list a size they do not know as -1.
+                    holdsSomething = row.getLongOrNull(size)?.takeIf { it >= 0L }?.let { it > 0L }
+                )
             }
-        }.getOrNull()
-        PickedArchiveDocument(
-            name = listed?.first,
-            holdsSomething = if (listed != null && listed.second > 0L) {
-                true
-            } else {
-                runCatching { resolver.openInputStream(uri)?.use { it.read() >= 0 } }.getOrNull()
-            }
-        )
+        }.getOrNull() ?: PickedArchiveDocument(name = null, holdsSomething = null)
     }
 
     override suspend fun delete(uriString: String) {

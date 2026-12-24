@@ -60,12 +60,12 @@ fun InterruptedLibraryTransferHost(state: StateFlow<LibraryBackupState>, onDismi
 @Composable
 internal fun interruptedMessage(outcome: LibraryBackupOutcome.Interrupted): String {
     val file = outcome.backupFile ?: return stringResource(R.string.settings_restore_interrupted)
-    return listOf(
+    return listOfNotNull(
         stringResource(R.string.settings_backup_interrupted),
         if (file.isUntouchedOlderFile) {
             stringResource(R.string.settings_backup_interrupted_older_unchanged)
         } else {
-            stringResource(R.string.settings_backup_may_be_incomplete, file.name)
+            file.name?.let { stringResource(R.string.settings_backup_may_be_incomplete, it) }
         },
         stringResource(R.string.settings_backup_interrupted_again)
     ).joinToString(" ")

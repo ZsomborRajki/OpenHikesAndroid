@@ -277,8 +277,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   - Nothing keeps the process running for a backup or restore: Android may end
     the app in the background, and no foreground service type is declared for
     it. `LibraryTransferJournal` instead writes what the next launch is to say
-    to `noBackupFilesDir/library_transfer.json` before the document's provider
-    is asked anything, and strikes it off with the outcome. A record found at
+    to `noBackupFilesDir/library_transfer.json` before the document is opened,
+    and strikes it off with the outcome. A record found at
     the next launch that opens the library is a transfer that never finished,
     and the shell says so (`InterruptedLibraryTransferHost`), at each launch
     until the hiker dismisses it. A recording that never began is said first.
@@ -288,14 +288,18 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     under the name the save dialog offers on both, and Android has no way to
     delete a document only if it is still what was looked at. It asks no
     provider either, so the file is named as it was called when the backup
-    began, and nobody waits for an answer. While the app runs, a backup that
+    began, and nobody waits for an answer. Nor does it tell the hiker to delete
+    that file, which may be their next backup by then. It does clear what the
+    app staged in its own cache, also when the library could not be opened.
+    While the app runs, a backup that
     fails deletes the file it opened, as it is still in the middle of writing it.
   - Opening a picked document empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
     and copied over it only then, from a stream opened before the document is.
     The record calls the older file unchanged only until just before it is
     opened. Without room for both copies, which may share this phone's storage,
-    the backup is written straight into the document.
+    the backup is written straight into the document. If the room is gone by the
+    time the copy is due, the backup fails and the older file stays.
 
 ## Health Connect (`:core:data`)
 
