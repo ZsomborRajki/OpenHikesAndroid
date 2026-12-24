@@ -344,6 +344,9 @@ class TrailMakerViewModel @Inject constructor(
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
                 toldLegs = emptyList()
+                // Another leg may have its part of a drawn line back.
+                drawing.routeChanged()
+                resolveLegs(retryingRefusals = false)
                 persistDraft()
                 publishAll()
             }

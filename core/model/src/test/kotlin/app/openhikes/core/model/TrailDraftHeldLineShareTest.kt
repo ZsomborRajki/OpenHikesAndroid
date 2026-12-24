@@ -77,6 +77,88 @@ class TrailDraftHeldLineShareTest {
     }
 
     @Test
+    fun aLegOfTheLineStaysWhenTheWayBackDrawnLaterEndsWhereItBegins() {
+        val (hut, corner, newBend) = listOf(
+            GeoCoordinate(47.006, 12.0045),
+            GeoCoordinate(47.006, 12.009),
+            GeoCoordinate(47.003, 12.012)
+        )
+        drawing.hold(stroke(start, bend, corner, lake))
+        engine.addStop(hut, preferredLegEnds = TrailLegEnds(start, lake))
+        engine.moveWaypoint(0, 2)
+
+        drawing.hold(stroke(start, newBend, hut))
+
+        assertLineIsNear(hut, corner, lake, start, newBend, hut)
+        // The new line runs there now, whichever way round the stops are.
+        engine.setReturnsToStart(false)
+        engine.moveWaypoint(2, 0)
+        assertLineIsNear(start, newBend, hut, corner, lake)
+    }
+
+    @Test
+    fun aWayBackThatSettledDoesNotComeBackOnceItWasDrawnAnew() {
+        val old = GeoCoordinate(47.0, 12.018)
+        val hut = GeoCoordinate(47.0, 12.009)
+        val second = stroke(lake, GeoCoordinate(47.012, 12.0), start)
+        val wayBack = TrailLegEnds(lake, start)
+        for (isEdited in listOf(true, false)) {
+            engine.clear()
+            listOf(start, end, lake).forEach(engine::append)
+            drawing.hold(stroke(lake, old, start))
+            if (isEdited) engine.addStop(hut, preferredLegEnds = wayBack)
+            drawing.settle(found(lake, old, start))
+            if (isEdited) engine.removeAt(3)
+            assertThat(engine.legs.last().coordinates).contains(old)
+            engine.setReturnsToStart(false)
+
+            drawing.hold(second)
+            drawing.settle(TrailTrace.loose(second))
+            engine.removeAt(3)
+
+            assertThat(engine.legs.last().coordinates).isEqualTo(wayBack.straightCoordinates)
+            assertThat(engine.legsAwaitingRoutes(false)).contains(wayBack)
+        }
+    }
+
+    @Test
+    fun aWayBackDrawnAnewIsNotWaitedForAfterItsReplacementSettled() {
+        val second = stroke(lake, GeoCoordinate(47.012, 12.0), start)
+        listOf(start, end, lake).forEach(engine::append)
+        drawing.hold(stroke(lake, GeoCoordinate(47.0, 12.018), start))
+        engine.setReturnsToStart(false)
+        drawing.hold(second)
+        drawing.settle(TrailTrace(listOf(TrailTracePiece(second.coordinates, true))))
+        assertThat(drawing.next).isNull()
+
+        engine.setSnapsToPaths(false)
+        drawing.hold(stroke(lake, GeoCoordinate(47.018, 12.018), GeoCoordinate(47.018, 12.027)))
+
+        assertThat(drawing.next).isNull()
+        assertThat(engine.isRouting).isFalse()
+    }
+
+    @Test
+    fun aLegTheHikerChoseAnotherWayForTakesNoPartOfTheLine() {
+        val near = GeoCoordinate(47.003, 12.0)
+        val far = GeoCoordinate(47.006, 12.0045)
+        settleWithStops(near, far, TrailTrace.loose(line))
+        val all = TrailLegEnds(start, end)
+        engine.moveWaypoint(3, 1)
+        assertThat(engine.legs.last().coordinates).doesNotContain(bend)
+        engine.beginRouting(listOf(all))
+        engine.applyRoute(all, TrailLegRoute.straight(all, TrailLegSnap.Snapped))
+
+        assertThat(engine.chooseAlternative(legIndex = 0, alternativeIndex = 0)).isTrue()
+
+        assertLine(start, end, near, bend, far)
+        engine.moveWaypoint(1, 3)
+        assertLine(start, near, bend, far, end)
+        engine.moveWaypoint(3, 1)
+        assertLine(start, end, near, bend, far)
+    }
+
+    @Test
     fun aLegThatLosesItsPartOfTheLineToAnotherIsTheRoutersAgain() {
         val near = GeoCoordinate(47.003, 12.0)
         val far = GeoCoordinate(47.006, 12.0045)

@@ -180,7 +180,7 @@ class TrailDraftEngine {
         _waypoints = if (addition.prepend) addition.points + _waypoints else _waypoints + addition.points
         _startIsOpen = false
         if (addition.closes) _returnsToStart = true
-        heldLines.giveWay(addition)
+        heldLines.giveWay(addition, choices, memo)
         if (waiting) heldLines.hold(addition) else addition.ways.forEach(::choose)
         rebuildLegs()
     }
@@ -496,10 +496,11 @@ class TrailDraftEngine {
         val chosen = _legs.getOrNull(legIndex)?.choosing(alternativeIndex)
         if (chosen != null) {
             choices[chosen.ends] = TrailLegChoice.fromLeg(chosen)
-            heldLines.leave(chosen.ends)
             val updated = _legs.toMutableList()
             updated[legIndex] = chosen
             publish(updated)
+            // Another leg may have the part of a drawn line that this one leaves.
+            if (heldLines.leave(chosen.ends)) rebuildLegs()
         }
         return chosen != null
     }
@@ -532,8 +533,8 @@ class TrailDraftEngine {
                 when {
                     leg.ends != ends || !leg.snap.isRouting || leg.id in heldWays -> leg
                     chosen == null -> leg.along(route)
-                    // Nobody vouches for this way yet, so the leg may still be asked about.
-                    chosen.hasUncheckedAccess && route.snap.isRetryable ->
+                    // Nobody vouches for this way, so the leg says why, and may be asked about again.
+                    chosen.hasUncheckedAccess && !route.snap.offersWays ->
                         chosen.asLeg(leg.id).copy(snap = route.snap)
                     else -> {
                         val offered = leg.along(route)
