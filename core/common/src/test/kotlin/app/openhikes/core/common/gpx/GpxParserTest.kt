@@ -433,6 +433,69 @@ class GpxParserTest {
         assertThat(plain.licenseName).isNull()
     }
 
+    /** A route and an unnamed track have no name of their own, so the file's is all there is. */
+    @Test
+    fun aGpx10FilesWordsAreReadFromUnderItsRoot() {
+        for (line in listOf(route(), track(point(0), point(1)))) {
+            val parsed = parseTracks(gpx10(ROOT_WORDS + line)).single()
+
+            assertThat(wordsOf(parsed)).containsExactly("Lake loop", "Around the lake", "Jane", "lake, loop").inOrder()
+            assertThat(parsed.startTimeEpochMillis).isEqualTo(millis("2009-05-01T08:00:00Z"))
+        }
+    }
+
+    @Test
+    fun aGpx10TracksOwnWordsAndTimeComeBeforeTheFiles() {
+        val ridge = "<trk><name>Ridge</name><desc>Along the top</desc>" +
+            segment(point(0, "2009-04-30T10:00:00Z"), point(1)) + "</trk>"
+        val alone = parseTracks(gpx10(ROOT_WORDS + ridge)).single()
+        val (first, unnamed) = parseTracks(gpx10(ROOT_WORDS + ridge + track(point(20), point(21))))
+
+        for (track in listOf(alone, first)) {
+            assertThat(wordsOf(track)).containsExactly("Ridge", "Along the top", "Jane", "lake, loop").inOrder()
+            assertThat(track.startTimeEpochMillis).isEqualTo(millis("2009-04-30T10:00:00Z"))
+        }
+        // The file's name and time are not any one track's.
+        assertThat(wordsOf(unnamed)).containsExactly(null, null, "Jane", "lake, loop").inOrder()
+        assertThat(unnamed.startTimeEpochMillis).isNull()
+    }
+
+    @Test
+    fun aFileWithMetadataIsReadFromItAloneWhereverItStandsAndWhateverItLeavesOut() {
+        val some = "<metadata><name>Summit</name><author><name>Ann</name></author></metadata>"
+        for ((metadata, words) in listOf(some to listOf("Summit", null, "Ann", null), "<metadata/>" to NO_WORDS)) {
+            for (head in listOf(metadata + ROOT_WORDS, ROOT_WORDS + metadata)) {
+                val parsed = parseTracks(gpx(fileTime = null, head + route())).single()
+
+                assertWithMessage(head).that(wordsOf(parsed)).isEqualTo(words)
+                assertWithMessage(head).that(parsed.startTimeEpochMillis).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun wordsInsideAnotherElementOrOfAnotherNamespaceAreNotTheFiles() {
+        val vendors = ROOT_WORDS.replace("</", "</v:").replace(Regex("<(?!/)"), "<v:")
+        val others = """<wpt lat="47.6305" lon="12.8600">$ROOT_WORDS</wpt><extensions>$ROOT_WORDS</extensions>
+            $vendors<v:metadata>$ROOT_WORDS</v:metadata>"""
+        val without = parseTracks(gpx10(others + route())).single()
+        val with = parseTracks(gpx10(ROOT_WORDS.replace("Lake", "Hill") + others + route())).single()
+
+        assertThat(wordsOf(without)).isEqualTo(NO_WORDS)
+        assertThat(without.startTimeEpochMillis).isNull()
+        assertThat(wordsOf(with)).containsExactly("Hill loop", "Around the lake", "Jane", "lake, loop").inOrder()
+    }
+
+    @Test
+    fun aGpx10FilesWordsAreBounded() {
+        val long = "x".repeat(5_000)
+        val words = listOf("desc", "author", "keywords").joinToString("") { "<$it>$long</$it>" }
+
+        val parsed = parseTracks(gpx10(words + route())).single()
+
+        assertThat(wordsOf(parsed).map { it?.length }).containsExactly(null, 4_096, 64, 256).inOrder()
+    }
+
     /** A New Year's Eve walk in a file written in June, alone and beside another track. */
     @Test
     fun aTimedTrackIsDatedByItsOwnFirstTimeAndNotByTheFilesTime() {
@@ -452,12 +515,13 @@ class GpxParserTest {
 
     @Test
     fun aTrackOrRouteWithNoTimeOfItsOwnIsDatedByTheFilesTime() {
-        val route = "<rte>" + point(0).replace("trkpt", "rtept") + point(1).replace("trkpt", "rtept") + "</rte>"
-        for (line in listOf(track(point(0), point(1)), route)) {
-            val parsed = parseTracks(gpx(fileTime = "2026-06-01T10:00:00.250+02:00", line)).single()
+        for (line in listOf(track(point(0), point(1)), route())) {
+            for (file in gpxOfBothVersions(fileTime = "2026-06-01T10:00:00.250+02:00", line)) {
+                val parsed = parseTracks(file).single()
 
-            assertThat(parsed.route.map { it.timestampEpochMillis }).containsExactly(null, null)
-            assertThat(parsed.startTimeEpochMillis).isEqualTo(millis("2026-06-01T08:00:00.250Z"))
+                assertWithMessage(file).that(parsed.route.map { it.timestampEpochMillis }).containsExactly(null, null)
+                assertWithMessage(file).that(parsed.startTimeEpochMillis).isEqualTo(millis("2026-06-01T08:00:00.250Z"))
+            }
         }
     }
 
@@ -489,11 +553,13 @@ class GpxParserTest {
     fun aFileOfNothingButPlaceholdersHasNoDate() {
         for (placeholder in PLACEHOLDERS) {
             val line = track(point(0, placeholder), point(1, placeholder))
-            val parsed = parseTracks(gpx(fileTime = placeholder, line)).single()
+            for (file in gpxOfBothVersions(fileTime = placeholder, line)) {
+                val parsed = parseTracks(file).single()
 
-            assertThat(parsed.route).hasSize(2)
-            assertThat(parsed.startTimeEpochMillis).isNull()
-            assertThat(HikeRouteStatistics.from(parsed.distanceMeters, parsed.route).durationSeconds).isNull()
+                assertThat(parsed.route).hasSize(2)
+                assertWithMessage(file).that(parsed.startTimeEpochMillis).isNull()
+                assertThat(HikeRouteStatistics.from(parsed.distanceMeters, parsed.route).durationSeconds).isNull()
+            }
         }
     }
 
@@ -571,6 +637,16 @@ class GpxParserTest {
         return """<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">$metadata$body</gpx>"""
     }
 
+    /** GPX 1.0, whose words for the file are children of the root. */
+    private fun gpx10(body: String): String =
+        """<gpx version="1.0" xmlns="http://www.topografix.com/GPX/1/0" xmlns:v="https://example.com/v">$body</gpx>"""
+
+    private fun gpxOfBothVersions(fileTime: String, body: String): List<String> =
+        listOf(gpx(fileTime, body), gpx10("<time>$fileTime</time>$body"))
+
+    private fun wordsOf(track: GpxTrack): List<String?> =
+        listOf(track.name, track.trackDescription, track.author, track.keywords)
+
     /**
      * A file whose own elements are named with [prefix], among elements of other namespaces that carry
      * GPX's names: a Garmin one, one of Topografix's extensions, and one whose spelling only starts like GPX's.
@@ -600,6 +676,8 @@ class GpxParserTest {
 
     private fun track(vararg points: String): String = "<trk>${segment(*points)}</trk>"
 
+    private fun route(): String = "<rte>${point(0)}${point(1)}</rte>".replace("trkpt", "rtept")
+
     private fun segment(vararg points: String): String = "<trkseg>${points.joinToString("")}</trkseg>"
 
     /** The [index]th point of a line due north, about 11 m from the one before it. */
@@ -618,6 +696,13 @@ class GpxParserTest {
         val LOST_TIMES = setOf(4, 15, 16, 17, 30, 31)
         val PLACEHOLDERS =
             listOf("0001-01-01T00:00:00Z", "1970-01-01T00:00:00Z", "1989-12-31T00:00:00Z", "9999-01-01T00:00:00Z")
+
+        val NO_WORDS = listOf<String?>(null, null, null, null)
+
+        /** All that GPX 1.0 lets a file say of itself, in the schema's order. */
+        const val ROOT_WORDS = "<name>Lake loop</name><desc>Around the lake</desc><author>Jane</author>" +
+            "<email>jane@example.com</email><url>https://example.com</url><urlname>Not the name</urlname>" +
+            "<time>2009-05-01T08:00:00Z</time><keywords>lake, loop</keywords>"
 
         /** Three days of a trip, a track each; the second is unnamed. A hut and a spring lie on days one and three. */
         val THREE_DAY_TRIP = """
