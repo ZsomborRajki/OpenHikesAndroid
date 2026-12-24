@@ -1,7 +1,6 @@
 package app.openhikes.core.model
 
 import kotlin.math.PI
-import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.floor
@@ -25,14 +24,23 @@ import kotlin.math.tan
  *
  * Those of NOAA's Solar Calculator (https://gml.noaa.gov/grad/solcalc/calcdetails.html), after Jean
  * Meeus, *Astronomical Algorithms*. NOAA gives them as good to a minute up to 72° of latitude, and to
- * ten beyond. As in NOAA's own code, the sun's position is taken again at the time first found.
- * The horizon is a level one at sea level: a ridge that hides the sun does not end the light.
+ * ten beyond. The horizon is a level one at sea level: a ridge that hides the sun does not end the
+ * light.
+ *
+ * NOAA's own code turns the sun's place at one time of the day into the hour it sinks, and takes the
+ * place again at that hour. Around the first evening that gets dark after the light nights of the far
+ * north and south, the sun is still too high for that at noon and low enough by midnight, so the hour
+ * is looked for between the two instead: it is there if the sun is above the line at noon and below it
+ * at midnight.
  */
 class SolarDay private constructor(private val coordinate: GeoCoordinate, private val number: Double) {
     /** Noon by the mean sun, which the equation of time leads to the true one. */
     private val meanNoonEpochMillis = number * DAY_MILLIS + HALF_DAY_MILLIS - eastMillis(coordinate)
 
-    internal val noonEpochMillis: Long = (meanNoonEpochMillis - sunAt(meanNoonEpochMillis).aheadOfClockMillis).toLong()
+    internal val noonEpochMillis: Long = sundialEpochMillis(meanNoonEpochMillis)
+
+    /** The midnight that ends the day. */
+    internal val midnightEpochMillis: Long = sundialEpochMillis(meanNoonEpochMillis + HALF_DAY_MILLIS)
 
     /**
      * When the sun goes down, or `null` on a day it does not: it is up, or down, all day. No screen
@@ -51,14 +59,25 @@ class SolarDay private constructor(private val coordinate: GeoCoordinate, privat
 
     operator fun contains(epochMillis: Long): Boolean = numberOf(epochMillis, coordinate) == number
 
+    /** Halves the time from noon to midnight, in which the sun only sinks, down to the moment it crosses. */
     private fun sinksToEpochMillis(zenithDegrees: Double): Long? {
-        var sinksAt = noonEpochMillis.toDouble()
-        repeat(PASSES) {
-            val sun = sunAt(sinksAt)
-            val afterNoonMillis = sun.millisFromNoonTo(zenithDegrees, coordinate.latitude) ?: return null
-            sinksAt = meanNoonEpochMillis - sun.aheadOfClockMillis + afterNoonMillis
+        val cosZenith = cos(zenithDegrees * RADIANS)
+        var above = noonEpochMillis
+        var below = midnightEpochMillis
+        if (cosZenithAt(above) <= cosZenith || cosZenithAt(below) > cosZenith) return null
+        while (below - above > 1L) {
+            val between = (above + below) / 2
+            if (cosZenithAt(between) > cosZenith) above = between else below = between
         }
-        return sinksAt.toLong()
+        return above
+    }
+
+    /** The cosine of the angle between the sun and the point overhead: the higher the sun, the larger. */
+    private fun cosZenithAt(epochMillis: Long): Double {
+        val sun = sunAt(epochMillis.toDouble())
+        val hourAngle = (epochMillis - meanNoonEpochMillis + sun.aheadOfClockMillis) / DAY_MILLIS * FULL_TURN
+        val latitude = coordinate.latitude * RADIANS
+        return sin(latitude) * sin(sun.declination) + cos(latitude) * cos(sun.declination) * cos(hourAngle)
     }
 
     /**
@@ -67,20 +86,11 @@ class SolarDay private constructor(private val coordinate: GeoCoordinate, privat
      * @property declination how far north of the equator it stands, in radians.
      * @property aheadOfClockMillis the equation of time: how far the sundial is ahead of the mean sun.
      */
-    private class Sun(val declination: Double, val aheadOfClockMillis: Double) {
-        /** From noon until the sun has sunk to [zenithDegrees], if it crosses that at all. */
-        fun millisFromNoonTo(zenithDegrees: Double, latitudeDegrees: Double): Double? {
-            val latitude = latitudeDegrees * RADIANS
-            val cosHourAngle = (cos(zenithDegrees * RADIANS) - sin(latitude) * sin(declination)) /
-                (cos(latitude) * cos(declination))
-            return cosHourAngle.takeIf { it in -1.0..1.0 }?.let { acos(it) / FULL_TURN * DAY_MILLIS }
-        }
-    }
+    private class Sun(val declination: Double, val aheadOfClockMillis: Double)
 
     companion object {
         private const val SUNSET_ZENITH_DEGREES = 90.833
         private const val CIVIL_DUSK_ZENITH_DEGREES = 96.0
-        private const val PASSES = 2
 
         private const val DAY_MILLIS = 86_400_000.0
         private const val HALF_DAY_MILLIS = DAY_MILLIS / 2.0
@@ -102,6 +112,10 @@ class SolarDay private constructor(private val coordinate: GeoCoordinate, privat
                 epochMillis + eastMillis(coordinate) + sunAt(epochMillis.toDouble()).aheadOfClockMillis
             return floor(sundialMillis / DAY_MILLIS)
         }
+
+        /** When the sundial shows what the mean sun does at [meanEpochMillis]. */
+        private fun sundialEpochMillis(meanEpochMillis: Double): Long =
+            (meanEpochMillis - sunAt(meanEpochMillis).aheadOfClockMillis).toLong()
 
         /** How long before Greenwich the sun reaches [coordinate]. */
         private fun eastMillis(coordinate: GeoCoordinate): Double =

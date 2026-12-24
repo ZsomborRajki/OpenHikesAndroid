@@ -12,7 +12,7 @@ import org.junit.Test
  * It gives whole minutes.
  */
 class SolarDayTest {
-    /** Times by the clock of the place, [offset] ahead of UTC. One before noon is after midnight. */
+    /** Times by the clock of the place, [offset] ahead of UTC. One before six is after midnight. */
     private class Published(
         val place: String,
         latitude: Double,
@@ -26,7 +26,7 @@ class SolarDayTest {
         val noonEpochMillis = "${date}T12:00$offset".toMillis()
 
         fun eveningEpochMillis(time: String): Long =
-            "${date}T$time$offset".toMillis().let { if (it < noonEpochMillis) it + 24L * HOUR_MILLIS else it }
+            "${date}T$time$offset".toMillis().let { if (time < "06:00") it + 24L * HOUR_MILLIS else it }
     }
 
     private val published = listOf(
@@ -58,17 +58,71 @@ class SolarDayTest {
         Published("Adak", 51.88, -176.65, "2026-09-22", "-09:00", sunset = "20:44", civilDusk = "21:17")
     )
 
+    /**
+     * The evenings on either side of the change: the last to get dark before the light nights and the first
+     * after them, the same for the midnight sun, and noon at the ends of the polar night.
+     */
+    private val publishedAtTheTurn = listOf(
+        Published("Abisko", 68.35, 18.83, "2026-05-02", "+02:00", sunset = "21:53", civilDusk = "00:24"),
+        Published("Abisko", 68.35, 18.83, "2026-05-03", "+02:00", sunset = "21:58", civilDusk = null),
+        Published("Abisko", 68.35, 18.83, "2026-08-08", "+02:00", sunset = "22:08", civilDusk = null),
+        Published("Abisko", 68.35, 18.83, "2026-08-09", "+02:00", sunset = "22:04", civilDusk = "00:40"),
+        Published("Tromsø", 69.65, 18.96, "2026-05-17", "+02:00", sunset = "00:28", civilDusk = null),
+        Published("Tromsø", 69.65, 18.96, "2026-05-18", "+02:00", sunset = null, civilDusk = null),
+        Published("Tromsø", 69.65, 18.96, "2026-07-24", "+02:00", sunset = null, civilDusk = null),
+        Published("Tromsø", 69.65, 18.96, "2026-07-25", "+02:00", sunset = "00:36", civilDusk = null),
+        Published("Tromsø", 69.65, 18.96, "2026-11-27", "+01:00", sunset = "11:42", civilDusk = "14:27"),
+        Published("Tromsø", 69.65, 18.96, "2026-11-28", "+01:00", sunset = null, civilDusk = "14:24"),
+        Published("Tromsø", 69.65, 18.96, "2026-01-14", "+01:00", sunset = null, civilDusk = "14:47"),
+        Published("Tromsø", 69.65, 18.96, "2026-01-15", "+01:00", sunset = "12:19", civilDusk = "14:51"),
+        Published("Longyearbyen", 78.22, 15.64, "2026-11-12", "+01:00", sunset = null, civilDusk = "11:55"),
+        Published("Longyearbyen", 78.22, 15.64, "2026-11-13", "+01:00", sunset = null, civilDusk = null),
+        Published("Longyearbyen", 78.22, 15.64, "2026-01-29", "+01:00", sunset = null, civilDusk = null),
+        Published("Longyearbyen", 78.22, 15.64, "2026-01-30", "+01:00", sunset = null, civilDusk = "12:54"),
+        Published("Mawson", -67.60, 62.87, "2026-11-06", "+05:00", sunset = "21:43", civilDusk = "23:57"),
+        Published("Mawson", -67.60, 62.87, "2026-11-07", "+05:00", sunset = "21:48", civilDusk = null),
+        Published("Mawson", -67.60, 62.87, "2026-02-02", "+05:00", sunset = "22:22", civilDusk = null),
+        Published("Mawson", -67.60, 62.87, "2026-02-03", "+05:00", sunset = "22:18", civilDusk = "00:45"),
+        Published("Mawson", -67.60, 62.87, "2026-11-28", "+05:00", sunset = "00:08", civilDusk = null),
+        Published("Mawson", -67.60, 62.87, "2026-11-29", "+05:00", sunset = null, civilDusk = null),
+        Published("Mawson", -67.60, 62.87, "2026-01-11", "+05:00", sunset = null, civilDusk = null),
+        Published("Mawson", -67.60, 62.87, "2026-01-12", "+05:00", sunset = "00:46", civilDusk = null)
+    )
+
     @Test
     fun agreesWithPublishedSunsetsAndCivilDusksToTheMinute() {
-        for (day in published) {
-            val computed = SolarDay.containing(day.noonEpochMillis, day.coordinate)
-            val named = "${day.place}, ${day.date}"
-            assertSameMinute("sunset in $named", computed.sunsetEpochMillis, day.sunset?.let(day::eveningEpochMillis))
-            assertSameMinute(
-                "civil dusk in $named",
-                computed.civilDuskEpochMillis,
-                day.civilDusk?.let(day::eveningEpochMillis)
-            )
+        assertAgrees(published, withinMillis = MINUTE_MILLIS)
+    }
+
+    /** The sun only skims the line then: a hundredth of a degree is worth two minutes. */
+    @Test
+    fun agreesOnTheFirstAndLastEveningsOfLightNightsMidnightSunAndPolarNight() {
+        assertAgrees(publishedAtTheTurn, withinMillis = 2L * MINUTE_MILLIS)
+    }
+
+    /** With no gap before the sun's midnight, which a search from the sun's place at noon would leave. */
+    @Test
+    fun furtherFromTheEquatorDuskComesLaterUntilItReachesMidnight() {
+        for ((date, side) in listOf("2026-08-09" to 1, "2026-05-02" to 1, "2026-02-03" to -1, "2026-11-06" to -1)) {
+            var last: SolarDay? = null
+            var isLightAllNight = false
+            for (hundredths in 5_500..7_500) {
+                val coordinate = GeoCoordinate(side * hundredths / 100.0, 0.0)
+                val day = SolarDay.containing("${date}T12:00Z".toMillis(), coordinate)
+                val dusk = day.civilDuskEpochMillis
+                val before = last?.civilDuskEpochMillis
+                if (dusk == null) {
+                    isLightAllNight = true
+                } else {
+                    assertThat(isLightAllNight).isFalse()
+                    if (before != null) assertThat(dusk).isGreaterThan(before)
+                    last = day
+                }
+            }
+            assertThat(isLightAllNight).isTrue()
+            val latest = checkNotNull(last)
+            assertThat(latest.midnightEpochMillis - checkNotNull(latest.civilDuskEpochMillis))
+                .isLessThan(10L * MINUTE_MILLIS)
         }
     }
 
@@ -149,12 +203,26 @@ class SolarDayTest {
         }
     }
 
-    private fun assertSameMinute(what: String, computed: Long?, published: Long?) {
+    private fun assertAgrees(days: List<Published>, withinMillis: Long) {
+        for (day in days) {
+            val computed = SolarDay.containing(day.noonEpochMillis, day.coordinate)
+            val named = "${day.place}, ${day.date}"
+            val sunset = day.sunset?.let(day::eveningEpochMillis)
+            val dusk = day.civilDusk?.let(day::eveningEpochMillis)
+            assertClose("sunset in $named", computed.sunsetEpochMillis, sunset, withinMillis)
+            assertClose("civil dusk in $named", computed.civilDuskEpochMillis, dusk, withinMillis)
+        }
+    }
+
+    private fun assertSameMinute(what: String, computed: Long?, published: Long?) =
+        assertClose(what, computed, published, MINUTE_MILLIS)
+
+    private fun assertClose(what: String, computed: Long?, published: Long?, withinMillis: Long) {
         if (published == null) {
             assertWithMessage(what).that(computed).isNull()
         } else {
             assertWithMessage(what).that(computed).isNotNull()
-            assertWithMessage(what).that(checkNotNull(computed)).isWithin(MINUTE_MILLIS).of(published)
+            assertWithMessage(what).that(checkNotNull(computed)).isWithin(withinMillis).of(published)
         }
     }
 
