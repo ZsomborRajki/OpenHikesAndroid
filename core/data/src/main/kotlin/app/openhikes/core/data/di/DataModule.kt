@@ -192,10 +192,6 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindCuratedTrailSource(impl: LaunchAwareCuratedTrailSource): CuratedTrailSource
-
-    @Binds
-    @Singleton
     internal abstract fun bindCommonsPhotoRefetchSource(
         impl: LaunchAwareCommonsPhotoRefetchSource
     ): CommonsPhotoRefetchSource
@@ -255,6 +251,15 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindTrailGraphCoverage(impl: OfflineTrailGraphCoverage): TrailGraphCoverage
+}
+
+/** On its own, so a journey can put community trails it answers for itself in this one's place. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class CuratedTrailSourceModule {
+    @Binds
+    @Singleton
+    internal abstract fun bindCuratedTrailSource(impl: LaunchAwareCuratedTrailSource): CuratedTrailSource
 }
 
 /** On its own, so a journey can put Wikimedia Commons photos it lets arrive itself in this one's place. */

@@ -81,6 +81,10 @@ internal val MapTopSearchBarDefaultExtent = SearchBarTopMargin + SearchBarTouchT
  * Stateful pieces the top search bar needs from the app: what happens when it opens or closes,
  * what the IME search action does, and the results to list. Supplied from outside so the shell
  * stays previewable without Hilt; the default lists nothing.
+ *
+ * [onExpandedChange] runs before the shell is told, so [ShellHomeScope.isSearchActiveState] still
+ * says whether the search that opens here was open already, in the side panel or before the
+ * activity was recreated.
  */
 @Immutable
 data class ShellTopSearchContent(
@@ -261,8 +265,8 @@ private fun ReportTopSearchExpansion(
     val isClosing = isExpanded && searchBarState.targetValue == SearchBarValue.Collapsed
     LaunchedEffect(isExpanded) {
         if (isExpanded) session.keepsQueryOnClose = false
-        latestScope.onTopSearchExpandedChange(isExpanded)
         latestContent.onExpandedChange(isExpanded, latestScope)
+        latestScope.onTopSearchExpandedChange(isExpanded)
     }
     LaunchedEffect(isClosing) {
         if (isClosing && !session.keepsQueryOnClose) latestContent.onClear(latestScope)
