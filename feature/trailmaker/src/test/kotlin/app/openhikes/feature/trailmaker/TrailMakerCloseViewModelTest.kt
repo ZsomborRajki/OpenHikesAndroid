@@ -125,6 +125,37 @@ class TrailMakerCloseViewModelTest {
     }
 
     @Test
+    fun aDrawingKeptAfterARefusedWriteIsStoredWhenTrailMakerIsAskedForAgain() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        draftRepo.writeFailure = IOException("Disk full")
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.isDrawingUnstored).isTrue()
+        draftRepo.writeFailure = null
+        vm.onCloseRequested()
+        vm.onKeepForLater()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
+
+        vm.onReturnedTo()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.isDrawingUnstored).isFalse()
+        // Nothing is left to write, so a storage that refuses again does not hold Back.
+        draftRepo.writeFailure = IOException("Disk full")
+        var closedCount = 0
+        vm.onBackRequested { closedCount += 1 }
+        advanceUntilIdle()
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeFailure).isNull()
+        assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
+    }
+
+    @Test
     fun aLaterChangeThatIsStoredLetsBackLeaveAtOnceAgain() = runTest(testDispatcher) {
         val draftRepo = FakeTrailDraftRepository()
         val overlayState = TrailDraftOverlayState()

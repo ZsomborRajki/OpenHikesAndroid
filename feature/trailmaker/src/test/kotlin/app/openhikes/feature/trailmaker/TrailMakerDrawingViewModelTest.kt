@@ -220,4 +220,51 @@ class TrailMakerDrawingViewModelTest {
         val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
         assertThat(saved.route.size).isGreaterThan(3)
     }
+
+    @Test
+    fun aStrokeDiscardedBeforeItWasMatchedIsNotDrawnIntoTheNextTrail() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                gate.await()
+                AssembledTrailGraph(graph)
+            })
+        )
+        // Closes the trail without a stop of its own, so nothing about it tells which trail it was for.
+        addLoop(maker, start, start.copy(longitude = 12.01), end) {
+            maker.onAction(TrailMakerAction.ToggleDrawing)
+            requireNotNull(overlayState.interactionHandler).onStroke(TrailStroke(stroke.coordinates.reversed(), 30.0))
+        }
+        assertThat(maker.uiState.value.isRouting).isTrue()
+        maker.onCloseRequested()
+        maker.onDiscardTrail()
+        advanceUntilIdle()
+        assertThat(maker.uiState.value.closeCompleted).isTrue()
+
+        maker.onReturnedTo()
+        val elsewhere = listOf(start, start.copy(longitude = 12.01), end).map { it.copy(latitude = it.latitude + 1) }
+        addLoop(maker, *elsewhere.toTypedArray()) {
+            maker.onAction(TrailMakerAction.SetReturnsToStart(true))
+        }
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(maker.uiState.value.isRouting).isFalse()
+        val stored = draft.currentStoredDraft
+        assertThat(stored.waypoints.map { it.coordinate }).containsExactlyElementsIn(elsewhere).inOrder()
+        assertThat(stored.returnsToStart).isTrue()
+        assertThat(stored.chosenLegs).isEmpty()
+    }
+
+    private fun TestScope.addLoop(maker: TrailMakerViewModel, vararg stops: GeoCoordinate, close: () -> Unit) {
+        for (stop in stops) {
+            requireNotNull(overlayState.interactionHandler).onDropPin(stop, legEnds = null)
+            maker.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        }
+        advanceUntilIdle()
+        close()
+        advanceUntilIdle()
+        assertThat(draft.currentStoredDraft.waypoints).hasSize(stops.size)
+        assertThat(draft.currentStoredDraft.returnsToStart).isTrue()
+    }
 }

@@ -565,18 +565,18 @@ class TrailMakerViewModel @Inject constructor(
 
     /**
      * Trail Maker was asked for while other screens covered it. One that had finished meanwhile
-     * stays, as a newly opened one would be: with the drawing kept for later, or an empty one. One
-     * that is still drawing or saving goes on.
+     * opens again as a new one would: with the drawing kept for later, or an empty one. One that is
+     * still drawing or saving goes on.
      */
     fun onReturnedTo() {
         if (savedHikeId == null && !closeCompleted) return
         consumeNavigation()
         drawingEnabled = false
+        hasFramedDrawing = false
         // How the finished trail was made, its travel mode for one, goes with it.
         if (engine.isEmpty) engine.replace(StoredTrailDraft.Empty)
         drawing.resume()
-        publishAll()
-        resolveLegs(retryingRefusals = false)
+        finishRestore(persistPendingDestination = true)
     }
 
     fun onCloseRequested() {
@@ -1485,6 +1485,8 @@ class TrailMakerViewModel @Inject constructor(
             resolveLegs(retryingRefusals = false)
             return
         }
+        // Whatever an earlier write refused, what is stored now is what this leaves behind.
+        isDrawingUnstored = false
         when (exit) {
             TrailMakerExit.KeepForLater -> {
                 closeCompleted = true
@@ -1521,6 +1523,7 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun clearDraftState() {
+        drawing.clear()
         cancelRouting()
         cancelNaming()
         shadingController.reset()
