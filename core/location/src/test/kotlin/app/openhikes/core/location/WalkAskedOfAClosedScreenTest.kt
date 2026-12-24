@@ -109,6 +109,31 @@ class WalkAskedOfAClosedScreenTest {
         assertThat(app.isFollowing).isTrue()
     }
 
+    /** Canceled before its own checkpoint was written, the start has nothing on disk to take back. */
+    @Test
+    fun aCanceledStartLeavesTheWalkALaunchCouldNotRead() {
+        inApp { app -> startWalking(app) }
+        val earlier = checkNotNull(trails.openWalk(trail.id)).durableWalkId
+
+        trails.nextOpenWalksFailure = IllegalStateException("The database is locked")
+        inApp { nextLaunch ->
+            assertThat(nextLaunch.walk.sessionState.value.isWalkActive).isFalse()
+            trails.nextPersistGate = CompletableDeferred()
+            val screen = launch { nextLaunch.walk.startByHand(trail.id) }
+            runCurrent()
+            screen.cancel()
+            runCurrent()
+
+            assertThat(nextLaunch.walk.sessionState.value.isWalkActive).isFalse()
+            assertThat(openWalkIds()).containsExactly(earlier)
+        }
+
+        inApp { launchAfter ->
+            assertThat(launchAfter.isFollowing).isTrue()
+            assertThat(launchAfter.walk.sessionState.value.walkId).isEqualTo(earlier)
+        }
+    }
+
     @Test
     fun aPauseIsCarriedThrough() = inApp { app ->
         startWalking(app)
@@ -181,6 +206,22 @@ class WalkAskedOfAClosedScreenTest {
         start.await()
         runCurrent()
 
+        assertThatNothingIsLeft(app)
+    }
+
+    /** The map would go on offering the deleted hike's walk for as long as the database is busy. */
+    @Test
+    fun theWalkOfADeletedHikeIsNotShownWhileItsRowIsStillToGo() = inApp { app ->
+        startWalking(app)
+        val busy = CompletableDeferred<Unit>().also { trails.nextPersistGate = it }
+        trails.replaceHikes(emptyList())
+
+        app.walk.onHikeDeleted(trail.id)
+        runCurrent()
+
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        assertThat(app.walk.sessionState.value.activeWalkKey).isNull()
+        busy.complete(Unit)
         assertThatNothingIsLeft(app)
     }
 

@@ -930,7 +930,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             if (created != null) {
                 walksState.update { list -> list + created }
             }
-            openWalksByHike.update { it - hikeId }
+            openWalksByHike.update { map ->
+                if (map[hikeId]?.durableWalkId == record.durableWalkId) map - hikeId else map
+            }
             Result.success(created)
         }
     }

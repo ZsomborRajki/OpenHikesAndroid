@@ -836,6 +836,9 @@ class DefaultTrailWalkControllerTest {
         var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
 
+        /** Refuses the next look for open walks, as at a launch that cannot read them. */
+        var nextOpenWalksFailure: Throwable? = null
+
         /** No walk can be ended, as on a full phone until there is room again. */
         var refusesEndings: Boolean = false
 
@@ -855,6 +858,8 @@ class DefaultTrailWalkControllerTest {
         fun seedOpenWalk(record: TrailWalkRecord) {
             openWalks[HikeId(record.hikeId)] = record
         }
+
+        fun openWalk(hikeId: HikeId): TrailWalkRecord? = openWalks[hikeId]
 
         fun savedWalks(): List<app.openhikes.core.model.HikeWalk> = walksFlow.value
 
@@ -937,6 +942,7 @@ class DefaultTrailWalkControllerTest {
         }
 
         override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> {
+            nextOpenWalksFailure?.also { nextOpenWalksFailure = null }?.let { return Result.failure(it) }
             val open = openWalks.values.toList()
             walkReplies.removeFirstOrNull()?.await()
             return Result.success(open)
@@ -950,7 +956,8 @@ class DefaultTrailWalkControllerTest {
             val failure = nextFinishFailure?.also { nextFinishFailure = null }
                 ?: IllegalStateException("Disk full").takeIf { refusesEndings }
             if (failure != null) return Result.failure(failure)
-            openWalks.remove(HikeId(record.hikeId))
+            val hikeId = HikeId(record.hikeId)
+            if (openWalks[hikeId]?.durableWalkId == record.durableWalkId) openWalks.remove(hikeId)
             val walk = if (record.coverage.meetsMinimum) {
                 app.openhikes.core.model.HikeWalk(
                     id = record.durableWalkId,

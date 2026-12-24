@@ -652,9 +652,10 @@ internal class DefaultTrailWalkController @Inject constructor(
                     runtime.location.letGoOfService()
                     runtime.syncLocationFeed()
                 }
+                // Said first: with the database busy, the map would go on offering a walk whose hike is gone.
+                publishFlowsLocked(clock.now().toEpochMilli())
                 // A checkpoint written while the hike went has put its row back.
                 hikeRepository.saveWalkInProgress(hikeId, null)
-                publishFlowsLocked(clock.now().toEpochMilli())
             }
         }
     }

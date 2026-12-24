@@ -202,6 +202,10 @@ interface HikeRepository {
 
     suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>>
 
+    /**
+     * Writes [record] into the trail's History if it covered enough to keep, and clears its own
+     * checkpoint, never that of another walk on the same trail. Safe to repeat.
+     */
     suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
