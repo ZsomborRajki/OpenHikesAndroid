@@ -190,10 +190,9 @@ class TrailMakerElevationViewModelTest {
     private fun kotlinx.coroutines.test.TestScope.saveTrail(vm: TrailMakerViewModel, title: String): HikeId? {
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft(title))
-        var savedId: HikeId? = null
-        vm.onConfirmSave { savedId = it }
+        vm.onConfirmSave()
         advanceUntilIdle()
-        return savedId
+        return vm.uiState.value.savedHikeId
     }
 
     private fun createViewModel(

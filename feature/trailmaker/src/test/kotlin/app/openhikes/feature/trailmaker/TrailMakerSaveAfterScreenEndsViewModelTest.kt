@@ -89,7 +89,11 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     private val photoSource = FakeCommonsPhotoSource(areaPhotos = listOf(photoOnTheLine))
     private val projections = HoldingDispatcher(testDispatcher)
     private var stopName: String? = null
-    private var savedId: HikeId? = null
+    private lateinit var latest: TrailMakerViewModel
+
+    /** The hike the editor opened last has for its screen to open. */
+    private val savedId: HikeId?
+        get() = latest.uiState.value.savedHikeId
 
     /** The activity a [TrailMakerViewModel] lives in; clearing it is Android ending the screen. */
     private var screen = ViewModelStore()
@@ -142,7 +146,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
 
         assertThat(reopened.uiState.value.showNameDialog).isFalse()
         assertThat(reopened.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
-        reopened.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        reopened.onRetryClose()
         advanceUntilIdle()
         assertThat(savedId).isEqualTo(saved)
         assertThat(hikes.hikes.first()).hasSize(1)
@@ -171,14 +175,14 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
 
         // From its own screen, opened over Trail Maker by a link.
         hikes.deleteHike(saved)
-        reopened.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        reopened.onRetryClose()
         advanceUntilIdle()
 
         assertThat(savedId).isNull()
         assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
         assertThat(reopened.uiState.value.holdsBack).isFalse()
         assertThat(reopened.uiState.value.showNameDialog).isTrue()
-        reopened.onConfirmSave { savedId = it }
+        reopened.onConfirmSave()
         advanceUntilIdle()
         assertThat(savedId).isEqualTo(hikes.hikes.first().single().id)
         assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
@@ -236,7 +240,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
         advanceUntilIdle()
         assertThat(maker.uiState.value.showNameDialog).isFalse()
         assertThat(maker.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
-        maker.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        maker.onRetryClose()
         advanceUntilIdle()
 
         val hike = hikes.hikes.first().single()
@@ -330,7 +334,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
     /** Tries the refused clear again, with [meanwhile] happening while the photos are compared. */
     private suspend fun TestScope.retryTheClear(maker: TrailMakerViewModel, meanwhile: suspend () -> Unit) {
         projections.holdsNext = true
-        maker.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        maker.onRetryClose()
         runCurrent()
         val comparison = requireNotNull(projections.held)
         meanwhile()
@@ -369,7 +373,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
         maker.onAction(TrailMakerAction.OpenSaveDialog)
         runCurrent()
         assertThat(maker.uiState.value.showNameDialog).isTrue()
-        maker.onConfirmSave { savedId = it }
+        maker.onConfirmSave()
         runCurrent()
     }
 
@@ -403,6 +407,7 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
             ),
             defaultDispatcher = projections
         )
+        latest = maker
         screen = ViewModelStore().apply { put("maker", maker) }
         advanceUntilIdle()
         return maker

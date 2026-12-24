@@ -32,8 +32,9 @@ class OpenHikesNavigator(
     val weatherChip: @Composable (about: WeatherSubject?, onOpenForecast: (OpenHikesRoute) -> Unit) -> Unit =
         { _, _ -> },
     /**
-     * How many entries a [returnTo] still under way leaves on [backStack], or 0. The shell saves it
-     * beside the stack, so a request a screen is holding survives the activity being recreated.
+     * How many entries a [returnTo] that closes the screens over its own leaves on [backStack], or 0
+     * once that is over. The shell saves it beside the stack, so a request a screen is holding
+     * survives the activity being recreated.
      */
     returnDepthState: MutableIntState = mutableIntStateOf(0)
 ) {
@@ -48,6 +49,13 @@ class OpenHikesNavigator(
     /** The screen on top that [returnTo] hands Back, until it closes or takes it ([onBackRequestTaken]). */
     val backRequestedOn: NavKey?
         get() = currentRoute.takeIf { returnDepth in 1..<backStack.size }
+
+    /**
+     * The screen on top that [returnTo] brought back from under others, until it takes note of that
+     * ([onBackRequestTaken]). One the hiker's own Back led to is not: nobody asked for it.
+     */
+    val returnedTo: NavKey?
+        get() = currentRoute.takeIf { returnDepth == backStack.size }
 
     /**
      * Pushes [route] unless it is already the top entry on [backStack].
@@ -74,15 +82,19 @@ class OpenHikesNavigator(
             navigate(route)
             return
         }
+        val isCovered = newest < backStack.lastIndex
         for (index in backStack.lastIndex downTo 1) {
             val key = backStack[index]
             val closes = if (index > newest) key !is HoldsBackRoute else index < newest && key == route
             if (closes) backStack.removeAt(index)
         }
-        returnDepth = if (currentRoute == route) 0 else backStack.indexOf(route) + 1
+        returnDepth = if (isCovered) backStack.indexOf(route) + 1 else 0
     }
 
-    /** The screen on top stays open, or asks first: the [returnTo] that handed it Back is over. */
+    /**
+     * The [returnTo] the screen on top was told of is over: one it was handed Back for, because it
+     * stays open or asks first, or one that led to it.
+     */
     fun onBackRequestTaken() {
         returnDepth = 0
     }
@@ -96,6 +108,7 @@ class OpenHikesNavigator(
         if (backRequestedOn != null) {
             pop()
         } else if (backStack.size > 1) {
+            returnDepth = 0
             backStack[backStack.lastIndex] = route
         } else if (backStack.lastOrNull() != route) {
             backStack.add(route)
@@ -103,11 +116,23 @@ class OpenHikesNavigator(
     }
 
     /**
+     * Opens [route] in the place of [screen], which is done and may be covered by now: a screen asked
+     * for meanwhile stays in front, with [route] under it unless that is what was asked for. A
+     * [returnTo] that [screen] held up goes first, as in [replaceTop].
+     */
+    fun replace(screen: OpenHikesRoute, route: OpenHikesRoute) {
+        val index = backStack.lastIndexOf(screen)
+        if (index < 1) return
+        val givesWay = returnDepth in 1..index || backStack.lastIndexOf(route) > index
+        if (givesWay) removeEntry(index) else backStack[index] = route
+    }
+
+    /**
      * Pops the top destination while always keeping the root entry intact.
      */
     fun pop(): Boolean {
         if (backStack.size <= 1) return false
-        backStack.removeAt(backStack.lastIndex)
+        removeEntry(backStack.lastIndex)
         return true
     }
 
@@ -116,7 +141,7 @@ class OpenHikesNavigator(
      */
     fun popToRoot() {
         while (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
+            removeEntry(backStack.lastIndex)
         }
     }
 
@@ -164,8 +189,21 @@ class OpenHikesNavigator(
     fun removeRoutesMatching(predicate: (NavKey) -> Boolean) {
         for (index in backStack.lastIndex downTo 1) {
             if (predicate(backStack[index])) {
-                backStack.removeAt(index)
+                removeEntry(index)
             }
+        }
+    }
+
+    /**
+     * Takes the entry at [index] off. A [returnTo] under way keeps to its screen when one below that
+     * goes, and is over when the screen itself does.
+     */
+    private fun removeEntry(index: Int) {
+        backStack.removeAt(index)
+        if (index == returnDepth - 1) {
+            returnDepth = 0
+        } else if (index < returnDepth) {
+            returnDepth -= 1
         }
     }
 }

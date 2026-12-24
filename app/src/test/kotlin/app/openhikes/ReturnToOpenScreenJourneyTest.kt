@@ -15,11 +15,15 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.TrailDraftRepository
+import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
@@ -40,7 +44,9 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -90,6 +96,18 @@ class ReturnToOpenScreenJourneyTest {
     @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
+
+    @Inject
+    lateinit var trailDraftRepository: TrailDraftRepository
+
+    @Inject
+    lateinit var draftWriteCoordinator: TrailDraftWriteCoordinator
+
+    private val firstStop = GeoCoordinate(47.71842, 12.83177)
+    private val secondStop = GeoCoordinate(47.72150, 12.83300)
+
+    private val renderer: FakeTrailMapRenderer
+        get() = trailMapRenderer as FakeTrailMapRenderer
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
@@ -234,11 +252,7 @@ class ReturnToOpenScreenJourneyTest {
             waitForScreen(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
             quickSettingsCommandRelay.post(QuickSettingsCommand.OPEN_TRAIL_MAKER)
             waitForScreen(OpenHikesTestTags.TRAIL_MAKER_SCREEN)
-            val renderer = trailMapRenderer as FakeTrailMapRenderer
-            composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(GeoCoordinate(47.71842, 12.83177)) }
-            waitForScreen(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
-            waitUntilGone(OpenHikesTestTags.TRAIL_PLACE_SHEET)
+            addStop(firstStop)
 
             scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(trailId))
 
@@ -249,6 +263,76 @@ class ReturnToOpenScreenJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
             waitForScreen(OpenHikesTestTags.trailDraftPoint(1))
         }
+    }
+
+    @Test
+    fun theMakeATrailShortcutGoesOnWithADrawingKeptMeanwhileAndFramesIt() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            drawATrail()
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE).performClick()
+            finishUnderAnotherHike(scenario) {
+                composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_KEEP_LATER).performClick()
+            }
+
+            quickSettingsCommandRelay.post(QuickSettingsCommand.OPEN_TRAIL_MAKER)
+
+            waitForScreen(OpenHikesTestTags.trailDraftPoint(2))
+            composeRule.waitForIdle()
+            // The hike in between had moved the map to itself.
+            val framed = renderer.handledCommands.value.filterIsInstance<MapCameraCommand.FitBounds>().last()
+            assertThat(framed.bounds).isEqualTo(GeoBoundingBox.from(listOf(firstStop, secondStop)))
+            assertBackLeadsToTheMap(from = OpenHikesTestTags.TRAIL_MAKER_SCREEN)
+        }
+    }
+
+    @Test
+    fun theMakeATrailShortcutStartsANewTrailOnceTheOpenOneWasSavedMeanwhile() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            drawATrail()
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).performClick()
+            waitForScreen(OpenHikesTestTags.TRAIL_DRAFT_NAME)
+            finishUnderAnotherHike(scenario) {
+                composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
+            }
+
+            quickSettingsCommandRelay.post(QuickSettingsCommand.OPEN_TRAIL_MAKER)
+
+            waitForScreen(OpenHikesTestTags.TRAIL_MAKER_SCREEN)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).assertDoesNotExist()
+            assertBackLeadsToTheMap(from = OpenHikesTestTags.TRAIL_MAKER_SCREEN)
+        }
+    }
+
+    private fun drawATrail() {
+        waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
+        waitForScreen(OpenHikesTestTags.TRAIL_MAKER_SCREEN)
+        addStop(firstStop)
+        addStop(secondStop)
+        waitForScreen(OpenHikesTestTags.trailDraftPoint(2))
+    }
+
+    private fun addStop(coordinate: GeoCoordinate) {
+        composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(coordinate) }
+        waitForScreen(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+        waitUntilGone(OpenHikesTestTags.TRAIL_PLACE_SHEET)
+    }
+
+    /** [finish] writes only once a widget's hike is open over Trail Maker: a write before it is held until then. */
+    private fun finishUnderAnotherHike(scenario: ActivityScenario<MainActivity>, finish: () -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        draftWriteCoordinator.enqueueSave(trailDraftRepository) {
+            gate.await()
+            Result.failure(IOException("Only here to be waited for"))
+        }
+        finish()
+        scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(saveTrail("Meadow Trail", latitude = 47.630)))
+        waitForHike("Meadow Trail")
+        gate.complete(Unit)
+        runBlocking { draftWriteCoordinator.awaitPendingWrites() }
+        composeRule.waitForIdle()
     }
 
     private fun assertBackLeadsToTheMap(from: String) {

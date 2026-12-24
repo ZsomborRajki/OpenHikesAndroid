@@ -4,6 +4,7 @@ import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
@@ -45,6 +46,8 @@ internal data class TrailMakerUiProjectionInput(
     val isSaving: Boolean,
     val isClosing: Boolean,
     val closeFailure: TrailDraftCloseFailure?,
+    val savedHikeId: HikeId? = null,
+    val closeCompleted: Boolean = false,
     val hasUnseenStop: Boolean = false,
     val showCloseDialog: Boolean,
     val showNameDialog: Boolean,
@@ -101,6 +104,8 @@ internal object TrailMakerUiStateMapper {
             isSaving = input.isSaving,
             isClosing = input.isClosing,
             closeFailure = input.closeFailure,
+            savedHikeId = input.savedHikeId,
+            closeCompleted = input.closeCompleted,
             hasUnseenStop = input.hasUnseenStop,
             showCloseDialog = input.showCloseDialog,
             showNameDialog = input.showNameDialog,

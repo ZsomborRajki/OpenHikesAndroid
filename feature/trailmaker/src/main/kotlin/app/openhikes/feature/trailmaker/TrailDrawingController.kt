@@ -28,7 +28,7 @@ internal class TrailDrawingController(
     private val dispatcher: CoroutineDispatcher,
     private val onChanged: () -> Unit
 ) {
-    private val drawing = TrailDraftDrawing(engine)
+    private var drawing = TrailDraftDrawing(engine)
     private val dragging = MutableStateFlow(false)
     private var reader: Job? = null
     val pending get() = drawing.next != null
@@ -82,6 +82,12 @@ internal class TrailDrawingController(
     fun pause() {
         reader?.cancel()
         reader = null
+    }
+
+    /** Forgets the strokes still held: the drawing they are on is gone, and the next is not theirs. */
+    fun clear() {
+        pause()
+        drawing = TrailDraftDrawing(engine)
     }
 
     private suspend fun trace(stroke: TrailStroke, network: TrailGraphIndex.Network?): TrailTrace {
