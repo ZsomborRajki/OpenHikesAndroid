@@ -31,6 +31,7 @@ import app.openhikes.wear.follow.WatchJunctionWarningsSwitch
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
+import app.openhikes.wear.record.DiskWatchStorage
 import app.openhikes.wear.record.FileWatchJournalStore
 import app.openhikes.wear.record.FileWatchWalkOutbox
 import app.openhikes.wear.record.PhoneAutoPauseSwitch
@@ -43,6 +44,7 @@ import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
 import app.openhikes.wear.record.WatchAutoPauseSwitch
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchJournalStore
+import app.openhikes.wear.record.WatchStorage
 import app.openhikes.wear.record.WatchWalkBackgroundRetrier
 import app.openhikes.wear.record.WatchWalkRetryAttempt
 import app.openhikes.wear.record.WorkManagerWatchWalkRetryScheduler
@@ -208,6 +210,9 @@ interface WatchFollowModule {
 interface WatchRecordModule {
     @Binds
     fun bindJournalStore(impl: FileWatchJournalStore): WatchJournalStore
+
+    @Binds
+    fun bindStorage(impl: DiskWatchStorage): WatchStorage
 
     @Binds
     fun bindWalkOutbox(impl: FileWatchWalkOutbox): WatchWalkOutbox
