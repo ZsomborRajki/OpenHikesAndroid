@@ -360,7 +360,7 @@ class RecordingTraceReuseTest {
             hikeRepository = hikeRepository,
             journal = journal,
             notificationController = notificationController,
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             titleWords = EnglishRecordingTitleWords,

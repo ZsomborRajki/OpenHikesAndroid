@@ -279,7 +279,7 @@ class NotificationActionDispatchTest {
                 poster = poster,
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = recording.outings,
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settings,

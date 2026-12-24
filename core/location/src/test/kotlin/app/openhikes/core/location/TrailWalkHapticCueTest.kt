@@ -191,7 +191,7 @@ class TrailWalkHapticCueTest {
                 poster = SilentNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge),
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(

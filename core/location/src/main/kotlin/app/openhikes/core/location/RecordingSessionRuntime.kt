@@ -202,7 +202,11 @@ internal class RecordingSessionRuntime(
     /** Publishes the [profile] Android has just taken a location request for. */
     fun publishEnergyProfile(profile: RecordingEnergyProfile) {
         val current = stateFlow.value
-        val next = current.copy(energyProfile = profile, isLocationConfirmed = current.isCapturingFixes)
+        val next = current.copy(
+            energyProfile = profile,
+            isLocationConfirmed = current.isCapturingFixes,
+            hasRun = current.hasRun || current.isCapturingFixes
+        )
         if (next != current) stateFlow.value = next
     }
 

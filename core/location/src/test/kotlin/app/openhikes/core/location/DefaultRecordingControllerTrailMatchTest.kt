@@ -271,7 +271,7 @@ class DefaultRecordingControllerTrailMatchTest {
             hikeRepository = hikeRepository,
             journal = journal,
             notificationController = notificationController,
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             titleWords = EnglishRecordingTitleWords,

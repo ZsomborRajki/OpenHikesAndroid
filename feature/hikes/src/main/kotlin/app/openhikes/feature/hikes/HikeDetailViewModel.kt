@@ -135,7 +135,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val offlineCountryRepository: OfflineCountryRepository,
     private val trailWalkController: TrailWalkController,
-    recordingController: RecordingController,
+    private val recordingController: RecordingController,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val routeHighlightState: RouteHighlightState,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
@@ -1208,12 +1208,15 @@ class HikeDetailViewModel @AssistedInject constructor(
             trailWalkController.restoreAtLaunch()
             when (action) {
                 PendingWalkPermissionAction.START -> {
-                    // A permission refusal is already shown from the session's permission issue, and a
-                    // repeated tap that queued behind a start that went through finds this hike walking.
+                    // A permission refusal is already shown from the session's permission issue, a
+                    // recording asked for at the same moment comes first and shows itself, and a repeated
+                    // tap that queued behind a start that went through finds this hike walking.
                     val started = trailWalkController.startByHand(hikeId)
                     val session = trailWalkController.sessionState.value
                     val isWalkingThisHike = session.isWalkActive && session.walkedHikeId == hikeId
-                    if (!started && session.permissionIssue == null && !isWalkingThisHike) {
+                    val gaveWay = recordingController.isStartPending || recordingController.state.value.isActive
+                    val isExplained = session.permissionIssue != null || gaveWay || isWalkingThisHike
+                    if (!started && !isExplained) {
                         showStartWalkRefusedDialogState.value = true
                     }
                 }
