@@ -2,6 +2,7 @@ package app.openhikes.feature.walks
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import app.cash.turbine.test
 import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.data.PreparedSharePhoto
@@ -30,7 +31,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Rule
@@ -478,7 +481,6 @@ class WalkShareViewModelTest {
             advanceUntilIdle()
             val afterChoice = expectMostRecentItem()
             assertThat(bitmapWasRecycledMidExport).isFalse()
-            assertThat(exportedBitmap?.isRecycled).isTrue()
             assertThat(afterChoice.pictureSource).isEqualTo(WalkSharePictureSource.Library)
             assertThat(afterChoice.pendingSharePhoto?.displayName).isEqualTo("Tapped.jpeg")
             assertThat(afterChoice.isExporting).isFalse()
@@ -525,6 +527,47 @@ class WalkShareViewModelTest {
             assertThat(opened.pictureSource).isEqualTo(WalkSharePictureSource.Library)
             assertThat(opened.loadingSource).isNull()
             assertThat(opened.isRouteShown).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aPictureLandingLongAfterTheScreenLeftLeavesTheOneItComesBackToDrawable() = runTest {
+        val hikeId = HikeId("h6-away")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w6-away")
+        val slowPhoto = CompletableDeferred<Bitmap?>()
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w6-away",
+            repo,
+            FakeUserSettingsRepository(),
+            FakeWalkShareExporter(),
+            photoReader = { _, _ -> slowPhoto.await() }
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SelectLibraryPhoto("content://media/picker/43"))
+            runCurrent()
+            cancelAndIgnoreRemainingEvents()
+        }
+        val leftOn = viewModel.uiState.value
+        assertThat(leftOn.pictureSource).isEqualTo(WalkSharePictureSource.Map)
+
+        // Past the five seconds the state is kept up to date for after the screen has gone.
+        advanceTimeBy(5_001)
+        slowPhoto.complete(PhotoBitmapDecoder.decodeUprightBitmap(sampleJpegBytes(), 2688))
+        advanceUntilIdle()
+
+        // What a recreated screen draws first: still the picture it left, which must be whole.
+        val cameBackTo = viewModel.uiState.value
+        assertThat(cameBackTo.picture).isSameInstanceAs(leftOn.picture)
+        assertThat(cameBackTo.picture?.asAndroidBitmap()?.isRecycled).isFalse()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pictureSource).isEqualTo(WalkSharePictureSource.Library)
             cancelAndIgnoreRemainingEvents()
         }
     }

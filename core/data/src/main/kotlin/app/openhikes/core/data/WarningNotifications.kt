@@ -15,8 +15,9 @@ import kotlinx.coroutines.launch
  * What became of the warnings [DefaultWeatherRepository] announced: which were opened from their
  * notification, and the one notification that may still be up.
  *
- * Every subject's watch is told of an opened warning, also one made later: after a process restart no
- * watch remembers what an earlier one announced. The last posted warning is kept in [store] for the
+ * Every subject's watch is told of an opened warning, and of one downgraded below the grade that
+ * interrupts, also a watch made later: after a process restart none remembers what an earlier one
+ * announced. The last posted warning is kept in [store] for the
  * same reason. Used from the repository's command loop alone.
  */
 internal class WarningNotifications(
@@ -37,12 +38,12 @@ internal class WarningNotifications(
         scope.launch { pendingSaves.drainInto(store::saveWarning) }
     }
 
-    /** Takes up what an earlier process kept, unless that is over. */
+    /** Takes up what an earlier process kept, unless that is over: then its notification goes as well. */
     suspend fun restore(watches: Collection<WeatherAlertWatch>) {
         val kept = store.loadWarning() ?: return
         posted = kept
         if (!kept.warning.standsAt(clock.nowEpochMillis())) {
-            keep(null)
+            withdraw()
         } else if (kept.isRead) {
             remember(kept.warning, watches)
         }
@@ -61,19 +62,34 @@ internal class WarningNotifications(
         val last = posted?.warning
         if (last == null || last.id == warning.id) {
             keep(if (stands) PostedWeatherWarning(warning, isRead = true) else null)
+        } else if (warning.id in last.alert.replacesIds && last.severity.rank <= warning.severity.rank) {
+            // The tap came as a check replaced that issue with one that is no news after it.
+            keep(PostedWeatherWarning(last, isRead = true))
         }
         return stands
     }
 
     /**
-     * Takes the notification down once a later check of the place it warns of no longer lists the
-     * warning, and forgets a warning that is over.
+     * Takes the notification down and forgets the warning once that is over: a later check of the
+     * place it warns of no longer lists it, or only below the grade that interrupts, or it has ended.
+     * While such a check lists an update of it, a notification not opened yet becomes that update's,
+     * which may end sooner or later.
      */
-    fun onChecked(reading: StoredWeatherReading) {
-        val warning = posted?.warning ?: return
+    fun onChecked(reading: StoredWeatherReading, watches: Collection<WeatherAlertWatch>) {
+        val last = posted ?: return
         val now = clock.nowEpochMillis()
-        if (warning.isListedBy(reading, now) == false) notifier.withdraw()
-        if (!warning.standsAt(now, listOf(reading))) keep(null)
+        val current = last.warning.updatedBy(reading, now)
+        if (!last.warning.standsAt(now, listOf(reading))) {
+            withdraw()
+        } else if (current.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) {
+            // The milder part of a split names another issue: the severe part stays announced.
+            if (last.warning.id in current.issueIds) lower(last.warning, current, watches)
+            // Settled at its lower grade also with no hike under way, so an upgrade is news again.
+            remember(current, watches)
+            withdraw()
+        } else if (!last.isRead) {
+            follow(current)
+        }
     }
 
     fun newWatch(): WeatherAlertWatch = WeatherAlertWatch().also { opened.forEach(it::opened) }
@@ -87,11 +103,36 @@ internal class WarningNotifications(
         .takeLast((openedCount - earlierCount).coerceAtMost(opened.size))
         .any { (it.id == alert.id || it.id in alert.replacesIds) && it.severity.rank >= alert.severity.rank }
 
+    /** The issues of [earlier] count as announced or opened at the grade of its update [current] only. */
+    private fun lower(
+        earlier: OpenedWeatherWarning,
+        current: OpenedWeatherWarning,
+        watches: Collection<WeatherAlertWatch>
+    ) {
+        val issueIds = earlier.issueIds + current.issueIds
+        watches.forEach { it.forget(issueIds) }
+        // In place, because [openedSince] counts them.
+        val grade = current.severity
+        opened.replaceAll { if (it.id in issueIds) it.copy(alert = it.alert.copy(severity = grade)) else it }
+    }
+
     private fun remember(warning: OpenedWeatherWarning, watches: Collection<WeatherAlertWatch>) {
         openedCount += 1
         opened.addLast(warning)
         if (opened.size > WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT) opened.removeFirst()
         watches.forEach { it.opened(warning) }
+    }
+
+    private fun withdraw() {
+        notifier.withdraw()
+        keep(null)
+    }
+
+    private fun follow(current: OpenedWeatherWarning) {
+        if (current == posted?.warning) return
+        keep(PostedWeatherWarning(current))
+        // On the repository's command loop, which a system call that throws must never stop.
+        runCatching { notifier.update(current) }
     }
 
     private fun keep(next: PostedWeatherWarning?) {

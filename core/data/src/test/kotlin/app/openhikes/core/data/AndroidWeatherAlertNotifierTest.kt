@@ -98,7 +98,8 @@ class AndroidWeatherAlertNotifierTest {
         context = notifierContext,
         userSettingsRepository = settingsRepository,
         launchConfigHolder = LaunchConfigHolder(launchConfig),
-        appLink = appLink
+        appLink = appLink,
+        clock = clock
     )
 
     /** Settings whose first read waits for [heldRead]; later reads answer at once. */
@@ -124,6 +125,9 @@ class AndroidWeatherAlertNotifierTest {
 
     private fun postedAlert() =
         shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
+
+    /** How `NotificationCompat` marks a silent one: only the summary of its group alerts, and it has none. */
+    private fun Notification.isSilent() = group != null && groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
 
     private fun repository(
         scope: CoroutineScope,
@@ -153,6 +157,8 @@ class AndroidWeatherAlertNotifierTest {
         severity = WeatherAlertSeverity.SEVERE,
         source = "NWS Boulder CO"
     )
+
+    private fun millisIn(time: Duration): Long = clock.nowEpochMillis() + time.toMillis()
 
     private fun TestScope.poll(repo: DefaultWeatherRepository) {
         clock.advanceBy(Duration.ofMinutes(2))
@@ -219,6 +225,65 @@ class AndroidWeatherAlertNotifierTest {
 
         // Another process's notifier reaches it as well.
         notifier().withdraw()
+
+        assertThat(postedAlert()).isNull()
+    }
+
+    @Test
+    fun theNotificationTimesOutWhenItsWarningEnds() = runTest {
+        val ending = warning(storm().copy(endsAtEpochMillis = millisIn(Duration.ofHours(1))))
+        clock.advanceBy(Duration.ofMinutes(10))
+
+        notifier().notifySevereAlert(ending)
+
+        assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofMinutes(50).toMillis())
+    }
+
+    @Test
+    fun aWarningWithNoEndAfterItsCheckTimesOutADayAfterIt() = runTest {
+        listOf(null, clock.nowEpochMillis(), millisIn(Duration.ofHours(-1))).forEach { end ->
+            notifier().notifySevereAlert(warning(storm().copy(endsAtEpochMillis = end)))
+
+            assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofDays(1).toMillis())
+        }
+    }
+
+    @Test
+    fun aWarningThatIsOverIsNotPostedWithoutATimeout() = runTest {
+        val ending = warning(storm().copy(endsAtEpochMillis = millisIn(Duration.ofHours(1))))
+        clock.advanceBy(Duration.ofHours(1))
+
+        assertThat(notifier().notifySevereAlert(ending)).isFalse()
+        assertThat(postedAlert()).isNull()
+    }
+
+    @Test
+    fun anUpdatedWarningTakesOverItsNotificationQuietlyWithItsOwnEnd() = runTest {
+        notifier().notifySevereAlert(warning(storm().copy(endsAtEpochMillis = millisIn(Duration.ofHours(1)))))
+        assertThat(postedAlert().isSilent()).isFalse()
+        val extended = warning(storm("storm-2").copy(endsAtEpochMillis = millisIn(Duration.ofHours(3))))
+        clock.advanceBy(Duration.ofMinutes(30))
+
+        // Another process's notifier reaches it as well.
+        notifier().update(extended)
+
+        assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofMinutes(150).toMillis())
+        // Silent even where Android takes it for a new one, dismissed just before.
+        assertThat(postedAlert().isSilent()).isTrue()
+        assertThat(postedAlert().contentIntent).isEqualTo(appLink.intents.getValue("storm-2"))
+
+        // An upgrade announced later rings, and goes by its own end.
+        notifier().notifySevereAlert(warning(storm("storm-3").copy(endsAtEpochMillis = millisIn(Duration.ofHours(1)))))
+        assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofHours(1).toMillis())
+        assertThat(postedAlert().isSilent()).isFalse()
+    }
+
+    @Test
+    fun anUpdatedWarningNeverBringsADismissedNotificationBack() = runTest {
+        notifier().notifySevereAlert(warning(storm()))
+        notificationManager.cancel(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
+
+        notifier().update(warning(storm("storm-2")))
 
         assertThat(postedAlert()).isNull()
     }

@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.OpenedWeatherWarning
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -26,7 +27,8 @@ import kotlinx.coroutines.flow.first
 interface WeatherAlertNotifier {
     /**
      * Posts [warning]'s notification and returns `true` when delivered, or `false` when
-     * permission is denied, notifications are disabled, or delivery is suppressed.
+     * permission is denied, notifications are disabled, or delivery is suppressed. Android takes the
+     * notification down when the warning ends, whether or not the app is running then.
      *
      * After any suspended settings read, the notifier hands its synchronous final step (the system
      * delivery checks and the post itself) to [postIfCurrent]. The caller runs it only while the
@@ -38,6 +40,12 @@ interface WeatherAlertNotifier {
         warning: OpenedWeatherWarning,
         postIfCurrent: suspend (post: () -> Boolean) -> Boolean = { post -> post() }
     ): Boolean
+
+    /**
+     * Makes the severe-weather notification [warning]'s, with its end, without alerting again. One
+     * that is no longer up, because the hiker dismissed or opened it, stays away.
+     */
+    fun update(warning: OpenedWeatherWarning) = Unit
 
     /** Takes the severe-weather notification down, whichever process posted it. */
     fun withdraw() = Unit
@@ -60,7 +68,8 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userSettingsRepository: UserSettingsRepository,
     private val launchConfigHolder: LaunchConfigHolder,
-    private val appLink: WeatherAlertAppLink
+    private val appLink: WeatherAlertAppLink,
+    private val clock: OpenHikesClock
 ) : WeatherAlertNotifier {
     private val notificationManager: NotificationManagerCompat = NotificationManagerCompat.from(context)
 
@@ -72,11 +81,19 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
         return postIfCurrent { post(warning) }
     }
 
+    override fun update(warning: OpenedWeatherWarning) {
+        if (notificationManager.activeNotifications.any { it.id == NOTIFICATION_ID }) show(warning, isUpdate = true)
+    }
+
     override fun withdraw() = notificationManager.cancel(NOTIFICATION_ID)
 
+    private fun post(warning: OpenedWeatherWarning): Boolean = systemAllowsDelivery() && show(warning, isUpdate = false)
+
+    /** Answers `false`, and shows nothing, for a warning that is over: Android reads no time left as no timeout. */
     @SuppressLint("MissingPermission")
-    private fun post(warning: OpenedWeatherWarning): Boolean {
-        if (!systemAllowsDelivery()) return false
+    private fun show(warning: OpenedWeatherWarning, isUpdate: Boolean): Boolean {
+        val millisLeft = warning.endEpochMillis - clock.nowEpochMillis()
+        if (millisLeft <= 0) return false
         val place = warning.placeName?.takeUnless { it.isBlank() }
         val plainTitle = context.getString(R.string.weather_alert_title)
         val title = place?.let { context.getString(R.string.weather_alert_title_at_place, it) } ?: plainTitle
@@ -95,6 +112,9 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            // Alerting only once is not enough: dismissed just before an update, it would ring as a new one.
+            .setSilent(isUpdate)
+            .setTimeoutAfter(millisLeft)
             .setContentIntent(appLink.openIntent(warning))
             .build()
         notificationManager.notify(NOTIFICATION_ID, notification)

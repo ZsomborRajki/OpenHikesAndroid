@@ -462,7 +462,7 @@ class DefaultWeatherRepository internal constructor(
             val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
             requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
-            warningNotifications.onChecked(stored)
+            warningNotifications.onChecked(stored, alertWatches.values)
             if (inFront?.key == key) {
                 publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
                 if (subject.isSameWeatherLocationAs(inFront)) {
@@ -505,7 +505,7 @@ class DefaultWeatherRepository internal constructor(
         val inFront = focusState.subject
         val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
         rememberReading(snapshot, subject, keepingInFront = inFront?.key)
-        warningNotifications.onChecked(stored)
+        warningNotifications.onChecked(stored, alertWatches.values)
         if (inFront?.key == key) {
             publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
             if (subject.isSameWeatherLocationAs(inFront)) {

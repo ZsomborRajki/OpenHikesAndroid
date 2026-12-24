@@ -168,13 +168,22 @@ data class TrailPlaceRow(
  * across pause or `<trkseg>` boundaries.
  */
 object TrailPlaceOrder {
-    fun anchors(places: List<TrailPoint>, route: List<RouteCoordinate>): Map<String, TrailPlaceAnchor> {
+    /**
+     * Where each place stands along [route], by its id. Every place is projected onto every leg, so
+     * [checkActive] is called before each leg and can end the work by throwing.
+     */
+    fun anchors(
+        places: List<TrailPoint>,
+        route: List<RouteCoordinate>,
+        checkActive: () -> Unit = {}
+    ): Map<String, TrailPlaceAnchor> {
         if (route.size <= 1 || places.isEmpty()) return emptyMap()
         val best = HashMap<String, TrailPlaceAnchor>(places.size)
         val runs = route.toTrailRuns()
         var traveled = 0.0
         for (run in runs.walkedRuns) {
             for (leg in run.first until run.last) {
+                checkActive()
                 val start = route[leg].coordinate
                 val end = route[leg + 1].coordinate
                 val length = RouteGeometry.distanceMeters(start, end)
@@ -195,13 +204,11 @@ object TrailPlaceOrder {
         return best
     }
 
-    fun touched(places: List<TrailPoint>, route: List<RouteCoordinate>): List<TrailPoint> {
-        val anchorMap = anchors(places, route)
-        return places.filter { place ->
-            val anchor = anchorMap[place.id]
+    fun touched(places: List<TrailPoint>, anchors: Map<String, TrailPlaceAnchor>): List<TrailPoint> =
+        places.filter { place ->
+            val anchor = anchors[place.id]
             anchor != null && anchor.offRouteMeters <= TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS
         }
-    }
 
     fun ordered(places: List<TrailPoint>, route: List<RouteCoordinate>): List<TrailPlaceRow> =
         ordered(places, anchors(places, route))
