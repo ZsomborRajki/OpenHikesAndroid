@@ -22,7 +22,7 @@ import kotlinx.coroutines.asExecutor
  * Only a refusal by the storage is set aside, and logged. Any other failure ends the app as before.
  */
 internal fun Configuration.Builder.keepRunningOnFullStorage(
-    executor: Executor = Dispatchers.Default.asExecutor()
+    executor: Executor = Dispatchers.IO.limitedParallelism(TASK_THREADS).asExecutor()
 ): Configuration.Builder = this
     .setInitializationExceptionHandler { error -> logOrThrow(error) }
     .setTaskExecutor { command ->
@@ -47,7 +47,21 @@ private fun logOrThrow(error: Throwable) {
  */
 private val Throwable.isStorageRefusal: Boolean
     get() = generateSequence(this) { it.cause }.any { cause ->
-        cause is SQLiteFullException || cause is SQLiteDiskIOException || cause is SQLiteCantOpenDatabaseException
+        cause is SQLiteFullException ||
+            cause is SQLiteDiskIOException ||
+            cause is SQLiteCantOpenDatabaseException ||
+            cause.hidesARefusal
     }
 
+/**
+ * In the middle of a transaction SQLite answers a refusal by rolling back itself, as it otherwise does
+ * only with no memory left or a query cut short. The platform then rolls back once more, and SQLite's
+ * answer to that is thrown in place of the refusal, as a plain [SQLiteException] that only its words
+ * tell apart from a mistake in the SQL.
+ */
+private val Throwable.hidesARefusal: Boolean
+    get() = this is SQLiteException && message.orEmpty().startsWith("cannot rollback - no transaction is active")
+
+/** The most that WorkManager gives its workers by default. */
+private const val TASK_THREADS = 4
 private const val LOG_TAG = "OpenHikesWork"
