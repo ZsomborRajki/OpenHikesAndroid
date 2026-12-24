@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Which whole-library transfer a [LibraryBackupState] describes.
  */
@@ -40,6 +42,15 @@ enum class LibraryBackupFailure {
      */
     LIBRARY_UNAVAILABLE
 }
+
+/**
+ * The file called [name], or `null` when its provider did not say, that an interrupted backup was to
+ * be written to. It may hold any part of the backup, or all of it, unless it [isUntouchedOlderFile]:
+ * one the hiker chose to replace, which had not been opened. Nobody has looked since whether it is
+ * still there.
+ */
+@Serializable
+data class InterruptedBackupFile(val name: String?, val isUntouchedOlderFile: Boolean = false)
 
 /**
  * Finished result of a library backup or restore, kept until the hiker dismisses it.
@@ -91,6 +102,17 @@ sealed interface LibraryBackupOutcome {
         val reason: LibraryBackupFailure,
         val hikeTitle: String? = null
     ) : LibraryBackupOutcome
+
+    /**
+     * The process ended before the operation was done. Written to disk while it runs, for a later
+     * launch to say. `null` for [backupFile] is a restore, whose hikes added so far stay and which can
+     * be run again.
+     */
+    @Serializable
+    data class Interrupted(val backupFile: InterruptedBackupFile?) : LibraryBackupOutcome {
+        override val operation: LibraryBackupOperation
+            get() = if (backupFile == null) LibraryBackupOperation.RESTORE else LibraryBackupOperation.BACK_UP
+    }
 }
 
 /**

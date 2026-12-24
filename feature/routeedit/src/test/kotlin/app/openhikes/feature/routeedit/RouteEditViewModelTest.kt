@@ -87,11 +87,10 @@ class RouteEditViewModelTest {
         assertThat(viewModel.uiState.value.trailingCarriedOfferMeters).isNull()
         assertThat(viewModel.uiState.value.hasChanges).isTrue()
 
-        var savedDone = false
-        viewModel.onSave { savedDone = true }
+        viewModel.onSave()
         advanceUntilIdle()
 
-        assertThat(savedDone).isTrue()
+        assertThat(viewModel.uiState.value.saveCompleted).isTrue()
         assertThat(walkController.routeChangedHikeIds).containsExactly(hike.id)
         val savedHike = hikeRepository.observeHike(hike.id).first()!!
         assertThat(savedHike.distanceMeters).isLessThan(hike.distanceMeters / 2.0)
@@ -112,11 +111,10 @@ class RouteEditViewModelTest {
         assertThat(secondVisit.uiState.value.hasOriginal).isTrue()
         assertThat(secondVisit.uiState.value.trailingCarriedOfferMeters).isNull()
 
-        var revertedDone = false
-        secondVisit.onConfirmRevert { revertedDone = true }
+        secondVisit.onConfirmRevert()
         advanceUntilIdle()
 
-        assertThat(revertedDone).isTrue()
+        assertThat(secondVisit.uiState.value.saveCompleted).isTrue()
         val restored = hikeRepository.observeHike(hike.id).first()!!
         assertThat(restored.route).isEqualTo(hike.route)
         assertThat(restored.distanceMeters).isWithin(0.1).of(hike.distanceMeters)
@@ -232,9 +230,8 @@ class RouteEditViewModelTest {
         val overlayAfterMoveTwo = requireNotNull(overlayState.overlay.value)
         assertThat(overlayAfterMoveTwo.pullBandCoordinates).hasSize(3)
         assertThat(overlayAfterMoveTwo.pullBandCoordinates[1]).isEqualTo(pullTargetTwo)
-        assertThat(overlayAfterMoveTwo.keptWalkedSegments).isSameInstanceAs(overlayBeforeMove.keptWalkedSegments)
-        assertThat(overlayAfterMoveTwo.cutLeadingSegments).isSameInstanceAs(overlayBeforeMove.cutLeadingSegments)
-        assertThat(overlayAfterMoveTwo.cutTrailingSegments).isSameInstanceAs(overlayBeforeMove.cutTrailingSegments)
+        assertThat(overlayAfterMoveTwo.line).isSameInstanceAs(overlayBeforeMove.line)
+        assertThat(overlayAfterMoveTwo.kept).isSameInstanceAs(overlayBeforeMove.kept)
         assertThat(overlayAfterMoveTwo.pullCoverSegments).isSameInstanceAs(overlayAfterMoveOne.pullCoverSegments)
         handler.onEndPull(pullTargetTwo, movedEnough = true)
         advanceUntilIdle()
@@ -293,16 +290,15 @@ class RouteEditViewModelTest {
         val shownOverlay = overlayState.overlay.value
         val slowSave = CompletableDeferred<Unit>()
         hikeRepository.routeEditGate = slowSave
-        var savedDone = false
 
-        viewModel.onSave { savedDone = true }
+        viewModel.onSave()
         // Before the save has read the session.
         tryToMoveEveryHandle(viewModel, handler, hike)
         assertThat(viewModel.rangeState.value).isEqualTo(shownRange)
 
         runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
-        assertThat(savedDone).isFalse()
+        assertThat(viewModel.uiState.value.saveCompleted).isFalse()
         // While the write is in flight.
         tryToMoveEveryHandle(viewModel, handler, hike)
         assertThat(viewModel.rangeState.value).isEqualTo(shownRange)
@@ -312,7 +308,7 @@ class RouteEditViewModelTest {
         slowSave.complete(Unit)
         advanceUntilIdle()
 
-        assertThat(savedDone).isTrue()
+        assertThat(viewModel.uiState.value.saveCompleted).isTrue()
         val savedEdit = requireNotNull(hikeRepository.observeHike(hike.id).first()?.routeEdit)
         assertThat(savedEdit.trimStartMeters).isEqualTo(shownRange.startMeters)
         assertThat(savedEdit.trimEndMeters).isEqualTo(shownRange.endMeters)
@@ -338,11 +334,10 @@ class RouteEditViewModelTest {
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = total * 0.05))
         hikeRepository.nextRouteEditRefusal = RouteEditRefusal.LINE_CHANGED
 
-        var savedDone = false
-        viewModel.onSave { savedDone = true }
+        viewModel.onSave()
         advanceUntilIdle()
 
-        assertThat(savedDone).isFalse()
+        assertThat(viewModel.uiState.value.saveCompleted).isFalse()
         assertThat(viewModel.uiState.value.isSaving).isFalse()
         assertThat(viewModel.uiState.value.refusal).isEqualTo(RouteEditRefusal.LINE_CHANGED)
         viewModel.onAction(RouteEditAction.DismissRefusal)

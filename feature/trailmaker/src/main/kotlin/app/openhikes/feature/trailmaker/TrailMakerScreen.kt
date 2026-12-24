@@ -64,7 +64,9 @@ private val ColoringCardSpacing = 8.dp
 /**
  * Stateful Navigation 3 entry composable for Trail Maker. [isBackRequested] is a request from
  * outside the app to go back past it, answered as the hiker's own Back is once nothing is being
- * saved or closed.
+ * saved or closed. [isReturnedTo] is a request for Trail Maker itself that found it under other
+ * screens: it is there to draw in then, not to open the trail it finished meanwhile.
+ * [onBackRequestTaken] ends either request.
  */
 @Composable
 fun TrailMakerRoute(
@@ -72,6 +74,7 @@ fun TrailMakerRoute(
     onSaved: (HikeId) -> Unit,
     modifier: Modifier = Modifier,
     isBackRequested: Boolean = false,
+    isReturnedTo: Boolean = false,
     onBackRequestTaken: () -> Unit = {},
     viewModel: TrailMakerViewModel = hiltViewModel(),
     openPlaceShareSheet: (Context, String, String, String) -> Boolean = { context, title, body, chooserTitle ->
@@ -106,6 +109,19 @@ fun TrailMakerRoute(
     LaunchedEffect(uiState.hasUnseenStop) {
         if (uiState.hasUnseenStop) viewModel.onStopSeen()
     }
+    LaunchedEffect(uiState.savedHikeId, uiState.closeCompleted, isReturnedTo) {
+        if (isReturnedTo) {
+            viewModel.onReturnedTo()
+            onBackRequestTaken()
+            return@LaunchedEffect
+        }
+        // Read anew: what this was drawn with may be the end onReturnedTo has just taken back.
+        val finished = viewModel.uiState.value
+        val hikeId = finished.savedHikeId
+        if (hikeId == null && !finished.closeCompleted) return@LaunchedEffect
+        if (hikeId != null) onSaved(hikeId) else onBack()
+        viewModel.consumeNavigation()
+    }
 
     LaunchedEffect(uiState.pendingPlaceShare) {
         val pending = uiState.pendingPlaceShare ?: return@LaunchedEffect
@@ -116,11 +132,11 @@ fun TrailMakerRoute(
     TrailMakerScreen(
         uiState = uiState,
         onBack = { viewModel.onBackRequested(onBack) },
-        onCloseRequested = { viewModel.onCloseRequested(onBack) },
-        onDiscardTrail = { viewModel.onDiscardTrail(onBack) },
-        onKeepForLater = { viewModel.onKeepForLater(onBack) },
-        onConfirmSave = { viewModel.onConfirmSave(onSaved) },
-        onRetryClose = { viewModel.onRetryClose(onClose = onBack, onSaved = onSaved) },
+        onCloseRequested = viewModel::onCloseRequested,
+        onDiscardTrail = viewModel::onDiscardTrail,
+        onKeepForLater = viewModel::onKeepForLater,
+        onConfirmSave = viewModel::onConfirmSave,
+        onRetryClose = viewModel::onRetryClose,
         onSharePlace = { title, body ->
             viewModel.onAction(TrailMakerAction.SharePlace(title = title, body = body))
         },

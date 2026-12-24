@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,14 +54,19 @@ fun RouteEditRoute(
         onBack = onBack,
         onBackRequestTaken = onBackRequestTaken
     )
+    LaunchedEffect(uiState.saveCompleted) {
+        if (!uiState.saveCompleted) return@LaunchedEffect
+        onDone()
+        viewModel.consumeNavigation()
+    }
 
     RouteEditScreen(
         uiState = uiState,
         rangeStateFlow = viewModel.rangeState,
         onBack = onBack,
-        onSave = { viewModel.onSave(onDone) },
-        onConfirmRevert = { viewModel.onConfirmRevert(onDone) },
-        onConfirmChecks = { shownRevision -> viewModel.onConfirmChecks(shownRevision, onDone) },
+        onSave = viewModel::onSave,
+        onConfirmRevert = viewModel::onConfirmRevert,
+        onConfirmChecks = viewModel::onConfirmChecks,
         onAction = viewModel::onAction,
         modifier = modifier
     )

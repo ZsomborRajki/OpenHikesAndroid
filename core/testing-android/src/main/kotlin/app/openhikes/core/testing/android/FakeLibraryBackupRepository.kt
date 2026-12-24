@@ -50,6 +50,9 @@ class FakeLibraryBackupRepository(private val fileName: String = "OpenHikes Libr
         restoreUris.add(uriString)
     }
 
+    /** Finds nothing; a test reports an interruption with [finish]. */
+    override fun checkUnfinished() = Unit
+
     override fun dismissOutcome() {
         if (mutableState.value is LibraryBackupState.Finished) {
             mutableState.value = LibraryBackupState.Idle
