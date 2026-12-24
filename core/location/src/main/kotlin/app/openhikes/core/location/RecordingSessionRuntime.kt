@@ -226,8 +226,9 @@ internal class RecordingSessionRuntime(
             recordRecentPoint(point)
         }
         rawTraceDirty = true
-        lastAcceptedPoint = points.lastOrNull()
-        latestHorizontalAccuracyMeters = lastAcceptedPoint?.horizontalAccuracyMeters
+        // The next point begins a segment after a resume, so it does not follow the last one.
+        lastAcceptedPoint = points.lastOrNull().takeUnless { pendingResumeFlag }
+        latestHorizontalAccuracyMeters = points.lastOrNull()?.horizontalAccuracyMeters
         publishSnapshots()
     }
 
@@ -288,6 +289,20 @@ internal class RecordingSessionRuntime(
                 timerStartEpochMillis = currentState.sessionStartedAtEpochMillis?.let(clock::toWallClock)
             )
         )
+    }
+
+    /**
+     * Runs [write], a write of the recording under way to its journal, and answers whether the
+     * recording goes on. One that failed ends it only when the journal keeps nothing to try again
+     * ([TrackJournalException.isKeptForRetry]): retries that run out end it later, through
+     * [TrackJournal.backgroundFlushFailures].
+     */
+    suspend fun writeJournal(failureDetail: String, write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (error: TrackJournalException) {
+        if (!error.isKeptForRetry) fail(error.toStorageFailure(failureDetail))
+        error.isKeptForRetry
     }
 
     fun fail(failure: RecordingFailure, endLocationUpdates: Boolean = true) {
