@@ -64,9 +64,9 @@
     <string name="hikes_search_clear_button">Limpar busca</string>
     <string name="hikes_import_error_multiple_tracks">Este arquivo GPX contém mais de um traçado.</string>
     <string name="hikes_import_error_no_usable_points">Nenhum ponto de traçado utilizável foi encontrado neste arquivo.</string>
-    <string name="hikes_import_error_too_large">Este arquivo GPX é grande demais para importar.</string>
+    <string name="hikes_import_error_too_large">Este arquivo é grande demais para importar.</string>
     <string name="hikes_import_error_too_short">Esta trilha precisa de pelo menos dois pontos para formar uma rota.</string>
-    <string name="hikes_import_error_unreadable">Não foi possível ler este arquivo. Verifique se é um arquivo .gpx válido.</string>
+    <string name="hikes_import_error_unreadable">Não foi possível ler este arquivo. Verifique se é um arquivo .gpx ou uma trilha compartilhada com as fotos.</string>
     <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as trilhas salvas, então a importação está desativada por enquanto. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a Trilha?</string>

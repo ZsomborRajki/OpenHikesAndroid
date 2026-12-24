@@ -65,9 +65,9 @@
     <string name="hikes_search_clear_button">Vymazat hledání</string>
     <string name="hikes_import_error_multiple_tracks">Tento soubor GPX obsahuje víc než jednu stopu.</string>
     <string name="hikes_import_error_no_usable_points">V tomto souboru nebyly nalezeny žádné použitelné body stopy.</string>
-    <string name="hikes_import_error_too_large">Tento soubor GPX je příliš velký na import.</string>
+    <string name="hikes_import_error_too_large">Tento soubor je příliš velký na import.</string>
     <string name="hikes_import_error_too_short">Tato túra potřebuje k vytvoření trasy alespoň dva body.</string>
-    <string name="hikes_import_error_unreadable">Tento soubor se nepodařilo přečíst. Zkontrolujte, zda jde o platný soubor .gpx.</string>
+    <string name="hikes_import_error_unreadable">Tento soubor se nepodařilo přečíst. Zkontrolujte, zda jde o soubor .gpx nebo túru sdílenou s fotkami.</string>
     <string name="hikes_import_error_library_unavailable">Uložené túry se nepodařilo otevřít, takže import je zatím vypnutý. Nic se neimportovalo.</string>
     <string name="hikes_error_dismiss">Zavřít</string>
     <string name="hikes_delete_dialog_title">Smazat túru?</string>

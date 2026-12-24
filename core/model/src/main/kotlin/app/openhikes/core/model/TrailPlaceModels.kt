@@ -32,6 +32,14 @@ enum class TrailPlaceSymbol(val rawValue: String) {
  */
 @Serializable
 data class TrailPlaceFact(val kind: Kind, val value: String) {
+    /** Where a tap on this fact leads ([OsmContactLinks]), or `null` for one that is only read. */
+    val link: String?
+        get() = when (kind) {
+            Kind.PHONE -> OsmContactLinks.dialLink(value)
+            Kind.WEBSITE -> OsmContactLinks.webPage(value)
+            else -> null
+        }
+
     @Serializable
     enum class Kind(val rawKey: String, val tagKeys: List<String> = listOf(rawKey)) {
         ELEVATION("ele"),

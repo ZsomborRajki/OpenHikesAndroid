@@ -63,9 +63,9 @@
     <string name="hikes_search_clear_button">Suche löschen</string>
     <string name="hikes_import_error_multiple_tracks">Diese GPX-Datei enthält mehr als einen Track.</string>
     <string name="hikes_import_error_no_usable_points">In dieser Datei wurden keine verwendbaren Trackpunkte gefunden.</string>
-    <string name="hikes_import_error_too_large">Diese GPX-Datei ist zu groß zum Importieren.</string>
+    <string name="hikes_import_error_too_large">Diese Datei ist zu groß zum Importieren.</string>
     <string name="hikes_import_error_too_short">Diese Wanderung braucht mindestens zwei Punkte für eine Route.</string>
-    <string name="hikes_import_error_unreadable">Diese Datei konnte nicht gelesen werden. Prüfe, ob es eine gültige GPX-Datei ist.</string>
+    <string name="hikes_import_error_unreadable">Diese Datei konnte nicht gelesen werden. Prüfe, ob es eine GPX-Datei oder eine mit ihren Fotos geteilte Wanderung ist.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen, daher ist das Importieren vorerst aus. Es wurde nichts importiert.</string>
     <string name="hikes_error_dismiss">Schließen</string>
     <string name="hikes_delete_dialog_title">Wanderung löschen?</string>

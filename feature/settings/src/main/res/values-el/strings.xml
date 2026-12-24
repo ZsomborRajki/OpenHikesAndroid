@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Συνέχεια</string>
     <string name="settings_background_tracking_disclosure_not_now">Όχι τώρα</string>
     <string name="settings_live_updates_title">Ζωντανές ενημερώσεις</string>
-    <string name="settings_live_updates_summary">Εμφανίζει την απόσταση, τον χρόνο και την πρόοδο στο μονοπάτι σε συνεχή ειδοποίηση κατά την εγγραφή ή την ακολούθηση.</string>
+    <string name="settings_live_updates_summary">Ζητά από το Android 16 ή νεότερο να προβάλλει την ειδοποίηση της πεζοπορίας σας στη γραμμή κατάστασης και στην οθόνη κλειδώματος κατά την εγγραφή ή την ακολούθηση. Όταν η επιλογή είναι απενεργοποιημένη ή μη διαθέσιμη, μια κανονική συνεχής ειδοποίηση εξακολουθεί να δείχνει την απόσταση, τον χρόνο και την πρόοδο.</string>
     <string name="settings_junction_warnings_summary">Λέει ποια κατεύθυνση να ακολουθήσετε πριν από κάθε διασταύρωση όσο ακολουθείτε ένα μονοπάτι. Στο ρολόι σας, νιώθετε ένα απαλό χτύπημα στον καρπό.</string>
     <string name="settings_keep_screen_awake_title">Οθόνη πάντα ανοιχτή</string>
     <string name="settings_keep_screen_awake_summary">Κρατά την οθόνη αναμμένη όσο μια πεζοπορία είναι ενεργή στο προσκήνιο. Καταναλώνει περισσότερη μπαταρία.</string>

@@ -346,6 +346,9 @@ class TrailMakerViewModel @Inject constructor(
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
                 toldLegs = emptyList()
+                // Another leg may have its part of a drawn line back.
+                drawing.routeChanged()
+                resolveLegs(retryingRefusals = false)
                 persistDraft()
                 publishAll()
             }
@@ -1640,6 +1643,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun commitLineAndRoute() {
         followsPathsFromOfflineMaps = false
+        drawing.routeChanged()
         toldLegs = emptyList()
         persistDraft()
         resolveLegs(retryingRefusals = false)

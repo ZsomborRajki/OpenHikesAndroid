@@ -277,6 +277,15 @@ data class TrailLeg(
     val path: TrailLegPath
         get() = TrailLegPath(coordinates, distanceMeters, travelTimeSeconds)
 
+    /** The leg as the router answered it. */
+    internal fun along(route: TrailLegRoute): TrailLeg = copy(
+        coordinates = route.coordinates,
+        distanceMeters = route.distanceMeters,
+        snap = route.snap,
+        travelTimeSeconds = route.travelTimeSeconds,
+        alternatives = route.alternatives
+    )
+
     fun choosing(alternativeIndex: Int): TrailLeg? {
         if (alternativeIndex !in alternatives.indices) return null
         val taken = alternatives[alternativeIndex]
