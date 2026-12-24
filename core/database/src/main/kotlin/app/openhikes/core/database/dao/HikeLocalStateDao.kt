@@ -73,6 +73,16 @@ interface HikeLocalStateDao {
     suspend fun clearWalkInProgress(hikeId: String): Int
 
     /**
+     * Clears the open-walk checkpoint of [hikeId] only where [isTheOne] says so of what is stored,
+     * read and cleared in one transaction so that no other walk's checkpoint can come in between.
+     */
+    @Transaction
+    suspend fun clearWalkInProgressIf(hikeId: String, isTheOne: (String) -> Boolean): Int {
+        val stored = getByHikeId(hikeId)?.walkInProgressJson
+        return if (stored != null && isTheOne(stored)) clearWalkInProgress(hikeId) else 0
+    }
+
+    /**
      * Writes only the open-walk checkpoint column for [hikeId], creating the row when it is missing,
      * so a checkpoint never overwrites a concurrent `list_order`, elevation cache,
      * `owns_recording_draft`, or offline tile claim.

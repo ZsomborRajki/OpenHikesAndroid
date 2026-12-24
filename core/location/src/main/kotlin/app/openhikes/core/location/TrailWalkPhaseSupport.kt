@@ -17,10 +17,16 @@ internal class TrailWalkPhaseSupport(
     private val syncJunctionGuide: () -> Unit,
     private val publishFlows: (Long) -> Unit
 ) {
-    /** Also takes over a walk that waits for Location, which then no longer goes on by itself. */
+    /**
+     * Also takes over a walk that waits for Location, which then no longer goes on by itself.
+     *
+     * Stored whether or not whoever asked is still there: paused on disk alone, the walk would go on
+     * being followed.
+     */
     suspend fun pauseLocked(current: TrailWalkRecord, now: Long): Boolean {
         val paused = current.pausedAt(now)
-        if (!runtime.persistMilestone(paused, now)) return refusedLocked(now)
+        val isStored = withContext(NonCancellable) { runtime.persistMilestone(paused, now) }
+        if (!isStored) return refusedLocked(now)
         runtime.signal(ActivityHaptic.PAUSED)
         runtime.activeRecord = paused
         runtime.isLocationOff = false

@@ -83,6 +83,13 @@ class OpenHikesLocalDatabaseTest {
         assertThat(dao.getByHikeId("settled-hike"))
             .isEqualTo(settled.copy(walkInProgressJson = """{"walk":"checkpoint"}"""))
 
+        assertThat(dao.clearWalkInProgressIf("settled-hike") { "another" in it }).isEqualTo(0)
+        assertThat(dao.getByHikeId("settled-hike")?.walkInProgressJson).isEqualTo("""{"walk":"checkpoint"}""")
+        assertThat(dao.clearWalkInProgressIf("settled-hike") { "checkpoint" in it }).isEqualTo(1)
+        assertThat(dao.getByHikeId("settled-hike")).isEqualTo(settled)
+        assertThat(dao.clearWalkInProgressIf("settled-hike") { true }).isEqualTo(0)
+
+        dao.upsertWalkInProgress("settled-hike", """{"walk":"checkpoint"}""")
         assertThat(dao.clearWalkInProgress("settled-hike")).isEqualTo(1)
         assertThat(dao.getByHikeId("settled-hike")).isEqualTo(settled)
         assertThat(dao.clearWalkInProgress("settled-hike")).isEqualTo(0)
