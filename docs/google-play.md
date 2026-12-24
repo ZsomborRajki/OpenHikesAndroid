@@ -648,7 +648,7 @@ that asks for “Allow all the time” (§16).
 
 **Description:**
 
-> When the user turns on Background Trail Tracking in Settings (it is off by default), OpenHikes collects location data to notice when the user reaches the hiking trail they last opened, and to start following it once they set off along it, even when the app is closed or not in use. OpenHikes asks Android for occasional low-power location updates, and compares each one with that trail’s line on the device. If the user arrives within about 150 m of the trail after being seen well away from it, OpenHikes shows an ongoing “Near the trail” notification. It then uses GPS in a location foreground service for at most 15 minutes, and starts following the trail only if the user sets off along it on foot in that time. It stops at once if GPS places the user well away from the trail, or if the user taps Not Now on the notification. Following then shows the user’s progress in an ongoing notification, and alerts them once they have been more than about 150 m off the trail for two minutes. Once the user opens the app, it also requests the forecast for where they are, as it does on any trail they follow, and warns them if they may finish after dark. Both alerts are on by default. With Junction Warnings turned on in Settings (it is off by default), following also speaks directions before the junctions the phone has trail data for. The locations used for this are not stored and not added to any hike, and until the user opens the app they never leave the device. There is no account or analytics. The user can turn the feature off in Settings, or take back the permission, at any time. It needs notifications allowed, and does nothing without them.
+> When the user turns on Background Trail Tracking in Settings (off by default), OpenHikes collects location data to notice when they reach the hiking trail they last opened and to start following it once they set off along it, even when the app is closed or not in use. Android sends occasional low-power location updates. When one is within about 150 m of the trail, after the user was well away, a location foreground service shows “Near the trail” and uses GPS for up to 15 minutes to see whether they set off on foot. It stops if they are well away again or tap Not Now. These locations are only compared with the trail on the device, not stored or added to a hike. Following uses GPS in the same service, shows progress in its notification, and alerts the user after two minutes about 150 m off the trail. With Junction Warnings turned on (off by default), it speaks directions before junctions the phone has trail data for. No location leaves the device until the user opens the app. It then requests the forecast for the phone’s latest location and keeps the last one, with that location, on the device. An alert for finishing after dark needs the day’s forecast. Both alerts are on by default. The user can turn this off in Settings or take back the permission at any time. It needs notifications allowed.
 
 **Why it cannot wait until the app is open:** the feature exists to start trail guidance when the
 hiker reaches the trailhead, without their having to open the app or remember to start it.
@@ -656,11 +656,10 @@ hiker reaches the trailhead, without their having to open the app or remember to
 **The benefit to declare:** Google counts physical safety, perceived safety and health or fitness
 as significant benefits, and convenience as minimal. The benefit here is physical safety, and it
 rests on the off-trail and after-dark alerts, which *Hike Reminders* sends and which are on by
-default. The off-trail alert works as soon as following starts, with the app still closed. The
-after-dark alert takes the time of dusk from the day’s forecast, and following that starts with the
-app closed requests none until the hiker opens the app, so the description says so. The benefit does
-not rest on the spoken junction directions: *Junction Warnings* is off by default, and the
-description names that switch.
+default. The off-trail alert needs no forecast: it works with the app closed, from the moment
+following starts. The after-dark alert needs the day’s forecast, which OpenHikes requests once the
+hiker opens the app. The benefit does not rest on the spoken junction directions, because *Junction
+Warnings* is off by default.
 **Approval risk:** a reviewer may still read the feature as convenience. If Play refuses it, the
 fallback is a Play build without `ACCESS_BACKGROUND_LOCATION`, which the owner would decide.
 
