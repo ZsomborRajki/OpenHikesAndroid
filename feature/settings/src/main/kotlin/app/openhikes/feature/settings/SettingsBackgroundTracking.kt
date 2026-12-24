@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +17,15 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +47,12 @@ private val StatusHorizontalPadding = 16.dp
 private val StatusBottomPadding = 12.dp
 private val StatusIconSize = 20.dp
 private val StatusTouchTargetMinSize = 48.dp
+
+/** Material's own space above and below a dialog's title. */
+private val DisclosureTitleSpacing = 16.dp
+
+/** Puts the scrollbar in the dialog's margin, clear of the text. */
+private val DisclosureScrollbarOffset = 12.dp
 
 /**
  * *Background Trail Tracking*: the switch, and under it a line saying what it is doing. The switch
@@ -176,18 +187,7 @@ internal fun BackgroundTrackingDisclosureDialog(optionLabel: String, onContinue:
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(BackgroundTrailTrackingTestTags.DISCLOSURE),
-        icon = {
-            Icon(painter = painterResource(OpenHikesIcons.MyLocation), contentDescription = null)
-        },
-        title = { Text(text = stringResource(R.string.settings_background_tracking_disclosure_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(text = stringResource(R.string.settings_background_tracking_disclosure_body))
-                if (optionLabel.isNotBlank()) {
-                    Text(text = stringResource(R.string.settings_background_tracking_disclosure_steps, optionLabel))
-                }
-            }
-        },
+        text = { BackgroundTrackingDisclosureContent(optionLabel) },
         confirmButton = {
             TextButton(
                 onClick = onContinue,
@@ -209,6 +209,49 @@ internal fun BackgroundTrackingDisclosureDialog(optionLabel: String, onContinue:
             }
         }
     )
+}
+
+/**
+ * The disclosure from its icon to its last line, in one scroll above the buttons. Material keeps a
+ * dialog's own title in place: on a phone held sideways at 200% text the title alone fills the
+ * dialog and leaves the text no height to scroll in, so here the title scrolls with it. Where not
+ * all of it fits, a scrollbar says so from the start and never fades: a title or line that ends
+ * exactly at the edge reads as the last one.
+ */
+@Composable
+private fun BackgroundTrackingDisclosureContent(optionLabel: String) {
+    val scroll = rememberScrollState()
+    val scrollbar = scroll.scrollIndicatorState?.let { indicator ->
+        Modifier.nonInteractiveScrollbar(
+            state = indicator,
+            orientation = Orientation.Vertical,
+            thumbColor = MaterialTheme.colorScheme.outline,
+            isFadeEnabled = false,
+            crossAxisTrackInset = -DisclosureScrollbarOffset
+        )
+    } ?: Modifier
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = scrollbar.verticalScroll(scroll)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.MyLocation),
+            contentDescription = null,
+            tint = AlertDialogDefaults.iconContentColor
+        )
+        Text(
+            text = stringResource(R.string.settings_background_tracking_disclosure_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = AlertDialogDefaults.titleContentColor,
+            modifier = Modifier.padding(vertical = DisclosureTitleSpacing)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(text = stringResource(R.string.settings_background_tracking_disclosure_body))
+            if (optionLabel.isNotBlank()) {
+                Text(text = stringResource(R.string.settings_background_tracking_disclosure_steps, optionLabel))
+            }
+        }
+    }
 }
 
 /**
