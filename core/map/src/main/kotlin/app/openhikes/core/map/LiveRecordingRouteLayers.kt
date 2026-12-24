@@ -11,8 +11,10 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RecordingTraceChunk
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
+import org.maplibre.compose.expressions.ast.Expression
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.image
+import org.maplibre.compose.expressions.value.BooleanValue
 import org.maplibre.compose.expressions.value.IconPitchAlignment
 import org.maplibre.compose.expressions.value.IconRotationAlignment
 import org.maplibre.compose.expressions.value.LineCap
@@ -265,12 +267,14 @@ internal fun RouteBlockLayer(
     kind: RouteBlockLayerKind,
     plan: WalkedRouteRenderPlan,
     source: GeoJsonSource,
-    zooms: MapZoomRange = MapZoomRange()
+    zooms: MapZoomRange = MapZoomRange(),
+    filter: Expression<BooleanValue>? = null
 ) {
     when (kind) {
         RouteBlockLayerKind.BORDER -> LineLayer(
             id = id,
             source = source,
+            filter = filter,
             minZoom = zooms.min,
             maxZoom = zooms.max,
             color = const(requireNotNull(plan.borderColor)),
@@ -283,6 +287,7 @@ internal fun RouteBlockLayer(
         RouteBlockLayerKind.LINE -> LineLayer(
             id = id,
             source = source,
+            filter = filter,
             minZoom = zooms.min,
             maxZoom = zooms.max,
             color = const(plan.lineColor),
@@ -293,10 +298,11 @@ internal fun RouteBlockLayer(
             dasharray = plan.lineDashArray?.let { const(it) }
         )
         RouteBlockLayerKind.CHEVRONS ->
-            RouteBlockChevronLayer(id = id, chevron = requireNotNull(plan.chevronSpec), source = source, zooms = zooms)
+            RouteBlockChevronLayer(id, requireNotNull(plan.chevronSpec), source, zooms, filter)
         RouteBlockLayerKind.PAUSED -> LineLayer(
             id = id,
             source = source,
+            filter = filter,
             minZoom = zooms.min,
             maxZoom = zooms.max,
             color = const(plan.lineColor),
@@ -315,12 +321,14 @@ private fun RouteBlockChevronLayer(
     id: String,
     chevron: RouteChevronRenderSpec,
     source: GeoJsonSource,
-    zooms: MapZoomRange
+    zooms: MapZoomRange,
+    filter: Expression<BooleanValue>?
 ) {
     val chevronPainter = remember(chevron) { RouteChevronPainter(chevron) }
     SymbolLayer(
         id = id,
         source = source,
+        filter = filter,
         minZoom = zooms.min,
         maxZoom = zooms.max,
         placement = const(SymbolPlacement.Line),

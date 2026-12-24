@@ -264,7 +264,7 @@ data class RouteTrimSpan(
     val endSpot: GeoCoordinate? = null
 ) {
     val pointCount: Int
-        get() = max(lastIndex - firstIndex + 1, 0) + listOfNotNull(startSpot, endSpot).size
+        get() = max(lastIndex - firstIndex + 1, 0) + (if (startSpot != null) 1 else 0) + (if (endSpot != null) 1 else 0)
 
     /**
      * The part of this span on the legs between the points of [points], a run of neighbors on the

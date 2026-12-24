@@ -4,59 +4,97 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTrimSpan
+import app.openhikes.core.model.partitionPoint
 import kotlin.math.abs
 import kotlin.math.log2
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.maplibre.compose.sources.GeoJsonData
+import org.maplibre.spatialk.geojson.Feature
+import org.maplibre.spatialk.geojson.FeatureCollection
+import org.maplibre.spatialk.geojson.MultiLineString
 import org.maplibre.spatialk.geojson.Position
 
-/** Lines the map is sent as one source, each under the points of the edited line it runs through. */
-internal class RouteEditLinePart(private val lineByClip: Map<RouteTrimSpan, List<Position>>) {
-    val clips: Set<RouteTrimSpan>
-        get() = lineByClip.keys
+/** The [Feature] property that says which [RouteEditRole] its lines have. */
+internal const val ROUTE_EDIT_ROLE_PROPERTY = "role"
 
-    val lines: List<List<Position>> = lineByClip.values.toList()
-    val data: GeoJsonData = toMultiLineGeoJson(lines)
+/** What lines of a [RouteEditBlock] are drawn as: one feature of its source each, which the layers over it pick by. */
+internal enum class RouteEditRole {
+    CUT,
 
-    fun lineThrough(clip: RouteTrimSpan): List<Position>? = lineByClip[clip]
+    /** The line kept, under its arrowheads. */
+    KEPT,
+
+    /** The line kept in a block, where its arrowheads are placed along [ARROWS] instead. */
+    KEPT_WITHOUT_ARROWS,
+
+    /** All of a short stretch kept that several blocks share: in the overview, for its arrowheads close up. */
+    ARROWS,
+    PAUSED,
+    PICKED;
+
+    val properties: JsonObject = JsonObject(mapOf(ROUTE_EDIT_ROLE_PROPERTY to JsonPrimitive(name)))
 }
 
-/** What of its stretch of the line a block draws as kept, cut off, and picked, or `null` for none. */
-internal class RouteEditBlock(
+/** The stretch of the line a block draws, which no handle changes: through all its points, or the [sampled] ones. */
+internal class RouteEditStretch(
     val zooms: MapZoomRange,
-    val keptHere: RouteTrimSpan?,
-    val pickedHere: RouteTrimSpan?,
-    val kept: RouteEditLinePart?,
-    val cut: RouteEditLinePart?,
-    val picked: RouteEditLinePart?
+    val points: IntRange,
+    val runs: List<IntRange>,
+    val pauses: List<IntRange>,
+    val sampled: List<Int>? = null
 )
+
+/** A source of the edited line: what each role has of its stretch, and its lines, each keyed by its points. */
+internal class RouteEditBlock(
+    val stretch: RouteEditStretch,
+    val spans: Map<RouteEditRole, List<RouteTrimSpan>>,
+    private val lineByClip: Map<RouteEditRole, Map<RouteTrimSpan, List<Position>>>
+) {
+    val data: GeoJsonData = GeoJsonData.Features(
+        FeatureCollection(
+            lineByClip.map { (role, lines) -> Feature(MultiLineString(lines.values.toList()), role.properties) }
+        )
+    )
+
+    fun lines(role: RouteEditRole): List<List<Position>> = lineByClip[role]?.values.orEmpty().toList()
+
+    fun lineThrough(clip: RouteTrimSpan, role: RouteEditRole): List<Position>? = lineByClip[role]?.get(clip)
+}
 
 /**
  * The edited line as the map is sent it: whole in its [blocks], and once more in its [overview] for the
- * zooms below theirs, unless it is short enough for one block. The pauses kept are few and share one source.
+ * zooms below theirs, unless it is short enough for one block.
  */
-internal class RouteEditGeometry(
-    val blocks: List<RouteEditBlock>,
-    val overview: RouteEditBlock?,
-    val keptPauses: RouteEditLinePart?
-)
+internal class RouteEditGeometry(val blocks: List<RouteEditBlock>, val overview: RouteEditBlock?)
 
 /**
  * Turns the line of a [MapRouteEditOverlay] into the [RouteEditGeometry] the map is sent. The map takes
- * a source's data whole, so the line is split, once, into blocks that are drawn from sources of their
- * own. A moved handle then sends again only the block it stands in, the one it left, and the overview:
- * every other block keeps its instance. No line bridges a pause.
+ * a source's data whole, so the line is split, once, into blocks that are sources of their own. A moved
+ * handle then sends again only the block it stands in, the one it left, and the overview: every other
+ * block keeps its instance. No line bridges a pause.
+ *
+ * What a block keeps, cuts and picks is one source, because MapLibre Compose prepares each source on its
+ * own and MapLibre shows its new tiles as they are ready: in two sources, a stretch just cut would be
+ * gone from the one before it was in the other.
  *
  * ## A few long blocks, and an overview
  *
- * There are never more than [MAX_BLOCKS] blocks, because each costs the map a source and up to three
- * layers on every frame: a longer line gets longer blocks. Blocks of [MIN_LEGS_PER_BLOCK] legs would be
- * 489 at the 500,000 points a GPX file may hold.
+ * There are never more than [MAX_BLOCKS] blocks, because on every frame MapLibre goes over all layers of
+ * the map for each of its sources: a longer line gets longer blocks. Blocks of [MIN_LEGS_PER_BLOCK] legs
+ * would be 489 at the 500,000 points a GPX file may hold.
  *
  * MapLibre starts the dashes and the arrowheads of every line anew, and leaves out an arrowhead longer
  * than its line. Close up that looks as it does at the edges of the map's own tiles, where they start anew
  * too. Zoomed out, a block may be shorter than an arrowhead, so there the line is drawn from the overview
  * instead: one line for each walked run, through about [OVERVIEW_POINTS] points in all. The blocks take
  * over where those points stand [OVERVIEW_STEP_DP] apart, which is where the line is some 2,000 dp long.
+ * The overview leaves out the runs and the pauses none of those points is in, which takes more than
+ * [OVERVIEW_POINTS] of them.
+ *
+ * The parts blocks have of a stretch kept that is short itself ([SHORT_STRETCH_STEPS]) may be shorter than
+ * an arrowhead at closer zooms too. Its arrowheads are then placed along the whole of it, which the
+ * overview's source holds for that: a move sends the overview anyway.
  *
  * ## Neither a gradient nor a cover
  *
@@ -79,12 +117,24 @@ internal class RouteEditLineCache(private val minLegsPerBlock: Int = MIN_LEGS_PE
     fun update(line: RouteProfile, kept: RouteTrimSpan?, picked: RouteTrimSpan?): RouteEditGeometry {
         if (line !== this.line) split(line)
         val previous = geometry
+        val shared = kept?.takeIf { it.isShortOn(line) && stretches.none { block -> it.within(block.points) == it } }
+        val drawn = mapOf(
+            RouteEditRole.CUT to kept.cutEnds(lastPoint = positions.lastIndex),
+            RouteEditRole.KEPT to listOfNotNull(kept.takeIf { shared == null }),
+            RouteEditRole.KEPT_WITHOUT_ARROWS to listOfNotNull(shared),
+            RouteEditRole.PAUSED to listOfNotNull(kept),
+            RouteEditRole.PICKED to listOfNotNull(picked)
+        )
+        val drawnFarOut = drawn + mapOf(
+            RouteEditRole.KEPT to listOfNotNull(kept),
+            RouteEditRole.KEPT_WITHOUT_ARROWS to emptyList(),
+            RouteEditRole.ARROWS to listOfNotNull(shared)
+        )
         return RouteEditGeometry(
             blocks = stretches.mapIndexed { index, stretch ->
-                block(stretch, kept, picked, previous?.blocks?.get(index))
+                block(line, stretch, drawn, previous?.blocks?.get(index))
             },
-            overview = overview?.let { block(it, kept, picked, previous?.overview) },
-            keptPauses = part(line.trailRuns.pausedStretches, listOfNotNull(kept), previous?.keptPauses)
+            overview = overview?.let { block(line, it, drawnFarOut, previous?.overview) }
         ).also { geometry = it }
     }
 
@@ -93,87 +143,103 @@ internal class RouteEditLineCache(private val minLegsPerBlock: Int = MIN_LEGS_PE
         geometry = null
         positions = line.coordinates.map { it.toPosition() }
         val runs = line.trailRuns.walkedRuns
+        val pauses = line.trailRuns.pausedStretches
         val legCount = positions.size - 1
         val legsPerBlock = maxOf(minLegsPerBlock, ceilDiv(legCount, MAX_BLOCKS))
         val blockCount = ceilDiv(legCount, legsPerBlock)
         val overviewZooms = if (blockCount > 1) MapZoomRange(max = line.overviewMaxZoom()) else null
         overview = overviewZooms?.let { zooms ->
-            RouteEditStretch(zooms, points = positions.indices, runs = runs, sampled = line.overviewPoints())
+            val sampled = line.overviewPoints()
+            fun List<IntRange>.drawn() = filter { sampled.within(it).isNotEmpty() }
+            RouteEditStretch(zooms, positions.indices, runs = runs.drawn(), pauses = pauses.drawn(), sampled = sampled)
         }
         val blockZooms = MapZoomRange(min = overviewZooms?.max ?: MapZoomRange.MIN)
         stretches = List(blockCount) { block ->
             val points = block * legsPerBlock..minOf((block + 1) * legsPerBlock, legCount)
-            RouteEditStretch(blockZooms, points, runs = runs.mapNotNull { it.legsWithin(points) })
-        }
-    }
-
-    private fun block(
-        stretch: RouteEditStretch,
-        kept: RouteTrimSpan?,
-        picked: RouteTrimSpan?,
-        previous: RouteEditBlock?
-    ): RouteEditBlock {
-        val keptHere = kept?.within(stretch.points)
-        val pickedHere = picked?.within(stretch.points)
-        if (previous != null && previous.keptHere == keptHere && previous.pickedHere == pickedHere) return previous
-        val cut = kept.cutEnds(lastPoint = positions.lastIndex)
-        return RouteEditBlock(
-            zooms = stretch.zooms,
-            keptHere = keptHere,
-            pickedHere = pickedHere,
-            kept = part(stretch.runs, listOfNotNull(kept), previous?.kept, stretch.sampled),
-            cut = part(stretch.runs, cut, previous?.cut, stretch.sampled),
-            picked = part(stretch.runs, listOfNotNull(picked), previous?.picked, stretch.sampled)
-        )
-    }
-
-    private fun part(
-        runs: List<IntRange>,
-        spans: List<RouteTrimSpan>,
-        previous: RouteEditLinePart?,
-        sampled: List<Int>? = null
-    ): RouteEditLinePart? {
-        val clips = runs.flatMap { run -> spans.mapNotNull { it.within(run) } }
-        return when {
-            clips.isEmpty() -> null
-            clips.toSet() == previous?.clips -> previous
-            else -> RouteEditLinePart(
-                clips.associateWith { clip -> previous?.lineThrough(clip) ?: positions.through(clip, sampled) }
+            RouteEditStretch(
+                zooms = blockZooms,
+                points = points,
+                runs = runs.onLegsOf(points).map { it.clippedTo(points) },
+                pauses = pauses.onLegsOf(points).map { it.clippedTo(points) }
             )
         }
     }
 
+    /** [stretch] with what is [drawn] of the line on it, or [previous] where that is the same. */
+    private fun block(
+        line: RouteProfile,
+        stretch: RouteEditStretch,
+        drawn: Map<RouteEditRole, List<RouteTrimSpan>>,
+        previous: RouteEditBlock?
+    ): RouteEditBlock {
+        val spans = drawn
+            .mapValues { (_, spansOfRole) -> spansOfRole.mapNotNull { it.within(stretch.points) } }
+            .filterValues { it.isNotEmpty() }
+        if (spans == previous?.spans) return previous
+        val lineByClip = spans.mapValues { (role, spansOfRole) ->
+            val runs = when (role) {
+                RouteEditRole.PAUSED -> stretch.pauses
+                RouteEditRole.ARROWS -> line.trailRuns.walkedRuns
+                else -> stretch.runs
+            }
+            spansOfRole.flatMap { runs.clippedTo(it) }.associateWith { clip ->
+                previous?.lineThrough(clip, role)
+                    ?: positions.through(clip, stretch.sampled.takeIf { role != RouteEditRole.ARROWS })
+            }
+        }
+        return RouteEditBlock(stretch, spans, lineByClip.filterValues { it.isNotEmpty() })
+    }
+
     companion object {
         const val MIN_LEGS_PER_BLOCK: Int = 1_024
-        const val MAX_BLOCKS: Int = 8
+        const val MAX_BLOCKS: Int = 6
         const val OVERVIEW_POINTS: Int = 1_024
         const val OVERVIEW_STEP_DP: Double = 2.0
+
+        /** How many of the overview's steps make a stretch short: 256 dp of it where the blocks take over. */
+        const val SHORT_STRETCH_STEPS: Int = 128
     }
 }
 
-/** A stretch of the line drawn as one block, which no handle changes: through all its points, or [sampled] ones. */
-private class RouteEditStretch(
-    val zooms: MapZoomRange,
-    val points: IntRange,
-    val runs: List<IntRange>,
-    val sampled: List<Int>? = null
-)
-
 private fun ceilDiv(count: Int, size: Int): Int = (count + size - 1) / size
 
-private fun IntRange.legsWithin(points: IntRange): IntRange? =
-    (maxOf(first, points.first)..minOf(last, points.last)).takeIf { it.first < it.last }
+/**
+ * Those of these runs or pauses, in their order along the line, that are on the legs of [points]. A file
+ * may hold a hundred thousand of them, so they are sought and not gone through.
+ */
+private fun List<IntRange>.onLegsOf(points: IntRange): List<IntRange> =
+    subList(partitionPoint { it.last <= points.first }, partitionPoint { it.first < points.last })
+
+private fun IntRange.clippedTo(points: IntRange): IntRange = maxOf(first, points.first)..minOf(last, points.last)
+
+private fun List<IntRange>.clippedTo(span: RouteTrimSpan): List<RouteTrimSpan> =
+    onLegsOf(span.firstIndex - 1..span.lastIndex + 1).mapNotNull(span::within)
 
 private val RouteProfile.overviewStepMeters: Double
     get() = totalDistanceMeters / RouteEditLineCache.OVERVIEW_POINTS
 
-/** Points about [overviewStepMeters] apart along the line, however far apart it was recorded. */
+/** Whether this is a short stretch of [line], measured without the pieces of a leg it may have at its ends. */
+private fun RouteTrimSpan.isShortOn(line: RouteProfile): Boolean =
+    line.distances[lastIndex] - line.distances[firstIndex] <=
+        line.overviewStepMeters * RouteEditLineCache.SHORT_STRETCH_STEPS
+
+/**
+ * The points the overview runs through, in order: those about [overviewStepMeters] apart along the line,
+ * however far apart it was recorded, and those at its pauses, or an even share of them where they are many.
+ */
 private fun RouteProfile.overviewPoints(): List<Int> {
     var next = 0.0
-    return distances.indices.filter { index ->
+    val steps = distances.indices.filter { index ->
         (distances[index] >= next).also { isDrawn -> if (isDrawn) next = distances[index] + overviewStepMeters }
     }
+    val atPauses = trailRuns.pausedStretches.flatten()
+    val share = ceilDiv(atPauses.size, RouteEditLineCache.OVERVIEW_POINTS)
+    return (steps + atPauses.filterIndexed { index, _ -> index % share == 0 }).distinct().sorted()
 }
+
+/** Those of these points, in order, that are in [points]. */
+private fun List<Int>.within(points: IntRange): List<Int> =
+    subList(partitionPoint { it < points.first }, partitionPoint { it <= points.last })
 
 /** The zoom at which the overview's points stand [RouteEditLineCache.OVERVIEW_STEP_DP] apart. */
 private fun RouteProfile.overviewMaxZoom(): Float {
@@ -218,7 +284,7 @@ private fun List<Position>.through(clip: RouteTrimSpan, sampled: List<Int>?): Li
 private fun IntRange.sampledWith(sampled: List<Int>): List<Int> = if (first >= last) {
     toList()
 } else {
-    listOf(first) + sampled.filter { it > first && it < last } + last
+    listOf(first) + sampled.within(first + 1..<last) + last
 }
 
 private fun GeoCoordinate.toPosition(): Position = Position(longitude = longitude, latitude = latitude)
