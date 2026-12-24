@@ -448,9 +448,10 @@ class MapShellViewModelWalkSwitchTest {
     }
 
     @Test
-    fun recordInsteadCarriesTheWalksSeedWithItsOwnRequestAndEndHikeAndRecordCarriesNone() = runTest {
+    fun recordInsteadStartsWithTheWalksSeedAndEndHikeAndRecordCarriesNone() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
+        val recordingController = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recordingController)
         val seed = RecordingSeed(
             startedAtEpochMillis = 1_000L,
             points = listOf(
@@ -468,11 +469,12 @@ class MapShellViewModelWalkSwitchTest {
 
         val request = checkNotNull(shellVm.proceedToRecordingRequest.value)
         assertThat(walkController.handOffCalls).isEqualTo(1)
-        assertThat(request.seed).isEqualTo(seed)
+        assertThat(recordingController.startSeeds).containsExactly(seed)
         shellVm.onConsumeProceedToRecordingRequest(request.token)
         assertThat(shellVm.proceedToRecordingRequest.value).isNull()
 
         // End Hike and Record ends the walk into History and starts a recording of its own.
+        recordingController.discard()
         walkController.startByHand(trailB)
         shellVm.onRequestEndWalkForRecording()
         val carried = mutableListOf<RecordingSeed?>()
@@ -500,7 +502,7 @@ class MapShellViewModelWalkSwitchTest {
         advanceUntilIdle()
         assertThat(shellVm.endWalkForRecordingPrompt.value.isAsking).isFalse()
         val request = checkNotNull(shellVm.proceedToRecordingRequest.value)
-        assertThat(request.seed).isNull()
+        assertThat(recordingController.startCount).isEqualTo(0)
         shellVm.onConsumeProceedToRecordingRequest(request.token)
 
         // A question asked before the hike was kept is answered the same way.
