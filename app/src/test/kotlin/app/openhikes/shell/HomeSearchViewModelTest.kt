@@ -10,6 +10,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocus
 import app.openhikes.core.map.MapFocusGate
+import app.openhikes.core.model.CuratedTrailTitleAnswer
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -226,6 +227,59 @@ class HomeSearchViewModelTest {
         harness.advanceAll(10L)
         assertThat(harness.curatedSource.requestedTitleAreas).hasSize(2)
         assertThat(harness.curatedSource.requestedTitleAreas.last()?.center).isEqualTo(movedCenter)
+        collector.cancel()
+    }
+
+    @Test
+    fun aSearchTakenOverByTheOtherFieldIsNotAskedForAgain() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        val answer = CompletableDeferred<Unit>()
+        harness.curatedSource.titleAnswerProvider = { _, _, _ ->
+            answer.await()
+            CuratedTrailTitleAnswer(listOf(CommunityTestFixtures.gruensteinTrail()))
+        }
+        harness.viewModel.onQueryChanged("Ridge")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+
+        // The side panel leaves another part of the same map in sight, while the search is under way.
+        harness.cameraTracker.update(MapCameraState(center = GeoCoordinate(47.674, 13.077), zoom = 12.5))
+        harness.viewModel.onSearchFocusChanged(focused = false, currentQuery = "Ridge")
+        harness.viewModel.onSearchFocusChanged(focused = true, currentQuery = "Ridge", isTakenOver = true)
+        answer.complete(Unit)
+        harness.advanceAll(10L)
+        assertThat(harness.curatedSource.requestedQueries).containsExactly("Ridge")
+        assertThat(harness.viewModel.uiState.value.matchingCommunityListings.map { it.title })
+            .containsExactly("Grünstein Ridge")
+
+        // A letter typed as the window turned has not been asked about yet.
+        harness.viewModel.onSearchFocusChanged(focused = true, currentQuery = "Ridges", isTakenOver = true)
+        harness.advanceAll(10L)
+        assertThat(harness.curatedSource.requestedQueries).containsExactly("Ridge", "Ridges").inOrder()
+        collector.cancel()
+    }
+
+    /** The store lives as long as the process, which a recording keeps going after its activity is closed. */
+    @Test
+    fun aNewSearchStartsWithoutTheTrailsAnEarlierActivityFound() = runTest {
+        val harness = createHarness()
+        harness.viewModel.onQueryChanged("Almbach")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(harness.sessionStore.matchingListings.value).hasSize(1)
+
+        val reopened = harness.newViewModel()
+        val collector = backgroundScope.launch { reopened.uiState.collect {} }
+        reopened.onQueryChanged("")
+        harness.advanceAll(10L)
+        assertThat(reopened.uiState.value.isBrowsingCommunity).isFalse()
+        assertThat(reopened.uiState.value.matchingCommunityListings).isEmpty()
+
+        // The same name typed again is the search they belong to.
+        reopened.onQueryChanged("Almbach")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(reopened.uiState.value.matchingCommunityListings.map { it.title })
+            .containsExactly("Almbachklamm Trail")
+        assertThat(harness.curatedSource.requestedQueries).containsExactly("Almbach")
         collector.cancel()
     }
 
@@ -471,21 +525,24 @@ class HomeSearchViewModelTest {
         val focusGate = MapFocusGate().apply { observe(SEARCHING) }
         val recordingController = FakeRecordingController()
         val walkController = FakeTrailWalkController()
-        val viewModel = HomeSearchViewModel(
-            hikeRepository = FakeHikeRepository(initialHikes = hikes),
-            userSettingsRepository = FakeUserSettingsRepository(),
-            recordingController = recordingController,
-            trailWalkController = walkController,
-            mapClaimCoordinator = claimCoordinator,
-            mapFocusGate = focusGate,
-            communitySessionStore = sessionStore,
-            mapPlaceSearchSource = placeSource,
-            mapCameraTracker = cameraTracker,
-            weatherRepository = weatherRepository,
-            defaultDispatcher = mainDispatcherRule.testDispatcher
-        )
+        val newViewModel = {
+            HomeSearchViewModel(
+                hikeRepository = FakeHikeRepository(initialHikes = hikes),
+                userSettingsRepository = FakeUserSettingsRepository(),
+                recordingController = recordingController,
+                trailWalkController = walkController,
+                mapClaimCoordinator = claimCoordinator,
+                mapFocusGate = focusGate,
+                communitySessionStore = sessionStore,
+                mapPlaceSearchSource = placeSource,
+                mapCameraTracker = cameraTracker,
+                weatherRepository = weatherRepository,
+                defaultDispatcher = mainDispatcherRule.testDispatcher
+            )
+        }
         return TestHarness(
-            viewModel = viewModel,
+            newViewModel = newViewModel,
+            sessionStore = sessionStore,
             curatedSource = curatedSource,
             placeSource = placeSource,
             claimCoordinator = claimCoordinator,
@@ -512,7 +569,9 @@ class HomeSearchViewModelTest {
 
     @Suppress("LongParameterList")
     private class TestHarness(
-        val viewModel: HomeSearchViewModel,
+        /** Another activity's search in the same process, over the same [sessionStore]. */
+        val newViewModel: () -> HomeSearchViewModel,
+        val sessionStore: CommunitySessionStore,
         val curatedSource: FakeCuratedTrailSource,
         val placeSource: FakeMapPlaceSearchSource,
         val claimCoordinator: MapClaimCoordinator,
@@ -523,6 +582,8 @@ class HomeSearchViewModelTest {
         val weatherRepository: FakeWeatherRepository,
         val sessionScope: TestScope
     ) {
+        val viewModel = newViewModel()
+
         /** The places the home screen was handed to open, in order. */
         val openedPlaces = mutableListOf<MapPlaceSuggestion>()
         private var home: Job? = null
