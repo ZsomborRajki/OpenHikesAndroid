@@ -55,11 +55,13 @@ internal enum class RecordingClaim {
  * [RecordingForegroundService] also stops itself, once neither an outing nor an arrival is under
  * way, by the ID of the last start it was given, which never cancels a start asked for since.
  *
- * ## What a recording waits for
+ * ## What the recorder waits for
  *
  * Of a walk's, only [lock], which is held for a call to Android at most: never across a suspension,
  * so across no write and no network request. Nothing called under it comes back here or takes an
- * engine's lock, so there is no order to get wrong.
+ * engine's lock, so there is no order to get wrong. A Start from the tile or a launcher shortcut does
+ * wait before it comes to the recorder, for a walk an earlier process left to be brought back
+ * ([QuickSettingsRecordingCoordinator.foregroundStartHandoff]).
  */
 @Singleton
 internal class OutingOwner @Inject constructor(private val service: RecordingServiceBridge) {
