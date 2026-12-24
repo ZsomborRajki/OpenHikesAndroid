@@ -141,6 +141,7 @@ class WorkOnFullStorageTest {
 
     /** At launch a large library keeps every thread the app computes on busy, which must not hold the queue up. */
     @Test
+    @Suppress("InjectDispatcher") // The very threads that the app computes on.
     fun theQueueDoesNotWaitForWhatTheAppComputes() {
         val computed = CountDownLatch(1)
         val queued = CountDownLatch(1)
