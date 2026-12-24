@@ -23,12 +23,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * One request to open the recording screen and start, numbered so each is acted on once, with the
- * [seed] a *Record Instead* hands over travelling with it and no other request.
- */
-internal data class ProceedToRecordingRequest(val token: Long, val seed: RecordingSeed?)
-
-/**
  * Coordinates the map's Record button, and the *End Hike and Record* and off-trail *Record Instead*
  * transitions into recording, pinning each prompt and transition to [AskedWalkKey] so stale or
  * refused answers never end another walk or lose an unrelated walk result.
@@ -40,6 +34,8 @@ internal data class ProceedToRecordingRequest(val token: Long, val seed: Recordi
  * While a stopped hike waits unsaved ([RecordingSessionState.keptRecording]) no recording can
  * start, so neither ends the walk: each opens the recording screen, whose card says why.
  *
+ * [recordingStart] then starts the recording and opens its screen.
+ *
  * What a tap on Record comes to depends on what the last launch left open: a walk to ask about, a
  * recording to go back to, or a kept hike. [launchLook] brings those back, begun by whoever needs
  * it first; a tap before it is done waits for it ([isRecordWaiting]) and then does what a tap after
@@ -50,19 +46,16 @@ internal class WalkSwitchRecordingCoordinator(
     private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
     private val launchLook: Job,
+    private val recordingStart: MapRecordingStart,
     private val scope: CoroutineScope
 ) {
     private val endWalkPromptState = MutableStateFlow(EndWalkForRecordingPromptState())
     private val offTrailSwitchState = MutableStateFlow(OffTrailSwitchPromptState())
     private val offTrailQuestionState = MutableStateFlow<OffTrailQuestion?>(null)
-    private val proceedToRecordingRequestState = MutableStateFlow<ProceedToRecordingRequest?>(null)
     private val recordWaitingState = MutableStateFlow(false)
-    private var nextProceedToken: Long = 1L
 
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> = endWalkPromptState.asStateFlow()
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = offTrailQuestionState.asStateFlow()
-    val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> =
-        proceedToRecordingRequestState.asStateFlow()
 
     /** Record was tapped, and what it does waits for the launch's look to be done. */
     val isRecordWaiting: StateFlow<Boolean> = recordWaitingState.asStateFlow()
@@ -98,8 +91,7 @@ internal class WalkSwitchRecordingCoordinator(
     }
 
     private fun openRecordingOrAsk() {
-        val isRecording = recordingController.state.value.holdsRecording
-        if (!isRecording && trailWalkController.sessionState.value.isWalkActive) {
+        if (!recordingStart.isRecordingOrStarting && trailWalkController.sessionState.value.isWalkActive) {
             onRequestEndWalkForRecording()
         } else {
             dispatchProceed(seed = null, onProceedToRecording = null)
@@ -204,12 +196,6 @@ internal class WalkSwitchRecordingCoordinator(
         )
     }
 
-    fun consumeProceedToRecordingRequest(token: Long) {
-        if (proceedToRecordingRequestState.value?.token == token) {
-            proceedToRecordingRequestState.value = null
-        }
-    }
-
     private fun launchEndWalkTransition(
         transition: suspend () -> TrailWalkHandOff,
         onProceedToRecording: ((RecordingSeed?) -> Unit)?,
@@ -240,11 +226,7 @@ internal class WalkSwitchRecordingCoordinator(
     }
 
     private fun dispatchProceed(seed: RecordingSeed?, onProceedToRecording: ((RecordingSeed?) -> Unit)?) {
-        if (onProceedToRecording != null) {
-            onProceedToRecording(seed)
-        } else {
-            proceedToRecordingRequestState.value = ProceedToRecordingRequest(token = nextProceedToken++, seed = seed)
-        }
+        if (onProceedToRecording != null) onProceedToRecording(seed) else recordingStart.startAndShow(seed)
     }
 
     private fun syncFromControllers(walkSession: TrailWalkSessionState, recordingActive: Boolean) {

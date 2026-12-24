@@ -87,6 +87,62 @@ class RecordThenBackJourneyTest {
         }
     }
 
+    /** No frame is drawn after the tap: with the sheet at its peek, Back leaves the app before one could be. */
+    @Test
+    fun backInTheSameFrameAsTheTapLeavesTheRecordingRunning() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            tapRecordAndHoldTheNextFrame()
+            scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.isRunning }
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun backBeforeTheRecordingScreenHasDrawnLeavesTheRecordingRunning() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            recordThenBackBeforeTheScreenIsDrawn(scenario)
+
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.isRunning }
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS),
+                JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aPhoneTurnedInTheSameFrameAsTheTapStartsOneRecordingAndOpensItsScreen() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            tapRecordAndHoldTheNextFrame()
+            scenario.recreate()
+            composeRule.mainClock.autoAdvance = true
+
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.isRunning }
+            val sessionId = recordingController.state.value.sessionId
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(recordingController.isStartPending).isFalse()
+            assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
+        }
+    }
+
+    @Test
+    fun aStartThatFailsAfterBackBeforeTheScreenHasDrawnIsSaidOnTheMap() {
+        makeEveryStartFail()
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            recordThenBackBeforeTheScreenIsDrawn(scenario)
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG),
+                JOURNEY_WAIT_MILLIS
+            )
+            assertThat(recordingController.state.value.holdsRecording).isFalse()
+        }
+    }
+
     @Test
     fun aStartThatFailsAsTheHikerGoesBackIsSaidOnTheMapUntilRead() {
         makeEveryStartFail()
@@ -135,11 +191,31 @@ class RecordThenBackJourneyTest {
         journalDir.writeText("")
     }
 
-    /** Back while the recording screen is still coming in. */
-    private fun recordThenBack(scenario: ActivityScenario<MainActivity>) {
+    private fun tapRecordAndHoldTheNextFrame() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+    }
+
+    /** Back as soon as it leads to the map again, which is before the recording screen is composed. */
+    private fun recordThenBackBeforeTheScreenIsDrawn(scenario: ActivityScenario<MainActivity>) {
+        tapRecordAndHoldTheNextFrame()
+        composeRule.mainClock.advanceTimeUntil(SCREEN_FIRST_SEEN_MILLIS) { scenario.takesBack() }
+        assertThat(composeRule.onAllNodesWithTag(OpenHikesTestTags.RECORDING_SCREEN).fetchSemanticsNodes()).isEmpty()
+        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.mainClock.autoAdvance = true
+    }
+
+    /** With the sheet at its peek, only a screen open over the map does. */
+    private fun ActivityScenario<MainActivity>.takesBack(): Boolean {
+        var takesBack = false
+        onActivity { activity -> takesBack = activity.onBackPressedDispatcher.hasEnabledCallbacks() }
+        return takesBack
+    }
+
+    /** Back while the recording screen is still coming in. */
+    private fun recordThenBack(scenario: ActivityScenario<MainActivity>) {
+        tapRecordAndHoldTheNextFrame()
         composeRule.mainClock.advanceTimeUntil(SCREEN_FIRST_SEEN_MILLIS) {
             composeRule.onAllNodesWithTag(OpenHikesTestTags.RECORDING_SCREEN).fetchSemanticsNodes().isNotEmpty()
         }

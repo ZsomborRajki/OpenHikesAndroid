@@ -38,12 +38,14 @@ internal class LibraryBackupWriter(
     /**
      * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
      * enforces is refused before the document is opened, so only the picker's still-empty file goes
-     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started
-     * is deleted, never left truncated.
+     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started,
+     * up to its last byte being stored, is deleted, never left truncated. Only a document that a write
+     * still holds open is left as it is, this one's or an earlier one's: it may be whole.
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
         var opened = false
         var holdsSomething = false
+        var isStillOpen = false
         var outcome: LibraryBackupOutcome? = null
         try {
             outcome = withContext(ioDispatcher) {
@@ -52,17 +54,26 @@ internal class LibraryBackupWriter(
                 writeOnRecord(document, onProgress) { block ->
                     fileIo.write(uriString) { output ->
                         opened = true
-                        block(output)
+                        val written = block(output)
+                        if (written !is LibraryBackupOutcome.BackedUp) {
+                            // Deleted below: storing it first could take long, and fail in a way that hides why.
+                            outcome = written
+                            throw IOException("The library could not be written")
+                        }
+                        written
                     }
                 }
             }
-        } catch (_: IOException) {
+        } catch (_: DocumentStillOpenException) {
             // Reported below as a failed write.
+            isStillOpen = true
+        } catch (_: IOException) {
+            // Reported below as a failed write, unless the outcome says why already.
         } catch (_: SQLException) {
             // Reported below as a failed write.
         } finally {
             withContext(NonCancellable) {
-                if (outcome !is LibraryBackupOutcome.BackedUp) {
+                if (outcome !is LibraryBackupOutcome.BackedUp && !isStillOpen) {
                     when {
                         opened -> fileIo.delete(uriString)
                         // Nothing cancels this: a provider asked for more here could hold up the next backup.
