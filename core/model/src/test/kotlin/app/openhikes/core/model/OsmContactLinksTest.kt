@@ -20,10 +20,14 @@ class OsmContactLinksTest {
         "+49 8652 4350, +49 171 1234567" to "tel:+4986524350",
         "+49 8652 4350 / +49 171 1234567" to "tel:+4986524350",
         "+49 8652 4350\n+49 171 1234567" to "tel:+4986524350",
+        "08652 4350, +49 171 1234567" to "tel:086524350",
+        "08652 4350\n+49 171 1234567" to "tel:086524350",
         "08652/4350" to "tel:086524350",
         "+41 79 123'45'67" to "tel:+41791234567",
         "+49\u00A08652\u20134350" to "tel:+4986524350",
-        "(+49) 8652 4350" to "tel:+4986524350"
+        "(+49) 8652 4350" to "tel:+4986524350",
+        // The prefix for calls abroad is no part of the longest number.
+        "0049 30 12345678901" to "tel:00493012345678901"
     )
 
     @Test
@@ -46,9 +50,13 @@ class OsmContactLinksTest {
         "+49 8652 4350 ext. 12" to "tel:+4986524350",
         "+49 8652 4350 x12" to "tel:+4986524350",
         "+49 8652 4350 #12" to "tel:+4986524350",
+        "+49 8652 4350, ext. 12" to "tel:+4986524350",
         "08652 4350+12" to "tel:086524350",
         "Tel. +49 8652 4350 (hut)" to "tel:+4986524350",
-        "24/7 +49 8652 4350" to "tel:+4986524350"
+        "24/7 +49 8652 4350" to "tel:+4986524350",
+        "24/7, +49 8652 4350" to "tel:+4986524350",
+        "Room 101, +49 8652 4350" to "tel:+4986524350",
+        "01.05.2024 +49 8652 4350" to "tel:+4986524350"
     )
 
     @Test
@@ -65,8 +73,10 @@ class OsmContactLinksTest {
         "yes", "", ";", "+", "+49", "12", "½²³", "٫", "Hut 2: ask inside",
         // Cut short by its words.
         "1-800-HIKING", "+49 8652 HUT",
+        // A comma can also stand inside a number.
+        "08652, 4350", "112, 140",
         // Two numbers run together.
-        "+49 8652 4350 / 0171 1234567"
+        "+49 8652 4350 / 0171 1234567", "0049 8652 4350 / 0171 1234567"
     )
 
     /** The keys that make a phone do something by itself never reach the dialer. */
@@ -76,6 +86,7 @@ class OsmContactLinksTest {
         "*#*#4636#*#*",
         "**21*4986524350#",
         "#31#08652 4350",
+        "#31#+49 8652 4350",
         // A short code whose star is part of it.
         "*3639",
         "*1234567#"
@@ -90,6 +101,7 @@ class OsmContactLinksTest {
         "https://hut.example;www.alpenverein.example" to "https://hut.example",
         "yes;https://hut.example" to "https://hut.example",
         "https://x.example/a;b=1" to "https://x.example/a;b=1",
+        "https://hut.example/route;https:format=pdf" to "https://hut.example/route;https:format=pdf",
         // Lists written with something other than the semicolon.
         "https://hut.example/en, https://alpenverein.example" to "https://hut.example/en",
         "https://hut.example/en https://alpenverein.example" to "https://hut.example/en",

@@ -4,15 +4,15 @@ private const val DECIMAL_RADIX = 10
 private const val FULLWIDTH_PLUS = 0xFF0B
 private const val DIALED_PUNCTUATION = "./·'’−"
 
-/** E.164's longest number. More digits are two numbers run together. */
+/** E.164's longest number, without the `00` before it. More digits are two numbers run together. */
 private const val MAXIMUM_DIGITS = 15
 
 /** `112` is a number a tag can hold. */
 private const val MINIMUM_DIGITS = 3
 
 /**
- * The fewest for a number with its country code, or one with something written after it: `+49` or
- * `1-800-HIKING` is cut short, not a number.
+ * The fewest for a number with its country code, one with something written after it, or one between
+ * commas: `+49`, `1-800-HIKING` or `08652, 4350` is cut short, not a number.
  */
 private const val MINIMUM_DIGITS_WHEN_DOUBTFUL = 7
 
@@ -34,7 +34,7 @@ private val BRACKETED_ZERO = Regex("""\( *0 *\)""")
  * What stands between the pages of a list. A semicolon or space that no address follows can be part
  * of the address before it.
  */
-private val PAGE_SEPARATOR = Regex("""(?:;\s*|,?\s+)(?=https?:|www\.)""", RegexOption.IGNORE_CASE)
+private val PAGE_SEPARATOR = Regex("""(?:;\s*|,?\s+)(?=https?://|www\.)""", RegexOption.IGNORE_CASE)
 
 private val WEB_SCHEMES = setOf("http", "https")
 
@@ -58,7 +58,7 @@ object OsmContactLinks {
      * ASCII digits and a leading plus. No `*` or `#` ever gets in, so no link is a dial code.
      */
     fun dialLink(phoneTag: String): String? =
-        phoneTag.split(';').firstNotNullOfOrNull(::dialableNumber)?.let { number -> "tel:$number" }
+        phoneTag.split(';').firstNotNullOfOrNull(::firstNumber)?.let { number -> "tel:$number" }
 
     /**
      * The first `http` or `https` page of [websiteTag]. Its scheme comes in lowercase, the only case
@@ -71,19 +71,26 @@ object OsmContactLinks {
         return scheme.lowercase().takeIf(WEB_SCHEMES::contains)?.plus(rest)
     }
 
-    private fun dialableNumber(text: String): String? {
+    /** Some lists are written with commas or line breaks, which can also stand inside a number: `08652, 4350`. */
+    private fun firstNumber(item: String): String? {
+        val parts = item.split(',', '\n')
+        return parts.firstNotNullOfOrNull { part -> dialableNumber(part, isPart = parts.size > 1) }
+    }
+
+    private fun dialableNumber(text: String, isPart: Boolean): String? {
         val keys = telephoneKeys(text)
         val international = INTERNATIONAL_NUMBER.find(keys)
         val number = international ?: NATIONAL_NUMBER.find(keys) ?: return null
         val start = number.range.first
-        // `*3639` is a short code of its own, not the number 3639.
-        val isDialCode = international == null && start > 0 && keys[start - 1] == '*'
+        // `*3639` is a short code of its own, and `#31#` before a number hides who calls.
+        val isDialCode = start > 0 && keys[start - 1] == '*'
         val digits = digits(number.value, isInternational = international != null)
 
-        val isDoubtful = international != null || number.range.last != keys.lastIndex
+        val isDoubtful = isPart || international != null || number.range.last != keys.lastIndex
         val fewest = if (isDoubtful) MINIMUM_DIGITS_WHEN_DOUBTFUL else MINIMUM_DIGITS
         return when {
-            isDialCode || digits.length !in fewest..MAXIMUM_DIGITS -> null
+            isDialCode || digits.length < fewest -> null
+            digits.removePrefix(INTERNATIONAL_PREFIX).length > MAXIMUM_DIGITS -> null
             international != null -> "+$digits"
             else -> digits
         }
