@@ -76,11 +76,11 @@ private val SpinnerSize = 16.dp
 
 /**
  * Stateful Community browse pane embedded inside the root sheet/side panel when the *Community*
- * segment is active.
+ * segment is active. It comes and goes with the layout and with the search results that take its
+ * place, so it never touches the title search: that is the shell's alone to start and to clear.
  */
 @Composable
 fun CommunityBrowseRoute(
-    searchQuery: String,
     onOpenPreview: (String) -> Unit,
     onOpenSavedHike: (HikeId) -> Unit,
     onOpenRecording: () -> Unit,
@@ -95,13 +95,10 @@ fun CommunityBrowseRoute(
     LaunchedEffect(Unit) {
         viewModel.onStartBrowsing()
     }
-    LaunchedEffect(searchQuery) {
-        viewModel.onSearchQueryChanged(searchQuery)
-    }
 
     CommunityBrowseScreen(
         uiState = uiState,
-        searchQuery = searchQuery,
+        searchQuery = "",
         onSelectListing = { listing ->
             val savedId = uiState.importedHikesByListingId[listing.id]
             if (savedId != null) {

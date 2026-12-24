@@ -155,12 +155,18 @@ class HomeSearchViewModel @Inject constructor(
         )
     }
 
+    /**
+     * An empty query matches nothing, whatever [communitySessionStore] holds: it lives as long as the
+     * process, so it may still hold the trails that an activity closed by now was looking for. Once a
+     * name is typed, the store itself drops the trails of any other.
+     */
     private val communityStateFlow = combine(
+        queryFlow,
         communitySessionStore.matchingListings,
         communitySessionStore.snapshot
-    ) { matching, snapshot ->
+    ) { query, matching, snapshot ->
         CommunitySearchProjection(
-            matchingListings = matching,
+            matchingListings = if (query.isBlank()) emptyList() else matching,
             nearbyListings = snapshot.listings,
             isBrowsing = snapshot.isBrowsing
         )
@@ -235,14 +241,21 @@ class HomeSearchViewModel @Inject constructor(
         }
     }
 
-    fun onSearchFocusChanged(focused: Boolean, currentQuery: String) {
+    /**
+     * The hiker opened or left the search field. [isTakenOver] is when a search already open only
+     * moved here from the other layout's field, as it does when the phone turns. Its trails have been
+     * asked for, and asking again would not be recognized as the same question: the new layout leaves
+     * another part of the map in sight, which reads as a map the hiker has moved.
+     */
+    fun onSearchFocusChanged(focused: Boolean, currentQuery: String, isTakenOver: Boolean = false) {
         if (focused) {
             val trimmed = currentQuery.trim()
             if (trimmed.isNotEmpty()) {
+                val isAskedFor = isTakenOver && queryFlow.value == currentQuery
                 if (queryFlow.value != currentQuery) {
                     queryFlow.value = currentQuery
                 }
-                communitySessionStore.searchTitlesNow(trimmed)
+                if (!isAskedFor) communitySessionStore.searchTitlesNow(trimmed)
                 val currentRegion = mapCameraTracker.currentCommunityRegionOrNull()
                 val matchesCurrent = placeSuggestionsFlow.value.key?.matches(trimmed, currentRegion) == true
                 if (queryPolicy.committedQuery == null && !matchesCurrent) {

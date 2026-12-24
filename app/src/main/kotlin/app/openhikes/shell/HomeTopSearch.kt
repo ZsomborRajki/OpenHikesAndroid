@@ -21,7 +21,11 @@ internal fun rememberHomeTopSearchContent(searchViewModel: HomeSearchViewModel):
     remember(searchViewModel) {
         ShellTopSearchContent(
             onExpandedChange = { expanded, scope ->
-                searchViewModel.onSearchFocusChanged(expanded, scope.searchQueryState.value)
+                searchViewModel.onSearchFocusChanged(
+                    focused = expanded,
+                    currentQuery = scope.searchQueryState.value,
+                    isTakenOver = scope.isSearchActiveState.value
+                )
             },
             onSubmit = { scope -> searchViewModel.submitCurrentQuery(scope) },
             onClear = { scope -> searchViewModel.clearSearch(scope) },
