@@ -90,7 +90,7 @@ class RestoredWalkJunctionsTest {
                 poster = LocalFakeNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settings,

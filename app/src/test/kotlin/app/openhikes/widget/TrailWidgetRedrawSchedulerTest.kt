@@ -6,12 +6,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +70,25 @@ class TrailWidgetRedrawSchedulerTest {
 
         scheduler.cancel(intArrayOf(STATS_WIDGET_ID))
         assertThat(waiting(STATS_WIDGET_ID)).isEmpty()
+    }
+
+    /** As on a phone with no storage left: WorkManager takes the call, and its database refuses the write. */
+    @Test
+    fun aRedrawThatCouldNotBeQueuedIsAskedForAgainByTheNextDrawing() = runTest {
+        val queue = WorkManagerImpl.getInstance(context).workDatabase.openHelper.writableDatabase
+        queue.execSQL(
+            "CREATE TRIGGER no_room BEFORE INSERT ON WorkSpec " +
+                "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+        )
+        scheduler.scheduleRedraw(STATS_WIDGET_ID, NOW + 15 * MINUTE)
+        assertThat(waiting(STATS_WIDGET_ID)).isEmpty()
+        assertThat(scheduler.isRedrawQueued(STATS_WIDGET_ID)).isFalse()
+
+        // Room again: the same moment, which is not taken for one already waiting.
+        queue.execSQL("DROP TRIGGER no_room")
+        scheduler.scheduleRedraw(STATS_WIDGET_ID, NOW + 15 * MINUTE)
+        assertThat(waiting(STATS_WIDGET_ID)).hasSize(1)
+        assertThat(scheduler.isRedrawQueued(STATS_WIDGET_ID)).isTrue()
     }
 
     private fun waiting(appWidgetId: Int): List<UUID> = WorkManager.getInstance(context)

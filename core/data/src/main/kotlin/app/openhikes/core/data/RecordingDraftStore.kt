@@ -332,8 +332,13 @@ internal class RecordingDraftStore(
         Result.failure(error)
     }
 
+    /**
+     * Notes that this device owns the draft. One it owns already takes no write, which a phone with no
+     * storage left would refuse: an interrupted recording then comes back there as it does anywhere.
+     */
     private suspend fun claimLocalDraft(hikeId: String) {
         val existing = hikeLocalStateDao.getByHikeId(hikeId)
+        if (existing?.ownsRecordingDraft == true) return
         val updated = existing?.copy(ownsRecordingDraft = true) ?: HikeLocalStateEntity(
             hikeId = hikeId,
             listOrder = null,

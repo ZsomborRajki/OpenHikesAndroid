@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [RecordingController.isStartPending] is up from the moment a start is asked for, and down once it
+ * [DefaultRecordingController.isStartPending] is up from the moment a start is asked for, and down once it
  * has come to anything at all: left up, no trail could ever be followed again.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

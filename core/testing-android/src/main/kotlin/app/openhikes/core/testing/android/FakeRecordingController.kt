@@ -129,6 +129,8 @@ class FakeRecordingController(
     /** The seed each start (or permission answer that let one through) was asked to begin with. */
     val startSeeds: MutableList<RecordingSeed?> = mutableListOf()
 
+    override var isStartPending: Boolean = false
+
     override var unclaimedSeed: RecordingSeed? = null
         private set
 

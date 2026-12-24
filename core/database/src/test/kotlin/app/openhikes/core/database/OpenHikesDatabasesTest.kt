@@ -206,6 +206,20 @@ class OpenHikesDatabasesTest {
         assertThat(readHikeFile(portableFile)).isEqualTo(HikeFile(olderVersion, listOf(FrozenLibraryRows.HIKE_TITLE)))
     }
 
+    /** Whether the databases still open on a full phone depends on the space their logs left behind. */
+    @Test
+    fun aFullPhoneIsToldAsLongAsItIsFullWhetherOrNotTheLibraryOpened() = runTest {
+        writeFrozenLibrary()
+        var usableBytes = 0L
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE) { usableBytes }
+
+        assertThat(library.storage.isPhoneFull()).isTrue()
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+
+        usableBytes = PLENTY_OF_BYTES
+        assertThat(library.storage.isPhoneFull()).isFalse()
+    }
+
     @Test
     fun aDebugBuildDropsAFileItHasNoMigrationFor() = runTest {
         writeFrozenLibrary(portableVersionOnDisk = OpenHikesMigrations.PORTABLE_FROZEN_VERSION - 1)
@@ -235,12 +249,16 @@ class OpenHikesDatabasesTest {
         }
     }
 
-    private fun TestScope.openLibrary(policy: MigrationPolicy): OpenHikesDatabases = OpenHikesDatabases.onDisk(
+    private fun TestScope.openLibrary(
+        policy: MigrationPolicy,
+        usableBytes: () -> Long = { PLENTY_OF_BYTES }
+    ): OpenHikesDatabases = OpenHikesDatabases.onDisk(
         context = context,
         policy = policy,
         ioDispatcher = StandardTestDispatcher(testScheduler),
         portableName = PORTABLE_NAME,
-        localPath = localFile.path
+        localPath = localFile.path,
+        usableBytes = usableBytes
     ).also(libraries::add)
 
     private fun closeAll() {
@@ -294,6 +312,7 @@ class OpenHikesDatabasesTest {
     private data class HikeFile(val version: Int, val titles: List<String>)
 
     private companion object {
+        const val PLENTY_OF_BYTES = 1_000_000_000L
         const val PORTABLE_NAME = "openhikes_portable.db"
         const val LOCAL_NAME = "openhikes_local.db"
 

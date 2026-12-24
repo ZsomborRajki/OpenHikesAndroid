@@ -148,7 +148,7 @@ class TrailWalkReviewPromptTest {
                 poster = SilentNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(

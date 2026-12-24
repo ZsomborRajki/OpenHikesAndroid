@@ -43,10 +43,13 @@ internal class LibraryBackupWriter(
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
         var opened = false
+        var holdsSomething = false
         var outcome: LibraryBackupOutcome? = null
         try {
             outcome = withContext(ioDispatcher) {
-                writeOnRecord(uriString, onProgress) { block ->
+                val document = fileIo.describe(uriString)
+                holdsSomething = document.holdsSomething == true
+                writeOnRecord(document, onProgress) { block ->
                     fileIo.write(uriString) { output ->
                         opened = true
                         block(output)
@@ -57,12 +60,14 @@ internal class LibraryBackupWriter(
             // Reported below as a failed write.
         } catch (_: SQLException) {
             // Reported below as a failed write.
-        } catch (_: SecurityException) {
-            // The provider withdrew access to the picked document.
         } finally {
             withContext(NonCancellable) {
                 if (outcome !is LibraryBackupOutcome.BackedUp) {
-                    if (opened) fileIo.delete(uriString) else fileIo.deleteIfEmpty(uriString)
+                    when {
+                        opened -> fileIo.delete(uriString)
+                        // Nothing cancels this: a provider asked for more here could hold up the next backup.
+                        !holdsSomething -> fileIo.deleteIfEmpty(uriString)
+                    }
                 }
                 journal.strikeOff()
             }
@@ -71,11 +76,10 @@ internal class LibraryBackupWriter(
     }
 
     private suspend fun writeOnRecord(
-        uriString: String,
+        document: PickedArchiveDocument,
         onProgress: (completed: Int, total: Int?) -> Unit,
         writeDocument: DocumentWriter
     ): LibraryBackupOutcome {
-        val document = fileIo.describe(uriString)
         val file = InterruptedBackupFile(document.name, isUntouchedOlderFile = document.holdsSomething == true)
         journal.record(file)
         val measured = exporter.preflight()

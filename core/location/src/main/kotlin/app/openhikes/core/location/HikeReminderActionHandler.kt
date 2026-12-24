@@ -101,7 +101,7 @@ class HikeReminderActionHandler @Inject constructor(
         }
     }
 
-    /** A recording outranks the trail, so a walk beside one stays paused, and its page is shown. */
+    /** A recording outranks the trail, so a walk beside one does not go on, and its page is shown. */
     private suspend fun resumeWalk(target: LiveUpdateActionTarget.Walk, isRecording: Boolean): HikeReminderLanding? {
         val change = if (isRecording) null else trailWalkController.resume(target.walkKey, target.walkId)
         val session = trailWalkController.sessionState.value

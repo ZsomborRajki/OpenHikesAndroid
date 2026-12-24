@@ -696,7 +696,7 @@ class DefaultRecordingControllerTest {
             hikeRepository = hikeRepository,
             journal = journal,
             notificationController = notificationController,
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             titleWords = EnglishRecordingTitleWords,
