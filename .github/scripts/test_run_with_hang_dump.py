@@ -8,6 +8,8 @@ the test ends no test JVM of a build that runs beside it.
 """
 
 import os
+import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -25,9 +27,17 @@ public class Stuck {
     }
 
     static void waitForWhatNeverComes() throws Exception {
+        java.nio.file.Files.createFile(java.nio.file.Path.of("stuck"));
         new java.util.concurrent.CountDownLatch(1).await();
     }
 }
+"""
+
+# On a busy machine the limit could be over before the JVM is up. So the wrapper finds this in place
+# of pgrep, which answers once the JVM is in the method it never leaves.
+PGREP = f"""#!/usr/bin/env bash
+until [[ -e stuck ]]; do sleep 0.1; done
+exec {shutil.which("pgrep")} "$@"
 """
 
 
@@ -38,22 +48,22 @@ class RunWithHangDumpTest(unittest.TestCase):
         self.directory = Path(directory.name)
         self.test_jvm = f"Stand-in Test Executor {uuid.uuid4()}"
 
-    def run_wrapper(self, limit_seconds, *command):
-        """Runs the wrapper to its end, which includes the end of everything that holds its output open."""
+    def run_wrapper(self, limit_seconds, *command, path=os.environ["PATH"]):
+        """The exit status, output and errors of the wrapper, once nothing holds its output open any more."""
         wrapper = subprocess.Popen(
             [str(WRAPPER), str(limit_seconds), *command],
             cwd=self.directory,
-            env={**os.environ, "TEST_JVM_PATTERN": self.test_jvm},
+            env={**os.environ, "PATH": path, "TEST_JVM_PATTERN": self.test_jvm},
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,
             text=True,
             # A process group of its own, so that whatever the wrapper leaves behind can be found.
             start_new_session=True,
         )
         self.addCleanup(self.end_group, wrapper.pid)
-        output, _ = wrapper.communicate(timeout=120)
+        output, errors = wrapper.communicate(timeout=120)
         self.assert_nothing_left_of(wrapper.pid)
-        return wrapper.returncode, output
+        return wrapper.returncode, output, errors
 
     def end_group(self, group):
         # Only a failed test leaves anything to end.
@@ -73,13 +83,13 @@ class RunWithHangDumpTest(unittest.TestCase):
             time.sleep(0.1)
 
     def test_a_command_inside_the_limit_keeps_its_output_arguments_and_success(self):
-        status, output = self.run_wrapper(3600, "bash", "-c", 'printf "[%s]" "$@"', "bash", "two words", "*")
-        self.assertEqual(0, status, output)
+        status, output, errors = self.run_wrapper(3600, "bash", "-c", 'printf "[%s]" "$@"', "bash", "two words", "*")
+        self.assertEqual(0, status, output + errors)
         self.assertEqual("[two words][*]", output)
 
     def test_a_command_that_fails_inside_the_limit_keeps_its_exit_status(self):
-        status, output = self.run_wrapper(3600, "bash", "-c", "echo failed; exit 7")
-        self.assertEqual(7, status, output)
+        status, output, errors = self.run_wrapper(3600, "bash", "-c", "echo failed; exit 7")
+        self.assertEqual(7, status, output + errors)
         self.assertEqual("failed\n", output)
 
     def test_a_test_jvm_past_the_limit_is_dumped_and_ended_and_the_build_fails(self):
@@ -93,13 +103,21 @@ class RunWithHangDumpTest(unittest.TestCase):
             encoding="utf-8",
         )
         build.chmod(0o755)
+        stand_ins = self.directory / "bin"
+        stand_ins.mkdir()
+        pgrep = stand_ins / "pgrep"
+        pgrep.write_text(PGREP, encoding="utf-8")
+        pgrep.chmod(0o755)
 
-        status, output = self.run_wrapper(3, "./build")
+        status, output, errors = self.run_wrapper(3, "./build", path=f"{stand_ins}{os.pathsep}{os.environ['PATH']}")
 
-        self.assertEqual(1, status, output)
-        self.assertRegex(output, r"::group::Thread dump 1 of test JVM \d+ after 3s")
-        self.assertRegex(output, r"::group::Thread dump 2 of test JVM \d+ after 3s")
-        self.assertIn("Stuck.waitForWhatNeverComes", output)
+        self.assertEqual(1, status, output + errors)
+        for number in (1, 2):
+            dump = re.search(
+                rf"::group::Thread dump {number} of test JVM \d+ after 3s\n(.*?)::endgroup::", output, re.DOTALL
+            )
+            self.assertIsNotNone(dump, output + errors)
+            self.assertIn("Stuck.waitForWhatNeverComes", dump.group(1), errors)
         self.assertRegex(output, r"::error::Test JVM \d+ was still running after 3s")
         self.assertIn("BUILD FAILED", output)
 
