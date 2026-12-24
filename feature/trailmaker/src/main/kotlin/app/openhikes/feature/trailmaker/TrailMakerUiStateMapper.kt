@@ -7,11 +7,10 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteColoring
-import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
-import app.openhikes.core.model.TrailDraftFoundPhotos
+import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailDraftStopPromise
@@ -20,7 +19,6 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailTravelMode
-import app.openhikes.core.model.placesOnTheLine
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.model.stopPromise
 
@@ -303,13 +301,19 @@ internal object TrailMakerUiStateMapper {
 
 /**
  * The found places the sheet lists, as the map shows them ([TrailDraftEngine.placesShown]), in the
- * order a hiker walking the line meets them, each saying whether the line passes it now.
+ * order a hiker walking the line meets them, each saying whether the line passes it. Both come from
+ * [found], so the order and *On Trail* are always about the same line.
  */
-internal fun foundPlaceRows(engine: TrailDraftEngine, shownSymbols: Set<TrailPlaceSymbol>): List<TrailFoundPlaceRow> {
-    val shown = engine.placesShown(shownSymbols)
+internal fun foundPlaceRows(
+    engine: TrailDraftEngine,
+    shownSymbols: Set<TrailPlaceSymbol>,
+    found: FoundPlacesAlongLine
+): List<TrailFoundPlaceRow> {
+    val shown = engine.placesShown(shownSymbols, among = found.places)
     if (shown.isEmpty()) return emptyList()
-    val passed = engine.placesOnTheLine(shownSymbols).mapTo(HashSet()) { it.id }
-    return TrailPlaceOrder.ordered(shown, engine.routeCoordinates).map { row ->
+    val ofShownKinds = found.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownSymbols) }
+    val passed = TrailDraftFoundPlaces.onTheLine(ofShownKinds, found.anchors).mapTo(HashSet()) { it.id }
+    return TrailPlaceOrder.ordered(shown, found.anchors).map { row ->
         TrailFoundPlaceRow(
             id = row.id,
             name = row.place.name,
@@ -320,23 +324,26 @@ internal fun foundPlaceRows(engine: TrailDraftEngine, shownSymbols: Set<TrailPla
 }
 
 /**
- * The spots *Search This Area* found photos at, as the sheet lists them, nearest the middle of the
- * searched area first, each saying whether the line passes it now.
+ * The spots *Search This Area* found photos at, as the map shows them, nearest the middle of the
+ * searched area first, each saying whether the line passes it. That alone comes from the last
+ * measurement, [passed] by photo ID, so a photo no longer held has no row; a spot is listed once
+ * one of its photos has been measured, as a found place is.
  */
 internal fun foundPhotoRows(
     spots: List<CommonsAreaPhotoGroup>,
-    route: List<RouteCoordinate>
-): List<TrailFoundPhotoRow> {
-    if (spots.isEmpty()) return emptyList()
-    val passed = TrailDraftFoundPhotos.onTheLine(spots.flatMap { it.photos }, route).mapTo(HashSet()) { it.id }
-    return spots.map { spot ->
+    passed: Map<String, Boolean>
+): List<TrailFoundPhotoRow> = spots.mapNotNull { spot ->
+    val measured = spot.photos.mapNotNull { passed[it.id] }
+    if (measured.isEmpty()) {
+        null
+    } else {
         TrailFoundPhotoRow(
             groupId = spot.id,
             coverPhotoId = spot.cover.id,
             coverFilePath = spot.cover.localFilePath,
             count = spot.count,
             capturedAtEpochMillis = spot.cover.capturedAtEpochMillis,
-            isOnTheLine = spot.photos.any { it.id in passed }
+            isOnTheLine = measured.any { it }
         )
     }
 }
