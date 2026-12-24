@@ -276,6 +276,12 @@ interface TrailWalkController {
 
     fun detachForegroundHike(hikeId: HikeId)
 
+    /**
+     * Starts following [hikeId], once the walk's first checkpoint is stored; whether it did. A caller
+     * canceled before then has taken its start back, and nothing is left of it, on disk either. After
+     * that the start is carried through, as a pause, a resume or an end is as soon as it is begun: the
+     * screen that asked may close, and what the walk is must still be what is stored of it.
+     */
     suspend fun startByHand(hikeId: HikeId): Boolean
 
     suspend fun pause(): Boolean

@@ -101,6 +101,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1410,9 +1411,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     fun onConfirmDelete(onDeleted: (HikeId) -> Unit) {
         showDeleteDialogState.value = false
         viewModelScope.launch {
-            val result = hikeRepository.deleteHike(hikeId)
+            // Also when this screen closes meanwhile: the walk along a hike that is gone ends with it.
+            val result = withContext(NonCancellable) {
+                hikeRepository.deleteHike(hikeId).onSuccess { trailWalkController.onHikeDeleted(hikeId) }
+            }
             if (result.isSuccess) {
-                trailWalkController.onHikeDeleted(hikeId)
                 routeHighlightState.clearIfHike(hikeId)
                 clearActionError()
                 onDeleted(hikeId)

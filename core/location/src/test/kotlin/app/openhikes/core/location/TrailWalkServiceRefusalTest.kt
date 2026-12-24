@@ -33,8 +33,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Android refusing the location service to a followed trail, answered only after the screen that
- * asked has closed: what is shown and stored must still be what became of the walk.
+ * A followed trail whose start, resume or restore comes to nothing only after the screen that asked
+ * has closed, because Android refuses the location service or because the hiker went Back: what is
+ * shown and stored must still be what became of the walk.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -69,6 +70,26 @@ class TrailWalkServiceRefusalTest {
 
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
         assertThat(storedPhases()).isEmpty()
+        assertThat(locationFeed.activeProfile.value).isNull()
+    }
+
+    /** The checkpoint is on disk already when the hike's sheet closes: only the word of it is still to come. */
+    @Test
+    fun aStartCanceledWhileItsCheckpointIsStoredLeavesNoWalk() = runTest {
+        val controller = createController()
+        val stored = CompletableDeferred<Unit>().also { hikeRepository.walkReplies += it }
+        val screen = launch { controller.startByHand(hike.id) }
+        runCurrent()
+        assertThat(storedPhases()).containsExactly(TrailWalkPhase.FOLLOWING)
+
+        screen.cancel()
+        stored.complete(Unit)
+        runCurrent()
+
+        assertThat(screen.isCancelled).isTrue()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(storedPhases()).isEmpty()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
         assertThat(locationFeed.activeProfile.value).isNull()
     }
 
