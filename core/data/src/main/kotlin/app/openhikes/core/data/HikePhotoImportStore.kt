@@ -97,14 +97,14 @@ internal class HikePhotoImportStore(
         capturedAtEpochMillis: Long?,
         coordinate: GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String = UUID.randomUUID().toString()
     ): Result<HikePhoto> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo save failure"))
         } else {
             val committed = runPhotoCatching {
                 val resolvedTime = resolveCameraCaptureTimestamp(rawBytes, capturedAtEpochMillis)
-                val photoId = UUID.randomUUID().toString()
                 val writeResult = photoStore.writeCameraJpeg(photoId, rawBytes)
                 val writtenFile = writeResult.getOrNull()
                 if (writtenFile == null) {
@@ -135,23 +135,9 @@ internal class HikePhotoImportStore(
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
-    ): Result<HikePhoto> = addPickedPhoto(
-        hikeId = hikeId,
-        bytes = bytes,
-        assetLocalIdentifier = assetLocalIdentifier,
-        fallbackCoordinate = fallbackCoordinate,
-        placeId = placeId,
-        selectionPlan = searchPlanLoader.newSelection(hikeId)
-    )
-
-    private suspend fun addPickedPhoto(
-        hikeId: HikeId,
-        bytes: ByteArray,
-        assetLocalIdentifier: String?,
-        fallbackCoordinate: GeoCoordinate?,
         placeId: String?,
-        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
+        photoId: String = UUID.randomUUID().toString(),
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope = searchPlanLoader.newSelection(hikeId)
     ): Result<HikePhoto> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo import failure"))
@@ -161,6 +147,7 @@ internal class HikePhotoImportStore(
                     ?.takeIf { withContext(defaultDispatcher) { canOpen(bytes) } }
                     ?: return@runPhotoCatching Result.failure(IOException("Unsupported image format"))
                 val existing = findExistingByAsset(hikeId, assetLocalIdentifier, placeId)
+                    ?: hikePhotoDao.getById(photoId)?.toDomain()
                 if (existing != null) {
                     Result.success(restoreMissingOriginal(hikeId, existing, bytes, extension))
                 } else {
@@ -171,7 +158,8 @@ internal class HikePhotoImportStore(
                         assetLocalIdentifier = assetLocalIdentifier,
                         fallbackCoordinate = fallbackCoordinate,
                         placeId = placeId,
-                        selectionPlan = selectionPlan
+                        selectionPlan = selectionPlan,
+                        photoId = photoId
                     )
                 }
             }
@@ -569,11 +557,11 @@ internal class HikePhotoImportStore(
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?,
-        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope,
+        photoId: String
     ): Result<HikePhoto> {
         val metadata = withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes) }
         val nowMillis = clock.now().toEpochMilli()
-        val photoId = UUID.randomUUID().toString()
         photoStore.writeOriginal(photoId, bytes, extension).getOrElse {
             return Result.failure(it)
         }
