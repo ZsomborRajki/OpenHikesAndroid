@@ -96,6 +96,7 @@ class WatchLanguageTest {
             ),
             atMonotonicMillis = 0L
         ),
+        distanceUnit = DistanceUnit.METRIC,
         nowMonotonicMillis = 0L
     )
 

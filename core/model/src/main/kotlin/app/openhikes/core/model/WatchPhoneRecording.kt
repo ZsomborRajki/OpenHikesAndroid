@@ -47,9 +47,10 @@ enum class WatchPhoneRecordingState(val wireKey: String) {
  * saw and refuses a press meant for one that has since ended.
  *
  * [updatedAtEpochMillis] is the phone's clock, made to go up with every reading even when that clock
- * is put back. The watch compares it only with other readings from the same phone, never with its
- * own clock. [recordingEnded] marks the idle push after an active
- * reading. An ordinary idle answer does not mark a stop.
+ * is put back. The watch compares it only with other times of the same phone's, never with its
+ * own clock. [distanceUnit] says nothing in an idle reading, and is not what the watch draws in once
+ * the phone's settings have given it one ([WatchDistanceUnit]). [recordingEnded] marks the idle push
+ * after an active reading. An ordinary idle answer does not mark a stop.
  */
 data class WatchPhoneRecording(
     val state: WatchPhoneRecordingState,

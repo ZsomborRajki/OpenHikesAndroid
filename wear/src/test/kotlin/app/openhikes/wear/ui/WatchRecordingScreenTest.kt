@@ -76,6 +76,7 @@ class WatchRecordingScreenTest {
                 AppScaffold {
                     WatchRecordingScreen(
                         isLocationOff = isLocationOff,
+                        distanceUnit = DistanceUnit.METRIC,
                         state = screenState,
                         waiting = waiting,
                         needsPermission = needsPermission,
@@ -239,7 +240,6 @@ class WatchRecordingScreenTest {
         show(
             WatchRecordingState.Interrupted(
                 distanceMeters = 2_414.0,
-                distanceUnit = DistanceUnit.METRIC,
                 stoppedAtEpochMillis = WatchRecordingFixtures.START_MILLIS + 3_600_000L,
                 refusal = WatchStartRefusal.LOCATION_OFF
             )
@@ -474,6 +474,7 @@ class WatchRecordingScreenTest {
                 AppScaffold {
                     WatchRecordingScreen(
                         state = screenState,
+                        distanceUnit = DistanceUnit.METRIC,
                         waiting = waiting,
                         needsPermission = needsPermission,
                         actions = actions,
@@ -522,6 +523,7 @@ class WatchRecordingScreenTest {
                 AppScaffold {
                     WatchRecordingScreen(
                         state = screenState,
+                        distanceUnit = DistanceUnit.METRIC,
                         waiting = waiting,
                         needsPermission = needsPermission,
                         actions = actions,
@@ -629,7 +631,7 @@ class WatchRecordingScreenTest {
     @Test
     fun aKeptWalkSaysWhenItHasReachedThePhone() {
         waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
-        show(WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0, DistanceUnit.METRIC)))
+        show(WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0)))
         composeRule.onNodeWithText("Hike kept").assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS)
             .assert(hasTextEqualTo("Waiting for your phone. It’ll go across on its own."))
@@ -647,7 +649,6 @@ class WatchRecordingScreenTest {
         show(
             WatchRecordingState.Interrupted(
                 distanceMeters = 2_414.0,
-                distanceUnit = DistanceUnit.METRIC,
                 stoppedAtEpochMillis = WatchRecordingFixtures.START_MILLIS + 3_600_000L
             )
         )
@@ -682,7 +683,7 @@ class WatchRecordingScreenTest {
 
     @Test
     fun aWalkThatCouldNotBeSavedOffersTryAgain() {
-        show(WatchRecordingState.Unsaved(2_414.0, DistanceUnit.METRIC, discardFailed = true))
+        show(WatchRecordingState.Unsaved(2_414.0, discardFailed = true))
 
         composeRule.onNodeWithText("Hike not saved").assertIsDisplayed()
         scrollTo(hasTestTag(WatchTestTags.RECORD_REFUSAL))

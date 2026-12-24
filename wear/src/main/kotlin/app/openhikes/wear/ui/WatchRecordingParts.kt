@@ -113,19 +113,21 @@ private val WatchStartRefusal.message: Int
         WatchStartRefusal.SERVICE -> R.string.record_refusal_service
     }
 
+/** What keeps the watch from its location: Android has not allowed it ([needsPermission]), or it [isOff]. */
+internal data class LocationBlock(val needsPermission: Boolean, val isOff: Boolean)
+
 /**
  * Why the last Start or Continue did nothing: [refusal], or that precise location is still not
- * allowed ([needsPermission]). One that Location stopped says so only while it is off
- * ([isLocationOff]): `true` then, and the setting takes the place of the button that was tapped,
- * until Location is on and it can work.
+ * allowed ([LocationBlock.needsPermission]). One that Location stopped says so only while it is off
+ * ([LocationBlock.isOff]): `true` then, and the setting takes the place of the button that was
+ * tapped, until Location is on and it can work.
  */
 internal fun ScalingLazyListScope.startRefusalNotes(
     refusal: WatchStartRefusal?,
-    needsPermission: Boolean,
-    isLocationOff: Boolean,
+    location: LocationBlock,
     onDismiss: () -> Unit
 ): Boolean {
-    if (needsPermission) {
+    if (location.needsPermission) {
         item {
             RecordNote(
                 stringResource(R.string.record_refusal_needs_location),
@@ -133,11 +135,11 @@ internal fun ScalingLazyListScope.startRefusalNotes(
             )
         }
     }
-    val offersSettings = refusal == WatchStartRefusal.LOCATION_OFF && isLocationOff && !needsPermission
+    val offersSettings = refusal == WatchStartRefusal.LOCATION_OFF && location.isOff && !location.needsPermission
     when (refusal) {
         null -> Unit
         WatchStartRefusal.LOCATION_OFF -> if (offersSettings) item { LocationOffNote() }
-        WatchStartRefusal.NEEDS_LOCATION -> if (!needsPermission) {
+        WatchStartRefusal.NEEDS_LOCATION -> if (!location.needsPermission) {
             item { RecordDismissibleNote(refusal.message, onDismiss) }
         }
         else -> item { RecordDismissibleNote(refusal.message, onDismiss) }
@@ -152,7 +154,7 @@ internal fun ScalingLazyListScope.startRefusalNotes(
  */
 internal fun ScalingLazyListScope.activeProblemNotes(
     state: WatchRecordingState.Active,
-    needsPermission: Boolean,
+    location: LocationBlock,
     waitsForLocation: Boolean,
     onOpenLocationSettings: () -> Unit
 ): Boolean {
@@ -165,7 +167,7 @@ internal fun ScalingLazyListScope.activeProblemNotes(
         item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
     }
     // Resume was refused precise location: the walk waits for it, and says how, below Stop.
-    val permissionRefused = state.isPaused && needsPermission
+    val permissionRefused = state.isPaused && location.needsPermission
     if (permissionRefused) {
         item {
             RecordNote(

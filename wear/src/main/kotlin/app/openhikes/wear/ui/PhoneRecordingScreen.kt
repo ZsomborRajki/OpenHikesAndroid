@@ -34,6 +34,7 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandWait
 import app.openhikes.core.model.WatchPhoneLinkState
@@ -54,6 +55,7 @@ import app.openhikes.wear.format.WatchFigureFormatter
 @Composable
 fun PhoneRecordingScreen(
     state: WatchPhoneLinkState,
+    distanceUnit: DistanceUnit,
     onPress: (WatchRecordingAction, String) -> Unit,
     onAcknowledgeRefusal: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,6 +79,7 @@ fun PhoneRecordingScreen(
             when (val display = state.display) {
                 is WatchPhoneRecordingDisplay.Active -> activeItems(
                     display = display,
+                    distanceUnit = distanceUnit,
                     nowMonotonicMillis = nowMonotonicMillis,
                     onPress = onPress,
                     onStop = { stopConfirmation.askFor(display) },
@@ -156,6 +159,7 @@ private class StopConfirmationState(
 
 private fun ScalingLazyListScope.activeItems(
     display: WatchPhoneRecordingDisplay.Active,
+    distanceUnit: DistanceUnit,
     nowMonotonicMillis: () -> Long,
     onPress: (WatchRecordingAction, String) -> Unit,
     onStop: () -> Unit,
@@ -185,7 +189,7 @@ private fun ScalingLazyListScope.activeItems(
                 text = WatchFigureFormatter.distance(
                     LocalResources.current,
                     recording.distanceMeters,
-                    recording.distanceUnit
+                    distanceUnit
                 ),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.testTag(WatchTestTags.DISTANCE)
