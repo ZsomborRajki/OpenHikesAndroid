@@ -70,6 +70,39 @@ class OpenedWeatherWarningTest {
     }
 
     @Test
+    fun itBecomesTheUpdateThatACheckOfItsPlaceLists() {
+        val end = checkNotNull(storm.endsAtEpochMillis)
+        val update = storm.copy(id = "storm-2", replacesIds = listOf("storm-1"), endsAtEpochMillis = end - 1)
+        val listed = reading(WeatherAlerts.Active(listOf(update)), later)
+        assertThat(warning.updatedBy(listed, later))
+            .isEqualTo(OpenedWeatherWarning(update, WeatherAlertOrigin(here, later), "Flatirons"))
+
+        val sameIssue = storm.copy(endsAtEpochMillis = end + 1)
+        val prolonged = warning.updatedBy(reading(WeatherAlerts.Active(listOf(sameIssue)), later), later)
+        assertThat(prolonged.endEpochMillis).isEqualTo(end + 1)
+
+        // Of several updates, the worst, and of equals the one that lasts longest.
+        val longer = update.copy(id = "storm-3", endsAtEpochMillis = end)
+        val advisory = update.copy(id = "wind-1", severity = WeatherAlertSeverity.MODERATE, endsAtEpochMillis = null)
+        val split = reading(WeatherAlerts.Active(listOf(advisory, longer, update)), later)
+        assertThat(warning.updatedBy(split, later).alert).isEqualTo(longer)
+    }
+
+    @Test
+    fun itStaysAsItIsWhereNothingChangedOrTheCheckHasNoSay() {
+        val sameAgain = storm.copy(detailsUrl = "https://forecast.weather.gov/2", replacesIds = listOf("storm-0"))
+        val update = storm.copy(id = "storm-2", replacesIds = listOf("storm-1"))
+        val away = GeoCoordinate(here.latitude + 0.01, here.longitude)
+        listOf(
+            reading(WeatherAlerts.Active(listOf(sameAgain)), later),
+            reading(WeatherAlerts.Active(listOf(update)), checkedAt - 1),
+            reading(WeatherAlerts.Active(listOf(update)), later, away),
+            reading(WeatherAlerts.Clear, later),
+            reading(null, later)
+        ).forEach { assertThat(warning.updatedBy(it, later)).isSameInstanceAs(warning) }
+    }
+
+    @Test
     fun aReadingWithNoSayInItShowsItAsCheckedWhereItCameFrom() {
         val unchecked = reading(null, later)
         val shown = warning.shownIn(unchecked, later)

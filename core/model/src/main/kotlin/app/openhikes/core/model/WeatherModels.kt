@@ -386,7 +386,11 @@ data class WeatherSnapshot(
      * Whether [warning], or an update of it, still stands in this reading at [asOfEpochMillis].
      */
     fun holdsWarning(warning: OpenedWeatherWarning, asOfEpochMillis: Long): Boolean =
-        standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty().any { alert ->
+        standingIssuesOf(warning, asOfEpochMillis).isNotEmpty()
+
+    /** [warning] and the updates of it that still stand in this reading at [asOfEpochMillis]. */
+    fun standingIssuesOf(warning: OpenedWeatherWarning, asOfEpochMillis: Long): List<WeatherAlertSummary> =
+        standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty().filter { alert ->
             alert.id == warning.id || warning.id in alert.replacesIds
         }
 
