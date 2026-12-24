@@ -78,6 +78,22 @@ class LibraryBackupProviderFailureTest {
         assertThat(phone.restore()).isEqualTo(NOTHING_NEW)
     }
 
+    /** Nothing can cancel the cleanup, so a provider slow to answer there would hold up the next backup too. */
+    @Test
+    fun theCleanupAsksNothingMoreAboutAFileAlreadyListedAsHoldingSomething() = runTest {
+        val phone = launchApp()
+        phone.importHike()
+        document.writeText("An older backup")
+        provider.listed = "My Hikes.zip" to document.length()
+        provider.onCall = { check(provider.calls == listOf("query")) { "Answers only once" } }
+
+        assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+        assertThat(provider.calls).containsExactly("query", "wt", "w").inOrder()
+        assertThat(document.readText()).isEqualTo("An older backup")
+        assertSaysNothingAtLaunch()
+    }
+
     @Test
     fun aBackupWhoseFileFailsWhileItIsWrittenIsAFailedWriteAndDeletesIt() = runTest {
         val phone = launchApp()

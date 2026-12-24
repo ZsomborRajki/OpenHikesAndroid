@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import java.io.File
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
@@ -179,26 +178,17 @@ class AndroidLibraryArchiveFileIoTest {
         }
     }
 
-    /** Reading it may mean a download, which the cleanup of a backup that never opened it would wait for. */
     @Test
-    fun aDocumentListedAsHoldingSomethingIsKeptWithoutALook() = runTest {
-        for ((listedSize, isLookedAt) in listOf(900L to false, 0L to true, null to true)) {
-            val holding = temp.newFile().apply { writeBytes(BYTES) }
-            provider.document = holding
-            provider.listed = "My Hikes.zip" to listedSize
-            provider.calls.clear()
+    fun onlyAnEmptyDocumentIsDeletedAsEmpty() = runTest {
+        val holding = temp.newFile().apply { writeBytes(BYTES) }
+        val empty = temp.newFile()
+        for (document in listOf(holding, empty)) {
+            provider.document = document
 
             fileIo().deleteIfEmpty(URI)
-
-            assertThat("r" in provider.calls).isEqualTo(isLookedAt)
-            assertThat("delete" in provider.calls).isFalse()
-            assertThat(holding.readBytes()).isEqualTo(BYTES)
         }
-        val empty: File = temp.newFile()
-        provider.document = empty
 
-        fileIo().deleteIfEmpty(URI)
-
+        assertThat(holding.readBytes()).isEqualTo(BYTES)
         assertThat(empty.exists()).isFalse()
     }
 

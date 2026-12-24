@@ -45,8 +45,7 @@ interface LibraryArchiveFileIo {
     /**
      * Removes the document at [uriString] only while it holds no bytes: the empty file the save
      * picker created for a backup refused before writing began. A file the hiker chose to replace
-     * still has its old contents and is kept: without a look, when its provider lists a size for it,
-     * as opening it could mean a download.
+     * still has its old contents and is kept.
      */
     suspend fun deleteIfEmpty(uriString: String)
 }
@@ -85,7 +84,5 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
 
     override suspend fun delete(uriString: String) = documents.delete(uriString)
 
-    override suspend fun deleteIfEmpty(uriString: String) {
-        if (describe(uriString).holdsSomething != true) documents.deleteIfEmpty(uriString)
-    }
+    override suspend fun deleteIfEmpty(uriString: String) = documents.deleteIfEmpty(uriString)
 }
