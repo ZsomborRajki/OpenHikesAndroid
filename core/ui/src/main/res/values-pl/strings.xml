@@ -290,4 +290,5 @@
     <string name="route_shape_loop">Pętla</string>
     <string name="route_shape_out_and_back">Tam i z powrotem</string>
     <string name="route_shape_point_to_point">Z punktu do punktu</string>
+    <string name="library_unavailable_notice">Nie udało się otworzyć zapisanych wędrówek. Zapisane wędrówki pozostały nietknięte.</string>
 </resources>

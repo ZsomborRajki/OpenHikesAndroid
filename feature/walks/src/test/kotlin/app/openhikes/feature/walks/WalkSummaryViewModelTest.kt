@@ -2,6 +2,8 @@ package app.openhikes.feature.walks
 
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -208,7 +210,28 @@ class WalkSummaryViewModelTest {
         assertThat(highlightState.highlight.value).isNull()
     }
 
-    private fun summaryViewModel(repository: FakeHikeRepository, walkId: String = halfWalk.id) = WalkSummaryViewModel(
+    @Test
+    fun aWalkThatCouldNotBeOpenedIsNotCalledMissing() = runTest {
+        val viewModel = summaryViewModel(
+            FakeHikeRepository(emptyList()),
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val loaded = expectMostRecentItem()
+            assertThat(loaded.isLoaded).isTrue()
+            assertThat(loaded.walk).isNull()
+            assertThat(loaded.isLibraryUnavailable).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun summaryViewModel(
+        repository: FakeHikeRepository,
+        walkId: String = halfWalk.id,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
+    ) = WalkSummaryViewModel(
         rawHikeId = hike.id.value,
         walkId = walkId,
         hikeRepository = repository,
@@ -216,7 +239,8 @@ class WalkSummaryViewModelTest {
         mapClaimCoordinator = coordinator,
         walkOverlayState = overlayState,
         routeHighlightState = highlightState,
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        libraryStorage = libraryStorage
     )
 
     private fun assertPinAt(distanceMeters: Double) {

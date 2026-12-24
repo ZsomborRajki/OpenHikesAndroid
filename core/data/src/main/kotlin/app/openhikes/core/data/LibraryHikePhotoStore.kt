@@ -64,7 +64,18 @@ internal class LibraryHikePhotoStore(
 
     override suspend fun deleteFiles(photos: List<HikePhoto>) = store().deleteFiles(photos)
 
-    override suspend fun totalStorageBytes(): Long = store().totalStorageBytes()
+    /**
+     * The kept library's photos on a temporary launch too: they still take the space, and Settings
+     * would otherwise say they take none.
+     */
+    override suspend fun totalStorageBytes(): Long {
+        val shown = store().totalStorageBytes()
+        return if (libraryStorage.isDurable()) {
+            shown
+        } else {
+            shown + DiskHikePhotoStore(durableDirectory, ioDispatcher, defaultDispatcher).totalStorageBytes()
+        }
+    }
 
     override suspend fun reclaimOrphans(
         claimedFileNames: Set<String>,

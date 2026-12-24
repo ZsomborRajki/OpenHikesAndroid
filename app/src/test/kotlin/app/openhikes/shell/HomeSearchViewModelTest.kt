@@ -2,6 +2,8 @@ package app.openhikes.shell
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraCommand
@@ -493,9 +495,23 @@ class HomeSearchViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun aLibraryThatCouldNotBeOpenedIsSaidRatherThanThatNoHikeMatches() = runTest {
+        val harness = createHarness(libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY })
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+
+        harness.viewModel.onQueryChanged("ridge")
+        harness.advanceAll(0L)
+
+        assertThat(harness.viewModel.uiState.value.query).isEqualTo("ridge")
+        assertThat(harness.viewModel.uiState.value.isLibraryUnavailable).isTrue()
+        collector.cancel()
+    }
+
     private fun createHarness(
         hikes: List<Hike> = emptyList(),
-        places: List<MapPlaceSuggestion> = emptyList()
+        places: List<MapPlaceSuggestion> = emptyList(),
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): TestHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val curatedSource = FakeCuratedTrailSource(
@@ -537,7 +553,8 @@ class HomeSearchViewModelTest {
                 mapPlaceSearchSource = placeSource,
                 mapCameraTracker = cameraTracker,
                 weatherRepository = weatherRepository,
-                defaultDispatcher = mainDispatcherRule.testDispatcher
+                defaultDispatcher = mainDispatcherRule.testDispatcher,
+                libraryStorage = libraryStorage
             )
         }
         return TestHarness(

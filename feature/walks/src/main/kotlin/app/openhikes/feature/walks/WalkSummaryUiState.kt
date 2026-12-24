@@ -32,7 +32,9 @@ data class WalkSummaryUiState(
     val canShare: Boolean = false,
     val hasHike: Boolean = false,
     val photos: List<HikePhoto> = emptyList(),
-    val isLoaded: Boolean = false
+    val isLoaded: Boolean = false,
+    /** This launch could not open the saved hikes, so what is not here is not gone. */
+    val isLibraryUnavailable: Boolean = false
 )
 
 /**

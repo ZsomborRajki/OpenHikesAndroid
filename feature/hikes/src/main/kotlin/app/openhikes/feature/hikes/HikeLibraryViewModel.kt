@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
@@ -66,7 +68,8 @@ class HikeLibraryViewModel @Inject constructor(
     private val mapFocusGate: MapFocusGate,
     private val importLandings: GpxImportLandings,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-    private val savedState: SavedStateHandle
+    private val savedState: SavedStateHandle,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     // A batch the system ended the app in the middle of is not resumed, but said: what it kept,
     // and how many files it never got to.
@@ -127,8 +130,9 @@ class HikeLibraryViewModel @Inject constructor(
         hikeRepository.hikes,
         settingsFlow,
         activityState,
-        dialogAndModeState
-    ) { rawHikes, settings, activity, transient ->
+        dialogAndModeState,
+        libraryStorage.unavailability()
+    ) { rawHikes, settings, activity, transient, isLibraryUnavailable ->
         val activeHikeId = activity.recordingHikeId ?: activity.walkedHikeId
         val isCustomOrder = HikeListOrder.isCustom(rawHikes)
         val arranged = HikeListOrder.arrange(
@@ -155,12 +159,13 @@ class HikeLibraryViewModel @Inject constructor(
             importSummary = transient.importing.summary,
             trackChoice = transient.importing.trackChoice,
             actionError = transient.actionError,
-            pendingDeleteHike = transient.pendingDeleteHike
+            pendingDeleteHike = transient.pendingDeleteHike,
+            isLibraryUnavailable = isLibraryUnavailable
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = HikeLibraryUiState()
+        initialValue = HikeLibraryUiState(isLoaded = false)
     )
 
     private val lineSketches = HikeLineSketchCache.forLibrary()

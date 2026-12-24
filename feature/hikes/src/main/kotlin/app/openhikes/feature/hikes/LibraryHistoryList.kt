@@ -39,6 +39,7 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
 import app.openhikes.core.ui.components.HikeRowOuting
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.util.Locale
 
@@ -135,6 +136,9 @@ internal fun LibraryHistoryList(
             }
             LibraryHistoryContent.Failed -> item(key = HISTORY_FAILED_ITEM_KEY, contentType = "notice") {
                 HistoryFailedCard(onRetry = onRetry)
+            }
+            LibraryHistoryContent.Unavailable -> item(key = HISTORY_UNAVAILABLE_ITEM_KEY, contentType = "notice") {
+                LibraryUnavailableNotice()
             }
             is LibraryHistoryContent.Read -> if (content.months.isEmpty()) {
                 item(key = HISTORY_EMPTY_ITEM_KEY, contentType = "notice") { HistoryEmptyCard() }
@@ -317,6 +321,7 @@ private const val PERCENT_SCALE = 100.0
 
 private const val HISTORY_LOADING_ITEM_KEY = "loading"
 private const val HISTORY_FAILED_ITEM_KEY = "failed"
+private const val HISTORY_UNAVAILABLE_ITEM_KEY = "unavailable"
 
 /** The list's key for the notice of a library with nothing hiked yet. */
 internal const val HISTORY_EMPTY_ITEM_KEY = "empty"
