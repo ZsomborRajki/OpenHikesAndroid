@@ -126,7 +126,7 @@ class PhoneRecordingTileTitleFitTest {
             hike(WatchPhoneRecordingState.RECORDING),
             hike(WatchPhoneRecordingState.PAUSED),
             WatchPhoneLinkState().phoneLost(),
-            WatchPhoneLinkState().checking().silent(),
+            WatchPhoneLinkState().checking(0L).silent(0L),
             WatchPhoneLinkState()
         )
 

@@ -971,7 +971,10 @@ own crash-safe journal and hands it to the phone's library.
   the app screen, the tile, and the ongoing activity draw from. A reading
   expires after two missed keepalives; silence after a request means nothing is
   recording; an unanswered press ends as `PHONE_UNREACHABLE` and keeps the
-  running hike on screen.
+  running hike on screen. Asked again, the phone's last answer stays on every
+  surface until the next one replaces it, unless it is as old as an expired
+  reading; that an ask is out (`isAwaitingAnswer`) is kept apart from it, and
+  the watch's own Start waits for that answer.
 - **On the watch face (`HikeComplicationService`):** a complication in short
   text, long text, and a ranged value, from the same three states as the app
   and the tile. `WatchGlanceOrder` (`:core:model`) is the one order for the

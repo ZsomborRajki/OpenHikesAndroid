@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -202,6 +203,26 @@ class WatchWalkBackgroundRetrierTest {
         assertThat(retrier.attempt()).isTrue()
 
         assertThat(phone.sent).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun anAttemptWhileThePhoneIsAskedAgainWaitsForItsAnswer() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        mirror.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
+        // The phone began recording since, and the push that said so was lost: the next ask tells.
+        mirror.requestReading()
+        runCurrent()
+
+        val again = async { retrier.attempt() }
+        runCurrent()
+        assertThat(phone.offers()).isEqualTo(0)
+        receiver.receive(reading(WatchPhoneRecordingState.RECORDING))
+
+        assertThat(again.await()).isTrue()
+        assertThat(phone.offers()).isEqualTo(0)
         assertThat(outbox.walkIds).containsExactly("walk-1")
     }
 
