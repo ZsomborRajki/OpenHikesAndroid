@@ -73,6 +73,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.map.toMapLibraryLineOverlay
 import app.openhikes.core.map.toMapRouteOverlay
+import app.openhikes.core.map.toSelectedRouteOverlay
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.AskedWalkKey
@@ -82,6 +83,7 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeMapRoute
 import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryLine
@@ -343,7 +345,7 @@ class MapShellViewModel internal constructor(
     private var hasCameraMoved = false
 
     @Volatile
-    private var latestRouteMidpoints: Map<HikeId, GeoCoordinate> = emptyMap()
+    private var latestSelectedRoute: HikeMapRoute? = null
 
     @Volatile
     private var latestVisibleLibraryLines: List<LibraryLine> = emptyList()
@@ -824,34 +826,36 @@ class MapShellViewModel internal constructor(
         }
     }
 
+    /**
+     * The selected hike's full route, the only one decoded for the map. It follows the selection
+     * alone, so a hike being edited keeps its route here while the map hides it. Until a newly
+     * selected hike's route has been read, the latest value is still about the hike before it.
+     */
+    private val selectedRouteFlow: Flow<HikeMapRoute?> = mapClaimCoordinator.activeClaim
+        .map { it?.selectedHikeId }
+        .distinctUntilChanged()
+        .flatMapLatest { hikeId -> hikeId?.let(hikeRepository::observeMapRoute) ?: flowOf(null) }
+
     private val routeOverlaysFlow = combine(
-        hikeRepository.mapRoutes,
+        selectedRouteFlow,
         hikeRepository.libraryLines,
         mapClaimCoordinator.activeClaim,
         selectedRouteShadingFlow
-    ) { routes, libraryLines, activeClaim, shading ->
-        latestRouteMidpoints = routes.mapNotNull { mapRoute ->
-            val mid = mapRoute.route.getOrNull(mapRoute.route.size / 2)?.coordinate
-            mid?.let { mapRoute.hikeId to it }
-        }.toMap()
+    ) { latestRoute, libraryLines, activeClaim, shading ->
         val isDrawingTrail = activeClaim?.routeKey == TrailMakerRoute
         val selectedHikeId = activeClaim?.selectedHikeId
         val hiddenHikeId = activeClaim?.hiddenRouteHikeId
-        val selectedOverlays = if (isDrawingTrail || selectedHikeId == null || selectedHikeId == hiddenHikeId) {
+        val selectedRoute = latestRoute?.takeIf { it.hikeId == selectedHikeId }
+        latestSelectedRoute = selectedRoute
+        val selectedOverlays = if (isDrawingTrail || selectedHikeId == hiddenHikeId) {
             emptyList()
         } else {
-            routes
-                .filter { it.hikeId == selectedHikeId }
-                .map { route ->
-                    val stretches = shading?.takeIf {
-                        it.describes(
-                            hikeId = route.hikeId,
-                            routeRevision = TrailWalkRecord.routeRevision(route.route),
-                            elevationRevision = RouteElevationRevision.of(route.route)
-                        )
-                    }?.stretches.orEmpty()
-                    route.toMapRouteOverlay(isSelected = true, shadedStretches = stretches)
-                }
+            // Until the full route has been read, the hike is selected on the map with its thinned
+            // line. A deleted hike has that line until the library's lines are read again, so it
+            // leaves the map once, whether its page has closed by then or not.
+            val selectedOverlay = selectedRoute?.toSelectedOverlay(shading)
+                ?: libraryLines.firstOrNull { it.hikeId == selectedHikeId }?.toSelectedRouteOverlay()
+            listOfNotNull(selectedOverlay)
         }
         val previewOverlays = listOfNotNull(activeClaim?.previewRoute?.takeUnless { isDrawingTrail })
         val visibleLibraryLines = if (isDrawingTrail) {
@@ -872,6 +876,18 @@ class MapShellViewModel internal constructor(
             libraryLines = visibleLibraryLines.map { it.toMapLibraryLineOverlay() }
         )
     }.flowOn(defaultDispatcher)
+
+    /** This route as the map draws the selected one, with [shading] once that is of this very route. */
+    private fun HikeMapRoute.toSelectedOverlay(shading: RouteShading?): MapRouteOverlay {
+        val stretches = shading?.takeIf {
+            it.describes(
+                hikeId = hikeId,
+                routeRevision = TrailWalkRecord.routeRevision(route),
+                elevationRevision = RouteElevationRevision.of(route)
+            )
+        }?.stretches.orEmpty()
+        return toMapRouteOverlay(isSelected = true, shadedStretches = stretches)
+    }
 
     val chromeUiState: StateFlow<MapChromeUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
@@ -1058,9 +1074,14 @@ class MapShellViewModel internal constructor(
         return when {
             hasCameraMoved -> cameraStateFlow.value.center
             highlight != null && highlight.hikeId == hikeId -> highlight.coordinate
-            else -> latestRouteMidpoints[hikeId] ?: cameraStateFlow.value.center
+            else -> middleOfSelectedRoute(hikeId) ?: cameraStateFlow.value.center
         }
     }
+
+    private fun middleOfSelectedRoute(hikeId: HikeId): GeoCoordinate? = latestSelectedRoute
+        ?.takeIf { it.hikeId == hikeId }
+        ?.route
+        ?.let { route -> route.getOrNull(route.size / 2)?.coordinate }
 
     fun latestRecordingCoordinate(): GeoCoordinate? = recordingController.trace.value.lastCoordinate
 

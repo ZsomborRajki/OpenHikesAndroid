@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -485,7 +486,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override val hikes: Flow<List<HikeSummary>> = hikesState.map { list ->
         list.filterNot { it.isRecording }.map { it.toSummary() }
     }
-    override val mapRoutes: Flow<List<HikeMapRoute>> = MutableStateFlow(emptyList())
     override val libraryLines: Flow<List<app.openhikes.core.model.LibraryLine>> = MutableStateFlow(emptyList())
     override val totalsInvalidation: Flow<Long> = MutableStateFlow(0L)
 
@@ -503,6 +503,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
         }
         emitAll(hikesState.map { list -> list.firstOrNull { it.id == hikeId } })
     }
+    override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = flowOf(null)
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { it[hikeId] }
     override fun observeWalks(hikeId: HikeId): Flow<List<app.openhikes.core.model.HikeWalk>> =
         MutableStateFlow(emptyList())

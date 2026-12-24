@@ -204,6 +204,21 @@ fun HikeMapRoute.toMapRouteOverlay(
 }
 
 /**
+ * This hike's thinned line in the look of the selected route, for as long as its full route is
+ * still being read. A pause is a gap here; the line across it comes with the full route.
+ */
+fun LibraryLine.toSelectedRouteOverlay(): MapRouteOverlay = MapRouteOverlay(
+    hikeId = hikeId,
+    walkedSegments = runs,
+    pausedSegments = emptyList(),
+    tintHex = tintHex,
+    borderHex = routeBorderHex,
+    widthDp = routeWidthDp.toFloat(),
+    linePattern = linePattern,
+    isSelected = true
+)
+
+/**
  * Thinned background polyline state for an unselected hike in the user's library, drawn faded
  * underneath the selected route on [TrailMapHost].
  */
