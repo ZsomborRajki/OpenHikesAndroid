@@ -339,11 +339,11 @@ class TrailMakerPlacesViewModelTest {
         assertThat(claim.overlay.candidates.map { it.id }).doesNotContain("hut")
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: app.openhikes.core.model.HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
-        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val saved = requireNotNull(hikeRepository.observeHike(savedId).first())
         assertThat(saved.places.map { it.osm?.elementKey }).containsExactly(spring.osm?.elementKey)
     }
 

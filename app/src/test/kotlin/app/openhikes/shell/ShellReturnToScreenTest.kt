@@ -66,6 +66,8 @@ class ShellReturnToScreenTest {
         val shortcut = controllersOn(MapHomeRoute, TrailMakerRoute, trail, detent = SheetDetent.EXPANDED)
         shortcut.openTrailMaker(exitSearch = {}, clearFocus = {})
         assertThat(shortcut.backStack.toList()).containsExactly(MapHomeRoute, TrailMakerRoute).inOrder()
+        // So a trail finished under the other screen gives way to the new one asked for.
+        assertThat(shortcut.navigator.returnedTo).isEqualTo(TrailMakerRoute)
         assertThat(shortcut.sheetDetent).isEqualTo(SheetDetent.HALF)
     }
 

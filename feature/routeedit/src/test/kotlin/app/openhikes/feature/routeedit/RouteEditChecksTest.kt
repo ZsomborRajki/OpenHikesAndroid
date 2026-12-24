@@ -93,11 +93,10 @@ class RouteEditChecksTest {
         assertThat(viewModel.uiState.value.hasChanges).isTrue()
         assertThat(viewModel.uiState.value.checks.single().check.choice).isEqualTo(RouteCheck.Choice.Gps)
 
-        var done = false
-        viewModel.onSave { done = true }
+        viewModel.onSave()
         advanceUntilIdle()
 
-        assertThat(done).isTrue()
+        assertThat(viewModel.uiState.value.saveCompleted).isTrue()
         val saved = hikeRepository.observeHike(hike.id).first()!!
         assertThat(saved.routeEdit?.isOwedALook).isFalse()
         assertThat(saved.route.map { it.coordinate }).isEqualTo(TestFixtures.REVIEWABLE_TRACE)
@@ -143,11 +142,10 @@ class RouteEditChecksTest {
         advanceUntilIdle()
 
         val revision = viewModel.uiState.value.sourcesRevision
-        var done = false
-        viewModel.onConfirmChecks(revision) { done = true }
+        viewModel.onConfirmChecks(revision)
         advanceUntilIdle()
 
-        assertThat(done).isTrue()
+        assertThat(viewModel.uiState.value.saveCompleted).isTrue()
         val saved = hikeRepository.observeHike(hike.id).first()!!
         assertThat(saved.routeEdit?.isOwedALook).isFalse()
         assertThat(saved.route).isEqualTo(hike.route)
@@ -234,10 +232,9 @@ class RouteEditChecksTest {
         verifyAllPauseGpsToggles(firstVisit, overlayState)
         firstVisit.onAction(RouteEditAction.ChooseCheck(checkId = 0, choice = RouteCheck.Choice.Matched))
         advanceUntilIdle()
-        var savedDone = false
-        firstVisit.onSave { savedDone = true }
+        firstVisit.onSave()
         advanceUntilIdle()
-        assertThat(savedDone).isTrue()
+        assertThat(firstVisit.uiState.value.saveCompleted).isTrue()
 
         verifyReopenedSavedPauseHike(hike.id, hikeRepository, overlayState, prepared)
         verifyRevertedAndReopenedPauseHike(hike.id, hikeRepository, overlayState, prepared)
@@ -299,10 +296,9 @@ class RouteEditChecksTest {
             .containsExactly(12.8317, 12.8317, 12.8318, 12.8318)
             .inOrder()
 
-        var revertedDone = false
-        secondVisit.onConfirmRevert { revertedDone = true }
+        secondVisit.onConfirmRevert()
         testScheduler.advanceUntilIdle()
-        assertThat(revertedDone).isTrue()
+        assertThat(secondVisit.uiState.value.saveCompleted).isTrue()
     }
 
     private suspend fun TestScope.verifyRevertedAndReopenedPauseHike(

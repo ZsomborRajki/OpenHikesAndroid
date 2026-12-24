@@ -37,6 +37,7 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
+import app.openhikes.core.ui.navigation.MapHomeRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -128,6 +129,7 @@ class MapShellTemporaryLibraryTest {
         val hikes = FakeHikeRepository()
 
         shellViewModel(hikes, stagedPlacePhotoStore = stagedStore) { LibraryStorageState.TEMPORARY }
+            .syncBackStack(listOf(MapHomeRoute))
         advanceUntilIdle()
 
         assertThat(leftover.exists()).isFalse()

@@ -116,10 +116,9 @@ class RouteEditPullTest {
     }
 
     private suspend fun TestScope.saveAndExportGpx(harness: Harness): Pair<Hike, List<RouteCoordinate>> {
-        var savedDone = false
-        harness.viewModel.onSave { savedDone = true }
+        harness.viewModel.onSave()
         advanceUntilIdle()
-        assertThat(savedDone).isTrue()
+        assertThat(harness.viewModel.uiState.value.saveCompleted).isTrue()
         val saved = harness.repo.observeHike(harness.hike.id).first()!!
         val exported = GpxExporter.export(saved, ZoneOffset.UTC)
         val reparsed = (GpxParser.parseSingle(exported.xml.encodeToByteArray()) as GpxParseResult.Success).value
@@ -156,7 +155,7 @@ class RouteEditPullTest {
         assertThat(reopened.uiState.value.canUndo).isTrue()
         reopened.onAction(RouteEditAction.UndoStep)
         advanceUntilIdle()
-        reopened.onSave {}
+        reopened.onSave()
         advanceUntilIdle()
         assertThat(harness.repo.observeHike(harness.hike.id).first()!!.route).isEqualTo(harness.hike.route)
     }
@@ -208,7 +207,7 @@ class RouteEditPullTest {
         val reopened = openEditor(harness.hike, harness.router, harness.overlayState, harness.repo).viewModel
         reopened.onAction(RouteEditAction.UndoStep)
         advanceUntilIdle()
-        reopened.onSave {}
+        reopened.onSave()
         advanceUntilIdle()
         assertThat(harness.repo.observeHike(harness.hike.id).first()!!.route).isEqualTo(harness.hike.route)
     }

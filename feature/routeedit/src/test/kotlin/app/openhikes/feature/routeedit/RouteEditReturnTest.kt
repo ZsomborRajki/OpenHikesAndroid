@@ -41,7 +41,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Going back past Edit Route while a save is being written: the save ends with the screen, so Back
- * and a request from outside wait for it, and the request goes on once the edit is kept.
+ * and a request from outside wait for it, and the request goes on once the edit is kept. A screen
+ * opened over the editor meanwhile is not the one that closes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -54,17 +55,14 @@ class RouteEditReturnTest {
     private val repo = FakeHikeRepository(listOf(hike)).apply { routeEditGate = write }
     private val hikeRoute = HikeDetailRoute(hike.id)
     private val editRoute = RouteEditRoute(hike.id)
+    private val askedHike = HikeDetailRoute(HikeId("asked-for"))
     private val backStack = NavBackStack<NavKey>(MapHomeRoute, hikeRoute, editRoute)
     private val navigator = OpenHikesNavigator(backStack)
     private lateinit var viewModel: RouteEditViewModel
 
     @Test
     fun aSaveUnderWayHoldsBackAndARequestForTheHikeUntilItIsKept() {
-        showBackStack()
-        composeRule.waitUntil(TIMEOUT_MILLIS) { viewModelOrNull()?.uiState?.value?.trailingCarriedOfferMeters != null }
-        composeRule.runOnUiThread { viewModel.onAction(RouteEditAction.RemoveCarriedEnd) }
-        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).performClick()
-        composeRule.waitUntil(TIMEOUT_MILLIS) { viewModel.uiState.value.isSaving }
+        startGatedSave()
 
         composeRule.runOnIdle { navigator.returnTo(hikeRoute) }
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -78,6 +76,30 @@ class RouteEditReturnTest {
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, hikeRoute).inOrder()
         val saved = runBlocking { requireNotNull(repo.observeHike(hike.id).first()) }
         assertThat(saved.distanceMeters).isLessThan(hike.distanceMeters / 2.0)
+    }
+
+    @Test
+    fun aScreenOpenedOverTheEditorStaysWhenTheSaveEndsAndTheEditorIsGoneBehindIt() {
+        startGatedSave()
+        composeRule.runOnIdle { navigator.returnTo(askedHike) }
+        composeRule.waitForIdle()
+
+        write.complete(Unit)
+        composeRule.waitUntil(TIMEOUT_MILLIS) { viewModel.uiState.value.saveCompleted }
+        composeRule.waitForIdle()
+        assertThat(backStack.lastOrNull()).isEqualTo(askedHike)
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, hikeRoute).inOrder()
+    }
+
+    private fun startGatedSave() {
+        showBackStack()
+        composeRule.waitUntil(TIMEOUT_MILLIS) { viewModelOrNull()?.uiState?.value?.trailingCarriedOfferMeters != null }
+        composeRule.runOnUiThread { viewModel.onAction(RouteEditAction.RemoveCarriedEnd) }
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).performClick()
+        composeRule.waitUntil(TIMEOUT_MILLIS) { viewModel.uiState.value.isSaving }
     }
 
     private fun viewModelOrNull(): RouteEditViewModel? = if (::viewModel.isInitialized) viewModel else null
@@ -99,7 +121,7 @@ class RouteEditReturnTest {
                         RouteEditRoute(
                             hikeId = route.hikeId,
                             onBack = { navigator.pop() },
-                            onDone = { navigator.pop() },
+                            onDone = { navigator.removeRoutesMatching { it == route } },
                             isBackRequested = navigator.backRequestedOn == route,
                             onBackRequestTaken = navigator::onBackRequestTaken,
                             viewModel = viewModel { createViewModel() }
