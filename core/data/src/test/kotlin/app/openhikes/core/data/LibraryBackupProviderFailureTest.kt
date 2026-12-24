@@ -2,7 +2,10 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
@@ -11,8 +14,11 @@ import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.FileDescriptor
 import java.io.FilterOutputStream
+import java.util.concurrent.Executor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -113,6 +119,79 @@ class LibraryBackupProviderFailureTest {
         }
     }
 
+    /** A phone that fills up takes every byte, and says that it had no room only when it is asked to sync them. */
+    @Test
+    fun aBackupThatTheStorageHadNoRoomForIsAFailedWriteAndDeletesIt() = runTest {
+        val phone = launchApp(fsync = { throw ErrnoException("fsync", OsConstants.ENOSPC) })
+        phone.importHike()
+        for (older in listOf("", "An older backup")) {
+            document.writeText(older)
+            provider.listed = "My Hikes.zip" to older.length.toLong()
+
+            assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+            assertThat(document.exists()).isFalse()
+            assertSaysNothingAtLaunch()
+        }
+    }
+
+    /** By the time the failure is cleaned up nothing holds the file any more, and it is whole. */
+    @Test
+    fun aBackupStoredJustAfterTheTimeRanOutIsAFailedWriteAndKeepsTheFile() = runTest {
+        val phone = launchApp(storing = justTooLate())
+        phone.importHike()
+
+        assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+        assertThat(provider.calls).containsExactly("query", "wt").inOrder()
+        assertThat(phone.restore()).isEqualTo(NOTHING_NEW)
+        assertSaysNothingAtLaunch()
+    }
+
+    @Test
+    fun aBackupToAFileThatAnEarlierOneStillHoldsIsAFailedWriteAndChangesNothing() = runTest {
+        val phone = launchApp(storing = {})
+        phone.importHike()
+        assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+        val earlier = document.readBytes()
+        provider.calls.clear()
+
+        assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+        assertThat(provider.calls).containsExactly("query")
+        assertThat(document.readBytes()).isEqualTo(earlier)
+        assertSaysNothingAtLaunch()
+    }
+
+    /** Storing a file that is deleted next could take long, and fail in a way that hides what went wrong. */
+    @Test
+    fun aBackupThatCannotBeFinishedSaysWhyAndIsDeletedWithoutBeingStored() = runTest {
+        var isSynced = false
+        val phone = launchApp(fsync = { isSynced = true })
+        phone.importHike()
+        // An empty file is written straight away. The library outgrows a backup after it was measured.
+        provider.listed = "My Hikes.zip" to 0L
+        provider.onCall = { call ->
+            if (call == "wt") phone.backup.archiveLimits = LibraryArchiveLimits(maxHikeRecordBytes = 1)
+        }
+
+        assertThat(phone.backUp()).isEqualTo(TOO_LARGE)
+
+        assertThat(isSynced).isFalse()
+        assertThat(document.exists()).isFalse()
+        assertSaysNothingAtLaunch()
+    }
+
+    @Test
+    fun aBackupToAPipeIsFinishedThoughItCannotBeSynced() = runTest {
+        val phone = launchApp(fsync = { throw ErrnoException("fsync", OsConstants.EINVAL) })
+        phone.importHike()
+
+        assertThat(phone.backUp()).isEqualTo(BACKED_UP_ONE)
+
+        assertThat(phone.restore()).isEqualTo(NOTHING_NEW)
+    }
+
     @Test
     fun aRestoreWhoseFileCannotBeOpenedIsUnreadableAndTheNextOneCanStart() = runTest {
         val phone = launchApp()
@@ -151,12 +230,16 @@ class LibraryBackupProviderFailureTest {
         assertThat(next.backup.state.value).isEqualTo(LibraryBackupState.Idle)
     }
 
-    private fun TestScope.launchApp(): BackupTestPhone {
+    private fun TestScope.launchApp(
+        storing: Executor = StandardTestDispatcher(testScheduler).asExecutor(),
+        fsync: (FileDescriptor) -> Unit = {}
+    ): BackupTestPhone {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        val documents = ExportDocumentWriter(context, dispatcher, storing, fsync)
         return BackupTestPhone(
             context,
             dispatcher,
-            AndroidLibraryArchiveFileIo(context, dispatcher),
+            AndroidLibraryArchiveFileIo(context, dispatcher, documents),
             applicationScope = this,
             LibraryStorage.Durable
         ).also(phones::add)
@@ -165,6 +248,7 @@ class LibraryBackupProviderFailureTest {
     private companion object {
         val WRITE_FAILED =
             LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.WRITE_FAILED)
+        val TOO_LARGE = LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
         val UNREADABLE = LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.UNREADABLE)
         val BACKED_UP_ONE = LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 0)
         val NOTHING_NEW =
