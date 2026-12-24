@@ -40,7 +40,10 @@ data class RouteEditUiState(
     val canMakeSteps: Boolean = true,
     val canFollowTrails: Boolean = false,
     val isRouting: Boolean = false,
+    /** A save, a revert or confirmed checks being written, and then until the screen has closed. */
     val isSaving: Boolean = false,
+    /** What [isSaving] wrote is kept: the screen closes and then says so. */
+    val saveCompleted: Boolean = false,
     val isLoop: Boolean = false,
     val canStartLoopAtCut: Boolean = false,
     val keptEndsMeet: Boolean = false,

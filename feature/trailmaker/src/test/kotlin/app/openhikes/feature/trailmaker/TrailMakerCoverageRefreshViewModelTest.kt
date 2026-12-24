@@ -4,7 +4,6 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
@@ -324,13 +323,12 @@ class TrailMakerCoverageRefreshViewModelTest {
         coverage.install(outward)
         advanceUntilIdle()
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         answer.complete(Unit)
         advanceUntilIdle()
 
         val saved = hikeRepository.hikes.first().single()
-        assertThat(saved.id).isEqualTo(savedId)
+        assertThat(saved.id).isEqualTo(viewModel.uiState.value.savedHikeId)
         assertThat(saved.distanceMeters).isWithin(0.01).of(shownDistance)
         assertThat(viewModel.uiState.value.followsPathsFromOfflineMaps).isFalse()
     }
@@ -347,7 +345,7 @@ class TrailMakerCoverageRefreshViewModelTest {
         // A leg still being asked makes the save wait, and the area lands meanwhile.
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
+        viewModel.onConfirmSave()
         runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
@@ -374,7 +372,7 @@ class TrailMakerCoverageRefreshViewModelTest {
         // The save waits for the way back, and the area lands meanwhile.
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
+        viewModel.onConfirmSave()
         runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
@@ -405,7 +403,7 @@ class TrailMakerCoverageRefreshViewModelTest {
         advanceUntilIdle()
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
+        viewModel.onConfirmSave()
 
         advanceUntilIdle()
 
