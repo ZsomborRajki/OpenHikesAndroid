@@ -1,5 +1,6 @@
 package app.openhikes
 
+import android.database.sqlite.SQLiteFullException
 import android.os.Looper
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.test.core.app.ApplicationProvider
@@ -35,6 +36,14 @@ class OpenHikesApplicationTest {
         ApplicationScopeCloser { shadowOf(Looper.getMainLooper()).idle() }
             .apply { track(applicationScope) }
             .close()
+    }
+
+    /** See [WorkOnFullStorageTest] for what these settings do for a phone with no storage left. */
+    @Test
+    fun aFullPhoneDoesNotEndTheAppThroughWorkManager() {
+        val refusal = IllegalStateException("The file system is in a bad state", SQLiteFullException())
+
+        checkNotNull(application.workManagerConfiguration.initializationExceptionHandler).accept(refusal)
     }
 
     @Test

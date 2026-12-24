@@ -180,7 +180,7 @@ private fun watchDistanceUnit(viewModel: DistanceUnitViewModel = hiltViewModel()
     return distanceUnit
 }
 
-/** The home list, whose rows open the screens of their own keys. */
+/** The home list, whose rows open the screens of their own keys, and whether the watch is full. */
 @Composable
 private fun HomeRoute(
     watch: WatchRecordingState,
@@ -189,8 +189,11 @@ private fun HomeRoute(
     trails: List<WatchTrail>?,
     following: TrailFollowState?,
     distanceUnit: DistanceUnit,
-    onOpen: (String) -> Unit
+    onOpen: (String) -> Unit,
+    storage: WatchStorageViewModel = hiltViewModel()
 ) {
+    val isStorageFull by storage.isFull.collectAsStateWithLifecycle()
+    OnEachShowing(storage::onShown)
     WatchHomeScreen(
         watch = watch,
         waitingCount = waiting.waitingIds.size,
@@ -201,7 +204,8 @@ private fun HomeRoute(
         onOpenRecord = { onOpen(RECORD) },
         onOpenPhone = { onOpen(PHONE) },
         onOpenFollow = { onOpen(FOLLOW) },
-        onOpenTrail = { onOpen(TRAIL_PREFIX + it) }
+        onOpenTrail = { onOpen(TRAIL_PREFIX + it) },
+        isStorageFull = isStorageFull
     )
 }
 

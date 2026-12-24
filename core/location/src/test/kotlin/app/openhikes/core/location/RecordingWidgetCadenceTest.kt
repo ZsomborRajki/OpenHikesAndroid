@@ -195,7 +195,7 @@ class RecordingWidgetCadenceTest {
                 poster = LocalFakeNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = DefaultHikeReminderController(
                 LocalFakeHikeReminderNotifier(),
                 userSettingsRepository,

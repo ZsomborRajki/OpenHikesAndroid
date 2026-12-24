@@ -19,7 +19,6 @@ import java.io.FileNotFoundException
 import java.time.Duration
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -345,9 +344,6 @@ class LibraryBackupInterruptionTest {
         backup.checkUnfinished()
         return backup.finishedOutcome()
     }
-
-    private suspend fun LibraryBackupRepository.finishedOutcome(): LibraryBackupOutcome =
-        (state.first { it is LibraryBackupState.Finished } as LibraryBackupState.Finished).outcome
 
     private fun TestScope.dismissOutcome(phone: BackupTestPhone) {
         phone.backup.dismissOutcome()

@@ -9,6 +9,8 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -24,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 
 /** Asserts a fresh install restored [hikeId]'s portable rows exactly as the source phone holds them. */
 internal suspend fun assertSamePortableRows(source: BackupTestPhone, fresh: BackupTestPhone, hikeId: String) {
@@ -123,6 +126,10 @@ internal class BackupTestPhone(
         photosDir.deleteRecursively()
     }
 }
+
+/** The outcome of the operation just started, once it has one. */
+internal suspend fun LibraryBackupRepository.finishedOutcome(): LibraryBackupOutcome =
+    (state.first { it is LibraryBackupState.Finished } as LibraryBackupState.Finished).outcome
 
 /** Documents picked in the system file picker, held in memory; a write persists what it wrote so far. */
 internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {

@@ -26,7 +26,7 @@ internal class RecordingStarts(
 ) {
     private val pending = AtomicInteger()
 
-    /** See [RecordingController.isStartPending]. */
+    /** See [DefaultRecordingController.isStartPending]. */
     val isPending: Boolean
         get() = pending.get() > 0
 
