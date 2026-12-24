@@ -119,7 +119,7 @@ class MapShellTemporaryLibraryTest {
             }
         )
         advanceUntilIdle()
-        assertThat(shell.showsFullPhoneNotice.value).isFalse()
+        assertThat(shell.showsFullPhoneNotice.value).isNull()
         assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
 
         recovery.complete(true)

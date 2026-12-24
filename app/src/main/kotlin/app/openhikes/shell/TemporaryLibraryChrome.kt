@@ -40,7 +40,8 @@ private val TemporaryLibraryParagraphSpacing = 12.dp
 /** What this launch says once about where the library is kept, and about a phone with no storage left. */
 internal class TemporaryLibraryChrome(
     val showsNotice: StateFlow<Boolean>,
-    val isPhoneFull: StateFlow<Boolean>,
+    /** Null until this launch has asked. */
+    val isPhoneFull: StateFlow<Boolean?>,
     val canRecover: StateFlow<Boolean>,
     val recovery: StateFlow<LibraryRecoveryState>,
     val onSourcePicked: (String?) -> Unit,
@@ -56,14 +57,17 @@ internal class LibraryNoticeChrome(
 )
 
 /**
- * While [isStartLost], an unfinished backup or restore is not told yet, so that neither dialog lies
- * over the other: a hiker who believes they are being recorded has to know first, and the transfer
- * stays on record until it is dismissed.
+ * One dialog at a time, so that none lies over another. While [isStartLost] nothing is told here yet: a
+ * hiker who believes they are being recorded has to know first. Then comes the storage, since a new
+ * backup needs the room, and last an unfinished backup or restore, which stays on record until it is
+ * dismissed.
  */
 @Composable
 internal fun LibraryNoticeHosts(chrome: LibraryNoticeChrome, isStartLost: Boolean) {
+    if (isStartLost) return
     TemporaryLibraryNoticeHost(chrome.temporaryLibrary)
-    if (!isStartLost) InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
+    val isPhoneFull by chrome.temporaryLibrary.isPhoneFull.collectAsStateWithLifecycle()
+    if (isPhoneFull == false) InterruptedLibraryTransferHost(chrome.transfer, chrome.onDismissInterruptedTransfer)
 }
 
 @Composable
@@ -71,7 +75,7 @@ internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
     val showsNotice by chrome.showsNotice.collectAsStateWithLifecycle()
     val isPhoneFull by chrome.isPhoneFull.collectAsStateWithLifecycle()
     if (!showsNotice) {
-        if (isPhoneFull) FullPhoneDialog(onDismiss = chrome.onDismiss)
+        if (isPhoneFull == true) FullPhoneDialog(onDismiss = chrome.onDismiss)
         return
     }
     val canRecover by chrome.canRecover.collectAsStateWithLifecycle()
@@ -86,7 +90,7 @@ internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
         } else {
             null
         },
-        isPhoneFull = isPhoneFull,
+        isPhoneFull = isPhoneFull == true,
         recovery = recovery
     )
 }
