@@ -200,7 +200,8 @@ internal class RecordingRecoverySupport(
         normalized: List<RecordingPoint>,
         automaticallyResume: Boolean
     ) {
-        runtime.stateFlow.value = runtime.stateFlow.value.copy(hasRun = true)
+        // One without points may never have run: it does from now on if Android takes its request for fixes.
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(hasRun = normalized.isNotEmpty())
         locationFeed.refreshPermissionStatus()
         val canAutoResume = automaticallyResume &&
             session.metadata.goesOnByItself(clock.now().toEpochMilli()) &&

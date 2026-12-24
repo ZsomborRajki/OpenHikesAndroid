@@ -776,6 +776,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     private suspend fun handleIncomingFix(delivered: LocationFix) {
+        // A recording's first fix can be here before the word that it runs.
+        if (outings.claim == RecordingClaim.THERE) giveWayLocked(clock.now().toEpochMilli())
         // A fix is proof enough that Location is back on, should the word of it be late.
         if (!locationFeed.isLocationOff.value) locationCameBackLocked(clock.now().toEpochMilli())
         settleEndedWalksLocked(clock.now().toEpochMilli())

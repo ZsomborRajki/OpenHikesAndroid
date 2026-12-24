@@ -303,6 +303,69 @@ class WalkGivesWayToRecordingTest {
         }
     }
 
+    /** The recording is not settled yet when the walk hears of it, and its first fix is next in line. */
+    @Test
+    fun aFixThatComesBeforeWordOfTheRecordingIsNotTheWalks() = inApp { app ->
+        assertThat(app.walk.startByHand(trail.id)).isTrue()
+        setOff(app)
+        val milestone = CompletableDeferred<Unit>().also { trails.nextPersistGate = it }
+        setOff(app, until = { trails.nextPersistGate == null })
+        val lastHeardAt = app.engine.hikeClock.now().toEpochMilli()
+        val service = CompletableDeferred<Unit>()
+        app.engine.serviceBridge.onEnsureStarted = { service.await() }
+        launch { app.recording.start() }
+        runCurrent()
+        assertThat(app.recording.state.value.hasRun).isFalse()
+        service.complete(Unit)
+        runCurrent()
+        setOff(app, fixes = 1)
+
+        milestone.complete(Unit)
+
+        assertThatOnlyTheRecordingRuns(app)
+        assertThat(trails.savedWalks().single().endedAtEpochMillis).isEqualTo(lastHeardAt)
+    }
+
+    @Test
+    fun aRecordingThatNeverRanDoesNotEndTheWalkAtTheNextLaunchEither() {
+        val journal = tempFolder.newFolder()
+        inApp(journal) { app ->
+            assertThat(app.walk.startByHand(trail.id)).isTrue()
+            setOff(app)
+            app.engine.locationFeed.startRegistrationResult = { LocationRegistrationResult.ProviderUnavailable() }
+            app.recording.start()
+            assertThat(app.recording.state.value.failure).isEqualTo(RecordingFailure.LocationUnavailable)
+        }
+
+        inApp(journal) { app ->
+            assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(app.walk.sessionState.value.isWalkActive).isTrue()
+            app.recording.discard()
+            assertThat(app.walk.resume()).isTrue()
+            assertThat(app.isFollowing).isTrue()
+        }
+    }
+
+    /** A walk can begin, and give way, before the launch has looked for one the last process left. */
+    @Test
+    fun aWalkTheStoreWouldNotEndIsNotTakenForOneAnEarlierProcessLeft() = inApp(looksForWalk = false) { app ->
+        assertThat(app.walk.startByHand(trail.id)).isTrue()
+        setOff(app)
+        trails.refusesEndings = true
+        app.startRecording()
+        app.recording.discard()
+        runCurrent()
+
+        app.walk.restoreAtLaunch()
+
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        trails.refusesEndings = false
+        app.walk.onAppForegrounded()
+        runCurrent()
+        assertThat(trails.savedWalks()).hasSize(1)
+        assertThat(trails.getOpenWalksInProgress().getOrThrow()).isEmpty()
+    }
+
     private suspend fun TestScope.assertThatOnlyTheRecordingRuns(app: HikeReminderLaunch) {
         runCurrent()
         assertThat(app.recording.state.value.isRunning).isTrue()
@@ -362,6 +425,7 @@ class WalkGivesWayToRecordingTest {
     private fun inApp(
         journalDir: File = tempFolder.newFolder(),
         junctions: CountedJunctions = CountedJunctions(),
+        looksForWalk: Boolean = true,
         test: suspend TestScope.(HikeReminderLaunch) -> Unit
     ) = runTest {
         val app = HikeReminderLaunch(
@@ -374,7 +438,8 @@ class WalkGivesWayToRecordingTest {
             junctionProvider = junctions
         )
         try {
-            app.openShell()
+            app.recording.recoverOpenSession()
+            if (looksForWalk) app.walk.restoreAtLaunch()
             test(app)
         } finally {
             app.end()

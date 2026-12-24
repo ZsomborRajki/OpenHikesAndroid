@@ -488,6 +488,8 @@ internal class TrailWalkRuntimeState(
         writeOwedEnding()
     }
 
+    fun owesEndingOf(record: TrailWalkRecord): Boolean = owedEnding?.record?.durableWalkId == record.durableWalkId
+
     suspend fun writeOwedEnding() {
         val owed = owedEnding ?: return
         hikeRepository.finishWalk(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->

@@ -62,8 +62,9 @@ data class RecordingSessionState(
     val isLocationConfirmed: Boolean = false,
     /**
      * Whether this recording ever ran: it had the service and location at least once, or was brought
-     * back from the journal as one under way. It stays so while paused, failed or being saved. One
-     * that never ran may still come to nothing, even once its failure is dismissed and it reads paused.
+     * back from the journal, still under way, with points in it. It stays so while paused, failed or
+     * being saved. One that never ran may still come to nothing, even once its failure is dismissed
+     * and it reads paused.
      */
     val hasRun: Boolean = false,
     /**

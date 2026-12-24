@@ -29,7 +29,10 @@ internal class TrailWalkRecoverySupport(
 ) {
     suspend fun restoreAtLaunchLocked() {
         val openWalks = hikeRepository.getOpenWalksInProgress().getOrNull().orEmpty()
-        val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis } ?: return
+        val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis }
+            // One that began and gave way in this process already is over, though still on disk.
+            ?.takeUnless(runtime::owesEndingOf)
+            ?: return
         val alreadyFinished = hikeRepository.observeWalk(newest.durableWalkId).first()
         val hike = if (alreadyFinished == null) {
             hikeRepository.observeHike(HikeId(newest.hikeId)).first()
