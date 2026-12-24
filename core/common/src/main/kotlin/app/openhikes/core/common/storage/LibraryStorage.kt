@@ -77,6 +77,13 @@ fun interface LibraryStorage {
     /** Whether SQLite reported corruption and recovery from a verified backup is available. */
     suspend fun canRecoverCorruption(): Boolean = false
 
+    /**
+     * Whether the phone has no storage left to speak of. That alone can keep the databases from
+     * opening, and on a launch that did open them nothing can be saved, so the hiker is told of it
+     * on either. Space comes and goes while the app runs: each call looks again.
+     */
+    suspend fun isPhoneFull(): Boolean = false
+
     companion object {
         const val PHOTO_DIRECTORY_NAME = "hike_photos"
 

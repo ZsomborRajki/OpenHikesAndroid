@@ -43,6 +43,7 @@ object WatchTestTags {
     const val LOCATION_SETTINGS = "watch_location_settings"
 
     const val RECORD_HIKE = "watch_home_record_hike"
+    const val HOME_STORAGE_NOTE = "watch_home_storage_note"
     const val PHONE_HIKE = "watch_home_phone_hike"
     const val FOLLOWING = "watch_home_following"
     const val TRAILS_EMPTY = "watch_home_trails_empty"
