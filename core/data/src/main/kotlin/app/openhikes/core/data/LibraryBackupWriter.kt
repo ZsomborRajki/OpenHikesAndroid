@@ -57,8 +57,6 @@ internal class LibraryBackupWriter(
             // Reported below as a failed write.
         } catch (_: SQLException) {
             // Reported below as a failed write.
-        } catch (_: SecurityException) {
-            // The provider withdrew access to the picked document.
         } finally {
             withContext(NonCancellable) {
                 if (outcome !is LibraryBackupOutcome.BackedUp) {

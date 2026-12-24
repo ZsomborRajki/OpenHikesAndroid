@@ -1,7 +1,6 @@
 package app.openhikes.core.data
 
 import android.content.Context
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.database.getLongOrNull
 import androidx.core.database.getStringOrNull
@@ -23,7 +22,9 @@ data class PickedArchiveDocument(val name: String?, val holdsSomething: Boolean?
 
 /**
  * Injectable seam streaming a library backup to and from a document the hiker picked in the
- * system file picker. Every call runs on the I/O dispatcher and throws [IOException] on failure.
+ * system file picker. Every call runs on the I/O dispatcher. A document that cannot be opened, read,
+ * written, or closed throws an [IOException], whatever its provider threw; what a block throws of its
+ * own comes through as it is.
  */
 interface LibraryArchiveFileIo {
     /** Opens [uriString] for writing from the start and hands the stream to [block]. */
@@ -44,7 +45,8 @@ interface LibraryArchiveFileIo {
     /**
      * Removes the document at [uriString] only while it holds no bytes: the empty file the save
      * picker created for a backup refused before writing began. A file the hiker chose to replace
-     * still has its old contents and is kept.
+     * still has its old contents and is kept: without a look, when its provider lists a size for it,
+     * as opening it could mean a download.
      */
     suspend fun deleteIfEmpty(uriString: String)
 }
@@ -53,20 +55,15 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : LibraryArchiveFileIo {
+    private val documents = ExportDocumentWriter(context, ioDispatcher)
+
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T =
-        withContext(ioDispatcher) {
-            val uri = uriString.toUri()
-            val resolver = context.contentResolver
-            val stream = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
-                ?: resolver.openOutputStream(uri, "w")
-                ?: throw IOException("Unable to open the backup for writing")
-            stream.use { output -> block(output).also { output.flush() } }
-        }
+        documents.replace(uriString, orWithoutTruncating = true, block)
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T = withContext(ioDispatcher) {
-        val stream = context.contentResolver.openInputStream(uriString.toUri())
+        val document = askProvider { context.contentResolver.openInputStream(uriString.toUri()) }
             ?: throw IOException("Unable to open the backup for reading")
-        stream.buffered().use { input -> block(input) }
+        ProviderInputStream(document).buffered().use { input -> block(input) }
     }
 
     override suspend fun describe(uriString: String): PickedArchiveDocument = withContext(ioDispatcher) {
@@ -86,19 +83,9 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
         }.getOrNull() ?: PickedArchiveDocument(name = null, holdsSomething = null)
     }
 
-    override suspend fun delete(uriString: String) {
-        withContext(ioDispatcher) {
-            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uriString.toUri()) }
-        }
-    }
+    override suspend fun delete(uriString: String) = documents.delete(uriString)
 
     override suspend fun deleteIfEmpty(uriString: String) {
-        withContext(ioDispatcher) {
-            val uri = uriString.toUri()
-            val isEmpty = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.read() < 0 }
-            }.getOrNull() == true
-            if (isEmpty) runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-        }
+        if (describe(uriString).holdsSomething != true) documents.deleteIfEmpty(uriString)
     }
 }
