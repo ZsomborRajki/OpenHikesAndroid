@@ -14,6 +14,7 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailDraftFoundPhotos
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -36,6 +37,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -90,7 +92,7 @@ class TrailMakerPhotosViewModelTest {
     private val places = FakeTrailPointSource(placesList = emptyList())
     private var stopGround = FakeTrailStopGround()
 
-    private fun TestScope.openMaker(): TrailMakerViewModel {
+    private fun TestScope.openMaker(dispatcher: CoroutineDispatcher = testDispatcher): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = draftRepository,
             hikeRepository = hikeRepository,
@@ -109,7 +111,7 @@ class TrailMakerPhotosViewModelTest {
             trailDraftOverlayState = draftOverlay,
             draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
             placeSources = TrailMakerPlaceSources(places, placesOverlay, camera, photos, staging),
-            defaultDispatcher = testDispatcher
+            defaultDispatcher = dispatcher
         )
         advanceUntilIdle()
         return viewModel
@@ -143,6 +145,40 @@ class TrailMakerPhotosViewModelTest {
         val rows = viewModel.uiState.value.places.photoRows
         assertThat(rows.map { it.count to it.isOnTheLine }).containsExactly(1 to true, 3 to false)
         assertThat(viewModel.uiState.value.places.notice).isNull()
+    }
+
+    @Test
+    fun aPhotoANewerSearchPushesOutLosesItsRowBeforeTheOthersAreMeasured() = runTest(testDispatcher) {
+        val measuring = HoldingDispatcher(testDispatcher)
+        val viewModel = openMaker(dispatcher = measuring)
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val coversAtFirst = viewModel.uiState.value.places.photoRows.map { it.coverPhotoId }
+        assertThat(coversAtFirst).containsExactly(lakeshore.id, ridgeA.id).inOrder()
+
+        // One more than fits beside the four held, so the oldest goes.
+        val elsewhere = List(TrailDraftFoundPhotos.MAXIMUM_HELD - 3) { index ->
+            photo(pageId = 100 + index, at = GeoCoordinate(47.7600 + index * 0.001, 12.8600))
+        }
+        val gate = CompletableDeferred<Unit>()
+        photos.areaPhotos = elsewhere
+        photos.beforeAreaAnswer = { gate.await() }
+        tapSearchThisArea()
+        advanceUntilIdle()
+        // The places have answered, so what runs in the background next is the photos' measurement.
+        measuring.holdsNext = true
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(photoPins).hasSize(1 + elsewhere.size)
+        assertThat(viewModel.uiState.value.places.photoRows.map { it.coverPhotoId to it.isOnTheLine })
+            .containsExactly(ridgeA.id to false)
+
+        requireNotNull(measuring.held).run()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.photoRows.map { it.coverPhotoId })
+            .containsExactlyElementsIn(listOf(ridgeA.id) + elsewhere.map { it.id })
+            .inOrder()
     }
 
     @Test
