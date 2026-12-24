@@ -20,7 +20,7 @@ class TrailDraftEngine {
     private var _places: List<TrailPoint> = emptyList()
     private val memo = TrailLegMemo()
     private val choices = LinkedHashMap<TrailLegEnds, TrailLegChoice>()
-    private val heldWays = mutableMapOf<TrailLegEnds, TrailHeldWay>()
+    private val heldWays = TrailHeldWays()
 
     val waypoints: List<TrailWaypoint>
         get() = _waypoints
@@ -179,18 +179,13 @@ class TrailDraftEngine {
         _waypoints = if (addition.prepend) addition.points + _waypoints else _waypoints + addition.points
         _startIsOpen = false
         if (addition.closes) _returnsToStart = true
-        var from = 0.0
-        for (way in addition.ways) {
-            if (waiting) {
-                val to = from + way.distanceMeters
-                heldWays[way.ends] = TrailHeldWay(addition, way, from, to)
-                from = to
-            } else {
-                choices[way.ends] = way
-                memo.remember(way.asLeg(""))
-            }
-        }
+        if (waiting) heldWays.hold(addition) else addition.ways.forEach(::choose)
         rebuildLegs()
+    }
+
+    private fun choose(way: TrailLegChoice) {
+        choices[way.ends] = way
+        memo.remember(way.asLeg(""))
     }
 
     /**
@@ -199,7 +194,7 @@ class TrailDraftEngine {
      */
     internal fun liftTrace(addition: TrailAddition): List<TrailWaypoint>? {
         val current = addition.unchangedPoints(this) ?: return null
-        val held = takeHeldWays(addition)
+        val held = heldWays.take(addition)
         _waypoints = if (addition.prepend) _waypoints.drop(current.size) else _waypoints.dropLast(current.size)
         if (addition.closes) _returnsToStart = false
         _startIsOpen = _waypoints.size == 1 && addition.startWasOpen
@@ -216,26 +211,15 @@ class TrailDraftEngine {
      * follow paths, which draws every leg straight, the line's bends become stops instead.
      */
     internal fun settleHeldWays(addition: TrailAddition, trace: TrailTrace) {
-        val held = takeHeldWays(addition)
+        val held = heldWays.take(addition)
         val found = trace.withGapsAsDrawn(addition.stroke)
         for (line in held.values) {
             val way = line.along(found)
-            choices[way.ends] = way
-            if (!way.hasUncheckedAccess) memo.remember(way.asLeg(""))
+            if (way.hasUncheckedAccess) choices[way.ends] = way else choose(way)
         }
-        if (!_snapsToPaths) {
-            _waypoints = _waypoints.flatMapIndexed { index, stop ->
-                listOf(stop) + _legs.getOrNull(index)?.let { held[it.ends] }?.bends().orEmpty()
-            }
-        }
+        if (!_snapsToPaths) _waypoints = held.withBends(_waypoints, _legs)
         _legs = _legs.filterNot { it.ends in held }
         rebuildLegs()
-    }
-
-    private fun takeHeldWays(addition: TrailAddition): Map<TrailLegEnds, TrailHeldWay> {
-        val taken = heldWays.filterValues { it.addition === addition }
-        heldWays -= taken.keys
-        return taken
     }
 
     /**
@@ -243,8 +227,7 @@ class TrailDraftEngine {
      * drawn in as the way chosen for it, so asking again offers a path and never straightens it.
      */
     internal fun refuseHeldWays(outage: TrailLegOutage) {
-        val held = heldWays.toMap()
-        heldWays.clear()
+        val held = heldWays.take()
         for ((ends, line) in held) choices[ends] = line.way.copy(hasUncheckedAccess = true)
         publish(_legs.map { leg -> if (leg.ends in held) leg.copy(snap = TrailLegSnap.Refused(outage)) else leg })
     }
@@ -366,8 +349,7 @@ class TrailDraftEngine {
 
     fun insert(coordinate: GeoCoordinate, intoLegAt: Int, name: String = "") {
         val ends = _legs.getOrNull(intoLegAt)?.ends ?: return
-        // The whole way stays beside its halves, and is the leg again if the stop is removed.
-        heldWays[ends]?.splitAt(coordinate)?.forEach { heldWays[it.way.ends] = it }
+        heldWays.split(ends, coordinate)
         val updated = _waypoints.toMutableList()
         updated.add(intoLegAt + 1, TrailWaypoint.at(coordinate, name = name))
         _waypoints = updated

@@ -47,9 +47,49 @@ internal class TrailHeldWay(
         return if (hasGap) settled.copy(hasUncheckedAccess = true) else settled
     }
 
-    /** The bends between the leg's two stops, as stops: without paths a line is straight between stops. */
+    /** The bends between the leg's two stops, as stops. */
     fun bends(): List<TrailWaypoint> =
         addition.stroke.simplify(way.coordinates).drop(1).dropLast(1).map { TrailWaypoint.at(it) }
+}
+
+/** The held legs of every line on the route that still waits for its paths. */
+internal class TrailHeldWays {
+    private val ways = mutableMapOf<TrailLegEnds, TrailHeldWay>()
+
+    operator fun get(ends: TrailLegEnds): TrailHeldWay? = ways[ends]
+
+    operator fun contains(ends: TrailLegEnds) = ends in ways
+
+    fun hold(addition: TrailAddition) {
+        var from = 0.0
+        for (way in addition.ways) {
+            val to = from + way.distanceMeters
+            ways[way.ends] = TrailHeldWay(addition, way, from, to)
+            from = to
+        }
+    }
+
+    /** The whole way stays beside its halves, and is the leg again if [stop] is removed. */
+    fun split(ends: TrailLegEnds, stop: GeoCoordinate) {
+        ways[ends]?.splitAt(stop)?.forEach { ways[it.way.ends] = it }
+    }
+
+    /** Stops holding the legs of [addition], or of every line, and answers them. */
+    fun take(addition: TrailAddition? = null): Map<TrailLegEnds, TrailHeldWay> {
+        val taken = ways.filterValues { addition == null || it.addition === addition }
+        ways -= taken.keys
+        return taken
+    }
+
+    fun clear() = ways.clear()
+}
+
+/** The [stops] with the bends of these legs among them: without paths a line is straight between stops. */
+internal fun Map<TrailLegEnds, TrailHeldWay>.withBends(
+    stops: List<TrailWaypoint>,
+    legs: List<TrailLeg>
+): List<TrailWaypoint> = stops.flatMapIndexed { index, stop ->
+    listOf(stop) + legs.getOrNull(index)?.let { this[it.ends] }?.bends().orEmpty()
 }
 
 /**
