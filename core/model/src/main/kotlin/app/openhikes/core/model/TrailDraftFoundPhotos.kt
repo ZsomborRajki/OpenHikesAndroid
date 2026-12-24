@@ -62,13 +62,18 @@ object TrailDraftFoundPhotos {
      * The photos [route] passes, as a save keeps them: within [CommonsTrailPhotos.CORRIDOR_METERS]
      * of the line, each pinned onto it and carrying its distance along it, in walking order. The
      * rule a curated trail's photos follow, so a photo saved from either reads the same on the
-     * hike; the summit across the valley is not a picture of this walk.
+     * hike; the summit across the valley is not a picture of this walk. [checkActive] can end the
+     * work between two photos; see [CommonsTrailPhotos.placed].
      */
-    fun onTheLine(photos: List<CommonsTrailPhoto>, route: List<RouteCoordinate>): List<CommonsTrailPhoto> {
+    fun onTheLine(
+        photos: List<CommonsTrailPhoto>,
+        route: List<RouteCoordinate>,
+        checkActive: () -> Unit = {}
+    ): List<CommonsTrailPhoto> {
         if (route.size < 2 || photos.isEmpty()) return emptyList()
         val byPage = photos.associateBy { it.pageId }
         val candidates = photos.map { CommonsPhotoCandidate(pageId = it.pageId, coordinate = it.coordinate) }
-        return CommonsTrailPhotos.placed(candidates, RouteProfile.from(route))
+        return CommonsTrailPhotos.placed(candidates, RouteProfile.from(route), checkActive)
             .sortedWith(compareBy<CommonsTrailPhotos.Placed> { it.distanceAlongRouteMeters }.thenBy { it.pageId })
             .mapNotNull { placed ->
                 byPage[placed.pageId]?.copy(

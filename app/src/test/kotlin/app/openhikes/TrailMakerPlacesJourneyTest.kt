@@ -93,9 +93,7 @@ class TrailMakerPlacesJourneyTest {
                 renderer.lastTrailPlacesOverlay.value?.candidates?.single { it.name == "Thumsee Kopf" }
             )
             // Every pin has a row in the sheet that TalkBack can reach.
-            composeRule.onNodeWithTag(OpenHikesTestTags.trailMakerFoundPlace(kopf.id))
-                .performScrollTo()
-                .assertIsDisplayed()
+            composeRule.scrollTrailMakerToFoundRow(OpenHikesTestTags.trailMakerFoundPlace(kopf.id))
 
             // The pin's card offers the place as a stop, named after it, before the way back.
             composeRule.runOnIdle { renderer.simulateCandidatePinTap(kopf.id) }

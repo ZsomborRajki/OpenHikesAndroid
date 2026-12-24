@@ -93,9 +93,7 @@ class TrailMakerPhotosJourneyTest {
             assertThat(pins.map { it.count }).containsExactly(1, 3)
             val group = pins.single { it.count == 3 }
             // Every pin has a row TalkBack can reach.
-            composeRule.onNodeWithTag(TrailPhotoTestTags.trailMakerFoundPhoto(group.groupId))
-                .performScrollTo()
-                .assertIsDisplayed()
+            composeRule.scrollTrailMakerToFoundRow(TrailPhotoTestTags.trailMakerFoundPhoto(group.groupId))
 
             // The pin's card: the picture with its credit, paging through the photos taken there.
             composeRule.runOnIdle { renderer.simulateTrailDraftPhotoPinTap(group.groupId) }

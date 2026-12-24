@@ -217,14 +217,14 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             start = ScreenHorizontalPadding,
             end = ScreenHorizontalPadding,
             top = TopBarPaddingVertical,
-            bottom = BottomContentPadding
-        ),
-        verticalArrangement = Arrangement.spacedBy(SectionSpacing)
+            // The last section brings the rest; see [section].
+            bottom = BottomContentPadding - SectionSpacing
+        )
     ) {
         temporaryStorageNoticeItem(uiState.isTemporaryStorage)
 
         drawingHintItem(uiState.drawing)
-        item(key = "travel_mode") {
+        section(key = "travel_mode") {
             TrailTravelModeBar(
                 // Until the kept drawing is read, no mode is known to be its own.
                 selectedMode = uiState.travelMode.takeUnless { uiState.isRestoring },
@@ -233,7 +233,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             )
         }
 
-        item(key = "route_card") {
+        section(key = "route_card") {
             TrailRouteCard(
                 uiState = uiState,
                 onAction = onAction
@@ -241,7 +241,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
         }
 
         uiState.activeTip?.let { tip ->
-            item(key = "maker_tip") {
+            section(key = "maker_tip") {
                 FirstRunTipCard(
                     tip = tip,
                     onDismiss = { onAction(TrailMakerAction.DismissTip(tip)) }
@@ -250,7 +250,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
         }
 
         if (uiState.canSnapToPaths) {
-            item(key = "follow_paths") {
+            section(key = "follow_paths") {
                 FollowPathsCard(
                     snapsToPaths = uiState.snapsToPaths,
                     enabled = uiState.isEditingEnabled,
@@ -259,10 +259,10 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             }
         }
 
-        trailMakerPlacesItem(uiState, onAction)
+        trailMakerPlacesItems(uiState, endSpacing = SectionSpacing, onAction = onAction)
 
         if (uiState.showsColoringSection) {
-            item(key = "on_map") {
+            section(key = "on_map") {
                 TrailMapColoringCard(
                     routeColoring = uiState.routeColoring,
                     isElevationAvailable = uiState.isElevationColoringAvailable,
@@ -274,9 +274,21 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
     }
 }
 
+/**
+ * One section of the list with the gap under it. The list spaces nothing itself, because the found
+ * places are one card made of many items ([trailMakerPlacesItems]).
+ */
+private fun LazyListScope.section(key: String, content: @Composable () -> Unit) {
+    item(key = key) {
+        Box(modifier = Modifier.padding(bottom = SectionSpacing)) {
+            content()
+        }
+    }
+}
+
 private fun LazyListScope.drawingHintItem(drawing: Boolean) {
     if (drawing) {
-        item(key = "drawing_hint") {
+        section(key = "drawing_hint") {
             Text(
                 text = stringResource(R.string.trail_draw_hint),
                 style = MaterialTheme.typography.bodyMedium,
@@ -289,7 +301,7 @@ private fun LazyListScope.drawingHintItem(drawing: Boolean) {
 
 private fun LazyListScope.temporaryStorageNoticeItem(isTemporaryStorage: Boolean) {
     if (!isTemporaryStorage) return
-    item(key = "temporary_storage_notice") {
+    section(key = "temporary_storage_notice") {
         TrailMakerTemporaryStorageNotice()
     }
 }
