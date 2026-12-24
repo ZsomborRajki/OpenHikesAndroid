@@ -37,6 +37,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import java.io.File
 import java.time.ZoneId
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -290,21 +291,31 @@ interface HikeRepository {
 
     suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit>
 
+    /**
+     * Stores a picture as a photo of [hikeId] under [photoId], a UUID. A caller that chooses it can
+     * tell later whether the picture is on the hike, and storing it again makes no second photo.
+     */
     suspend fun addCameraPhoto(
         hikeId: HikeId,
         rawBytes: ByteArray,
         capturedAtEpochMillis: Long? = null,
         coordinate: GeoCoordinate? = null,
         placeId: String? = null,
-        saveToSystemLibrary: Boolean = false
+        saveToSystemLibrary: Boolean = false,
+        photoId: String = UUID.randomUUID().toString()
     ): Result<HikePhoto>
 
+    /**
+     * Stores a library picture as a photo of [hikeId], under [photoId] as in [addCameraPhoto]. One
+     * the hike already holds under [assetLocalIdentifier] stays the photo it is, with its own id.
+     */
     suspend fun addPickedPhoto(
         hikeId: HikeId,
         bytes: ByteArray,
         assetLocalIdentifier: String? = null,
         fallbackCoordinate: GeoCoordinate? = null,
-        placeId: String? = null
+        placeId: String? = null,
+        photoId: String = UUID.randomUUID().toString()
     ): Result<HikePhoto>
 
     suspend fun addPickedPhotoUri(
