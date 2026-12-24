@@ -1,5 +1,7 @@
 package app.openhikes.core.data
 
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryDigest
@@ -75,6 +77,7 @@ class OfflineCountryWorkReconciliationTest {
             harness.repository.downloadCountry("AT")
             assertThat(harness.repository.state.value.downloads["AT"]?.phase)
                 .isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
+            assertThat(harness.scheduler.isHeldBack("AT", harness.networkPolicy.conditions.value)).isTrue()
             assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
 
             // Process is reclaimed and Offline Maps reopens before unmetered Wi-Fi returns.
@@ -95,6 +98,58 @@ class OfflineCountryWorkReconciliationTest {
         } finally {
             harness.archives.close()
         }
+    }
+
+    /**
+     * Ten percent left, no charger and Battery Saver off: the row says that the country is downloading, so
+     * WorkManager must have nothing to wait for, at the tap, after a relaunch, between slices and in an update.
+     */
+    @Test
+    fun aLowBatteryHoldsBackNoQueuedWorkWhoseRowSaysItIsDownloading() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = buildArchive("austria-low-battery".encodeToByteArray())
+        val update = buildArchive("austria-low-battery-update".encodeToByteArray())
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(buildCountry("AT", "20261117", archive))),
+            payloads = mapOf("AT-20261117.pmtiles" to archive, "AT-20261201.pmtiles" to update)
+        )
+        val harness = createHarness(server, dispatcher)
+        try {
+            harness.scheduler.isBatteryLow = true
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+            harness.assertDownloadingWithNothingToWaitFor(harness.repository)
+
+            // The app is closed and opened again before the work ran.
+            val reopened = harness.newRepository()
+            reopened.start()
+            harness.assertDownloadingWithNothingToWaitFor(reopened)
+
+            // The first slice ends, and the next one is queued as the worker queues it.
+            harness.executor.maxAttemptBytes = 40L
+            val slice = reopened.runScheduledDownloadStep("AT")
+            assertThat(slice.result).isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+            reopened.continueScheduledDownload("AT", slice.attemptId) {
+                harness.scheduler.enqueueContinuation("AT", slice.delayMillis, slice.tryAtEpochMillis)
+            }
+            harness.assertDownloadingWithNothingToWaitFor(reopened)
+            harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+
+            server.manifest = OfflineCountryManifest(1, listOf(buildCountry("AT", "20261201", update)))
+            reopened.refreshCatalog()
+            reopened.downloadCountry("AT")
+            harness.assertDownloadingWithNothingToWaitFor(reopened)
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.state.value.installed["AT"]?.country?.build).isEqualTo("20261201")
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    private fun Harness.assertDownloadingWithNothingToWaitFor(repository: DefaultOfflineCountryRepository) {
+        assertThat(repository.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+        assertThat(scheduler.isHeldBack("AT", networkPolicy.conditions.value)).isFalse()
     }
 
     @Test
@@ -699,6 +754,8 @@ class OfflineCountryWorkReconciliationTest {
         val cancelledIds = mutableListOf<String>()
         val operations = mutableListOf<String>()
         val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
+        private val requests = mutableMapOf<String, OneTimeWorkRequest>()
+        var isBatteryLow = false
         var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
         var onEnqueue: (suspend (String) -> OfflineDownloadEnqueueResult)? = null
         var failingLookups = 0
@@ -709,6 +766,7 @@ class OfflineCountryWorkReconciliationTest {
             val result = onEnqueue?.invoke(countryId) ?: nextEnqueueResult
             if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
                 workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+                requests[countryId] = WorkManagerOfflineCountryDownloadScheduler.buildWorkRequest(countryId)
             }
             return result
         }
@@ -720,7 +778,17 @@ class OfflineCountryWorkReconciliationTest {
         ): OfflineDownloadEnqueueResult {
             operations.add("continue $countryId")
             workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            requests[countryId] =
+                WorkManagerOfflineCountryDownloadScheduler.buildWorkRequest(countryId, delayMillis, tryAtEpochMillis)
             return OfflineDownloadEnqueueResult.ENQUEUED
+        }
+
+        /** Whether WorkManager waits with [countryId]'s work, by the constraints of the app's own request. */
+        fun isHeldBack(countryId: String, network: TileNetworkConditions): Boolean {
+            val constraints = requests.getValue(countryId).workSpec.constraints
+            val waitsForNetwork = constraints.requiredNetworkType == NetworkType.UNMETERED &&
+                (!network.isOnline || network.isMetered)
+            return waitsForNetwork || (constraints.requiresBatteryNotLow() && isBatteryLow)
         }
 
         override suspend fun workState(countryId: String): OfflineDownloadWorkState {

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.BackoffPolicy
 import androidx.work.Configuration
+import androidx.work.Constraints
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkerFactory
@@ -71,14 +72,14 @@ class OfflineCountryDownloadWorkerTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun workRequestEnforcesUnmeteredNetworkAndBatteryNotLowConstraints() {
+    fun workRequestWaitsForAnUnmeteredNetworkAndNothingElse() {
         val request = WorkManagerOfflineCountryDownloadScheduler.buildWorkRequest("AT")
-        assertThat(request.workSpec.constraints.requiredNetworkType).isEqualTo(NetworkType.UNMETERED)
-        assertThat(request.workSpec.constraints.requiresBatteryNotLow()).isTrue()
+        assertThat(request.workSpec.constraints)
+            .isEqualTo(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
         assertThat(request.workSpec.input.getString(OfflineCountryDownloadWorker.KEY_COUNTRY_ID)).isEqualTo("AT")
         assertThat(request.workSpec.initialDelay).isEqualTo(0L)
 
-        // The next try waits, and then for unmetered Wi-Fi and a battery that is not low like any other run.
+        // The next try waits, and then for unmetered Wi-Fi like any other run.
         val nextTry = WorkManagerOfflineCountryDownloadScheduler.buildWorkRequest("AT", delayMillis = 60_000L)
         assertThat(nextTry.workSpec.initialDelay).isEqualTo(60_000L)
         assertThat(nextTry.workSpec.constraints).isEqualTo(request.workSpec.constraints)
