@@ -392,7 +392,7 @@ internal class TrailWalkRuntimeState(
         } else {
             nowEpochMillis
         }
-        val result = storeEnding(closing, endedAt, reason)
+        val result = hikeRepository.storeEnding(closing, endedAt, reason)
         val end = if (result.isFailure) {
             lastPersistedAtMillis = null
             TrailWalkEnd.Refused
@@ -411,18 +411,6 @@ internal class TrailWalkRuntimeState(
         endHaptic(reason, end)?.let(::signal)
         if (end is TrailWalkEnd.Kept) walkWasKept(end.walk)
         return end
-    }
-
-    /**
-     * To its end though whoever asked is gone, as when the hike's sheet closes: a walk ended on disk
-     * alone would go on being followed, and its next checkpoint would put it back there.
-     */
-    private suspend fun storeEnding(
-        record: TrailWalkRecord,
-        endedAtEpochMillis: Long,
-        reason: TrailWalkEndReason
-    ): Result<HikeWalk?> = withContext(NonCancellable) {
-        hikeRepository.finishWalk(record, endedAtEpochMillis, reason)
     }
 
     /** [record] with the time since Location went off left out, which was not seen to be walked. */
@@ -508,7 +496,7 @@ internal class TrailWalkRuntimeState(
 
     suspend fun writeOwedEnding() {
         val owed = owedEnding ?: return
-        storeEnding(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->
+        hikeRepository.storeEnding(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->
             owedEnding = null
             kept?.let(walkWasKept)
         }
@@ -757,3 +745,13 @@ internal class TrailWalkRuntimeState(
         }
     }
 }
+
+/**
+ * Ends [record] in the store, to its end though whoever asked is gone, as when the hike's sheet closes:
+ * a walk ended on disk alone would go on being followed, and its next checkpoint would put it back there.
+ */
+private suspend fun HikeRepository.storeEnding(
+    record: TrailWalkRecord,
+    endedAtEpochMillis: Long,
+    reason: TrailWalkEndReason
+): Result<HikeWalk?> = withContext(NonCancellable) { finishWalk(record, endedAtEpochMillis, reason) }

@@ -208,8 +208,7 @@ class WalkAskedOfAClosedScreenTest {
     private suspend fun openWalkPhases(): List<TrailWalkPhase> =
         trails.getOpenWalksInProgress().getOrThrow().map { it.phase }
 
-    private fun heldReply(): CompletableDeferred<Unit> =
-        CompletableDeferred<Unit>().also { trails.walkReplies += it }
+    private fun heldReply(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { trails.walkReplies += it }
 
     /** Runs [ask] for a screen that closes once the store has done as it was told, and before it says so. */
     private fun TestScope.closedWhileStored(ask: suspend () -> Unit) {
