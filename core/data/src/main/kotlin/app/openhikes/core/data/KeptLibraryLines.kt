@@ -30,7 +30,8 @@ import kotlinx.coroutines.withContext
  *   the hike is still there, so a line thinned while its hike was deleted is not written after it. A
  *   file a killed process left behind goes at the next reading of the library ([forgetAllBut]).
  * - On a launch whose library could not be opened ([LibraryStorage]) nothing is read, written or
- *   deleted: the stand-in's hikes are not the ones the files belong to.
+ *   deleted: the stand-in's hikes are not the ones the files belong to. The one exception is
+ *   [deleteAll], which the hiker asks for.
  */
 internal class KeptLibraryLines(
     private val directory: File,
@@ -72,6 +73,16 @@ internal class KeptLibraryLines(
         }
     }
 
+    /**
+     * Deletes every line, for a hiker who has the files of a damaged library removed: the lines may be
+     * of hikes that only those files hold. That is mostly asked for on the temporary launch that
+     * recovered the library, so it does not wait for a durable one. A line of a hike that is still
+     * there is made again. `false` when something could not be deleted.
+     */
+    suspend fun deleteAll(): Boolean = withContext(ioDispatcher) {
+        mutex.withLock { directory.deleteRecursively() }
+    }
+
     private suspend fun <T> onDurableLibrary(block: suspend () -> T): T? = withContext(ioDispatcher) {
         if (libraryStorage.isDurable()) mutex.withLock { block() } else null
     }
@@ -82,6 +93,9 @@ internal class KeptLibraryLines(
     private fun readLine(file: File, fingerprint: ByteArray): List<List<GeoCoordinate>>? = try {
         if (file.length() in 1..MAX_FILE_BYTES) decode(file.readBytes(), fingerprint) else null
     } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        // A point that is nowhere on Earth.
         null
     }
 
@@ -96,10 +110,10 @@ internal class KeptLibraryLines(
     }
 
     private fun encode(fingerprint: ByteArray, runs: List<List<GeoCoordinate>>): ByteArray {
-        val counts = Int.SIZE_BYTES * (1 + runs.size)
+        val counts = Int.SIZE_BYTES * runs.size
         val points = POINT_BYTES * runs.sumOf { it.size }
         val buffer = ByteBuffer.allocate(fingerprint.size + counts + points + Long.SIZE_BYTES)
-        buffer.put(fingerprint).putInt(runs.size)
+        buffer.put(fingerprint)
         for (run in runs) {
             buffer.putInt(run.size)
             for (point in run) buffer.putDouble(point.latitude).putDouble(point.longitude)
@@ -112,17 +126,32 @@ internal class KeptLibraryLines(
         val end = bytes.size - Long.SIZE_BYTES
         val isWhole = end > fingerprint.size && ByteBuffer.wrap(bytes).getLong(end) == checksum(bytes, end)
         if (!isWhole || !bytes.copyOf(fingerprint.size).contentEquals(fingerprint)) return null
-        val buffer = ByteBuffer.wrap(bytes, fingerprint.size, end - fingerprint.size)
-        return List(buffer.getInt()) {
-            List(buffer.getInt()) { GeoCoordinate(latitude = buffer.getDouble(), longitude = buffer.getDouble()) }
-        }
+        return runsIn(ByteBuffer.wrap(bytes, fingerprint.size, end - fingerprint.size))
     }
 
-    private fun checksum(bytes: ByteArray, end: Int): Long = CRC32().apply { update(bytes, 0, end) }.value
+    /** Each run's count and its points, to the last byte, or `null` when the counts do not add up to that. */
+    private fun runsIn(buffer: ByteBuffer): List<List<GeoCoordinate>>? {
+        val runs = mutableListOf<List<GeoCoordinate>>()
+        while (buffer.hasRemaining()) {
+            val points = if (buffer.remaining() < Int.SIZE_BYTES) 0 else buffer.getInt()
+            if (points !in 1..buffer.remaining() / POINT_BYTES) return null
+            runs += List(points) { GeoCoordinate(latitude = buffer.getDouble(), longitude = buffer.getDouble()) }
+        }
+        return runs
+    }
+
+    /** Begins with [FORMAT_VERSION], so a file of another format is not a whole one. */
+    private fun checksum(bytes: ByteArray, end: Int): Long = CRC32().apply {
+        update(FORMAT_VERSION)
+        update(bytes, 0, end)
+    }.value
 
     companion object {
         /** The folder in `noBackupFilesDir` production keeps the lines in. */
         const val DIRECTORY_NAME = "library-lines"
+
+        /** Raised with every change to what a file holds. */
+        internal const val FORMAT_VERSION = 1
         private const val FILE_SUFFIX = ".line"
         private const val POINT_BYTES = 2 * Double.SIZE_BYTES
 

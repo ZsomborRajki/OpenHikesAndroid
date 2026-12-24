@@ -5,6 +5,8 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.model.GeoCoordinate
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -64,6 +66,30 @@ class KeptLibraryLinesTest {
             assertThat(lines().read(mapOf(RIDGE to route))).isEmpty()
         }
         file.writeBytes(whole)
+        assertThat(lines().read(mapOf(RIDGE to route))).containsExactly(RIDGE, line)
+    }
+
+    /** As a file written by another version of the app would be, whose checksum is right all the same. */
+    @Test
+    fun aWholeFileWhoseContentDoesNotAddUpReadsAsNotThere() = runTest {
+        lines().keep(RIDGE, route, line) { true }
+        val file = files().single()
+        val whole = file.readBytes()
+        val firstCount = route.size
+
+        for (count in listOf(Int.MAX_VALUE, Int.MIN_VALUE, -1, 0, 1, 3, 100)) {
+            file.writeBytes(resealed(whole) { putInt(firstCount, count) })
+            assertThat(lines().read(mapOf(RIDGE to route))).isEmpty()
+        }
+        for (latitude in listOf(Double.NaN, Double.POSITIVE_INFINITY, 90.1)) {
+            file.writeBytes(resealed(whole) { putDouble(firstCount + Int.SIZE_BYTES, latitude) })
+            assertThat(lines().read(mapOf(RIDGE to route))).isEmpty()
+        }
+        for (extra in 1..Double.SIZE_BYTES) {
+            file.writeBytes(resealed(whole.copyOf(whole.size + extra)) {})
+            assertThat(lines().read(mapOf(RIDGE to route))).isEmpty()
+        }
+        file.writeBytes(resealed(whole) {})
         assertThat(lines().read(mapOf(RIDGE to route))).containsExactly(RIDGE, line)
     }
 
@@ -138,6 +164,30 @@ class KeptLibraryLinesTest {
 
         assertThat(files().single().readBytes()).isEqualTo(before)
         assertThat(lines().read(mapOf(RIDGE to route))).containsExactly(RIDGE, line)
+    }
+
+    @Test
+    fun theHikerCanHaveEveryLineDeletedOnATemporaryLaunchToo() = runTest {
+        val temporary = lines(LibraryStorage { LibraryStorageState.TEMPORARY })
+        assertThat(temporary.deleteAll()).isTrue()
+        lines().keep(RIDGE, route, line) { true }
+
+        assertThat(temporary.deleteAll()).isTrue()
+
+        assertThat(directory.exists()).isFalse()
+        lines().keep(LAKE, route, line) { true }
+        assertThat(lines().read(mapOf(LAKE to route))).containsExactly(LAKE, line)
+    }
+
+    /** [bytes] with a [change] made to them, under a checksum that is right for what they hold now. */
+    private fun resealed(bytes: ByteArray, change: ByteBuffer.() -> Unit): ByteArray {
+        val end = bytes.size - Long.SIZE_BYTES
+        val buffer = ByteBuffer.wrap(bytes.copyOf()).apply(change)
+        val checksum = CRC32().apply {
+            update(KeptLibraryLines.FORMAT_VERSION)
+            update(buffer.array(), 0, end)
+        }
+        return buffer.putLong(end, checksum.value).array()
     }
 
     private fun TestScope.lines(libraryStorage: LibraryStorage = LibraryStorage.Durable) = KeptLibraryLines(

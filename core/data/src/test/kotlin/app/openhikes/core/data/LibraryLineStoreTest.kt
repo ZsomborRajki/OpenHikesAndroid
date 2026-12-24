@@ -1,12 +1,14 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.GeoCoordinate
@@ -21,9 +23,11 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -248,6 +252,78 @@ class LibraryLineStoreTest {
     }
 
     @Test
+    fun linesAreGivenBeforeAnyIsWrittenAndSlowWritesHoldNoReadingBack() = runTest {
+        val library = library()
+        val map = Collected()
+        map.collect(store(library, keptLines(), hikeDao = SlowToAnswer(library.hikeDao())), this)
+
+        runCurrent()
+        assertThat(map.lines).hasSize(HIKES)
+        assertThat(keptFiles()).isEmpty()
+
+        library.hikeDao().updateHike(hike(1).copy(tintHex = "#D85A17"))
+        advanceTimeBy(ANSWER_MILLIS * 2 + 1)
+        assertThat(map.lines.first().tintHex).isEqualTo("#D85A17")
+        assertThat(keptFiles().size).isLessThan(HIKES)
+
+        advanceTimeBy(ANSWER_MILLIS * HIKES)
+        assertThat(keptFiles()).hasSize(HIKES)
+        map.leave()
+    }
+
+    @Test
+    fun linesNobodyWaitsForAnyMoreAreStillKeptForTheNextLaunch() = runTest {
+        val library = library()
+        val map = Collected()
+        map.collect(store(library, keptLines(), hikeDao = SlowToAnswer(library.hikeDao())), this)
+        runCurrent()
+        assertThat(map.lines).hasSize(HIKES)
+
+        map.leave()
+        advanceTimeBy(ANSWER_MILLIS * HIKES + 1)
+        thinned.clear()
+
+        assertThat(linesOfALaunch(library)).isEqualTo(map.lines)
+        assertThat(thinned).isEmpty()
+    }
+
+    @Test
+    fun whatWasThinnedBeforeEveryoneLeftIsKeptForTheNextLaunch() = runTest {
+        val library = library()
+        val map = Collected()
+        map.collect(store(library, keptLines()), this)
+        onThin = { if (thinned.size == HIKES / 2) map.leave() }
+        runCurrent()
+        assertThat(map.given).isEmpty()
+        val thinnedBefore = thinned.toList()
+        thinned.clear()
+
+        assertThat(linesOfALaunch(library)).hasSize(HIKES)
+
+        assertThat(thinned).hasSize(HIKES - thinnedBefore.size)
+        assertThat(thinned).containsNoneIn(thinnedBefore)
+    }
+
+    @Test
+    fun aLibraryThatCannotSayWhetherAHikeIsStillThereCostsOnlyTheKeptLine() = runTest {
+        val library = library()
+        val failing = object : HikeDao by library.hikeDao() {
+            override suspend fun getHikeById(hikeId: String): HikeEntity? {
+                if (hikeId == id(1).value) throw SQLException("disk I/O error")
+                return library.hikeDao().getHikeById(hikeId)
+            }
+        }
+        val map = Collected()
+        map.collect(store(library, keptLines(), hikeDao = failing), this)
+
+        runCurrent()
+
+        assertThat(map.lines).hasSize(HIKES)
+        assertThat(keptFiles()).hasSize(HIKES - 1)
+        map.leave()
+    }
+
+    @Test
     fun aTemporaryLaunchLeavesTheKeptLinesForTheNextOne() = runTest {
         val library = library()
         linesOfALaunch(library)
@@ -267,23 +343,26 @@ class LibraryLineStoreTest {
         libraryStorage: LibraryStorage = LibraryStorage.Durable,
         ruleVersion: Int = LibraryLineOutline.RULE_VERSION
     ): List<LibraryLine> {
-        val kept = KeptLibraryLines(directory, libraryStorage, StandardTestDispatcher(testScheduler))
         val map = Collected()
-        map.collect(store(library, kept, ruleVersion), this)
+        map.collect(store(library, keptLines(libraryStorage), ruleVersion), this)
         runCurrent()
         map.leave()
         runCurrent()
         return map.lines
     }
 
+    private fun TestScope.keptLines(libraryStorage: LibraryStorage = LibraryStorage.Durable) =
+        KeptLibraryLines(directory, libraryStorage, StandardTestDispatcher(testScheduler))
+
     private fun keptFiles(): List<File> = directory.listFiles().orEmpty().toList()
 
     private fun TestScope.store(
         library: OpenHikesDatabase,
         keptLines: KeptLibraryLines? = null,
-        ruleVersion: Int = LibraryLineOutline.RULE_VERSION
+        ruleVersion: Int = LibraryLineOutline.RULE_VERSION,
+        hikeDao: HikeDao = library.hikeDao()
     ) = LibraryLineStore(
-        hikeDao = library.hikeDao(),
+        hikeDao = hikeDao,
         defaultDispatcher = StandardTestDispatcher(testScheduler),
         sharingScope = backgroundScope,
         keptLines = keptLines,
@@ -341,6 +420,14 @@ class LibraryLineStoreTest {
     private val LibraryLine.startLatitude: Double
         get() = runs.first().first().latitude
 
+    /** A library that takes its time to say whether a hike is still there, which each write asks first. */
+    private class SlowToAnswer(private val hikeDao: HikeDao) : HikeDao by hikeDao {
+        override suspend fun getHikeById(hikeId: String): HikeEntity? {
+            delay(ANSWER_MILLIS)
+            return hikeDao.getHikeById(hikeId)
+        }
+    }
+
     private class Collected {
         val given = mutableListOf<List<LibraryLine>>()
         val lines: List<LibraryLine>
@@ -359,5 +446,6 @@ class LibraryLineStoreTest {
     private companion object {
         const val HIKES = 6
         const val ROUTE_POINTS = 21
+        const val ANSWER_MILLIS = 1_000L
     }
 }

@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.database.RouteBlobCodec
@@ -21,8 +22,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 
 /**
@@ -36,7 +40,8 @@ import kotlinx.coroutines.yield
  *   for the others when one leaves. One coroutine does the work, so it holds one thread at most,
  *   and it gives that one up before each hike it thins.
  * - A hike whose encoded route did not change keeps its line, so a new color or name thins nothing,
- *   and [keptLines] hands the lines on to the next launch.
+ *   and [keptLines] hands the lines on to the next launch. The collectors are given them first; they
+ *   are written afterwards, one at a time, whether or not anyone is still there to draw them.
  *
  * Nothing is replayed once the last collector has left: the next one reads the library as it is then.
  *
@@ -47,7 +52,7 @@ import kotlinx.coroutines.yield
 internal class LibraryLineStore(
     private val hikeDao: HikeDao,
     defaultDispatcher: CoroutineDispatcher,
-    sharingScope: CoroutineScope? = null,
+    private val sharingScope: CoroutineScope? = null,
     private val keptLines: KeptLibraryLines? = null,
     private val ruleVersion: Int = LibraryLineOutline.RULE_VERSION,
     private val thin: (List<RouteCoordinate>) -> List<List<GeoCoordinate>> = { route -> LibraryLineOutline.runs(route) }
@@ -69,15 +74,30 @@ internal class LibraryLineStore(
         }
     }
 
-    private class ThinnedLine(private val fingerprint: ByteArray, val runs: List<List<GeoCoordinate>>) {
+    /** A hike's line, which still [isToBeKept] until it was handed to [keptLines]. */
+    private class ThinnedLine(
+        val fingerprint: ByteArray,
+        val runs: List<List<GeoCoordinate>>,
+        var isToBeKept: Boolean
+    ) {
         fun isOf(route: StoredRoute): Boolean = fingerprint.contentEquals(route.fingerprint)
     }
 
     private val thinnedLines = ConcurrentHashMap<String, ThinnedLine>()
 
+    /** Held by the one coroutine that writes. */
+    private val keeping = Mutex()
+
     /** Every finished hike's line, newest hike first. */
     val lines: Flow<List<LibraryLine>> = hikeDao.observeAllMapRouteChunks()
-        .map(::linesOf)
+        .transform { rows ->
+            // Also when everyone left in the middle: what was thinned until then is worth keeping.
+            try {
+                emit(linesOf(rows))
+            } finally {
+                keepNewLines()
+            }
+        }
         .flowOn(defaultDispatcher)
         .conflate()
         .let { lines ->
@@ -102,7 +122,8 @@ internal class LibraryLineStore(
         val kept = keptLines?.read(changed.mapValues { it.value.fingerprint }).orEmpty()
         return routes.mapNotNull { (hikeId, route) ->
             val line = thinnedLines[hikeId]?.takeIf { it.isOf(route) }
-                ?: ThinnedLine(route.fingerprint, kept[hikeId] ?: thinnedAndKept(hikeId, route))
+                ?: kept[hikeId]?.let { runs -> ThinnedLine(route.fingerprint, runs, isToBeKept = false) }
+                ?: thinned(route)
             thinnedLines[hikeId] = line
             line.runs.takeIf { it.isNotEmpty() }?.let { runs ->
                 LibraryLine(HikeId(hikeId), tintHex = route.chunks.first().tintHex, runs = runs)
@@ -110,14 +131,32 @@ internal class LibraryLineStore(
         }
     }
 
-    private suspend fun thinnedAndKept(hikeId: String, route: StoredRoute): List<List<GeoCoordinate>> {
+    private suspend fun thinned(route: StoredRoute): ThinnedLine {
         // Whatever else waits for this thread goes first.
         yield()
         val runs = thin(RouteBlobCodec.decodeChunksOrEmpty(route.chunks.map { it.chunkBlob }))
         // A route too short or broken to draw costs next to nothing to look at again.
-        if (runs.isNotEmpty()) {
-            keptLines?.keep(hikeId, route.fingerprint, runs) { hikeDao.getHikeById(hikeId) != null }
+        return ThinnedLine(route.fingerprint, runs, isToBeKept = runs.isNotEmpty())
+    }
+
+    /** Writes what was thinned since the last time, without anyone waiting for it. */
+    private fun keepNewLines() {
+        val keptLines = keptLines ?: return
+        sharingScope?.launch {
+            keeping.withLock {
+                for ((hikeId, line) in thinnedLines) {
+                    if (!line.isToBeKept) continue
+                    keptLines.keep(hikeId, line.fingerprint, line.runs) { isStillThere(hikeId) }
+                    line.isToBeKept = false
+                }
+            }
         }
-        return runs
+    }
+
+    /** A library that cannot say has the line left out: nobody waits for it, and it can be made again. */
+    private suspend fun isStillThere(hikeId: String): Boolean = try {
+        hikeDao.getHikeById(hikeId) != null
+    } catch (_: SQLException) {
+        false
     }
 }

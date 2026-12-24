@@ -175,12 +175,14 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   thins one hike at a time on one thread, and `KeptLibraryLines` hands the lines
   on to the next launch in `noBackupFilesDir/library-lines/`: one file of about
   4 KB a hike, named by the SHA-256 of its ID, holding a SHA-256 of the stored
-  route and `LibraryLineOutline.RULE_VERSION`, the points, and a checksum. A
-  file that is missing, damaged, or of another route or rule costs that hike's
-  thinning again; one that cannot be written is skipped. Deleting a hike deletes
-  its file, and each reading of a durable library deletes the files of hikes it
-  no longer holds. No Room table: the lines can always be made again, so they
-  need no schema version and no migration.
+  route and `LibraryLineOutline.RULE_VERSION`, the points, and a checksum. New
+  lines are drawn first and written afterwards. A file that is missing, damaged,
+  or of another route, rule or format costs that hike's thinning again; one that
+  cannot be written is skipped. Deleting a hike deletes its file, each reading
+  of a durable library deletes the files of hikes it no longer holds, and
+  *Remove Original Library Files* deletes them all, also on the temporary launch
+  that recovered the library. No Room table: the lines can always be made again,
+  so they need no schema version and no migration.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
