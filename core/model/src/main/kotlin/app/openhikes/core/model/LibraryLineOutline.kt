@@ -11,12 +11,18 @@ import kotlin.math.pow
 
 /**
  * Thinned background route outline drawn beneath the selected hike on the live map.
+ *
+ * In the background every line looks alike but for its [tintHex]. The rest of the hike's own look is
+ * for the moment it is selected, when this line stands in for its full route until that is read.
  */
 data class LibraryLine(
     val hikeId: HikeId,
     val tintHex: String,
     val runs: List<List<GeoCoordinate>>,
-    val bounds: GeoBoundingBox? = GeoBoundingBox.from(runs.flatten())
+    val bounds: GeoBoundingBox? = GeoBoundingBox.from(runs.flatten()),
+    val routeBorderHex: String = RouteBorder.NONE_HEX,
+    val routeWidthDp: Double = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
+    val linePattern: RouteLinePattern = RouteLinePattern.Default
 ) {
     internal val hitBounds: LibraryLineHitBounds? = LibraryLineHitBounds.fromRuns(runs)
 }
