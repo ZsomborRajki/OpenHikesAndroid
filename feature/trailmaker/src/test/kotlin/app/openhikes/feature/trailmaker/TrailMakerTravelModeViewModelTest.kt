@@ -4,7 +4,6 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
@@ -334,11 +333,11 @@ class TrailMakerTravelModeViewModelTest {
         val walkedMeters = viewModel.uiState.value.distanceMeters
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
-        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val saved = requireNotNull(hikeRepository.observeHike(savedId).first())
         assertThat(saved.distanceMeters).isWithin(0.01).of(walkedMeters)
         val walkedLine = expectedShapes(TrailTravelMode.WALKING)
             .flatMapIndexed { index, leg -> if (index == 0) leg else leg.drop(1) }
