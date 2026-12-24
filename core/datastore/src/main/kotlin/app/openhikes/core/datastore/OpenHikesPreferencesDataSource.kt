@@ -1,6 +1,7 @@
 package app.openhikes.core.datastore
 
 import androidx.datastore.core.DataStore
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleChoice
@@ -18,13 +19,16 @@ import kotlinx.coroutines.flow.map
  * Typed Proto DataStore backing for OpenHikes user settings.
  */
 @Suppress("TooManyFunctions")
-class OpenHikesPreferencesDataSource @Inject constructor(private val userPreferences: DataStore<UserPreferences>) {
+class OpenHikesPreferencesDataSource @Inject constructor(
+    private val userPreferences: DataStore<UserPreferences>,
+    private val clock: OpenHikesClock
+) {
     val userSettings: Flow<UserSettings> = userPreferences.data
         .catch { exception ->
             if (exception is IOException) {
                 // Defaults stand in for what could not be read, except a consent that sends the
                 // hiker's line away: an unreadable store never grants what it cannot confirm.
-                emit(UserPreferencesSerializer.unreadableRecoveryValue)
+                emit(UserPreferencesSerializer.unreadableRecoveryValue(clock))
             } else {
                 throw exception
             }
@@ -79,16 +83,16 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
-    /** Turned off, it keeps when: [at], in the same write, so neither is ever stored without the other. */
-    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean, at: DeviceMoment) {
+    /** Turned off, it keeps when, in the same write, so neither is ever stored without the other. */
+    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
         userPreferences.updateData { prefs ->
             prefs.copy {
                 if (enabled) {
                     clearBackgroundTrailTrackingOffElapsedMillis()
                     clearBackgroundTrailTrackingOffBootCount()
                 } else if (backgroundTrailTrackingEnabled) {
-                    backgroundTrailTrackingOffElapsedMillis = at.elapsedRealtimeMillis
-                    backgroundTrailTrackingOffBootCount = at.bootCount
+                    backgroundTrailTrackingOffElapsedMillis = clock.monotonicMillis()
+                    backgroundTrailTrackingOffBootCount = clock.bootCount()
                 }
                 backgroundTrailTrackingEnabled = enabled
             }

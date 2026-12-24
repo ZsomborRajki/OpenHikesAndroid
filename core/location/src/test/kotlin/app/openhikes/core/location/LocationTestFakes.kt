@@ -91,6 +91,11 @@ internal class LocalFakeLocationFeed(clock: OpenHikesClock) : LocationFeed {
         permissionFlow.value = status
     }
 
+    /** Whether [fixes] have to stay on the phone, as those of an arrival being confirmed do. */
+    var fixesAreKeptOnPhone: Boolean = false
+
+    override fun mayLeavePhone(fix: LocationFix): Boolean = !fixesAreKeptOnPhone
+
     suspend fun emitFix(fix: LocationFix) {
         fixesFlow.emit(switch.marked(fix))
     }

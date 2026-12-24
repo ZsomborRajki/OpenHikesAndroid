@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.UserSettings
 import com.google.common.truth.Truth.assertThat
@@ -16,6 +17,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -53,6 +55,8 @@ class AndroidLocationFeedKeptOnPhoneTest {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         shadowLocationManager = Shadows.shadowOf(app.getSystemService(LocationManager::class.java))
         shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
+        // The feed's updates prefer GPS; here everything comes from the one provider.
+        shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
     }
 
     @Test
@@ -118,6 +122,51 @@ class AndroidLocationFeedKeptOnPhoneTest {
         assertThat(answer.isCompleted).isTrue()
         assertThat(answer.await()).isNull()
         assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER)).isEmpty()
+    }
+
+    /** With the app closed only the arrival check uses location, and what came then could not be used. */
+    @Test
+    fun leavingTheAppEndsTheLookupAndTheListeningAtOnce() = runTest {
+        val feed = feed(tracking = true)
+        shadowLocationManager.simulateLocation(locationAt(CHECKED))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        keptOnPhone.onAppForegrounded()
+        val answer = async { feed.requestFreshCoordinate() }
+        runCurrent()
+        ShadowLooper.idleMainLooper()
+        runCurrent()
+        assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER)).hasSize(1)
+
+        keptOnPhone.onAppBackgrounded()
+        runCurrent()
+
+        assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER)).isEmpty()
+        assertThat(answer.isCompleted).isTrue()
+        assertThat(answer.await()).isNull()
+    }
+
+    @Test
+    fun aFixMayLeaveOnlyWhenMeasuredWithTheAppOpen() = runTest {
+        val feed = feed(tracking = true)
+        val fixes = mutableListOf<LocationFix>()
+        backgroundScope.launch { feed.fixes.collect { fixes += it } }
+        runCurrent()
+        feed.startUpdates(RecordingEnergyProfile.Precise)
+        val checked = locationAt(CHECKED)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        keptOnPhone.onAppForegrounded()
+
+        // Measured just before the app opened, delivered just after.
+        shadowLocationManager.simulateLocation(checked)
+        ShadowLooper.idleMainLooper()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        shadowLocationManager.simulateLocation(locationAt(HERE))
+        ShadowLooper.idleMainLooper()
+        runCurrent()
+
+        // Both reach whoever confirms the arrival; only the second may be sent on.
+        assertThat(fixes.map { it.latitude }).containsExactly(CHECKED.latitude, HERE.latitude).inOrder()
+        assertThat(fixes.map(feed::mayLeavePhone)).containsExactly(false, true).inOrder()
     }
 
     /** The feed's own last fix, as a confirmation of an arrival leaves one with the app closed. */

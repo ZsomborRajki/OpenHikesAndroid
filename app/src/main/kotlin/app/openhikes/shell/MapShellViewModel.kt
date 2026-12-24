@@ -669,7 +669,9 @@ class MapShellViewModel internal constructor(
      *
      * A cached position that *Background Trail Tracking* may have checked is no position here
      * ([app.openhikes.core.location.LocationsKeptOnPhone]): both then wait for the fresh fix, as on
-     * a phone that knows none, beside the last reading kept and the spot the map was left at.
+     * a phone that knows none, beside the last reading kept and the spot the map was left at. When
+     * that request ends without one, indoors or because the hiker left the app, the first position the
+     * map shows the hiker at serves both instead.
      */
     private fun locateHikerAtLaunch(feedsWeather: Boolean) {
         if (!usesHikerPosition) return
@@ -681,8 +683,7 @@ class MapShellViewModel internal constructor(
             if (fresh != null) return@launch
             val coord = locationFeed.permissionStatus
                 .filter { it != LocationPermissionStatus.DENIED }
-                .map { locationFeed.requestFreshCoordinate() }
-                .filterNotNull()
+                .map { locationFeed.requestFreshCoordinate() ?: myLocationCoordinator.firstShownPosition() }
                 .first()
             if (feedsWeather) {
                 if (cached == null) weatherRepository.defaultToHiker(coord) else weatherRepository.hikerMoved(coord)

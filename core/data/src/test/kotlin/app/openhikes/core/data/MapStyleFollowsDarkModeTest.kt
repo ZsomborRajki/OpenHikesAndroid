@@ -140,12 +140,12 @@ class MapStyleFollowsDarkModeTest {
                     scope = backgroundScope,
                     produceFile = { File(tempFolder.root, "map_style_prefs.pb") }
                 )
-            )
+            ),
+            TestClock()
         ),
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits())),
-        darkModeAtLaunch = darkModeAtLaunch,
-        clock = TestClock()
+        darkModeAtLaunch = darkModeAtLaunch
     )
 
     private suspend fun UserSettingsRepository.mapStyleId(): String = userSettings.first().mapStyleId

@@ -49,10 +49,16 @@ sealed interface LocationRegistrationResult {
  *
  * The one-shot lookups answer with positions that are sent on: as the place a forecast is for, or
  * the map around the hiker. So none of them gives a location that has to stay on the phone
- * ([LocationsKeptOnPhone]); to them it is as if the phone did not know it.
+ * ([LocationsKeptOnPhone]); to them it is as if the phone did not know it. A lookup of a new one ends
+ * with `null` when the hiker leaves the app.
  */
 interface LocationFeed {
     val permissionStatus: StateFlow<LocationPermissionStatus>
+
+    /**
+     * Every fix updates bring, whoever asked for them ([startUpdates]): also those of an arrival
+     * being confirmed with OpenHikes closed, so see [mayLeavePhone].
+     */
     val fixes: Flow<LocationFix>
     val activeProfile: StateFlow<RecordingEnergyProfile?>
 
@@ -68,6 +74,12 @@ interface LocationFeed {
      * as the same time. [fixes] carry it ([LocationFix.locationOffAtElapsedMillis]).
      */
     val locationOffAtElapsedMillis: StateFlow<Long?>
+
+    /**
+     * Whether [fix], one of [fixes] that came with no recording or followed trail under way, may be
+     * sent on, or anything made from it ([LocationsKeptOnPhone]).
+     */
+    fun mayLeavePhone(fix: LocationFix): Boolean
 
     fun refreshPermissionStatus()
 

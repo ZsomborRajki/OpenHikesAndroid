@@ -313,6 +313,9 @@ class BackgroundTrailTracker @Inject constructor(
                         switched
                     }
                 }
+                // The hiker turned the feature off, so the check ends too, as with Not Now. A walk the
+                // arrival has become is theirs, and goes on.
+                if (!isOn) trailWalkController.dismissArrival()
             }
     }
 

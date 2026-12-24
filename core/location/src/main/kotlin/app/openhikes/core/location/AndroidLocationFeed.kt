@@ -164,6 +164,8 @@ internal class AndroidLocationFeed internal constructor(
         if (provider != null && !isOff && provider.name != listenedProvider) startUpdates(profile)
     }
 
+    override fun mayLeavePhone(fix: LocationFix): Boolean = !keptOnPhone.keeps(fix)
+
     override fun refreshPermissionStatus() {
         permissionStatusState.value = permissionReader()
     }
@@ -269,33 +271,17 @@ internal class AndroidLocationFeed internal constructor(
 
     override suspend fun requestFreshCoordinate(): GeoCoordinate? = freshLastKnownCoordinate() ?: fetchFreshFix()
 
+    override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
+        keptOnPhone.awaitSettings()
+        return lastKnownCoordinate() ?: fetchFreshFix()
+    }
+
     private suspend fun fetchFreshFix(): GeoCoordinate? {
         val status = permissionStatusState.value
         val manager = locationManager?.takeIf { status != LocationPermissionStatus.DENIED }
         val provider = manager?.let { resolveOneShotProvider(it, status) }
-        return if (manager != null && provider != null) fetchSingleFix(manager, provider) else null
-    }
-
-    @SuppressLint("MissingPermission")
-    override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
-        keptOnPhone.awaitSettings()
-        val cached = lastKnownCoordinate()
-        val status = permissionStatusState.value
-        val manager = locationManager
-        val provider = if (cached == null && status != LocationPermissionStatus.DENIED && manager != null) {
-            resolveOneShotProvider(manager, status)
-        } else {
-            null
-        }
-        return when {
-            cached != null -> cached
-            provider == null || manager == null -> null
-            else -> fetchSingleFix(manager, provider)
-        }
-    }
-
-    private suspend fun fetchSingleFix(manager: LocationManager, provider: String): GeoCoordinate? {
-        val location = oneShotLocation.find(manager, provider, permissionStatusState.value)
+        if (manager == null || provider == null) return null
+        val location = oneShotLocation.find(manager, provider, status)
         val coordinate = location?.toValidCoordinate()
         if (coordinate != null) latestFix = location
         return coordinate

@@ -818,7 +818,8 @@ decision diverges them:
   100 m along the line, on foot) turns it into the walk, in the service
   already running; otherwise it gives up and leaves nothing, and the next
   arrival needs the hiker seen away again. A GPS fix well away from the line
-  (a drive past) gives up at once, and the notification's *Not Now* ends it.
+  (a drive past) gives up at once, and the notification's *Not Now* ends it, as
+  does turning the switch off.
   On a launch whose library could not be opened (`LibraryStorage`), the
   tracker keeps the stored arming and confirms no arrival. A walk started this way reads
   junctions only from the phone until the app is opened. Starting the service
@@ -834,8 +835,13 @@ decision diverges them:
   that the locations it checks are never sent anywhere, and Android's last known
   location can be one of them: `LocationsKeptOnPhone` holds back whatever was
   measured before the app came on screen while the switch is on, and before the
-  switch went off afterwards. `LocationFeed` and `HikerPositionFeed` ask it, so
-  a caller that sends a position on gets none of those, and waits for a fix.
+  switch went off afterwards; settings that could not be read, or were replaced
+  after damage, count as switched off at that moment. `LocationFeed`'s lookups
+  and `HikerPositionFeed` ask it, so a caller that sends a position on gets none
+  of those, and waits for a fix. `LocationFeed.fixes` carry the arrival check's
+  own, so whoever sends one on with no hike under way asks `mayLeavePhone`. A
+  lookup ends when the app goes off screen; the launch forecast then waits for
+  the first position the map shows.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

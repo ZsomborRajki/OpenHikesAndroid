@@ -4,6 +4,7 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeWeatherCheck
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WeatherAlertSession
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -26,7 +27,8 @@ import kotlinx.coroutines.launch
  * Every fix is handed over as it comes, and [WeatherRepository] alone decides which are far and late
  * enough for a request. None is while the hiker's position stays on the phone ([staysOnPhone]), and
  * the repository asks again before each request, so one that was due anyway waits too until the app is
- * open. A process with no hike under way touches the weather only for a fix an open screen asked for.
+ * open. A process with no hike under way touches the weather only for a fix an open screen asked for,
+ * never for one an arrival was confirmed with just before the app was opened.
  */
 @Singleton
 class HikeWeatherSync @Inject constructor(
@@ -87,13 +89,20 @@ class HikeWeatherSync @Inject constructor(
         locationFeed.fixes.collect { fix ->
             // A fix that is no place on earth would throw, and end this for the process.
             val coordinate = fix.coordinateOrNull ?: return@collect
-            if (runsWeather && !staysOnPhone()) weatherRepository.hikerMoved(coordinate)
+            if (runsWeather && !staysOnPhone(fix)) weatherRepository.hikerMoved(coordinate)
         }
     }
 
     /** A recording is always the hiker's own start, so only trail following keeps anything back. */
     private fun staysOnPhone(): Boolean =
         trailWalkController.keepsPositionOnPhone() && !recordingController.state.value.isUnderWay
+
+    /** Also a fix still on its way as the app opens, when it was no hike's: only the arrival check asked for it. */
+    private fun staysOnPhone(fix: LocationFix): Boolean = staysOnPhone() ||
+        (!isHikeUnderWay && !locationFeed.mayLeavePhone(fix))
+
+    private val isHikeUnderWay: Boolean
+        get() = recordingController.state.value.isUnderWay || trailWalkController.sessionState.value.isWalkActive
 
     private fun sessionOf(recording: RecordingSessionState, walk: TrailWalkSessionState): WeatherAlertSession {
         val walkedHikeId = walk.walkedHikeId

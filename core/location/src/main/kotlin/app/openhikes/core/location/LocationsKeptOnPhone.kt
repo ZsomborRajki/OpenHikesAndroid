@@ -4,15 +4,21 @@ import android.location.Location
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.UserSettings
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -38,13 +44,17 @@ import kotlinx.coroutines.flow.stateIn
  * the phone's last known one until something measures another. So one measured before the switch went
  * off is still held back, also in a later process ([UserSettings.backgroundTrailTrackingOffAt]).
  * Whatever is measured afterwards is free, as is everything on a phone where the switch was never on.
- * A restart of the phone ends it, since Android forgets the last location with it.
+ * A restart of the phone ends it, since Android forgets the last location with it. Settings that
+ * could not be read, or were replaced after damage, may have had the switch on: they count as if it
+ * went off as they were read.
  *
  * ## Who asks
  *
  * [LocationFeed]'s one-shot lookups and [HikerPositionFeed], where the forecast, the map, and Trail
- * Maker get the hiker's position. [LocationFeed.fixes] are not asked about: they come only while a
- * hike is recorded or a trail followed, and [HikeWeatherSync] keeps back those of a walk that began
+ * Maker get the hiker's position. [LocationFeed.fixes] come to everyone who listens, held back or
+ * not: the arrival being confirmed with the app closed needs them, and so do a recording and a
+ * followed trail, which the hiker asked for. Whoever sends one on with neither under way asks
+ * [LocationFeed.mayLeavePhone] first; [HikeWeatherSync] also keeps back those of a walk that began
  * with the app closed.
  */
 @Singleton
@@ -59,16 +69,15 @@ class LocationsKeptOnPhone @Inject constructor(
         .stateIn(applicationScope, SharingStarted.Eagerly, initialValue = null)
 
     /** When OpenHikes came on screen, in elapsed realtime; `null` while it is not. */
-    @Volatile
-    private var openedAtMillis: Long? = null
+    private val openedAtMillis = MutableStateFlow<Long?>(null)
 
     fun onAppForegrounded() {
-        if (openedAtMillis == null) openedAtMillis = clock.monotonicMillis()
+        openedAtMillis.compareAndSet(null, clock.monotonicMillis())
     }
 
     /** Not for a screen Android is only rebuilding: the app stays open through a rotation. */
     fun onAppBackgrounded() {
-        openedAtMillis = null
+        openedAtMillis.value = null
     }
 
     /** Waits until the hiker's settings are read: until then every location is kept on the phone. */
@@ -76,15 +85,30 @@ class LocationsKeptOnPhone @Inject constructor(
         tracking.filterNotNull().first()
     }
 
+    /**
+     * What [lookup] finds, or `null` as soon as OpenHikes goes off screen, which ends it: with the app
+     * closed only the arrival check uses location, and with the switch on what a lookup found then
+     * could not be used either. One begun just before the app comes on screen goes on.
+     */
+    suspend fun <T : Any> untilAppLeaves(lookup: suspend () -> T?): T? {
+        val left = openedAtMillis.dropWhile { it == null }.filter { it == null }.map<Long?, T?> { null }
+        return merge(flow { emit(lookup()) }, left).first()
+    }
+
     /** Whether [location] has to stay on the phone. */
-    fun keeps(location: Location): Boolean {
+    fun keeps(location: Location): Boolean = keepsMeasuredAt(location.elapsedRealtimeMillis)
+
+    /** Whether [fix] has to stay on the phone; one that does not say when it was measured counts as old. */
+    fun keeps(fix: LocationFix): Boolean = keepsMeasuredAt(fix.elapsedRealtimeMillis ?: 0L)
+
+    private fun keepsMeasuredAt(elapsedRealtimeMillis: Long): Boolean {
         val tracking = tracking.value
         val freeFromMillis = when {
             tracking == null -> null
-            tracking.isOn -> openedAtMillis
+            tracking.isOn -> openedAtMillis.value
             else -> tracking.offAtMillis
         }
-        return freeFromMillis == null || location.elapsedRealtimeMillis < freeFromMillis
+        return freeFromMillis == null || elapsedRealtimeMillis < freeFromMillis
     }
 
     private fun trackingOf(settings: UserSettings): Tracking {

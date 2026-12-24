@@ -96,6 +96,9 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     /** Whether [lastKnownCoordinateOverride] has to stay on the phone, as one the arrival check got does. */
     var lastKnownIsKeptOnPhone: Boolean = false
 
+    /** Whether [fixes] have to stay on the phone, as those of an arrival being confirmed do. */
+    var fixesAreKeptOnPhone: Boolean = false
+
     var currentCoordinateProvider: (suspend () -> GeoCoordinate?)? = null
 
     var currentCoordinateRequestCount: Int = 0
@@ -103,6 +106,8 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
 
     private val mayRead: Boolean
         get() = permissionFlow.value != LocationPermissionStatus.DENIED
+
+    override fun mayLeavePhone(fix: LocationFix): Boolean = !fixesAreKeptOnPhone
 
     override fun lastKnownCoordinate(staysOnPhone: Boolean): GeoCoordinate? =
         lastKnownCoordinateOverride?.takeIf { mayRead && (staysOnPhone || !lastKnownIsKeptOnPhone) }

@@ -60,11 +60,13 @@ class BackgroundCheckLocationJourneyTest {
     fun aLocationIsFreeOnlyWhenMeasuredWhileTheAppIsOnScreen() = runTest {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             userSettingsRepository.setBackgroundTrailTrackingEnabled(true)
-            composeRule.waitUntilMainLooperShows(JOURNEY_WAIT_MILLIS) {
-                locationsKeptOnPhone.keeps(locationAt(elapsedRealtimeMillis = 0L))
-            }
             val whileOpen = locationNow()
-            assertThat(locationsKeptOnPhone.keeps(whileOpen)).isFalse()
+            // Until the switch is read everything is held back, so the old location being held is no
+            // proof that it was: the current one being free as well is.
+            composeRule.waitUntilMainLooperShows(JOURNEY_WAIT_MILLIS) {
+                locationsKeptOnPhone.keeps(locationAt(elapsedRealtimeMillis = 0L)) &&
+                    !locationsKeptOnPhone.keeps(whileOpen)
+            }
 
             // A rotation or a new theme is no new visit.
             clock.advanceBy(Duration.ofSeconds(5))
