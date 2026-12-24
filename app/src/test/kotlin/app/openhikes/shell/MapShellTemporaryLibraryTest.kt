@@ -81,6 +81,29 @@ class MapShellTemporaryLibraryTest {
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
     }
 
+    /** With no storage left the library opens on some launches and not on others: both say why nothing is saved. */
+    @Test
+    fun aFullPhoneIsSaidWhicheverWayTheLibraryOpenedUntilDismissed() = runTest {
+        for (state in LibraryStorageState.entries) {
+            val shell = shellViewModel(
+                FakeHikeRepository(),
+                libraryStorage = object : LibraryStorage {
+                    override suspend fun open() = state
+                    override suspend fun isPhoneFull() = true
+                }
+            )
+            advanceUntilIdle()
+
+            assertThat(shell.showsFullPhoneNotice.value).isTrue()
+            assertThat(shell.showsTemporaryLibraryNotice.value).isEqualTo(state == LibraryStorageState.TEMPORARY)
+
+            shell.onDismissTemporaryLibraryNotice()
+
+            assertThat(shell.showsFullPhoneNotice.value).isFalse()
+            assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+        }
+    }
+
     @Test
     fun cancellingTheRecoveryPickerLeavesTheNoticeAndNeverStartsRestore() = runTest {
         val backup = FakeLibraryBackupRepository()
@@ -111,6 +134,7 @@ class MapShellTemporaryLibraryTest {
         advanceUntilIdle()
 
         assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+        assertThat(shell.showsFullPhoneNotice.value).isFalse()
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(1)
     }
 

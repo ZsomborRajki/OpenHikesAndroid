@@ -52,6 +52,9 @@ import app.openhikes.wear.record.WatchRecordingState
  * A recording outranks a trail followed on the watch, so it comes first while it runs; the
  * watch's own comes before the phone's, since only the watch can stop it. Otherwise the follow
  * comes first, then recording a hike here, then the phone's.
+ *
+ * A watch with no storage left ([isStorageFull]) says so above them all but its own hike, whose
+ * screen says what that means for it.
  */
 @Composable
 fun WatchHomeScreen(
@@ -64,7 +67,8 @@ fun WatchHomeScreen(
     onOpenPhone: () -> Unit,
     onOpenFollow: () -> Unit,
     onOpenTrail: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isStorageFull: Boolean = false
 ) {
     // The home list has no title, so it opens with its first button in the middle of the screen,
     // clear of the time and the curve, rather than at its top.
@@ -79,6 +83,15 @@ fun WatchHomeScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             if (watchBusy) item { RecordHikeButton(watch, waitingCount, onOpenRecord) }
+            if (isStorageFull) {
+                item {
+                    RecordNote(
+                        stringResource(R.string.record_refusal_storage),
+                        tag = WatchTestTags.HOME_STORAGE_NOTE,
+                        live = true
+                    )
+                }
+            }
             if (phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
             if (following != null) item { FollowingButton(following, onOpenFollow) }
             if (!watchBusy) item { RecordHikeButton(watch, waitingCount, onOpenRecord) }

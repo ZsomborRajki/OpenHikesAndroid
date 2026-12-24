@@ -28,14 +28,17 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import app.openhikes.feature.recording.R as RecordingR
 import app.openhikes.feature.settings.R as SettingsR
 import kotlinx.coroutines.flow.StateFlow
 
 private val TemporaryLibraryTouchTarget = 48.dp
 private val TemporaryLibraryParagraphSpacing = 12.dp
 
+/** What this launch says once about where the library is kept, and about a phone with no storage left. */
 internal class TemporaryLibraryChrome(
     val showsNotice: StateFlow<Boolean>,
+    val isPhoneFull: StateFlow<Boolean>,
     val canRecover: StateFlow<Boolean>,
     val recovery: StateFlow<LibraryRecoveryState>,
     val onSourcePicked: (String?) -> Unit,
@@ -45,7 +48,11 @@ internal class TemporaryLibraryChrome(
 @Composable
 internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
     val showsNotice by chrome.showsNotice.collectAsStateWithLifecycle()
-    if (!showsNotice) return
+    val isPhoneFull by chrome.isPhoneFull.collectAsStateWithLifecycle()
+    if (!showsNotice) {
+        if (isPhoneFull) FullPhoneDialog(onDismiss = chrome.onDismiss)
+        return
+    }
     val canRecover by chrome.canRecover.collectAsStateWithLifecycle()
     val recovery by chrome.recovery.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -58,15 +65,30 @@ internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
         } else {
             null
         },
+        isPhoneFull = isPhoneFull,
         recovery = recovery
     )
 }
 
-/** On temporary launches the hiker can record. Confirmed corruption also offers backup recovery. */
+/** The saved hikes opened, but nothing can be saved: the phone has no storage left. */
+@Composable
+internal fun FullPhoneDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(text = stringResource(RecordingR.string.recording_failure_storage_full)) },
+        confirmButton = { TemporaryLibraryDismissButton(onDismiss) }
+    )
+}
+
+/**
+ * On temporary launches the hiker can record. Confirmed corruption also offers backup recovery, and a
+ * phone with no storage left ([isPhoneFull]) is named first, since freeing some is what helps.
+ */
 @Composable
 internal fun TemporaryLibraryDialog(
     onDismiss: () -> Unit,
     onPickBackup: (() -> Unit)? = null,
+    isPhoneFull: Boolean = false,
     recovery: LibraryRecoveryState = LibraryRecoveryState.Idle
 ) {
     val working = recovery == LibraryRecoveryState.Restoring
@@ -79,7 +101,7 @@ internal fun TemporaryLibraryDialog(
                 verticalArrangement = Arrangement.spacedBy(TemporaryLibraryParagraphSpacing),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                TemporaryLibraryMessage(recovery, offersRecovery = onPickBackup != null)
+                TemporaryLibraryMessage(recovery, offersRecovery = onPickBackup != null, isPhoneFull = isPhoneFull)
             }
         },
         confirmButton = {
@@ -105,7 +127,7 @@ internal fun TemporaryLibraryDialog(
 }
 
 @Composable
-private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecovery: Boolean) {
+private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecovery: Boolean, isPhoneFull: Boolean) {
     when (recovery) {
         LibraryRecoveryState.Restoring -> {
             Text(text = stringResource(SettingsR.string.settings_restore_running))
@@ -134,6 +156,7 @@ private fun TemporaryLibraryMessage(recovery: LibraryRecoveryState, offersRecove
             }
         }
         else -> {
+            if (isPhoneFull) Text(text = stringResource(RecordingR.string.recording_failure_storage_full))
             Text(text = stringResource(R.string.library_storage_temporary_body))
             if (offersRecovery) Text(text = stringResource(R.string.library_recovery_offer))
             Text(text = stringResource(R.string.library_storage_temporary_recording))

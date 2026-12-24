@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * [DefaultOfflineCountryRepository]'s side of WorkManager: every submission and cancellation it
- * makes, and the recovered downloads whose WorkManager lookup failed at launch.
+ * makes, and the recovered downloads whose request WorkManager could not confirm at launch.
  *
  * WorkManager applies unique-work operations in the order they are called, so [submitMutex]
  * orders them: a submission checks under it that its attempt is still the live download, and a
@@ -20,7 +20,9 @@ import kotlinx.coroutines.withContext
  *
  * A lookup that fails is not an absence: the recovered download keeps the phase its network
  * implies, and is asked about again at the next start or catalog refresh until WorkManager
- * answers, or a worker runs for it and so proves the chain alive.
+ * answers, or a worker runs for it and so proves the chain alive. A request WorkManager answers it
+ * does not have was lost, not refused, so it is made again, and one it cannot take yet, on a phone
+ * with no storage left, is made at the next of those moments.
  */
 internal class OfflineCountryWorkSubmissions(
     private val scheduler: OfflineCountryDownloadScheduler,
@@ -30,7 +32,7 @@ internal class OfflineCountryWorkSubmissions(
 ) {
     private val submitMutex = Mutex()
 
-    /** Recovered attempts by country whose launch lookup failed. Guarded by [mutationMutex]. */
+    /** Recovered attempts by country with no confirmed request. Guarded by [mutationMutex]. */
     private val unconfirmedWork = mutableMapOf<String, Long>()
 
     /** Replaces the unconfirmed attempts with a launch's. Callers hold [mutationMutex]. */
@@ -46,22 +48,35 @@ internal class OfflineCountryWorkSubmissions(
 
     /**
      * Asks WorkManager again about the unconfirmed attempts. Work still queued, blocked or running
-     * is left alone; work confirmed gone fails the attempt for the hiker to retry.
+     * is left alone, work confirmed over fails the attempt for the hiker to retry, and a request that
+     * was lost is made again.
      */
     suspend fun confirmRecovered() {
         val unconfirmed = mutationMutex.withLock { unconfirmedWork.toMap() }
         for ((countryId, attemptId) in unconfirmed) {
             val workState = scheduler.lookupWorkState(countryId)
             if (workState == OfflineDownloadWorkState.UNKNOWN) continue
-            mutationMutex.withLock {
-                withContext(NonCancellable) {
-                    if (unconfirmedWork[countryId] == attemptId) {
-                        unconfirmedWork.remove(countryId)
-                        if (workState.isConfirmedGone && awaitsWork(countryId, attemptId)) {
-                            failConnectionLocked(countryId, attemptId)
-                        }
+            withContext(NonCancellable) {
+                val isClaimed = mutationMutex.withLock {
+                    val isClaimed = unconfirmedWork.remove(countryId, attemptId)
+                    if (isClaimed && workState.isOver && awaitsWork(countryId, attemptId)) {
+                        failConnectionLocked(countryId, attemptId)
                     }
+                    isClaimed
                 }
+                if (isClaimed && workState == OfflineDownloadWorkState.MISSING) enqueueLost(countryId, attemptId)
+            }
+        }
+    }
+
+    /** Makes [attemptId]'s lost request again, and keeps it unconfirmed if WorkManager refuses it. */
+    private suspend fun enqueueLost(countryId: String, attemptId: Long) {
+        val result = submitMutex.withLock {
+            if (awaitsWork(countryId, attemptId)) scheduler.enqueue(countryId) else null
+        }
+        if (result == OfflineDownloadEnqueueResult.FAILED) {
+            mutationMutex.withLock {
+                if (awaitsWork(countryId, attemptId)) unconfirmedWork[countryId] = attemptId
             }
         }
     }

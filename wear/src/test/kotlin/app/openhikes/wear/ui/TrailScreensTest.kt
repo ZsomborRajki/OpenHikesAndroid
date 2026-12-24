@@ -105,6 +105,33 @@ class TrailScreensTest {
     }
 
     @Test
+    fun aFullWatchIsNamedAsTheHomeOpensAndNoLongerOnceThereIsRoom() {
+        var isStorageFull by mutableStateOf(true)
+        content {
+            WatchHomeScreen(
+                watch = WatchRecordingState.Idle(),
+                waitingCount = 0,
+                phone = WatchPhoneRecordingDisplay.NotRecording,
+                trails = listOf(trail),
+                following = null,
+                onOpenRecord = {},
+                onOpenPhone = {},
+                onOpenFollow = {},
+                onOpenTrail = {},
+                isStorageFull = isStorageFull
+            )
+        }
+
+        composeRule.onNodeWithTag(WatchTestTags.HOME_STORAGE_NOTE)
+            .assertIsDisplayed()
+            .assertTextEquals("This watch is out of storage. Free up some space, then try again.")
+
+        isStorageFull = false
+        composeRule.onNodeWithTag(WatchTestTags.HOME_STORAGE_NOTE).assertDoesNotExist()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_HIKE).assertIsDisplayed()
+    }
+
+    @Test
     fun aKeptTrailOpensWithItsLengthInTheHikersUnit() {
         val opened = mutableListOf<String>()
         content {

@@ -52,6 +52,26 @@ fun WatchHomeWatchRecordingPreview() {
 @PreviewTest
 @WatchScreenPreviews
 @Composable
+fun WatchHomeStorageFullPreview() {
+    WatchScreenshotHost {
+        WatchHomeScreen(
+            watch = WatchRecordingState.Idle(),
+            waitingCount = 0,
+            phone = WatchPhoneRecordingDisplay.NotRecording,
+            trails = listOf(WatchScreenshotFixtures.loopTrail),
+            following = null,
+            onOpenRecord = {},
+            onOpenPhone = {},
+            onOpenFollow = {},
+            onOpenTrail = {},
+            isStorageFull = true
+        )
+    }
+}
+
+@PreviewTest
+@WatchScreenPreviews
+@Composable
 fun TrailDetailPreview() {
     WatchScreenshotHost {
         TrailDetailScreen(

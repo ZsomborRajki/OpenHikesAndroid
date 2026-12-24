@@ -244,6 +244,22 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   that opened the files on disk closes the file and fails that launch's
   database work like any other error; nothing deletes it. The full list lives
   in `LibraryStorage`'s KDoc.
+- **A phone or watch with no storage left still opens the app:** WorkManager
+  puts its queue in order when it starts, and writes to its own database each
+  time a job starts or ends; a refusal by the storage there ends the process
+  unless it is told otherwise. Both apps give it an initialization handler and
+  a task executor (`keepRunningOnFullStorage`, one in `:app` and one in
+  `:wear`) that log such a refusal and go on; any other failure ends the app as
+  before. WorkManager may have emptied its queue to open its database again, so
+  no request is taken to have survived: a country download WorkManager no
+  longer has is asked for again at the next start or catalog refresh
+  (`OfflineCountryWorkSubmissions`), a placed trail widget with no redraw
+  queued is drawn again at the next start (`TrailWidgetLostRedraws`), and every
+  round that sends a watch hike arms its retry afresh. The library's own
+  databases open on some such launches and not on others, by the space their
+  logs find to reuse, so `LibraryStorage.isPhoneFull()` has the map shell name
+  the storage on either. The watch's home screen asks `WatchStorage` each time
+  it shows.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Backup → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*

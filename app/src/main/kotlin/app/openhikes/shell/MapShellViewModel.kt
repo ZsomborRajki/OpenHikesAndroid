@@ -285,6 +285,7 @@ class MapShellViewModel internal constructor(
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
+    private val fullPhoneNotice = MutableStateFlow(false)
     private val recoverableLibrary = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
@@ -536,9 +537,13 @@ class MapShellViewModel internal constructor(
 
     /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
     val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
+
+    /** Whether to tell the hiker that the phone has no storage left, whichever way the library opened. */
+    val showsFullPhoneNotice: StateFlow<Boolean> = fullPhoneNotice.asStateFlow()
     val canRecoverLibrary: StateFlow<Boolean> = recoverableLibrary.asStateFlow()
     internal val temporaryLibraryChrome = TemporaryLibraryChrome(
         showsNotice = showsTemporaryLibraryNotice,
+        isPhoneFull = showsFullPhoneNotice,
         canRecover = canRecoverLibrary,
         recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
         onSourcePicked = ::onRecoverySourcePicked,
@@ -578,7 +583,9 @@ class MapShellViewModel internal constructor(
             // disk as orphaned and delete the photos of hikes that are only out of reach this launch,
             // and the first-run tips would take the hiker for a new one, which a tap on Record or
             // Make a Trail would keep for every launch after.
-            if (libraryStorage.open() == LibraryStorageState.TEMPORARY) {
+            val library = libraryStorage.open()
+            fullPhoneNotice.value = libraryStorage.isPhoneFull()
+            if (library == LibraryStorageState.TEMPORARY) {
                 recoverableLibrary.value = libraryStorage.canRecoverCorruption()
                 temporaryLibraryNotice.value = true
             } else {
@@ -1286,6 +1293,7 @@ class MapShellViewModel internal constructor(
 
     fun onDismissTemporaryLibraryNotice() {
         temporaryLibraryNotice.value = false
+        fullPhoneNotice.value = false
     }
 
     fun onDismissWalkStartNotice() {

@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -11,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.R
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import app.openhikes.feature.recording.R as RecordingR
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +23,7 @@ import org.robolectric.annotation.Config
 /**
  * The notice a launch on temporary storage opens with: it says what happened and what it means,
  * that a hike recorded meanwhile is still kept, readable at 200% text, and goes away with its one
- * button.
+ * button. A phone with no storage left is named as such, there and where the library opened.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-port", fontScale = 2.0f)
@@ -77,5 +79,41 @@ class TemporaryLibraryDialogTest {
             .performClick()
 
         assertThat(picks).isEqualTo(1)
+    }
+
+    @Test
+    fun aFullPhoneIsNamedBeforeWhatItKeepsTheHikerFrom() {
+        composeRule.setContent {
+            OpenHikesTheme {
+                TemporaryLibraryDialog(onDismiss = {}, isPhoneFull = true)
+            }
+        }
+
+        val full = composeRule.onNodeWithText(context.getString(RecordingR.string.recording_failure_storage_full))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val unavailable = composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_body))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertThat(full.bottom).isLessThan(unavailable.top)
+    }
+
+    @Test
+    fun aFullPhoneWhoseLibraryOpenedIsSaidOnItsOwn() {
+        var dismissals = 0
+        composeRule.setContent {
+            OpenHikesTheme {
+                FullPhoneDialog(onDismiss = { dismissals += 1 })
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(RecordingR.string.recording_failure_storage_full))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_title)).assertDoesNotExist()
+        composeRule.onNodeWithTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertThat(dismissals).isEqualTo(1)
     }
 }

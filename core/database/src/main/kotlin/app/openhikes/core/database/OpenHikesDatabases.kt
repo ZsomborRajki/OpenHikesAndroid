@@ -25,6 +25,13 @@ class OpenHikesDatabases private constructor(
         const val LOCAL_DB_NAME = "openhikes_local.db"
 
         /**
+         * With less than this free the phone counts as full: opening and writing the two databases
+         * takes a few hundred kilobytes for their logs, and what an app frees by closing its own is
+         * soon taken by another.
+         */
+        private const val LEAST_USABLE_BYTES = 1024L * 1024L
+
+        /**
          * The library's files: the portable database among the app's databases, the device-local one
          * in `noBackupFilesDir`. Nothing is opened until the first use of either.
          */
@@ -33,7 +40,8 @@ class OpenHikesDatabases private constructor(
             policy: MigrationPolicy,
             ioDispatcher: CoroutineDispatcher,
             portableName: String = PORTABLE_DB_NAME,
-            localPath: String = File(context.noBackupFilesDir, LOCAL_DB_NAME).absolutePath
+            localPath: String = File(context.noBackupFilesDir, LOCAL_DB_NAME).absolutePath,
+            usableBytes: () -> Long = { context.noBackupFilesDir.usableSpace }
         ): OpenHikesDatabases {
             val files = LibraryRecoveryFiles(
                 root = File(context.noBackupFilesDir, LibraryRecoveryFiles.DIRECTORY_NAME),
@@ -48,10 +56,11 @@ class OpenHikesDatabases private constructor(
                     MigrationPolicy.KEEP_UNMIGRATABLE,
                     ioDispatcher,
                     files.portable.path,
-                    files.local.path
+                    files.local.path,
+                    usableBytes
                 )
             }
-            return buildOnDisk(context, policy, ioDispatcher, portableName, localPath, opening, recovery)
+            return buildOnDisk(context, policy, ioDispatcher, portableName, localPath, usableBytes, opening, recovery)
         }
 
         @Suppress("LongParameterList")
@@ -61,6 +70,7 @@ class OpenHikesDatabases private constructor(
             ioDispatcher: CoroutineDispatcher,
             portableName: String,
             localPath: String,
+            usableBytes: () -> Long,
             opening: LibraryOpening = LibraryOpening(),
             recovery: LibraryRecovery? = null
         ): OpenHikesDatabases {
@@ -82,6 +92,11 @@ class OpenHikesDatabases private constructor(
 
                     override suspend fun canRecoverCorruption(): Boolean = withContext(ioDispatcher) {
                         recovery?.canRecover() == true
+                    }
+
+                    override suspend fun isPhoneFull(): Boolean = withContext(ioDispatcher) {
+                        opening.open()
+                        usableBytes() < LEAST_USABLE_BYTES
                     }
                 },
                 recovery = recovery
