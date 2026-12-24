@@ -275,10 +275,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }.flowOn(defaultDispatcher)
 
-    override val mapRoutes: Flow<List<HikeMapRoute>> = hikeDao.observeAllMapRouteChunks()
-        .map { rows -> rows.toMapRoutes() }
-        .flowOn(defaultDispatcher)
-
     override val libraryLines: Flow<List<LibraryLine>> = libraryLineStore.lines
 
     private val walkCountChanges: Flow<Int> = hikeWalkDao.observeTotalWalkCount()
@@ -317,6 +313,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     ) { hikeWithRoute, trailPoints, photos ->
         hikeWithRoute?.hike?.toDomain(hikeWithRoute.routeChunks, trailPoints, photos)
     }.flowOn(defaultDispatcher)
+
+    override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = hikeDao.observeMapRouteChunks(hikeId.value)
+        .toMapRoute()
+        .flowOn(defaultDispatcher)
 
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> =
         hikeLocalStateDao.observeByHikeId(hikeId.value)

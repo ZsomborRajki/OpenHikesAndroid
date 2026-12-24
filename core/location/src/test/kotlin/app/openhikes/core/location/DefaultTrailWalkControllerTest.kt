@@ -860,8 +860,6 @@ class DefaultTrailWalkControllerTest {
 
         override val hikes: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.HikeSummary>> =
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-        override val mapRoutes: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.HikeMapRoute>> =
-            kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         override val libraryLines: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.LibraryLine>> =
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         override val totalsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
@@ -872,6 +870,10 @@ class DefaultTrailWalkControllerTest {
 
         override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
             hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
+
+        override fun observeMapRoute(
+            hikeId: HikeId
+        ): kotlinx.coroutines.flow.Flow<app.openhikes.core.model.HikeMapRoute?> = kotlinx.coroutines.flow.flowOf(null)
 
         /** The library as it is now: a hike left out reads as deleted, one changed as edited. */
         fun replaceHikes(hikes: List<Hike>) {

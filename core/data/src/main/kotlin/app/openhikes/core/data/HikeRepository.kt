@@ -71,8 +71,6 @@ data class HikeArchiveSavePlan(val fileName: String, val photoIds: Set<String>)
 interface HikeRepository {
     val hikes: Flow<List<HikeSummary>>
 
-    val mapRoutes: Flow<List<HikeMapRoute>>
-
     val libraryLines: Flow<List<LibraryLine>>
 
     /**
@@ -92,6 +90,13 @@ interface HikeRepository {
     val libraryOutingsInvalidation: Flow<Long>
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
+
+    /**
+     * The full route of one finished hike as the map draws the selected one, or `null` while the
+     * library holds none for it. Only this hike is decoded, and only once for each change of its
+     * route or its look, so a library of any size costs one route; [libraryLines] draw the others.
+     */
+    fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?>
 
     fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?>
 
