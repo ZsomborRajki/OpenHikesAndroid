@@ -254,9 +254,9 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
     }
 
+    /** A photo of [photoIds] that has left the form since has no file to draw. */
     private suspend fun drawPreviews(photoIds: List<String>) {
         for (id in photoIds) {
-            if (uiStateFlow.value.stagedPhotos.none { it.id == id }) continue
             val preview = stagedPlacePhotoStore.drawPreview(id) ?: continue
             uiStateFlow.update { current ->
                 current.copy(
