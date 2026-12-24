@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
@@ -41,6 +42,18 @@ fun SettingsLibraryBackupFailedLargeFontPreview() {
         darkTheme = false,
         state = LibraryBackupState.Finished(
             LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.NOT_A_BACKUP)
+        )
+    )
+}
+
+@PreviewTest
+@Preview(name = "Backup Interrupted Light", showBackground = true, widthDp = 411)
+@Composable
+fun SettingsLibraryBackupInterruptedPreview() {
+    BackupSectionPreviewSurface(
+        darkTheme = false,
+        state = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("OpenHikes Library 2026-12-14.zip"))
         )
     )
 }

@@ -5,5 +5,6 @@ object LibraryStorageTestTags {
     const val PICK_RECOVERY_BACKUP = "pick-recovery-backup"
     const val REMOVE_RETAINED_LIBRARY = "remove-retained-library"
     const val CONFIRM_REMOVE_RETAINED_LIBRARY = "confirm-remove-retained-library"
+    const val INTERRUPTED_TRANSFER_DISMISS = "interrupted-transfer-dismiss"
     const val TEMPORARY_LIBRARY_DISMISS = "temporary-library-dismiss"
 }

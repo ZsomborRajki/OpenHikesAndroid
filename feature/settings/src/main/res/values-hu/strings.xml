@@ -137,6 +137,14 @@
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadítson fel helyet, majd próbálja újra.</string>
     <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
     <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizze a szabad tárhelyet, majd indítsa újra a visszaállítást a többi túra hozzáadásához.</string>
+    <string name="settings_backup_keep_open">Hagyja nyitva az OpenHikes alkalmazást, amíg be nem fejeződik.</string>
+    <string name="settings_backup_interrupted_title">A mentés nem fejeződött be</string>
+    <string name="settings_restore_interrupted_title">A visszaállítás nem fejeződött be</string>
+    <string name="settings_backup_interrupted">A könyvtára legutóbbi mentése nem fejeződött be, mert az OpenHikes bezárult.</string>
+    <string name="settings_backup_interrupted_older_unchanged">Az OpenHikes nem módosította a felülírásra kiválasztott régebbi fájlt.</string>
+    <string name="settings_backup_may_be_incomplete">Ha a(z) „%1$s” fájl még megvan, hiányos lehet. Ne hagyatkozzon rá.</string>
+    <string name="settings_backup_interrupted_again">Készítsen új mentést, és hagyja nyitva az OpenHikes alkalmazást, amíg be nem fejeződik.</string>
+    <string name="settings_restore_interrupted">A könyvtára legutóbbi visszaállítása nem fejeződött be, mert az OpenHikes bezárult. Állítsa vissza újra ugyanazt a mentést a hiányzó túrák hozzáadásához, és hagyja nyitva az OpenHikes alkalmazást, amíg be nem fejeződik.</string>
     <string name="settings_remove_recovery_files">Eredeti könyvtárfájlok törlése</string>
     <string name="settings_recovery_files_summary">Ezek a fájlok megmaradtak, amikor a könyvtárát biztonsági mentésből helyreállította.</string>
     <string name="settings_remove_recovery_confirm">Végleg törli a helyreállítás során félretett eredeti adatbázisokat és fotókat?</string>
