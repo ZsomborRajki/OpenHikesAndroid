@@ -617,11 +617,12 @@ first upload.
   accurate to a few meters, which gives its distance, elevation and pauses. A hike recorded on the
   watch goes to the phone app when the phone is in reach.
 - **Navigation.** Following a saved trail, on the phone or on a Wear OS watch: progress along it,
-  the warning when the hiker is about 150 m off it, and, with Junction Warnings on, the spoken cue
-  or wrist tap before each junction. Also My Location, which follows the hiker and turns the map to their heading.
+  the phone’s warning when the hiker is about 150 m off it, and, with Junction Warnings on, the
+  spoken cue or wrist tap before the trail’s known junctions. Also My Location, which follows the
+  hiker and turns the map to their heading.
 - **Area specific actions** (Google’s “triggering an action when a user enters or leaves a
   specific area (geofencing)”). Background Trail Tracking: noticing the hiker is within about
-  150 m of the trail they last opened.
+  150 m of the trail they last opened with *Follow This Trail* on.
 
 Do not tick *Search nearby* or *Location tagging by user*. Google names both among the one-time
 uses for which an app targeting Android 17, as OpenHikes does, must use the location button
@@ -647,14 +648,21 @@ that asks for “Allow all the time” (§16).
 
 **Description:**
 
-> When the user turns on Background Trail Tracking in Settings (it is off by default), OpenHikes collects location data to notice when the user reaches the hiking trail they last opened, and to start following it once they set off along it, even when the app is closed or not in use. OpenHikes asks Android for occasional low-power location updates, and compares each one with that trail’s line on the device. If the user arrives within about 150 m of the trail after being seen well away from it, OpenHikes shows an ongoing “Near the trail” notification. It then uses GPS in a location foreground service for at most 15 minutes, and starts following the trail only if the user sets off along it on foot in that time. It stops at once if GPS places the user well away from the trail, or if the user taps Not Now on the notification. Following gives the user their progress, an alert when they leave the trail, a warning when they may finish after dark, and spoken directions before each junction. The locations used for this are not stored, not added to any hike, and never leave the device. There is no account or analytics, and no server receives these locations. The user can turn the feature off in Settings, or take back the permission, at any time. It needs notifications allowed, and does nothing without them.
+> When the user turns on Background Trail Tracking in Settings (off by default), OpenHikes collects location data to notice when they reach the hiking trail they last opened with Follow This Trail on, and to start following it once they set off along it, even when the app is closed or not in use. Android sends occasional low-power location updates. When one is within about 150 m of the trail, after the user was well away, a location foreground service shows “Near the trail” and uses GPS for up to 15 minutes to see whether they set off on foot. It stops if they are well away again or tap Not Now. The check compares these locations with the trail on the device, and does not store them or add them to a hike. Following uses GPS in the same service, shows progress in its notification, and alerts the user after two minutes about 150 m off the trail. With Junction Warnings turned on (off by default), it speaks directions before junctions the phone has trail data for. No location leaves the device until the user opens the app. From then on, even if they close it again during the walk, OpenHikes requests the forecast for the phone’s latest location and keeps the last one, with that location, on the device. An alert for finishing after dark needs the day’s forecast. Both alerts are on by default. The user can turn this off in Settings or take back the permission at any time. It needs notifications allowed.
+
+**The app’s main purpose**, if the form asks: OpenHikes records hikes and guides hikers along the
+trails they saved, with maps that work offline.
 
 **Why it cannot wait until the app is open:** the feature exists to start trail guidance when the
 hiker reaches the trailhead, without their having to open the app or remember to start it.
 
 **The benefit to declare:** Google counts physical safety, perceived safety and health or fitness
-as significant benefits, and convenience as minimal. Following gives the hiker the off-trail and
-after-dark alerts and the junction cues from the first step, so the description names them.
+as significant benefits, and convenience as minimal. The benefit here is physical safety, and it
+rests on the off-trail and after-dark alerts, which *Hike Reminders* sends and which are on by
+default. The off-trail alert needs no forecast: it works with the app closed, from the moment
+following starts. The after-dark alert needs the day’s forecast, which OpenHikes requests once the
+hiker opens the app. The benefit does not rest on the spoken junction directions, because *Junction
+Warnings* is off by default.
 **Approval risk:** a reviewer may still read the feature as convenience. If Play refuses it, the
 fallback is a Play build without `ACCESS_BACKGROUND_LOCATION`, which the owner would decide.
 
@@ -705,7 +713,7 @@ One type covers both apps. Fill in one entry for each task:
 |---|---|---|---|
 | Recording a hike (phone) | Background Location Updates: Navigation (Google’s text is “active navigation or ride tracking”) | The user starts a recording. The service records the GPS track with the screen off until the user pauses or stops it, and shows elapsed time and distance in its notification. If Android ends the app’s process meanwhile and starts the service again shortly after, a recording that was running goes on under the same notification, and one that cannot go on is told of in a notification. | The hike’s track, distance and elevation would have gaps or be lost. A hike happens in real time, so it cannot be recorded later. |
 | Recording a hike (watch) | Background Location Updates: Navigation | The user taps **Start hike** on the Wear OS watch, with or without the phone nearby. The service records the watch’s GPS track with the screen off, under an ongoing activity and its notification, until the user pauses or stops it, or switches off Location on the watch, which pauses it. With Auto-Pause on in the phone app’s settings, as it is by default, the hike pauses itself when the user stands still for five minutes, and the service goes on reading the position under the same notification, which says so, to resume the hike when they walk on. A pause by the user ends the service’s use of location until they resume. The hike is kept on the watch and handed to the phone app when the phone is in reach. | The hike’s track, distance and elevation would have gaps or be lost, as on the phone. |
-| Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. The service shows progress, warns when the user leaves the trail or may finish after dark, and, with Junction Warnings on in the phone app’s settings, gives a cue before each junction. On the phone, if Android ends the app’s process and starts the service again, following goes on under the same notification, or a notification says that it stopped. | The user would lose their progress and the off-trail and junction guidance mid-hike. |
+| Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. On the phone, Background Trail Tracking can also start it, as the user sets off along the trail they arrived at. The service shows progress and, on the phone, warns when the user leaves the trail or may finish after dark. With Junction Warnings on in the phone app’s settings (it is off by default), it gives a cue before the trail’s known junctions, spoken on the phone and a tap on the wrist on the watch. On the phone, if Android ends the app’s process and starts the service again, following goes on under the same notification, or a notification says that it stopped. | The user would lose live progress, the phone’s off-trail warning and, with Junction Warnings on, the junction cues mid-hike. |
 | Background Trail Tracking’s arrival check (phone) | Geofencing | After the user turned on Background Trail Tracking and arrived at their trail, GPS runs for at most 15 minutes, under a “Near the trail” notification with Not Now, to see whether they set off along it. | Following would not start, and the user would have to start it themselves. |
 
 **Approval risk:** Google allows a location foreground service as the continuation of a
@@ -809,7 +817,7 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (2,838 of 4,000 characters, leaving room for languages that run longer
+**Full description** (2,843 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
@@ -822,7 +830,7 @@ Offline maps
 
 Record and follow
 • Record with the screen off, with Auto-Pause and crash recovery, and see it in a notification, a Live Update on Android 16 and later, and your widgets.
-• Follow any saved hike with your progress, the time left, and a reminder when you leave the trail or may finish after dark. Spoken junction warnings say which way to go.
+• Follow any saved hike with your progress, the time left, and a reminder when you leave the trail or may finish after dark. Turn on Junction Warnings to hear which way to go.
 • Background Trail Tracking, off until you turn it on in Settings: OpenHikes collects location data to notice when you reach the trail you last opened and to start following it once you set off, even when the app is closed or not in use. The locations it checks stay on your phone and are never sent anywhere.
 
 Plan and edit
