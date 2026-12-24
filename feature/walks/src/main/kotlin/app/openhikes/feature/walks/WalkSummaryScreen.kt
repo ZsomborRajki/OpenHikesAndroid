@@ -27,6 +27,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.rememberIs24HourClock
@@ -108,7 +109,14 @@ fun WalkSummaryScreen(
             onShare = onShare
         )
         if (walk == null && uiState.isLoaded) {
-            MissingWalkState(modifier = Modifier.weight(1f))
+            if (uiState.isLibraryUnavailable) {
+                LibraryUnavailableBody(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(HorizontalPadding)
+                )
+            } else {
+                MissingWalkState(modifier = Modifier.weight(1f))
+            }
         } else if (walk != null) {
             WalkSummaryList(
                 uiState = uiState,

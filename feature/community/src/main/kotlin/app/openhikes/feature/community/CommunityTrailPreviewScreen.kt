@@ -116,11 +116,9 @@ fun CommunityTrailPreviewScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN)
     ) {
-        val showImportAction =
-            uiState.phase == CommunityPreviewPhase.LOADED && listing != null && uiState.route.size >= 2
         CommunityPreviewTopBar(
             title = listing?.title ?: stringResource(R.string.community_section_default_title),
-            showImportAction = showImportAction,
+            showImportAction = uiState.offersImport(),
             isSaved = uiState.isSaved,
             isImporting = uiState.isImporting,
             onBack = onBack,
@@ -168,6 +166,10 @@ fun CommunityTrailPreviewScreen(
         }
     }
 }
+
+/** Whether there is a trail to save, and a library this launch could open to save it in. */
+private fun CommunityTrailPreviewUiState.offersImport(): Boolean =
+    phase == CommunityPreviewPhase.LOADED && listing != null && route.size >= 2 && !isLibraryUnavailable
 
 /** The midpoint of the trail's route, which the shell asks the weather for while the trail is previewed. */
 private fun CommunityTrailPreviewUiState.weatherPlace(): WeatherSubject.Place? {
@@ -251,7 +253,8 @@ private fun CommunityPreviewLoadedSections(
         photoRetryFailed = uiState.photoRetryFailed,
         onImport = onImport,
         onRetryFailedPhotos = onRetryFailedPhotos,
-        onSaveResultSeen = onSaveResultSeen
+        onSaveResultSeen = onSaveResultSeen,
+        isLibraryUnavailable = uiState.isLibraryUnavailable
     )
     CommunityOsmAttributionFooter(
         osmRelationUrl = listing.osmRelationUrl,

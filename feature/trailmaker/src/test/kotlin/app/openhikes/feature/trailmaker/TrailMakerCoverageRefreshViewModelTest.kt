@@ -324,6 +324,7 @@ class TrailMakerCoverageRefreshViewModelTest {
         advanceUntilIdle()
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
         viewModel.onConfirmSave()
+        viewModel.onAction(TrailMakerAction.SaveWithoutPath)
         answer.complete(Unit)
         advanceUntilIdle()
 
@@ -337,15 +338,13 @@ class TrailMakerCoverageRefreshViewModelTest {
     fun aDownloadEndingWhileTheDrawingIsSavedIsCaughtUpWhenTheSaveFails() = runTest(testDispatcher) {
         val viewModel = openMaker()
         hikeRepository.nextDrawnTrailSaveFailure = IllegalStateException("disk full")
-        val wayBack = TrailLegEnds.between(north, south)
         val saving = CompletableDeferred<Unit>()
-        gates[wayBack] = saving
-        mapped += wayBack
+        hikeRepository.drawnTrailSaveGate = saving
 
-        // A leg still being asked makes the save wait, and the area lands meanwhile.
-        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        // The area lands while the hike is being written.
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
         viewModel.onConfirmSave()
+        viewModel.onAction(TrailMakerAction.SaveWithoutPath)
         runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
@@ -353,7 +352,6 @@ class TrailMakerCoverageRefreshViewModelTest {
         runCurrent()
         assertThat(asked(outward)).isEqualTo(1)
 
-        gates.remove(wayBack)
         saving.complete(Unit)
         advanceUntilIdle()
 

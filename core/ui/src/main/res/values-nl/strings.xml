@@ -282,4 +282,5 @@
     <string name="route_shape_loop">Rondwandeling</string>
     <string name="route_shape_out_and_back">Heen en terug</string>
     <string name="route_shape_point_to_point">Van punt naar punt</string>
+    <string name="library_unavailable_notice">OpenHikes kon zijn bewaarde wandelingen niet openen. Je bewaarde wandelingen zijn niet aangeraakt.</string>
 </resources>

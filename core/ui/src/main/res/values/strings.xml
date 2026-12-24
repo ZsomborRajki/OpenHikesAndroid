@@ -300,4 +300,5 @@
     <string name="route_shape_loop">Loop</string>
     <string name="route_shape_out_and_back">Out and back</string>
     <string name="route_shape_point_to_point">Point to point</string>
+    <string name="library_unavailable_notice">OpenHikes couldn’t open its saved hikes. Your saved hikes were left untouched.</string>
 </resources>

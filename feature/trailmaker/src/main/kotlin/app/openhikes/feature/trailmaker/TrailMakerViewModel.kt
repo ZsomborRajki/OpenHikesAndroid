@@ -49,8 +49,10 @@ import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -169,6 +171,14 @@ class TrailMakerViewModel @Inject constructor(
     private var savedHikeWatch: Job? = null
     private var hasUnseenStop: Boolean = false
     private var refusal: TrailDraftRefusal? = null
+    private var savePathWarning: TrailLegSnap? = null
+
+    /**
+     * The legs without a mapped path the hiker was told of as a save stopped, as they were then; see
+     * [saveOnceTold]. Forgotten with the hiker's next change to the line, and when a path is asked for
+     * again, but not when a finished download gives one of them a path: nobody has to be told of that.
+     */
+    private var toldLegs: List<TrailLeg> = emptyList()
     private var searchJob: Job? = null
     private var myLocationCoordinate: GeoCoordinate? = null
     private var myLocationJob: Job? = null
@@ -333,6 +343,7 @@ class TrailMakerViewModel @Inject constructor(
             if (!canMutateDraft) return
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
+                toldLegs = emptyList()
                 persistDraft()
                 publishAll()
             }
@@ -506,6 +517,7 @@ class TrailMakerViewModel @Inject constructor(
                 refusal = null
                 publishUiState()
             }
+            is TrailMakerAction.PathWarning -> onPathWarningAction(action)
             TrailMakerAction.DismissCloseFailure -> {
                 failedExit = null
                 publishUiState()
@@ -630,29 +642,74 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     fun onConfirmSave() {
-        if (!canMutateDraft) return
-        val madeOn = namingStartedAtEpochMillis ?: clock.nowEpochMillis()
+        // A second tap as the name question closes is no answer to the warning that took its place.
+        if (!canMutateDraft || savePathWarning != null) return
         showNameDialog = false
-        if (!engine.canBeSaved) {
-            refusal = TrailDraftRefusal.TOO_SHORT
-            publishUiState()
+        startSave()
+    }
+
+    private fun startSave() {
+        val madeOn = namingStartedAtEpochMillis ?: clock.nowEpochMillis()
+        when {
+            !engine.canBeSaved -> {
+                refusal = TrailDraftRefusal.TOO_SHORT
+                publishUiState()
+            }
+            engine.isRouting || drawing.pending -> saveOnceRouted(madeOn)
+            else -> saveOnceTold(madeOn)
+        }
+    }
+
+    /** One answer per warning: a second tap finds it gone. */
+    private fun onPathWarningAction(action: TrailMakerAction.PathWarning) {
+        if (!canMutateDraft || savePathWarning == null) return
+        savePathWarning = null
+        when (action) {
+            TrailMakerAction.SaveWithoutPath -> startSave()
+            TrailMakerAction.RetryPathsAndSave -> {
+                retryRefusedLegs()
+                startSave()
+            }
+            TrailMakerAction.ShowLegsWithoutPath -> {
+                publishUiState()
+                // The place told of, even when a download has given its legs a path meanwhile.
+                frameCoordinates(toldLegs.flatMap { it.coordinates })
+            }
+            TrailMakerAction.DismissPathWarning -> publishUiState()
+        }
+    }
+
+    /**
+     * Saves the line as it is, unless part of it follows no mapped path and the hiker has not been
+     * told: that stops the save with a warning. The route card says it too, but only its header is in
+     * sight at the sheet's lowest height, and a leg can fail while the name question covers all of it.
+     * So it makes no difference when the leg failed: before the question, behind it, or after it.
+     */
+    private fun saveOnceTold(madeOn: Long) {
+        val withoutPath = engine.legs.filter { it.snap.isDegraded }
+        val told = toldLegs.mapTo(HashSet()) { it.ends }
+        if (withoutPath.all { it.ends in told }) {
+            saveDrawing(madeOn)
             return
         }
-        if (engine.isRouting || drawing.pending) saveOnceRouted(madeOn) else saveDrawing(madeOn)
+        toldLegs = withoutPath
+        savePathWarning = engine.worstLegSnap
+        hasUnseenStop = true
+        // An area that finished downloading while the save waited is looked at now.
+        coverageRefresher.refresh(coverageChanged = false)
+        publishAll()
     }
 
     /**
      * A leg still asked of the router, often the way back *Back to Start* just added, is drawn
-     * straight until it answers: the save waits for it rather than keep that line. A leg that comes
-     * back without a mapped path stops the save and shows its warning, so a straight line is only
-     * saved when the hiker taps Save again knowing it is one.
+     * straight until it answers: the save waits for it rather than keep that line. One that comes
+     * back without a mapped path stops the save; see [saveOnceTold].
      *
      * Back is held meanwhile, and a slow server can take minutes over a long leg, so the wait has a
      * limit: what has not arrived by then counts as not answered, and stops the save the same way.
      */
     private fun saveOnceRouted(madeOn: Long) {
         if (engine.cancelDrag()) publishOverlay()
-        val degradedBefore = degradedLegEnds()
         isSaving = true
         publishUiState()
         viewModelScope.launch {
@@ -663,17 +720,13 @@ class TrailMakerViewModel @Inject constructor(
             if (arrived == null) stopAskingForPaths()
             isSaving = false
             // Checked again as the drawing is now, not as it was when Save was tapped.
-            if (!engine.canBeSaved) {
+            if (engine.canBeSaved) {
+                saveOnceTold(madeOn)
+            } else {
+                refusal = TrailDraftRefusal.TOO_SHORT
                 hasUnseenStop = true
                 coverageRefresher.refresh(coverageChanged = false)
                 publishUiState()
-            } else if ((degradedLegEnds() - degradedBefore).isNotEmpty()) {
-                hasUnseenStop = true
-                // An area that finished downloading while the save waited is looked at now.
-                coverageRefresher.refresh(coverageChanged = false)
-                publishAll()
-            } else {
-                saveDrawing(madeOn)
             }
         }
     }
@@ -684,9 +737,6 @@ class TrailMakerViewModel @Inject constructor(
         backgroundQueues.refuseUnanswered()
         commitLineAndRoute()
     }
-
-    private fun degradedLegEnds(): Set<TrailLegEnds> =
-        engine.legs.filter { it.snap.isDegraded }.mapTo(HashSet()) { it.ends }
 
     private fun saveDrawing(madeOn: Long) {
         val titleInput = nameDraftFlow.value
@@ -918,6 +968,7 @@ class TrailMakerViewModel @Inject constructor(
             hasFramedDrawing = true
             frameCoordinates(engine.coordinates)
         }
+        toldLegs = emptyList()
         isRestoring = false
         val heldPin = pinDroppedWhileRestoring
         pinDroppedWhileRestoring = null
@@ -1340,7 +1391,9 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun retryRefusedLegs() {
-        if (canMutateDraft) resolveLegs(retryingRefusals = true)
+        if (!canMutateDraft) return
+        toldLegs = emptyList()
+        resolveLegs(retryingRefusals = true)
     }
 
     private fun onLoopAction(action: TrailMakerAction.Loop) {
@@ -1454,6 +1507,7 @@ class TrailMakerViewModel @Inject constructor(
         val now = clock.nowEpochMillis()
         namingStartedAtEpochMillis = now
         nameDraftFlow.value = ""
+        savePathWarning = null
         showNameDialog = true
         publishUiState()
     }
@@ -1570,6 +1624,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun commitLineAndRoute() {
         followsPathsFromOfflineMaps = false
+        toldLegs = emptyList()
         persistDraft()
         resolveLegs(retryingRefusals = false)
         publishAll()
@@ -1774,6 +1829,7 @@ class TrailMakerViewModel @Inject constructor(
                 showNameDialog = showNameDialog,
                 namingStartedAtEpochMillis = namingStartedAtEpochMillis,
                 refusal = refusal,
+                savePathWarning = savePathWarning,
                 droppedPin = droppedPin,
                 selection = selection,
                 placeCardAddress = placeCardAddress,

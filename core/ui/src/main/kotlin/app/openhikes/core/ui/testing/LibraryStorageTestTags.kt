@@ -7,4 +7,5 @@ object LibraryStorageTestTags {
     const val CONFIRM_REMOVE_RETAINED_LIBRARY = "confirm-remove-retained-library"
     const val INTERRUPTED_TRANSFER_DISMISS = "interrupted-transfer-dismiss"
     const val TEMPORARY_LIBRARY_DISMISS = "temporary-library-dismiss"
+    const val LIBRARY_UNAVAILABLE_NOTICE = "library-unavailable-notice"
 }

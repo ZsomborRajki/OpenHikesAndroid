@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Ova se staza nije mogla spremiti.</string>
     <string name="trail_refusal_not_saved_message">Vaš crtež nije izgubljen. Provjerite ima li uređaj dostupne memorije, a zatim ponovno spremite.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Ova staza još nije spremljena.</string>
+    <string name="trail_path_warning_message">Dio staze ne prati ucrtani put.</string>
+    <string name="trail_path_warning_save_anyway">Ipak spremi</string>
+    <string name="trail_path_warning_show_on_map">Prikaži na karti</string>
     <string name="trail_search_placeholder">Traži mjesto</string>
     <string name="trail_search_cancel">Poništi</string>
     <string name="trail_search_recents_header">Nedavno</string>

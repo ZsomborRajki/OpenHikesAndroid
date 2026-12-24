@@ -2,6 +2,8 @@ package app.openhikes.feature.routeedit
 
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.model.ElevationFetchResult
@@ -190,6 +192,17 @@ class RouteEditLineChangeTest {
         assertThat(viewModel.uiState.value.canMakeSteps).isTrue()
     }
 
+    @Test
+    fun aHikeThatCouldNotBeOpenedIsNotARouteThatChanged() = runTest(testDispatcher) {
+        val viewModel = editor(
+            repository = FakeHikeRepository(),
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.refusal).isEqualTo(RouteEditRefusal.LIBRARY_UNAVAILABLE)
+    }
+
     /** A recording whose first stretch can be drawn as matched or as its own fixes. */
     private fun twoWaysToDrawTheStart(): RouteEdit = RouteEdit(
         assembly = RouteAssembly(
@@ -212,16 +225,19 @@ class RouteEditLineChangeTest {
 
     private fun editor(
         defaultDispatcher: CoroutineDispatcher = testDispatcher,
-        router: FakeRouteStretchRouter = FakeRouteStretchRouter()
+        router: FakeRouteStretchRouter = FakeRouteStretchRouter(),
+        repository: FakeHikeRepository = hikeRepository,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ) = RouteEditViewModel(
         rawHikeId = hike.id.value,
-        hikeRepository = hikeRepository,
+        hikeRepository = repository,
         userSettingsRepository = FakeUserSettingsRepository(),
         trailWalkController = FakeTrailWalkController(),
         routeStretchRouter = router,
         mapClaimCoordinator = MapClaimCoordinator(),
         routeEditOverlayState = RouteEditOverlayState(),
-        defaultDispatcher = defaultDispatcher
+        defaultDispatcher = defaultDispatcher,
+        libraryStorage = libraryStorage
     )
 
     private fun hikeWithoutHeights(): Hike {

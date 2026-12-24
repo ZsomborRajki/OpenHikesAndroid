@@ -26,6 +26,9 @@ import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailLegGap
+import app.openhikes.core.model.TrailLegRoute
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -84,6 +87,7 @@ class TrailMakerRecreationTest {
     )
     private var draftRepository: TrailDraftRepository = drafts
     private val hikes = FakeHikeRepository()
+    private val router = FakeTrailLegRouter()
     private lateinit var viewModel: TrailMakerViewModel
 
     /** One for each activity there has been, over the back stack that activity shows. */
@@ -188,6 +192,29 @@ class TrailMakerRecreationTest {
         assertThat(shown()).containsExactly(MapHomeRoute, RecordingRoute, HikeDetailRoute(savedHikeId())).inOrder()
     }
 
+    @Test
+    fun aSaveStoppedByALegWithNoPathSaysSoOnEachActivityUntilItIsAnswered() {
+        router.handler = { ends, _ ->
+            gate.await()
+            TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        }
+        openTrailMaker()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
+        waitUntilShown { viewModel.uiState.value.isSaving }
+
+        recreate()
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.savePathWarning != null }
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PATH_WARNING_DIALOG).assertIsDisplayed()
+        recreate()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PATH_WARNING_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PATH_WARNING_SAVE).performClick()
+
+        waitUntilShown { shown().last() is HikeDetailRoute }
+        assertThat(shown()).containsExactly(MapHomeRoute, RecordingRoute, HikeDetailRoute(savedHikeId())).inOrder()
+    }
+
     private fun startGatedSave() {
         hikes.drawnTrailSaveGate = gate
         openTrailMaker()
@@ -261,7 +288,7 @@ class TrailMakerRecreationTest {
         hikeRepository = hikes,
         userSettingsRepository = FakeUserSettingsRepository(),
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
-        trailLegRouter = FakeTrailLegRouter(),
+        trailLegRouter = router,
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         trailGraphCoverage = FakeTrailGraphCoverage(),
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),

@@ -14,6 +14,7 @@ import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailDraftStopPromise
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -51,6 +52,7 @@ internal data class TrailMakerUiProjectionInput(
     val showNameDialog: Boolean,
     val namingStartedAtEpochMillis: Long?,
     val refusal: TrailDraftRefusal?,
+    val savePathWarning: TrailLegSnap? = null,
     val droppedPin: TrailDraftDroppedPin?,
     val selection: TrailDraftSelection?,
     val placeCardAddress: String?,
@@ -109,6 +111,7 @@ internal object TrailMakerUiStateMapper {
             showNameDialog = input.showNameDialog,
             namingStartedAtEpochMillis = input.namingStartedAtEpochMillis,
             refusal = input.refusal,
+            savePathWarning = input.savePathWarning,
             placeCard = buildPlaceCard(
                 engine,
                 input.droppedPin,

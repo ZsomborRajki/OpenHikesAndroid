@@ -23,6 +23,17 @@ fun SettingsLibraryBackupIdlePreview() {
 }
 
 @PreviewTest
+@Preview(name = "Backup Library Unavailable Dark", showBackground = true, widthDp = 411)
+@Composable
+fun SettingsLibraryBackupUnavailablePreview() {
+    BackupSectionPreviewSurface(
+        darkTheme = true,
+        state = LibraryBackupState.Idle,
+        library = LibraryToBackUp.UNAVAILABLE
+    )
+}
+
+@PreviewTest
 @Preview(name = "Backup Restored Dark", showBackground = true, widthDp = 411)
 @Composable
 fun SettingsLibraryBackupRestoredPreview() {
@@ -59,13 +70,17 @@ fun SettingsLibraryBackupInterruptedPreview() {
 }
 
 @Composable
-private fun BackupSectionPreviewSurface(darkTheme: Boolean, state: LibraryBackupState) {
+private fun BackupSectionPreviewSurface(
+    darkTheme: Boolean,
+    state: LibraryBackupState,
+    library: LibraryToBackUp = LibraryToBackUp.HAS_HIKES
+) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             Box(modifier = Modifier.padding(16.dp)) {
                 SettingsLibraryBackupSection(
                     state = state,
-                    hasHikes = true,
+                    library = library,
                     onBackUpLibrary = {},
                     onRestoreLibrary = {},
                     onDismissOutcome = {}

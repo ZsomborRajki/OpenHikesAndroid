@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Nie udało się zapisać tego szlaku.</string>
     <string name="trail_refusal_not_saved_message">Twój rysunek nie przepadł. Sprawdź, czy na urządzeniu jest wolne miejsce, i zapisz ponownie.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Ten szlak nie jest jeszcze zapisany.</string>
+    <string name="trail_path_warning_message">Część szlaku nie biegnie ścieżką naniesioną na mapę.</string>
+    <string name="trail_path_warning_save_anyway">Zapisz mimo to</string>
+    <string name="trail_path_warning_show_on_map">Pokaż na mapie</string>
     <string name="trail_search_placeholder">Szukaj miejsca</string>
     <string name="trail_search_cancel">Anuluj</string>
     <string name="trail_search_recents_header">Ostatnie</string>

@@ -290,4 +290,5 @@
     <string name="route_shape_loop">Кільцевий</string>
     <string name="route_shape_out_and_back">Туди й назад</string>
     <string name="route_shape_point_to_point">Лінійний</string>
+    <string name="library_unavailable_notice">Не вдалося відкрити збережені походи. Збережені походи не змінено.</string>
 </resources>

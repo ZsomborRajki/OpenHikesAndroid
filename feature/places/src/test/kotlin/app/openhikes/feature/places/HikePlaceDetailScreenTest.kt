@@ -22,17 +22,62 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
+import app.openhikes.core.testing.android.assertLibraryNoticeScrollsToItsEnd
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class HikePlaceDetailScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun aPlaceOfAHikeThatCouldNotBeOpenedSaysSo() {
+        showUnavailable()
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithText("Place not found.").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h240dp", fontScale = 2.0f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Text of its real size.
+    fun aPlaceOfAHikeThatCouldNotBeOpenedSaysSoToTheEndInALowWindow() {
+        showUnavailable()
+
+        composeRule.assertLibraryNoticeScrollsToItsEnd()
+    }
+
+    private fun showUnavailable() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikePlaceDetailScreen(
+                    uiState = HikePlaceDetailUiState(isLoaded = true, isLibraryUnavailable = true),
+                    onBack = {},
+                    onShowOnMap = {},
+                    onShare = {},
+                    onStartEdit = {},
+                    onEditNameChange = {},
+                    onEditSymbolChange = {},
+                    onEditNoteChange = {},
+                    onSaveEdit = {},
+                    onCancelEdit = {},
+                    onRequestRemove = {},
+                    onConfirmRemove = {},
+                    onCancelRemove = {},
+                    onDismissSaveRefusal = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+    }
 
     @Test
     fun ownPlaceShowsEditNoteAndRemoveWhileOmittingOsmLink() {

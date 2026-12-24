@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -112,7 +114,9 @@ data class CommunityTrailPreviewUiState(
     val photoRetryFailed: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingOpenHikeId: HikeId? = null,
-    val pendingOpenPhotoId: String? = null
+    val pendingOpenPhotoId: String? = null,
+    /** This launch could not open the saved hikes: whether this trail is one of them is not known. */
+    val isLibraryUnavailable: Boolean = false
 ) {
     val isSaved: Boolean
         get() = existingHikeId != null
@@ -196,7 +200,8 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     private val trailSaver: CommunityTrailSaver,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -248,9 +253,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         contentState,
         photosState,
         combine(importState, trailSaver.isSaving(listingId), ::Pair),
-        savedHikeFlow,
+        combine(savedHikeFlow, libraryStorage.unavailability(), ::Pair),
         distanceUnitFlow
-    ) { content, photos, (importStatus, isSaving), savedHike, distanceUnit ->
+    ) { content, photos, (importStatus, isSaving), (savedHike, isLibraryUnavailable), distanceUnit ->
         CommunityTrailPreviewUiState(
             listingId = listingId,
             phase = content.phase,
@@ -274,7 +279,8 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             photoRetryFailed = importStatus.photoRetryFailed,
             distanceUnit = distanceUnit,
             pendingOpenHikeId = importStatus.pendingOpenHike?.hikeId,
-            pendingOpenPhotoId = importStatus.pendingOpenPhotoId
+            pendingOpenPhotoId = importStatus.pendingOpenPhotoId,
+            isLibraryUnavailable = isLibraryUnavailable
         )
     }.stateIn(
         scope = viewModelScope,

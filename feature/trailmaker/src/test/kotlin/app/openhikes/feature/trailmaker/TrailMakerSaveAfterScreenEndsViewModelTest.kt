@@ -317,7 +317,11 @@ class TrailMakerSaveAfterScreenEndsViewModelTest {
 
     /** The screen ends during the save, and storage then refuses to clear the drawing. */
     private suspend fun TestScope.saveWithoutClearing(): HikeId {
-        save(openMaker())
+        val maker = openMaker()
+        save(maker)
+        // Goes on past the warning, for a test whose leg was refused.
+        maker.onAction(TrailMakerAction.SaveWithoutPath)
+        runCurrent()
         screen.clear()
         refuseTheClear()
         return hikes.hikes.first().single().id

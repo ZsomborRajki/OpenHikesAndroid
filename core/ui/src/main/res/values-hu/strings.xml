@@ -282,4 +282,5 @@
     <string name="route_shape_loop">Körtúra</string>
     <string name="route_shape_out_and_back">Oda-vissza</string>
     <string name="route_shape_point_to_point">Pontból pontba</string>
+    <string name="library_unavailable_notice">Az OpenHikes nem tudta megnyitni a mentett túráit. A mentett túrák érintetlenek maradtak.</string>
 </resources>
