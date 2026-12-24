@@ -16,6 +16,7 @@ import app.openhikes.core.location.MinuteTicks
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingServiceBridge
+import app.openhikes.core.location.di.LocationAlarmModule
 import app.openhikes.core.location.di.LocationHardwareModule
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.testing.FakeMotionSensorAccess
@@ -48,7 +49,7 @@ import javax.inject.Singleton
 @Module
 @TestInstallIn(
     components = [SingletonComponent::class],
-    replaces = [LocationHardwareModule::class]
+    replaces = [LocationHardwareModule::class, LocationAlarmModule::class]
 )
 interface AndroidTestLocationModule {
     @Binds

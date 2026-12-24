@@ -187,15 +187,6 @@ abstract class LocationHardwareModule {
     internal abstract fun bindHikeReminderNotifier(impl: AndroidHikeReminderNotifier): HikeReminderNotifier
 
     @Binds
-    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
-
-    @Binds
-    internal abstract fun bindAutoPauseReminderAlarm(impl: AndroidAutoPauseReminderAlarm): AutoPauseReminderAlarm
-
-    @Binds
-    internal abstract fun bindEndedProcesses(impl: AndroidEndedProcesses): EndedProcesses
-
-    @Binds
     internal abstract fun bindMinuteTicks(impl: SystemMinuteTicks): MinuteTicks
 
     companion object {
@@ -207,4 +198,21 @@ abstract class LocationHardwareModule {
         fun provideRecordingJournalDir(@ApplicationContext context: Context): File =
             File(context.noBackupFilesDir, JOURNAL_DIR_NAME)
     }
+}
+
+/**
+ * What Android keeps for the app past the end of a process: the alarms it set, and how it ended. Replaced
+ * in the same test modules as [LocationHardwareModule], so that no test sets an alarm of the phone's.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class LocationAlarmModule {
+    @Binds
+    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
+
+    @Binds
+    internal abstract fun bindAutoPauseReminderAlarm(impl: AndroidAutoPauseReminderAlarm): AutoPauseReminderAlarm
+
+    @Binds
+    internal abstract fun bindEndedProcesses(impl: AndroidEndedProcesses): EndedProcesses
 }
