@@ -1,5 +1,9 @@
 name: CI
 
+# Every action is pinned to a commit, with its release in a comment, as in
+# release.yml: that workflow reads the Gradle cache this one saves on main, so
+# a tag moved to other code here could reach a release's checks through it.
+
 on:
   push:
     branches: [main]
@@ -20,30 +24,40 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # After a change to build-logic every task misses the build cache: the
-    # stages then take about 44 minutes, and main's run still has to save the
-    # Gradle cache for everyone else. At 45 minutes that save was cancelled
-    # part-way with every stage green, and its large entries were lost.
-    timeout-minutes: 60
+    # Long enough for a hang to explain itself, because thread dumps that come
+    # after the job was cancelled are lost. In 233 green runs (21 to 24
+    # December 2026) the unit tests started by minute 40. They may then take
+    # their 25 minutes and the app journeys their 15 (the limits below), and a
+    # hang there needs up to 3 more for its dumps and the reports: 83.
+    # A slow green run needs the room too: the longest took 57 minutes, and
+    # main's still has to save the Gradle cache for everyone else, up to 5 of
+    # them. When the limit was 45, that save was cancelled part-way with every
+    # stage green, and its large entries were lost.
+    timeout-minutes: 90
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 21
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Accept Android SDK licenses
         run: |
           if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           fi
+
+      # Half a minute, most of it the hang below played through with a JVM that
+      # never ends: the dumps must work on this runner on the day they are needed.
+      - name: Test CI's own scripts
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
       # The full gate runs in stages rather than one parallel invocation. In
       # one, a 4 GB Gradle daemon, its Kotlin daemon and up to four 2 GB
@@ -86,14 +100,21 @@ jobs:
       - name: Check the release apps built with no upload key are unsigned
         run: .github/scripts/release/check-unsigned-release.sh
 
-      # This step takes five to seven minutes. :core:data's tests have hung in it
-      # on this runner and never on a developer's machine, so past 15 minutes the
-      # wrapper prints every test JVM's threads and ends them.
+      # :core:data's tests have hung in this step on this runner and never on a
+      # developer's machine, so past the limit the wrapper prints every test
+      # JVM's threads and ends them. The limit has to stay well above a healthy
+      # run, which it would end as a hang too. In 233 green runs (21 to 24
+      # December 2026) this step usually took 9 minutes and at most 13.1, and 4
+      # to 5 when most tests came from the build cache: 25 is about twice the
+      # longest. It counts from the start of the step, since nothing is left to
+      # compile here and the first test JVM is done within a minute. Raise it,
+      # and the job's timeout with it, before healthy runs come near 20.
       - name: Run JVM, Android unit, and screenshot tests apart from the app journeys
         run: >-
-          .github/scripts/run-with-hang-dump.sh 900
+          .github/scripts/run-with-hang-dump.sh 1500
           ./gradlew test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite -x :app:testDebugUnitTest --stacktrace
 
+      # Usually under 4 minutes, at most 5.6 in the same runs; 15 is the limit.
       - name: Run the app journeys
         run: .github/scripts/run-with-hang-dump.sh 900 ./gradlew :app:testDebugUnitTest --stacktrace
 
@@ -176,7 +197,7 @@ jobs:
 
       - name: Upload verification reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verification-reports
           path: |
@@ -211,7 +232,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Enable KVM for the emulator
         run: |
@@ -221,13 +242,13 @@ jobs:
           ls -l /dev/kvm
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 21
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           # Restore the cache verify writes instead of storing a second
           # multi-gigabyte copy of the same dependencies and transforms.
@@ -436,7 +457,7 @@ jobs:
 
       - name: Upload instrumented test reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: instrumented-${{ matrix.device }}
           path: |
@@ -449,7 +470,7 @@ jobs:
       # mapping turns them back (retrace). It is over 100 MB, so only on failure.
       - name: Upload the minified app's R8 mapping
         if: ${{ failure() && steps.release-journey.outcome == 'failure' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-journey-r8-mapping
           path: app/build/outputs/mapping/benchmarkRelease/mapping.txt

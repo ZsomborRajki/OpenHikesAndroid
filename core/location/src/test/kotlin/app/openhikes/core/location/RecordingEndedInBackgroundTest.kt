@@ -159,6 +159,7 @@ class RecordingEndedInBackgroundTest {
         trailWalkController = NoTrailWalk(),
         cutOffHikes = CutOffHikeCheck(launch.journal, launch.hikeRepository, launch.locationFeed, launch.hikeClock),
         notifier = AndroidInterruptedHikeNotifier(context),
+        hikeReminderController = launch.reminderController,
         applicationScope = launch.scope
     ).start()
 
