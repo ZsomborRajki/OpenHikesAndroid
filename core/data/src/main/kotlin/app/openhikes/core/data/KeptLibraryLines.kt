@@ -40,14 +40,13 @@ internal class KeptLibraryLines(
     private val mutex = Mutex()
 
     /** The kept lines of those hikes in [fingerprints] whose file is whole and made from that route. */
-    suspend fun read(fingerprints: Map<String, ByteArray>): Map<String, List<List<GeoCoordinate>>> =
-        onDurableLibrary {
-            buildMap {
-                for ((hikeId, fingerprint) in fingerprints) {
-                    readLine(fileOf(hikeId), fingerprint)?.let { put(hikeId, it) }
-                }
+    suspend fun read(fingerprints: Map<String, ByteArray>): Map<String, List<List<GeoCoordinate>>> = onDurableLibrary {
+        buildMap {
+            for ((hikeId, fingerprint) in fingerprints) {
+                readLine(fileOf(hikeId), fingerprint)?.let { put(hikeId, it) }
             }
-        }.orEmpty()
+        }
+    }.orEmpty()
 
     /** Keeps [runs] for [hikeId], unless the hike [isStillThere] no longer. */
     suspend fun keep(
@@ -108,13 +107,12 @@ internal class KeptLibraryLines(
         return buffer.putLong(checksum(buffer.array(), buffer.position())).array()
     }
 
+    /** The line in [bytes], or `null` when they are not whole or not of the route [fingerprint] names. */
     private fun decode(bytes: ByteArray, fingerprint: ByteArray): List<List<GeoCoordinate>>? {
         val end = bytes.size - Long.SIZE_BYTES
-        if (end < fingerprint.size) return null
-        val buffer = ByteBuffer.wrap(bytes)
-        val isWhole = buffer.getLong(end) == checksum(bytes, end)
-        val isOfThisRoute = ByteArray(fingerprint.size).also(buffer::get).contentEquals(fingerprint)
-        if (!isWhole || !isOfThisRoute) return null
+        val isWhole = end > fingerprint.size && ByteBuffer.wrap(bytes).getLong(end) == checksum(bytes, end)
+        if (!isWhole || !bytes.copyOf(fingerprint.size).contentEquals(fingerprint)) return null
+        val buffer = ByteBuffer.wrap(bytes, fingerprint.size, end - fingerprint.size)
         return List(buffer.getInt()) {
             List(buffer.getInt()) { GeoCoordinate(latitude = buffer.getDouble(), longitude = buffer.getDouble()) }
         }

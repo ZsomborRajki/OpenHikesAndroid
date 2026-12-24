@@ -260,6 +260,7 @@ class LibraryLineStoreTest {
         assertThat(linesOfALaunch(library)).hasSize(HIKES)
         assertThat(thinned).isEmpty()
     }
+
     /** What the map is given in a process of its own, which leaves only its files to the next one. */
     private fun TestScope.linesOfALaunch(
         library: OpenHikesDatabase,
