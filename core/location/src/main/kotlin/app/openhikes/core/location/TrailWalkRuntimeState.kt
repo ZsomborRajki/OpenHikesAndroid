@@ -33,6 +33,8 @@ import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Internal mutable state and pure fix-processing support owned under [DefaultTrailWalkController]'s
@@ -60,7 +62,7 @@ internal class TrailWalkRuntimeState(
         val direction: TrailWalkDirection
     )
 
-    /** A walk that gave way to a recording: over, but for the store to write it down. */
+    /** A walk that gave way to a recording, or was taken back: over, but for the store to write it down. */
     private class OwedEnding(val record: TrailWalkRecord, val endedAtEpochMillis: Long)
 
     /** See [owe]. Its checkpoint is still on disk, so no other walk begins, which could write over it. */
@@ -390,7 +392,7 @@ internal class TrailWalkRuntimeState(
         } else {
             nowEpochMillis
         }
-        val result = hikeRepository.finishWalk(closing, endedAt, reason)
+        val result = storeEnding(closing, endedAt, reason)
         val end = if (result.isFailure) {
             lastPersistedAtMillis = null
             TrailWalkEnd.Refused
@@ -409,6 +411,18 @@ internal class TrailWalkRuntimeState(
         endHaptic(reason, end)?.let(::signal)
         if (end is TrailWalkEnd.Kept) walkWasKept(end.walk)
         return end
+    }
+
+    /**
+     * To its end though whoever asked is gone, as when the hike's sheet closes: a walk ended on disk
+     * alone would go on being followed, and its next checkpoint would put it back there.
+     */
+    private suspend fun storeEnding(
+        record: TrailWalkRecord,
+        endedAtEpochMillis: Long,
+        reason: TrailWalkEndReason
+    ): Result<HikeWalk?> = withContext(NonCancellable) {
+        hikeRepository.finishWalk(record, endedAtEpochMillis, reason)
     }
 
     /** [record] with the time since Location went off left out, which was not seen to be walked. */
@@ -472,10 +486,11 @@ internal class TrailWalkRuntimeState(
     }
 
     /**
-     * Takes [record] back, whose first checkpoint is on disk, for a recording asked for meanwhile.
-     * It never began, so the ground that led to its start is not kept either.
+     * Takes [record] back, whose first checkpoint is on disk or may be: a recording was asked for
+     * meanwhile ([OutingOwner]), or the start was canceled. It never began, so the ground that led to
+     * its start is not kept either.
      */
-    suspend fun takeBackForRecording(record: TrailWalkRecord) =
+    suspend fun takeBack(record: TrailWalkRecord) =
         owe(record.copy(coverage = TrailWalkCoverage()), endedAtEpochMillis = record.startedAtEpochMillis)
 
     /**
@@ -493,7 +508,7 @@ internal class TrailWalkRuntimeState(
 
     suspend fun writeOwedEnding() {
         val owed = owedEnding ?: return
-        hikeRepository.finishWalk(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->
+        storeEnding(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->
             owedEnding = null
             kept?.let(walkWasKept)
         }

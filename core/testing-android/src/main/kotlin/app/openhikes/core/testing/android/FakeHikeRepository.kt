@@ -162,6 +162,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** A deletion is done at once, and its reply held until completed, like a busy database. */
+    var deleteReply: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** Holds every GPX file read through a URI until completed, like a slow document provider. */
     var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -938,6 +941,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         walksState.update { list -> list.filterNot { it.hikeId == hikeId } }
         openWalksByHike.update { map -> map - hikeId }
         owedCommunityPhotosByHike.update { map -> map - hikeId }
+        deleteReply?.await()
         return if (hikesState.value.size < before) {
             Result.success(Unit)
         } else {

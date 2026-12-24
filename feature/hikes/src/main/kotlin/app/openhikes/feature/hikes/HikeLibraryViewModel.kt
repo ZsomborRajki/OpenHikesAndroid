@@ -26,6 +26,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Coordinates the hike library list, sorting, custom reordering, background Hilliest elevation
@@ -361,9 +363,11 @@ class HikeLibraryViewModel @Inject constructor(
         val target = pendingDeleteHikeState.value ?: return
         pendingDeleteHikeState.value = null
         viewModelScope.launch {
-            val result = hikeRepository.deleteHike(target.id)
+            // Also when the list closes meanwhile: the walk along a hike that is gone ends with it.
+            val result = withContext(NonCancellable) {
+                hikeRepository.deleteHike(target.id).onSuccess { trailWalkController.onHikeDeleted(target.id) }
+            }
             if (result.isSuccess) {
-                trailWalkController.onHikeDeleted(target.id)
                 routeHighlightState.clearIfHike(target.id)
                 actionErrorState.value = null
                 onHikeDeleted(target.id)

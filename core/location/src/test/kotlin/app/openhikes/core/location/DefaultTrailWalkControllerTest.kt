@@ -841,6 +841,12 @@ class DefaultTrailWalkControllerTest {
 
         /** Holds the next walk write until completed, as a busy database would. */
         var nextPersistGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        /**
+         * What is asked of the store for a walk is done at once, and the next of these holds its reply,
+         * as a busy database would: whoever asked can be gone by the time it is told.
+         */
+        val walkReplies = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
         var nextAutoFollowFailure: Throwable? = null
 
         /** Each Follow write is stored at once, and the next of these holds its reply, as a busy database would. */
@@ -924,11 +930,15 @@ class DefaultTrailWalkControllerTest {
                 ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
             if (failure != null) return Result.failure(failure)
             if (record == null) openWalks.remove(hikeId) else openWalks[hikeId] = record
+            walkReplies.removeFirstOrNull()?.await()
             return Result.success(Unit)
         }
 
-        override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> =
-            Result.success(openWalks.values.toList())
+        override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> {
+            val open = openWalks.values.toList()
+            walkReplies.removeFirstOrNull()?.await()
+            return Result.success(open)
+        }
 
         override suspend fun finishWalk(
             record: TrailWalkRecord,
@@ -958,6 +968,7 @@ class DefaultTrailWalkControllerTest {
             } else {
                 null
             }
+            walkReplies.removeFirstOrNull()?.await()
             return Result.success(walk)
         }
 
