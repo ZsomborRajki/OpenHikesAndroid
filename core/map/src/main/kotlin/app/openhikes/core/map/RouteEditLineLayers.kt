@@ -79,13 +79,15 @@ internal fun routeEditLineLayerPlan(
         val roles = if (kind == RouteBlockLayerKind.CHEVRONS) setOf(RouteEditRole.KEPT) else KeptRoles
         layers("kept-${kind.name.lowercase()}", roles, kind)
     }
-    val arrowsCloseUp = RouteEditLineLayerSpec(
-        id = "route-edit-arrows",
-        sourceKey = OVERVIEW_KEY,
-        kind = RouteBlockLayerKind.CHEVRONS,
-        roles = setOf(RouteEditRole.ARROWS),
-        zooms = geometry.blocks.first().stretch.zooms
-    ).takeIf { geometry.overview != null && plan.chevronSpec != null }
+    val arrowsCloseUp = geometry.overview?.takeIf { plan.chevronSpec != null }?.let {
+        RouteEditLineLayerSpec(
+            id = "route-edit-arrows",
+            sourceKey = OVERVIEW_KEY,
+            kind = RouteBlockLayerKind.CHEVRONS,
+            roles = setOf(RouteEditRole.ARROWS),
+            zooms = geometry.blocks.first().stretch.zooms
+        )
+    }
     val withPauses = sources.filter { (_, block) -> block.stretch.pauses.isNotEmpty() }
     return RouteEditLineLayerPlan(
         sources = sources.toMap(),

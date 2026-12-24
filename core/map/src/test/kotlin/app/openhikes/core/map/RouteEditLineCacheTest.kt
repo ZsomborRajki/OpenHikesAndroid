@@ -1,7 +1,10 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTrimSpan
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -131,6 +134,26 @@ class RouteEditLineCacheTest {
         assertThat(after.blocks.indices.filter { after.blocks[it] !== before.blocks[it] }).containsExactly(1)
         assertThat(after.blocks[1].lineCount).isAtMost(2 * VERY_MANY_RUNS / RouteEditLineCache.MAX_BLOCKS + 3)
         assertThat(after.blocks.sumOf { it.keptLines.size + it.cutLines.size }).isAtLeast(VERY_MANY_RUNS)
+    }
+
+    @Test
+    fun ofMorePausesThanTheOverviewHasRoomForItDrawsTheLongestJump() {
+        val segments = RouteEditLineCache.OVERVIEW_POINTS + 2
+        for (jumpBefore in listOf(3, segments / 2, segments - 1)) {
+            val line = RouteProfile.from(
+                List(2 * segments) { index ->
+                    RouteCoordinate(
+                        latitude = 47.0 + index * 0.00009 + if (index / 2 >= jumpBefore) 0.009 else 0.0,
+                        longitude = 12.0,
+                        boundary = if (index > 0 && index % 2 == 0) RouteBoundary.PAUSED else null
+                    )
+                }
+            )
+            val overview = RouteEditLineCache().update(line, RouteTrimSpan.whole(line), picked = null).overview
+
+            assertThat(requireNotNull(overview).lines(RouteEditRole.PAUSED))
+                .contains(line.coordinates.subList(2 * jumpBefore - 1, 2 * jumpBefore + 1).map { it.toPosition() })
+        }
     }
 
     @Test

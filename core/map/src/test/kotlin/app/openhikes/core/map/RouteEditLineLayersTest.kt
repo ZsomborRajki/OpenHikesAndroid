@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.RouteLinePattern
@@ -90,6 +91,18 @@ class RouteEditLineLayersTest {
     }
 
     @Test
+    fun aLineOfOnePointOrOfNoneDrawsNothing() {
+        for (line in listOf(lineOfRuns(), lineOfRuns(1))) {
+            for (kept in listOf(RouteTrimSpan.whole(line), null)) {
+                val plan = line.layerPlan(kept, picked = RouteTrimSpan.whole(line))
+
+                assertThat(plan.sources).isEmpty()
+                assertThat(plan.layerIds()).isEmpty()
+            }
+        }
+    }
+
+    @Test
     fun aHandleThatCutsTheLastOfABlockChangesNoLayer() {
         val line = lineOfRuns(6_000, 6_000)
         val inSecondBlock = line.keptBetween(line.distances[3_990], line.totalDistanceMeters)
@@ -147,8 +160,8 @@ class RouteEditLineLayersTest {
             widthDp = 3f,
             linePattern = pattern,
             line = this,
-            startHandle = coordinates.first(),
-            endHandle = coordinates.last()
+            startHandle = Handle,
+            endHandle = Handle
         )
         return routeEditLineLayerPlan(
             geometry = RouteEditLineCache().update(this, kept, picked),
@@ -161,5 +174,6 @@ class RouteEditLineLayersTest {
         /** As many points as a GPX file may hold. */
         const val LONGEST_IMPORT_POINTS = 500_000
         const val LONG_WALK_DEGREES = 2.0
+        val Handle = GeoCoordinate(latitude = 47.0, longitude = 12.0)
     }
 }

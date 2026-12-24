@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapScaleBarPolicy
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTrimSpan
 import app.openhikes.core.model.partitionPoint
@@ -89,8 +90,8 @@ internal class RouteEditGeometry(val blocks: List<RouteEditBlock>, val overview:
  * too. Zoomed out, a block may be shorter than an arrowhead, so there the line is drawn from the overview
  * instead: one line for each walked run, through about [OVERVIEW_POINTS] points in all. The blocks take
  * over where those points stand [OVERVIEW_STEP_DP] apart, which is where the line is some 2,000 dp long.
- * The overview leaves out the runs and the pauses none of those points is in, which takes more than
- * [OVERVIEW_POINTS] of them.
+ * It also has the points at the [OVERVIEW_POINTS] pauses with the longest jumps. The runs and the pauses
+ * none of its points is in are left out, which takes more pauses than that.
  *
  * The parts blocks have of a stretch kept that is short itself ([SHORT_STRETCH_STEPS]) may be shorter than
  * an arrowhead at closer zooms too. Its arrowheads are then placed along the whole of it, which the
@@ -117,7 +118,9 @@ internal class RouteEditLineCache(private val minLegsPerBlock: Int = MIN_LEGS_PE
     fun update(line: RouteProfile, kept: RouteTrimSpan?, picked: RouteTrimSpan?): RouteEditGeometry {
         if (line !== this.line) split(line)
         val previous = geometry
-        val shared = kept?.takeIf { it.isShortOn(line) && stretches.none { block -> it.within(block.points) == it } }
+        val shared = kept?.takeIf {
+            overview != null && it.isShortOn(line) && stretches.none { block -> it.within(block.points) == it }
+        }
         val drawn = mapOf(
             RouteEditRole.CUT to kept.cutEnds(lastPoint = positions.lastIndex),
             RouteEditRole.KEPT to listOfNotNull(kept.takeIf { shared == null }),
@@ -225,16 +228,18 @@ private fun RouteTrimSpan.isShortOn(line: RouteProfile): Boolean =
 
 /**
  * The points the overview runs through, in order: those about [overviewStepMeters] apart along the line,
- * however far apart it was recorded, and those at its pauses, or an even share of them where they are many.
+ * however far apart it was recorded, and those on both sides of its pauses, the longest jumps first.
  */
 private fun RouteProfile.overviewPoints(): List<Int> {
     var next = 0.0
     val steps = distances.indices.filter { index ->
         (distances[index] >= next).also { isDrawn -> if (isDrawn) next = distances[index] + overviewStepMeters }
     }
-    val atPauses = trailRuns.pausedStretches.flatten()
-    val share = ceilDiv(atPauses.size, RouteEditLineCache.OVERVIEW_POINTS)
-    return (steps + atPauses.filterIndexed { index, _ -> index % share == 0 }).distinct().sorted()
+    val jumps = trailRuns.pausedLegs.associateWith { leg ->
+        RouteGeometry.distanceMeters(coordinates[leg], coordinates[leg + 1])
+    }
+    val longest = jumps.entries.sortedByDescending { it.value }.take(RouteEditLineCache.OVERVIEW_POINTS)
+    return (steps + longest.flatMap { (leg, _) -> listOf(leg, leg + 1) }).distinct().sorted()
 }
 
 /** Those of these points, in order, that are in [points]. */
