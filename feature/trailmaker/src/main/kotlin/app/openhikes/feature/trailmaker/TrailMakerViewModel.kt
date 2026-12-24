@@ -49,6 +49,7 @@ import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
 import app.openhikes.core.model.TrailLegSnap
@@ -173,10 +174,11 @@ class TrailMakerViewModel @Inject constructor(
     private var savePathWarning: TrailLegSnap? = null
 
     /**
-     * The legs without a mapped path the hiker was told of as a save stopped; see [saveOnceTold].
-     * Forgotten with the next change to the drawing, and when a path is asked for again.
+     * The legs without a mapped path the hiker was told of as a save stopped, as they were then; see
+     * [saveOnceTold]. Forgotten with the hiker's next change to the line, and when a path is asked for
+     * again, but not when a finished download gives one of them a path: nobody has to be told of that.
      */
-    private var toldLegs: Set<TrailLegEnds> = emptySet()
+    private var toldLegs: List<TrailLeg> = emptyList()
     private var searchJob: Job? = null
     private var myLocationCoordinate: GeoCoordinate? = null
     private var myLocationJob: Job? = null
@@ -341,6 +343,7 @@ class TrailMakerViewModel @Inject constructor(
             if (!canMutateDraft) return
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
+                toldLegs = emptyList()
                 persistDraft()
                 publishAll()
             }
@@ -669,7 +672,8 @@ class TrailMakerViewModel @Inject constructor(
             }
             TrailMakerAction.ShowLegsWithoutPath -> {
                 publishUiState()
-                frameCoordinates(engine.legs.filter { it.snap.isDegraded }.flatMap { it.coordinates })
+                // The place told of, even when a download has given its legs a path meanwhile.
+                frameCoordinates(toldLegs.flatMap { it.coordinates })
             }
             TrailMakerAction.DismissPathWarning -> publishUiState()
         }
@@ -682,8 +686,9 @@ class TrailMakerViewModel @Inject constructor(
      * So it makes no difference when the leg failed: before the question, behind it, or after it.
      */
     private fun saveOnceTold(madeOn: Long) {
-        val withoutPath = degradedLegEnds()
-        if (toldLegs.containsAll(withoutPath)) {
+        val withoutPath = engine.legs.filter { it.snap.isDegraded }
+        val told = toldLegs.mapTo(HashSet()) { it.ends }
+        if (withoutPath.all { it.ends in told }) {
             saveDrawing(madeOn)
             return
         }
@@ -732,9 +737,6 @@ class TrailMakerViewModel @Inject constructor(
         backgroundQueues.refuseUnanswered()
         commitLineAndRoute()
     }
-
-    private fun degradedLegEnds(): Set<TrailLegEnds> =
-        engine.legs.filter { it.snap.isDegraded }.mapTo(HashSet()) { it.ends }
 
     private fun saveDrawing(madeOn: Long) {
         val titleInput = nameDraftFlow.value
@@ -966,7 +968,7 @@ class TrailMakerViewModel @Inject constructor(
             hasFramedDrawing = true
             frameCoordinates(engine.coordinates)
         }
-        toldLegs = emptySet()
+        toldLegs = emptyList()
         isRestoring = false
         val heldPin = pinDroppedWhileRestoring
         pinDroppedWhileRestoring = null
@@ -1390,7 +1392,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun retryRefusedLegs() {
         if (!canMutateDraft) return
-        toldLegs = emptySet()
+        toldLegs = emptyList()
         resolveLegs(retryingRefusals = true)
     }
 
@@ -1622,7 +1624,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun commitLineAndRoute() {
         followsPathsFromOfflineMaps = false
-        toldLegs = emptySet()
+        toldLegs = emptyList()
         persistDraft()
         resolveLegs(retryingRefusals = false)
         publishAll()

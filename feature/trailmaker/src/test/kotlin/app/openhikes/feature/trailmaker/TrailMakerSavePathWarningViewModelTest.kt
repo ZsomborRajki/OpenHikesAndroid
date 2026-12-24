@@ -12,6 +12,7 @@ import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.model.TrailLegPath
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailWaypoint
@@ -64,6 +65,8 @@ class TrailMakerSavePathWarningViewModelTest {
     private val hikes = FakeHikeRepository()
     private val router = FakeTrailLegRouter()
     private val mapClaims = MapClaimCoordinator()
+    private val coverage = FakeTrailGraphCoverage()
+    private val overlays = TrailDraftOverlayState()
     private val offline = TrailLegSnap.Refused(TrailLegOutage.OFFLINE)
     private val noPath = TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN)
     private val bend = GeoCoordinate(47.7240, 12.8300)
@@ -203,6 +206,60 @@ class TrailMakerSavePathWarningViewModelTest {
     }
 
     @Test
+    fun showOnMapFramesWhatWasToldEvenOnceADownloadGaveItAPath() = runTest(testDispatcher) {
+        val beyond = TrailWaypoint.at(GeoCoordinate(47.7360, 12.8420), name = "Summit", id = "c")
+        drafts.saveDraft(StoredTrailDraft(waypoints = listOf(start, end, beyond)))
+        val pathless = TrailLegEnds.between(end, beyond)
+        router.handler = { ends, _ ->
+            TrailLegRoute.straight(ends, if (ends == pathless) noPath else TrailLegSnap.Snapped)
+        }
+        val maker = openMaker()
+        nameTrail(maker)
+        maker.onConfirmSave()
+        router.handler = { ends, _ -> TrailLegRoute.straight(ends, TrailLegSnap.Snapped) }
+        coverage.install(pathless)
+        advanceUntilIdle()
+        assertThat(maker.uiState.value.worstLegSnap).isNull()
+        assertThat(maker.uiState.value.savePathWarning).isEqualTo(noPath)
+
+        maker.onAction(TrailMakerAction.ShowLegsWithoutPath)
+        advanceUntilIdle()
+
+        val framed = mapClaims.pendingCameraCommand.value as MapCameraCommand.FitBounds
+        assertThat(framed.bounds).isEqualTo(GeoBoundingBox.from(listOf(end.coordinate, beyond.coordinate)))
+    }
+
+    @Test
+    fun choosingAnotherWayForALegMakesTheSaveAskAgain() = runTest(testDispatcher) {
+        val beyond = TrailWaypoint.at(GeoCoordinate(47.7360, 12.8420), name = "Summit", id = "c")
+        drafts.saveDraft(StoredTrailDraft(waypoints = listOf(start, end, beyond)))
+        val pathless = TrailLegEnds.between(end, beyond)
+        router.handler = { ends, _ ->
+            if (ends == pathless) {
+                TrailLegRoute.straight(ends, noPath)
+            } else {
+                TrailLegRoute(
+                    coordinates = ends.straightCoordinates,
+                    distanceMeters = ends.straightDistanceMeters,
+                    snap = TrailLegSnap.Snapped,
+                    alternatives = listOf(TrailLegPath(listOf(ends.start, bend, ends.end), distanceMeters = 1_000.0))
+                )
+            }
+        }
+        val maker = openMaker()
+        nameTrail(maker)
+        maker.onConfirmSave()
+        maker.onAction(TrailMakerAction.DismissPathWarning)
+
+        requireNotNull(overlays.interactionHandler).onChooseAlternative(legIndex = 0, alternativeIndex = 0)
+        nameTrail(maker)
+        maker.onConfirmSave()
+        advanceUntilIdle()
+
+        assertStoppedWithWarning(maker, noPath)
+    }
+
+    @Test
     fun aLegToldOnceIsSavedWithoutAskingAgainUntilTheDrawingChanges() = runTest(testDispatcher) {
         val beyond = TrailWaypoint.at(GeoCoordinate(47.7360, 12.8420), name = "Summit", id = "c")
         drafts.saveDraft(StoredTrailDraft(waypoints = listOf(start, end, beyond)))
@@ -293,7 +350,7 @@ class TrailMakerSavePathWarningViewModelTest {
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = router,
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-            trailGraphCoverage = FakeTrailGraphCoverage(),
+            trailGraphCoverage = coverage,
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(),
             trailStopGround = FakeTrailStopGround(),
@@ -301,7 +358,7 @@ class TrailMakerSavePathWarningViewModelTest {
             locationFeed = FakeLocationFeed(),
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = mapClaims,
-            trailDraftOverlayState = TrailDraftOverlayState(),
+            trailDraftOverlayState = overlays,
             draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
             placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
