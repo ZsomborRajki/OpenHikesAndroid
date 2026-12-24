@@ -27,7 +27,9 @@ data class MapSearchUiState(
     val walkedHikeId: HikeId? = null,
     val walkedPhase: TrailWalkPhase? = null,
     val isSubmittingPlace: Boolean = false,
-    val searchFailure: MapSearchFailure? = null
+    val searchFailure: MapSearchFailure? = null,
+    /** This launch could not open the saved hikes, so whether one matches is not known. */
+    val isLibraryUnavailable: Boolean = false
 ) {
     val hasDirectMatches: Boolean
         get() = matchingHikes.isNotEmpty() ||

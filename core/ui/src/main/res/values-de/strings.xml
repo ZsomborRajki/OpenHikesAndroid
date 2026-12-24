@@ -282,4 +282,5 @@
     <string name="route_shape_loop">Rundweg</string>
     <string name="route_shape_out_and_back">Hin und zurück</string>
     <string name="route_shape_point_to_point">Von Punkt zu Punkt</string>
+    <string name="library_unavailable_notice">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen. Deine gespeicherten Wanderungen wurden nicht verändert.</string>
 </resources>

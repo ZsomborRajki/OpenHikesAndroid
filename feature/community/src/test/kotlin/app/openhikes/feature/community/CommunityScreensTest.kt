@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -41,6 +42,7 @@ import app.openhikes.core.testing.android.ElevationCursorPictures
 import app.openhikes.core.testing.android.ElevationScrubReadings
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.components.HikeLineLookup
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.After
@@ -262,6 +264,27 @@ class CommunityScreensTest {
         words.performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
         assertThat(seenCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aTrailIsNotOfferedToALibraryThatCouldNotBeOpened() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                CommunityPreviewImportSection(
+                    isSaved = false,
+                    isImporting = false,
+                    importError = false,
+                    failedPhotoCount = 0,
+                    isRetryingPhotos = false,
+                    onImport = {},
+                    onRetryFailedPhotos = {},
+                    isLibraryUnavailable = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_BUTTON).assertIsNotEnabled()
     }
 
     @Test

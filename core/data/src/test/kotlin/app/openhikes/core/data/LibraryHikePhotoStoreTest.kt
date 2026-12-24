@@ -59,6 +59,15 @@ class LibraryHikePhotoStoreTest {
     }
 
     @Test
+    fun aTemporaryLaunchStillCountsWhatTheKeptPhotosTake() = runTest {
+        File(kept, photo.fileName).writeBytes(KEPT_BYTES)
+        val store = store(LibraryStorageState.TEMPORARY, UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(store.totalStorageBytes()).isEqualTo(KEPT_BYTES.size.toLong())
+        assertThat(File(kept, photo.fileName).readBytes()).isEqualTo(KEPT_BYTES)
+    }
+
+    @Test
     fun aDurableLaunchUsesTheKeptFolder() = runTest {
         File(kept, photo.fileName).writeBytes(KEPT_BYTES)
         val store = store(LibraryStorageState.DURABLE, UnconfinedTestDispatcher(testScheduler))

@@ -3,6 +3,8 @@ package app.openhikes.shell
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -82,7 +84,8 @@ class HomeSearchViewModel @Inject constructor(
     private val mapPlaceSearchSource: MapPlaceSearchSource,
     private val mapCameraTracker: MapCameraTracker,
     private val weatherRepository: WeatherRepository,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     private val hikeSearch = HikeSearch()
     private val queryPolicy = SearchQueryPolicy()
@@ -176,9 +179,9 @@ class HomeSearchViewModel @Inject constructor(
         hikeMatchesFlow,
         communityStateFlow,
         placeStateFlow,
-        distanceUnitFlow,
+        combine(distanceUnitFlow, libraryStorage.unavailability(), ::Pair),
         activityFlow
-    ) { hikeMatches, community, places, distanceUnit, activity ->
+    ) { hikeMatches, community, places, (distanceUnit, isLibraryUnavailable), activity ->
         MapSearchUiState(
             query = hikeMatches.query,
             matchingHikes = hikeMatches.matchingHikes,
@@ -193,7 +196,8 @@ class HomeSearchViewModel @Inject constructor(
             walkedHikeId = activity.walkedHikeId,
             walkedPhase = activity.walkedPhase,
             isSubmittingPlace = places.isSubmitting,
-            searchFailure = places.failure
+            searchFailure = places.failure,
+            isLibraryUnavailable = isLibraryUnavailable
         )
     }.stateIn(
         scope = viewModelScope,

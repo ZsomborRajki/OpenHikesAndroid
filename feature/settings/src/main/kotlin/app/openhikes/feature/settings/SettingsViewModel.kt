@@ -4,6 +4,8 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.motion.MotionSensorAccess
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
@@ -59,14 +61,15 @@ class SettingsViewModel @Inject constructor(
     private val keptTileStore: KeptTileStore,
     private val motionSensorAccess: MotionSensorAccess,
     private val backgroundTrailTracking: BackgroundTrailTracking,
-    private val trailWalkController: TrailWalkController
+    private val trailWalkController: TrailWalkController,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
     private val writeTrackerState = MutableStateFlow(WriteTrackerState())
     private val photoStorageBytesState = MutableStateFlow<Long?>(null)
     private val writeLocks = SettingsPreference.entries.associateWith { Mutex() }
-    private val hasHikesState = MutableStateFlow(false)
+    private val libraryToBackUpState = MutableStateFlow(LibraryToBackUp.READING)
     private val healthConnectState = MutableStateFlow(HealthConnectSetting())
     private val healthConnectPromptState = MutableStateFlow<HealthConnectPrompt?>(null)
     private val backgroundDisclosureState = MutableStateFlow(false)
@@ -87,7 +90,13 @@ class SettingsViewModel @Inject constructor(
 
     private val backupAvailability = viewModelScope.launch(start = CoroutineStart.LAZY) {
         launch { libraryBackupRepository.refreshRetainedLibrary() }
-        libraryChanges.collect { hasHikesState.value = it }
+        combine(libraryChanges, libraryStorage.unavailability()) { hasHikes, isUnavailable ->
+            when {
+                isUnavailable -> LibraryToBackUp.UNAVAILABLE
+                hasHikes -> LibraryToBackUp.HAS_HIKES
+                else -> LibraryToBackUp.EMPTY
+            }
+        }.collect { libraryToBackUpState.value = it }
     }
 
     private val storageMeasurements = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -146,13 +155,13 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(hasHikesState, libraryBackupRepository.retainedLibrary, extras, ::Triple)
+        combine(libraryToBackUpState, libraryBackupRepository.retainedLibrary, extras, ::Triple)
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (hasHikes, retainedLibrary, extras)
+            (libraryToBackUp, retainedLibrary, extras)
         ->
         SettingsUiState(
             settings = settings,
@@ -166,7 +175,7 @@ class SettingsViewModel @Inject constructor(
             isLoaded = true,
             saveError = saveError,
             retainedLibrary = retainedLibrary,
-            hasHikes = hasHikes,
+            libraryToBackUp = libraryToBackUp,
             healthConnect = extras.healthConnect,
             healthConnectPrompt = extras.healthConnectPrompt,
             motionSensors = extras.motionSensors,

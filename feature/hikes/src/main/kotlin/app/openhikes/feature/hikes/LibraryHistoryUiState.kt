@@ -24,6 +24,9 @@ sealed interface LibraryHistoryContent {
     /** The library could not be read, which is not an empty history: the list offers Try Again. */
     data object Failed : LibraryHistoryContent
 
+    /** This launch could not open the saved hikes, so it cannot say what has been hiked. */
+    data object Unavailable : LibraryHistoryContent
+
     /** The months that have a row to draw, newest first; none is a library with nothing hiked yet. */
     data class Read(val months: List<LibraryHistoryMonthSection>) : LibraryHistoryContent
 }

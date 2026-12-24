@@ -282,4 +282,5 @@
     <string name="route_shape_loop">Döngü</string>
     <string name="route_shape_out_and_back">Gidiş-dönüş</string>
     <string name="route_shape_point_to_point">Noktadan noktaya</string>
+    <string name="library_unavailable_notice">OpenHikes kayıtlı yürüyüşlerini açamadı. Kayıtlı yürüyüşlerinize dokunulmadı.</string>
 </resources>
