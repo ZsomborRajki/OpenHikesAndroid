@@ -29,25 +29,39 @@ internal class TrailTracePlan(
 
     private fun goesRound() = stroke.lengthMeters >= stroke.reachMeters * LOOP_REACHES
 
-    private fun meets(point: GeoCoordinate, pin: GeoCoordinate?) =
-        pin != null && RouteGeometry.distanceMeters(point, pin) <= stroke.reachMeters
+    private fun meets(point: GeoCoordinate, pin: GeoCoordinate?) = pin != null && stroke.reaches(point, pin)
 
     fun plan(previous: List<TrailWaypoint>): TrailAddition {
         val stops = stops()
         val first = if (extends) checkNotNull(end) else stops.first().point
         val loop = closes && stops.size >= fewestStopsForLoop
-        val points = mutableListOf<TrailWaypoint>()
+        val spots = mutableListOf<TrailLineSpot>()
         val ways = mutableListOf<TrailLegChoice>()
         var from = first
+        var meters = 0.0
         for ((i, stop) in stops.withIndex()) {
             val last = i == stops.lastIndex
             val point = pin(stop, i == 0, last, loop, first)
-            if (stop.way.isNotEmpty()) ways.add(choice(from, stop.way, point))
-            val reused = if (last) arrives || loop else i == 0 && extends
-            if (!reused) points.add(waypoint(point, stop.name, i, stops.lastIndex, previous))
+            if (stop.way.isNotEmpty()) ways.add(trailWay(from, stop.way, point))
+            val joined = when {
+                last && (arrives || loop) -> before.firstOrNull() ?: spots.first().stop
+                !last && i == 0 && extends -> before.last()
+                else -> null
+            }
+            meters += RouteGeometry.lengthMeters(stop.way)
+            spots.add(TrailLineSpot(joined ?: waypoint(point, stop.name, i, stops.lastIndex, previous), meters))
             from = point
         }
-        return TrailAddition(points, ways, engine.startIsOpen || arrives, loop, engine.startIsOpen)
+        return TrailAddition(
+            stroke = stroke,
+            route = before,
+            wasLoop = engine.returnsToStart,
+            spots = spots,
+            ways = ways,
+            prepend = engine.startIsOpen || arrives,
+            closes = loop,
+            startWasOpen = engine.startIsOpen
+        )
     }
 
     private fun pin(stop: Stop, initial: Boolean, last: Boolean, loop: Boolean, first: GeoCoordinate) = when {
@@ -74,17 +88,6 @@ internal class TrailTracePlan(
             old.coordinate == point -> old
             else -> TrailWaypoint.at(point, name, old.id)
         }
-    }
-
-    private fun choice(from: GeoCoordinate, way: List<GeoCoordinate>, to: GeoCoordinate): TrailLegChoice {
-        val line = buildList {
-            if (from != way.first()) add(from)
-            addAll(way)
-            if (to != way.last()) add(to)
-        }
-        val unchecked = RouteGeometry.distanceMeters(from, way.first()) > TrailGraphLegRouter.SNAP_RADIUS_METERS ||
-            RouteGeometry.distanceMeters(to, way.last()) > TrailGraphLegRouter.SNAP_RADIUS_METERS
-        return TrailLegChoice(from, to, line, RouteGeometry.lengthMeters(line), hasUncheckedAccess = unchecked)
     }
 
     private fun stops(): List<Stop> {
@@ -171,20 +174,40 @@ internal class TrailTracePlan(
     }
 }
 
-internal data class TrailAddition(
-    val points: List<TrailWaypoint>,
+/**
+ * What [stroke] put on [route]: [points] of its own at one end, and the [ways] it was drawn along.
+ * [spots] are all its stops, with those of the route it begins or ends at.
+ */
+internal class TrailAddition(
+    val stroke: TrailStroke,
+    private val route: List<TrailWaypoint>,
+    private val wasLoop: Boolean,
+    val spots: List<TrailLineSpot>,
     val ways: List<TrailLegChoice>,
     val prepend: Boolean,
     val closes: Boolean,
     val startWasOpen: Boolean
 ) {
+    val points = spots.map { it.stop }.distinctBy { it.id }.filter { stop -> route.none { it.id == stop.id } }
+
+    /**
+     * The line's own stops as they stand now, or `null` once it cannot be taken off the route and
+     * laid down again without undoing an edit: a stop was put into it or added after it, one of its
+     * own was moved or removed, or it would no longer join the rest of the route as it did.
+     */
     fun unchangedPoints(engine: TrailDraftEngine): List<TrailWaypoint>? {
-        val current = if (prepend) engine.waypoints.take(points.size) else engine.waypoints.takeLast(points.size)
-        val unchanged = current.size == points.size &&
-            current.zip(points).all { (now, old) ->
-                now.id == old.id && now.coordinate == old.coordinate
-            } &&
-            (!closes || engine.returnsToStart)
-        return current.takeIf { unchanged }
+        val now = engine.waypoints
+        val own = if (prepend) now.take(points.size) else now.takeLast(points.size)
+        val rest = if (prepend) now.drop(points.size) else now.dropLast(points.size)
+        val isUnchanged = own.map { it.id to it.coordinate } == points.map { it.id to it.coordinate } &&
+            joins(rest) == joins(route) &&
+            (engine.returnsToStart || !closes && !wasLoop)
+        return own.takeIf { isUnchanged }
     }
+
+    /** The last and the first stop of [route], and whether the line begins at the one and ends at the other. */
+    private fun joins(route: List<TrailWaypoint>) = listOf(
+        route.lastOrNull()?.let { it.id to stroke.reaches(it.coordinate, stroke.coordinates.first()) },
+        route.firstOrNull()?.let { it.id to stroke.reaches(it.coordinate, stroke.coordinates.last()) }
+    )
 }
