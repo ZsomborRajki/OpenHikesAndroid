@@ -60,6 +60,20 @@ class TrailPlaceModelsTest {
     }
 
     @Test
+    fun onlyAPhoneNumberAndAWebsiteLeadSomewhere() {
+        val number = "+49 8651 1234"
+        val page = "https://hut.example.org"
+
+        val dialed = TrailPlaceFact.Kind.entries.associateWith { TrailPlaceFact(it, number).link }
+        val opened = TrailPlaceFact.Kind.entries.associateWith { TrailPlaceFact(it, page).link }
+
+        assertThat(dialed.filterValues { it != null })
+            .containsExactly(TrailPlaceFact.Kind.PHONE, "tel:+4986511234")
+        assertThat(opened.filterValues { it != null })
+            .containsExactly(TrailPlaceFact.Kind.WEBSITE, page)
+    }
+
+    @Test
     fun placeOrderingRespectsRouteProgressAndNeverBridgesPauseBoundaries() {
         val route = listOf(
             RouteCoordinate(47.7000, 12.8000),
