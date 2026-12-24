@@ -76,7 +76,7 @@ class OverpassClientPolicyTest {
         assertThat(denied.trails.map { it.relationId }).containsExactly(10_411L)
         assertThat(denied.trails.single().hasRoute).isFalse()
         assertThat(denied.isComplete).isFalse()
-        assertThat(denied.outage).isEqualTo(CuratedTrailOutage.OFFLINE)
+        assertThat(denied.outage).isEqualTo(CuratedTrailOutage.DATA_SAVER)
         assertThat(harness.requestCount.get()).isEqualTo(1)
 
         // With one candidate already cached, pass 2 is still blocked; the cached trail keeps its
@@ -98,7 +98,7 @@ class OverpassClientPolicyTest {
         assertThat(partial.trails[0].hasRoute).isTrue()
         assertThat(partial.trails[1].hasRoute).isFalse()
         assertThat(partial.isComplete).isFalse()
-        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.OFFLINE)
+        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.DATA_SAVER)
         assertThat(harness.requestCount.get()).isEqualTo(1)
     }
 
@@ -180,7 +180,7 @@ class OverpassClientPolicyTest {
         harness.setNetwork(METERED_DATA_SAVER)
         assertThat(harness.trails.fetchTrail(10_411L).trailOrNull?.relationId).isEqualTo(10_411L)
         assertThat(harness.trails.fetchTrail(10_412L))
-            .isEqualTo(CuratedTrailLookup.Failed(CuratedTrailOutage.OFFLINE))
+            .isEqualTo(CuratedTrailLookup.Failed(CuratedTrailOutage.DATA_SAVER))
         assertThat(harness.requestCount.get()).isEqualTo(0)
 
         harness.setNetwork(ONLINE_UNMETERED)
@@ -440,7 +440,7 @@ class OverpassClientPolicyTest {
     }
 
     @Test
-    fun ioExceptionMapsToOfflineWhenPolicyDisallowsAndUnavailableWhenOnlineWithoutRetries() = runTest {
+    fun ioExceptionSaysWhatHoldsRequestsBackByThenAndUnavailableWhenNothingDoesWithoutRetries() = runTest {
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
         harness.responder = { _, _ -> throw IOException("connection reset") }
 
@@ -457,13 +457,23 @@ class OverpassClientPolicyTest {
             throw IOException("aborted on metered")
         }
         assertThat(harness.trails.queryTrails(NARROW_AREA, limit = 10))
-            .isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE))
+            .isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.DATA_SAVER))
 
         harness.setNetwork(ONLINE_UNMETERED)
         assertThat(
             harness.places.queryPlaces(TrailPointQuery.searchBoxes(PLACE_AREA), setOf(TrailPlaceSymbol.SUMMIT))
-        ).isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE))
+        ).isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.DATA_SAVER))
         assertThat(harness.requestCount.get()).isEqualTo(4)
+
+        // Lose the network mid-flight instead.
+        harness.setNetwork(ONLINE_UNMETERED)
+        harness.responder = { _, _ ->
+            harness.setNetwork(OFFLINE)
+            throw IOException("connection lost")
+        }
+        assertThat(harness.trails.queryTrails(NARROW_AREA, limit = 10))
+            .isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE))
+        assertThat(harness.requestCount.get()).isEqualTo(5)
     }
 
     private fun createHarness(
@@ -559,6 +569,7 @@ class OverpassClientPolicyTest {
 
     private companion object {
         val ONLINE_UNMETERED = TileNetworkConditions(isOnline = true, isMetered = false, isDataSaverEnabled = false)
+        val OFFLINE = TileNetworkConditions(isOnline = false)
         val METERED_DATA_SAVER = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
         val NARROW_AREA = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 5_000.0)
         val WIDE_AREA = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 25_000.0)

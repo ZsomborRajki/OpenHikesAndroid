@@ -90,6 +90,9 @@ data class PlaceSearchArea(val center: GeoCoordinate, val radiusMeters: Double, 
  */
 enum class PlaceSearchOutage {
     OFFLINE,
+
+    /** Nothing was asked, because Data Saver is on and the network is metered. */
+    DATA_SAVER,
     RATE_LIMITED,
     UNAVAILABLE
 }

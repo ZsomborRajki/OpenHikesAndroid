@@ -80,6 +80,7 @@
     <string name="places_nearby_footer">Orte aus OpenStreetMap im Bereich auf der Karte. Halte die Karte gedrückt, um eigene hinzuzufügen.</string>
     <string name="places_search_failed_title">Suche fehlgeschlagen</string>
     <string name="places_outage_offline">Du bist offline. Es werden die Orte angezeigt, die schon auf diesem Gerät sind.</string>
+    <string name="places_outage_data_saver">Der Datensparmodus ist aktiv. Es werden die Orte angezeigt, die schon auf diesem Gerät sind. Deaktiviere den Datensparmodus, um nach weiteren Orten zu suchen.</string>
     <string name="places_outage_rate_limited">OpenStreetMap ist gerade ausgelastet. Versuche es gleich noch einmal.</string>
     <string name="places_outage_unavailable">OpenStreetMap ist gerade nicht erreichbar.</string>
     <string name="places_recording_mapped_here">Hier kartiert</string>

@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">En curso</string>
     <string name="community_outage_offline_title">No tienes conexión</string>
     <string name="community_outage_offline_suggestion">Conéctate a internet o descarga este país en Mapas sin conexión.</string>
+    <string name="community_outage_data_saver_title">El Ahorro de datos está activado</string>
+    <string name="community_outage_data_saver_suggestion">Desactiva el Ahorro de datos o conéctate a una red Wi-Fi y después vuelve a intentarlo.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap está saturado ahora mismo</string>
     <string name="community_outage_rate_limited_suggestion">Espera un momento y vuelve a buscar en esta zona.</string>
     <string name="community_outage_unavailable_title">No se han podido cargar las excursiones de la comunidad</string>

@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">W drodze</string>
     <string name="community_outage_offline_title">Jesteś offline</string>
     <string name="community_outage_offline_suggestion">Połącz się z internetem lub pobierz ten kraj w sekcji Mapy offline.</string>
+    <string name="community_outage_data_saver_title">Oszczędzanie danych jest włączone</string>
+    <string name="community_outage_data_saver_suggestion">Wyłącz Oszczędzanie danych lub połącz się z Wi-Fi, a potem spróbuj ponownie.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap jest teraz przeciążony</string>
     <string name="community_outage_rate_limited_suggestion">Poczekaj chwilę i ponownie przeszukaj ten obszar.</string>
     <string name="community_outage_unavailable_title">Nie udało się wczytać wędrówek społeczności</string>

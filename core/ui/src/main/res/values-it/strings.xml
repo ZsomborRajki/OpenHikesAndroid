@@ -269,6 +269,7 @@
     <string name="place_filter_save_failed_single">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
     <string name="place_filter_save_failed_multiple">Impossibile salvare le modifiche. Riprova.</string>
     <string name="place_share_failed">Impossibile condividere questo luogo.</string>
+    <string name="place_search_data_saver">Il Risparmio dati è attivo. Disattiva il Risparmio dati per cercare luoghi.</string>
     <string name="place_filter_save_dismiss">Chiudi</string>
     <string name="place_filter_save_try_again">Riprova</string>
     <string name="community_listing_route_not_loaded">Percorso non caricato</string>

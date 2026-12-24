@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DismissTouchTarget = 48.dp
@@ -23,8 +24,10 @@ fun MapSearchFailureDialog(failure: MapSearchFailure, onDismiss: () -> Unit) {
     val (titleRes, bodyRes) = when (failure.reason) {
         MapSearchFailureReason.NO_RESULTS ->
             R.string.map_search_error_no_results_title to R.string.map_search_error_no_results_body
-        MapSearchFailureReason.OFFLINE, MapSearchFailureReason.DATA_SAVER ->
+        MapSearchFailureReason.OFFLINE ->
             R.string.map_search_error_failed_title to R.string.map_search_error_offline_body
+        MapSearchFailureReason.DATA_SAVER ->
+            R.string.map_search_error_failed_title to CoreUiR.string.place_search_data_saver
         MapSearchFailureReason.THROTTLED ->
             R.string.map_search_error_failed_title to R.string.map_search_error_throttled_body
         MapSearchFailureReason.UNAVAILABLE ->

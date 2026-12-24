@@ -38,6 +38,7 @@
     <string name="trail_notice_too_far">För långt ifrån varandra för att följa en stig</string>
     <string name="trail_notice_off_network">Kontrollera åtkomst mellan stoppen och rutten</string>
     <string name="trail_notice_offline">Offline – det gick inte att nå OpenStreetMap</string>
+    <string name="trail_notice_data_saver">Databesparing är på. Stäng av Databesparing för att hitta en stig här.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap är överbelastat just nu</string>
     <string name="trail_notice_unavailable">Det gick inte att nå OpenStreetMap just nu</string>
     <string name="trail_close_dialog_title">Vill du stänga den här leden?</string>
@@ -84,7 +85,6 @@
     <string name="trail_search_location_denied">Platsåtkomst är avstängd</string>
     <string name="trail_search_failed">Platsen kunde inte hittas. Prova en annan sökning.</string>
     <string name="trail_search_offline">Det gick inte att söka efter platser. Du verkar vara offline.</string>
-    <string name="trail_search_data_saver">Databesparing är på. Stäng av Databesparing för att söka efter platser.</string>
     <string name="trail_search_busy">Det gick inte att söka efter platser. Kartsökningstjänsten är upptagen. Försök igen om en stund.</string>
     <string name="trail_search_unavailable">Det gick inte att söka efter platser. Försök igen om en stund.</string>
     <string name="trail_search_remove_recent_description">Ta bort platsen från de senaste</string>
@@ -112,6 +112,7 @@
     <string name="trail_places_zoom_in">Kartan visar ett för stort område för att söka. Zooma in och tryck sedan på Sök i det här området.</string>
     <string name="trail_photos_chip">Bilder</string>
     <string name="trail_photos_offline">Offline – det gick inte att nå Wikimedia Commons</string>
+    <string name="trail_photos_data_saver">Databesparing är på. Stäng av Databesparing för att söka efter bilder.</string>
     <string name="trail_photos_rate_limited">Wikimedia Commons är överbelastat just nu</string>
     <string name="trail_photos_unavailable">Det gick inte att nå Wikimedia Commons just nu</string>
     <string name="trail_photo_title">Bild</string>

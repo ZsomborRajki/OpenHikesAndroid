@@ -19,6 +19,7 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -112,6 +113,22 @@ class HttpRoutingGraphSquareDataSourceTest {
     }
 
     @Test
+    fun namesDataSaverWhenItHoldsBackARegionNotKept() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        val harness = createDataSource(
+            conditions = MutableStateFlow(
+                TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
+            ),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        assertThat(harness.dataSource.readRegion(region))
+            .isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.DATA_SAVER))
+        assertThat(server.requestCount).isEqualTo(0)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun downloadedAreaAnswersRegionsItHoldsWithTheNetworkRefused() = runTest {
         val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
         val emptyRegion = TrailGraphRegion(zoom = 12, x = region.x + 1, y = region.y)
@@ -167,6 +184,23 @@ class HttpRoutingGraphSquareDataSourceTest {
         harness.scope.cancel()
     }
 
+    /** With nobody watching its conditions, the policy asks the system anew for each decision. */
+    @Test
+    fun aRegionAlreadyHeldIsAnsweredWithoutAskingTheNetworkPolicy() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
+        val harness = createDataSource(ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val fetched = harness.dataSource.readRegion(region)
+        assertThat(fetched).isInstanceOf(RoutingSquareReadResult.Graph::class.java)
+        val decisionsToFetch = harness.policyDecisions.get()
+        assertThat(decisionsToFetch).isGreaterThan(0)
+
+        assertThat(harness.dataSource.readRegion(region)).isEqualTo(fetched)
+
+        assertThat(harness.policyDecisions.get()).isEqualTo(decisionsToFetch)
+        harness.scope.cancel()
+    }
+
     @Test
     fun speculativeReadBlockedOnMeteredWithoutPoisoningInteractiveAndServesCache() = runTest {
         val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
@@ -177,7 +211,7 @@ class HttpRoutingGraphSquareDataSourceTest {
         )
 
         val blockedSpeculative = harness.dataSource.readRegion(region, TileNetworkPurpose.SPECULATIVE)
-        assertThat(blockedSpeculative).isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE))
+        assertThat(blockedSpeculative).isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE))
         assertThat(server.requestCount).isEqualTo(0)
 
         val interactive = harness.dataSource.readRegion(region, TileNetworkPurpose.INTERACTIVE)
@@ -214,7 +248,7 @@ class HttpRoutingGraphSquareDataSourceTest {
             }
         }
         val answered = RoutingSquareReadResult.Graph(TrailGraph.Empty)
-        val refused = RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+        val refused = RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
         val metered = unmetered.copy(isMetered = true)
 
         assertThat(read(TileNetworkPurpose.SPECULATIVE, afterRefresh = unmetered)).isEqualTo(answered)
@@ -334,7 +368,8 @@ class HttpRoutingGraphSquareDataSourceTest {
     private data class Harness(
         val dataSource: HttpRoutingGraphSquareDataSource,
         val clock: TestClock,
-        val scope: CoroutineScope
+        val scope: CoroutineScope,
+        val policyDecisions: AtomicInteger
     )
 
     private fun createDataSource(
@@ -347,11 +382,14 @@ class HttpRoutingGraphSquareDataSourceTest {
         ioDispatcher: CoroutineDispatcher
     ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
+        val policyDecisions = AtomicInteger()
         val policy = object : TileNetworkPolicy {
             override val conditions: StateFlow<TileNetworkConditions> = conditions
             override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(conditions.value.isOnline)
-            override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-                TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
+            override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision {
+                policyDecisions.incrementAndGet()
+                return TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
+            }
         }
         val clock = TestClock(1_780_000_000_000L)
         val manifest = VectorTileArchiveManifest(
@@ -387,6 +425,6 @@ class HttpRoutingGraphSquareDataSourceTest {
             ioDispatcher = ioDispatcher,
             applicationScope = scope
         )
-        return Harness(dataSource = dataSource, clock = clock, scope = scope)
+        return Harness(dataSource = dataSource, clock = clock, scope = scope, policyDecisions = policyDecisions)
     }
 }

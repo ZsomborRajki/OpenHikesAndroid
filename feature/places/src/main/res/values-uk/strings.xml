@@ -82,6 +82,7 @@
     <string name="places_nearby_footer">Місця з OpenStreetMap у видимій області карти. Торкніть і втримуйте карту, щоб додати власне місце.</string>
     <string name="places_search_failed_title">Не вдалося виконати пошук</string>
     <string name="places_outage_offline">Ви не в мережі. Показано місця, які вже є на цьому пристрої.</string>
+    <string name="places_outage_data_saver">Увімкнено заощадження трафіку. Показано місця, які вже є на цьому пристрої. Вимкніть заощадження трафіку, щоб шукати інші місця.</string>
     <string name="places_outage_rate_limited">OpenStreetMap зараз перевантажений. Спробуйте ще раз трохи згодом.</string>
     <string name="places_outage_unavailable">Зараз не вдається зв’язатися з OpenStreetMap.</string>
     <string name="places_recording_mapped_here">Тут на карті</string>

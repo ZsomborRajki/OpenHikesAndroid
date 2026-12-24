@@ -36,8 +36,8 @@ class TrailMakerPlaceSources @Inject constructor(
 
 /**
  * What the last *Search This Area* in Trail Maker has to say for itself. An area with nothing
- * mapped in it is not a failure, and is told apart from one that could not be asked: offline, or
- * refused by a busy or unreachable OpenStreetMap.
+ * mapped in it is not a failure, and is told apart from one that could not be asked: offline, held
+ * back by Data Saver, or refused by a busy or unreachable OpenStreetMap.
  */
 enum class TrailPlaceSearchNotice {
     NOTHING_HERE,
@@ -48,15 +48,17 @@ enum class TrailPlaceSearchNotice {
      */
     EVERYTHING_HELD,
     OFFLINE,
+    DATA_SAVER,
     RATE_LIMITED,
     UNAVAILABLE,
 
     /**
-     * The photo search with the *Photos* chip could not be asked: offline or under Data Saver,
-     * Wikimedia Commons asked us to wait, or it could not be reached. Named for Commons, not
-     * OpenStreetMap, which may have answered the same tap.
+     * The photo search with the *Photos* chip could not be asked: offline, under Data Saver,
+     * Wikimedia Commons asked us to wait, or it could not be reached. Said of photos and Commons,
+     * not of OpenStreetMap, which may have answered the same tap.
      */
     PHOTOS_OFFLINE,
+    PHOTOS_DATA_SAVER,
     PHOTOS_RATE_LIMITED,
     PHOTOS_UNAVAILABLE
 }
@@ -148,6 +150,7 @@ internal class TrailDraftPlaceFinder(
 
     private fun PlaceSearchOutage.toNotice(): TrailPlaceSearchNotice = when (this) {
         PlaceSearchOutage.OFFLINE -> TrailPlaceSearchNotice.OFFLINE
+        PlaceSearchOutage.DATA_SAVER -> TrailPlaceSearchNotice.DATA_SAVER
         PlaceSearchOutage.RATE_LIMITED -> TrailPlaceSearchNotice.RATE_LIMITED
         PlaceSearchOutage.UNAVAILABLE -> TrailPlaceSearchNotice.UNAVAILABLE
     }
