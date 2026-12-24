@@ -82,8 +82,9 @@ data class TrailPhotosClaim(
  * covers the map and publishes no pins of its own; see [openPhotoPin].
  *
  * An open callout covers part of the map, so it closes the same two ways on every one of those
- * screens: a second tap on its pin ([togglePin]), which is also TalkBack's way, and a tap anywhere
- * else on the map ([closeCallout]), which the shell spends on that alone.
+ * screens: a second tap on its pin ([togglePin]) and a tap anywhere else on the map
+ * ([closeCallout]), which the shell spends on that alone. A screen reader taps the pin too, or uses
+ * the map's own action for it: it is not offered a pin that the sheet or a control cuts off.
  */
 @Singleton
 class TrailPhotosOverlayState @Inject constructor() {

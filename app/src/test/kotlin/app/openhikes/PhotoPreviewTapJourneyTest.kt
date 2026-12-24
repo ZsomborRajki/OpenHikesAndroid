@@ -2,7 +2,9 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,6 +24,7 @@ import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
+import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
@@ -92,6 +95,28 @@ class PhotoPreviewTapJourneyTest {
         }
     }
 
+    /** TalkBack is not offered a pin or a preview the sheet or the screen's edge cuts off; the map stays. */
+    @Test
+    fun theMapOffersToClosePreviewsToScreenReadersOnlyWhileOneIsOpen() {
+        ActivityScenario.launch<MainActivity>(photoHikeBesideOtherTrailsIntent()).use { _ ->
+            openPhotoHike()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_PIN), JOURNEY_WAIT_MILLIS)
+            assertThat(mapActions().map { it.label }).doesNotContain(CLOSE_PHOTO)
+
+            tapPin()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_PIN_PREVIEW), JOURNEY_WAIT_MILLIS)
+            val closePhoto = mapActions().filter { it.label == CLOSE_PHOTO }
+            assertThat(closePhoto).hasSize(1)
+
+            composeRule.runOnIdle { closePhoto.single().action() }
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_PIN_PREVIEW), JOURNEY_WAIT_MILLIS)
+            assertThat(mapActions().map { it.label }).doesNotContain(CLOSE_PHOTO)
+        }
+    }
+
+    private fun mapActions(): List<CustomAccessibilityAction> = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAP)
+        .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+
     /** The pin's own click action, which is what TalkBack's double tap runs. */
     private fun tapPin() {
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_PIN).performSemanticsAction(SemanticsActions.OnClick)
@@ -124,6 +149,8 @@ class PhotoPreviewTapJourneyTest {
     }
 
     private companion object {
+        const val CLOSE_PHOTO = "Close photo"
+
         /** On the seeded Gotzenalm trail, kilometers from the hike whose photo is pinned. */
         val ON_GOTZENALM = GeoCoordinate(latitude = 47.581, longitude = 13.001)
 
