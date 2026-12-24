@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">%1$s termina por volta de %2$s ao seu ritmo, e escurece a partir de %3$s.</string>
     <string name="reminder_long_auto_pause_title">Terminou a sua caminhada?</string>
     <string name="reminder_long_auto_pause_body">A sua gravação está em pausa automática há %1$s e continua a usar a localização. Se a sua caminhada terminou, pare a gravação.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">A sua gravação está em pausa automática há %1$s. Se a sua caminhada terminou, pare a gravação.</string>
     <string name="reminder_pause_recording_title">A fazer uma pausa?</string>
     <string name="reminder_pause_recording_body">Não se mexe há %1$s. Pause a gravação para que a paragem não conte no seu tempo em movimento.</string>
     <string name="trail_arrival_title">Chegou a %1$s</string>

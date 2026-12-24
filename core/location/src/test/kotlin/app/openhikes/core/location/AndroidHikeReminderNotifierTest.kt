@@ -85,20 +85,21 @@ class AndroidHikeReminderNotifierTest {
     }
 
     @Test
-    fun aLongAutoPauseSaysHowLongAndClaimsLocationOnlyWhileItIsUsed() {
-        fun bodyOf(payload: HikeReminderPayload.LongAutoPause): String = HikeReminderFormatter.format(
+    fun aLongAutoPauseSaysHowLongItHasReallyBeen() {
+        val formatted = HikeReminderFormatter.format(
             context = context,
-            reminder = HikeReminder(kind = HikeReminderKind.LONG_AUTO_PAUSE, payload = payload),
+            reminder = HikeReminder(
+                kind = HikeReminderKind.LONG_AUTO_PAUSE,
+                payload = HikeReminderPayload.LongAutoPause(pausedForMillis = 47L * 60_000L)
+            ),
             distanceUnit = DistanceUnit.METRIC,
             locale = Locale.US
-        ).body
+        )
 
-        assertThat(bodyOf(HikeReminderPayload.LongAutoPause(pausedForMillis = 30L * 60_000L))).isEqualTo(
-            "Your recording has been auto-paused for 30m and is still using location. " +
+        assertThat(formatted.body).isEqualTo(
+            "Your recording has been auto-paused for 47m and is still using location. " +
                 "If your hike is over, stop the recording."
         )
-        assertThat(bodyOf(HikeReminderPayload.LongAutoPause(47L * 60_000L, isUsingLocation = false)))
-            .isEqualTo("Your recording has been auto-paused for 47m. If your hike is over, stop the recording.")
     }
 
     @Test

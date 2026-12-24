@@ -15,11 +15,10 @@ import org.robolectric.shadows.ShadowAlarmManager
 @Config(sdk = [36])
 class AndroidAutoPauseReminderAlarmTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
-    private val pause = RecordingAutoPause("rec-1", stoppedAtEpochMillis = 1_700_000_000_000L)
 
     @Test
     fun theAlarmWakesASleepingPhoneByTheClockNoOneCanChange() {
-        AndroidAutoPauseReminderAlarm(context).schedule(pause, atElapsedMillis = 1_800_000L)
+        AndroidAutoPauseReminderAlarm(context).schedule(atElapsedMillis = 1_800_000L)
 
         val alarm = alarms().single()
         assertThat(alarm.getType()).isEqualTo(AlarmManager.ELAPSED_REALTIME_WAKEUP)
@@ -31,7 +30,7 @@ class AndroidAutoPauseReminderAlarmTest {
 
     @Test
     fun onlyTheAppsOwnReceiverIsReached() {
-        AndroidAutoPauseReminderAlarm(context).schedule(pause, atElapsedMillis = 1_800_000L)
+        AndroidAutoPauseReminderAlarm(context).schedule(atElapsedMillis = 1_800_000L)
 
         @Suppress("DEPRECATION") // Robolectric has no other way to what an alarm sends.
         val sent = shadowOf(alarms().single().operation)
@@ -44,11 +43,8 @@ class AndroidAutoPauseReminderAlarmTest {
 
     @Test
     fun aLaterPauseReplacesTheAlarmAndANewProcessCanCancelIt() {
-        AndroidAutoPauseReminderAlarm(context).schedule(pause, atElapsedMillis = 1_800_000L)
-        AndroidAutoPauseReminderAlarm(context).schedule(
-            RecordingAutoPause("rec-2", stoppedAtEpochMillis = 1_700_000_900_000L),
-            atElapsedMillis = 2_700_000L
-        )
+        AndroidAutoPauseReminderAlarm(context).schedule(atElapsedMillis = 1_800_000L)
+        AndroidAutoPauseReminderAlarm(context).schedule(atElapsedMillis = 2_700_000L)
         assertThat(alarms().single().triggerAtMs).isEqualTo(2_700_000L)
 
         // One of its own, as a new process has.

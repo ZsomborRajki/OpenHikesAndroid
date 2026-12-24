@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">În ritmul dvs., veți termina %1$s în jurul orei %2$s, iar întunericul se lasă la %3$s.</string>
     <string name="reminder_long_auto_pause_title">Ați terminat drumeția?</string>
     <string name="reminder_long_auto_pause_body">Înregistrarea este suspendată automat de %1$s și folosește în continuare localizarea. Dacă drumeția s-a încheiat, opriți înregistrarea.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">Înregistrarea este suspendată automat de %1$s. Dacă drumeția s-a încheiat, opriți înregistrarea.</string>
     <string name="reminder_pause_recording_title">Faceți o pauză?</string>
     <string name="reminder_pause_recording_body">Nu v-ați mișcat de %1$s. Suspendați înregistrarea pentru ca popasul să nu intre în timpul în mișcare.</string>
     <string name="trail_arrival_title">Ați ajuns la %1$s</string>

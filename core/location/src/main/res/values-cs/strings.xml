@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">%1$s: vaším tempem dojdete na konec kolem %2$s a tma bude od %3$s.</string>
     <string name="reminder_long_auto_pause_title">Máte túru za sebou?</string>
     <string name="reminder_long_auto_pause_body">Záznam je automaticky pozastavený (%1$s) a stále využívá polohu. Pokud je túra u konce, záznam zastavte.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">Záznam je automaticky pozastavený (%1$s). Pokud je túra u konce, záznam zastavte.</string>
     <string name="reminder_pause_recording_title">Dáváte si pauzu?</string>
     <string name="reminder_pause_recording_body">Bez pohybu: %1$s. Pozastavte záznam, aby se zastávka nezapočítala do času v pohybu.</string>
     <string name="trail_arrival_title">Dorazili jste k trase %1$s</string>

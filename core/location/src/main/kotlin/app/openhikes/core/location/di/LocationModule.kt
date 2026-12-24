@@ -14,6 +14,7 @@ import app.openhikes.core.location.AndroidArrivalGiveUpAlarm
 import app.openhikes.core.location.AndroidAutoPauseReminderAlarm
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
+import app.openhikes.core.location.AndroidEndedProcesses
 import app.openhikes.core.location.AndroidHikeReminderNotifier
 import app.openhikes.core.location.AndroidHikerPositionFeed
 import app.openhikes.core.location.AndroidInterruptedHikeNotifier
@@ -33,6 +34,7 @@ import app.openhikes.core.location.DefaultRecordingController
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
+import app.openhikes.core.location.EndedProcesses
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
@@ -96,12 +98,6 @@ abstract class LocationBindingsModule {
 
     @Binds
     abstract fun bindRecordingScreenSeen(impl: InterruptedHikeNotice): RecordingScreenSeen
-
-    @Binds
-    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
-
-    @Binds
-    internal abstract fun bindAutoPauseReminderAlarm(impl: AndroidAutoPauseReminderAlarm): AutoPauseReminderAlarm
 
     @Binds
     @Singleton
@@ -189,6 +185,15 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeReminderNotifier(impl: AndroidHikeReminderNotifier): HikeReminderNotifier
+
+    @Binds
+    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
+
+    @Binds
+    internal abstract fun bindAutoPauseReminderAlarm(impl: AndroidAutoPauseReminderAlarm): AutoPauseReminderAlarm
+
+    @Binds
+    internal abstract fun bindEndedProcesses(impl: AndroidEndedProcesses): EndedProcesses
 
     @Binds
     internal abstract fun bindMinuteTicks(impl: SystemMinuteTicks): MinuteTicks

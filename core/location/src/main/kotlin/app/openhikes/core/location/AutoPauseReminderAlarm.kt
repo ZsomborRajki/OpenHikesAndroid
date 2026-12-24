@@ -8,18 +8,16 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** One Auto-Pause of the recording [sessionId], since the hiker stopped at [stoppedAtEpochMillis] of the hike clock. */
-data class RecordingAutoPause(val sessionId: String, val stoppedAtEpochMillis: Long)
-
 /**
  * Wakes the phone when the reminder of a long Auto-Pause is due
  * ([app.openhikes.core.model.HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS]).
  *
  * It is for the hiker who went into a hut and forgot the recording. Their phone lies still and sleeps,
- * and Android may end the app: a coroutine's delay counts only the time the phone is awake, and is gone
- * with the process. Android keeps an alarm, wakes the phone for it, and starts a process if there is
- * none ([AutoPauseReminderReceiver]). It counts elapsed realtime, which no change of the clock or the
- * time zone moves.
+ * and a coroutine's delay counts only the time it is awake. Android keeps an alarm and wakes the phone
+ * for it. It counts elapsed realtime, which no change of the clock or the time zone moves.
+ *
+ * The alarm outlives the process that set it, and the pause does not: a recording whose process ended
+ * has stopped. [AutoPauseReminderReceiver] says what comes then.
  *
  * ## How late it may ring
  *
@@ -40,15 +38,15 @@ data class RecordingAutoPause(val sessionId: String, val stoppedAtEpochMillis: L
  * [InterruptedHikeCheckReceiver] tells the hiker that the recording stopped.
  */
 interface AutoPauseReminderAlarm {
-    /** Wakes the phone for [pause] once its elapsed realtime is [atElapsedMillis], replacing any earlier wake-up. */
-    fun schedule(pause: RecordingAutoPause, atElapsedMillis: Long)
+    /** Wakes the phone once its elapsed realtime is [atElapsedMillis], replacing any earlier wake-up. */
+    fun schedule(atElapsedMillis: Long)
 
     /** Forgets the wake-up, an ended process's too; safe when none was set. */
     fun cancel()
 
     /** No wake-up: for components and tests that wait for no reminder. */
     object None : AutoPauseReminderAlarm {
-        override fun schedule(pause: RecordingAutoPause, atElapsedMillis: Long) = Unit
+        override fun schedule(atElapsedMillis: Long) = Unit
 
         override fun cancel() = Unit
     }
@@ -60,23 +58,20 @@ internal class AndroidAutoPauseReminderAlarm @Inject constructor(@ApplicationCon
     AutoPauseReminderAlarm {
     private val alarmManager: AlarmManager? = context.getSystemService(AlarmManager::class.java)
 
-    override fun schedule(pause: RecordingAutoPause, atElapsedMillis: Long) {
-        val wakeUp = wakeUpIntent(AutoPauseReminderReceiver.intentFor(context, pause))
-        alarmManager?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, atElapsedMillis, wakeUp)
+    override fun schedule(atElapsedMillis: Long) {
+        alarmManager?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, atElapsedMillis, wakeUpIntent())
     }
 
     override fun cancel() {
-        alarmManager?.cancel(wakeUpIntent(AutoPauseReminderReceiver.intentFor(context, pause = null)))
+        alarmManager?.cancel(wakeUpIntent())
     }
 
-    /**
-     * Explicit and immutable: only [AutoPauseReminderReceiver] receives it, and nothing can change it.
-     * Which pause it names makes no other alarm of it, so there is only ever one.
-     */
-    private fun wakeUpIntent(intent: Intent): PendingIntent = PendingIntent.getBroadcast(
+    /** Explicit and immutable: only [AutoPauseReminderReceiver] receives it, and nothing can change it. */
+    private fun wakeUpIntent(): PendingIntent = PendingIntent.getBroadcast(
         context,
         REQUEST_CODE,
-        intent,
+        Intent(context, AutoPauseReminderReceiver::class.java)
+            .setAction(AutoPauseReminderReceiver.ACTION_AUTO_PAUSE_REMINDER),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 

@@ -103,8 +103,7 @@ class RecordingRemindersIntegrationTest {
             harness.reminderController.settle()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
             assertThat(harness.controller.state.value.isAutoPaused).isTrue()
-            assertThat(harness.autoPauseAlarm.waiting?.pause?.sessionId)
-                .isEqualTo(harness.controller.state.value.sessionId)
+            assertThat(harness.autoPauseAlarm.waitsForElapsedMillis).isNotNull()
 
             harness.clock.advanceBy(Duration.ofSeconds(10))
             harness.locationFeed.emitFix(fixAt(47.72040, harness.clock))
@@ -112,7 +111,7 @@ class RecordingRemindersIntegrationTest {
             harness.locationFeed.emitFix(fixAt(47.72100, harness.clock))
             harness.reminderController.settle()
             assertThat(harness.controller.state.value.isAutoPaused).isFalse()
-            assertThat(harness.autoPauseAlarm.waiting).isNull()
+            assertThat(harness.autoPauseAlarm.waitsForElapsedMillis).isNull()
             assertThat(harness.reminderNotifier.withdrawn).contains(HikeReminderKind.LONG_AUTO_PAUSE)
         } finally {
             harness.scope.cancel()

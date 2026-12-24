@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">В вашем темпе вы дойдете до конца тропы «%1$s» около %2$s, а с %3$s уже темно.</string>
     <string name="reminder_long_auto_pause_title">Поход окончен?</string>
     <string name="reminder_long_auto_pause_body">Запись на автопаузе уже %1$s и по-прежнему использует геопозицию. Если поход окончен, остановите запись.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">Запись на автопаузе уже %1$s. Если поход окончен, остановите запись.</string>
     <string name="reminder_pause_recording_title">Устроили привал?</string>
     <string name="reminder_pause_recording_body">Вы не двигаетесь уже %1$s. Приостановите запись, чтобы остановка не засчитывалась как время в движении.</string>
     <string name="trail_arrival_title">Вы у тропы %1$s</string>

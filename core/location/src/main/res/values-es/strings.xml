@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">A tu ritmo llegarás al final de %1$s hacia las %2$s, y es de noche desde las %3$s.</string>
     <string name="reminder_long_auto_pause_title">¿Has terminado la excursión?</string>
     <string name="reminder_long_auto_pause_body">Tu grabación lleva %1$s en pausa automática y sigue usando tu ubicación. Si has terminado la excursión, detén la grabación.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">Tu grabación lleva %1$s en pausa automática. Si has terminado la excursión, detén la grabación.</string>
     <string name="reminder_pause_recording_title">¿Te tomas un descanso?</string>
     <string name="reminder_pause_recording_body">No te has movido en %1$s. Pausa la grabación para que el tiempo parado no cuente en tu tiempo en movimiento.</string>
     <string name="trail_arrival_title">Has llegado a %1$s</string>

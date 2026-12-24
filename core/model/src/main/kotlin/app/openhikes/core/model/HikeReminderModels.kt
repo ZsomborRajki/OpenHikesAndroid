@@ -136,8 +136,7 @@ sealed interface HikeReminderPayload {
         val civilDuskEpochMillis: Long
     ) : HikeReminderPayload
 
-    /** [isUsingLocation] unless the app was closed underneath the recording, which then reads none. */
-    data class LongAutoPause(val pausedForMillis: Long, val isUsingLocation: Boolean = true) : HikeReminderPayload
+    data class LongAutoPause(val pausedForMillis: Long) : HikeReminderPayload
 
     data class PauseRecording(val stillForMillis: Long) : HikeReminderPayload
 }

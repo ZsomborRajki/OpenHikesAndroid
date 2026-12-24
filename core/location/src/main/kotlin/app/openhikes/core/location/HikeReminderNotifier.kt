@@ -9,7 +9,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -123,7 +122,10 @@ object HikeReminderFormatter {
         }
         is HikeReminderPayload.LongAutoPause -> FormattedHikeReminder(
             title = context.getString(R.string.reminder_long_auto_pause_title),
-            body = context.getString(longAutoPauseBody(payload), formatDurationMillis(payload.pausedForMillis)),
+            body = context.getString(
+                R.string.reminder_long_auto_pause_body,
+                formatDurationMillis(payload.pausedForMillis)
+            ),
             hikeId = null
         )
         is HikeReminderPayload.PauseRecording -> FormattedHikeReminder(
@@ -134,13 +136,6 @@ object HikeReminderFormatter {
             ),
             hikeId = null
         )
-    }
-
-    @StringRes
-    private fun longAutoPauseBody(payload: HikeReminderPayload.LongAutoPause): Int = if (payload.isUsingLocation) {
-        R.string.reminder_long_auto_pause_body
-    } else {
-        R.string.reminder_long_auto_pause_app_closed_body
     }
 
     private fun formatDistance(meters: Double, unit: DistanceUnit, locale: Locale): String = if (meters.isFinite()) {

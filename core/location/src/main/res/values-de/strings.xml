@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">Bei deinem Tempo erreichst du das Ende von %1$s gegen %2$s, und ab %3$s ist es dunkel.</string>
     <string name="reminder_long_auto_pause_title">Wanderung beendet?</string>
     <string name="reminder_long_auto_pause_body">Deine Aufzeichnung ist seit %1$s automatisch angehalten und nutzt weiter deinen Standort. Wenn deine Wanderung vorbei ist, beende die Aufzeichnung.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">Deine Aufzeichnung ist seit %1$s automatisch angehalten. Wenn deine Wanderung vorbei ist, beende die Aufzeichnung.</string>
     <string name="reminder_pause_recording_title">Machst du eine Pause?</string>
     <string name="reminder_pause_recording_body">Du hast dich seit %1$s nicht bewegt. Pausiere die Aufzeichnung, damit der Halt nicht in deine Bewegungszeit einfließt.</string>
     <string name="trail_arrival_title">Du bist bei %1$s angekommen</string>

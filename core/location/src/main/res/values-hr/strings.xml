@@ -33,7 +33,6 @@
     <string name="reminder_after_dark_body">Vašim tempom stići ćete do kraja %1$s oko %2$s, a mrak je od %3$s.</string>
     <string name="reminder_long_auto_pause_title">Završili ste turu?</string>
     <string name="reminder_long_auto_pause_body">Vaše je snimanje automatski pauzirano već %1$s i još koristi lokaciju. Ako je tura gotova, zaustavite snimanje.</string>
-    <string name="reminder_long_auto_pause_app_closed_body">Vaše je snimanje automatski pauzirano već %1$s. Ako je tura gotova, zaustavite snimanje.</string>
     <string name="reminder_pause_recording_title">Odmarate se?</string>
     <string name="reminder_pause_recording_body">Niste se pomaknuli već %1$s. Pauzirajte snimanje kako se stanka ne bi uračunala u vrijeme kretanja.</string>
     <string name="trail_arrival_title">Stigli ste do staze %1$s</string>
