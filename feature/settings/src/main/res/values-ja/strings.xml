@@ -116,8 +116,7 @@
     <string name="settings_backup_interrupted_title">バックアップが完了しませんでした</string>
     <string name="settings_restore_interrupted_title">復元が完了しませんでした</string>
     <string name="settings_backup_interrupted">OpenHikesが終了したため、前回のライブラリのバックアップは完了しませんでした。</string>
-    <string name="settings_backup_interrupted_removed">不完全なファイルは削除されました。</string>
-    <string name="settings_backup_interrupted_older_kept">置き換える予定だった以前のファイルはそのまま残っています。</string>
+    <string name="settings_backup_interrupted_older_unchanged">置き換える予定だった以前のファイルは、OpenHikesによって変更されていません。</string>
     <string name="settings_backup_may_be_incomplete">「%1$s」がまだ残っている場合、不完全な可能性があります。このファイルには頼らず、新しいバックアップを作成したら削除してください。</string>
     <string name="settings_backup_interrupted_again">もう一度バックアップし、完了するまでOpenHikesを開いたままにしてください。</string>
     <string name="settings_restore_interrupted">OpenHikesが終了したため、前回のライブラリの復元は完了しませんでした。同じバックアップをもう一度復元して残りのハイキングを追加し、完了するまでOpenHikesを開いたままにしてください。</string>

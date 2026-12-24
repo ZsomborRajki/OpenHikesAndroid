@@ -6,7 +6,6 @@ import androidx.room.Room
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
-import app.openhikes.core.data.PickedArchiveDocument.Contents
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
@@ -133,29 +132,14 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     var failWritesAfterBytes: Int? = null
     var onWriteOpen: (suspend () -> Unit)? = null
 
-    /** A cloud provider that goes back to what a document held when a write to it fails. */
-    var dropsFailedWrites = false
-
     /** While set, Android ends the process there. */
     var processEnd: ProcessEnd? = null
 
-    /** Documents their provider lets nobody delete, those it does not show, and those it lists with an old size. */
-    val undeletable = mutableSetOf<String>()
+    /** Documents their provider does not show. */
     val unreadable = mutableSetOf<String>()
-    val listedWithOldSize = mutableSetOf<String>()
-
-    /** What documents were renamed to, and those whose provider answers nothing until told to. */
-    val renamed = mutableMapOf<String, String>()
-    val stalled = mutableMapOf<String, CompletableDeferred<Unit>>()
-    val accessKept = mutableSetOf<String>()
-
-    /** Documents opened to see what they hold, and what another app does right after a look. */
-    val lookedInside = mutableListOf<String>()
-    var onLooked: () -> Unit = {}
 
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
         opened.add(uriString)
-        onWriteOpen?.invoke()
         endAt(ProcessEnd.Moment.OPENING)
         if (processEnd?.moment == ProcessEnd.Moment.OPENED) documents[uriString] = ByteArray(0)
         endAt(ProcessEnd.Moment.OPENED)
@@ -163,13 +147,12 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
             documents[uriString] = end.write(block)
             endAt(end.moment)
         }
+        onWriteOpen?.invoke()
         val sink = ByteArrayOutputStream()
-        val before = documents[uriString]
-        var failed = true
         try {
-            return block(FailingOutputStream(sink, failWritesAfterBytes)).also { failed = false }
+            return block(FailingOutputStream(sink, failWritesAfterBytes))
         } finally {
-            documents[uriString] = if (failed && dropsFailedWrites && before != null) before else sink.toByteArray()
+            documents[uriString] = sink.toByteArray()
         }
     }
 
@@ -179,35 +162,23 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
         return block(ByteArrayInputStream(bytes))
     }
 
-    override suspend fun describe(uriString: String, bySize: Boolean): PickedArchiveDocument {
+    override suspend fun describe(uriString: String): PickedArchiveDocument {
         endAt(ProcessEnd.Moment.ASKING)
-        stalled[uriString]?.await()
-        val bytes = documents[uriString]
-        if (uriString in unreadable || (bytes == null && uriString in deleted)) {
-            return PickedArchiveDocument(name = null, contents = Contents.UNKNOWN)
-        }
-        // One not here yet counts as empty: the save dialog makes the document it hands over.
-        val isListedAsHolding = uriString in listedWithOldSize || (bytes != null && bytes.isNotEmpty())
-        if (!bySize || !isListedAsHolding) lookedInside.add(uriString)
-        val holdsSomething = if (bySize) isListedAsHolding else bytes != null && bytes.isNotEmpty()
-        onLooked()
+        if (uriString in unreadable) return PickedArchiveDocument(name = null, holdsSomething = null)
         return PickedArchiveDocument(
-            name = renamed[uriString] ?: Uri.decode(uriString).substringAfterLast('/'),
-            contents = if (holdsSomething) Contents.SOMETHING else Contents.NOTHING
+            name = Uri.decode(uriString).substringAfterLast('/'),
+            // One not here yet counts as empty: the save dialog makes the document it hands over.
+            holdsSomething = documents[uriString]?.isNotEmpty() == true
         )
     }
 
-    override suspend fun keepAccess(uriString: String) {
-        accessKept.add(uriString)
+    override suspend fun delete(uriString: String) {
+        deleted.add(uriString)
+        documents.remove(uriString)
     }
 
-    override suspend fun releaseAccess() = accessKept.clear()
-
-    override suspend fun delete(uriString: String): Boolean {
-        stalled[uriString]?.await()
-        if (uriString in undeletable) return false
-        deleted.add(uriString)
-        return documents.remove(uriString) != null
+    override suspend fun deleteIfEmpty(uriString: String) {
+        if (documents[uriString]?.isEmpty() == true) delete(uriString)
     }
 
     private suspend fun endAt(moment: ProcessEnd.Moment) {

@@ -2,7 +2,8 @@ package app.openhikes.core.data
 
 import android.annotation.SuppressLint
 import android.database.SQLException
-import app.openhikes.core.common.backup.LibraryTransferRecord.Stage
+import android.net.Uri
+import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
@@ -12,6 +13,9 @@ import java.io.OutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+/** Opens the picked document and hands it to the block, which says how the backup went. */
+private typealias DocumentWriter = suspend (suspend (OutputStream) -> LibraryBackupOutcome) -> LibraryBackupOutcome
 
 /**
  * Writes the whole library into the document the hiker picked, on record in [journal] all the while.
@@ -35,14 +39,21 @@ internal class LibraryBackupWriter(
     /**
      * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
      * enforces is refused before the document is opened, so only the picker's still-empty file goes
-     * and a backup the hiker chose to replace is kept. What a backup that fails later leaves is
-     * named by the outcome, as [LibraryTransferJournal] decides.
+     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started
+     * is deleted, never left truncated.
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
+        var opened = false
         var outcome: LibraryBackupOutcome? = null
-        var incompleteFile: String? = null
         try {
-            outcome = withContext(ioDispatcher) { writeOnRecord(uriString, onProgress) }
+            outcome = withContext(ioDispatcher) {
+                writeOnRecord(uriString, onProgress) { block ->
+                    fileIo.write(uriString) { output ->
+                        opened = true
+                        block(output)
+                    }
+                }
+            }
         } catch (_: IOException) {
             // Reported below as a failed write.
         } catch (_: SQLException) {
@@ -51,54 +62,57 @@ internal class LibraryBackupWriter(
             // The provider withdrew access to the picked document.
         } finally {
             withContext(NonCancellable) {
-                incompleteFile = journal.end(backupFailed = outcome !is LibraryBackupOutcome.BackedUp)
+                if (outcome !is LibraryBackupOutcome.BackedUp) {
+                    if (opened) fileIo.delete(uriString) else fileIo.deleteIfEmpty(uriString)
+                }
+                journal.strikeOff()
             }
         }
-        return when (val ended = outcome) {
-            is LibraryBackupOutcome.Failed -> ended.copy(incompleteFile = incompleteFile)
-            null -> LibraryBackupOutcome.Failed(
-                LibraryBackupOperation.BACK_UP,
-                LibraryBackupFailure.WRITE_FAILED,
-                incompleteFile = incompleteFile
-            )
-            else -> ended
-        }
+        return outcome ?: LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.WRITE_FAILED)
     }
 
     private suspend fun writeOnRecord(
         uriString: String,
-        onProgress: (completed: Int, total: Int?) -> Unit
+        onProgress: (completed: Int, total: Int?) -> Unit,
+        writeDocument: DocumentWriter
     ): LibraryBackupOutcome {
-        val mayReplaceFile = journal.beginBackup(uriString)
+        // On record before its provider is asked, which can take as long as a download.
+        val unnamed = InterruptedBackupFile(name = Uri.decode(uriString).substringAfterLast('/'))
+        journal.record(unnamed)
+        val document = fileIo.describe(uriString)
+        val file = unnamed.copy(name = document.name ?: unnamed.name)
+        journal.record(file.copy(isUntouchedOlderFile = document.holdsSomething == true))
         val measured = exporter.preflight()
+        // The record changes before the document is opened and never after: a phone with no room left
+        // for it must not make a backup fail, and be deleted, that would have been written whole.
+        val openAndWrite: DocumentWriter = { block ->
+            journal.record(file)
+            writeDocument(block)
+        }
         return when {
             measured.refusal != null -> measured.refusal
-            mayReplaceFile && hasRoomForTwo(measured.byteCount) -> replace(uriString, onProgress)
-            else -> writeDocument(uriString) { output -> exporter.export(output, onProgress) }
-        }
-    }
-
-    private suspend fun <T> writeDocument(uriString: String, block: suspend (OutputStream) -> T): T {
-        journal.reached(Stage.OPENING)
-        return fileIo.write(uriString) { output ->
-            journal.reached(Stage.WRITING)
-            block(output)
+            document.holdsSomething != false && hasRoomForTwo(measured.byteCount) -> replace(onProgress, openAndWrite)
+            else -> openAndWrite { output -> exporter.export(output, onProgress) }
         }
     }
 
     private suspend fun replace(
-        uriString: String,
-        onProgress: (completed: Int, total: Int?) -> Unit
+        onProgress: (completed: Int, total: Int?) -> Unit,
+        writeDocument: DocumentWriter
     ): LibraryBackupOutcome = try {
-        val outcome = stagedBackup.outputStream().buffered().use { exporter.export(it, onProgress) }
-        if (outcome is LibraryBackupOutcome.BackedUp) {
+        val built = stagedBackup.outputStream().buffered().use { exporter.export(it, onProgress) }
+        if (built is LibraryBackupOutcome.BackedUp) {
             onProgress(0, null)
             // Opened before the document is, and held: Android may clear the cache at any time.
             stagedBackup.inputStream().use { staged ->
-                writeDocument(uriString) { output -> staged.copyTo(output) }
+                writeDocument { output ->
+                    staged.copyTo(output)
+                    built
+                }
             }
+        } else {
+            built
         }
-        outcome
     } finally {
         stagedBackup.delete()
     }

@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Which whole-library transfer a [LibraryBackupState] describes.
  */
@@ -27,7 +29,7 @@ enum class LibraryBackupFailure {
     /** A saved hike, named by the outcome, has a damaged route that could not be decoded for backup. */
     UNREADABLE_ROUTE,
 
-    /** The backup file could not be written; a file it may have left incomplete is named by the outcome. */
+    /** The backup file could not be written; any partial file was removed. */
     WRITE_FAILED,
 
     /** Restored hikes could not be saved on this phone; hikes saved before the failure stay. */
@@ -41,22 +43,13 @@ enum class LibraryBackupFailure {
     LIBRARY_UNAVAILABLE
 }
 
-/** The file called [name] that an interrupted backup was to be written to, and its [fate]. */
-data class InterruptedBackupFile(val name: String, val fate: Fate) {
-    enum class Fate {
-        /** The file made for the backup was removed: nothing had been written to it. */
-        REMOVED,
-
-        /** The older file the hiker chose to replace is as it was. */
-        OLDER_FILE_KEPT,
-
-        /**
-         * Not removed, because it could not be, or because it holds something, or did before: part of
-         * the backup or all of it, or the hiker's older file. It may also be gone already.
-         */
-        MAY_BE_INCOMPLETE
-    }
-}
+/**
+ * The file called [name] that an interrupted backup was to be written to. It may hold any part of the
+ * backup, or all of it, unless it [isUntouchedOlderFile]: one the hiker chose to replace, which had
+ * not been opened. Nobody has looked since whether it is still there.
+ */
+@Serializable
+data class InterruptedBackupFile(val name: String, val isUntouchedOlderFile: Boolean = false)
 
 /**
  * Finished result of a library backup or restore, kept until the hiker dismisses it.
@@ -102,21 +95,19 @@ sealed interface LibraryBackupOutcome {
             get() = missingPhotoCount + invalidPhotoCount
     }
 
-    /**
-     * [hikeTitle] is the hike that stopped the operation, when [reason] is about one hike.
-     * [incompleteFile] is the file a backup may have left incomplete ([InterruptedBackupFile.Fate.MAY_BE_INCOMPLETE]).
-     */
+    /** [hikeTitle] is the hike that stopped the operation, when [reason] is about one hike. */
     data class Failed(
         override val operation: LibraryBackupOperation,
         val reason: LibraryBackupFailure,
-        val hikeTitle: String? = null,
-        val incompleteFile: String? = null
+        val hikeTitle: String? = null
     ) : LibraryBackupOutcome
 
     /**
-     * The process ended before the operation was done, as a later launch found. [backupFile] is what
-     * a backup left; `null` is a restore, whose hikes added so far stay and which can be run again.
+     * The process ended before the operation was done. Written to disk while it runs, for a later
+     * launch to say. `null` for [backupFile] is a restore, whose hikes added so far stay and which can
+     * be run again.
      */
+    @Serializable
     data class Interrupted(val backupFile: InterruptedBackupFile?) : LibraryBackupOutcome {
         override val operation: LibraryBackupOperation
             get() = if (backupFile == null) LibraryBackupOperation.RESTORE else LibraryBackupOperation.BACK_UP

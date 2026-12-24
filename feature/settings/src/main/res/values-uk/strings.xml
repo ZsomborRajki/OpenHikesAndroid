@@ -163,8 +163,7 @@
     <string name="settings_backup_interrupted_title">Резервне копіювання не завершено</string>
     <string name="settings_restore_interrupted_title">Відновлення не завершено</string>
     <string name="settings_backup_interrupted">Останнє резервне копіювання бібліотеки не завершилося, бо програма OpenHikes закрилася.</string>
-    <string name="settings_backup_interrupted_removed">Неповний файл видалено.</string>
-    <string name="settings_backup_interrupted_older_kept">Старіший файл, який ви вибрали для заміни, збережено.</string>
+    <string name="settings_backup_interrupted_older_unchanged">Програма OpenHikes не змінила старіший файл, який ви вибрали для заміни.</string>
     <string name="settings_backup_may_be_incomplete">Якщо файл «%1$s» досі існує, він може бути неповним. Не покладайтеся на нього й видаліть його, коли матимете нову резервну копію.</string>
     <string name="settings_backup_interrupted_again">Створіть резервну копію ще раз і не закривайте OpenHikes до завершення.</string>
     <string name="settings_restore_interrupted">Останнє відновлення бібліотеки не завершилося, бо програма OpenHikes закрилася. Відновіть ту саму резервну копію ще раз, щоб додати відсутні походи, і не закривайте OpenHikes до завершення.</string>

@@ -53,9 +53,7 @@ fun SettingsLibraryBackupInterruptedPreview() {
     BackupSectionPreviewSurface(
         darkTheme = false,
         state = LibraryBackupState.Finished(
-            LibraryBackupOutcome.Interrupted(
-                InterruptedBackupFile("OpenHikes Library 2026-12-14.zip", InterruptedBackupFile.Fate.MAY_BE_INCOMPLETE)
-            )
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("OpenHikes Library 2026-12-14.zip"))
         )
     )
 }

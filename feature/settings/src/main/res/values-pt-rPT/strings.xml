@@ -152,8 +152,7 @@
     <string name="settings_backup_interrupted_title">A cópia de segurança não foi concluída</string>
     <string name="settings_restore_interrupted_title">O restauro não foi concluído</string>
     <string name="settings_backup_interrupted">A última cópia de segurança da sua biblioteca não foi concluída porque o OpenHikes foi fechado.</string>
-    <string name="settings_backup_interrupted_removed">O ficheiro incompleto foi removido.</string>
-    <string name="settings_backup_interrupted_older_kept">O ficheiro anterior que escolheu substituir foi mantido.</string>
+    <string name="settings_backup_interrupted_older_unchanged">O OpenHikes não alterou o ficheiro anterior que escolheu substituir.</string>
     <string name="settings_backup_may_be_incomplete">Se “%1$s” ainda existir, pode estar incompleto. Não conte com ele e elimine-o quando tiver uma nova cópia de segurança.</string>
     <string name="settings_backup_interrupted_again">Faça a cópia novamente e mantenha o OpenHikes aberto até terminar.</string>
     <string name="settings_restore_interrupted">O último restauro da sua biblioteca não foi concluído porque o OpenHikes foi fechado. Restaure novamente a mesma cópia para adicionar as caminhadas em falta e mantenha o OpenHikes aberto até terminar.</string>

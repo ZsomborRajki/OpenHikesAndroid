@@ -152,8 +152,7 @@
     <string name="settings_backup_interrupted_title">Sigurnosno kopiranje nije dovršeno</string>
     <string name="settings_restore_interrupted_title">Vraćanje nije dovršeno</string>
     <string name="settings_backup_interrupted">Posljednje sigurnosno kopiranje biblioteke nije dovršeno jer se OpenHikes zatvorio.</string>
-    <string name="settings_backup_interrupted_removed">Nepotpuna datoteka je uklonjena.</string>
-    <string name="settings_backup_interrupted_older_kept">Starija datoteka koju ste odabrali zamijeniti je sačuvana.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes nije promijenio stariju datoteku koju ste odabrali zamijeniti.</string>
     <string name="settings_backup_may_be_incomplete">Ako datoteka “%1$s” još postoji, možda je nepotpuna. Nemojte se oslanjati na nju i izbrišite je kad budete imali novu sigurnosnu kopiju.</string>
     <string name="settings_backup_interrupted_again">Ponovno izradite sigurnosnu kopiju i ostavite OpenHikes otvoren dok se ne završi.</string>
     <string name="settings_restore_interrupted">Posljednje vraćanje biblioteke nije dovršeno jer se OpenHikes zatvorio. Ponovno vratite istu sigurnosnu kopiju da dodate ture koje nedostaju i ostavite OpenHikes otvoren dok se ne završi.</string>

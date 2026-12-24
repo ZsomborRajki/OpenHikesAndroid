@@ -163,8 +163,7 @@
     <string name="settings_backup_interrupted_title">Nie dokończono tworzenia kopii</string>
     <string name="settings_restore_interrupted_title">Nie dokończono przywracania</string>
     <string name="settings_backup_interrupted">Ostatnie tworzenie kopii biblioteki nie zostało ukończone, ponieważ aplikacja OpenHikes została zamknięta.</string>
-    <string name="settings_backup_interrupted_removed">Niekompletny plik został usunięty.</string>
-    <string name="settings_backup_interrupted_older_kept">Starszy plik wybrany do zastąpienia został zachowany.</string>
+    <string name="settings_backup_interrupted_older_unchanged">Aplikacja OpenHikes nie zmieniła starszego pliku wybranego do zastąpienia.</string>
     <string name="settings_backup_may_be_incomplete">Jeśli plik „%1$s” nadal istnieje, może być niekompletny. Nie polegaj na nim i usuń go, gdy będziesz mieć nową kopię.</string>
     <string name="settings_backup_interrupted_again">Utwórz kopię ponownie i nie zamykaj OpenHikes, dopóki się nie zakończy.</string>
     <string name="settings_restore_interrupted">Ostatnie przywracanie biblioteki nie zostało ukończone, ponieważ aplikacja OpenHikes została zamknięta. Przywróć ponownie tę samą kopię, aby dodać brakujące wędrówki, i nie zamykaj OpenHikes, dopóki się nie zakończy.</string>

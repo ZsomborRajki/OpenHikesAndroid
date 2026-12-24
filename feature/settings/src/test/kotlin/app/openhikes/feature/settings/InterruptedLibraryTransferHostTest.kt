@@ -12,13 +12,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.InterruptedBackupFile
-import app.openhikes.core.model.InterruptedBackupFile.Fate
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
-import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -35,24 +33,22 @@ class InterruptedLibraryTransferHostTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val state = MutableStateFlow<LibraryBackupState>(LibraryBackupState.Idle)
 
+    /** Nobody has looked since: a file can be gone, whole, or still the older one. */
     @Test
-    fun saysWhatBecameOfTheFileOfABackupThatDidNotFinish() {
+    fun saysOfTheFileOfABackupThatDidNotFinishOnlyWhatIsKnown() {
         showHost()
         composeRule.onNodeWithTag(LibraryStorageTestTags.INTERRUPTED_TRANSFER_DISMISS).assertDoesNotExist()
 
         val sentences = mapOf(
-            Fate.REMOVED to text(R.string.settings_backup_interrupted_removed),
-            Fate.OLDER_FILE_KEPT to text(R.string.settings_backup_interrupted_older_kept),
-            Fate.MAY_BE_INCOMPLETE to text(R.string.settings_backup_may_be_incomplete, FILE_NAME)
+            InterruptedBackupFile(FILE_NAME) to "If “$FILE_NAME” is still there, it may be incomplete.",
+            InterruptedBackupFile(FILE_NAME, isUntouchedOlderFile = true) to
+                "OpenHikes didn’t change the older file you chose to replace."
         )
-        assertThat(sentences.keys).containsExactlyElementsIn(Fate.entries)
-        for ((fate, sentence) in sentences) {
-            state.value = interrupted(InterruptedBackupFile(FILE_NAME, fate))
+        for ((file, sentence) in sentences) {
+            state.value = interrupted(file)
             composeRule.onNodeWithText(text(R.string.settings_backup_interrupted_title)).assertIsDisplayed()
             composeRule.onNodeWithText(sentence, substring = true).assertIsDisplayed()
         }
-        // Nobody may have been able to look: the file can be gone, whole, or still the older one.
-        assertThat(sentences.getValue(Fate.MAY_BE_INCOMPLETE)).startsWith("If “$FILE_NAME” is still there, it may be")
     }
 
     @Test
@@ -90,7 +86,7 @@ class InterruptedLibraryTransferHostTest {
     private fun interrupted(backupFile: InterruptedBackupFile?) =
         LibraryBackupState.Finished(LibraryBackupOutcome.Interrupted(backupFile))
 
-    private fun text(@StringRes id: Int, vararg arguments: Any): String = context.getString(id, *arguments)
+    private fun text(@StringRes id: Int): String = context.getString(id)
 
     private companion object {
         const val FILE_NAME = "OpenHikes Library 2026-12-14.zip"

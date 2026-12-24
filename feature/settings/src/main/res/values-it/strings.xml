@@ -152,8 +152,7 @@
     <string name="settings_backup_interrupted_title">Backup non completato</string>
     <string name="settings_restore_interrupted_title">Ripristino non completato</string>
     <string name="settings_backup_interrupted">L’ultimo backup della libreria non è stato completato perché OpenHikes è stato chiuso.</string>
-    <string name="settings_backup_interrupted_removed">Il file incompleto è stato rimosso.</string>
-    <string name="settings_backup_interrupted_older_kept">Il file precedente che avevi scelto di sostituire è stato conservato.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes non ha modificato il file precedente che avevi scelto di sostituire.</string>
     <string name="settings_backup_may_be_incomplete">Se «%1$s» c’è ancora, potrebbe essere incompleto. Non farci affidamento ed eliminalo quando avrai un nuovo backup.</string>
     <string name="settings_backup_interrupted_again">Esegui di nuovo il backup e tieni aperto OpenHikes finché non è finito.</string>
     <string name="settings_restore_interrupted">L’ultimo ripristino della libreria non è stato completato perché OpenHikes è stato chiuso. Ripristina di nuovo lo stesso backup per aggiungere le escursioni mancanti e tieni aperto OpenHikes finché non è finito.</string>

@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
@@ -63,12 +62,10 @@ internal fun interruptedMessage(outcome: LibraryBackupOutcome.Interrupted): Stri
     val file = outcome.backupFile ?: return stringResource(R.string.settings_restore_interrupted)
     return listOf(
         stringResource(R.string.settings_backup_interrupted),
-        when (file.fate) {
-            InterruptedBackupFile.Fate.REMOVED -> stringResource(R.string.settings_backup_interrupted_removed)
-            InterruptedBackupFile.Fate.OLDER_FILE_KEPT ->
-                stringResource(R.string.settings_backup_interrupted_older_kept)
-            InterruptedBackupFile.Fate.MAY_BE_INCOMPLETE ->
-                stringResource(R.string.settings_backup_may_be_incomplete, file.name)
+        if (file.isUntouchedOlderFile) {
+            stringResource(R.string.settings_backup_interrupted_older_unchanged)
+        } else {
+            stringResource(R.string.settings_backup_may_be_incomplete, file.name)
         },
         stringResource(R.string.settings_backup_interrupted_again)
     ).joinToString(" ")

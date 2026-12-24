@@ -12,9 +12,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.backup.LibraryTransferRecord
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.InterruptedBackupFile
+import app.openhikes.core.model.LibraryBackupOutcome.Interrupted
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
@@ -25,6 +26,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -110,19 +112,8 @@ class InterruptedBackupJourneyTest {
         }
     }
 
-    private fun leaveACutOffBackup() {
-        val document = serveDocument("content://com.example.cloud.documents/document/7") { byteArrayOf(1, 2, 3) }
-        record.writeText(
-            LibraryTransferRecord(
-                LibraryTransferRecord.Backup(
-                    uri = document.toString(),
-                    name = "My Hikes.zip",
-                    replacesFile = false,
-                    stage = LibraryTransferRecord.Stage.WRITING
-                )
-            ).encode()
-        )
-    }
+    private fun leaveACutOffBackup() =
+        record.writeText(Json.encodeToString(Interrupted(InterruptedBackupFile("My Hikes.zip"))))
 
     /** No session can be written into a folder that is a file. */
     private fun makeEveryStartFail() {

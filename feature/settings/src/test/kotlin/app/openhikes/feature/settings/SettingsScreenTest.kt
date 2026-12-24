@@ -506,12 +506,12 @@ class SettingsScreenTest {
             .assertTextEquals("This file isn’t an OpenHikes library backup.")
 
         libraryBackup = LibraryBackupState.Finished(
-            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("Old.zip", InterruptedBackupFile.Fate.REMOVED))
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("Old.zip", isUntouchedOlderFile = true))
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals(
-                "Your last library backup didn’t finish because OpenHikes was closed. The incomplete file was " +
-                    "removed. Back up again, and keep OpenHikes open until it’s done."
+                "Your last library backup didn’t finish because OpenHikes was closed. OpenHikes didn’t change " +
+                    "the older file you chose to replace. Back up again, and keep OpenHikes open until it’s done."
             )
 
         libraryBackup = LibraryBackupState.Finished(
@@ -544,22 +544,6 @@ class SettingsScreenTest {
             .assertTextEquals("This backup is too large to restore. Free up some space, then try again.")
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
         assertThat(dismissed).isEqualTo(1)
-    }
-
-    @Test
-    fun aFailedBackupNamesTheFileItMayHaveLeftIncomplete() {
-        val failed = LibraryBackupOutcome.Failed(
-            LibraryBackupOperation.BACK_UP,
-            LibraryBackupFailure.WRITE_FAILED,
-            incompleteFile = "Old.zip"
-        )
-        setBackupContent(libraryBackup = { LibraryBackupState.Finished(failed) })
-
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
-            .assertTextEquals(
-                "Couldn’t save the backup. Make sure the place you picked has room, then try again. If “Old.zip” " +
-                    "is still there, it may be incomplete. Don’t rely on it, and delete it once you have a new backup."
-            )
     }
 
     @Test

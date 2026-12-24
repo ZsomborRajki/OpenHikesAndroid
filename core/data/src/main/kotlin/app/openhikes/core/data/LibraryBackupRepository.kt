@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
  *
  * Leaving OpenHikes can: nothing keeps the process running for a backup, so Android may pause it in
  * the background, and may end it. What that leaves unfinished is on record ([LibraryTransferJournal]),
- * and [checkUnfinished] cleans up after it at the next launch and says so.
+ * and [checkUnfinished] says so at the next launch.
  */
 interface LibraryBackupRepository {
     val state: StateFlow<LibraryBackupState>
@@ -108,7 +108,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     hikePhotoDao: HikePhotoDao,
     hikeLocalStateDao: HikeLocalStateDao,
     photoStore: HikePhotoStore,
-    fileIo: LibraryArchiveFileIo,
+    private val fileIo: LibraryArchiveFileIo,
     private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -122,7 +122,6 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     private val journal = LibraryTransferJournal(
         recordFile = File(context.noBackupFilesDir, LibraryTransferJournal.FILE_NAME),
         stagedFiles = listOf(restoreDirectory, stagedBackup),
-        fileIo = fileIo,
         libraryStorage = libraryStorage,
         ioDispatcher = ioDispatcher
     )
@@ -174,30 +173,29 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
      * library's photos are in, for a failed or deleted hike to take with it.
      *
      * Nor does either start over an interruption the hiker has not been told of: its record would be
-     * overwritten, and with it the only word of a cut-off file. That outcome is given instead.
+     * overwritten, and with it the only word of a cut-off file. That outcome is given instead, and
+     * the picked document is left alone, as it may be that very file.
      */
     override fun startBackup(uriString: String): Boolean = launchExclusive(LibraryBackupOperation.BACK_UP) {
-        val interrupted = journal.interruption()
-        if (interrupted == null && libraryStorage.isDurable()) {
-            backUp(uriString)
+        if (libraryStorage.isDurable()) {
+            journal.interruption() ?: backUp(uriString)
         } else {
-            withContext(NonCancellable) { journal.removePlaceholder(uriString) }
-            interrupted ?: libraryUnavailable(LibraryBackupOperation.BACK_UP)
+            withContext(NonCancellable) { fileIo.deleteIfEmpty(uriString) }
+            libraryUnavailable(LibraryBackupOperation.BACK_UP)
         }
     }
 
     override fun startRestore(uriString: String): Boolean = launchExclusive(LibraryBackupOperation.RESTORE) {
-        val interrupted = journal.interruption()
-        when {
-            interrupted != null -> interrupted
-            libraryStorage.isDurable() -> restore(uriString)
-            else -> libraryUnavailable(LibraryBackupOperation.RESTORE)
+        if (libraryStorage.isDurable()) {
+            journal.interruption() ?: restore(uriString)
+        } else {
+            libraryUnavailable(LibraryBackupOperation.RESTORE)
         }
     }
 
     override fun checkUnfinished() {
         applicationScope.launch {
-            val interrupted = journal.cleanUp() ?: return@launch
+            val interrupted = journal.interruption() ?: return@launch
             mutableState.compareAndSet(LibraryBackupState.Idle, LibraryBackupState.Finished(interrupted))
         }
     }
@@ -267,7 +265,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
      * free space under the cache directory) and merges its hikes into the library.
      */
     suspend fun restore(uriString: String): LibraryBackupOutcome = try {
-        journal.beginRestore()
+        journal.record(backupFile = null)
         restoreStaging.read(uriString, archiveLimits, ::restoreFailure) { staged, limits ->
             try {
                 importer.restore(staged.hikes, limits, titleWords) { completed, total ->
@@ -283,7 +281,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         // The phone has no room even for the record of a restore.
         restoreFailure(LibraryBackupFailure.SAVE_FAILED)
     } finally {
-        withContext(NonCancellable) { journal.end() }
+        withContext(NonCancellable) { journal.strikeOff() }
     }
 
     private suspend fun recover(uriString: String): LibraryRecoveryState {

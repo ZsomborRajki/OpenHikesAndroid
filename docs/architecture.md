@@ -276,32 +276,26 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     and coordinate bounds.
   - Nothing keeps the process running for a backup or restore: Android may end
     the app in the background, and no foreground service type is declared for
-    it. `LibraryTransferJournal` instead writes each one down in
-    `noBackupFilesDir/library_transfer.json` before its document's provider is
-    asked anything, and strikes it off with its outcome. The record holds how
-    far the backup got (`Stage`: picked, opening, writing). A record found at
+    it. `LibraryTransferJournal` instead writes what the next launch is to say
+    to `noBackupFilesDir/library_transfer.json` before the document's provider
+    is asked anything, and strikes it off with the outcome. A record found at
     the next launch that opens the library is a transfer that never finished,
     and the shell says so (`InterruptedLibraryTransferHost`), at each launch
     until the hiker dismisses it. A recording that never began is said first.
-  - A document that holds anything is never deleted after a backup that did not
-    finish, only named to the hiker, whether the write failed or the process
-    ended. Android has no way to delete it only if it is still what was looked
-    at, and a folder kept in step with another device can put that device's
-    whole backup in its place, under the name the save dialog offers on both.
-    Deleted is only a document that is empty, was empty when the backup began,
-    and that the backup wrote nothing to.
-  - Each question to a document's provider, a deletion included, is given up on
-    after 20 seconds, and none is asked while holding what a new transfer needs.
-    A deletion given up on may still happen, so nothing is written to its
-    document until its provider has answered.
-  - Access to the document is persisted until the backup ends or that launch has
-    dealt with it. Nothing else in the app persists access to a document, so
-    each such launch lets go of all that is left.
+  - That launch only reads its own record. It deletes nothing where the hiker
+    saves backups, not even an empty file: a folder kept in step with another
+    device can put that device's whole backup in the place of the cut-off one,
+    under the name the save dialog offers on both, and Android has no way to
+    delete a document only if it is still what was looked at. It asks no
+    provider either, so the file is named as it was called when the backup
+    began, and nobody waits for an answer. While the app runs, a backup that
+    fails deletes the file it opened, as it is still in the middle of writing it.
   - Opening a picked document empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
     and copied over it only then, from a stream opened before the document is.
-    Without room for both copies, which may share this phone's storage, it is
-    written straight into the document.
+    The record calls the older file unchanged only until just before it is
+    opened. Without room for both copies, which may share this phone's storage,
+    the backup is written straight into the document.
 
 ## Health Connect (`:core:data`)
 

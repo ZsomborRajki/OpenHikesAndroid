@@ -134,8 +134,7 @@
     <string name="settings_backup_interrupted_title">Backup Didn’t Finish</string>
     <string name="settings_restore_interrupted_title">Restore Didn’t Finish</string>
     <string name="settings_backup_interrupted">Your last library backup didn’t finish because OpenHikes was closed.</string>
-    <string name="settings_backup_interrupted_removed">The incomplete file was removed.</string>
-    <string name="settings_backup_interrupted_older_kept">The older file you chose to replace was kept.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes didn’t change the older file you chose to replace.</string>
     <string name="settings_backup_may_be_incomplete">If “%1$s” is still there, it may be incomplete. Don’t rely on it, and delete it once you have a new backup.</string>
     <string name="settings_backup_interrupted_again">Back up again, and keep OpenHikes open until it’s done.</string>
     <string name="settings_restore_interrupted">Your last library restore didn’t finish because OpenHikes was closed. Restore the same backup again to add any missing hikes, and keep OpenHikes open until it’s done.</string>

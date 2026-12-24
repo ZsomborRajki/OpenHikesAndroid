@@ -152,8 +152,7 @@
     <string name="settings_backup_interrupted_title">Sauvegarde inachevée</string>
     <string name="settings_restore_interrupted_title">Restauration inachevée</string>
     <string name="settings_backup_interrupted">La dernière sauvegarde de votre bibliothèque ne s’est pas terminée, car OpenHikes a été fermé.</string>
-    <string name="settings_backup_interrupted_removed">Le fichier incomplet a été supprimé.</string>
-    <string name="settings_backup_interrupted_older_kept">L’ancien fichier que vous aviez choisi de remplacer a été conservé.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes n’a pas modifié l’ancien fichier que vous aviez choisi de remplacer.</string>
     <string name="settings_backup_may_be_incomplete">Si « %1$s » existe encore, il est peut-être incomplet. Ne vous y fiez pas et supprimez-le dès que vous avez une nouvelle sauvegarde.</string>
     <string name="settings_backup_interrupted_again">Refaites une sauvegarde et gardez OpenHikes ouvert jusqu’à la fin.</string>
     <string name="settings_restore_interrupted">La dernière restauration de votre bibliothèque ne s’est pas terminée, car OpenHikes a été fermé. Restaurez à nouveau la même sauvegarde pour ajouter les randonnées manquantes et gardez OpenHikes ouvert jusqu’à la fin.</string>
