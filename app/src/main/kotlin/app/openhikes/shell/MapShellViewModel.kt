@@ -111,6 +111,7 @@ import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
@@ -563,11 +564,12 @@ class MapShellViewModel internal constructor(
      * after process death only the forecast on top is made again, and it is still that hike's.
      */
     private val hikeUnderForecast = MutableStateFlow<HikeId?>(null)
+    private var isPlacePhotoSweepDue = true
 
     init {
-        // The Add Place drafts and Commons photos a dead process left behind hold nothing of the
-        // library, so they go whether or not this launch opens it; this process's are in use.
-        stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
+        // The Commons photos a dead process left behind hold nothing of the library, so they go
+        // whether or not this launch opens it; this process's are in use. So do the photos of its
+        // Add Place forms, once none of those can come back (sweepAbandonedPlacePhotos).
         communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
         libraryBackupRepository?.checkUnfinished()
         viewModelScope.launch {
@@ -1162,6 +1164,19 @@ class MapShellViewModel internal constructor(
             null
         }
         photoCaptureController.syncBackStack(keysInOrder)
+        sweepAbandonedPlacePhotos(keysInOrder)
+    }
+
+    /**
+     * Deletes the photos an earlier process staged for a new place, once a launch, as soon as no *Add
+     * Place* form is on the back stack [keysInOrder]. Android restores that stack, so a form on it at
+     * launch may be one that process left, which still needs its photos, and it takes them back only
+     * when it is shown: another screen may lie over it.
+     */
+    private fun sweepAbandonedPlacePhotos(keysInOrder: List<Any>) {
+        if (!isPlacePhotoSweepDue || keysInOrder.any { it is AddHikePlaceRoute }) return
+        isPlacePhotoSweepDue = false
+        stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
     }
 
     fun onConsumeAddPlaceRequest(token: Long) {

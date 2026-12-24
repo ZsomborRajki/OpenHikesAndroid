@@ -708,14 +708,16 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         capturedAtEpochMillis: Long?,
         coordinate: GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String
     ): Result<HikePhoto> = hikePhotoImportStore.addCameraPhoto(
         hikeId = hikeId,
         rawBytes = rawBytes,
         capturedAtEpochMillis = capturedAtEpochMillis,
         coordinate = coordinate,
         placeId = placeId,
-        saveToSystemLibrary = saveToSystemLibrary
+        saveToSystemLibrary = saveToSystemLibrary,
+        photoId = photoId
     )
 
     override suspend fun addPickedPhoto(
@@ -723,13 +725,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ): Result<HikePhoto> = hikePhotoImportStore.addPickedPhoto(
         hikeId = hikeId,
         bytes = bytes,
         assetLocalIdentifier = assetLocalIdentifier,
         fallbackCoordinate = fallbackCoordinate,
-        placeId = placeId
+        placeId = placeId,
+        photoId = photoId
     )
 
     override suspend fun addPickedPhotoUri(

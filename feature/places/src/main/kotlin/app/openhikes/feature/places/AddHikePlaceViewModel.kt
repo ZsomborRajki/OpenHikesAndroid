@@ -86,6 +86,9 @@ data class AddHikePlaceUiState(
  * ViewModel for [AddHikePlaceRoute] holding the new place draft, fixed center placement pin,
  * lightweight handles to disk-staged photos, and live coordinate tracking as the hiker pans the
  * map under the pin.
+ *
+ * Android may end the app's process while the camera is in front. The form then comes back from its
+ * [AddHikePlaceDraft], which names every part of it that is kept.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel(assistedFactory = AddHikePlaceViewModel.Factory::class)
@@ -100,7 +103,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val photoCaptureController: PhotoCaptureController,
     private val stagedPlacePhotoStore: StagedPlacePhotoStore,
-    private val savedState: SavedStateHandle
+    savedState: SavedStateHandle
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -120,7 +123,10 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         initialLatitude = initialLatitude,
         initialLongitude = initialLongitude
     )
-    private val placeId = UUID.randomUUID().toString()
+
+    /** The form as the process before left it, `null` when the hiker has just opened it. */
+    private val restoredDraft = AddHikePlaceDraft.restoredFrom(savedState)
+    private val placeId = restoredDraft?.placeId ?: newId()
 
     /**
      * What the hike holds for this place once an *Add* has put it there. A photo that then fails
@@ -129,10 +135,10 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     private var savedPlace: TrailPoint? = null
 
-    private val uiStateFlow = MutableStateFlow(savedState.restoredForm())
+    private val uiStateFlow = MutableStateFlow(restoredDraft?.toForm() ?: AddHikePlaceUiState())
     val uiState: StateFlow<AddHikePlaceUiState> = uiStateFlow.asStateFlow()
 
-    private val coordinateFlow = MutableStateFlow(initialCoordinate)
+    private val coordinateFlow = MutableStateFlow(restoredDraft?.coordinate ?: initialCoordinate)
 
     /** Where the place would land. Moves with every frame of a pan, so it is kept out of [uiState]. */
     val coordinate: StateFlow<GeoCoordinate> = coordinateFlow.asStateFlow()
@@ -143,7 +149,10 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private var isCleared = false
 
     private var isExternalPickerBusy = false
-    private var activeStagingJobs = 0
+    private var isResumingDraft = false
+
+    /** Photos on their way into the form, whose files are being written. */
+    private val photosBeingCopied = mutableListOf<StagedPlacePhoto>()
 
     @Volatile
     private var latestHikePins: List<MapPlacePin> = emptyList()
@@ -151,10 +160,23 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     @Volatile
     private var hasProjectedCoordinate = false
 
+    private val openingMoveId = mapClaimCoordinator.nextCommandId()
+    private var hasSentOpeningMove = false
+
+    /**
+     * Whether the map has yet to be brought to the pin, so that what lies under it is no spot the
+     * hiker chose. Another screen may still own the map ([moveMapToPin]). For a restored form it
+     * also starts wherever the launch opens it, on the hiker's own position for one, until the move
+     * is over. A hand on the map ends the move as well.
+     */
+    private val isMapReturningToPin: Boolean
+        get() = !hasSentOpeningMove ||
+            (restoredDraft != null && mapClaimCoordinator.pendingCameraCommand.value?.id == openingMoveId)
+
     private val placementInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onPlacementCoordinateChanged(coordinate: GeoCoordinate) {
             hasProjectedCoordinate = true
-            coordinateFlow.value = coordinate
+            if (!isMapReturningToPin) coordinateFlow.value = coordinate
         }
     }
 
@@ -171,17 +193,87 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 showFloatingMapButtons = false
             )
         )
-        mapClaimCoordinator.requestCameraCommand(
-            routeKey = routeKey,
-            command = MapCameraCommand.MoveTo(
-                id = mapClaimCoordinator.nextCommandId(),
-                center = initialCoordinate,
-                zoom = PLACEMENT_ZOOM
+        moveMapToPin()
+        AddHikePlaceDraft.keepIn(savedState) {
+            AddHikePlaceDraft.of(
+                placeId = placeId,
+                form = uiStateFlow.value,
+                coordinate = coordinateFlow.value,
+                photosBeingCopied = photosBeingCopied
             )
-        )
+        }
+        restoredDraft?.let(::resume)
         publishPlacementOverlay()
         observeHikePins()
         observeMapCenter()
+    }
+
+    /**
+     * Sends the map to the pin as soon as this form owns the map, which takes a move from no other
+     * screen. A form may be drawn first under one that Back is only about to close.
+     */
+    private fun moveMapToPin() {
+        viewModelScope.launch {
+            mapClaimCoordinator.activeClaim.first { it?.routeKey == routeKey }
+            mapClaimCoordinator.requestCameraCommand(
+                routeKey = routeKey,
+                command = MapCameraCommand.MoveTo(
+                    id = openingMoveId,
+                    center = coordinateFlow.value,
+                    // The map restores how far the hiker had zoomed in by itself.
+                    zoom = PLACEMENT_ZOOM.takeIf { restoredDraft == null }
+                )
+            )
+            hasSentOpeningMove = true
+        }
+    }
+
+    /**
+     * Takes up what the process before left of [draft]: its photos' files, which are in use again
+     * before the next sweep for abandoned ones, and what *Add* had already done with them. *Add*
+     * waits until that is known; the previews follow at their own pace.
+     *
+     * The hike says which photos an *Add* has attached, even one that ran on after the draft was
+     * saved. Of the others, one without a file was cut off while it was copied.
+     */
+    private fun resume(draft: AddHikePlaceDraft) {
+        ownedStagedIds.addAll(draft.photoIds)
+        stagedPlacePhotoStore.reclaim(draft.photoIds)
+        isResumingDraft = true
+        refreshStagingBusy()
+        viewModelScope.launch {
+            val hike = hikeRepository.observeHike(hikeId).first()
+            savedPlace = hike?.places?.firstOrNull { it.id == placeId }?.let(::asWrittenByThisForm)
+            val attached = hike?.photos.orEmpty().filter { it.placeId == placeId }
+            val (done, open) = draft.photos.partition { photo -> attached.any(photo::isStoredAs) }
+            val cutOff = open.filterNot { stagedPlacePhotoStore.hasOriginal(it.id) }
+            dropStagedPhotos((done + cutOff).map { it.id })
+            cutOff.firstOrNull()?.let { reportLeftOut(fromCamera = it.fromCamera) }
+            isResumingDraft = false
+            refreshStagingBusy()
+            drawPreviews(draft.photoIds)
+        }
+    }
+
+    private fun asWrittenByThisForm(held: TrailPoint) = TrailPoint(
+        id = held.id,
+        hikeId = hikeId,
+        coordinate = held.coordinate,
+        name = held.name,
+        symbol = held.symbol,
+        note = held.note
+    )
+
+    /** A photo of [photoIds] that has left the form since has no file to draw. */
+    private suspend fun drawPreviews(photoIds: List<String>) {
+        for (id in photoIds) {
+            val preview = stagedPlacePhotoStore.drawPreview(id) ?: continue
+            uiStateFlow.update { current ->
+                current.copy(
+                    stagedPhotos = current.stagedPhotos.map { if (it.id == id) it.copy(previewBytes = preview) else it }
+                )
+            }
+        }
     }
 
     override fun onCleared() {
@@ -201,43 +293,37 @@ class AddHikePlaceViewModel @AssistedInject constructor(
 
     fun onStageCameraPhoto(bytes: ByteArray, capturedAtEpochMillis: Long?) {
         isExternalPickerBusy = false
-        activeStagingJobs += 1
+        val photo = StagedPlacePhoto(newId(), capturedAtEpochMillis = capturedAtEpochMillis, fromCamera = true)
+        stage(listOf(photo)) { stagedPlacePhotoStore.stageCameraBytes(photo.id, bytes) }
+    }
+
+    /**
+     * Has [copy] write the file of each of [photos], one at a time, and adds those it could write to
+     * the form. *Add* waits for it, and a photo left out is reported once the rest are staged.
+     */
+    private fun stage(photos: List<StagedPlacePhoto>, copy: suspend (id: String) -> StagedPhotoFile?) {
+        photosBeingCopied += photos
         refreshStagingBusy()
         viewModelScope.launch {
-            var failed = false
-            try {
-                val staged = stagedPlacePhotoStore.stageCameraBytes(bytes)
-                when {
-                    staged == null -> failed = true
-                    isCleared -> stagedPlacePhotoStore.releaseInBackground(listOf(staged.id))
-                    else -> {
-                        ownedStagedIds.add(staged.id)
-                        uiStateFlow.update { current ->
-                            current.copy(
-                                stagedPhotos = current.stagedPhotos + StagedPlacePhoto(
-                                    id = staged.id,
-                                    capturedAtEpochMillis = capturedAtEpochMillis,
-                                    fromCamera = true,
-                                    previewBytes = staged.previewBytes
-                                )
-                            )
-                        }
-                    }
-                }
-            } finally {
-                activeStagingJobs = (activeStagingJobs - 1).coerceAtLeast(0)
-                refreshStagingBusy()
+            val leftOut = photos.filter { photo ->
+                val staged = copy(photo.id)
+                if (staged != null) appendOrReleaseStaged(photo, staged)
+                photosBeingCopied -= photo
+                staged == null
             }
-            if (failed) {
-                photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
-            }
+            refreshStagingBusy()
+            leftOut.firstOrNull()?.let { reportLeftOut(fromCamera = it.fromCamera) }
         }
     }
+
+    private fun reportLeftOut(fromCamera: Boolean) = photoCaptureController.showAlert(
+        if (fromCamera) PhotoCaptureAlert.CAMERA_SAVE_FAILED else PhotoCaptureAlert.LIBRARY_IMPORT_FAILED
+    )
 
     fun onStageCameraCaptureFailed() {
         isExternalPickerBusy = false
         refreshStagingBusy()
-        photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
+        reportLeftOut(fromCamera = true)
     }
 
     /**
@@ -249,61 +335,26 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     fun onStageLibraryPhotos(uriStrings: List<String>) {
         isExternalPickerBusy = false
-        if (uriStrings.isEmpty()) {
-            refreshStagingBusy()
-            return
-        }
-        activeStagingJobs += 1
-        refreshStagingBusy()
-        viewModelScope.launch {
-            var unreadable = 0
-            try {
-                for (uriString in uriStrings) {
-                    val staged = stagedPlacePhotoStore.stagePickedUri(uriString)
-                    when {
-                        staged == null -> unreadable++
-                        isCleared -> {
-                            stagedPlacePhotoStore.releaseInBackground(listOf(staged.id))
-                            break
-                        }
-                        else -> appendOrReleaseStagedPick(staged)
-                    }
-                }
-            } finally {
-                activeStagingJobs = (activeStagingJobs - 1).coerceAtLeast(0)
-                refreshStagingBusy()
-            }
-            if (unreadable > 0) {
-                photoCaptureController.showAlert(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
-            }
-        }
+        val uris = uriStrings.associateBy { newId() }
+        val photos = uris.keys.map { StagedPlacePhoto(it, capturedAtEpochMillis = null, fromCamera = false) }
+        stage(photos) { id -> stagedPlacePhotoStore.stagePickedUri(id, uris.getValue(id)) }
     }
 
-    private fun appendOrReleaseStagedPick(staged: StagedPhotoFile) {
-        var appended = false
-        uiStateFlow.update { current ->
-            val alreadyStaged = staged.assetLocalIdentifier != null &&
-                current.stagedPhotos.any { it.assetLocalIdentifier == staged.assetLocalIdentifier }
-            if (alreadyStaged) {
-                appended = false
-                current
-            } else {
-                appended = true
-                current.copy(
-                    stagedPhotos = current.stagedPhotos + StagedPlacePhoto(
-                        id = staged.id,
-                        capturedAtEpochMillis = null,
-                        fromCamera = false,
-                        assetLocalIdentifier = staged.assetLocalIdentifier,
-                        previewBytes = staged.previewBytes
-                    )
-                )
-            }
+    private fun appendOrReleaseStaged(photo: StagedPlacePhoto, staged: StagedPhotoFile) {
+        val alreadyStaged = staged.assetLocalIdentifier != null &&
+            uiStateFlow.value.stagedPhotos.any { it.assetLocalIdentifier == staged.assetLocalIdentifier }
+        if (isCleared || alreadyStaged) {
+            stagedPlacePhotoStore.releaseInBackground(listOf(photo.id))
+            return
         }
-        if (appended) {
-            ownedStagedIds.add(staged.id)
-        } else {
-            stagedPlacePhotoStore.releaseInBackground(listOf(staged.id))
+        ownedStagedIds.add(photo.id)
+        uiStateFlow.update { current ->
+            current.copy(
+                stagedPhotos = current.stagedPhotos + photo.copy(
+                    assetLocalIdentifier = staged.assetLocalIdentifier,
+                    previewBytes = staged.previewBytes
+                )
+            )
         }
     }
 
@@ -315,15 +366,19 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     fun onRemoveStagedPhoto(stagedId: String) {
         val current = uiStateFlow.value
         if (current.isSaving || current.stagedPhotos.none { it.id == stagedId }) return
-        ownedStagedIds.remove(stagedId)
-        uiStateFlow.update { state ->
-            state.copy(stagedPhotos = state.stagedPhotos.filterNot { it.id == stagedId })
+        dropStagedPhotos(listOf(stagedId))
+    }
+
+    private fun dropStagedPhotos(ids: List<String>) {
+        ownedStagedIds.removeAll(ids)
+        uiStateFlow.update { current ->
+            current.copy(stagedPhotos = current.stagedPhotos.filterNot { it.id in ids })
         }
-        stagedPlacePhotoStore.releaseInBackground(listOf(stagedId))
+        stagedPlacePhotoStore.releaseInBackground(ids)
     }
 
     private fun refreshStagingBusy() {
-        val busy = isExternalPickerBusy || activeStagingJobs > 0
+        val busy = isExternalPickerBusy || isResumingDraft || photosBeingCopied.isNotEmpty()
         uiStateFlow.update { current ->
             if (current.isStagingPhoto == busy) current else current.copy(isStagingPhoto = busy)
         }
@@ -335,14 +390,11 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     fun onNameChange(name: String, kindLabel: String) {
         uiStateFlow.update { it.copy(name = name, isNameTyped = name.trim() != kindLabel) }
-        savedState[NAME_KEY] = name
-        savedState[IS_NAME_TYPED_KEY] = uiStateFlow.value.isNameTyped
     }
 
     /** Changes the kind, and with it the name of a place the hiker gave none; a typed name stays. */
     fun onSymbolChange(next: TrailPlaceSymbol?) {
         uiStateFlow.update { it.copy(symbol = next) }
-        savedState[SYMBOL_KEY] = next?.rawValue
         publishPlacementOverlay()
     }
 
@@ -372,10 +424,12 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                     )
                 }
             } else {
-                uiStateFlow.update {
-                    it.copy(
+                val failedIds = failed.map { it.id }.toSet()
+                uiStateFlow.update { state ->
+                    state.copy(
                         isSaving = false,
-                        stagedPhotos = failed,
+                        // From the form, not from [stagedSnapshot]: a preview may have come since.
+                        stagedPhotos = state.stagedPhotos.filter { it.id in failedIds },
                         photoAttachFailureCount = failed.size
                     )
                 }
@@ -460,7 +514,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                     capturedAtEpochMillis = item.capturedAtEpochMillis,
                     coordinate = place.coordinate,
                     placeId = place.id,
-                    saveToSystemLibrary = saveToLibrary
+                    saveToSystemLibrary = saveToLibrary,
+                    photoId = item.id
                 )
             } else {
                 hikeRepository.addPickedPhoto(
@@ -468,7 +523,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                     bytes = bytes,
                     assetLocalIdentifier = item.assetLocalIdentifier,
                     fallbackCoordinate = place.coordinate,
-                    placeId = place.id
+                    placeId = place.id,
+                    photoId = item.id
                 )
             }
             if (result.isSuccess) {
@@ -508,7 +564,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private fun observeMapCenter() {
         viewModelScope.launch {
             mapCameraTracker.cameraState.drop(1).collect { camera ->
-                if (!hasProjectedCoordinate) {
+                if (!hasProjectedCoordinate && !isMapReturningToPin) {
                     coordinateFlow.value = camera.center
                 }
             }
@@ -532,18 +588,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private companion object {
         const val INITIAL_CLAIM_DEPTH = 3
         const val PLACEMENT_ZOOM = 16.0
-        const val NAME_KEY = "app.openhikes.add_place.name"
-        const val IS_NAME_TYPED_KEY = "app.openhikes.add_place.is_name_typed"
-        const val SYMBOL_KEY = "app.openhikes.add_place.symbol"
 
-        /** The name and the kind it may follow, as they were when Android ended the process. */
-        fun SavedStateHandle.restoredForm(): AddHikePlaceUiState {
-            val form = AddHikePlaceUiState()
-            return form.copy(
-                name = get<String>(NAME_KEY) ?: form.name,
-                isNameTyped = get<Boolean>(IS_NAME_TYPED_KEY) ?: form.isNameTyped,
-                symbol = if (contains(SYMBOL_KEY)) TrailPlaceSymbol.fromStoredId(get(SYMBOL_KEY)) else form.symbol
-            )
-        }
+        fun newId(): String = UUID.randomUUID().toString()
     }
 }
