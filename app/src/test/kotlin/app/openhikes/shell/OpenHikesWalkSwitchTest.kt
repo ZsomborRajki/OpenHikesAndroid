@@ -99,7 +99,7 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_RECORDING_REFUSED_DIALOG))
         composeRule.onNodeWithText("Could not end this hike").assertIsDisplayed()
         assertThat(walkController.sessionState.value.isWalkActive).isTrue()
-        assertThat(harness.autoStartCount).isEqualTo(0)
+        assertThat(recordingController.startCount).isEqualTo(0)
 
         harness.rotateToPortrait()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
@@ -114,7 +114,7 @@ class OpenHikesWalkSwitchTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN))
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
-        assertThat(harness.autoStartCount).isEqualTo(1)
+        assertThat(recordingController.startCount).isEqualTo(1)
     }
 
     /** As when the app is opened again while its process went on following the walk. */
@@ -161,7 +161,7 @@ class OpenHikesWalkSwitchTest {
         composeRule.onNodeWithText("Try Again").assertIsDisplayed()
         composeRule.onNodeWithText("Keep Following").assertIsDisplayed()
         assertThat(walkController.sessionState.value.isWalkActive).isTrue()
-        assertThat(harness.autoStartCount).isEqualTo(0)
+        assertThat(recordingController.startCount).isEqualTo(0)
 
         harness.rotateToPortrait()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
@@ -175,7 +175,7 @@ class OpenHikesWalkSwitchTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN))
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
-        assertThat(harness.autoStartCount).isEqualTo(1)
+        assertThat(recordingController.startCount).isEqualTo(1)
     }
 
     @Test
@@ -206,7 +206,7 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitForIdle()
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(secondWalkKey)
-        assertThat(harness.autoStartCount).isEqualTo(0)
+        assertThat(recordingController.startCount).isEqualTo(0)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
 
         // Entry point 2: Record Instead on the replacement walk, then replaced again by walk 3.
@@ -229,7 +229,7 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitForIdle()
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(thirdWalkKey)
-        assertThat(harness.autoStartCount).isEqualTo(0)
+        assertThat(recordingController.startCount).isEqualTo(0)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
     }
 
@@ -237,7 +237,7 @@ class OpenHikesWalkSwitchTest {
     fun keepFollowingDismissesRefusalWithoutEndingWalkForBothEntryPoints() {
         val walkController = FakeTrailWalkController()
         val recordingController = FakeRecordingController()
-        val harness = launchShell(walkController, recordingController)
+        launchShell(walkController, recordingController)
 
         walkController.emitStartNotice(trailA, "Ridge Loop")
         walkController.dismissStartNotice()
@@ -252,7 +252,7 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_RECORDING_REFUSED_DIALOG))
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkKey)
-        assertThat(harness.autoStartCount).isEqualTo(0)
+        assertThat(recordingController.startCount).isEqualTo(0)
 
         walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG))
@@ -265,10 +265,10 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG))
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkKey)
-        assertThat(harness.autoStartCount).isEqualTo(0)
+        assertThat(recordingController.startCount).isEqualTo(0)
     }
 
-    private class ShellHarness(private val setWindowSize: (WindowSizeClass) -> Unit, var autoStartCount: Int = 0) {
+    private class ShellHarness(private val setWindowSize: (WindowSizeClass) -> Unit) {
         fun rotateToLandscape() = setWindowSize(
             WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(800f, 400f)
         )
@@ -299,7 +299,6 @@ class OpenHikesWalkSwitchTest {
                     trailMapRenderer = FakeTrailMapRenderer(),
                     entryProviderInstallers = setOf(recordingInstaller),
                     launchConfig = launchConfig,
-                    onRequestAutoStartRecording = { harness.autoStartCount += 1 },
                     windowSizeClass = windowSizeClass,
                     shellViewModel = shellViewModel,
                     homeContent = { scope ->

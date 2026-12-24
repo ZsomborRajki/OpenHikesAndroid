@@ -123,6 +123,7 @@ class RecordDuringLaunchTest {
 
         assertOpensTheRecordingScreen(shell)
         assertThat(recorder.state.value.sessionId).isEqualTo("interrupted")
+        assertThat(recorder.startCount).isEqualTo(0)
         assertThat(walks.sessionState.value.isWalkActive).isTrue()
     }
 
@@ -150,6 +151,7 @@ class RecordDuringLaunchTest {
 
         assertOpensTheRecordingScreen(shell)
         assertThat(checkNotNull(shell.proceedToRecordingRequest.value).token).isEqualTo(1L)
+        assertThat(recorder.startCount).isEqualTo(1)
     }
 
     /** The recorder can look again under a question already up, as a Start from a shortcut makes it. */
