@@ -854,8 +854,11 @@ own crash-safe journal and hands it to the phone's library.
   ongoing activities, and what TalkBack reads. A new unit redraws them all. A
   phone app from before `settings` said the unit still names one with each
   reading of a hike under way and each trail, so the newer of those stands in
-  (`WatchDistanceUnit`); a watch that has never heard from a phone uses its own
-  region's.
+  (`WatchDistanceUnit`), the reading's until the watch app's process ends; a
+  watch that has never heard from a phone uses its own region's. The tile, the
+  watch face, and the notifications never wait for the unit behind the link or
+  another message: one in `settings` counts at once, and the kept trails are
+  waited for a second at most.
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through

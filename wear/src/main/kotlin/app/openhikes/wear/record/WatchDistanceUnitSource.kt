@@ -20,13 +20,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The one unit the watch shows distances, climbs and speeds in: of its own hike, the phone's, the kept
@@ -58,8 +62,13 @@ private fun regionUnit(): DistanceUnit =
 /**
  * The phone's unit as its settings message last gave it, kept through a restart in [unitFile]. Until
  * the phone has given one there, the unit it last named otherwise ([WatchDistanceUnit.ofPhone]), and
- * [regionUnit] on a watch that has never heard from a phone.
+ * [regionUnit] on a watch that has never heard from a phone. What a reading named is remembered for
+ * this run only, so a restart goes by the kept trails.
+ *
+ * The tile, the watch face and the notifications wait for [unit] as Android waits for them, so it
+ * waits for no other message being handled, nor for the link: a unit in the settings counts at once.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class PhoneDistanceUnitSource internal constructor(
     private val unitFile: File,
@@ -78,13 +87,18 @@ class PhoneDistanceUnitSource internal constructor(
         @ApplicationScope scope: CoroutineScope
     ) : this(File(context.noBackupFilesDir, UNIT_FILE), trails, phone, ioDispatcher, scope)
 
-    override val unit: StateFlow<DistanceUnit?> = combine(
+    override val unit: StateFlow<DistanceUnit?> = setting().flatMapLatest { told ->
         // The kept trails count only while the phone's settings have not said, and are read for that.
-        setting().onEach { told -> if (told == null) trails.load().join() },
-        trails.shelf,
-        phone.state
-    ) { told, shelf, link ->
-        WatchDistanceUnit.ofPhone(told, link.held?.recording, shelf?.trails.orEmpty()) ?: regionUnit()
+        // The shelf is waited for, not the load: a trail that arrives holds that until its receipt is sent.
+        if (told == null) {
+            trails.load()
+            withTimeoutOrNull(TRAILS_WAIT_MILLIS) { trails.shelf.filterNotNull().first() }
+        }
+        val lastReading = phone.state.map { WatchDistanceUnit.saidBy(it.held?.recording) }
+            .runningReduce { last, now -> now ?: last }
+        combine(trails.shelf, lastReading) { shelf, reading ->
+            WatchDistanceUnit.ofPhone(told, reading, shelf?.trails.orEmpty()) ?: regionUnit()
+        }
     }.stateIn(scope, SharingStarted.Eagerly, initialValue = null)
 
     override fun readFrom(settings: WatchPhoneSettings): DistanceUnit? = settings.distanceUnit
@@ -106,5 +120,8 @@ class PhoneDistanceUnitSource internal constructor(
 
     private companion object {
         const val UNIT_FILE = "phone-distance-unit"
+
+        /** Longer than a disk takes. Trails read later still count, and their unit redraws what was drawn. */
+        const val TRAILS_WAIT_MILLIS = 1_000L
     }
 }
