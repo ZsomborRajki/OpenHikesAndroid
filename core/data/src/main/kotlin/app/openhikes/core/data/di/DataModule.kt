@@ -45,6 +45,7 @@ import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptLibraryLines
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
@@ -358,6 +359,24 @@ object OfflineStoreProvidesModule {
             File(context.noBackupFilesDir, FileKeptTileStore.DIRECTORY_NAME)
         }
         return FileKeptTileStore(root = directory, ioDispatcher = ioDispatcher)
+    }
+
+    /** A UI test with an in-memory library gets a folder of its own, as its kept tiles do. */
+    @Provides
+    @Singleton
+    internal fun provideKeptLibraryLines(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        libraryStorage: LibraryStorage,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): KeptLibraryLines {
+        val config = launchConfigHolder.current.value
+        val directory = if (config.isUiTesting && config.useInMemoryDatabase) {
+            File(context.cacheDir, "ui_test_library_lines_${UUID.randomUUID()}")
+        } else {
+            File(context.noBackupFilesDir, KeptLibraryLines.DIRECTORY_NAME)
+        }
+        return KeptLibraryLines(directory, libraryStorage, ioDispatcher)
     }
 
     @Provides

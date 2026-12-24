@@ -1,6 +1,9 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import java.security.MessageDigest
+import java.util.HexFormat
+import java.util.Random
 import kotlin.math.sin
 import org.junit.Test
 
@@ -95,6 +98,31 @@ class LibraryLineOutlineTest {
             listOf(GeoCoordinate(47.0, 12.0), GeoCoordinate(47.001, 12.0)),
             listOf(GeoCoordinate(47.004, 12.0), GeoCoordinate(47.01, 12.0))
         ).inOrder()
+    }
+
+    /**
+     * Outlines are kept from one launch to the next, under [LibraryLineOutline.RULE_VERSION]. If this
+     * fails, the rule answers something else than it did: raise the version, or hikers go on seeing
+     * the old outlines, and put the new digest beside it.
+     */
+    @Test
+    fun theOutlineOfARouteChangesOnlyWithTheRuleVersion() {
+        val random = Random(793)
+        var latitude = 47.0
+        var longitude = 179.99
+        // More pieces than the pause budget keeps, over the antimeridian, with fixes on top of each other.
+        val route = List(4_000) { index ->
+            latitude += (random.nextDouble() - 0.45) * 0.0001
+            longitude += (random.nextDouble() - 0.4) * 0.0001
+            if (longitude > 180.0) longitude -= 360.0
+            RouteCoordinate(latitude, longitude, boundary = if (index % 90 == 89) RouteBoundary.PAUSED else null)
+        }
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        LibraryLineOutline.runs(route).forEach { run -> digest.update(run.joinToString().toByteArray()) }
+
+        assertThat(LibraryLineOutline.RULE_VERSION to HexFormat.of().formatHex(digest.digest()))
+            .isEqualTo(1 to "7266a45f68f73984476e58858a49efe36dcf89d7bf98b156b49afd7a8caea6b7")
     }
 
     @Test

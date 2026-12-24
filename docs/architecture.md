@@ -123,14 +123,15 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   opted into local D2D transfer, isolate `HikeLocalState` in a separate Room
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
-  archives, atomic offline index, `TrackJournal` files, tile/routing caches,
-  map tiles kept with hikes, first-run tip retirement, the map's last
-  viewpoint, which says roughly where the hiker has been, the trail Background
-  Trail Tracking is armed for, `datastore/armed_trail.pb`, and the last weather
-  reading and the last severe-weather warning a notification was posted for,
-  `weather_last_reading*.json`, and the library backup or restore under way,
-  `library_transfer.json`) in `Context.noBackupFilesDir` (or cache dir where
-  appropriate) as defense in depth alongside `dataExtractionRules`.
+  archives, atomic offline index, `TrackJournal` files, tile/routing caches, map
+  tiles kept with hikes, first-run tip retirement, the map's last viewpoint,
+  which says roughly where the hiker has been, saved hikes' thinned map lines,
+  the trail Background Trail Tracking is armed for, `datastore/armed_trail.pb`,
+  and the last weather reading and the last severe-weather warning a
+  notification was posted for, `weather_last_reading*.json`, and the library
+  backup or restore under way, `library_transfer.json`) in
+  `Context.noBackupFilesDir` (or cache dir where appropriate) as defense in
+  depth alongside `dataExtractionRules`.
 - **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
   OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one
   file a tile holding the archive it came from and its bytes, written to a
@@ -168,6 +169,20 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   versions kept of the Stadia Maps and Thunderforest maps, which Android no
   longer offers, goes at the store's first load after the update, with the
   claim lines naming it, without reading the library.
+- **Saved hikes' map lines:** the map, the list rows and the search draw each
+  hike as a thinned line of at most 256 points (`LibraryLineOutline`).
+  `LibraryLineStore` (`:core:data`) reads the library once for all of them,
+  thins one hike at a time on one thread, and `KeptLibraryLines` hands the lines
+  on to the next launch in `noBackupFilesDir/library-lines/`: one file of about
+  4 KB a hike, named by the SHA-256 of its ID, holding a SHA-256 of the stored
+  route and `LibraryLineOutline.RULE_VERSION`, the points, and a checksum. New
+  lines are drawn first and written afterwards. A file that is missing, damaged,
+  or of another route, rule or format costs that hike's thinning again; one that
+  cannot be written is skipped. Deleting a hike deletes its file, each reading
+  of a durable library deletes the files of hikes it no longer holds, and
+  *Remove Original Library Files* deletes them all, also on the temporary launch
+  that recovered the library. No Room table: the lines can always be made again,
+  so they need no schema version and no migration.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
