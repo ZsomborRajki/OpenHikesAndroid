@@ -6,6 +6,7 @@ import app.openhikes.core.data.CommunityStagingManager
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -51,10 +52,30 @@ class CommunityTrailDraftPhotoStagingTest {
             assertThat(first.exists()).isTrue()
             assertThat(second.exists()).isTrue()
 
-            staging.discard(first, pending = null)
+            staging.discard(first, pending = null, save = null)
             runCurrent()
             assertThat(first.exists()).isFalse()
             assertThat(second.exists()).isTrue()
+        }
+    }
+
+    @Test
+    fun aSaveStillCopyingADrawingsPhotosFinishesBeforeTheyGo() {
+        val dispatcher = StandardTestDispatcher()
+        TestScope(dispatcher).runTest {
+            val manager = CommunityStagingManager(context, dispatcher)
+            val staging = CommunityTrailDraftPhotoStaging(manager, backgroundScope, dispatcher)
+            val directory = staging.createDirectory()
+            val save = Job()
+
+            staging.discard(directory, pending = null, save = save)
+            runCurrent()
+            assertThat(save.isActive).isTrue()
+            assertThat(directory.exists()).isTrue()
+
+            save.complete()
+            runCurrent()
+            assertThat(directory.exists()).isFalse()
         }
     }
 }
