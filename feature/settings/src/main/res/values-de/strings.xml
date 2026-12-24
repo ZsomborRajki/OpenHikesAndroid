@@ -137,6 +137,14 @@
     <string name="settings_restore_error_too_large">Dieses Backup ist zu groß zum Wiederherstellen. Gib Speicher frei und versuche es erneut.</string>
     <string name="settings_restore_error_unreadable">Dieses Backup konnte nicht gelesen werden. Es ist möglicherweise beschädigt oder unvollständig.</string>
     <string name="settings_restore_error_save">Nicht alle wiederhergestellten Wanderungen konnten gesichert werden. Prüfe den freien Speicher und stelle erneut wieder her, um den Rest hinzuzufügen.</string>
+    <string name="settings_backup_keep_open">Lass OpenHikes geöffnet, bis der Vorgang fertig ist.</string>
+    <string name="settings_backup_interrupted_title">Backup nicht abgeschlossen</string>
+    <string name="settings_restore_interrupted_title">Wiederherstellung nicht abgeschlossen</string>
+    <string name="settings_backup_interrupted">Das letzte Backup deiner Bibliothek wurde nicht abgeschlossen, weil OpenHikes geschlossen wurde.</string>
+    <string name="settings_backup_interrupted_older_unchanged">Die ältere Datei, die du ersetzen wolltest, hat OpenHikes nicht verändert.</string>
+    <string name="settings_backup_may_be_incomplete">Falls „%1$s“ noch vorhanden ist, ist die Datei möglicherweise unvollständig. Verlass dich nicht darauf.</string>
+    <string name="settings_backup_interrupted_again">Sichere deine Bibliothek erneut und lass OpenHikes geöffnet, bis der Vorgang fertig ist.</string>
+    <string name="settings_restore_interrupted">Die letzte Wiederherstellung deiner Bibliothek wurde nicht abgeschlossen, weil OpenHikes geschlossen wurde. Stelle dasselbe Backup erneut wieder her, um fehlende Wanderungen hinzuzufügen, und lass OpenHikes geöffnet, bis der Vorgang fertig ist.</string>
     <string name="settings_remove_recovery_files">Originaldateien der Bibliothek löschen</string>
     <string name="settings_recovery_files_summary">Diese Dateien wurden bei der Wiederherstellung der Bibliothek aus einem Backup aufbewahrt.</string>
     <string name="settings_remove_recovery_confirm">Die bei der Wiederherstellung beiseitegelegten Originaldatenbanken und Fotos endgültig löschen?</string>

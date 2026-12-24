@@ -159,6 +159,14 @@
     <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
     <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
     <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
+    <string name="settings_backup_keep_open">Nechte OpenHikes otevřené, dokud nebude hotovo.</string>
+    <string name="settings_backup_interrupted_title">Zálohování nebylo dokončeno</string>
+    <string name="settings_restore_interrupted_title">Obnovení nebylo dokončeno</string>
+    <string name="settings_backup_interrupted">Poslední zálohování knihovny nebylo dokončeno, protože se aplikace OpenHikes zavřela.</string>
+    <string name="settings_backup_interrupted_older_unchanged">Starší soubor, který jste chtěli nahradit, aplikace OpenHikes nezměnila.</string>
+    <string name="settings_backup_may_be_incomplete">Pokud soubor „%1$s“ stále existuje, může být neúplný. Nespoléhejte na něj.</string>
+    <string name="settings_backup_interrupted_again">Zálohujte znovu a nechte OpenHikes otevřené, dokud nebude hotovo.</string>
+    <string name="settings_restore_interrupted">Poslední obnovení knihovny nebylo dokončeno, protože se aplikace OpenHikes zavřela. Obnovte stejnou zálohu znovu, aby se přidaly chybějící túry, a nechte OpenHikes otevřené, dokud nebude hotovo.</string>
     <string name="settings_remove_recovery_files">Odstranit původní soubory knihovny</string>
     <string name="settings_recovery_files_summary">Tyto soubory byly ponechány při obnově knihovny ze zálohy.</string>
     <string name="settings_remove_recovery_confirm">Trvale odstranit původní databáze a fotografie uložené stranou při obnově?</string>

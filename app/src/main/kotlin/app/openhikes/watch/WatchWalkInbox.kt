@@ -1,6 +1,7 @@
 package app.openhikes.watch
 
 import android.content.Context
+import app.openhikes.core.common.storage.syncDirectory
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
 import app.openhikes.core.model.WatchWalkTransfer
@@ -9,8 +10,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.nio.channels.FileChannel
-import java.nio.file.StandardOpenOption
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -106,15 +105,6 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
         FileOutputStream(file).use { out ->
             out.write(bytes)
             out.fd.sync()
-        }
-    }
-
-    /** Makes a new name in [directory] durable, as far as the platform allows. */
-    private fun syncDirectory(directory: File) {
-        try {
-            FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
-        } catch (_: IOException) {
-            // Not every file system lets a directory be synced.
         }
     }
 

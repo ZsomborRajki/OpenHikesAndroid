@@ -211,6 +211,11 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
+        Text(
+            text = stringResource(R.string.settings_backup_keep_open),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         val fraction = state.fraction
         val indicatorModifier = Modifier
             .fillMaxWidth()
@@ -225,7 +230,7 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
 
 @Composable
 private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss: () -> Unit) {
-    val isFailure = outcome is LibraryBackupOutcome.Failed
+    val isFailure = outcome is LibraryBackupOutcome.Failed || outcome is LibraryBackupOutcome.Interrupted
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -257,6 +262,7 @@ private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcom
     is LibraryBackupOutcome.Restored -> restoredMessage(outcome)
     // Only the damaged-route message has a place for the hike's name; the others ignore it.
     is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome), outcome.hikeTitle.orEmpty())
+    is LibraryBackupOutcome.Interrupted -> interruptedMessage(outcome)
 }
 
 @Composable

@@ -148,6 +148,14 @@
     <string name="settings_restore_error_too_large">Questo backup è troppo grande da ripristinare. Libera spazio, poi riprova.</string>
     <string name="settings_restore_error_unreadable">Impossibile leggere questo backup. Potrebbe essere danneggiato o incompleto.</string>
     <string name="settings_restore_error_save">Impossibile salvare tutte le escursioni ripristinate. Controlla lo spazio disponibile e ripristina di nuovo per aggiungere le altre.</string>
+    <string name="settings_backup_keep_open">Tieni aperto OpenHikes finché non è finito.</string>
+    <string name="settings_backup_interrupted_title">Backup non completato</string>
+    <string name="settings_restore_interrupted_title">Ripristino non completato</string>
+    <string name="settings_backup_interrupted">L’ultimo backup della libreria non è stato completato perché OpenHikes è stato chiuso.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes non ha modificato il file precedente che avevi scelto di sostituire.</string>
+    <string name="settings_backup_may_be_incomplete">Se «%1$s» c’è ancora, potrebbe essere incompleto. Non farci affidamento.</string>
+    <string name="settings_backup_interrupted_again">Esegui di nuovo il backup e tieni aperto OpenHikes finché non è finito.</string>
+    <string name="settings_restore_interrupted">L’ultimo ripristino della libreria non è stato completato perché OpenHikes è stato chiuso. Ripristina di nuovo lo stesso backup per aggiungere le escursioni mancanti e tieni aperto OpenHikes finché non è finito.</string>
     <string name="settings_remove_recovery_files">Rimuovi i file originali della libreria</string>
     <string name="settings_recovery_files_summary">Questi file sono stati conservati quando hai recuperato la libreria da un backup.</string>
     <string name="settings_remove_recovery_confirm">Vuoi rimuovere definitivamente i database e le foto originali messi da parte durante il recupero?</string>

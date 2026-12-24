@@ -24,9 +24,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -34,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LibraryRecoveryRepositoryTest {
@@ -163,6 +167,32 @@ class LibraryRecoveryRepositoryTest {
             assertThat(snapshot()).isEqualTo(originals)
             assertThat(launch.recovery?.hasRetainedLibrary()).isFalse()
         }
+    }
+
+    /** Both use one folder, and the launch's own look at what an earlier process left can come at any time. */
+    @Test
+    fun whatARecoveryStagesIsNotClearedAsLeftByAnEarlierProcess() = runTest {
+        seedLibraryThenDamage(portable)
+        fileIo.documents[BACKUP_URI] = backup(hike("restored"))
+        val hasStaged = CompletableDeferred<Unit>()
+        val mayGoOn = CompletableDeferred<Unit>()
+        val slowProvider = object : LibraryArchiveFileIo by fileIo {
+            override suspend fun <T> read(uriString: String, block: suspend (java.io.InputStream) -> T): T {
+                hasStaged.complete(Unit)
+                mayGoOn.await()
+                return fileIo.read(uriString, block)
+            }
+        }
+        val repository = repository(openLibrary(), slowProvider)
+        assertThat(repository.startRecovery(BACKUP_URI)).isTrue()
+        hasStaged.await()
+
+        repository.checkUnfinished()
+        runCurrent()
+        mayGoOn.complete(Unit)
+
+        assertThat(repository.recoveryState.first { it != LibraryRecoveryState.Restoring })
+            .isInstanceOf(LibraryRecoveryState.Ready::class.java)
     }
 
     @Test

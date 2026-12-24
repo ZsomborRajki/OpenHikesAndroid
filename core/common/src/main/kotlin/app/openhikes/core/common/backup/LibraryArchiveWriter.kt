@@ -47,7 +47,10 @@ class LibraryArchiveWriter private constructor(
     private var entryCount = 0
     private var hikeIndex = 0
     private var photoEntryCount = 0
-    private var totalBytes = 0L
+
+    /** Bytes of every entry so far before compression, which a finished file only just passes. */
+    var totalBytes = 0L
+        private set
     private var hasZipEntry = false
     private var manifestWritten = false
     private var completed = false
