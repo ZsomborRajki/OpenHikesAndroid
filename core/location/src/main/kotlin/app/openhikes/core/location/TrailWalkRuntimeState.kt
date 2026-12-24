@@ -22,6 +22,7 @@ import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunctionCoverage
+import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
@@ -57,6 +58,12 @@ internal class TrailWalkRuntimeState(
         val junctionDistanceMeters: Double,
         val direction: TrailWalkDirection
     )
+
+    /** A walk that gave way to a recording: over, but for the store to write it down. */
+    private class OwedEnding(val record: TrailWalkRecord, val endedAtEpochMillis: Long)
+
+    /** See [owe]. Its checkpoint is still on disk, so no other walk begins, which could write over it. */
+    private var owedEnding: OwedEnding? = null
 
     var activeRecord: TrailWalkRecord? = null
     var walkedHike: Hike? = null
@@ -166,12 +173,14 @@ internal class TrailWalkRuntimeState(
     }
 
     fun canAutoStart(hike: Hike): Boolean = activeRecord == null &&
+        owedEnding == null &&
         outings.mayWalk() &&
         !hike.isRecording &&
         hike.autoFollowEnabled &&
         hike.id !in endedHikeIds
 
     fun canStartByHand(hike: Hike): Boolean = activeRecord == null &&
+        owedEnding == null &&
         outings.mayWalk() &&
         !hike.isRecording
 
@@ -368,16 +377,13 @@ internal class TrailWalkRuntimeState(
         }
     }
 
-    /** An ending that [isSilent] is neither felt nor followed by the walk's summary. */
     suspend fun finishWalk(
         reason: TrailWalkEndReason,
         nowEpochMillis: Long,
-        endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED,
-        isSilent: Boolean = false
+        endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED
     ): TrailWalkEnd {
         val current = activeRecord ?: return TrailWalkEnd.Discarded
-        // Ended before a fix came again: the time since Location went off was not seen to be walked.
-        val closing = unseenSinceMillis(current, location.locationOffAtMillis)?.let(current::pausedAt) ?: current
+        val closing = asLastSeen(current)
         val endedAt = if (endsAtLastActivity) {
             min(closing.lastActivityAtEpochMillis, nowEpochMillis)
         } else {
@@ -390,23 +396,32 @@ internal class TrailWalkRuntimeState(
         } else {
             val saved = result.getOrNull()
             val endedId = HikeId(closing.hikeId)
-            clearActiveWalkState()
-            hikeReminderController.walkDidResumeOrEnd()
-            hikeReminderController.walkDidStopFollowing()
             if (reason != TrailWalkEndReason.ABANDONED) {
                 endedHikeIds.add(endedId)
             }
-            if (saved != null && reason != TrailWalkEndReason.ABANDONED && !isSilent) {
+            if (saved != null && reason != TrailWalkEndReason.ABANDONED) {
                 lastEndedWalk = saved
             }
-            notificationController.endFollowing()
-            location.letGoOfService()
-            syncLocationFeed()
+            letGoOfWalk()
             if (saved != null) TrailWalkEnd.Kept(saved) else TrailWalkEnd.Discarded
         }
-        if (!isSilent) endHaptic(reason, end)?.let(::signal)
+        endHaptic(reason, end)?.let(::signal)
         if (end is TrailWalkEnd.Kept) walkWasKept(end.walk)
         return end
+    }
+
+    /** [record] with the time since Location went off left out, which was not seen to be walked. */
+    private fun asLastSeen(record: TrailWalkRecord): TrailWalkRecord =
+        unseenSinceMillis(record, location.locationOffAtMillis)?.let(record::pausedAt) ?: record
+
+    /** Nothing of the walk is shown, reminded of, or kept running any more. */
+    private fun letGoOfWalk() {
+        clearActiveWalkState()
+        hikeReminderController.walkDidResumeOrEnd()
+        hikeReminderController.walkDidStopFollowing()
+        notificationController.endFollowing()
+        location.letGoOfService()
+        syncLocationFeed()
     }
 
     /**
@@ -445,12 +460,41 @@ internal class TrailWalkRuntimeState(
 
     /**
      * Ends the active walk for a recording that began without asking about it: as *Record Instead*
-     * does, at its last match and into its trail's History if it covered enough to keep. Silently,
-     * since the hiker is setting off with the recording and never asked for the walk to end. A store
-     * that refuses keeps the walk, for the next try.
+     * does, at its last match and into its trail's History if it covered enough to keep. It is
+     * neither felt nor followed by the walk's summary, since the hiker is setting off with the
+     * recording and never asked for the walk to end.
      */
-    suspend fun giveWayToRecording(nowEpochMillis: Long): TrailWalkEnd =
-        finishWalk(TrailWalkEndReason.ENDED, nowEpochMillis, endsAtLastActivity = true, isSilent = true)
+    suspend fun giveWayToRecording(nowEpochMillis: Long) {
+        val closing = activeRecord?.let(::asLastSeen) ?: return
+        endedHikeIds.add(HikeId(closing.hikeId))
+        owe(closing, endedAtEpochMillis = min(closing.lastActivityAtEpochMillis, nowEpochMillis))
+    }
+
+    /**
+     * Takes [record] back, whose first checkpoint is on disk, for a recording asked for meanwhile.
+     * It never began, so the ground that led to its start is not kept either.
+     */
+    suspend fun takeBackForRecording(record: TrailWalkRecord) =
+        owe(record.copy(coverage = TrailWalkCoverage()), endedAtEpochMillis = record.startedAtEpochMillis)
+
+    /**
+     * The walk is over at once, whatever the store answers: from here on it is not shown, hears no
+     * fix, reads no junction, and cannot come back once the recording is over. A store that refuses
+     * to write that down, as on a full phone, is asked again by [writeOwedEnding].
+     */
+    private suspend fun owe(record: TrailWalkRecord, endedAtEpochMillis: Long) {
+        owedEnding = OwedEnding(record, endedAtEpochMillis)
+        letGoOfWalk()
+        writeOwedEnding()
+    }
+
+    suspend fun writeOwedEnding() {
+        val owed = owedEnding ?: return
+        hikeRepository.finishWalk(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->
+            owedEnding = null
+            kept?.let(walkWasKept)
+        }
+    }
 
     fun clearActiveWalkState() {
         activeRecord = null

@@ -35,7 +35,7 @@ class OutingOwnerTest {
     }
 
     @Test
-    fun aRecordingIsThereOnceItRunsOrIsPaused() {
+    fun aRecordingIsThereFromWhenItFirstRunsUntilItIsOver() {
         val claims = listOf(
             RecordingSessionState() to RecordingClaim.NONE,
             // A start that failed before there was a session is over.
@@ -43,11 +43,14 @@ class OutingOwnerTest {
             RecordingSessionState(phase = RecordingPhase.RECOVERING) to RecordingClaim.UNSETTLED,
             session(RecordingPhase.RECOVERING) to RecordingClaim.UNSETTLED,
             session(RecordingPhase.WAITING_FOR_FIX) to RecordingClaim.UNSETTLED,
-            session(RecordingPhase.WAITING_FOR_FIX).copy(isLocationConfirmed = true) to RecordingClaim.THERE,
-            session(RecordingPhase.RECORDING).copy(isLocationConfirmed = true) to RecordingClaim.THERE,
-            session(RecordingPhase.PAUSED) to RecordingClaim.THERE,
-            session(RecordingPhase.SAVING) to RecordingClaim.UNSETTLED,
-            session(RecordingPhase.FAILED) to RecordingClaim.UNSETTLED
+            session(RecordingPhase.FAILED) to RecordingClaim.UNSETTLED,
+            // As its failure leaves one that never ran, once the hiker has dismissed it.
+            session(RecordingPhase.PAUSED) to RecordingClaim.UNSETTLED,
+            session(RecordingPhase.WAITING_FOR_FIX).copy(hasRun = true) to RecordingClaim.THERE,
+            session(RecordingPhase.RECORDING).copy(hasRun = true) to RecordingClaim.THERE,
+            session(RecordingPhase.PAUSED).copy(hasRun = true) to RecordingClaim.THERE,
+            session(RecordingPhase.SAVING).copy(hasRun = true) to RecordingClaim.THERE,
+            session(RecordingPhase.FAILED).copy(hasRun = true) to RecordingClaim.THERE
         )
         for ((state, claim) in claims) {
             owner.recorderIs(MutableStateFlow(state)) { false }

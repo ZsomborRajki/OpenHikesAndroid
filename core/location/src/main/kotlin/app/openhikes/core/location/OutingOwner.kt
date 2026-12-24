@@ -1,6 +1,5 @@
 package app.openhikes.core.location
 
-import app.openhikes.core.model.RecordingPhase
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -14,13 +13,16 @@ internal enum class RecordingClaim {
     NONE,
 
     /**
-     * It may yet come to nothing: the journal is being looked at, Android has still to give a start
-     * the service and location, or the recording failed or is being saved. No walk begins beside it,
-     * and none ends for it.
+     * It has not run, and may yet come to nothing: the journal is being looked at, or Android has
+     * still to give a start the service and location, or would not. No walk begins beside it, and
+     * none ends for it.
      */
     UNSETTLED,
 
-    /** It runs or is paused: the outing is a recording, and a walk still under way ends. */
+    /**
+     * It runs, or did and is not over ([RecordingSessionState.hasRun]): the outing is a recording,
+     * and a walk still under way ends.
+     */
     THERE
 }
 
@@ -38,7 +40,9 @@ internal enum class RecordingClaim {
  * its first checkpoint is on disk, since a recording can be asked for while that is written: the
  * checkpoint is then taken back, and the walk never shows. A walk already under way ends as soon as
  * a recording is [RecordingClaim.THERE], and one found on disk beside such a recording is not
- * brought back. So whichever of the two began when, the recording is what is left.
+ * brought back. So whichever of the two began when, the recording is what is left. That holds
+ * though the store may not write the end of the walk down, which it is then asked again
+ * ([TrailWalkRuntimeState.writeOwedEnding]).
  *
  * ## The service and the fixes
  *
@@ -147,6 +151,6 @@ internal class OutingOwner @Inject constructor(private val service: RecordingSer
 
 private fun RecordingSessionState.claim(): RecordingClaim = when {
     !isActive -> RecordingClaim.NONE
-    isRunning || phase == RecordingPhase.PAUSED -> RecordingClaim.THERE
+    hasRun -> RecordingClaim.THERE
     else -> RecordingClaim.UNSETTLED
 }

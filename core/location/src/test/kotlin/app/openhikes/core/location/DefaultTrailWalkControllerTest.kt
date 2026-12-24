@@ -836,6 +836,9 @@ class DefaultTrailWalkControllerTest {
         var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
 
+        /** No walk can be ended, as on a full phone until there is room again. */
+        var refusesEndings: Boolean = false
+
         /** Holds the next walk write until completed, as a busy database would. */
         var nextPersistGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var nextAutoFollowFailure: Throwable? = null
@@ -932,10 +935,9 @@ class DefaultTrailWalkControllerTest {
             endedAtEpochMillis: Long,
             reason: TrailWalkEndReason
         ): Result<app.openhikes.core.model.HikeWalk?> {
-            nextFinishFailure?.let {
-                nextFinishFailure = null
-                return Result.failure(it)
-            }
+            val failure = nextFinishFailure?.also { nextFinishFailure = null }
+                ?: IllegalStateException("Disk full").takeIf { refusesEndings }
+            if (failure != null) return Result.failure(failure)
             openWalks.remove(HikeId(record.hikeId))
             val walk = if (record.coverage.meetsMinimum) {
                 app.openhikes.core.model.HikeWalk(

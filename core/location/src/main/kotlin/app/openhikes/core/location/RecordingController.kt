@@ -61,6 +61,12 @@ data class RecordingSessionState(
      */
     val isLocationConfirmed: Boolean = false,
     /**
+     * Whether this recording ever ran: it had the service and location at least once, or was brought
+     * back from the journal as one under way. It stays so while paused, failed or being saved. One
+     * that never ran may still come to nothing, even once its failure is dismissed and it reads paused.
+     */
+    val hasRun: Boolean = false,
+    /**
      * Tells a start that failed before it had a session from the next one: that may fail in the same
      * way before anyone saw that there was a next ([isStartLost]).
      */
@@ -188,6 +194,17 @@ interface RecordingController {
     fun photoCoordinateAt(shutterEpochMillis: Long?): GeoCoordinate?
 
     fun consumeCompletedSave(hikeId: HikeId)
+
+    /**
+     * Whether a start asked for has yet to come to anything: [state] still reads idle until its
+     * recording is published or has failed, which may be long after the screen that asked closed.
+     *
+     * It is up before the start is under way and goes down only once [state] says what came of it,
+     * so whoever asks whether a recording comes first reads this first and [state] after. What may
+     * begin beside one is [OutingOwner]'s to say.
+     */
+    val isStartPending: Boolean
+        get() = false
 
     suspend fun start()
 

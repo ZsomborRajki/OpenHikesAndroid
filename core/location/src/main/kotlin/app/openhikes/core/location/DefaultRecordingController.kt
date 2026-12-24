@@ -334,15 +334,7 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun letGoOfUnclaimedWalk() = runtime.seedRetry.letGo()
 
-    /**
-     * Whether a start asked for has yet to come to anything: [state] still reads idle until its
-     * recording is published or has failed, which may be long after the screen that asked closed.
-     *
-     * It is up before the start is under way and goes down only once [state] says what came of it,
-     * so whoever may begin nothing beside a recording reads this first and [state] after
-     * ([OutingOwner.mayWalk]).
-     */
-    internal val isStartPending: Boolean
+    override val isStartPending: Boolean
         get() = starts.isPending
 
     override suspend fun start() = start(carrying = null)

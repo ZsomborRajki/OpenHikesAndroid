@@ -15,6 +15,7 @@ import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -35,26 +36,23 @@ internal class HikeReminderLaunch(
     val library: DefaultTrailWalkControllerTest.WalkTestHikeRepository =
         DefaultTrailWalkControllerTest.WalkTestHikeRepository(emptyList()),
     recordings: LocalFakeHikeRepository = LocalFakeHikeRepository(),
-    libraryStorage: LibraryStorage = LibraryStorage.Durable
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    walkSettings: UserSettings = UserSettings(),
+    junctionProvider: TrailJunctionProvider = NoJunctions
 ) {
     val engine = launchRecordingEngine(dispatcher, journalDir, libraryStorage, clock, recordings)
     val recording: DefaultRecordingController = engine.controller
     val walk = DefaultTrailWalkController(
         clock = engine.hikeClock,
         hikeRepository = library,
-        userSettingsRepository = LocalFakeUserSettingsRepository(),
+        userSettingsRepository = LocalFakeUserSettingsRepository(walkSettings),
         weatherRepository = LocalFakeWeatherRepository(),
         locationFeed = engine.locationFeed,
         recordingController = recording,
         notificationController = engine.notificationController,
         outings = engine.outings,
         hikeReminderController = engine.reminderController,
-        junctionProvider = object : TrailJunctionProvider {
-            override suspend fun junctionsAlong(
-                profile: RouteProfile,
-                earlier: List<TrailJunction>
-            ): TrailJunctionRead = TrailJunctionRead(emptyList())
-        },
+        junctionProvider = junctionProvider,
         junctionVoice = object : JunctionVoice {
             override val speechStatus = MutableStateFlow(JunctionSpeechStatus.IDLE)
             override fun speak(prompt: JunctionSpeechPrompt) = Unit
@@ -110,6 +108,11 @@ internal class HikeReminderLaunch(
 
     /** The process ends here, as when Android closes the app. */
     fun end() = engine.end()
+
+    private object NoJunctions : TrailJunctionProvider {
+        override suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction>): TrailJunctionRead =
+            TrailJunctionRead(emptyList())
+    }
 }
 
 /** A walk along a saved trail, paused a minute ago by a process that is gone. */

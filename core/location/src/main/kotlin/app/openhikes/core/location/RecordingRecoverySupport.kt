@@ -200,6 +200,7 @@ internal class RecordingRecoverySupport(
         normalized: List<RecordingPoint>,
         automaticallyResume: Boolean
     ) {
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(hasRun = true)
         locationFeed.refreshPermissionStatus()
         val canAutoResume = automaticallyResume &&
             session.metadata.goesOnByItself(clock.now().toEpochMilli()) &&
