@@ -86,7 +86,7 @@ class OfflineFirstHikeRepositoryTest {
             seededId,
             RouteStyleUpdate("#D85A17", RouteBorder.WHITE_HEX, 5.5, RouteLinePattern.DASHED)
         )
-        val updatedMapRoute = repo.mapRoutes.first().single()
+        val updatedMapRoute = checkNotNull(repo.observeMapRoute(seededId).first())
         assertThat(updatedMapRoute.tintHex).isEqualTo("#D85A17")
         assertThat(updatedMapRoute.linePattern).isEqualTo(RouteLinePattern.DASHED)
 
@@ -192,7 +192,7 @@ class OfflineFirstHikeRepositoryTest {
     }
 
     @Test
-    fun importsLarge80000PointGpxAndReadsMapRoutesAndDetailWithoutCursorWindowFailure() = runTest {
+    fun importsLarge80000PointGpxAndReadsMapRouteAndDetailWithoutCursorWindowFailure() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(LaunchConfigHolder(LaunchConfig()), LinkedHashMap(), dispatcher)
         val gpxBytes = buildLargeGpxBytes(pointCount = 80_000)
@@ -201,7 +201,7 @@ class OfflineFirstHikeRepositoryTest {
         val importedSummary = result.importedHikes.single()
         assertThat(importedSummary.routePointCount).isEqualTo(80_000)
 
-        val mapRoute = repo.mapRoutes.first().single()
+        val mapRoute = checkNotNull(repo.observeMapRoute(importedSummary.id).first())
         assertThat(mapRoute.hikeId).isEqualTo(importedSummary.id)
         assertThat(mapRoute.route).hasSize(80_000)
 
@@ -266,9 +266,9 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(repo.createOrClaimRecordingDraft(foreignDraftId, 11_000L, "Foreign Draft").isSuccess).isTrue()
         localDb.hikeLocalStateDao().deleteByHikeId(foreignDraftId.value)
 
-        // Drafts remain hidden from library listing and map route overlays
+        // Drafts remain hidden from library listing and have no route for the map
         assertThat(repo.hikes.first()).isEmpty()
-        assertThat(repo.mapRoutes.first()).isEmpty()
+        assertThat(repo.observeMapRoute(ownedDraftId).first()).isNull()
 
         // Sweep deletes only owned orphan and leaves foreign unowned draft untouched
         val activeId = HikeId("draft-active")
@@ -309,7 +309,7 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(finalized.isRecording).isFalse()
         assertThat(finalized.displayTitle).isEqualTo("Summit Day")
         assertThat(repo.hikes.first().map { it.id }).containsExactly(activeId)
-        assertThat(repo.mapRoutes.first().map { it.hikeId }).containsExactly(activeId)
+        assertThat(repo.observeMapRoute(activeId).first()?.route).isEqualTo(prepared.route)
         assertThat(repo.observeLocalState(activeId).first()?.ownsRecordingDraft).isFalse()
         assertThat(portableDb.hikeWalkDao().getByHikeId(activeId.value)).hasSize(1)
     }
