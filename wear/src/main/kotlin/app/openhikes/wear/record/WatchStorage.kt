@@ -1,5 +1,6 @@
 package app.openhikes.wear.record
 
+import android.annotation.SuppressLint
 import android.content.Context
 import app.openhikes.core.common.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,11 +17,15 @@ fun interface WatchStorage {
     suspend fun isFull(): Boolean
 }
 
-/** Reads the space left where the watch keeps its hikes. */
+/**
+ * Reads the space left where the watch keeps its hikes: not what Android could make by clearing
+ * caches, since a hike is only written, and is refused all the same.
+ */
 class DiskWatchStorage @Inject constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : WatchStorage {
+    @SuppressLint("UsableSpace")
     override suspend fun isFull(): Boolean = withContext(ioDispatcher) {
         context.noBackupFilesDir.usableSpace < LEAST_USABLE_BYTES
     }

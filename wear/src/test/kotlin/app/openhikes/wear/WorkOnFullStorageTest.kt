@@ -60,7 +60,8 @@ class WorkOnFullStorageTest {
             val scheduler = WorkManagerWatchWalkRetryScheduler(context)
 
             scheduler.arm()
-            assertThrows(ExecutionException::class.java) { work.pruneWork().result.get(30, TimeUnit.SECONDS) }
+            val refused = work.pruneWork().result
+            assertThrows(ExecutionException::class.java) { assertThat(refused.get(30, TimeUnit.SECONDS)).isNull() }
             assertThat(ShadowLog.getLogsForTag("OpenHikesWork")).hasSize(1)
 
             database.deleteRecursively()

@@ -77,7 +77,8 @@ class TrailWidgetRedrawSchedulerTest {
     fun aRedrawThatCouldNotBeQueuedIsAskedForAgainByTheNextDrawing() = runTest {
         val queue = WorkManagerImpl.getInstance(context).workDatabase.openHelper.writableDatabase
         queue.execSQL(
-            "CREATE TRIGGER no_room BEFORE INSERT ON WorkSpec BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+            "CREATE TRIGGER no_room BEFORE INSERT ON WorkSpec " +
+                "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
         )
         scheduler.scheduleRedraw(STATS_WIDGET_ID, NOW + 15 * MINUTE)
         assertThat(waiting(STATS_WIDGET_ID)).isEmpty()

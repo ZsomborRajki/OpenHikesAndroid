@@ -1,5 +1,6 @@
 package app.openhikes.core.database
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -41,7 +42,7 @@ class OpenHikesDatabases private constructor(
             ioDispatcher: CoroutineDispatcher,
             portableName: String = PORTABLE_DB_NAME,
             localPath: String = File(context.noBackupFilesDir, LOCAL_DB_NAME).absolutePath,
-            usableBytes: () -> Long = { context.noBackupFilesDir.usableSpace }
+            usableBytes: () -> Long = { usableBytes(context.noBackupFilesDir) }
         ): OpenHikesDatabases {
             val files = LibraryRecoveryFiles(
                 root = File(context.noBackupFilesDir, LibraryRecoveryFiles.DIRECTORY_NAME),
@@ -140,3 +141,7 @@ enum class MigrationPolicy {
             get() = if (BuildConfig.DEBUG) DROP_UNMIGRATABLE else KEEP_UNMIGRATABLE
     }
 }
+
+/** Not what Android could make by clearing caches: SQLite only writes, and is refused all the same. */
+@SuppressLint("UsableSpace")
+private fun usableBytes(directory: File): Long = directory.usableSpace

@@ -140,12 +140,8 @@ class WorkOnFullStorageTest {
         }
     }
 
-    private fun com.google.common.util.concurrent.ListenableFuture<*>.failure(): Throwable? = try {
-        get(30, TimeUnit.SECONDS)
-        null
-    } catch (error: ExecutionException) {
-        error.cause
-    }
+    private fun com.google.common.util.concurrent.ListenableFuture<*>.failure(): Throwable? =
+        runCatching { get(30, TimeUnit.SECONDS) }.exceptionOrNull()?.let { (it as ExecutionException).cause }
 
     /** Never run: the queue is what is tested. */
     class AnyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
