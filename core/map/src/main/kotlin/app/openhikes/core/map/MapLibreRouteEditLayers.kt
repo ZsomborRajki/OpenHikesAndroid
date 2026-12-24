@@ -41,24 +41,15 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.hypot
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.StateFlow
-import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.value.LineCap
-import org.maplibre.compose.expressions.value.LineJoin
-import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.overlay.MapOverlayScope
+import org.maplibre.compose.sources.GeoJsonSource
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.Position
 
-private val CutOverlayColor = Color(0xFF8E8E93)
-private val StretchAccentColor = Color(0xFFF57C00)
-private const val CUT_OVERLAY_OPACITY = 0.85f
-private const val CUT_WIDTH_BONUS_DP = 1.5f
-private const val STRETCH_LINE_WIDTH_DP = 7.0f
 private const val PULL_BAND_WIDTH_DP = 5.0f
-private const val DASH_ON_RATIO = 1.2
-private const val DASH_OFF_RATIO = 1.8
 private val HandleTouchTargetSize = 48.dp
 private val HandleKnobDiameter = 30.dp
 private val HandleRingWidth = 4.dp
@@ -77,44 +68,43 @@ internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEdi
     val overlay by routeEditOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
 
-    val cutSegments = remember(current.cutLeadingSegments, current.cutTrailingSegments) {
-        current.cutLeadingSegments + current.cutTrailingSegments
+    RouteEditLineLayers(current, outline) {
+        if (current.pullCoverSegments.isNotEmpty()) {
+            val coverWidthDp = remember(current, outline) { routeEditPullCoverWidthDp(current, outline) }
+            RouteEditStrokeLayer(
+                id = "route-edit-pull-cover",
+                source = rememberLineSource(current.pullCoverSegments),
+                color = CutOverlayColor,
+                widthDp = coverWidthDp,
+                cap = LineCap.Butt
+            )
+        }
     }
-    if (cutSegments.isNotEmpty()) {
-        RouteEditLineLayer(
-            id = "route-edit-cut-ends",
-            segments = cutSegments,
-            color = CutOverlayColor,
-            widthDp = current.widthDp + CUT_WIDTH_BONUS_DP,
-            opacity = CUT_OVERLAY_OPACITY,
-            cap = LineCap.Butt
+    if (current.pullBandCoordinates.size >= 2) {
+        RouteEditStrokeLayer(
+            id = "route-edit-pull-band",
+            source = rememberLineSource(listOf(current.pullBandCoordinates)),
+            color = StretchAccentColor,
+            widthDp = PULL_BAND_WIDTH_DP,
+            dashed = true
         )
     }
-
-    if (current.keptWalkedSegments.isNotEmpty() || current.keptPausedSegments.isNotEmpty()) {
-        val keptRoute = remember(current) { current.keptRouteOverlay() }
-        RouteOverlayLayers(routes = listOf(keptRoute), outline = outline, idPrefix = "edit-kept-")
-    }
-
-    if (current.pullCoverSegments.isNotEmpty()) {
-        val coverWidthDp = remember(current, outline) { routeEditPullCoverWidthDp(current, outline) }
-        RouteEditLineLayer(
-            id = "route-edit-pull-cover",
-            segments = current.pullCoverSegments,
-            color = CutOverlayColor,
-            widthDp = coverWidthDp,
-            opacity = 1f,
-            cap = LineCap.Butt
+    if (current.focusedCheckSegments.isNotEmpty()) {
+        RouteEditStrokeLayer(
+            id = "route-edit-focused-check",
+            source = rememberLineSource(current.focusedCheckSegments),
+            color = StretchAccentColor,
+            widthDp = STRETCH_LINE_WIDTH_DP,
+            dashed = true
         )
     }
-    RouteEditHighlightLayers(current)
 }
 
-/** The line kept, drawn as the selected hike's line is. */
-private fun MapRouteEditOverlay.keptRouteOverlay(): MapRouteOverlay = MapRouteOverlay(
+/** The kept line's look, the selected hike's line's, without its points: only a plan is made of it. */
+internal fun MapRouteEditOverlay.keptRouteStyle(): MapRouteOverlay = MapRouteOverlay(
     hikeId = hikeId,
-    walkedSegments = keptWalkedSegments,
-    pausedSegments = keptPausedSegments,
+    walkedSegments = emptyList(),
+    pausedSegments = emptyList(),
     tintHex = tintHex,
     borderHex = borderHex,
     widthDp = widthDp,
@@ -129,7 +119,7 @@ private fun MapRouteEditOverlay.keptRouteOverlay(): MapRouteOverlay = MapRouteOv
  * and in white once a line nobody picked a border for was outlined white over a dark map.
  */
 internal fun routeEditPullCoverWidthDp(overlay: MapRouteEditOverlay, outline: MapLineOutline): Float {
-    val plan = buildWalkedRouteRenderPlan(overlay.keptRouteOverlay(), outline)
+    val plan = buildWalkedRouteRenderPlan(overlay.keptRouteStyle(), outline)
     val lineExtentDp = if (plan.drawsLine) plan.borderWidthDp ?: plan.lineWidthDp else 0f
     val chevronExtentDp = plan.chevronSpec?.let { chevron ->
         chevron.halfWidthDp * 2f + (chevron.borderStrokeWidthDp ?: chevron.strokeWidthDp)
@@ -138,75 +128,8 @@ internal fun routeEditPullCoverWidthDp(overlay: MapRouteEditOverlay, outline: Ma
 }
 
 @Composable
-@MaplibreComposable
-private fun RouteEditHighlightLayers(current: MapRouteEditOverlay) {
-    if (current.pickedStretchSegments.isNotEmpty()) {
-        RouteEditLineLayer(
-            id = "route-edit-picked-stretch",
-            segments = current.pickedStretchSegments,
-            color = StretchAccentColor,
-            widthDp = STRETCH_LINE_WIDTH_DP,
-            dashed = true
-        )
-    }
-
-    if (current.pullBandCoordinates.size >= 2) {
-        RouteEditLineLayer(
-            id = "route-edit-pull-band",
-            segments = listOf(current.pullBandCoordinates),
-            color = StretchAccentColor,
-            widthDp = PULL_BAND_WIDTH_DP,
-            dashed = true
-        )
-    }
-
-    if (current.focusedCheckSegments.isNotEmpty()) {
-        RouteEditLineLayer(
-            id = "route-edit-focused-check",
-            segments = current.focusedCheckSegments,
-            color = StretchAccentColor,
-            widthDp = STRETCH_LINE_WIDTH_DP,
-            dashed = true
-        )
-    }
-}
-
-@Composable
-@MaplibreComposable
-private fun RouteEditLineLayer(
-    id: String,
-    segments: List<List<GeoCoordinate>>,
-    color: Color,
-    widthDp: Float,
-    opacity: Float = 1f,
-    cap: LineCap = LineCap.Round,
-    dashed: Boolean = false
-) {
-    val data = remember(segments) { buildMultiLineFeatureCollection(segments) }
-    val source = rememberGeoJsonSource(data = data)
-    if (dashed) {
-        LineLayer(
-            id = id,
-            source = source,
-            color = const(color),
-            width = const(widthDp.dp),
-            opacity = const(opacity),
-            cap = const(cap),
-            join = const(LineJoin.Round),
-            dasharray = const(listOf<Number>(DASH_ON_RATIO, DASH_OFF_RATIO))
-        )
-    } else {
-        LineLayer(
-            id = id,
-            source = source,
-            color = const(color),
-            width = const(widthDp.dp),
-            opacity = const(opacity),
-            cap = const(cap),
-            join = const(LineJoin.Round)
-        )
-    }
-}
+private fun rememberLineSource(segments: List<List<GeoCoordinate>>): GeoJsonSource =
+    rememberGeoJsonSource(data = remember(segments) { buildMultiLineFeatureCollection(segments) })
 
 @Composable
 internal fun MapOverlayScope.RouteEditInteractiveOverlay(
