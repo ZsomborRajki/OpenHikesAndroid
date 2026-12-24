@@ -38,7 +38,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withStateAtLeast
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteColoring
@@ -92,6 +95,7 @@ fun TrailMakerRoute(
     val nameDraft = viewModel.nameDraft.collectAsCurrentValue()
     val stopSearch = viewModel.stopSearch.collectAsCurrentValue()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val chooserTitle = stringResource(R.string.trail_place_share_chooser)
     // The view model words the map pins TalkBack reads, so a change of the app's language, which
     // recreates this screen around the same view model, has them worded again with the rows.
@@ -108,7 +112,8 @@ fun TrailMakerRoute(
         onBackRequestTaken = onBackRequestTaken
     )
     LaunchedEffect(uiState.hasUnseenStop) {
-        if (uiState.hasUnseenStop) viewModel.onStopSeen()
+        // In front, that is: a Back still held may leave this screen covered.
+        if (uiState.hasUnseenStop) lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) { viewModel.onStopSeen() }
     }
     LaunchedEffect(uiState.savedHikeId, uiState.closeCompleted, isReturnedTo) {
         if (isReturnedTo) {
