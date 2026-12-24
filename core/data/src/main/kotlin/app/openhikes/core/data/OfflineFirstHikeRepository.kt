@@ -116,7 +116,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     recordingDraftPlacesJournal: RecordingDraftPlacesJournal = RecordingDraftPlacesJournal { _, _ ->
         Result.success(false)
     },
-    libraryStorage: LibraryStorage = LibraryStorage.Durable
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher)
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -278,9 +279,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         .map { rows -> rows.toMapRoutes() }
         .flowOn(defaultDispatcher)
 
-    override val libraryLines: Flow<List<LibraryLine>> = hikeDao.observeAllMapRouteChunks()
-        .map { rows -> libraryMetricsStore.toLibraryLines(rows) }
-        .flowOn(defaultDispatcher)
+    override val libraryLines: Flow<List<LibraryLine>> = libraryLineStore.lines
 
     private val walkCountChanges: Flow<Int> = hikeWalkDao.observeTotalWalkCount()
 
