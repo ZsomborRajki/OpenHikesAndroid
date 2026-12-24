@@ -286,4 +286,5 @@
     <string name="route_shape_loop">Boucle</string>
     <string name="route_shape_out_and_back">Aller-retour</string>
     <string name="route_shape_point_to_point">D’un point à un autre</string>
+    <string name="library_unavailable_notice">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées. Vos randonnées enregistrées n’ont pas été modifiées.</string>
 </resources>

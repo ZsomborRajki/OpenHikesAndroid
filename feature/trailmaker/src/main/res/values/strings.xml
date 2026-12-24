@@ -62,6 +62,10 @@
     <string name="trail_refusal_not_saved_title">This trail couldn’t be saved.</string>
     <string name="trail_refusal_not_saved_message">Your drawing wasn’t lost. Check that the device has storage available, then save again.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">This trail isn’t saved yet.</string>
+    <string name="trail_path_warning_message">Part of it doesn’t follow a mapped path.</string>
+    <string name="trail_path_warning_save_anyway">Save Anyway</string>
+    <string name="trail_path_warning_show_on_map">Show on Map</string>
 
     <string name="trail_close_failure_keep_title">This trail couldn’t be kept for later.</string>
     <string name="trail_close_failure_keep_message">Your drawing is still here. Check that the device has storage available, then try again.</string>

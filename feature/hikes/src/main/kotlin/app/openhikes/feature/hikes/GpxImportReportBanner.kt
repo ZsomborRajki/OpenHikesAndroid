@@ -1,8 +1,11 @@
 package app.openhikes.feature.hikes
 
 import androidx.annotation.PluralsRes
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -10,6 +13,23 @@ import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
 import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+
+/** What the last import or batch of imports did, each until the hiker closes it. */
+@Composable
+internal fun LibraryImportBanners(
+    uiState: HikeLibraryUiState,
+    onDismissImportReport: () -> Unit,
+    onDismissImportSummary: () -> Unit
+) {
+    uiState.importReport?.let { report ->
+        Spacer(modifier = Modifier.height(BannerSpacing))
+        ImportReportBanner(report = report, onDismiss = onDismissImportReport)
+    }
+    uiState.importSummary?.let { summary ->
+        Spacer(modifier = Modifier.height(BannerSpacing))
+        ImportSummaryBanner(summary = summary, onDismiss = onDismissImportSummary)
+    }
+}
 
 /**
  * What a finished import made and left out, in the tonal colors of news rather than of an error.
@@ -117,6 +137,7 @@ internal fun ImportSummaryBanner(summary: GpxImportBatchSummary, onDismiss: () -
 }
 
 private val MessageMaxHeight = 160.dp
+private val BannerSpacing = 12.dp
 
 /**
  * The lines of a [GpxImportBatchSummary], in the order a hiker checks them: how many hikes the files

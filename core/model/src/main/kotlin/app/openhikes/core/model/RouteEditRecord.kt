@@ -171,6 +171,9 @@ data class RouteEditSources(
  */
 enum class RouteEditRefusal {
     LINE_CHANGED,
+
+    /** This launch could not open the saved hikes, so the route could not be read. */
+    LIBRARY_UNAVAILABLE,
     NO_MAPPED_WAY,
     NO_ORIGINAL,
     NOT_HERE_YET,

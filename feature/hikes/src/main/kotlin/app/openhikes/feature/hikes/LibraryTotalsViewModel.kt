@@ -3,6 +3,8 @@ package app.openhikes.feature.hikes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.HikeId
@@ -43,14 +45,16 @@ class LibraryTotalsViewModel internal constructor(
     private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock,
-    private val zoneIdProvider: () -> ZoneId
+    private val zoneIdProvider: () -> ZoneId,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @Inject
     constructor(
         hikeRepository: HikeRepository,
         userSettingsRepository: UserSettingsRepository,
-        clock: OpenHikesClock
-    ) : this(hikeRepository, userSettingsRepository, clock, ZoneId::systemDefault)
+        clock: OpenHikesClock,
+        libraryStorage: LibraryStorage
+    ) : this(hikeRepository, userSettingsRepository, clock, ZoneId::systemDefault, libraryStorage)
 
     private val loadState = MutableStateFlow<LibraryTotalsLoadState>(LibraryTotalsLoadState.Loading)
     private val retryTrigger = MutableStateFlow(0)
@@ -110,6 +114,10 @@ class LibraryTotalsViewModel internal constructor(
 
     private fun observeTotalsRefresh() {
         viewModelScope.launch {
+            if (!libraryStorage.isDurable()) {
+                loadState.value = LibraryTotalsLoadState.Unavailable
+                return@launch
+            }
             combine(hikeRepository.totalsInvalidation, retryTrigger, timeTrigger) { revision, attempt, tick ->
                 Triple(revision, attempt, tick)
             }.collectLatest {

@@ -8,6 +8,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
@@ -143,7 +144,7 @@ class TrailMakerSaveWaitViewModelTest {
         assertThat(backCount).isEqualTo(1)
         assertThat(drafts.currentStoredDraft.waypoints).containsExactly(start, end).inOrder()
 
-        // Saving again, the line known to be straight, asks nothing and keeps it.
+        // Saving again, the line known to be straight, warns of nothing and keeps it.
         save(maker)
         assertThat(savedId).isNotNull()
     }
@@ -218,10 +219,13 @@ class TrailMakerSaveWaitViewModelTest {
         assertThat(maker.uiState.value.holdsBack).isFalse()
         assertThat(maker.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE))
         assertThat(savedId).isNull()
-        // Asking for a path again offers one, and leaves the line as it was drawn.
+        // Asking for a path again offers one, and leaves the line as it was drawn: off that path.
         maker.onAction(TrailMakerAction.RetryRefusedLegs)
         advanceUntilIdle()
         save(maker)
+        assertThat(maker.uiState.value.savePathWarning)
+            .isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.ENDPOINT_OFF_NETWORK))
+        maker.onAction(TrailMakerAction.SaveWithoutPath)
         advanceUntilIdle()
         assertThat(savedLine())
             .containsExactly(start.coordinate, end.coordinate, bend, beyond, last)

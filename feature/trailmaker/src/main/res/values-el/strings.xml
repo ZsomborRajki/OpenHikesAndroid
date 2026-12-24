@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Δεν ήταν δυνατή η αποθήκευση αυτού του μονοπατιού.</string>
     <string name="trail_refusal_not_saved_message">Το σχέδιό σας δεν χάθηκε. Βεβαιωθείτε ότι η συσκευή έχει διαθέσιμο χώρο αποθήκευσης και αποθηκεύστε ξανά.</string>
     <string name="trail_refusal_ok">ΟΚ</string>
+    <string name="trail_path_warning_title">Αυτό το μονοπάτι δεν έχει αποθηκευτεί ακόμη.</string>
+    <string name="trail_path_warning_message">Ένα τμήμα του δεν ακολουθεί χαρτογραφημένο μονοπάτι.</string>
+    <string name="trail_path_warning_save_anyway">Αποθήκευση ούτως ή άλλως</string>
+    <string name="trail_path_warning_show_on_map">Εμφάνιση στον χάρτη</string>
     <string name="trail_search_placeholder">Αναζήτηση μέρους</string>
     <string name="trail_search_cancel">Ακύρωση</string>
     <string name="trail_search_recents_header">Πρόσφατα</string>

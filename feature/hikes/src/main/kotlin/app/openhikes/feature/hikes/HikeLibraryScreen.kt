@@ -68,6 +68,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -224,6 +225,9 @@ fun HikeLibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // In a low side panel with large text what stands above the notice leaves it less than a
+            // line, so the whole page scrolls while the notice is all that it has to show.
+            .then(if (uiState.showsLibraryNotice) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = HorizontalPadding)
     ) {
         if (showSearchHeader) {
@@ -237,7 +241,7 @@ fun HikeLibraryScreen(
             Spacer(modifier = Modifier.height(ContentSpacing))
         }
         LibraryActionsHeader(
-            totalCount = uiState.hikes.size,
+            totalCount = uiState.savedHikeCount,
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
             onStopImport = onStopImport,
@@ -263,16 +267,15 @@ fun HikeLibraryScreen(
             onDismissImportError = onDismissImportError,
             onDismissActionError = onDismissActionError
         )
-        uiState.importReport?.let { report ->
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            ImportReportBanner(report = report, onDismiss = onDismissImportReport)
-        }
-        uiState.importSummary?.let { summary ->
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            ImportSummaryBanner(summary = summary, onDismiss = onDismissImportSummary)
-        }
+        LibraryImportBanners(
+            uiState = uiState,
+            onDismissImportReport = onDismissImportReport,
+            onDismissImportSummary = onDismissImportSummary
+        )
         Spacer(modifier = Modifier.height(ContentSpacing))
-        if (history.isShown && searchQuery.isBlank() && !uiState.isReordering) {
+        if (uiState.showsLibraryNotice) {
+            LibraryUnavailableNotice(modifier = Modifier.padding(bottom = ListBottomPadding))
+        } else if (history.isShown && searchQuery.isBlank() && !uiState.isReordering) {
             val pinned = remember(uiState) { LibraryHistoryPinnedHike.of(uiState) }
             LibraryHistoryList(
                 content = history.content,
@@ -364,6 +367,7 @@ private fun HikeLibraryBody(
     modifier: Modifier = Modifier
 ) {
     when {
+        !uiState.isLoaded -> Spacer(modifier = modifier)
         searchQuery.isNotBlank() && filteredHikes.isEmpty() -> {
             Column(modifier = modifier.fillMaxWidth()) {
                 SearchEmptyResultsCard(query = searchQuery, onClearSearch = onClearSearch)
@@ -504,11 +508,12 @@ private fun rememberLibraryListState(
 
 /**
  * Title of the home sheet: what the sheet holds and how much of it, so the peeking sheet reads as
- * *My Hikes* the way a Google Maps sheet names what it lists.
+ * *My Hikes* the way a Google Maps sheet names what it lists. [totalCount] is null while how many
+ * there are is not known, which keeps the line empty.
  */
 @Composable
 private fun LibraryActionsHeader(
-    totalCount: Int,
+    totalCount: Int?,
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
     onStopImport: () -> Unit,
@@ -536,7 +541,7 @@ private fun LibraryActionsHeader(
                 } else if (isImporting) {
                     stringResource(R.string.hikes_importing)
                 } else {
-                    pluralStringResource(R.plurals.hikes_library_count, totalCount, totalCount)
+                    totalCount?.let { pluralStringResource(R.plurals.hikes_library_count, it, it) }.orEmpty()
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

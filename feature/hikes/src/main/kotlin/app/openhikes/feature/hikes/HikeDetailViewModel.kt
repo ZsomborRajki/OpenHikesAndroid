@@ -11,6 +11,8 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchivePhotosUnavailableException
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
@@ -155,7 +157,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val keptTileStore: KeptTileStore,
     savedState: SavedStateHandle,
     mapFocusGate: MapFocusGate = MapFocusGate(),
-    routeShadingState: RouteShadingState = RouteShadingState()
+    routeShadingState: RouteShadingState = RouteShadingState(),
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -441,7 +444,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     }
 
-    private val settingsAndKeptTiles = combine(
+    private val settingsKeptTilesAndStorage = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -449,16 +452,18 @@ class HikeDetailViewModel @AssistedInject constructor(
                 throw exception
             }
         },
-        keptTileStore.usage
-    ) { settings, usage -> settings to usage }
+        keptTileStore.usage,
+        libraryStorage.unavailability(),
+        ::Triple
+    )
 
     val uiState: StateFlow<HikeDetailUiState> = combine(
         hikeFlow,
         preparedAndShadesFlow,
-        settingsAndKeptTiles,
+        settingsKeptTilesAndStorage,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage), transient, bundle ->
+    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
@@ -482,6 +487,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             showEndWalkRefusedDialog = bundle.walkState.dialogs.showEndWalkRefusedDialog,
             showStartWalkRefusedDialog = bundle.walkState.dialogs.showStartWalkRefusedDialog,
             isLoaded = true,
+            isLibraryUnavailable = isLibraryUnavailable,
             isRenaming = transient.isRenaming,
             titleDraft = transient.titleDraft,
             showDeleteDialog = transient.showDeleteDialog,

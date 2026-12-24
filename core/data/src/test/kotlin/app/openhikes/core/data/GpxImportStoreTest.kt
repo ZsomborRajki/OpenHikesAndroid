@@ -239,6 +239,24 @@ class GpxImportStoreTest {
             .isEqualTo(walkedAt)
     }
 
+    /** GPX 1.0 has no `<metadata>`: the file's name and time are children of its root. */
+    @Test
+    fun aGpx10RouteTakesItsNameAndDateFromTheFileAndNotFromTheImport() = runTest {
+        val gpx = """
+            <gpx version="1.0" creator="GPSBabel" xmlns="http://www.topografix.com/GPX/1/0">
+              <name>Lake loop</name>
+              <time>2009-05-01T08:00:00Z</time>
+              <rte><rtept lat="47.60" lon="12.80"/><rtept lat="47.61" lon="12.81"/></rte>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+
+        val result = createStore().importFile(gpx, "export-17.gpx", GpxTrackChooser.EveryTrack)
+
+        val summary = (result as GpxImportResult.Success).importedHikes.single()
+        assertThat(summary.title).isEqualTo("Lake loop")
+        assertThat(summary.dateEpochMillis).isEqualTo(Instant.parse("2009-05-01T08:00:00Z").toEpochMilli())
+    }
+
     @Test
     fun aTimeStillToComeByTheInjectedClockIsReadAsMissing() = runTest {
         val clock = TestClock()

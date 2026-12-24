@@ -568,7 +568,7 @@ class SettingsViewModelTest {
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
         viewModel.uiState.test {
-            awaitState { it.isLoaded && it.hasHikes }
+            awaitState { it.isLoaded && it.libraryToBackUp == LibraryToBackUp.HAS_HIKES }
             cancelAndIgnoreRemainingEvents()
         }
         viewModel.libraryBackup.test {
@@ -607,7 +607,7 @@ class SettingsViewModelTest {
         viewModel.onResume(SettingsCategory.BACKUP)
 
         viewModel.uiState.test {
-            awaitState { it.isLoaded && it.hasHikes }
+            awaitState { it.isLoaded && it.libraryToBackUp == LibraryToBackUp.HAS_HIKES }
             cancelAndIgnoreRemainingEvents()
         }
         viewModel.libraryBackup.test {

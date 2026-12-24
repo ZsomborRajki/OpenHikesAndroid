@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -66,6 +68,24 @@ class TrailWidgetConfigScreenTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
         firstHike.assertIsOff()
         followsSelected.assertIsOff()
+    }
+
+    @Test
+    fun aLaunchThatCouldNotOpenTheSavedHikesSaysWhyThereIsNoneToPin() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailWidgetConfigScreen(
+                    state = TrailWidgetConfigUiState(isLibraryUnavailable = true),
+                    onSelectFollowSelected = {},
+                    onSelectHike = {},
+                    onRetry = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsDisplayed()
     }
 
     /**

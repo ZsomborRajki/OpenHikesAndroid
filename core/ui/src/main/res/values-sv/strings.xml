@@ -279,4 +279,5 @@
     <string name="route_shape_loop">Slinga</string>
     <string name="route_shape_out_and_back">Fram och tillbaka</string>
     <string name="route_shape_point_to_point">Punkt till punkt</string>
+    <string name="library_unavailable_notice">OpenHikes kunde inte öppna dina sparade vandringar. Dina sparade vandringar finns kvar.</string>
 </resources>

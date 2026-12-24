@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Dieser Weg konnte nicht gespeichert werden.</string>
     <string name="trail_refusal_not_saved_message">Deine Zeichnung ist nicht verloren. Prüfe, ob auf dem Gerät Speicherplatz verfügbar ist, und speichere dann erneut.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Dieser Weg ist noch nicht gespeichert.</string>
+    <string name="trail_path_warning_message">Ein Teil davon folgt keinem kartierten Weg.</string>
+    <string name="trail_path_warning_save_anyway">Trotzdem speichern</string>
+    <string name="trail_path_warning_show_on_map">Auf Karte zeigen</string>
     <string name="trail_search_placeholder">Nach einem Ort suchen</string>
     <string name="trail_search_cancel">Abbrechen</string>
     <string name="trail_search_recents_header">Zuletzt verwendet</string>
