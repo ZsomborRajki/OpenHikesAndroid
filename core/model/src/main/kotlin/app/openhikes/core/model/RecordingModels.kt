@@ -206,6 +206,11 @@ fun List<RecordingPauseInterval>.withPauseOpenAt(atEpochMillis: Long, byHiker: B
     }
 }
 
+fun List<RecordingPauseInterval>.withPauseClosedAt(atEpochMillis: Long): List<RecordingPauseInterval> {
+    val open = lastOrNull()?.takeIf { it.isOpen } ?: return this
+    return dropLast(1) + open.copy(endedAtEpochMillis = atEpochMillis)
+}
+
 /**
  * JSON sidecar metadata describing an active or crashed recording session.
  */
@@ -240,7 +245,12 @@ data class TrackJournalMetadata(
      * The hike clock when this was last written, for a recovery to carry on; `null` in a journal
      * written before it was kept.
      */
-    val clockMark: HikeClockMark? = null
+    val clockMark: HikeClockMark? = null,
+    /**
+     * How many pauses and resumes this has taken in, which tells what was written later whatever the
+     * clock says; `0` in a journal written before they were counted.
+     */
+    val boundaryCount: Int = 0
 ) {
     /**
      * Whether this metadata proves the journal no longer holds an unsaved recording (already saved,
@@ -249,8 +259,27 @@ data class TrackJournalMetadata(
     val isSettled: Boolean
         get() = savedAtEpochMillis != null || discardedAtEpochMillis != null || isStarting
 
+    val isPaused: Boolean
+        get() = pausedIntervals.lastOrNull()?.isOpen == true
+
     val isPausedByHiker: Boolean
-        get() = pausedIntervals.lastOrNull()?.let { it.isOpen && it.isByHiker } == true
+        get() = isPaused && pausedIntervals.last().isByHiker
+
+    /** With a pause open since [atEpochMillis]; one that is open already goes on, [byHiker] from now on if so. */
+    fun pausedFrom(atEpochMillis: Long, byHiker: Boolean): TrackJournalMetadata = copy(
+        pausedIntervals = pausedIntervals.withPauseOpenAt(atEpochMillis, byHiker),
+        endedAtEpochMillis = null,
+        customName = null,
+        boundaryCount = boundaryCount + 1
+    )
+
+    /** With the recording going on from [atEpochMillis], from a pause or after a stop. */
+    fun goingOnFrom(atEpochMillis: Long): TrackJournalMetadata = copy(
+        pausedIntervals = pausedIntervals.withPauseClosedAt(atEpochMillis),
+        endedAtEpochMillis = null,
+        customName = null,
+        boundaryCount = boundaryCount + 1
+    )
 }
 
 /**

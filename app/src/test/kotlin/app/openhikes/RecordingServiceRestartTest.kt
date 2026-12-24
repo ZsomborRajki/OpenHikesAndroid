@@ -210,6 +210,23 @@ class RecordingServiceRestartTest {
         assertThat(recordingController.state.value.sessionId).isNull()
     }
 
+    @Test
+    fun aRecordingTheHikerHadPausedOnAFullPhoneIsNotStartedForThemEither() = runBlocking {
+        leaveARecordingUnderWay(paused = true, isPhoneFull = true)
+
+        restart()
+
+        assertThat(shade()).isEmpty()
+        assertThat(shadowOf(restarted.get()).isStoppedBySelf).isTrue()
+        assertThat(shadowOf(restarted.get()).lastForegroundNotification).isNull()
+        assertThat(locationFeed.activeProfile.value).isNull()
+
+        // Nor by opening the app, which has it waiting for them.
+        recordingController.recoverOpenSession()
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+        assertThat(recordingController.stats.value.pointCount).isEqualTo(2)
+    }
+
     /** Such as an arrival that was still being confirmed: nobody was following or recording yet. */
     @Test
     fun aRestartWithNothingUnderWayShowsNothingAndStops() = runBlocking {
@@ -365,7 +382,7 @@ class RecordingServiceRestartTest {
         return answer
     }
 
-    private suspend fun leaveARecordingUnderWay(paused: Boolean = false) {
+    private suspend fun leaveARecordingUnderWay(paused: Boolean = false, isPhoneFull: Boolean = false) {
         val journal = TrackJournal(journalDir, clock, ioDispatcher)
         journal.start(SESSION, clock.now().toEpochMilli(), title = "Morning Hike")
         for (latitude in listOf(47.71842, 47.71900)) {
@@ -381,8 +398,13 @@ class RecordingServiceRestartTest {
             )
             clock.advanceBy(Duration.ofSeconds(10))
         }
-        if (paused) journal.pause(clock.now().toEpochMilli(), byHiker = true)
-        journal.close()
+        // Each write of the metadata makes a new copy first; a folder in its place refuses it.
+        if (isPhoneFull) check(File(journalDir, "${TrackJournal.METADATA_FILE_NAME}.tmp").mkdirs())
+        val failure = runCatching {
+            if (paused) journal.pause(clock.now().toEpochMilli(), byHiker = true)
+            journal.close()
+        }.exceptionOrNull()
+        assertThat(failure != null).isEqualTo(isPhoneFull)
     }
 
     private suspend fun leaveATrailBeingFollowed(): HikeId {

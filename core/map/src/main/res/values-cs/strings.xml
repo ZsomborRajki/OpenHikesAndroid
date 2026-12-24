@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Posunout vzad</string>
     <string name="trail_draft_dropped_pin_description">Špendlík na mapě</string>
     <string name="trail_draft_stop_pin_open_action">Zobrazit podrobnosti zastávky</string>
+    <string name="trail_photo_pin_close_action">Zavřít fotku</string>
     <string name="trail_place_placeholder_description">Poloha nového místa</string>
     <string name="map_walk_time_left">Zbývá %1$s</string>
 </resources>

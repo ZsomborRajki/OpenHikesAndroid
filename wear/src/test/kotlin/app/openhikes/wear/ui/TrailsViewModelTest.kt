@@ -24,6 +24,7 @@ import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.FakeRecordingServiceStarter
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.FakeWatchLocationSource
 import app.openhikes.wear.record.InMemoryWatchJournalStore
 import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
@@ -132,18 +133,18 @@ class TrailsViewModelTest {
             phone = mirror,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope
         )
         val ongoing = object : OngoingRecordingSurface {
-            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
 
             override fun hide() = Unit
         }
-        val surfaces = WatchSurfacesSync(mirror, recorder.state, ongoing, interrupted, {}, backgroundScope)
+        val units = FakeWatchDistanceUnitSource()
+        val surfaces = WatchSurfacesSync(mirror, recorder.state, ongoing, interrupted, units, {}, backgroundScope)
         surfaces.start()
         // What the app's start does with a walk kept for the phone: it reads the journal, no more.
         recorder.load()

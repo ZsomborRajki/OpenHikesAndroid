@@ -1,6 +1,5 @@
 package app.openhikes.core.common.watch
 
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.TrailJunction
@@ -37,8 +36,6 @@ internal data class JunctionWire(
 )
 
 internal const val TRAIL_SCHEMA_VERSION = 1
-private const val UNIT_METRIC = "metric"
-private const val UNIT_IMPERIAL = "imperial"
 private const val MAX_ID_CHARACTERS = 128
 private const val MIN_LATITUDE = -90.0
 private const val MAX_LATITUDE = 90.0
@@ -55,10 +52,7 @@ internal fun WatchTrail.toWire(isRefresh: Boolean): TrailWire = TrailWire(
     lengthMeters = lengthMeters,
     toleranceMeters = toleranceMeters,
     sentAtEpochMillis = sentAtEpochMillis,
-    distanceUnit = when (distanceUnit) {
-        DistanceUnit.METRIC -> UNIT_METRIC
-        DistanceUnit.IMPERIAL -> UNIT_IMPERIAL
-    },
+    distanceUnit = distanceUnit.toWire(),
     isRefresh = isRefresh
 )
 
@@ -69,7 +63,7 @@ internal fun WatchTrail.toWire(isRefresh: Boolean): TrailWire = TrailWire(
  */
 internal fun TrailWire.toModel(): WatchTrail? {
     val points = pointsOrNull()?.takeIf { hasValidHeader() && pausesFit(it.size) }
-    val unit = unitOrNull()
+    val unit = distanceUnitFromWire(distanceUnit)
     val junctionModels = junctions.takeIf { it.size <= WatchTrail.JUNCTION_BUDGET }
         ?.map { it.toModel() }
         ?.takeIf { models -> models.none { it == null } }
@@ -109,12 +103,6 @@ private fun TrailWire.pointsOrNull(): List<GeoCoordinate>? {
 
 private fun TrailWire.pausesFit(pointCount: Int): Boolean = pauseIndices.all { it in 1 until pointCount } &&
     pauseIndices.zipWithNext().all { (a, b) -> a < b }
-
-private fun TrailWire.unitOrNull(): DistanceUnit? = when (distanceUnit) {
-    UNIT_METRIC -> DistanceUnit.METRIC
-    UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
-    else -> null
-}
 
 private fun JunctionWire.toModel(): TrailJunction? {
     val end = towardsEnd?.let(::maneuverOf)

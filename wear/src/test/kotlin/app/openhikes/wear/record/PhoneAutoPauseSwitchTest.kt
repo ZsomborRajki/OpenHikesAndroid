@@ -30,7 +30,7 @@ class PhoneAutoPauseSwitchTest {
         PhoneAutoPauseSwitch(offMarker, UnconfinedTestDispatcher(testScheduler), backgroundScope)
 
     private fun TestScope.told(switch: PhoneAutoPauseSwitch, isOn: Boolean) {
-        val payload = WatchLinkCodec.encodeSettings(WatchPhoneSettings(isOn, junctionWarningsEnabled = !isOn))
+        val payload = WatchLinkCodec.encodeSettings(WatchPhoneSettings(isOn, junctionWarningsEnabled = !isOn, null))
         switch.receive(WearableMessage("phone", WatchLinkPaths.SETTINGS, payload))
         runCurrent()
     }
@@ -82,7 +82,7 @@ class PhoneAutoPauseSwitchTest {
         told(switch, isOn = false)
 
         switch.receive(WearableMessage("phone", WatchLinkPaths.SETTINGS, "nope".encodeToByteArray()))
-        val on = WatchLinkCodec.encodeSettings(WatchPhoneSettings(true, junctionWarningsEnabled = true))
+        val on = WatchLinkCodec.encodeSettings(WatchPhoneSettings(true, junctionWarningsEnabled = true, null))
         switch.receive(WearableMessage("phone", WatchLinkPaths.RECORDING, on))
         runCurrent()
 

@@ -53,10 +53,10 @@ class PhotoCaptureAndOverlayTest {
         }
         overlayState.setClaim(TrailPhotosClaim(routeKey = "viewer", overlay = MapTrailPhotosOverlay(pins = pins)))
 
-        overlayState.selectPhoto(routeKey = "viewer", photoId = "p2")
+        overlayState.togglePin(routeKey = "viewer", photoId = "p2")
         assertThat(overlayState.claimFor("viewer")?.overlay?.selectedPinId).isEqualTo("p1")
 
-        overlayState.selectPhoto(routeKey = "viewer", photoId = null)
+        assertThat(overlayState.closeCallout(routeKey = "viewer")).isTrue()
         assertThat(overlayState.claimFor("viewer")?.overlay?.selectedPinId).isNull()
 
         val bounds = TrailPhotosOverlayState.photoSpotBounds(spot)

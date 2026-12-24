@@ -7,9 +7,10 @@ import app.openhikes.core.model.GeoCoordinate
 
 /**
  * Map callbacks the shell forwards to its ViewModel, grouped so the shell composables take one
- * stable parameter instead of a lambda per event. [onMapTap] answers whether the tap landed on
- * something (a hike's line, a community trail) that it opened. [mapCenter] reads where the camera
- * points only when asked, so camera frames never recompose the shell.
+ * stable parameter instead of a lambda per event. [onMapTap] answers whether the tap was used: it
+ * landed on something (a hike's line, a community trail) that it opened, or it closed a photo's
+ * preview. [mapCenter] reads where the camera points only when asked, so camera frames never
+ * recompose the shell.
  */
 @Immutable
 internal data class ShellMapCameraActions(

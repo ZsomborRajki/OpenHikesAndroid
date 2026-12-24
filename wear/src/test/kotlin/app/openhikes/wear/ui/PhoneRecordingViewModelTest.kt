@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.ui.PhoneRecordingWireHarness.Companion.SESSION_A
@@ -154,6 +155,7 @@ class PhoneRecordingViewModelTest {
                 AppScaffold {
                     PhoneRecordingScreen(
                         state = state(),
+                        distanceUnit = DistanceUnit.METRIC,
                         onPress = harness.viewModel::press,
                         onAcknowledgeRefusal = harness.viewModel::acknowledgeRefusal,
                         nowMonotonicMillis = { 0L }

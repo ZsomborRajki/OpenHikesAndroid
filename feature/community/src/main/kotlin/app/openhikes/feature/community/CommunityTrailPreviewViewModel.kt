@@ -287,16 +287,12 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
         override fun onTapPhotoPin(pinId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+            trailPhotosOverlayState.togglePin(routeKey, pinId)
         }
 
         override fun onTapPhotoCallout(photoId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
+            trailPhotosOverlayState.closeCallout(routeKey)
             importState.update { it.copy(pendingOpenPhotoId = photoId) }
-        }
-
-        override fun onDismissPhotoCallout() {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
         }
 
         override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? = readThumbnailBytes(photo)

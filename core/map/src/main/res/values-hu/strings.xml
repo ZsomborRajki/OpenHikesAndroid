@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Mozgatás hátra</string>
     <string name="trail_draft_dropped_pin_description">Leszúrt gombostű</string>
     <string name="trail_draft_stop_pin_open_action">Megálló részleteinek megjelenítése</string>
+    <string name="trail_photo_pin_close_action">Fotó bezárása</string>
     <string name="trail_place_placeholder_description">Az új hely pozíciója</string>
     <string name="map_walk_time_left">Még %1$s</string>
 </resources>

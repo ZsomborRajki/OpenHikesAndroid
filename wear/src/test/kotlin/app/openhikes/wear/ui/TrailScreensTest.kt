@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -63,13 +64,12 @@ class TrailScreensTest {
         lengthMeters = 4_828.0,
         toleranceMeters = 2.0,
         sentAtEpochMillis = 1L,
-        distanceUnit = DistanceUnit.IMPERIAL
+        distanceUnit = DistanceUnit.METRIC
     )
 
     private fun following(cue: ShownJunctionCue? = null, onTrail: Boolean? = true) = TrailFollowState(
         hikeId = "hike-1",
         title = "Thumsee Loop",
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = onTrail,
             coveredFraction = 0.25,
@@ -89,6 +89,7 @@ class TrailScreensTest {
         content {
             WatchHomeScreen(
                 watch = WatchRecordingState.Idle(),
+                distanceUnit = DistanceUnit.METRIC,
                 waitingCount = 0,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = emptyList(),
@@ -104,12 +105,14 @@ class TrailScreensTest {
         composeRule.onNodeWithTag(WatchTestTags.TRAILS_EMPTY).assertIsDisplayed()
     }
 
+    /** Sent while the phone showed kilometers, and drawn in the miles it shows now. */
     @Test
     fun aKeptTrailOpensWithItsLengthInTheHikersUnit() {
         val opened = mutableListOf<String>()
         content {
             WatchHomeScreen(
                 watch = WatchRecordingState.Idle(),
+                distanceUnit = DistanceUnit.IMPERIAL,
                 waitingCount = 0,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = listOf(trail),
@@ -136,10 +139,10 @@ class TrailScreensTest {
                     walkId = "walk-1",
                     clock = WatchWalkClock(0L, 0L, isRunning = true),
                     distanceMeters = 2_414.0,
-                    distanceUnit = DistanceUnit.IMPERIAL,
                     trailName = null,
                     hasFix = true
                 ),
+                distanceUnit = DistanceUnit.IMPERIAL,
                 waitingCount = 0,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = listOf(trail),
@@ -162,6 +165,7 @@ class TrailScreensTest {
         content {
             WatchHomeScreen(
                 watch = WatchRecordingState.Idle(),
+                distanceUnit = DistanceUnit.METRIC,
                 waitingCount = 1,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = emptyList(),
@@ -184,6 +188,7 @@ class TrailScreensTest {
         content {
             TrailDetailScreen(
                 trail = trail,
+                distanceUnit = DistanceUnit.METRIC,
                 isFollowing = false,
                 needsPermission = false,
                 serviceRefused = false,
@@ -212,6 +217,7 @@ class TrailScreensTest {
         content {
             TrailRoute(
                 trail = shown,
+                distanceUnit = DistanceUnit.METRIC,
                 isShelfLoaded = true,
                 isFollowing = false,
                 removeFailed = removeFailed,
@@ -246,6 +252,7 @@ class TrailScreensTest {
         content {
             TrailDetailScreen(
                 trail = trail,
+                distanceUnit = DistanceUnit.METRIC,
                 isFollowing = false,
                 needsPermission = true,
                 serviceRefused = false,
@@ -270,6 +277,7 @@ class TrailScreensTest {
         content {
             TrailRoute(
                 trail = trail,
+                distanceUnit = DistanceUnit.METRIC,
                 isShelfLoaded = true,
                 isFollowing = false,
                 removeFailed = false,
@@ -316,6 +324,7 @@ class TrailScreensTest {
         content {
             TrailRoute(
                 trail = trail,
+                distanceUnit = DistanceUnit.METRIC,
                 isShelfLoaded = true,
                 isFollowing = false,
                 removeFailed = false,
@@ -376,6 +385,7 @@ class TrailScreensTest {
             ) {
                 TrailRoute(
                     trail = trail,
+                    distanceUnit = DistanceUnit.METRIC,
                     isShelfLoaded = true,
                     isFollowing = false,
                     removeFailed = false,
@@ -413,7 +423,10 @@ class TrailScreensTest {
 
     @Test
     fun followingShowsWhatIsLeftAndTheNextTurn() {
-        content { TrailFollowScreen(state = following(), onOpenMap = {}, onStop = {}, onDismissCue = {}) }
+        content {
+            TrailFollowScreen(state = following(), distanceUnit = DistanceUnit.METRIC, onOpenMap = {
+            }, onStop = {}, onDismissCue = {})
+        }
 
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("On the trail"))
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6\u00A0km left"))
@@ -422,16 +435,71 @@ class TrailScreensTest {
             .assert(hasTextEqualTo("Keep left at the fork in 140\u00A0m"))
     }
 
+    /** The home list's row, a trail's screen, and the follow with its next turn and its warning. */
+    @Test
+    fun aKeptTrailAndItsFollowAreInTheUnitAskedForAndNotTheTrailsOwn() {
+        val screen = mutableStateOf(0)
+        val cue = ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, metersAhead = 40.0))
+        content {
+            when (screen.value) {
+                0 -> WatchHomeScreen(
+                    watch = WatchRecordingState.Idle(),
+                    waitingCount = 0,
+                    phone = WatchPhoneRecordingDisplay.NotRecording,
+                    trails = listOf(trail),
+                    following = following(),
+                    distanceUnit = DistanceUnit.IMPERIAL,
+                    onOpenRecord = {},
+                    onOpenPhone = {},
+                    onOpenFollow = {},
+                    onOpenTrail = {}
+                )
+                1 -> TrailDetailScreen(
+                    trail = trail,
+                    distanceUnit = DistanceUnit.IMPERIAL,
+                    isFollowing = false,
+                    needsPermission = false,
+                    serviceRefused = false,
+                    onFollow = {},
+                    onOpenFollow = {},
+                    onOpenMap = {},
+                    onRemove = {}
+                )
+                else -> TrailFollowScreen(
+                    state = following(cue),
+                    distanceUnit = DistanceUnit.IMPERIAL,
+                    onOpenMap = {},
+                    onStop = {},
+                    onDismissCue = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("2.2\u00A0mi left").assertExists()
+
+        screen.value = 1
+        composeRule.onNodeWithText("3.0\u00A0mi").assertExists()
+
+        screen.value = 2
+        composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE).assert(hasText("150\u00A0ft", substring = true))
+        scrollTo(WatchTestTags.FOLLOW_LEFT)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("2.2\u00A0mi left"))
+        scrollTo(WatchTestTags.NEXT_JUNCTION)
+        composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION).assert(hasText("459\u00A0ft", substring = true))
+    }
+
     @Test
     fun aKeptTrailAndTheOneBeingFollowedBothOpenTheirMap() {
         var opened = 0
         val isFollowScreen = mutableStateOf(false)
         content {
             if (isFollowScreen.value) {
-                TrailFollowScreen(state = following(), onOpenMap = { opened++ }, onStop = {}, onDismissCue = {})
+                TrailFollowScreen(state = following(), distanceUnit = DistanceUnit.METRIC, onOpenMap = {
+                    opened++
+                }, onStop = {}, onDismissCue = {})
             } else {
                 TrailDetailScreen(
                     trail = trail,
+                    distanceUnit = DistanceUnit.METRIC,
                     isFollowing = false,
                     needsPermission = false,
                     serviceRefused = false,
@@ -459,6 +527,7 @@ class TrailScreensTest {
         content {
             TrailFollowScreen(
                 state = following(ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, null))),
+                distanceUnit = DistanceUnit.METRIC,
                 onOpenMap = {},
                 onStop = {},
                 onDismissCue = { dismissed += it }
@@ -474,7 +543,10 @@ class TrailScreensTest {
     /** The map has room for the names alone, and no link: the wording its sources ask for is here. */
     @Test
     fun theScreenTheMapOpensFromCreditsItsSourcesInFull() {
-        content { TrailFollowScreen(state = following(), onOpenMap = {}, onStop = {}, onDismissCue = {}) }
+        content {
+            TrailFollowScreen(state = following(), distanceUnit = DistanceUnit.METRIC, onOpenMap = {
+            }, onStop = {}, onDismissCue = {})
+        }
 
         scrollTo(WatchTestTags.MAP_CREDITS)
         composeRule.onNodeWithTag(WatchTestTags.MAP_CREDITS).assert(
@@ -494,6 +566,7 @@ class TrailScreensTest {
         content {
             TrailFollowScreen(
                 state = following(onTrail = null),
+                distanceUnit = DistanceUnit.METRIC,
                 onOpenMap = {},
                 onStop = { stopped++ },
                 onDismissCue = {}

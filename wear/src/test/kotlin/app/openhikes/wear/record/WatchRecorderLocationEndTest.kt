@@ -4,7 +4,6 @@ import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
@@ -99,7 +98,6 @@ class WatchRecorderLocationEndTest {
             phone = phone,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,

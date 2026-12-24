@@ -13,6 +13,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.ui.MainActivity
@@ -34,7 +35,7 @@ import org.robolectric.annotation.Config
 class NotificationInterruptedHikeSurfaceTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    private val interrupted = WatchRecordingState.Interrupted(1_260.0, DistanceUnit.METRIC, START_MILLIS)
+    private val interrupted = WatchRecordingState.Interrupted(1_260.0, START_MILLIS)
 
     /** The surface of one run of the app's process. */
     private fun TestScope.surface() =
@@ -80,7 +81,7 @@ class NotificationInterruptedHikeSurfaceTest {
         assertThat(posted().words(Notification.EXTRA_TITLE)).isEqualTo("Hike interrupted")
         assertThat(posted().words(Notification.EXTRA_TEXT)).startsWith("This watch can’t read the interrupted hike")
 
-        surface.show(WatchRecordingState.Unsaved(1_260.0, DistanceUnit.METRIC))
+        surface.show(WatchRecordingState.Unsaved(1_260.0))
         assertThat(posted().words(Notification.EXTRA_TITLE)).isEqualTo("Hike not saved")
         assertThat(posted().words(Notification.EXTRA_TEXT)).startsWith("This watch is out of storage.")
     }
@@ -138,12 +139,20 @@ class NotificationInterruptedHikeSurfaceTest {
     /** The app's process with [interrupted] found in its journal, and the real notification. */
     private fun TestScope.processWithAHikeWaiting(): WatchSurfacesSync {
         val ongoing = object : OngoingRecordingSurface {
-            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
 
             override fun hide() = Unit
         }
         val phone = PhoneRecordingRepository(FakeWearableMessageLink(), TestClock(START_MILLIS), backgroundScope)
-        val sync = WatchSurfacesSync(phone, MutableStateFlow(interrupted), ongoing, surface(), {}, backgroundScope)
+        val sync = WatchSurfacesSync(
+            phone,
+            MutableStateFlow(interrupted),
+            ongoing,
+            surface(),
+            FakeWatchDistanceUnitSource(),
+            {},
+            backgroundScope
+        )
         sync.start()
         runCurrent()
         return sync

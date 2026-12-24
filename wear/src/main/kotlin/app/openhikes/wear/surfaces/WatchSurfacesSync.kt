@@ -1,8 +1,10 @@
 package app.openhikes.wear.surfaces
 
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.tile.PhoneRecordingTileContent.Companion.needsHiker
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -25,7 +28,7 @@ import kotlinx.coroutines.launch
  * The ongoing activity a watch face shows while the phone records: posted, updated, or withdrawn.
  */
 interface OngoingRecordingSurface {
-    fun show(active: WatchPhoneRecordingDisplay.Active)
+    fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit)
 
     fun hide()
 }
@@ -58,7 +61,8 @@ fun interface TileRefresher {
  * phone's on the watch face), and the tile is redrawn whenever what it shows changes, including a
  * walk interrupted when the app last died, once this process has read its journal. Such a walk is
  * also in a notification, until the hiker has chosen what becomes of it: nothing else tells a hiker
- * who has no tile, and the walk stays off the phone meanwhile.
+ * who has no tile, and the walk stays off the phone meanwhile. A new distance unit redraws the ongoing
+ * activity and the tile.
  */
 @Singleton
 class WatchSurfacesSync(
@@ -66,6 +70,7 @@ class WatchSurfacesSync(
     private val watchRecording: StateFlow<WatchRecordingState>,
     private val ongoing: OngoingRecordingSurface,
     private val interrupted: InterruptedHikeSurface,
+    private val units: WatchDistanceUnitSource,
     private val tileRefresher: TileRefresher,
     private val scope: CoroutineScope
 ) {
@@ -75,9 +80,10 @@ class WatchSurfacesSync(
         recorder: WatchRecorder,
         ongoing: OngoingRecordingSurface,
         interrupted: InterruptedHikeSurface,
+        units: WatchDistanceUnitSource,
         tileRefresher: TileRefresher,
         @ApplicationScope scope: CoroutineScope
-    ) : this(repository, recorder.state, ongoing, interrupted, tileRefresher, scope)
+    ) : this(repository, recorder.state, ongoing, interrupted, units, tileRefresher, scope)
 
     private val started = AtomicBoolean(false)
     private val journalShown = CompletableDeferred<Unit>()
@@ -98,13 +104,12 @@ class WatchSurfacesSync(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            combine(repository.state, watchRecording) { phone, watch ->
-                phone.display.takeUnless { watch is WatchRecordingState.Active }
+            combine(repository.state, watchRecording, units.unit.filterNotNull()) { phone, watch, unit ->
+                val active = phone.display as? WatchPhoneRecordingDisplay.Active
+                active?.takeUnless { watch is WatchRecordingState.Active }?.let { it to unit }
             }
                 .distinctUntilChanged()
-                .collect { display ->
-                    if (display is WatchPhoneRecordingDisplay.Active) ongoing.show(display) else ongoing.hide()
-                }
+                .collect { shown -> if (shown == null) ongoing.hide() else ongoing.show(shown.first, shown.second) }
         }
         scope.launch {
             // The tile draws its own first frame, so only changes after that need a redraw. The
@@ -123,6 +128,9 @@ class WatchSurfacesSync(
                 .drop(1)
                 .collect { tileRefresher.requestUpdate() }
         }
+        // The first unit is the one kept, which the tile waits for as it draws. Should a new one come
+        // before that is read, the tile is redrawn above as this process learns of the hike it shows.
+        scope.launch { units.unit.filterNotNull().drop(1).collect { tileRefresher.requestUpdate() } }
         scope.launch { keepNotification() }
     }
 

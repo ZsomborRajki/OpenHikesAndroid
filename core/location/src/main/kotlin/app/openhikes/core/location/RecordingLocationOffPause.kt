@@ -2,7 +2,6 @@ package app.openhikes.core.location
 
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
-import kotlinx.coroutines.CancellationException
 
 /**
  * The pause a recording waits in while Location is switched off on the phone, which it ends by
@@ -63,13 +62,9 @@ internal class RecordingLocationOffPause(
      */
     fun pauseJournal(atMillis: Long, reopens: Boolean = false, byHiker: Boolean = false) {
         journalQueue.enqueue {
-            try {
+            runtime.writeJournal("Pause failed") {
                 if (reopens) journal.reopenForAppending()
                 journal.pause(atMillis, byHiker)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: TrackJournalException) {
-                runtime.fail(error.toStorageFailure("Pause failed"))
             }
         }
     }

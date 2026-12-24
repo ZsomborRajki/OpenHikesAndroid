@@ -117,6 +117,7 @@ internal class RecordingLifecycleSupport(
     /** A fix is also proof enough that Location is back on, should the word of it be late. */
     suspend fun acceptFix(fix: LocationFix, receivedAtMillis: Long = clock.now().toEpochMilli()) {
         if (!locationFeed.isLocationOff.value) locationCameBack()
+        autoPauseSupport.showWhatTheCutLeft()
         val currentState = runtime.stateFlow.value
         when {
             currentState.phase == RecordingPhase.PAUSED -> {
@@ -195,8 +196,7 @@ internal class RecordingLifecycleSupport(
         when {
             autoPauseSupport.isAutoPaused -> {
                 autoPauseSupport.takeOverAsManualPause()
-                val takenOverAtMillis = clock.now().toEpochMilli()
-                journalQueue.enqueue { journal.pauseSafely(takenOverAtMillis, byHiker = true) }
+                locationOffPause.pauseJournal(clock.now().toEpochMilli(), byHiker = true)
             }
             current.isCapturingFixes || current.isLocationOff -> pauseCapture(current)
             current.phase == RecordingPhase.PAUSED && current.recoveryState is RecordingRecoveryState.NeedsDecision ->
@@ -260,11 +260,15 @@ internal class RecordingLifecycleSupport(
      *
      * Without access to location the hiker's own pause stays as it was, on disk too, and says why
      * ([RecordingSessionState.failure]). So it does when Android refuses the service, which is asked
-     * for before anything else, unless it is already running ([isServiceRunning]): a recording going
+     * for before anything changes, unless it is already running ([isServiceRunning]): a recording going
      * on by itself must not ask again. A reminder to resume goes away only once the recording goes
      * on, so that after a refusal it can be tapped again.
+     *
+     * The pause gets to disk first. One that cannot has ended the recording and its service, and it
+     * stays ended, as the hiker is told, until they resume it from there.
      */
     suspend fun resume(isServiceRunning: Boolean = false) {
+        journalQueue.drain()
         val current = runtime.stateFlow.value
         val waitsAlready = current.isLocationOff && locationFeed.isLocationOff.value
         if (current.phase != RecordingPhase.PAUSED || waitsAlready) return
@@ -277,15 +281,12 @@ internal class RecordingLifecycleSupport(
             autoPauseSupport.reset()
             runtime.hasParkedPausedSensors = false
             if (verifyFineLocationPermission(endOnFail = true)) {
-                val resumedAtMillis = try {
-                    journalQueue.drain()
+                val resumedAtMillis = clock.now().toEpochMilli()
+                val goesOn = runtime.writeJournal("Resume failed") {
                     journal.reopenForAppending()
-                    clock.now().toEpochMilli().also { journal.resume(it) }
-                } catch (error: TrackJournalException) {
-                    runtime.fail(error.toStorageFailure("Resume failed"))
-                    null
+                    journal.resume(resumedAtMillis)
                 }
-                if (resumedAtMillis != null) activateResumedSession(resumedAtMillis)
+                if (goesOn) activateResumedSession(resumedAtMillis)
             }
         }
     }
@@ -332,7 +333,6 @@ internal class RecordingLifecycleSupport(
         return if (hasLiveDrawableLeg) {
             RecordingStopStep.resolve(hasDrawableLeg = true, holdsKeepsakes = holdsKeepsakes)
         } else {
-            autoPauseSupport.cancelRefresh()
             journalQueue.drain()
             runCatching {
                 val points = journal.loadSession()?.points.orEmpty()
@@ -715,13 +715,7 @@ internal class RecordingLifecycleSupport(
         }
         liveTrailMatcher.onAcceptedPoint(point, distanceDelta)
         journalQueue.enqueue {
-            try {
-                journal.append(point)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: TrackJournalException) {
-                runtime.fail(error.toStorageFailure("Failed to journal track point"))
-            }
+            runtime.writeJournal("Failed to journal track point") { journal.append(point) }
         }
         if (!applyEnergyProfileChange(isAutoPaused = false)) return
         runtime.publishSnapshots()
@@ -844,9 +838,9 @@ private class RecordingRegistrationGuard(
     }
 }
 
-private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long, byHiker: Boolean = false) {
+private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long) {
     try {
-        pause(atEpochMillis, byHiker)
+        pause(atEpochMillis)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: TrackJournalException) {

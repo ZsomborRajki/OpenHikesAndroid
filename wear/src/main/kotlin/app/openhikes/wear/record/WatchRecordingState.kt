@@ -1,7 +1,6 @@
 package app.openhikes.wear.record
 
 import androidx.annotation.StringRes
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.R
 
 /**
@@ -41,15 +40,15 @@ enum class WatchStartRefusal {
 /** How a Stop ended. */
 sealed interface WatchStopOutcome {
     /** On the watch's disk, waiting for the phone or already sent. */
-    data class Kept(val walkId: String, val distanceMeters: Double, val distanceUnit: DistanceUnit) :
-        WatchStopOutcome
+    data class Kept(val walkId: String, val distanceMeters: Double) : WatchStopOutcome
 
     /** Too short to keep: nothing was saved, and the journal is gone. */
     data object TooShort : WatchStopOutcome
 }
 
 /**
- * The hike this watch records on its own, as every surface on the watch draws it.
+ * The hike this watch records on its own, as every surface on the watch draws it, in meters: the unit
+ * is [WatchDistanceUnitSource]'s.
  */
 sealed interface WatchRecordingState {
     /** The journal has not been read yet this run. */
@@ -66,7 +65,6 @@ sealed interface WatchRecordingState {
         val walkId: String,
         val clock: WatchWalkClock,
         val distanceMeters: Double,
-        val distanceUnit: DistanceUnit,
         val trailName: String?,
         val hasFix: Boolean,
         /** [app.openhikes.core.model.WatchRecordingSession.climbMeters]: `null` while the watch cannot say. */
@@ -119,7 +117,6 @@ sealed interface WatchRecordingState {
      */
     data class Interrupted(
         val distanceMeters: Double,
-        val distanceUnit: DistanceUnit,
         val stoppedAtEpochMillis: Long,
         val refusal: WatchStartRefusal? = null,
         val discardFailed: Boolean = false,
@@ -142,8 +139,7 @@ sealed interface WatchRecordingState {
      * Stopped, but the walk could not be written (the watch's storage is full). Its journal is
      * kept, so nothing is lost until the hiker discards it.
      */
-    data class Unsaved(val distanceMeters: Double, val distanceUnit: DistanceUnit, val discardFailed: Boolean = false) :
-        WatchRecordingState
+    data class Unsaved(val distanceMeters: Double, val discardFailed: Boolean = false) : WatchRecordingState
 }
 
 /**
