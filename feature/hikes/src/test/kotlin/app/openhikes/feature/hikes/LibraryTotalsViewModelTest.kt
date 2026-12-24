@@ -1,6 +1,8 @@
 package app.openhikes.feature.hikes
 
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.Hike
@@ -31,6 +33,23 @@ import org.junit.Test
 class LibraryTotalsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun aLibraryThatCouldNotBeOpenedHasNoTotalsRatherThanNone() = runTest {
+        val viewModel = LibraryTotalsViewModel(
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = TestClock(Instant.parse("2026-06-15T12:00:00Z")),
+            zoneIdProvider = { ZoneOffset.UTC },
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().loadState).isEqualTo(LibraryTotalsLoadState.Unavailable)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun computesTotalsReflectsUnitChangesAndGuardsDeletedRecordOpens() = runTest {

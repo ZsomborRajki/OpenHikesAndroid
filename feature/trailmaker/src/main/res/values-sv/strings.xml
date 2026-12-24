@@ -55,6 +55,10 @@
     <string name="trail_refusal_not_saved_title">Leden kunde inte sparas.</string>
     <string name="trail_refusal_not_saved_message">Det du ritade har inte gått förlorat. Kontrollera att enheten har lagringsutrymme tillgängligt och spara sedan igen.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Den här leden är inte sparad än.</string>
+    <string name="trail_path_warning_message">En del av den följer ingen kartlagd stig.</string>
+    <string name="trail_path_warning_save_anyway">Spara ändå</string>
+    <string name="trail_path_warning_show_on_map">Visa på kartan</string>
     <string name="trail_close_failure_keep_title">Det gick inte att behålla leden till senare.</string>
     <string name="trail_close_failure_keep_message">Din ritning finns kvar här. Kontrollera att enheten har ledigt lagringsutrymme och försök igen.</string>
     <string name="trail_close_failure_discard_title">Det gick inte att radera leden.</string>

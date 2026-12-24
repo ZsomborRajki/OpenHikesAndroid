@@ -54,6 +54,10 @@
     <string name="trail_refusal_not_saved_title">このトレイルを保存できませんでした。</string>
     <string name="trail_refusal_not_saved_message">描いた内容は失われていません。デバイスに空き容量があることを確認してから、もう一度保存してください。</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">このトレイルはまだ保存されていません。</string>
+    <string name="trail_path_warning_message">一部が登録された道に沿っていません。</string>
+    <string name="trail_path_warning_save_anyway">このまま保存</string>
+    <string name="trail_path_warning_show_on_map">マップに表示</string>
     <string name="trail_close_failure_keep_title">トレイルの下書きを残せませんでした</string>
     <string name="trail_close_failure_keep_message">描いたルートはまだこの画面にあります。デバイスの空き容量を確認して、もう一度お試しください。</string>
     <string name="trail_close_failure_discard_title">このトレイルを破棄できませんでした</string>

@@ -21,6 +21,13 @@ fun HikeLibraryEmptyLightPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Hike Library Unavailable Light", showBackground = true, widthDp = 411, heightDp = 640)
+@Composable
+fun HikeLibraryUnavailableLightPreview() {
+    HikeLibraryPreviewSurface(uiState = HikeLibraryUiState(isLibraryUnavailable = true), darkTheme = false)
+}
+
+@PreviewTest
 @Preview(name = "Hike Library Populated Light", showBackground = true, widthDp = 411, heightDp = 640)
 @Composable
 fun HikeLibraryPopulatedLightPreview() {

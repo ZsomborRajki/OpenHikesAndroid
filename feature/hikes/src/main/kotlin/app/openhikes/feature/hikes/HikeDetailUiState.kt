@@ -89,6 +89,8 @@ data class HikeDetailUiState(
     val showEndWalkRefusedDialog: Boolean = false,
     val showStartWalkRefusedDialog: Boolean = false,
     val isLoaded: Boolean = false,
+    /** This launch could not open the saved hikes, so what is not here is not gone. */
+    val isLibraryUnavailable: Boolean = false,
     val isRenaming: Boolean = false,
     val titleDraft: String = "",
     val showDeleteDialog: Boolean = false,

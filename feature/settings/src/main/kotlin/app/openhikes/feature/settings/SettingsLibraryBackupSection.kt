@@ -56,7 +56,7 @@ private val DismissMinHeight = 48.dp
 @Composable
 internal fun SettingsLibraryBackupSection(
     state: LibraryBackupState,
-    hasHikes: Boolean,
+    library: LibraryToBackUp,
     onBackUpLibrary: () -> Unit,
     onRestoreLibrary: () -> Unit,
     onDismissOutcome: () -> Unit,
@@ -76,9 +76,13 @@ internal fun SettingsLibraryBackupSection(
         LibraryBackupActionRow(
             title = stringResource(R.string.settings_backup_title),
             summary = stringResource(
-                if (hasHikes) R.string.settings_backup_summary else R.string.settings_backup_summary_empty
+                when (library) {
+                    LibraryToBackUp.READING, LibraryToBackUp.HAS_HIKES -> R.string.settings_backup_summary
+                    LibraryToBackUp.EMPTY -> R.string.settings_backup_summary_empty
+                    LibraryToBackUp.UNAVAILABLE -> R.string.settings_library_unavailable_error
+                }
             ),
-            enabled = isIdle && hasHikes,
+            enabled = isIdle && library == LibraryToBackUp.HAS_HIKES,
             onClick = onBackUpLibrary,
             testTag = OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY
         )
@@ -86,7 +90,7 @@ internal fun SettingsLibraryBackupSection(
         LibraryBackupActionRow(
             title = stringResource(R.string.settings_restore_title),
             summary = stringResource(R.string.settings_restore_summary),
-            enabled = isIdle,
+            enabled = isIdle && library != LibraryToBackUp.UNAVAILABLE,
             onClick = onRestoreLibrary,
             testTag = OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY
         )

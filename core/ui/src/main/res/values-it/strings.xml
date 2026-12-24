@@ -286,4 +286,5 @@
     <string name="route_shape_loop">Ad anello</string>
     <string name="route_shape_out_and_back">Andata e ritorno</string>
     <string name="route_shape_point_to_point">Lineare</string>
+    <string name="library_unavailable_notice">OpenHikes non ha potuto aprire le escursioni salvate. Le escursioni salvate non sono state toccate.</string>
 </resources>

@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Не вдалося зберегти цю стежку.</string>
     <string name="trail_refusal_not_saved_message">Ваш малюнок не втрачено. Переконайтеся, що на пристрої є вільне місце, а потім збережіть ще раз.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Цю стежку ще не збережено.</string>
+    <string name="trail_path_warning_message">Частина стежки не йде доріжкою, нанесеною на карту.</string>
+    <string name="trail_path_warning_save_anyway">Усе одно зберегти</string>
+    <string name="trail_path_warning_show_on_map">Показати на карті</string>
     <string name="trail_search_placeholder">Пошук місця</string>
     <string name="trail_search_cancel">Скасувати</string>
     <string name="trail_search_recents_header">Недавні</string>

@@ -33,8 +33,20 @@ data class HikeLibraryUiState(
     val importSummary: GpxImportBatchSummary? = null,
     val trackChoice: GpxTrackChoiceState? = null,
     val actionError: String? = null,
-    val pendingDeleteHike: HikeSummary? = null
-)
+    val pendingDeleteHike: HikeSummary? = null,
+    /** Whether the library has been read. Until then, that no hike is here says nothing about it. */
+    val isLoaded: Boolean = true,
+    /** This launch could not open the saved hikes, so what is not here is not gone. */
+    val isLibraryUnavailable: Boolean = false
+) {
+    /** How many hikes are saved, or null while that is not known or cannot be known. */
+    val savedHikeCount: Int?
+        get() = hikes.size.takeIf { isLoaded && !isLibraryUnavailable }
+
+    /** Whether the page has only that the saved hikes could not be opened to show under its header. */
+    val showsLibraryNotice: Boolean
+        get() = isLibraryUnavailable && hikes.isEmpty()
+}
 
 /**
  * What a finished import has to say: how many hikes it made of how many tracks, and what it left

@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Dit pad kon niet worden bewaard.</string>
     <string name="trail_refusal_not_saved_message">Je tekening is niet verloren. Controleer of er opslagruimte beschikbaar is op het apparaat en bewaar opnieuw.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Dit pad is nog niet bewaard.</string>
+    <string name="trail_path_warning_message">Een deel ervan volgt geen pad dat in kaart is gebracht.</string>
+    <string name="trail_path_warning_save_anyway">Bewaar toch</string>
+    <string name="trail_path_warning_show_on_map">Toon op kaart</string>
     <string name="trail_search_placeholder">Zoek een plaats</string>
     <string name="trail_search_cancel">Annuleer</string>
     <string name="trail_search_recents_header">Recent</string>

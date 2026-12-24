@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Не удалось сохранить эту тропу.</string>
     <string name="trail_refusal_not_saved_message">Ваш рисунок не потерян. Убедитесь, что на устройстве есть свободное место, и сохраните снова.</string>
     <string name="trail_refusal_ok">ОК</string>
+    <string name="trail_path_warning_title">Эта тропа еще не сохранена.</string>
+    <string name="trail_path_warning_message">Часть тропы не идет по дорожке, нанесенной на карту.</string>
+    <string name="trail_path_warning_save_anyway">Все равно сохранить</string>
+    <string name="trail_path_warning_show_on_map">Показать на карте</string>
     <string name="trail_search_placeholder">Поиск места</string>
     <string name="trail_search_cancel">Отменить</string>
     <string name="trail_search_recents_header">Недавние</string>

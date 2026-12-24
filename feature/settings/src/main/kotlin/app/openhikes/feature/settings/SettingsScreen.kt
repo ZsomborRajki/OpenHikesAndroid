@@ -260,7 +260,7 @@ fun SettingsCategoryScreen(
             )
             SettingsCategory.BACKUP -> SettingsLibraryBackupSection(
                 state = libraryBackup(),
-                hasHikes = uiState.hasHikes,
+                library = uiState.libraryToBackUp,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome,
