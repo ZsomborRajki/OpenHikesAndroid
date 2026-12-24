@@ -3,6 +3,7 @@ package app.openhikes.shell
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraState
@@ -28,6 +29,7 @@ import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
@@ -48,6 +50,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -78,9 +81,12 @@ class MapShellSelectedRouteTest {
         FakeHikeRepository(listOf(hike(lake, 47.70), hike(ridge, 47.80), hike(gorge, 47.90)))
     )
     private val claims = MapClaimCoordinator()
+    private val walkController = FakeTrailWalkController()
 
     /** Every state the map was given, the one from before anything was read left out. */
     private val drawn = mutableListOf<MapOverlayState>()
+    private var beforeAnythingWasRead: MapOverlayState? = null
+    private lateinit var mapOnScreen: Job
 
     @Test
     fun aLaunchWithNoHikeSelectedReadsNoRoute() = runTest {
@@ -121,7 +127,11 @@ class MapShellSelectedRouteTest {
         assertThat(route.pointCount).isEqualTo(POINTS)
         // Nothing but the shape and the way across the pause is new.
         assertThat(
-            route.copy(walkedSegments = standIn.walkedSegments, pausedSegments = standIn.pausedSegments)
+            route.copy(
+                walkedSegments = standIn.walkedSegments,
+                pausedSegments = standIn.pausedSegments,
+                isStandIn = true
+            )
         ).isEqualTo(standIn)
         assertThat(standIn.isSelected).isTrue()
         assertThat(standIn.linePattern).isEqualTo(RouteLinePattern.DASHED)
@@ -256,6 +266,73 @@ class MapShellSelectedRouteTest {
     }
 
     @Test
+    fun aStartThatRestoresASelectionDrawsTheLinesBeforeTheRouteHasBeenRead() = runTest {
+        val slow = library.holdRoute(ridge)
+        claims.registerClaim(MapClaim(HikeDetailRoute(ridge), depth = 1, selectedHikeId = ridge))
+
+        startShell()
+
+        assertThat(drawn.last().libraryLines.map { it.hikeId }).containsExactly(lake, gorge)
+        assertThat(drawn.last().routes.single().hikeId).isEqualTo(ridge)
+        assertThat(drawn.last().routes.single().isStandIn).isTrue()
+
+        slow.complete(Unit)
+        advanceUntilIdle()
+        assertThat(drawn.last().routes.single().pointCount).isEqualTo(POINTS)
+        assertEachIsAlwaysDrawnOnce()
+    }
+
+    @Test
+    fun aMapBackFromTheBackgroundKeepsTheFullRouteAndItsShadingWhileTheyAreReadAgain() = runTest {
+        library.stored.restoreHikeForTest(hike(lake, 47.70, metersUpPerPoint = 3.0))
+        val shell = startShell()
+        select(lake)
+        val before = drawn.last()
+        assertThat(before.routes.single().pointCount).isEqualTo(POINTS)
+        assertThat(before.routes.single().shadedStretches).isNotEmpty()
+
+        // Long enough away that the map stops reading, and back while the library is slow.
+        mapOnScreen.cancel()
+        advanceUntilIdle()
+        val slow = library.holdRoute(lake)
+        drawn.clear()
+        putOnScreen(shell)
+        assertThat(library.routesRead).containsExactly(lake, lake)
+        assertThat(drawn.toSet()).containsExactly(before)
+
+        slow.complete(Unit)
+        advanceUntilIdle()
+        assertThat(drawn.last()).isEqualTo(before)
+        drawn.forEach { assertThat(it.routes.single().pointCount).isEqualTo(POINTS) }
+    }
+
+    @Test
+    fun theTimeLeftWaitsForTheFullRouteItStandsOn() = runTest {
+        // So short that its thinned line is the route itself.
+        val short = hike(HikeId("short"), 48.0, points = 3)
+        library.stored.restoreHikeForTest(short)
+        val shell = startShell()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { shell.mapWalkTimeLeft.collect {} }
+        listOf(lake, short.id).forEach { walked ->
+            walkController.setProgress(
+                TrailWalkProgressState(
+                    hikeId = walked,
+                    timeLeftMark = WalkTimeLeftMark(walked, GeoCoordinate(47.72, 12.80), 60.0 * 60)
+                )
+            )
+            val slow = library.holdRoute(walked)
+
+            select(walked)
+            assertThat(drawn.last().routes.single().hikeId).isEqualTo(walked)
+            assertThat(shell.mapWalkTimeLeft.value).isNull()
+
+            slow.complete(Unit)
+            advanceUntilIdle()
+            assertThat(shell.mapWalkTimeLeft.value?.hikeId).isEqualTo(walked)
+        }
+    }
+
+    @Test
     fun aPauseIsAGapInTheThinnedLineAndInTheRouteOfTheSelectedHike() = runTest {
         startShell()
         val slow = library.holdRoute(lake)
@@ -281,8 +358,19 @@ class MapShellSelectedRouteTest {
         select(lake)
 
         assertThat(shell.defaultAddPlaceCoordinate(lake)).isEqualTo(middle)
-        // Of a hike that is not on the map, the map's own center.
-        assertThat(shell.defaultAddPlaceCoordinate(ridge)).isEqualTo(shell.latestCameraState.value.center)
+        // Of a hike the library does not hold, the map's own center.
+        assertThat(shell.defaultAddPlaceCoordinate(HikeId("gone"))).isEqualTo(shell.latestCameraState.value.center)
+    }
+
+    @Test
+    fun aNewPlaceStartsOnTheThinnedLineUntilTheFullRouteHasBeenRead() = runTest {
+        val shell = startShell()
+        library.holdRoute(lake)
+
+        select(lake)
+
+        val thinned = LibraryLineOutline.runs(hike(lake, 47.70).route).flatten()
+        assertThat(shell.defaultAddPlaceCoordinate(lake)).isEqualTo(thinned[thinned.size / 2])
     }
 
     private fun assertEachIsAlwaysDrawnOnce() {
@@ -311,14 +399,19 @@ class MapShellSelectedRouteTest {
 
     private fun TestScope.startShell(): MapShellViewModel {
         val shell = createShellViewModel()
-        val beforeAnythingWasRead = shell.chromeUiState.value.overlayState
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+        beforeAnythingWasRead = shell.chromeUiState.value.overlayState
+        putOnScreen(shell)
+        return shell
+    }
+
+    /** Shows the map, and keeps what it draws in [drawn], until [mapOnScreen] is cancelled. */
+    private fun TestScope.putOnScreen(shell: MapShellViewModel) {
+        mapOnScreen = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             shell.chromeUiState.collect { chrome ->
                 if (chrome.overlayState !== beforeAnythingWasRead) drawn += chrome.overlayState
             }
         }
         advanceUntilIdle()
-        return shell
     }
 
     private fun createShellViewModel() = MapShellViewModel(
@@ -328,7 +421,7 @@ class MapShellSelectedRouteTest {
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
         mapClaimCoordinator = claims,
         recordingController = FakeRecordingController(),
-        trailWalkController = FakeTrailWalkController(),
+        trailWalkController = walkController,
         routeHighlightState = RouteHighlightState(),
         walkOverlayState = WalkOverlayState(),
         routeEditOverlayState = RouteEditOverlayState(),
@@ -350,7 +443,7 @@ class MapShellSelectedRouteTest {
     )
 
     /** A straight way north with a pause in it, whose middle point its thinned line leaves out. */
-    private fun hike(id: HikeId, latitude: Double) = Hike(
+    private fun hike(id: HikeId, latitude: Double, points: Int = POINTS, metersUpPerPoint: Double? = null) = Hike(
         id = id,
         title = id.value,
         distanceMeters = 2_000.0,
@@ -359,10 +452,11 @@ class MapShellSelectedRouteTest {
         routeBorderHex = RouteBorder.WHITE_HEX,
         routeWidthDp = 5.5,
         linePattern = RouteLinePattern.DASHED,
-        route = List(POINTS) { index ->
+        route = List(points) { index ->
             RouteCoordinate(
                 latitude = latitude + index * 0.0001,
                 longitude = 12.80,
+                elevationMeters = metersUpPerPoint?.let { it * index },
                 boundary = RouteBoundary.PAUSED.takeIf { index == PAUSE_AT }
             )
         }
@@ -383,6 +477,12 @@ class MapShellSelectedRouteTest {
 
         override val libraryLines: Flow<List<LibraryLine>> = holdsLines.flatMapLatest { held ->
             if (held) emptyFlow() else stored.libraryLines
+        }
+
+        /** The hike's page and its shading read the same route, so they wait for it too. */
+        override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+            heldRoutes[hikeId]?.await()
+            emitAll(stored.observeHike(hikeId))
         }
 
         override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = flow {
