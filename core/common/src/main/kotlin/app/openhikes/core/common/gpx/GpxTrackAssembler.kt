@@ -26,15 +26,15 @@ internal object GpxTrackAssembler {
     ): GpxTrack {
         val route = buildRoute(segments)
         return GpxTrack(
-            name = nonEmpty(words.name) ?: nonEmpty(document.metadataName),
+            name = nonEmpty(words.name) ?: nonEmpty(document.fileWords.name),
             trackDescription = BoundedText.bounded(
-                nonEmpty(words.description) ?: nonEmpty(words.comment) ?: nonEmpty(document.metadataDescription),
+                nonEmpty(words.description) ?: nonEmpty(words.comment) ?: nonEmpty(document.fileWords.description),
                 TextBound.NOTES
             ),
-            author = BoundedText.bounded(document.metadataAuthor, TextBound.CREDIT),
-            keywords = BoundedText.bounded(document.metadataKeywords, TextBound.KEYWORDS),
+            author = BoundedText.bounded(document.fileWords.author, TextBound.CREDIT),
+            keywords = BoundedText.bounded(document.fileWords.keywords, TextBound.KEYWORDS),
             // The file's own time only for a line with no clock, such as a planned route.
-            startTimeEpochMillis = firstTime(segments) ?: document.metadataTimeEpochMillis,
+            startTimeEpochMillis = firstTime(segments) ?: document.fileWords.timeEpochMillis,
             route = route,
             distanceMeters = RouteGeometry.routeLengthMeters(route),
             places = places,
@@ -66,8 +66,8 @@ internal object GpxTrackAssembler {
                     nonEmpty(words.description) ?: nonEmpty(words.comment),
                     TextBound.NOTES
                 ),
-                author = BoundedText.bounded(document.metadataAuthor, TextBound.CREDIT),
-                keywords = BoundedText.bounded(document.metadataKeywords, TextBound.KEYWORDS),
+                author = BoundedText.bounded(document.fileWords.author, TextBound.CREDIT),
+                keywords = BoundedText.bounded(document.fileWords.keywords, TextBound.KEYWORDS),
                 startTimeEpochMillis = firstTime(segments),
                 route = route,
                 distanceMeters = RouteGeometry.routeLengthMeters(route),
@@ -87,7 +87,7 @@ internal object GpxTrackAssembler {
 
     /**
      * When a timed track began, and so its hike's date, whether it is alone in its file or one of
-     * several. The file's `<metadata>` time is not it: GPX makes that the moment the file was
+     * several. The file's own time ([FileWords]) is not it: GPX makes that the moment the file was
      * written, which put a New Year's Eve walk exported in June in June, while the History and
      * Totals, which read the line's first time, had it in December.
      */
