@@ -5,6 +5,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
@@ -250,6 +251,10 @@ data class TrailMakerUiState(
     val isSaving: Boolean = false,
     val isClosing: Boolean = false,
     val closeFailure: TrailDraftCloseFailure? = null,
+    /** The trail is saved as this hike, for the screen to open and then say so. */
+    val savedHikeId: HikeId? = null,
+    /** Trail Maker is done without a hike to open: the screen closes and then says so. */
+    val closeCompleted: Boolean = false,
     /**
      * A save or a close stopped with the drawing still here, and the screen has yet to show why: a
      * request that waited for it stays to see that. One made later leaves as Back does.
@@ -269,8 +274,8 @@ data class TrailMakerUiState(
     val places: TrailMakerPlacesState = TrailMakerPlacesState()
 ) {
     /**
-     * A save or a close is under way. A save still waiting for paths would end with the screen, and
-     * a refusal would have nowhere to show, so Back waits for it.
+     * A save or a close is under way, or done with the screen still to go. A save waiting for paths
+     * would end with the screen, and a refusal would have nowhere to show, so Back waits for it.
      */
     val holdsBack: Boolean
         get() = isSaving || isClosing

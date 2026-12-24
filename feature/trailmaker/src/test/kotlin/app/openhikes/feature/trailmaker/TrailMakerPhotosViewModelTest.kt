@@ -12,7 +12,6 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailDraftRefusal
@@ -279,11 +278,10 @@ class TrailMakerPhotosViewModelTest {
         val staged = requireNotNull(photoPinFile(lakeshore.pageId))
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
-        assertThat(savedId).isNotNull()
+        assertThat(viewModel.uiState.value.savedHikeId).isNotNull()
         val kept = hikeRepository.drawnTrailCommonsPhotos
         assertThat(kept.map { it.pageId }).containsExactly(lakeshore.pageId)
         assertThat(kept.single().credit).isEqualTo(lakeshore.credit)
@@ -303,7 +301,7 @@ class TrailMakerPhotosViewModelTest {
         hikeRepository.nextDrawnTrailSaveFailure = IOException("disk full")
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.refusal).isEqualTo(TrailDraftRefusal.NOT_SAVED)
@@ -321,7 +319,7 @@ class TrailMakerPhotosViewModelTest {
         advanceUntilIdle()
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
         assertThat(hikeRepository.drawnTrailCommonsPhotos).isEmpty()

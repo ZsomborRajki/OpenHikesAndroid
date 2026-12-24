@@ -149,6 +149,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     var isRouting: Boolean = false
     var isMakingStep: Boolean = false
     var isSaving: Boolean = false
+    var saveCompleted: Boolean = false
     var showRevertDialog: Boolean = false
     var refusal: RouteEditRefusal? = null
 
@@ -561,6 +562,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             canFollowTrails = canFollowTrails,
             isRouting = isRouting,
             isSaving = isSaving,
+            saveCompleted = saveCompleted,
             isLoop = isLoop,
             canStartLoopAtCut = canStartLoopAtCut,
             keptEndsMeet = endsMeet,
