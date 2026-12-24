@@ -393,9 +393,9 @@ data class WeatherSnapshot(
      * that replaced the same one as [warning] did counts too: the authority split that one in two.
      */
     fun standingIssuesOf(warning: OpenedWeatherWarning, asOfEpochMillis: Long): List<WeatherAlertSummary> {
-        val line = warning.alert.replacesIds.toSet() + warning.id
+        val issueIds = warning.issueIds
         return standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty()
-            .filter { alert -> alert.id == warning.id || alert.replacesIds.any(line::contains) }
+            .filter { alert -> alert.id == warning.id || alert.replacesIds.any(issueIds::contains) }
     }
 
     /**

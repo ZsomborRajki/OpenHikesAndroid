@@ -323,6 +323,56 @@ class DefaultWeatherRepositoryOpenWarningTest {
     }
 
     @Test
+    fun aWarningDowngradedBetweenHikesAlertsWhenItsGradeReturnsUnderTheSameId() = runTest {
+        val storm = WeatherTestFixtures.severeAlert("storm-1")
+        val repo = repository(backgroundScope)
+        warnOf(storm)
+        walkUnder(repo)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        checkAgain(repo, storm.copy(severity = WeatherAlertSeverity.MODERATE))
+        checkAgain(repo, storm)
+        assertThat(notifier.postedAlerts).hasSize(1)
+
+        walkUnder(repo)
+
+        assertThat(notifier.showing?.id).isEqualTo("storm-1")
+        assertThat(notifier.postedAlerts).hasSize(2)
+    }
+
+    @Test
+    fun aWarningDowngradedBetweenHikesAlertsWhenASevereIssueNamesOnlyTheFirst() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
+        walkUnder(repo)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        checkAgain(repo, advisory("advisory-1", replacing = "storm-1"))
+        checkAgain(repo, WeatherTestFixtures.severeAlert("storm-2", replacesIds = listOf("storm-1")))
+        assertThat(notifier.postedAlerts).hasSize(1)
+
+        walkUnder(repo)
+
+        assertThat(notifier.postedAlerts.map { it.first.id }).containsExactly("storm-1", "storm-2").inOrder()
+    }
+
+    @Test
+    fun anOpenedWarningDowngradedSinceAlertsAgainOnAHikeStartedLater() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(WeatherTestFixtures.severeAlert("storm-1"))
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        checkAgain(repo, advisory("advisory-1", replacing = "storm-1"))
+        checkAgain(repo, WeatherTestFixtures.severeAlert("storm-2", replacesIds = listOf("storm-1")))
+
+        // Another hike, whose watch learns only now what was opened before.
+        repo.updateAlertSession(WeatherAlertSession.Recording)
+        repo.pinToHiker(trailhead)
+        runCurrent()
+
+        assertThat(notifier.postedAlerts.map { it.first.id }).containsExactly("storm-1", "storm-2").inOrder()
+    }
+
+    @Test
     fun aTapOnTheIssueJustReplacedCountsForItsUpdateToo() = runTest {
         val repo = repository(backgroundScope)
         warnOf(WeatherTestFixtures.severeAlert("storm-1"))

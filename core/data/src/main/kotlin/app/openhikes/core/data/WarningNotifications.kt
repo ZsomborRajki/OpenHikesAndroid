@@ -15,8 +15,9 @@ import kotlinx.coroutines.launch
  * What became of the warnings [DefaultWeatherRepository] announced: which were opened from their
  * notification, and the one notification that may still be up.
  *
- * Every subject's watch is told of an opened warning, also one made later: after a process restart no
- * watch remembers what an earlier one announced. The last posted warning is kept in [store] for the
+ * Every subject's watch is told of an opened warning, and of one downgraded below the grade that
+ * interrupts, also a watch made later: after a process restart none remembers what an earlier one
+ * announced. The last posted warning is kept in [store] for the
  * same reason. Used from the repository's command loop alone.
  */
 internal class WarningNotifications(
@@ -81,8 +82,19 @@ internal class WarningNotifications(
         if (!last.warning.standsAt(now, listOf(reading))) {
             withdraw()
         } else if (current.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) {
-            // Settled at its lower grade also with no hike under way, so an upgrade is news again.
-            remember(current, watches)
+            // Also with no hike under way, when no watch sees the lower grade.
+            val issueIds = last.warning.issueIds + current.issueIds
+            watches.forEach { it.forget(issueIds) }
+            // Lowered rather than removed, because [openedSince] counts them.
+            opened.replaceAll {
+                if (it.id in
+                    issueIds
+                ) {
+                    it.copy(alert = it.alert.copy(severity = current.severity))
+                } else {
+                    it
+                }
+            }
             withdraw()
         } else if (!last.isRead) {
             follow(current)

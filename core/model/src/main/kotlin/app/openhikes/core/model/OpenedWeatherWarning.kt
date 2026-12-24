@@ -22,6 +22,10 @@ data class OpenedWeatherWarning(
     val severity: WeatherAlertSeverity
         get() = alert.severity
 
+    /** This issue and the earlier ones it replaces. */
+    val issueIds: Set<String>
+        get() = alert.replacesIds.toSet() + id
+
     /**
      * When it is over as far as the device knows without another check: at the end the authority
      * gave, or a day after the check when there is no end after it, for want of one or because the
