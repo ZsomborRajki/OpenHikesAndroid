@@ -43,7 +43,7 @@ class CommunityOutageWordsTest {
             CuratedTrailOutage.OFFLINE to
                 listOf("You’re offline", "Connect to the internet or download this country in Offline Maps."),
             CuratedTrailOutage.DATA_SAVER to
-                listOf("Data Saver is on", "Turn off Data Saver or download this country in Offline Maps."),
+                listOf("Data Saver is on", "Turn off Data Saver or connect to Wi-Fi, then try again."),
             CuratedTrailOutage.RATE_LIMITED to
                 listOf("OpenStreetMap is busy right now", "Wait a moment and try searching this area again."),
             CuratedTrailOutage.UNAVAILABLE to
@@ -77,7 +77,7 @@ class CommunityOutageWordsTest {
             CuratedTrailOutage.OFFLINE to
                 listOf("You’re offline", "Connect to the internet or download this country in Offline Maps."),
             CuratedTrailOutage.DATA_SAVER to
-                listOf("Data Saver is on", "Turn off Data Saver or download this country in Offline Maps."),
+                listOf("Data Saver is on", "Turn off Data Saver or connect to Wi-Fi, then try again."),
             CuratedTrailOutage.RATE_LIMITED to
                 listOf("OpenStreetMap is busy right now", "Wait a moment and try again."),
             CuratedTrailOutage.UNAVAILABLE to

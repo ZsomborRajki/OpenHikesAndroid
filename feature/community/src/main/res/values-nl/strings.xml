@@ -17,7 +17,7 @@
     <string name="community_outage_offline_title">Je bent offline</string>
     <string name="community_outage_offline_suggestion">Maak verbinding met internet of download dit land in Offline kaarten.</string>
     <string name="community_outage_data_saver_title">Databesparing staat aan</string>
-    <string name="community_outage_data_saver_suggestion">Zet Databesparing uit of download dit land in Offline kaarten.</string>
+    <string name="community_outage_data_saver_suggestion">Zet Databesparing uit of maak verbinding met wifi en probeer het dan opnieuw.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap is nu druk</string>
     <string name="community_outage_rate_limited_suggestion">Wacht even en zoek dan opnieuw in dit gebied.</string>
     <string name="community_outage_unavailable_title">Kon wandelingen van de community niet laden</string>

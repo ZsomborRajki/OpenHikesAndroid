@@ -17,7 +17,7 @@
     <string name="community_outage_offline_title">Você está off-line</string>
     <string name="community_outage_offline_suggestion">Conecte-se à internet ou baixe este país em Mapas Off-line.</string>
     <string name="community_outage_data_saver_title">A Economia de dados está ativada</string>
-    <string name="community_outage_data_saver_suggestion">Desative a Economia de dados ou baixe este país em Mapas Off-line.</string>
+    <string name="community_outage_data_saver_suggestion">Desative a Economia de dados ou conecte-se ao Wi-Fi e depois tente novamente.</string>
     <string name="community_outage_rate_limited_title">O OpenStreetMap está sobrecarregado agora</string>
     <string name="community_outage_rate_limited_suggestion">Aguarde um momento e busque nesta área de novo.</string>
     <string name="community_outage_unavailable_title">Não foi possível carregar as trilhas da comunidade</string>

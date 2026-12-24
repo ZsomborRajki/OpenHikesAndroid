@@ -18,7 +18,7 @@
     <string name="community_outage_offline_title">You’re offline</string>
     <string name="community_outage_offline_suggestion">Connect to the internet or download this country in Offline Maps.</string>
     <string name="community_outage_data_saver_title">Data Saver is on</string>
-    <string name="community_outage_data_saver_suggestion">Turn off Data Saver or download this country in Offline Maps.</string>
+    <string name="community_outage_data_saver_suggestion">Turn off Data Saver or connect to Wi-Fi, then try again.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap is busy right now</string>
     <string name="community_outage_rate_limited_suggestion">Wait a moment and try searching this area again.</string>
     <string name="community_outage_unavailable_title">Couldn’t load community hikes</string>

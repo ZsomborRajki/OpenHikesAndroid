@@ -17,7 +17,7 @@
     <string name="community_outage_offline_title">Du bist offline</string>
     <string name="community_outage_offline_suggestion">Stelle eine Internetverbindung her oder lade dieses Land unter „Offlinekarten“ herunter.</string>
     <string name="community_outage_data_saver_title">Datensparmodus ist aktiv</string>
-    <string name="community_outage_data_saver_suggestion">Deaktiviere den Datensparmodus oder lade dieses Land unter „Offlinekarten“ herunter.</string>
+    <string name="community_outage_data_saver_suggestion">Deaktiviere den Datensparmodus oder verbinde dich mit einem WLAN und versuche es dann erneut.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap ist gerade ausgelastet</string>
     <string name="community_outage_rate_limited_suggestion">Warte einen Moment und suche dann erneut in diesem Bereich.</string>
     <string name="community_outage_unavailable_title">Community-Wanderungen konnten nicht geladen werden</string>
