@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Geri taşı</string>
     <string name="trail_draft_dropped_pin_description">Eklenmiş İğne</string>
     <string name="trail_draft_stop_pin_open_action">Durak ayrıntılarını göster</string>
+    <string name="trail_photo_pin_close_action">Fotoğrafı kapat</string>
     <string name="trail_place_placeholder_description">Yeni yerin konumu</string>
     <string name="map_walk_time_left">%1$s kaldı</string>
 </resources>

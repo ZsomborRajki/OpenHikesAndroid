@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +68,7 @@ private val PhotoCalloutCardElevation = 6.dp
 internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
     trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
     interactionHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+    tapOrder: MapTapOrder,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     sheetTopProvider: () -> Float
@@ -82,7 +84,10 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
         overlay = current,
         targets = targets,
         usablePadding = usablePadding,
-        onTapPin = { pinId -> currentHandlerProvider()?.onTapPhotoPin(pinId) },
+        onTapPin = { pinId ->
+            tapOrder.onPhotoPinTapped()
+            currentHandlerProvider()?.onTapPhotoPin(pinId)
+        },
         placement = { coordinate ->
             Modifier.placedAt(
                 position = Position(longitude = coordinate.longitude, latitude = coordinate.latitude),
@@ -152,7 +157,11 @@ internal fun PhotoPinTarget(
                 usablePadding = usablePadding,
                 label = item.spokenLabel
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (isSelected) stringResource(R.string.trail_photo_pin_close_action) else null,
+                onClick = onClick
+            )
             .semantics { selected = isSelected }
     ) {
         Surface(
