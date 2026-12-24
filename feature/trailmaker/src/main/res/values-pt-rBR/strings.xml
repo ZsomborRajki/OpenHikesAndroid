@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Não foi possível salvar esta trilha.</string>
     <string name="trail_refusal_not_saved_message">Seu desenho não foi perdido. Verifique se o dispositivo tem armazenamento disponível e salve novamente.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Esta trilha ainda não foi salva.</string>
+    <string name="trail_path_warning_message">Uma parte dela não segue um caminho mapeado.</string>
+    <string name="trail_path_warning_save_anyway">Salvar Mesmo Assim</string>
+    <string name="trail_path_warning_show_on_map">Mostrar no Mapa</string>
     <string name="trail_search_placeholder">Buscar um lugar</string>
     <string name="trail_search_cancel">Cancelar</string>
     <string name="trail_search_recents_header">Recentes</string>

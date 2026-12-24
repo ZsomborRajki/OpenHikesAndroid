@@ -191,6 +191,8 @@ class TrailMakerElevationViewModelTest {
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft(title))
         vm.onConfirmSave()
+        // The second leg was refused, which the save says before it goes on.
+        vm.onAction(TrailMakerAction.SaveWithoutPath)
         advanceUntilIdle()
         return vm.uiState.value.savedHikeId
     }

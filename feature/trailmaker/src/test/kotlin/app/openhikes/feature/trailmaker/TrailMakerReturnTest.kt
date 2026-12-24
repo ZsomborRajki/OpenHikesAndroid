@@ -1,6 +1,7 @@
 package app.openhikes.feature.trailmaker
 
 import android.os.Looper
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
@@ -214,6 +215,7 @@ class TrailMakerReturnTest {
         assertTrailMakerIsOpen()
         assertThat(navigator.backRequestedOn).isNull()
         assertThat(savedHikes()).isEmpty()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PATH_WARNING_DIALOG).assertIsDisplayed()
 
         // Seen now: the next request leaves the kept drawing as Back does.
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
@@ -322,6 +324,36 @@ class TrailMakerReturnTest {
     }
 
     @Test
+    fun aWarningThatCameUnderAnotherScreenWaitsUntilThatScreenIsLeft() {
+        router.handler = { ends, _ ->
+            gate.await()
+            TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        }
+        openTrailMaker()
+        saveTrail()
+        composeRule.runOnIdle { navigator.returnTo(askedHike) }
+        composeRule.waitForIdle()
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.savePathWarning != null }
+        val warning = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PATH_WARNING_DIALOG)
+
+        // Trail Maker is drawn under the hike's screen while the finger is still on its way.
+        previewBack()
+        warning.assertDoesNotExist()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        composeRule.waitForIdle()
+        warning.assertDoesNotExist()
+        assertThat(backStack.lastOrNull()).isEqualTo(askedHike)
+        assertThat(viewModel.uiState.value.hasUnseenStop).isTrue()
+
+        previewBack()
+        pressBack()
+        assertTrailMakerIsOpen()
+        warning.assertIsDisplayed()
+        assertThat(viewModel.uiState.value.hasUnseenStop).isFalse()
+    }
+
+    @Test
     fun aHikeDeletedFromAScreenOverTrailMakerIsNotOpenedAnyMore() {
         saveUnderAnotherScreen()
         val saved = savedHikes().single().id
@@ -426,6 +458,25 @@ class TrailMakerReturnTest {
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
     }
+
+    /** Half of a back gesture from the left edge, held there. */
+    private fun previewBack() {
+        composeRule.runOnIdle {
+            with(composeRule.activity.onBackPressedDispatcher) {
+                dispatchOnBackStarted(backEvent(progress = 0f))
+                dispatchOnBackProgressed(backEvent(progress = 0.5f))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_BACK).assertExists()
+    }
+
+    private fun backEvent(progress: Float) = BackEventCompat(
+        touchX = 0f,
+        touchY = 0f,
+        progress = progress,
+        swipeEdge = BackEventCompat.EDGE_LEFT
+    )
 
     private fun assertTrailMakerIsOpen() {
         composeRule.waitForIdle()

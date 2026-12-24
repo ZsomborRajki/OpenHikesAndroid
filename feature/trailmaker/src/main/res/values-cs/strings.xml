@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Tuto trasu se nepodařilo uložit.</string>
     <string name="trail_refusal_not_saved_message">Vaše kresba se neztratila. Zkontrolujte, zda je v zařízení volné úložiště, a uložte znovu.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Tato trasa ještě není uložená.</string>
+    <string name="trail_path_warning_message">Část trasy nevede po zmapované cestě.</string>
+    <string name="trail_path_warning_save_anyway">Přesto uložit</string>
+    <string name="trail_path_warning_show_on_map">Zobrazit na mapě</string>
     <string name="trail_search_placeholder">Hledat místo</string>
     <string name="trail_search_cancel">Zrušit</string>
     <string name="trail_search_recents_header">Nedávné</string>

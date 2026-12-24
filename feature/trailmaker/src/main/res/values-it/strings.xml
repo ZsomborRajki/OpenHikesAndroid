@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Impossibile salvare questo sentiero.</string>
     <string name="trail_refusal_not_saved_message">Il tuo disegno non è andato perso. Verifica che il dispositivo abbia spazio disponibile, poi salva di nuovo.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Questo sentiero non è ancora stato salvato.</string>
+    <string name="trail_path_warning_message">Una parte non segue un sentiero mappato.</string>
+    <string name="trail_path_warning_save_anyway">Salva comunque</string>
+    <string name="trail_path_warning_show_on_map">Mostra sulla mappa</string>
     <string name="trail_search_placeholder">Cerca un luogo</string>
     <string name="trail_search_cancel">Annulla</string>
     <string name="trail_search_recents_header">Recenti</string>

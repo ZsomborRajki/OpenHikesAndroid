@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Ezt az útvonalat nem sikerült menteni.</string>
     <string name="trail_refusal_not_saved_message">A rajza nem veszett el. Ellenőrizze, hogy van-e szabad tárhely a készüléken, majd mentsen újra.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Ez az útvonal még nincs mentve.</string>
+    <string name="trail_path_warning_message">Egy része nem követ feltérképezett utat.</string>
+    <string name="trail_path_warning_save_anyway">Mentés mindenképp</string>
+    <string name="trail_path_warning_show_on_map">Megjelenítés a térképen</string>
     <string name="trail_search_placeholder">Hely keresése</string>
     <string name="trail_search_cancel">Mégsem</string>
     <string name="trail_search_recents_header">Legutóbbiak</string>

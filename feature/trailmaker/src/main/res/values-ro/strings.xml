@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Nu s-a putut salva acest traseu.</string>
     <string name="trail_refusal_not_saved_message">Desenul dvs. nu s-a pierdut. Verificați dacă dispozitivul are spațiu de stocare disponibil, apoi salvați din nou.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Acest traseu nu este încă salvat.</string>
+    <string name="trail_path_warning_message">O parte din el nu urmează o potecă cartografiată.</string>
+    <string name="trail_path_warning_save_anyway">Salvați oricum</string>
+    <string name="trail_path_warning_show_on_map">Afișați pe hartă</string>
     <string name="trail_search_placeholder">Căutați un loc</string>
     <string name="trail_search_cancel">Anulați</string>
     <string name="trail_search_recents_header">Recente</string>

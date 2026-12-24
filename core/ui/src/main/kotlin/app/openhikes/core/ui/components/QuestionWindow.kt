@@ -20,8 +20,9 @@ import androidx.compose.ui.window.DialogProperties
 
 /**
  * A question or card the hiker has to answer or close before going on (the name asked for after
- * Stop, the Trail Maker's trail name and stop search), shown in a dialog window of its own over
- * the whole app: the map, its chrome and the sheet or side panel alike.
+ * Stop, the Trail Maker's trail name, stop search and the warning a save stops with), shown in a
+ * dialog window of its own over the whole app: the map, its chrome and the sheet or side panel
+ * alike.
  *
  * Why a window and not a scrim and card drawn in the screen, as these once were (#393): a card
  * drawn in the screen shares the screen's window and its one focus system, so a hardware
