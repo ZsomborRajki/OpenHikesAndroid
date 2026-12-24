@@ -816,7 +816,12 @@ decision diverges them:
   `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; every process start re-arms too.
   A walk starting on the trail, Follow turned off, the hike deleted, or the
   switch turned off clears the arming and stops the updates; notifications or
-  location taken back keep the arming and stop the updates.
+  location taken back keep the arming and stop the updates. The hiker is told
+  that the locations it checks are never sent anywhere, and Android's last known
+  location can be one of them: `LocationsKeptOnPhone` holds back whatever was
+  measured before the app came on screen while the switch is on, and before the
+  switch went off afterwards. `LocationFeed` and `HikerPositionFeed` ask it, so
+  a caller that sends a position on gets none of those, and waits for a fix.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

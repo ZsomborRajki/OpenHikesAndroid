@@ -1,6 +1,7 @@
 package app.openhikes.core.datastore
 
 import androidx.datastore.core.DataStore
+import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleChoice
 import app.openhikes.core.model.RouteColoring
@@ -78,9 +79,19 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
-    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+    /** Turned off, it keeps when: [at], in the same write, so neither is ever stored without the other. */
+    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean, at: DeviceMoment) {
         userPreferences.updateData { prefs ->
-            prefs.copy { backgroundTrailTrackingEnabled = enabled }
+            prefs.copy {
+                if (enabled) {
+                    clearBackgroundTrailTrackingOffElapsedMillis()
+                    clearBackgroundTrailTrackingOffBootCount()
+                } else if (backgroundTrailTrackingEnabled) {
+                    backgroundTrailTrackingOffElapsedMillis = at.elapsedRealtimeMillis
+                    backgroundTrailTrackingOffBootCount = at.bootCount
+                }
+                backgroundTrailTrackingEnabled = enabled
+            }
         }
     }
 
@@ -189,6 +200,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
     }
 }
 
+private fun UserPreferences.trackingOffAt(): DeviceMoment? = if (hasBackgroundTrailTrackingOffElapsedMillis()) {
+    DeviceMoment(backgroundTrailTrackingOffElapsedMillis, backgroundTrailTrackingOffBootCount)
+} else {
+    null
+}
+
 private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     showsHikingRoutes = if (hasShowsHikingRoutes()) {
         showsHikingRoutes
@@ -215,6 +232,7 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     savePhotosToLibrary = savePhotosToLibrary,
     savesHikesToHealthConnect = savesHikesToHealthConnect,
     backgroundTrailTrackingEnabled = backgroundTrailTrackingEnabled,
+    backgroundTrailTrackingOffAt = trackingOffAt(),
     mapStyleChoice = mapStyleId.takeIf { it.isNotBlank() }?.let { styleId ->
         MapStyleChoice(
             styleId = styleId,

@@ -131,6 +131,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -340,10 +341,12 @@ class MapShellViewModel internal constructor(
 
     // Only a fix that still says where the hiker is now may decide where the map opens: an hours-old
     // cache would open it on the last trailhead instead.
-    private val freshHikerCoordinate = if (usesHikerPosition) locationFeed.freshLastKnownCoordinate() else null
+    private val freshHikerCoordinate = viewModelScope.async(start = CoroutineStart.UNDISPATCHED) {
+        if (usesHikerPosition) locationFeed.freshLastKnownCoordinate() else null
+    }
     private val launchCamera = MapLaunchCameraCoordinator(
         launchConfig = launchConfigHolder.current.value,
-        knownHikerCoordinate = freshHikerCoordinate,
+        knownHikerCoordinate = freshHikerCoordinate::await,
         mapViewpointRepository = mapViewpointRepository,
         mapClaimCoordinator = mapClaimCoordinator,
         isFollowingHiker = { myLocationCoordinator.isFollowing },
@@ -663,14 +666,19 @@ class MapShellViewModel internal constructor(
      * cached fix serves both. Otherwise the chip may start from an older cached position while a
      * single fresh fix is requested as soon as location access is granted, which then moves the
      * badge and may glide the map. Never prompts for access.
+     *
+     * A cached position that *Background Trail Tracking* may have checked is no position here
+     * ([app.openhikes.core.location.LocationsKeptOnPhone]): both then wait for the fresh fix, as on
+     * a phone that knows none, beside the last reading kept and the spot the map was left at.
      */
     private fun locateHikerAtLaunch(feedsWeather: Boolean) {
         if (!usesHikerPosition) return
-        // The weather chip may start from an older cached position; the map may not.
-        val cached = freshHikerCoordinate ?: locationFeed.lastKnownCoordinate()
-        if (feedsWeather && cached != null) weatherRepository.defaultToHiker(cached)
-        if (freshHikerCoordinate != null) return
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val fresh = freshHikerCoordinate.await()
+            // The weather chip may start from an older cached position; the map may not.
+            val cached = fresh ?: locationFeed.lastKnownCoordinate()
+            if (feedsWeather && cached != null) weatherRepository.defaultToHiker(cached)
+            if (fresh != null) return@launch
             val coord = locationFeed.permissionStatus
                 .filter { it != LocationPermissionStatus.DENIED }
                 .map { locationFeed.requestFreshCoordinate() }

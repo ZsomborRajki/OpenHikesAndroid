@@ -63,7 +63,7 @@ class AndroidLocationFeedTest {
         val manager = context.getSystemService(LocationManager::class.java)
         shadowLocationManager = Shadows.shadowOf(manager)
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
-        feed = AndroidLocationFeed(context, clock)
+        feed = AndroidLocationFeed(context, clock, nothingKeptOnPhone(clock))
     }
 
     @Test
@@ -246,6 +246,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = nothingKeptOnPhone(clock),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -268,6 +269,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = nothingKeptOnPhone(clock),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -292,6 +294,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = nothingKeptOnPhone(clock),
             registrar = registrar,
             permissionReader = { permission }
         )
@@ -309,6 +312,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = nothingKeptOnPhone(clock),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -334,6 +338,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = nothingKeptOnPhone(clock),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -410,6 +415,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = nothingKeptOnPhone(clock),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -451,6 +457,7 @@ class AndroidLocationFeedTest {
     private fun feedOver(registrar: LocationUpdateRegistrar) = AndroidLocationFeed(
         context = context,
         clock = clock,
+        keptOnPhone = nothingKeptOnPhone(clock),
         registrar = registrar,
         permissionReader = { LocationPermissionStatus.GRANTED_FINE }
     )

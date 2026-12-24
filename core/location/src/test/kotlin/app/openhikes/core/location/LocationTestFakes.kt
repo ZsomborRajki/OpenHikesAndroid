@@ -47,6 +47,8 @@ import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +59,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 @Singleton
 internal class LocalFakeLocationFeed(clock: OpenHikesClock) : LocationFeed {
@@ -1022,3 +1025,11 @@ internal class FakeJunctionSpeechBackendFactory(
         return created
     }
 }
+
+/** The gate as a hiker who never turned *Background Trail Tracking* on has it: it holds nothing back. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun nothingKeptOnPhone(clock: OpenHikesClock): LocationsKeptOnPhone = LocationsKeptOnPhone(
+    LocalFakeUserSettingsRepository(),
+    clock,
+    CoroutineScope(UnconfinedTestDispatcher())
+)

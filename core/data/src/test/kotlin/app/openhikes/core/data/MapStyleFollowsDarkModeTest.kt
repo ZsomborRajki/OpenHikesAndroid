@@ -8,6 +8,7 @@ import app.openhikes.core.datastore.UserPreferences
 import app.openhikes.core.datastore.UserPreferencesSerializer
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
@@ -143,7 +144,8 @@ class MapStyleFollowsDarkModeTest {
         ),
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits())),
-        darkModeAtLaunch = darkModeAtLaunch
+        darkModeAtLaunch = darkModeAtLaunch,
+        clock = TestClock()
     )
 
     private suspend fun UserSettingsRepository.mapStyleId(): String = userSettings.first().mapStyleId

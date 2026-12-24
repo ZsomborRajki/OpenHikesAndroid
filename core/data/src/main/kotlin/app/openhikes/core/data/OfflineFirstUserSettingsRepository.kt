@@ -1,7 +1,9 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.datastore.OpenHikesPreferencesDataSource
+import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteColoring
@@ -22,7 +24,8 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
     private val preferencesDataSource: OpenHikesPreferencesDataSource,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     regionalUnits: RegionalUnitsSource,
-    private val darkModeAtLaunch: DarkModeAtLaunch
+    private val darkModeAtLaunch: DarkModeAtLaunch,
+    private val clock: OpenHikesClock
 ) : UserSettingsRepository {
     override val userSettings: Flow<UserSettings> = combine(
         preferencesDataSource.userSettings,
@@ -65,7 +68,8 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
     }
 
     override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) = withContext(ioDispatcher) {
-        preferencesDataSource.setBackgroundTrailTrackingEnabled(enabled)
+        val now = DeviceMoment(elapsedRealtimeMillis = clock.monotonicMillis(), bootCount = clock.bootCount())
+        preferencesDataSource.setBackgroundTrailTrackingEnabled(enabled, at = now)
     }
 
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = withContext(ioDispatcher) {

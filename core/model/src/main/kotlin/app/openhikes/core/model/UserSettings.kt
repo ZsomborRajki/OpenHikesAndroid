@@ -29,6 +29,11 @@ data class UserSettings(
     val savesHikesToHealthConnect: Boolean = DEFAULT_SAVES_HIKES_TO_HEALTH_CONNECT,
     /** *Background Trail Tracking*: see [TrailArming]. */
     val backgroundTrailTrackingEnabled: Boolean = DEFAULT_BACKGROUND_TRAIL_TRACKING_ENABLED,
+    /**
+     * When the hiker last turned *Background Trail Tracking* off; `null` while it is on or never
+     * was. Locations measured before it may be ones the feature checked, which stay on the phone.
+     */
+    val backgroundTrailTrackingOffAt: DeviceMoment? = null,
     val mapStyleId: String = MapStyleId.OPENHIKES,
     val mapStyleChoice: MapStyleChoice? = null,
     val offlineCountriesExtraDetail: Boolean = DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL,

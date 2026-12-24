@@ -50,6 +50,9 @@ import kotlinx.coroutines.flow.map
  * camera where the hiker stood long ago while GNSS is still locking. A stale fix leaves the dot
  * hidden until a fresh one arrives.
  *
+ * Nor is one that has to stay on the phone ([LocationsKeptOnPhone]): the map follows the hiker, and
+ * what it shows is fetched for where they are. The live fixes come within seconds of opening the app.
+ *
  * The compass reports magnetic north, so each fix carries the local declination and headings are
  * corrected to true north, matching the map's bearing. Compass updates are dropped until the
  * heading has turned by [MINIMUM_HEADING_CHANGE_DEGREES], which keeps a hand-held phone's sensor
@@ -58,7 +61,8 @@ import kotlinx.coroutines.flow.map
 @Singleton
 internal class AndroidHikerPositionFeed @Inject constructor(
     @ApplicationContext context: Context,
-    locationFeed: LocationFeed
+    locationFeed: LocationFeed,
+    private val keptOnPhone: LocationsKeptOnPhone
 ) : HikerPositionFeed {
     private val mainExecutor: Executor = context.mainExecutor
     private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
@@ -81,16 +85,17 @@ internal class AndroidHikerPositionFeed @Inject constructor(
 
     @SuppressLint("MissingPermission")
     private fun locationSamples(status: LocationPermissionStatus): Flow<FixSample?> = callbackFlow<Location?> {
+        keptOnPhone.awaitSettings()
         val manager = locationManager
         val providers = providersFor(status)
         val provider = manager?.let { available -> providers.firstOrNull { it in available.allProviders } }
         val lastKnown = manager?.let { available ->
             providers.firstNotNullOfOrNull { candidate ->
-                runCatching { available.getLastKnownLocation(candidate) }.getOrNull()?.takeIf { it.isFresh() }
+                runCatching { available.getLastKnownLocation(candidate) }.getOrNull()?.takeIf { it.mayBeShown() }
             }
         }
         trySend(lastKnown)
-        val listener = LocationListener { location -> if (location.isFresh()) trySend(location) }
+        val listener = LocationListener { location -> if (location.mayBeShown()) trySend(location) }
         if (manager != null && provider != null) {
             runCatching { manager.requestLocationUpdates(provider, locationRequestFor(status), mainExecutor, listener) }
         }
@@ -135,7 +140,7 @@ internal class AndroidHikerPositionFeed @Inject constructor(
         LocationPermissionStatus.DENIED -> emptyList()
     }
 
-    private fun Location.isFresh(): Boolean = LocationFreshness.isFresh(this)
+    private fun Location.mayBeShown(): Boolean = LocationFreshness.isFresh(this) && !keptOnPhone.keeps(this)
 
     private fun Location.toFixSample(): FixSample? {
         val coordinate = takeIf { latitude.isFinite() && longitude.isFinite() }

@@ -4,6 +4,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import app.openhikes.core.datastore.di.DataStoreModule
+import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleChoice
@@ -65,6 +66,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.motionDisclosureAcceptedVersion).isEqualTo(0)
         assertThat(settings.notificationsDeclined).isFalse()
         assertThat(settings.backgroundTrailTrackingEnabled).isFalse()
+        assertThat(settings.backgroundTrailTrackingOffAt).isNull()
     }
 
     @Test
@@ -79,6 +81,21 @@ class OpenHikesPreferencesDataSourceTest {
 
         reloaded.setNotificationsDeclined(false)
         assertThat(reloaded.userSettings.first().notificationsDeclined).isFalse()
+    }
+
+    @Test
+    fun whenBackgroundTrailTrackingWentOffIsStillKnownInTheNextProcess() = runTest {
+        val file = tempFolder.newFile("prefs_tracking_off.pb")
+        val writerScope = CoroutineScope(coroutineContext + Job())
+        val writer = OpenHikesPreferencesDataSource(createDataStore(writerScope, file))
+        writer.setBackgroundTrailTrackingEnabled(true, at = DeviceMoment(1_000L, bootCount = 3))
+        assertThat(writer.userSettings.first().backgroundTrailTrackingOffAt).isNull()
+        writer.setBackgroundTrailTrackingEnabled(false, at = DeviceMoment(9_000L, bootCount = 3))
+        writerScope.cancel()
+
+        val reloaded = OpenHikesPreferencesDataSource(createDataStore(backgroundScope, file)).userSettings.first()
+        assertThat(reloaded.backgroundTrailTrackingEnabled).isFalse()
+        assertThat(reloaded.backgroundTrailTrackingOffAt).isEqualTo(DeviceMoment(9_000L, bootCount = 3))
     }
 
     @Test
@@ -116,7 +133,7 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setCommonsPhotosEnabled(false)
         firstSource.setMotionAccessAsked(true)
         firstSource.setMotionDisclosureAccepted(2)
-        firstSource.setBackgroundTrailTrackingEnabled(true)
+        firstSource.setBackgroundTrailTrackingEnabled(true, at = DeviceMoment(1_000L, bootCount = 3))
         val customLayout = WalkShareLayout.Standard
             .copy(
                 format = WalkShareFormat.SQUARE,

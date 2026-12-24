@@ -10,10 +10,13 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.UserSettings
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import java.time.Instant
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +48,11 @@ class AndroidHikerPositionFeedTest {
     private lateinit var shadowSensorManager: ShadowSensorManager
     private lateinit var permissionFeed: LocalFakeLocationFeed
     private lateinit var feed: AndroidHikerPositionFeed
+    private val clock = object : OpenHikesClock {
+        override fun now(): Instant = Instant.parse("2026-08-14T09:00:00Z")
+
+        override fun monotonicMillis(): Long = SystemClock.elapsedRealtime()
+    }
 
     @Before
     fun setUp() {
@@ -54,7 +62,7 @@ class AndroidHikerPositionFeedTest {
         shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
         shadowSensorManager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
         permissionFeed = LocalFakeLocationFeed()
-        feed = AndroidHikerPositionFeed(app, permissionFeed)
+        feed = AndroidHikerPositionFeed(app, permissionFeed, nothingKeptOnPhone(clock))
     }
 
     @Test
@@ -96,6 +104,26 @@ class AndroidHikerPositionFeedTest {
 
         assertThat(collected.last()?.coordinate).isEqualTo(THUMSEE)
         assertThat(collected.last()?.accuracyMeters).isEqualTo(30.0)
+        job.cancel()
+    }
+
+    /** The map follows the dot, and fetches what it shows there. */
+    @Test
+    fun aFixTheArrivalCheckGotIsNotShownAndTheNextOneIs() = runTest(UnconfinedTestDispatcher()) {
+        val settings = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = true))
+        val keptOnPhone = LocationsKeptOnPhone(settings, clock, backgroundScope)
+        feed = AndroidHikerPositionFeed(ApplicationProvider.getApplicationContext(), permissionFeed, keptOnPhone)
+        shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 30f))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        keptOnPhone.onAppForegrounded()
+        val (collected, job) = collectPositions()
+        ShadowLooper.idleMainLooper()
+        assertThat(collected).containsExactly(null)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 6f))
+        ShadowLooper.idleMainLooper()
+        assertThat(collected.last()?.accuracyMeters).isEqualTo(6.0)
         job.cancel()
     }
 
