@@ -171,6 +171,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   claim lines naming it, without reading the library.
 - **Saved hikes' map lines:** the map, the list rows and the search draw each
   hike as a thinned line of at most 256 points (`LibraryLineOutline`).
+  Only the selected hike is drawn from its full route, which is read and decoded
+  for that hike alone (`HikeRepository.observeMapRoute`); until it is there, the
+  thinned line stands in for it in the look of the selected route.
   `LibraryLineStore` (`:core:data`) reads the library once for all of them,
   thins one hike at a time on one thread, and `KeptLibraryLines` hands the lines
   on to the next launch in `noBackupFilesDir/library-lines/`: one file of about

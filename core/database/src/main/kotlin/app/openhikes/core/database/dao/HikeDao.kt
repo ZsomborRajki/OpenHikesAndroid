@@ -72,6 +72,24 @@ interface HikeDao {
     )
     fun observeAllMapRouteChunks(): Flow<List<HikeMapRouteChunkRow>>
 
+    /** [observeAllMapRouteChunks] of one hike: empty when it is deleted, or still being recorded. */
+    @Query(
+        """
+        SELECT h.id AS hike_id,
+               c.chunk_index AS chunk_index,
+               c.chunk_blob AS chunk_blob,
+               h.tint_hex AS tint_hex,
+               h.route_border_hex AS route_border_hex,
+               h.route_width_dp AS route_width_dp,
+               h.route_line_pattern_id AS route_line_pattern_id
+        FROM hikes h
+        INNER JOIN hike_route_chunks c ON h.id = c.hike_id
+        WHERE h.id = :hikeId AND h.is_recording = 0
+        ORDER BY c.chunk_index ASC
+        """
+    )
+    fun observeMapRouteChunks(hikeId: String): Flow<List<HikeMapRouteChunkRow>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHike(hike: HikeEntity)
 

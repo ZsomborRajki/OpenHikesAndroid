@@ -11,6 +11,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteLinePattern
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -126,7 +127,15 @@ internal class LibraryLineStore(
                 ?: thinned(route)
             thinnedLines[hikeId] = line
             line.runs.takeIf { it.isNotEmpty() }?.let { runs ->
-                LibraryLine(HikeId(hikeId), tintHex = route.chunks.first().tintHex, runs = runs)
+                val look = route.chunks.first()
+                LibraryLine(
+                    hikeId = HikeId(hikeId),
+                    tintHex = look.tintHex,
+                    runs = runs,
+                    routeBorderHex = look.routeBorderHex,
+                    routeWidthDp = look.routeWidthDp,
+                    linePattern = RouteLinePattern.fromStoredId(look.routeLinePatternId)
+                )
             }
         }
     }

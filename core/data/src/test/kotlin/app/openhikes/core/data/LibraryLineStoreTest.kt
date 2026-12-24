@@ -151,9 +151,13 @@ class LibraryLineStoreTest {
         val before = map.lines
         thinned.clear()
 
-        library.hikeDao().updateHike(hike(1).copy(tintHex = "#D85A17"))
+        library.hikeDao()
+            .updateRouteStyle(id(1).value, "#D85A17", RouteBorder.WHITE_HEX, 5.5, RouteLinePattern.DASHED.id)
         runCurrent()
         assertThat(map.lines.first().tintHex).isEqualTo("#D85A17")
+        assertThat(map.lines.first().routeBorderHex).isEqualTo(RouteBorder.WHITE_HEX)
+        assertThat(map.lines.first().routeWidthDp).isEqualTo(5.5)
+        assertThat(map.lines.first().linePattern).isEqualTo(RouteLinePattern.DASHED)
         assertThat(map.lines.first().runs).isEqualTo(before.first().runs)
         assertThat(thinned).isEmpty()
 
