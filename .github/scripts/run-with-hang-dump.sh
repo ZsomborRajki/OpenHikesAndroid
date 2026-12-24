@@ -10,8 +10,17 @@ limit_seconds="$1"
 shift
 test_jvm_pattern="${TEST_JVM_PATTERN:-Gradle Test Executor}"
 
+# Waits so many seconds for the command, and ends the watcher if the command ends first: that closes
+# the pipe this reads from. A sleep would have to be ended from outside, and one that was missed would
+# hold the step's output open.
+wait_for_command() {
+    local deadline=$((SECONDS + $1))
+    read -r -t "$1"
+    if ((SECONDS < deadline)); then exit; fi
+}
+
 watch_for_hang() {
-    sleep "$limit_seconds"
+    wait_for_command "$limit_seconds"
     for round in 1 2; do
         for pid in $(pgrep -f "$test_jvm_pattern"); do
             echo "::group::Thread dump $round of test JVM $pid after ${limit_seconds}s"
@@ -20,7 +29,7 @@ watch_for_hang() {
             timeout 60 jstack -l "$pid" || echo "No thread dump from $pid"
             echo "::endgroup::"
         done
-        sleep 10
+        wait_for_command 10
     done
     for pid in $(pgrep -f "$test_jvm_pattern"); do
         echo "::error::Test JVM $pid was still running after ${limit_seconds}s; see its thread dumps above"
@@ -28,15 +37,8 @@ watch_for_hang() {
     done
 }
 
-watch_for_hang &
-watcher=$!
-
-"$@"
+exec 3> >(watch_for_hang)
+"$@" 3>&-
 status=$?
-
-# The watcher goes first: ending its sleep alone would let it carry on to the dumps. What it was
-# running goes too, since a leftover sleep would hold the step's output open.
-children=$(pgrep -P "$watcher")
-kill "$watcher" 2>/dev/null
-for child in $children; do kill "$child" 2>/dev/null; done
+exec 3>&-
 exit "$status"
