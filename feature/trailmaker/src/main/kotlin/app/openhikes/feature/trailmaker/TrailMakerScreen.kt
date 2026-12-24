@@ -106,6 +106,12 @@ fun TrailMakerRoute(
     LaunchedEffect(uiState.hasUnseenStop) {
         if (uiState.hasUnseenStop) viewModel.onStopSeen()
     }
+    LaunchedEffect(uiState.savedHikeId, uiState.closeCompleted) {
+        val hikeId = uiState.savedHikeId
+        if (hikeId == null && !uiState.closeCompleted) return@LaunchedEffect
+        if (hikeId != null) onSaved(hikeId) else onBack()
+        viewModel.consumeNavigation()
+    }
 
     LaunchedEffect(uiState.pendingPlaceShare) {
         val pending = uiState.pendingPlaceShare ?: return@LaunchedEffect
@@ -116,11 +122,11 @@ fun TrailMakerRoute(
     TrailMakerScreen(
         uiState = uiState,
         onBack = { viewModel.onBackRequested(onBack) },
-        onCloseRequested = { viewModel.onCloseRequested(onBack) },
-        onDiscardTrail = { viewModel.onDiscardTrail(onBack) },
-        onKeepForLater = { viewModel.onKeepForLater(onBack) },
-        onConfirmSave = { viewModel.onConfirmSave(onSaved) },
-        onRetryClose = { viewModel.onRetryClose(onClose = onBack, onSaved = onSaved) },
+        onCloseRequested = viewModel::onCloseRequested,
+        onDiscardTrail = viewModel::onDiscardTrail,
+        onKeepForLater = viewModel::onKeepForLater,
+        onConfirmSave = viewModel::onConfirmSave,
+        onRetryClose = viewModel::onRetryClose,
         onSharePlace = { title, body ->
             viewModel.onAction(TrailMakerAction.SharePlace(title = title, body = body))
         },

@@ -23,6 +23,7 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegGap
@@ -67,7 +68,8 @@ import org.robolectric.annotation.Config
 /**
  * Going back past Trail Maker while a trail is being saved or its drawing cleared: Back, the header
  * arrow and a request from outside all wait for it, and the request goes on once the trail is kept,
- * or stays where the screen says why it is not.
+ * or stays where the screen says why it is not. A request for a screen that is not open yet opens it
+ * over Trail Maker, and the saved hike never takes its place.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -89,6 +91,7 @@ class TrailMakerReturnTest {
     private val router = FakeTrailLegRouter()
     private val backStack = NavBackStack<NavKey>(MapHomeRoute, RecordingRoute, TrailMakerRoute)
     private val navigator = OpenHikesNavigator(backStack)
+    private val askedHike = HikeDetailRoute(HikeId("asked-for"))
     private lateinit var viewModel: TrailMakerViewModel
 
     /**
@@ -249,7 +252,7 @@ class TrailMakerReturnTest {
     @Test
     fun aRequestThatMeetsASaveJustStartedIsStillCarriedOut() {
         hikes.drawnTrailSaveGate = gate
-        onRequestShown = { viewModel.onConfirmSave { navigator.replaceTop(HikeDetailRoute(it)) } }
+        onRequestShown = { viewModel.onConfirmSave() }
         openTrailMaker()
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
         waitUntilShown { viewModel.uiState.value.isSaving }
@@ -267,7 +270,7 @@ class TrailMakerReturnTest {
     @Test
     fun aRequestThatMeetsASaveRefusedAtOnceStaysToShowWhyAndTheNextOneLeaves() {
         hikes.nextDrawnTrailSaveFailure = IOException("Disk full")
-        onRequestShown = { viewModel.onConfirmSave { } }
+        onRequestShown = { viewModel.onConfirmSave() }
         openTrailMaker()
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
 
@@ -279,6 +282,69 @@ class TrailMakerReturnTest {
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
         waitUntilShown { backStack.lastOrNull() == RecordingRoute }
         assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+    }
+
+    @Test
+    fun aScreenOpenedOverTrailMakerAsTheSaveEndsStaysInFrontOfTheSavedHike() {
+        hikes.drawnTrailSaveGate = gate
+        openTrailMaker()
+        saveTrail()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.runOnUiThread {
+            navigator.returnTo(askedHike)
+            gate.complete(Unit)
+        }
+        // Trail Maker is still on its way out while the save ends.
+        repeat(FRAMES_WHILE_LEAVING) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertThat(backStack.toList())
+            .containsExactly(MapHomeRoute, RecordingRoute, HikeDetailRoute(savedHikes().single().id), askedHike)
+            .inOrder()
+    }
+
+    @Test
+    fun theSavedHikeOpensOnceTheScreenOverTrailMakerIsLeft() {
+        saveUnderAnotherScreen()
+
+        pressBack()
+
+        waitUntilShown { backStack.lastOrNull() is HikeDetailRoute }
+        assertThat(backStack.toList())
+            .containsExactly(MapHomeRoute, RecordingRoute, HikeDetailRoute(savedHikes().single().id))
+            .inOrder()
+    }
+
+    @Test
+    fun aHikeDeletedFromAScreenOverTrailMakerIsNotOpenedAnyMore() {
+        saveUnderAnotherScreen()
+        val saved = savedHikes().single().id
+        runBlocking { hikes.deleteHike(saved) }
+        waitUntilShown { viewModel.uiState.value.closeCompleted }
+
+        pressBack()
+
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+    }
+
+    /** The save ends with another hike's screen, as a widget opens it, all the way over Trail Maker. */
+    private fun saveUnderAnotherScreen() {
+        hikes.drawnTrailSaveGate = gate
+        openTrailMaker()
+        saveTrail()
+        composeRule.runOnIdle { navigator.returnTo(askedHike) }
+        composeRule.waitForIdle()
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.savedHikeId != null }
+        assertThat(backStack.toList())
+            .containsExactly(MapHomeRoute, RecordingRoute, TrailMakerRoute, askedHike)
+            .inOrder()
     }
 
     private fun saveTrail() {
@@ -328,8 +394,8 @@ class TrailMakerReturnTest {
                     entry<TrailMakerRoute> { route ->
                         if (navigator.backRequestedOn == route) onRequestShown?.also { onRequestShown = null }?.invoke()
                         TrailMakerRoute(
-                            onBack = { navigator.pop() },
-                            onSaved = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) },
+                            onBack = { navigator.removeRoutesMatching { it == route } },
+                            onSaved = { hikeId -> navigator.replace(route, HikeDetailRoute(hikeId)) },
                             isBackRequested = navigator.backRequestedOn == route,
                             onBackRequestTaken = navigator::onBackRequestTaken,
                             viewModel = viewModel { createViewModel(draftRepository) }
@@ -364,5 +430,6 @@ class TrailMakerReturnTest {
 
     private companion object {
         const val TIMEOUT_MILLIS = 5_000L
+        const val FRAMES_WHILE_LEAVING = 5
     }
 }

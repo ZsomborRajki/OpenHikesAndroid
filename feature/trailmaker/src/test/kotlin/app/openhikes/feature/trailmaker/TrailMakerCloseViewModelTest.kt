@@ -5,7 +5,6 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
@@ -69,12 +68,11 @@ class TrailMakerCloseViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.closeFailure).isNull()
 
-        var closedCount = 0
-        vm.onCloseRequested { closedCount += 1 }
-        vm.onKeepForLater { closedCount += 1 }
+        vm.onCloseRequested()
+        vm.onKeepForLater()
         advanceUntilIdle()
 
-        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.KEEP_FOR_LATER)
         assertThat(vm.uiState.value.isEditingEnabled).isTrue()
         assertThat(vm.uiState.value.rows.count { !it.isOpen }).isEqualTo(3)
@@ -82,10 +80,10 @@ class TrailMakerCloseViewModelTest {
 
         // Try Again writes the drawing as it is now, and only then leaves.
         draftRepo.writeFailure = null
-        vm.onRetryClose(onClose = { closedCount += 1 }, onSaved = {})
+        vm.onRetryClose()
         advanceUntilIdle()
 
-        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
         assertThat(vm.uiState.value.closeFailure).isNull()
         assertThat(draftRepo.currentStoredDraft.waypoints.map { it.coordinate })
             .containsExactly(startCoord, endCoord, midCoord)
@@ -105,17 +103,18 @@ class TrailMakerCloseViewModelTest {
         assertThat(vm.uiState.value.isDrawingUnstored).isTrue()
 
         // Still refused: the drawing on screen is the only one there is, so it stays.
-        var closedCount = 0
-        vm.onBackRequested { closedCount += 1 }
+        var closedAtOnce = 0
+        vm.onBackRequested { closedAtOnce += 1 }
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.KEEP_FOR_LATER)
 
         vm.onAction(TrailMakerAction.DismissCloseFailure)
         draftRepo.writeFailure = null
-        vm.onBackRequested { closedCount += 1 }
+        vm.onBackRequested { closedAtOnce += 1 }
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
+        assertThat(closedAtOnce).isEqualTo(0)
         assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
     }
 
@@ -149,13 +148,12 @@ class TrailMakerCloseViewModelTest {
         advanceUntilIdle()
 
         draftRepo.writeFailure = IOException("Disk full")
-        var closedCount = 0
-        vm.onCloseRequested { closedCount += 1 }
-        vm.onDiscardTrail { closedCount += 1 }
+        vm.onCloseRequested()
+        vm.onDiscardTrail()
         advanceUntilIdle()
 
         // The discard did not happen, so the drawing that would come back stays on screen.
-        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.DISCARD)
         assertThat(vm.uiState.value.rows.count { !it.isOpen }).isEqualTo(2)
         assertThat(overlayState.overlay.value?.pins).hasSize(2)
@@ -167,11 +165,11 @@ class TrailMakerCloseViewModelTest {
         assertThat(vm.uiState.value.isEditingEnabled).isTrue()
 
         draftRepo.writeFailure = null
-        vm.onCloseRequested { closedCount += 1 }
-        vm.onDiscardTrail { closedCount += 1 }
+        vm.onCloseRequested()
+        vm.onDiscardTrail()
         advanceUntilIdle()
 
-        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
         assertThat(vm.uiState.value.isEmpty).isTrue()
     }
@@ -190,12 +188,11 @@ class TrailMakerCloseViewModelTest {
         draftRepo.writeFailure = IOException("Disk full")
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
-        var savedId: HikeId? = null
-        vm.onConfirmSave { savedId = it }
+        vm.onConfirmSave()
         advanceUntilIdle()
 
         // The hike is in My Hikes, but the editor does not leave while its drawing would come back.
-        assertThat(savedId).isNull()
+        assertThat(vm.uiState.value.savedHikeId).isNull()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
         assertThat(vm.uiState.value.isSaving).isFalse()
         assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
@@ -203,10 +200,10 @@ class TrailMakerCloseViewModelTest {
         assertThat(saved.title).isEqualTo("Saturday Ridge")
 
         draftRepo.writeFailure = null
-        vm.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        vm.onRetryClose()
         advanceUntilIdle()
 
-        assertThat(savedId).isEqualTo(saved.id)
+        assertThat(vm.uiState.value.savedHikeId).isEqualTo(saved.id)
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
         assertThat(hikeRepo.hikes.first()).hasSize(1)
     }
@@ -225,7 +222,7 @@ class TrailMakerCloseViewModelTest {
         draftRepo.writeFailure = IOException("Disk full")
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
-        vm.onConfirmSave { }
+        vm.onConfirmSave()
         advanceUntilIdle()
         vm.onAction(TrailMakerAction.DismissCloseFailure)
         assertThat(vm.uiState.value.closeFailure).isNull()
@@ -237,11 +234,10 @@ class TrailMakerCloseViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.showNameDialog).isFalse()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
-        var savedId: HikeId? = null
-        vm.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        vm.onRetryClose()
         advanceUntilIdle()
 
-        assertThat(savedId).isEqualTo(saved.id)
+        assertThat(vm.uiState.value.savedHikeId).isEqualTo(saved.id)
         assertThat(hikeRepo.hikes.first()).hasSize(1)
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
     }
@@ -259,7 +255,7 @@ class TrailMakerCloseViewModelTest {
 
         draftRepo.writeFailure = IOException("Disk full")
         vm.onAction(TrailMakerAction.OpenSaveDialog)
-        vm.onConfirmSave { }
+        vm.onConfirmSave()
         advanceUntilIdle()
         vm.onAction(TrailMakerAction.DismissCloseFailure)
         draftRepo.writeFailure = null
@@ -289,9 +285,8 @@ class TrailMakerCloseViewModelTest {
         addDroppedStop(vm, overlayState, startCoord)
         advanceUntilIdle()
 
-        var closed = false
-        vm.onCloseRequested { closed = true }
-        vm.onDiscardTrail { closed = true }
+        vm.onCloseRequested()
+        vm.onDiscardTrail()
         advanceUntilIdle()
         assertThat(vm.uiState.value.isClosing).isTrue()
         assertThat(vm.uiState.value.isEditingEnabled).isFalse()
@@ -301,7 +296,7 @@ class TrailMakerCloseViewModelTest {
         clearGate.complete(Unit)
         advanceUntilIdle()
 
-        assertThat(closed).isTrue()
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
         assertThat(backing.currentStoredDraft.isEmpty).isTrue()
     }
 

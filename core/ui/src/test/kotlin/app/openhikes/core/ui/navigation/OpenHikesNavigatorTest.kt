@@ -148,6 +148,49 @@ class OpenHikesNavigatorTest {
     }
 
     @Test
+    fun replaceOpensTheNextScreenWhereTheFinishedOneStands() {
+        val saved = HikeDetailRoute(HikeId("saved"))
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, TrailMakerRoute)
+        val navigator = OpenHikesNavigator(backStack)
+
+        navigator.replace(TrailMakerRoute, saved)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, saved).inOrder()
+
+        // Closed already: there is no place to open anything in.
+        navigator.replace(TrailMakerRoute, HikeDetailRoute(HikeId("late")))
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, saved).inOrder()
+    }
+
+    @Test
+    fun replaceLeavesAScreenOpenedOverTheFinishedOneInFront() {
+        val saved = HikeDetailRoute(HikeId("saved"))
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, TrailMakerRoute)
+        val navigator = OpenHikesNavigator(backStack)
+        navigator.returnTo(RecordingRoute)
+
+        navigator.replace(TrailMakerRoute, saved)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, saved, RecordingRoute).inOrder()
+
+        // A widget asked for the saved hike itself, which is then open once.
+        val asked = NavBackStack<NavKey>(MapHomeRoute, TrailMakerRoute, saved)
+        OpenHikesNavigator(asked).replace(TrailMakerRoute, saved)
+        assertThat(asked.toList()).containsExactly(MapHomeRoute, saved).inOrder()
+    }
+
+    @Test
+    fun replaceGivesWayToARequestTheFinishedScreenHeldUp() {
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, RecordingRoute, TrailMakerRoute)
+        val navigator = OpenHikesNavigator(backStack)
+        navigator.returnTo(RecordingRoute)
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+
+        navigator.replace(TrailMakerRoute, HikeDetailRoute(HikeId("saved")))
+
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+        assertThat(navigator.backRequestedOn).isNull()
+    }
+
+    @Test
     fun aRequestGoesOnThroughEveryScreenThatHeldIt() {
         val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
         val placeRoute = HikePlaceDetailRoute(HikeId("h-1"), "place")

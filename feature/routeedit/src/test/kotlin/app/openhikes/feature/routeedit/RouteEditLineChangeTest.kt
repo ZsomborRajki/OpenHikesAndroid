@@ -60,11 +60,10 @@ class RouteEditLineChangeTest {
             handler = { asked -> ElevationFetchResult.Heights(asked.indices.map { 500.0 + it }) }
         )
         hikeRepository.fillHikeElevation(hike.id, source.samplesOf(hike.route)!!).getOrThrow()
-        var savedDone = false
-        viewModel.onSave { savedDone = true }
+        viewModel.onSave()
         advanceUntilIdle()
 
-        assertThat(savedDone).isTrue()
+        assertThat(viewModel.uiState.value.saveCompleted).isTrue()
         assertThat(viewModel.uiState.value.refusal).isNull()
         val saved = hikeRepository.observeHike(hike.id).first()!!
         assertThat(RouteGeometry.routeLengthMeters(saved.route)).isWithin(1.0).of(total * 0.6)
@@ -83,11 +82,10 @@ class RouteEditLineChangeTest {
 
         val newLine = hike.route.take(hike.route.size / 2)
         hikeRepository.replaceRouteForTest(hike.id, newLine)
-        var savedDone = false
-        viewModel.onSave { savedDone = true }
+        viewModel.onSave()
         advanceUntilIdle()
 
-        assertThat(savedDone).isFalse()
+        assertThat(viewModel.uiState.value.saveCompleted).isFalse()
         assertThat(hikeRepository.observeHike(hike.id).first()!!.route).isEqualTo(newLine)
         val reloaded = viewModel.uiState.value
         assertThat(reloaded.refusal).isEqualTo(RouteEditRefusal.LINE_CHANGED)
@@ -102,10 +100,10 @@ class RouteEditLineChangeTest {
 
         viewModel.onAction(RouteEditAction.DismissRefusal)
         viewModel.onAction(RouteEditAction.MoveHandle(isStart = false, meters = newTotal * 0.5))
-        viewModel.onSave { savedDone = true }
+        viewModel.onSave()
         advanceUntilIdle()
 
-        assertThat(savedDone).isTrue()
+        assertThat(viewModel.uiState.value.saveCompleted).isTrue()
         val saved = hikeRepository.observeHike(hike.id).first()!!
         assertThat(RouteGeometry.routeLengthMeters(saved.route)).isWithin(1.0).of(newTotal * 0.5)
     }
@@ -122,7 +120,7 @@ class RouteEditLineChangeTest {
         advanceUntilIdle()
         val newLine = hike.route.take(hike.route.size / 2)
         hikeRepository.replaceRouteForTest(hike.id, newLine)
-        viewModel.onConfirmRevert { }
+        viewModel.onConfirmRevert()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.refusal).isEqualTo(RouteEditRefusal.LINE_CHANGED)
         requireNotNull(measuring.held).run()
@@ -145,7 +143,7 @@ class RouteEditLineChangeTest {
         advanceUntilIdle()
         val newLine = hike.route.take(hike.route.size / 2)
         hikeRepository.replaceRouteForTest(hike.id, newLine)
-        viewModel.onConfirmRevert { }
+        viewModel.onConfirmRevert()
         advanceUntilIdle()
         requireNotNull(measuring.held).run()
         advanceUntilIdle()
@@ -174,7 +172,7 @@ class RouteEditLineChangeTest {
         assertThat(viewModel.uiState.value.isRouting).isTrue()
 
         hikeRepository.replaceRouteForTest(hike.id, hike.route.take(hike.route.size / 2))
-        viewModel.onConfirmRevert { }
+        viewModel.onConfirmRevert()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isRouting).isFalse()
         assertThat(viewModel.uiState.value.canMakeSteps).isTrue()

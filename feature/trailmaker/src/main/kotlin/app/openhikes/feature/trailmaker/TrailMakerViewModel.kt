@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -165,6 +166,9 @@ class TrailMakerViewModel @Inject constructor(
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
+    private var savedHikeId: HikeId? = null
+    private var closeCompleted: Boolean = false
+    private var savedHikeWatch: Job? = null
     private var hasUnseenStop: Boolean = false
     private var refusal: TrailDraftRefusal? = null
     private var searchJob: Job? = null
@@ -524,6 +528,9 @@ class TrailMakerViewModel @Inject constructor(
      * asks the same question as Close, and one whose last change was refused by storage leaves as
      * Keep for Later does, once it is written. While a save or a close is under way Back is not
      * answered, and returns false; see [TrailMakerUiState.holdsBack].
+     *
+     * [onBack] is called before this returns or not at all: a close that takes longer ends in
+     * [TrailMakerUiState.closeCompleted], since the activity may be another one by then.
      */
     fun onBackRequested(onBack: () -> Unit): Boolean {
         val isStored = engine.isEmpty || !(isTemporaryStorage || isDrawingUnstored)
@@ -535,7 +542,7 @@ class TrailMakerViewModel @Inject constructor(
                 showCloseDialog = true
                 publishUiState()
             }
-            else -> leave(TrailMakerExit.KeepForLater, onClose = onBack, onSaved = {})
+            else -> leave(TrailMakerExit.KeepForLater)
         }
         return isAnswered
     }
@@ -547,34 +554,43 @@ class TrailMakerViewModel @Inject constructor(
         publishUiState()
     }
 
-    fun onCloseRequested(onClose: () -> Unit) {
+    /** The screen has gone where [TrailMakerUiState.savedHikeId] or [TrailMakerUiState.closeCompleted] sent it. */
+    fun consumeNavigation() {
+        if (savedHikeId == null && !closeCompleted) return
+        savedHikeWatch?.cancel()
+        savedHikeId = null
+        closeCompleted = false
+        isClosing = false
+        publishUiState()
+    }
+
+    fun onCloseRequested() {
         if (!canMutateDraft) return
         if (engine.isEmpty) {
-            if (isTemporaryStorage) {
-                clearDraftState()
-                onClose()
-            } else {
-                leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
-            }
+            discard()
         } else {
             showCloseDialog = true
             publishUiState()
         }
     }
 
-    fun onDiscardTrail(onClose: () -> Unit) {
+    fun onDiscardTrail() {
         if (!canMutateDraft) return
         showCloseDialog = false
+        discard()
+    }
+
+    /** A drawing on temporary storage was never written, so there is nothing to clear before leaving. */
+    private fun discard() {
         if (isTemporaryStorage) {
             failedExit = null
-            clearDraftState()
-            onClose()
+            finishLeaving(TrailMakerExit.Discard, isWritten = true)
         } else {
-            leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
+            leave(TrailMakerExit.Discard)
         }
     }
 
-    fun onKeepForLater(onClose: () -> Unit) {
+    fun onKeepForLater() {
         if (!canMutateDraft) return
         showCloseDialog = false
         if (isTemporaryStorage) {
@@ -582,17 +598,17 @@ class TrailMakerViewModel @Inject constructor(
             publishUiState()
             return
         }
-        leave(TrailMakerExit.KeepForLater, onClose = onClose, onSaved = {})
+        leave(TrailMakerExit.KeepForLater)
     }
 
     /** Try Again on a close failure: finishes the same exit the hiker already chose. */
-    fun onRetryClose(onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
+    fun onRetryClose() {
         val exit = failedExit ?: return
         if (!canMutateDraft || (isTemporaryStorage && exit == TrailMakerExit.KeepForLater)) return
-        leave(exit, onClose = onClose, onSaved = onSaved)
+        leave(exit)
     }
 
-    fun onConfirmSave(onSaved: (HikeId) -> Unit) {
+    fun onConfirmSave() {
         if (!canMutateDraft) return
         val madeOn = namingStartedAtEpochMillis ?: clock.nowEpochMillis()
         showNameDialog = false
@@ -601,7 +617,7 @@ class TrailMakerViewModel @Inject constructor(
             publishUiState()
             return
         }
-        if (engine.isRouting || drawing.pending) saveOnceRouted(madeOn, onSaved) else saveDrawing(madeOn, onSaved)
+        if (engine.isRouting || drawing.pending) saveOnceRouted(madeOn) else saveDrawing(madeOn)
     }
 
     /**
@@ -613,7 +629,7 @@ class TrailMakerViewModel @Inject constructor(
      * Back is held meanwhile, and a slow server can take minutes over a long leg, so the wait has a
      * limit: what has not arrived by then counts as not answered, and stops the save the same way.
      */
-    private fun saveOnceRouted(madeOn: Long, onSaved: (HikeId) -> Unit) {
+    private fun saveOnceRouted(madeOn: Long) {
         if (engine.cancelDrag()) publishOverlay()
         val degradedBefore = degradedLegEnds()
         isSaving = true
@@ -636,7 +652,7 @@ class TrailMakerViewModel @Inject constructor(
                 coverageRefresher.refresh(coverageChanged = false)
                 publishAll()
             } else {
-                saveDrawing(madeOn, onSaved)
+                saveDrawing(madeOn)
             }
         }
     }
@@ -651,7 +667,7 @@ class TrailMakerViewModel @Inject constructor(
     private fun degradedLegEnds(): Set<TrailLegEnds> =
         engine.legs.filter { it.snap.isDegraded }.mapTo(HashSet()) { it.ends }
 
-    private fun saveDrawing(madeOn: Long, onSaved: (HikeId) -> Unit) {
+    private fun saveDrawing(madeOn: Long) {
         val titleInput = nameDraftFlow.value
         val distanceMeters = engine.distanceMeters
         val keptPlaces = engine.placesOnTheLine(shownPlaceSymbols)
@@ -678,8 +694,7 @@ class TrailMakerViewModel @Inject constructor(
                     nameDraftFlow.value = ""
                     namingStartedAtEpochMillis = null
                     isSaving = false
-                    val exit = TrailMakerExit.FinishSave(saved.hikeId)
-                    finishLeaving(exit, isWritten = saved.isDraftCleared, onClose = {}, onSaved = onSaved)
+                    finishLeaving(TrailMakerExit.FinishSave(saved.hikeId), isWritten = saved.isDraftCleared)
                 },
                 onFailure = {
                     isSaving = false
@@ -1414,7 +1429,7 @@ class TrailMakerViewModel @Inject constructor(
      * Keep for Later writes the drawing again rather than awaiting earlier writes, because a write
      * refused while drawing would otherwise leave an older drawing stored.
      */
-    private fun leave(exit: TrailMakerExit, onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
+    private fun leave(exit: TrailMakerExit) {
         val snapshot = when (exit) {
             TrailMakerExit.KeepForLater -> engine.toStoredDraft()
             TrailMakerExit.Discard, is TrailMakerExit.FinishSave -> StoredTrailDraft.Empty
@@ -1434,18 +1449,19 @@ class TrailMakerViewModel @Inject constructor(
                 return@launch
             }
             val written = draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
-            isClosing = false
-            finishLeaving(exit, isWritten = written.isSuccess, onClose = onClose, onSaved = onSaved)
+            finishLeaving(exit, isWritten = written.isSuccess)
         }
     }
 
-    /** Leaves by [exit] once what it leaves behind [isWritten], or stays and says it was refused. */
-    private fun finishLeaving(
-        exit: TrailMakerExit,
-        isWritten: Boolean,
-        onClose: () -> Unit,
-        onSaved: (HikeId) -> Unit
-    ) {
+    /**
+     * Leaves by [exit] once what it leaves behind [isWritten], or stays and says it was refused.
+     *
+     * Leaving is state for the screen to act on, and not a callback kept since the tap: the activity
+     * may have been recreated meanwhile, with a back stack of its own. Until the screen has gone
+     * ([consumeNavigation]) nothing is edited and Back waits, as during the write.
+     */
+    private fun finishLeaving(exit: TrailMakerExit, isWritten: Boolean) {
+        isClosing = isWritten
         if (!isWritten) {
             drawing.resume()
             hasUnseenStop = true
@@ -1456,17 +1472,37 @@ class TrailMakerViewModel @Inject constructor(
         }
         when (exit) {
             TrailMakerExit.KeepForLater -> {
+                closeCompleted = true
                 publishUiState()
-                onClose()
             }
             TrailMakerExit.Discard -> {
+                closeCompleted = true
                 clearDraftState()
-                onClose()
             }
             is TrailMakerExit.FinishSave -> {
+                savedHikeId = exit.hikeId
                 clearDraftState()
-                onSaved(exit.hikeId)
+                closeOnceDeleted(exit.hikeId)
             }
+        }
+    }
+
+    /**
+     * A screen that covers Trail Maker can delete the saved hike before this one is back to open it.
+     * There is only Trail Maker left to close then.
+     */
+    private fun closeOnceDeleted(hikeId: HikeId) {
+        savedHikeWatch = viewModelScope.launch {
+            hikeRepository.observeHike(hikeId)
+                .catch { error -> if (error !is IOException) throw error }
+                .dropWhile { it == null }
+                .collect { hike ->
+                    if (hike == null) {
+                        savedHikeId = null
+                        closeCompleted = true
+                        publishUiState()
+                    }
+                }
         }
     }
 
@@ -1688,6 +1724,8 @@ class TrailMakerViewModel @Inject constructor(
                     }
                     else -> exit?.failure
                 },
+                savedHikeId = savedHikeId,
+                closeCompleted = closeCompleted,
                 hasUnseenStop = hasUnseenStop,
                 showCloseDialog = showCloseDialog,
                 showNameDialog = showNameDialog,

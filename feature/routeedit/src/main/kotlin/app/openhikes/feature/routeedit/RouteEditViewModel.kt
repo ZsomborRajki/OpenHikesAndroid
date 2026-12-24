@@ -201,7 +201,7 @@ class RouteEditViewModel @AssistedInject constructor(
         publishCoarseState()
     }
 
-    fun onSave(onDone: () -> Unit) {
+    fun onSave() {
         if (session.isSaving || !session.canMakeSteps) return
         val input = session.captureSave() ?: return
         session.isSaving = true
@@ -218,15 +218,14 @@ class RouteEditViewModel @AssistedInject constructor(
                 } else {
                     hikeRepository.applyRouteEdit(hikeId, expectedCurrentRoute = loaded.current, edited = edited)
                 }
-                handleSaveOutcome(outcome, onDone)
+                handleSaveOutcome(outcome)
             } finally {
-                session.isSaving = false
-                publishCoarseState()
+                endSaving()
             }
         }
     }
 
-    fun onConfirmChecks(shownRevision: Int, onDone: () -> Unit) {
+    fun onConfirmChecks(shownRevision: Int) {
         val loaded = session.sources
         val edit = loaded?.edit
         val canConfirm = loaded != null &&
@@ -246,15 +245,14 @@ class RouteEditViewModel @AssistedInject constructor(
                     expectedCurrentRoute = loaded.current,
                     expectedEdit = edit
                 )
-                handleSaveOutcome(outcome, onDone)
+                handleSaveOutcome(outcome)
             } finally {
-                session.isSaving = false
-                publishCoarseState()
+                endSaving()
             }
         }
     }
 
-    fun onConfirmRevert(onDone: () -> Unit) {
+    fun onConfirmRevert() {
         session.showRevertDialog = false
         if (session.isSaving) return
         val loaded = session.sources ?: return
@@ -263,19 +261,34 @@ class RouteEditViewModel @AssistedInject constructor(
             publishCoarseState()
             try {
                 val outcome = hikeRepository.revertRouteEdit(hikeId, expectedCurrentRoute = loaded.current)
-                handleSaveOutcome(outcome, onDone)
+                handleSaveOutcome(outcome)
             } finally {
-                session.isSaving = false
-                publishCoarseState()
+                endSaving()
             }
         }
+    }
+
+    /**
+     * Closing after a save is state for the screen to act on, and not a callback kept since the tap:
+     * the activity may have been recreated meanwhile, with a back stack of its own. Until the screen
+     * has closed ([consumeNavigation]) nothing is edited and Back waits, as during the write.
+     */
+    private fun endSaving() {
+        session.isSaving = session.saveCompleted
+        publishCoarseState()
+    }
+
+    /** The screen has closed as [RouteEditUiState.saveCompleted] asked. */
+    fun consumeNavigation() {
+        session.saveCompleted = false
+        endSaving()
     }
 
     /**
      * A refusal because the hike's line is another one now starts the visit over on that line, so the
      * hiker is told over the line the next try is made on. Nothing of the old one is left to undo to.
      */
-    private suspend fun handleSaveOutcome(outcome: RouteEditOutcome, onDone: () -> Unit) {
+    private suspend fun handleSaveOutcome(outcome: RouteEditOutcome) {
         when (outcome) {
             is RouteEditOutcome.Refused -> {
                 val reloadRefusal = if (outcome.refusal == RouteEditRefusal.LINE_CHANGED) loadLine() else null
@@ -285,7 +298,7 @@ class RouteEditViewModel @AssistedInject constructor(
             is RouteEditOutcome.Saved -> {
                 trailWalkController.onHikeRouteChanged(hikeId, outcome.route)
                 routeEditOverlayState.clearIfHike(hikeId)
-                onDone()
+                session.saveCompleted = true
             }
         }
     }

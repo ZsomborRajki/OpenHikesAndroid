@@ -69,7 +69,9 @@ class TrailMakerSaveWaitViewModelTest {
     private val router = FakeTrailLegRouter()
     private val overlayState = TrailDraftOverlayState()
     private var backCount = 0
-    private var savedId: HikeId? = null
+    private lateinit var latest: TrailMakerViewModel
+    private val savedId: HikeId?
+        get() = latest.uiState.value.savedHikeId
 
     @Test
     fun backDuringASaveIsNotAnsweredAndTheSaveOpensItsOneHike() = runTest(testDispatcher) {
@@ -89,7 +91,13 @@ class TrailMakerSaveWaitViewModelTest {
         assertThat(backCount).isEqualTo(0)
         assertThat(savedId).isEqualTo(hikes.hikes.first().single().id)
         assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
-        // The save is over: Back is the hiker's again.
+        // The hike is still to be opened, and Back would leave without it.
+        maker.onBackRequested { backCount += 1 }
+        assertThat(backCount).isEqualTo(0)
+
+        // It was opened: Back is the hiker's again.
+        maker.consumeNavigation()
+        assertThat(savedId).isNull()
         maker.onBackRequested { backCount += 1 }
         assertThat(backCount).isEqualTo(1)
     }
@@ -274,7 +282,7 @@ class TrailMakerSaveWaitViewModelTest {
     /** Names the trail and saves it, as far as that goes without time passing. */
     private fun TestScope.save(maker: TrailMakerViewModel) {
         maker.onAction(TrailMakerAction.OpenSaveDialog)
-        maker.onConfirmSave { savedId = it }
+        maker.onConfirmSave()
         runCurrent()
     }
 
@@ -301,6 +309,7 @@ class TrailMakerSaveWaitViewModelTest {
             placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
         )
+        latest = maker
         advanceUntilIdle()
         return maker
     }

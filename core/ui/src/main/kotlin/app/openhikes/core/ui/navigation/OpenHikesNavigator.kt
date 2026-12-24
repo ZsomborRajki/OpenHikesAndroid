@@ -103,6 +103,18 @@ class OpenHikesNavigator(
     }
 
     /**
+     * Opens [route] in the place of [screen], which is done and may be covered by now: a screen asked
+     * for meanwhile stays in front, with [route] under it unless that is what was asked for. A
+     * [returnTo] that [screen] held up goes first, as in [replaceTop].
+     */
+    fun replace(screen: OpenHikesRoute, route: OpenHikesRoute) {
+        val index = backStack.lastIndexOf(screen)
+        if (index < 1) return
+        val givesWay = returnDepth in 1..index || backStack.lastIndexOf(route) > index
+        if (givesWay) backStack.removeAt(index) else backStack[index] = route
+    }
+
+    /**
      * Pops the top destination while always keeping the root entry intact.
      */
     fun pop(): Boolean {

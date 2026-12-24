@@ -120,10 +120,9 @@ class TrailMakerDrawingViewModelTest {
         assertThat(draft.currentStoredDraft.chosenLegs).hasSize(2)
         assertThat(router.requestedLegs).isEmpty()
         maker.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        maker.onConfirmSave { savedId = it }
+        maker.onConfirmSave()
         advanceUntilIdle()
-        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
         assertThat(saved.route.size).isGreaterThan(3)
         assertThat(saved.route.all { it.longitude == 12.0 }).isTrue()
     }
@@ -141,12 +140,11 @@ class TrailMakerDrawingViewModelTest {
         advanceUntilIdle()
         maker.onAction(TrailMakerAction.ToggleSnapToPaths(false))
         maker.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        maker.onConfirmSave { savedId = it }
+        maker.onConfirmSave()
         advanceUntilIdle()
 
         assertThat(gate.isCompleted).isFalse()
-        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
         assertThat(saved.route.map { it.coordinate }).containsExactly(start, end).inOrder()
         assertThat(router.requestedLegs).isEmpty()
     }
@@ -214,13 +212,12 @@ class TrailMakerDrawingViewModelTest {
         maker.onAction(TrailMakerAction.ToggleDrawing)
         requireNotNull(overlayState.interactionHandler).onStroke(stroke)
         maker.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        maker.onConfirmSave { savedId = it }
+        maker.onConfirmSave()
         runCurrent()
-        assertThat(savedId).isNull()
+        assertThat(maker.uiState.value.savedHikeId).isNull()
         gate.complete(Unit)
         advanceUntilIdle()
-        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
         assertThat(saved.route.size).isGreaterThan(3)
     }
 }
