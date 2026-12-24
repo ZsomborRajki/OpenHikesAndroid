@@ -1304,7 +1304,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         capturedAtEpochMillis: Long?,
         coordinate: GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String
     ): Result<HikePhoto> {
         photoSaveGate?.await()
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
@@ -1315,7 +1316,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             else -> {
                 val resolvedPlaceId = placeId?.takeIf { id -> target.places.any { it.id == id } }
                 val photo = HikePhoto(
-                    id = UUID.randomUUID().toString(),
+                    id = photoId,
                     hikeId = hikeId,
                     capturedAtEpochMillis = capturedAtEpochMillis ?: System.currentTimeMillis(),
                     pathExtension = HikePhoto.DEFAULT_PATH_EXTENSION,
@@ -1339,7 +1340,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ): Result<HikePhoto> {
         photoSaveGate?.await()
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
@@ -1355,22 +1357,22 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             target == null -> Result.failure(NoSuchElementException("Hike not found"))
             else -> commitFakePickedPhoto(
                 target = target,
-                bytes = bytes,
                 extension = extension,
                 assetLocalIdentifier = assetLocalIdentifier,
                 fallbackCoordinate = fallbackCoordinate,
-                placeId = placeId
-            )
+                placeId = placeId,
+                photoId = photoId
+            ).onSuccess { stored -> photoBytesById.putIfAbsent(stored.id, bytes) }
         }
     }
 
     private fun commitFakePickedPhoto(
         target: Hike,
-        bytes: ByteArray,
         extension: String,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ): Result<HikePhoto> {
         val existing = assetLocalIdentifier?.let { assetId ->
             target.photos.firstOrNull { it.assetLocalIdentifier == assetId }
@@ -1407,7 +1409,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 nowEpochMillis = System.currentTimeMillis()
             )
             val photo = HikePhoto(
-                id = UUID.randomUUID().toString(),
+                id = photoId,
                 hikeId = target.id,
                 capturedAtEpochMillis = resolution.capturedAtEpochMillis,
                 pathExtension = extension,
@@ -1416,7 +1418,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 matchEvidence = resolution.matchEvidence,
                 placeId = resolvedPlaceId
             )
-            photoBytesById[photo.id] = bytes
             hikesState.update { list ->
                 list.map { hike -> if (hike.id == target.id) hike.copy(photos = hike.photos + photo) else hike }
             }

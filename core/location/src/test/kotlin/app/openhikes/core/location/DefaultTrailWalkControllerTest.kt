@@ -1035,14 +1035,16 @@ class DefaultTrailWalkControllerTest {
             capturedAtEpochMillis: Long?,
             coordinate: GeoCoordinate?,
             placeId: String?,
-            saveToSystemLibrary: Boolean
+            saveToSystemLibrary: Boolean,
+            photoId: String
         ) = error("Unused")
         override suspend fun addPickedPhoto(
             hikeId: HikeId,
             bytes: ByteArray,
             assetLocalIdentifier: String?,
             fallbackCoordinate: GeoCoordinate?,
-            placeId: String?
+            placeId: String?,
+            photoId: String
         ) = error("Unused")
         override suspend fun addPickedPhotoUri(
             hikeId: HikeId,

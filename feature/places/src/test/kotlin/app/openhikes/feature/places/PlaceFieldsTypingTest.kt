@@ -16,7 +16,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
-import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraTracker
@@ -217,10 +216,16 @@ class PlaceFieldsTypingTest {
             ioDispatcher = Dispatchers.Main,
             defaultDispatcher = Dispatchers.Main
         )
-        val savedState = SavedStateHandle()
+        val savedState = ScreenSavedState()
+        var hasStarted = false
         setContent {
             OpenHikesTheme(dynamicColor = false) {
                 newPlace = remember {
+                    if (hasStarted) {
+                        savedState.save()
+                        savedState.restart()
+                    }
+                    hasStarted = true
                     AddHikePlaceViewModel(
                         rawHikeId = "h1",
                         initialLatitude = COORDINATE.latitude,
@@ -232,7 +237,7 @@ class PlaceFieldsTypingTest {
                         trailPlacesOverlayState = TrailPlacesOverlayState(),
                         photoCaptureController = PhotoCaptureController(),
                         stagedPlacePhotoStore = store,
-                        savedState = savedState
+                        savedState = savedState.handle
                     )
                 }
                 AddHikePlaceRoute(

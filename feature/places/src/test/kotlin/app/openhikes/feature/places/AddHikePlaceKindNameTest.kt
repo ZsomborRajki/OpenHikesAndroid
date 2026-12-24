@@ -6,12 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraTracker
@@ -29,6 +29,7 @@ import app.openhikes.core.testing.android.FakePhotoFileIo
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,8 +62,12 @@ class AddHikePlaceKindNameTest {
 
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val added = mutableListOf<String>()
-    private var savedState = SavedStateHandle()
+    private val savedState = ScreenSavedState()
+    private val overlayState = TrailPlacesOverlayState()
+    private lateinit var stagingDir: File
     private var processes = 1
+    private lateinit var form: AddHikePlaceViewModel
+    private lateinit var claims: MapClaimCoordinator
     private val repo = FakeHikeRepository(
         listOf(
             Hike(
@@ -76,7 +81,10 @@ class AddHikePlaceKindNameTest {
     )
 
     @Before
-    fun setUp() = showRoute()
+    fun setUp() {
+        stagingDir = tempFolder.newFolder("staged_place_photos")
+        showRoute()
+    }
 
     @After
     fun tearDown() {
@@ -169,6 +177,39 @@ class AddHikePlaceKindNameTest {
         assertThat(add().name).isEmpty()
     }
 
+    @Test
+    fun theWholeFormOutlivesTheProcess() {
+        chooseKind("Wasser")
+        type("Kalte Quelle")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE)
+            .performScrollTo()
+            .performTextReplacement("Hinter der Hütte")
+        composeRule.runOnUiThread {
+            claims.consumeCameraCommand(requireNotNull(claims.pendingCameraCommand.value).id)
+            requireNotNull(overlayState.claims.value.values.last().handler).onPlacementCoordinateChanged(PANNED)
+            form.onStageCameraPhoto(JPEG, capturedAtEpochMillis = 30_000L)
+        }
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            form.uiState.value.let { it.stagedPhotos.size == 1 && !it.isStagingPhoto }
+        }
+
+        endProcess()
+
+        assertFormSays("Kalte Quelle")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE).assertTextContains("Hinter der Hütte")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_COORDINATES)
+            .assertTextContains("47,72120° N, 12,82950° O")
+        assertThat(
+            composeRule.onAllNodesWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_REMOVE_PHOTO).fetchSemanticsNodes()
+        ).hasSize(1)
+        val place = add()
+        assertThat(place.name).isEqualTo("Kalte Quelle")
+        assertThat(place.note).isEqualTo("Hinter der Hütte")
+        assertThat(place.coordinate).isEqualTo(PANNED)
+        assertThat(runBlocking { repo.observeHike(HIKE_ID).first() }?.photos?.single()?.placeId).isEqualTo(place.id)
+    }
+
     private fun type(name: String) {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME).performTextReplacement(name)
     }
@@ -202,8 +243,8 @@ class AddHikePlaceKindNameTest {
     /** Opens the form again with a new ViewModel, given only what Android saves for the old one. */
     private fun endProcess() {
         composeRule.waitForIdle()
-        val old = savedState
-        savedState = SavedStateHandle(old.keys().associateWith { key -> old.get<Any?>(key) })
+        savedState.save()
+        savedState.restart()
         processes++
         showRoute()
     }
@@ -217,7 +258,7 @@ class AddHikePlaceKindNameTest {
                     initialLongitude = INITIAL.longitude,
                     onAdded = { added += it },
                     onCancel = {},
-                    viewModel = viewModel(key = "process-$processes") { createViewModel() }
+                    viewModel = viewModel(key = "process-$processes") { createViewModel().also { form = it } }
                 )
             }
         }
@@ -230,23 +271,26 @@ class AddHikePlaceKindNameTest {
         initialLongitude = INITIAL.longitude,
         hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
-        mapClaimCoordinator = MapClaimCoordinator(),
+        mapClaimCoordinator = MapClaimCoordinator().also { claims = it },
         mapCameraTracker = MapCameraTracker(),
-        trailPlacesOverlayState = TrailPlacesOverlayState(),
+        trailPlacesOverlayState = overlayState,
         photoCaptureController = PhotoCaptureController(),
         stagedPlacePhotoStore = DiskStagedPlacePhotoStore(
-            rootDir = tempFolder.newFolder(),
+            rootDir = stagingDir,
             photoFileIo = FakePhotoFileIo(),
             cleanupScope = cleanupScope,
             ioDispatcher = Dispatchers.Main,
-            defaultDispatcher = Dispatchers.Main
+            defaultDispatcher = Dispatchers.Main,
+            previewRenderer = { null }
         ),
-        savedState = savedState
+        savedState = savedState.handle
     )
 
     private companion object {
         val HIKE_ID = HikeId("h-kind-name")
         val INITIAL = GeoCoordinate(47.7185, 12.8318)
+        val PANNED = GeoCoordinate(47.7212, 12.8295)
+        val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x01)
         const val TIMEOUT_MILLIS = 5_000L
     }
 }

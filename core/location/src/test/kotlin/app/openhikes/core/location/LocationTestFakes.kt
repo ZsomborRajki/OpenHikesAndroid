@@ -600,10 +600,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         capturedAtEpochMillis: Long?,
         coordinate: app.openhikes.core.model.GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String
     ): Result<app.openhikes.core.model.HikePhoto> {
         val photo = app.openhikes.core.model.HikePhoto(
-            id = "photo-${System.nanoTime()}",
+            id = photoId,
             hikeId = hikeId,
             capturedAtEpochMillis = capturedAtEpochMillis ?: 0L,
             coordinate = coordinate,
@@ -619,7 +620,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: app.openhikes.core.model.GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ) = error("Unused")
     override suspend fun addPickedPhotoUri(
         hikeId: HikeId,
