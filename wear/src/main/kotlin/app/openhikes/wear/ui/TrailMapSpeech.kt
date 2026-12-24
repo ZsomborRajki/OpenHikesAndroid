@@ -3,6 +3,7 @@ package app.openhikes.wear.ui
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import app.openhikes.core.model.CompassPoint
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.wear.R
@@ -20,13 +21,14 @@ internal object TrailMapSpeech {
         resources: Resources,
         title: String,
         following: TrailFollowState?,
+        distanceUnit: DistanceUnit,
         position: WatchFollowPosition?,
         facing: CompassPoint?
     ): String {
         val name = resources.getString(R.string.map_description, title)
         if (following == null) return name
         val reading = following.reading
-        val left = WatchFigureFormatter.spokenDistance(resources, reading.metersLeft, following.distanceUnit)
+        val left = WatchFigureFormatter.spokenDistance(resources, reading.metersLeft, distanceUnit)
         val details = when {
             reading.hasReachedEnd -> listOf(resources.getString(R.string.follow_reached_end))
             position == null || reading.isOnTrail == null -> listOf(resources.getString(R.string.follow_finding))
@@ -36,7 +38,7 @@ internal object TrailMapSpeech {
                 resources.getString(R.string.follow_off_trail),
                 resources.getString(
                     R.string.map_nearest_trail,
-                    WatchFigureFormatter.spokenDistance(resources, position.offTrailMeters, following.distanceUnit),
+                    WatchFigureFormatter.spokenDistance(resources, position.offTrailMeters, distanceUnit),
                     resources.getString(
                         CompassPoint.facing(
                             RouteGeometry.bearing(position.coordinate, position.nearestOnTrail)

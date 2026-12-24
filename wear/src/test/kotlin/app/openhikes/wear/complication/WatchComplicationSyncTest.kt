@@ -13,6 +13,7 @@ import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
@@ -30,6 +31,7 @@ import org.junit.Test
 class WatchComplicationSyncTest {
     private val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
     private val following = MutableStateFlow<TrailFollowState?>(null)
+    private val units = FakeWatchDistanceUnitSource()
     private var wallMovedBy = 0L
     private var requests = 0
 
@@ -43,7 +45,7 @@ class WatchComplicationSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val hikeClock = HikeClock(clock)
         WatchComplicationSync(
-            glances = WatchGlances(repository, watch, following, hikeClock),
+            glances = WatchGlances(repository, watch, following, units, hikeClock),
             refresher = { requests += 1 },
             timer = { delay(it) },
             clock = hikeClock,
@@ -100,6 +102,18 @@ class WatchComplicationSyncTest {
             assertThat(requests).isEqualTo(index + 2)
         }
         assertThat(requestsAfter(60 * MINUTE)).isEqualTo(5)
+    }
+
+    @Test
+    fun aNewUnitReachesTheFaceAtOnce() = runTest {
+        watch.value = WatchRecordingFixtures.active(isPaused = true, distanceMeters = 5_430.0)
+        started()
+        assertThat(requests).isEqualTo(1)
+
+        units.unit.value = DistanceUnit.IMPERIAL
+        runCurrent()
+
+        assertThat(requests).isEqualTo(2)
     }
 
     @Test
@@ -215,7 +229,6 @@ class WatchComplicationSyncTest {
     private fun follow(reachedEnd: Boolean) = TrailFollowState(
         hikeId = "hike-1",
         title = "Ridge",
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = true,
             coveredFraction = 0.6,

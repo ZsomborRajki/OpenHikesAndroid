@@ -1,6 +1,5 @@
 package app.openhikes.core.common.watch
 
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchPhoneRecording
@@ -38,11 +37,12 @@ import kotlinx.serialization.json.Json
  *   ([app.openhikes.core.model.WatchTrailMap]), and [TRAIL_MAP_PICTURE] the phone's answer, one
  *   picture in each message ([WatchTrailMapCodec]). The phone's manifest listens for the request
  *   too, so the map can follow a trail whose phone app has since closed.
- * - [SETTINGS] is the phone telling the watch which of its switches count there too: Auto-Pause and
- *   Junction Warnings ([app.openhikes.core.model.WatchPhoneSettings]). Sent as the phone app starts,
- *   when one of them changes, and at every [RECORDING_REQUEST], [TRAIL_RECEIVED], [TRAIL_CHECK] and
- *   [WALK_OFFER], so one missed out of reach is made up for. A path of its own rather than a field of [RECORDING],
- *   because a reading also starts and ends the phone's hike on the watch.
+ * - [SETTINGS] is the phone telling the watch which of its settings count there too: Auto-Pause,
+ *   Junction Warnings, and the unit it shows distances in ([app.openhikes.core.model.WatchPhoneSettings]).
+ *   Sent as the phone app starts, when one of them changes, and at every [RECORDING_REQUEST],
+ *   [TRAIL_RECEIVED], [TRAIL_CHECK] and [WALK_OFFER], so one missed out of reach is made up for. A path
+ *   of its own rather than a field of [RECORDING], because a reading also starts and ends the phone's
+ *   hike on the watch.
  */
 object WatchLinkPaths {
     private const val ROOT = "/openhikes/watch/v1"
@@ -206,18 +206,27 @@ object WatchLinkCodec {
 
     fun isRecordingRequest(payload: ByteArray): Boolean = decode<RequestWire>(payload)?.schemaVersion == SCHEMA_VERSION
 
-    /** The phone's switches that the watch's own recordings and the trails it follows go by. */
+    /**
+     * The phone's switches that the watch's own recordings and the trails it follows go by, and the unit
+     * it draws every figure in. A watch app from before one of them ignores the field it does not know.
+     */
     fun encodeSettings(settings: WatchPhoneSettings): ByteArray = encode(
         SettingsWire(
             schemaVersion = SCHEMA_VERSION,
             autoPauseEnabled = settings.autoPauseEnabled,
-            junctionWarningsEnabled = settings.junctionWarningsEnabled
+            junctionWarningsEnabled = settings.junctionWarningsEnabled,
+            distanceUnit = settings.distanceUnit?.toWire()
         )
     )
 
+    /** A setting the phone does not say, or says in words this app does not know, costs that one alone. */
     fun decodeSettings(payload: ByteArray): WatchPhoneSettings? =
         decode<SettingsWire>(payload)?.takeIf { it.schemaVersion == SCHEMA_VERSION }?.let { wire ->
-            WatchPhoneSettings(wire.autoPauseEnabled, wire.junctionWarningsEnabled)
+            WatchPhoneSettings(
+                autoPauseEnabled = wire.autoPauseEnabled,
+                junctionWarningsEnabled = wire.junctionWarningsEnabled,
+                distanceUnit = wire.distanceUnit?.let(::distanceUnitFromWire)
+            )
         }
 
     private inline fun <reified T> encode(value: T): ByteArray = json.encodeToString(value).encodeToByteArray()
@@ -234,10 +243,7 @@ private fun WatchPhoneRecording.toWire(): RecordingWire = RecordingWire(
     state = state.wireKey,
     elapsedSeconds = elapsedSeconds,
     distanceMeters = distanceMeters,
-    distanceUnit = when (distanceUnit) {
-        DistanceUnit.METRIC -> UNIT_METRIC
-        DistanceUnit.IMPERIAL -> UNIT_IMPERIAL
-    },
+    distanceUnit = distanceUnit.toWire(),
     trailName = trailName,
     isTrailNameStale = isTrailNameStale,
     isAutoPaused = isAutoPaused,
@@ -248,11 +254,7 @@ private fun WatchPhoneRecording.toWire(): RecordingWire = RecordingWire(
 
 private fun RecordingWire.toModel(): WatchPhoneRecording? {
     val resolvedState = WatchPhoneRecordingState.fromWireKey(state)
-    val unit = when (distanceUnit) {
-        UNIT_METRIC -> DistanceUnit.METRIC
-        UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
-        else -> null
-    }
+    val unit = distanceUnitFromWire(distanceUnit)
     val valid = schemaVersion == WatchPhoneRecording.SCHEMA_VERSION &&
         elapsedSeconds.isFinite() &&
         elapsedSeconds >= 0.0 &&
@@ -284,8 +286,6 @@ private fun isValidToken(token: String?): Boolean =
     token == null || (token.isNotBlank() && token.length <= MAX_TOKEN_CHARACTERS)
 
 private const val MAX_TOKEN_CHARACTERS = 128
-private const val UNIT_METRIC = "metric"
-private const val UNIT_IMPERIAL = "imperial"
 
 @Serializable
 private data class RecordingWire(
@@ -327,7 +327,8 @@ private data class RequestWire(val schemaVersion: Int)
 private data class SettingsWire(
     val schemaVersion: Int,
     val autoPauseEnabled: Boolean,
-    val junctionWarningsEnabled: Boolean? = null
+    val junctionWarningsEnabled: Boolean? = null,
+    val distanceUnit: String? = null
 )
 
 @Serializable

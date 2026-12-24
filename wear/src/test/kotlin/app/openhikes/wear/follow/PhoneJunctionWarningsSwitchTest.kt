@@ -28,7 +28,9 @@ class PhoneJunctionWarningsSwitchTest {
         PhoneJunctionWarningsSwitch(marker, UnconfinedTestDispatcher(testScheduler), backgroundScope)
 
     private fun TestScope.told(switch: PhoneJunctionWarningsSwitch, isOn: Boolean?) {
-        val payload = WatchLinkCodec.encodeSettings(WatchPhoneSettings(isOn != true, junctionWarningsEnabled = isOn))
+        val payload = WatchLinkCodec.encodeSettings(
+            WatchPhoneSettings(isOn != true, junctionWarningsEnabled = isOn, null)
+        )
         switch.receive(WearableMessage("phone", WatchLinkPaths.SETTINGS, payload))
         runCurrent()
     }

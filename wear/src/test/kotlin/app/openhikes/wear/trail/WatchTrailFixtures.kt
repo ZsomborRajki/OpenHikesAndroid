@@ -29,10 +29,16 @@ internal class InMemoryWatchTrailStore(var stored: WatchTrailShelf = WatchTrailS
     var failRead = false
     var failWrite = false
 
+    /** When set, each read waits for it, as on a slow disk. */
+    var beforeRead: CompletableDeferred<Unit>? = null
+
     /** When set, each write lands in [stored] and then waits for it before returning. */
     var afterWrite: CompletableDeferred<Unit>? = null
 
-    override suspend fun read(): WatchTrailRead = if (failRead) WatchTrailRead.Failed else WatchTrailRead.Loaded(stored)
+    override suspend fun read(): WatchTrailRead {
+        beforeRead?.await()
+        return if (failRead) WatchTrailRead.Failed else WatchTrailRead.Loaded(stored)
+    }
 
     override suspend fun write(shelf: WatchTrailShelf): Boolean {
         writes++

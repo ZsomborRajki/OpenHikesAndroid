@@ -18,6 +18,7 @@ import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.MainDispatcher
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.ui.MainActivity
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
@@ -52,6 +54,9 @@ import kotlinx.coroutines.launch
 class WatchRecordingService : Service() {
     @Inject
     lateinit var recorder: WatchRecorder
+
+    @Inject
+    lateinit var units: WatchDistanceUnitSource
 
     @Inject
     lateinit var clock: HikeClock
@@ -98,7 +103,7 @@ class WatchRecordingService : Service() {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            active?.let(::notification) ?: endingNotification(),
+            active?.let { notification(it, units.current()) } ?: endingNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         )
         true
@@ -115,21 +120,22 @@ class WatchRecordingService : Service() {
     }
 
     private suspend fun keepNotificationCurrent() {
-        recorder.state
-            .takeWhile { it.needsService }
-            .map { it as? WatchRecordingState.Active }
+        combine(recorder.state, units.unit) { state, _ -> state to units.current() }
+            .takeWhile { (state, _) -> state.needsService }
+            .map { (state, unit) -> (state as? WatchRecordingState.Active)?.let { it to unit } }
             // Redrawn when its words or its clock's running change, not on every fix's metres.
             .distinctUntilChanged { old, new -> old?.let(::notificationKey) == new?.let(::notificationKey) }
             .onCompletion { cause -> if (cause == null) stopRecordingService() }
-            .collect { active ->
+            .collect { shown ->
                 // A Start still waiting to hear from the phone keeps the starting notification.
                 val canNotify = ContextCompat.checkSelfPermission(
                     this@WatchRecordingService,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED
-                if (active != null && canNotify) {
+                if (shown != null && canNotify) {
+                    val (active, unit) = shown
                     NotificationManagerCompat.from(this@WatchRecordingService)
-                        .notify(NOTIFICATION_ID, notification(active))
+                        .notify(NOTIFICATION_ID, notification(active, unit))
                 }
             }
     }
@@ -143,11 +149,13 @@ class WatchRecordingService : Service() {
         super.onDestroy()
     }
 
-    private fun notificationKey(active: WatchRecordingState.Active): Any =
-        listOf(active.walkId, active.isPaused, active.isAutoPaused, distance(active))
+    private fun notificationKey(shown: Pair<WatchRecordingState.Active, DistanceUnit>): Any {
+        val (active, unit) = shown
+        return listOf(active.walkId, active.isPaused, active.isAutoPaused, distance(active, unit))
+    }
 
-    private fun distance(active: WatchRecordingState.Active): String =
-        WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit)
+    private fun distance(active: WatchRecordingState.Active, unit: DistanceUnit): String =
+        WatchFigureFormatter.distance(resources, active.distanceMeters, unit)
 
     /** Shown while a Start waits to hear from the phone, or the moment a late start takes to stop. */
     private fun endingNotification(): Notification {
@@ -161,7 +169,7 @@ class WatchRecordingService : Service() {
             .build()
     }
 
-    private fun notification(active: WatchRecordingState.Active): Notification {
+    private fun notification(active: WatchRecordingState.Active, unit: DistanceUnit): Notification {
         ensureChannel(this)
         val openRecording = PendingIntent.getActivity(
             this,
@@ -173,7 +181,7 @@ class WatchRecordingService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_hiking_24)
             .setContentTitle(title)
-            .setContentText(distance(active))
+            .setContentText(distance(active, unit))
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setOngoing(true)
             .setSilent(true)

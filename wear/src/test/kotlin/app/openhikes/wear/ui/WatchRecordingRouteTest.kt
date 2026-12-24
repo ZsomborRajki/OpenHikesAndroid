@@ -115,7 +115,6 @@ class WatchRecordingRouteTest {
             phone = phone,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = dispatcher,
@@ -132,7 +131,7 @@ class WatchRecordingRouteTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides refusing) {
                 OpenHikesWatchTheme(useDynamicColor = false) {
-                    AppScaffold { WatchRecordingRoute(viewModel = viewModel) }
+                    AppScaffold { WatchRecordingRoute(DistanceUnit.METRIC, viewModel = viewModel) }
                 }
             }
         }

@@ -57,6 +57,7 @@ class TrailNameStyleTest {
         show {
             WatchHomeScreen(
                 watch = WatchRecordingState.Idle(),
+                distanceUnit = DistanceUnit.METRIC,
                 waitingCount = 0,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = listOf(trail),
@@ -80,6 +81,7 @@ class TrailNameStyleTest {
         show {
             TrailDetailScreen(
                 trail = trail,
+                distanceUnit = DistanceUnit.METRIC,
                 isFollowing = false,
                 needsPermission = false,
                 serviceRefused = false,
@@ -95,7 +97,10 @@ class TrailNameStyleTest {
 
     @Test
     fun theFollowsHeadingIsTheWholeNameUnhyphenated() {
-        show { TrailFollowScreen(state = following, onOpenMap = {}, onStop = {}, onDismissCue = {}) }
+        show {
+            TrailFollowScreen(state = following, distanceUnit = DistanceUnit.METRIC, onOpenMap = {
+            }, onStop = {}, onDismissCue = {})
+        }
 
         assertWholeHeading()
     }
@@ -116,6 +121,7 @@ class TrailNameStyleTest {
         show {
             PhoneRecordingScreen(
                 state = state,
+                distanceUnit = DistanceUnit.METRIC,
                 onPress = { _, _ -> },
                 onAcknowledgeRefusal = {},
                 nowMonotonicMillis = { 0L }
@@ -130,6 +136,7 @@ class TrailNameStyleTest {
         show {
             WatchRecordingScreen(
                 state = WatchRecordingFixtures.active(distanceMeters = 2_414.0, trailName = NAME),
+                distanceUnit = DistanceUnit.METRIC,
                 waiting = WaitingWalks(isLoaded = true),
                 needsPermission = false,
                 actions = WatchRecordingActions(),
@@ -191,7 +198,6 @@ class TrailNameStyleTest {
         val following = TrailFollowState(
             hikeId = "hike-2",
             title = NAME,
-            distanceUnit = DistanceUnit.METRIC,
             reading = WatchFollowReading(
                 isOnTrail = true,
                 coveredFraction = 0.25,

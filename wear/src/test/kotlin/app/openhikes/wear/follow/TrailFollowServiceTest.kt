@@ -1,6 +1,9 @@
 package app.openhikes.wear.follow
 
+import android.Manifest
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
@@ -21,6 +24,7 @@ import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.FakeRecordingServiceStarter
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.InMemoryWatchJournalStore
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
@@ -52,6 +56,7 @@ class TrailFollowServiceTest {
     }
     private val clock = TestClock(Instant.ofEpochMilli(START))
     private val location = FakeLocation()
+    private val units = FakeWatchDistanceUnitSource()
     private val taps = mutableListOf<JunctionCue>()
 
     private class FakeLocation : WatchLocationSource {
@@ -108,7 +113,6 @@ class TrailFollowServiceTest {
             phone = phone,
             follow = controller,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = HikeClock(clock),
             ioDispatcher = io,
@@ -118,6 +122,7 @@ class TrailFollowServiceTest {
             this.controller = controller
             this.phone = phone
             this.recorder = recorder
+            this.units = this@TrailFollowServiceTest.units
             this.mainDispatcher = io
         }
     }
@@ -233,6 +238,37 @@ class TrailFollowServiceTest {
         assertThat(shadowOf(activeService).isStoppedBySelf).isTrue()
         assertThat(shadowOf(activeService).lastForegroundNotification).isNull()
     }
+
+    @Test
+    fun theNotificationSaysWhatIsLeftInThePhonesUnitAndAgainWhenItChanges() = runTest {
+        shadowOf(appContext).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val startContext = RefusingStartContext(appContext)
+        val controller = TrailFollowController(
+            trails = keptTrails(),
+            location = location,
+            tapper = { taps += it },
+            service = SystemFollowServiceStarter(startContext),
+            junctionWarnings = { flowOf(true) },
+            clock = HikeClock(clock),
+            scope = backgroundScope
+        )
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        val service = buildFollowService(controller)
+        service.onStartCommand(startContext.startedIntents.last(), 0, 1)
+        runCurrent()
+        assertThat(shadowOf(service).lastForegroundNotification.words()).isEqualTo("2.0\u00A0km left")
+
+        units.unit.value = DistanceUnit.IMPERIAL
+        runCurrent()
+
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val redrawn = shadowOf(manager).getNotification(shadowOf(service).lastForegroundNotificationId)
+        assertThat(redrawn.words()).isEqualTo("1.2\u00A0mi left")
+        service.onDestroy()
+    }
+
+    private fun Notification.words(): String? = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 
     private companion object {
         const val START = 1_700_000_000_000L

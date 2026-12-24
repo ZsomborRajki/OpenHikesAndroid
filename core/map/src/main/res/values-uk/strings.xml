@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Посунути назад</string>
     <string name="trail_draft_dropped_pin_description">Поставлений маркер</string>
     <string name="trail_draft_stop_pin_open_action">Показати відомості про зупинку</string>
+    <string name="trail_photo_pin_close_action">Закрити фото</string>
     <string name="trail_place_placeholder_description">Розташування нового місця</string>
     <string name="map_walk_time_left">Залишилося %1$s</string>
 </resources>

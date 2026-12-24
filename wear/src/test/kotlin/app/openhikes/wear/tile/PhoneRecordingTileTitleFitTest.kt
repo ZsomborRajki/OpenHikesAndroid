@@ -60,8 +60,12 @@ class PhoneRecordingTileTitleFitTest {
         val misfits = declaredAppLocaleTags().flatMap { tag ->
             listOf(DEFAULT_FONT_SCALE, LARGEST_FONT_SCALE).flatMap { fontScale ->
                 val resources = configured(Locale.forLanguageTag(tag), fontScale).resources
-                val phone = STATES.map { PhoneRecordingTileContent.from(resources, it, nowMonotonicMillis = 0L) }
-                val watch = WATCH_WALKS.map { PhoneRecordingTileContent.fromWatch(resources, it, nowEpochMillis = 0L) }
+                val phone = STATES.map {
+                    PhoneRecordingTileContent.from(resources, it, DistanceUnit.METRIC, nowMonotonicMillis = 0L)
+                }
+                val watch = WATCH_WALKS.map {
+                    PhoneRecordingTileContent.fromWatch(resources, it, DistanceUnit.METRIC, nowEpochMillis = 0L)
+                }
                 (phone + watch).map { it.title }
                     .filterNot { fitsTheSlot(it, fontScale) }
                     .map { "“$it” in $tag at font scale $fontScale" }
@@ -132,7 +136,6 @@ class PhoneRecordingTileTitleFitTest {
                 walkId = "walk-1",
                 clock = WatchWalkClock(60_000L, 0L, isRunning = !paused),
                 distanceMeters = 100.0,
-                distanceUnit = DistanceUnit.METRIC,
                 trailName = null,
                 hasFix = true
             )

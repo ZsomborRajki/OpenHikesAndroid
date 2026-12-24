@@ -23,11 +23,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Tells a nearby watch whether Auto-Pause is on, for the hikes it records alone, and whether Junction
- * Warnings are, for the trails it follows: the watch has no switches of its own
- * ([WatchLinkPaths.SETTINGS]).
+ * Tells a nearby watch whether Auto-Pause is on, for the hikes it records alone, whether Junction
+ * Warnings are, for the trails it follows, and which unit this phone shows distances in, for every
+ * figure on the watch: it has no settings of its own ([WatchLinkPaths.SETTINGS]).
  *
- * They go out when this process starts, when the hiker turns one, and whenever the watch
+ * They go out when this process starts, when one changes, and whenever the watch
  * - asks for a reading, which it does as its app opens;
  * - confirms a trail sent to it, so one followed without the phone goes by the phone's switch even if
  *   the watch was out of reach when this process started;
@@ -36,8 +36,10 @@ import kotlinx.coroutines.sync.withLock
  *
  * So a change made with the watch out of reach arrives once the two are near each other while this
  * process runs. Only the offer of a hike and the ask for a trail's map start it, so with the phone app
- * closed for good, the watch goes by the old switches until then: too little to wake the phone for. A
- * watch app from before a switch ignores it.
+ * closed for good, the watch goes by the old settings until then: too little to wake the phone for. The
+ * unit is Android's, and changes with this app closed too: Android starts this process for that
+ * ([app.openhikes.LocaleChangedReceiver]), and so a watch in reach hears of it. A watch app from before
+ * a setting ignores it.
  */
 @Singleton
 class WatchSettingsLink @Inject constructor(
@@ -49,7 +51,7 @@ class WatchSettingsLink @Inject constructor(
     private val sending = Mutex()
     private val settings: Flow<WatchPhoneSettings> = userSettingsRepository.userSettings
         .catch { error -> if (error !is IOException) throw error }
-        .map { WatchPhoneSettings(it.autoPauseEnabled, it.junctionWarningsEnabled) }
+        .map { WatchPhoneSettings(it.autoPauseEnabled, it.junctionWarningsEnabled, it.distanceUnit) }
         .distinctUntilChanged()
 
     fun start() {
@@ -70,7 +72,7 @@ class WatchSettingsLink @Inject constructor(
         else -> false
     }
 
-    /** Sends the switches as they are now, one send after another, so the last a watch hears is the newest. */
+    /** Sends the settings as they are now, one send after another, so the last a watch hears is the newest. */
     private suspend fun tell(isMeant: (String) -> Boolean) = sending.withLock {
         val payload = WatchLinkCodec.encodeSettings(settings.firstOrNull() ?: return@withLock)
         link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY).filter(isMeant).forEach { watch ->
