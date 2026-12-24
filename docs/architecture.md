@@ -47,7 +47,7 @@ OpenHikesAndroid/
 │   ├── testing/                 # Pure JVM: TestClock, TestDispatchers, domain &
 │   │                            #   repository fakes, bundled GPX/graph fixtures
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
-│                                #   & Compose UI helpers (depends on :core:testing)
+│                                #   & Compose UI helpers
 ├── wear/                        # Wear OS companion app and composition root:
 │                                #   phone-recording mirror, tile, watch face complication,
 │                                #   ongoing activity, own recording and its WorkManager retry
@@ -120,8 +120,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   offline claims, local paths), and offline country PMTiles archives plus their
   atomic index. Until an explicit portable-only transfer story exists, exclude
   the entire app from `<device-transfer>` as well; if portable hike data is ever
-  opted into local D2D transfer, isolate `HikeLocalState` in a separate Room
-  database file excluded from `<device-transfer>`.
+  opted into local D2D transfer, the device-local database, which already keeps
+  `HikeLocalState` in a file of its own (`noBackupFilesDir/openhikes_local.db`),
+  stays excluded.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches, map
   tiles kept with hikes, first-run tip retirement, the map's last viewpoint,
@@ -446,7 +447,7 @@ decision diverges them:
 ## Map & offline tiles (`:core:map`)
 
 - **Engine:** MapLibre Native / **MapLibre Compose** (`org.maplibre.compose`)
-  renders OpenHikes’s PMTiles vector tiles, custom Carto/outdoor styles,
+  renders OpenHikes’s PMTiles vector tiles, custom Carto styles,
   on-device shaded relief and contour overlays, Waymarked-style hiking-route
   overlays, and offline country archives natively on GPU.
 - **Light and dark maps:** a launch in dark mode opens OpenHikes Dark, and one in
@@ -619,8 +620,9 @@ decision diverges them:
   - **Stadia Maps and Thunderforest** were available in earlier Android versions.
     Entries from earlier versions leave through normal eviction or
     *Clear Map Cache*.
-- **The OpenHikes map without a signal:** `OpenHikesVectorTileProviders` answers
-  each tile from a downloaded country, then from the tiles browsed before
+- **The OpenHikes map without a signal:** `OpenHikesBasemapTileProvider` and
+  `OpenHikesExtrasTileProvider` answer each tile from a downloaded country,
+  then from the tiles browsed before
   (`BrowsedVectorTiles`, memory then disk, asked before the network policy is),
   then from the server, then from a copy an older archive left, then from the
   tiles kept with hikes. Offline, a tile none of them holds is drawn from the
@@ -652,13 +654,16 @@ decision diverges them:
   allow only offline downloads the hiker starts and say nothing about keeping
   viewed tiles, so neither is kept. A tile a downloaded country covers is never
   kept, and neither are Hiking Routes squares or terrain relief. Tiles are kept
-  by `OpenHikesVectorTileProviders`: the map gets each tile first; keeping it is
+  by the same two providers: the map gets each tile first; keeping it is
   queued after, on the keeper's own worker. Nothing reads MapLibre's ambient
   cache: a tile MapLibre draws from it is kept the next time MapLibre asks for
   it.
-- **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
-  Waymarked Trails style credit, and any enabled optional tile provider
-  attributions visibly in map chrome and Map Modes.
+- **Attribution:** `MapAttribution` (`:core:model`) holds the credits:
+  OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0), Copernicus, OpenFreeMap and
+  OpenMapTiles, and the Waymarked Trails style credit. The map always shows those
+  of the style and the overlays it draws. Map Modes shows them too, and with them
+  those of every map and sample pictured there (`MapAttribution.forMapModes`),
+  drawn on the map or not.
 - **Live location dot:** `HikerPositionFeed` (`:core:location`) is a cold
   foreground feed of fused/GPS fixes combined with the rotation-vector compass,
   corrected to true north. It is separate from `LocationFeed`, whose single
@@ -914,7 +919,8 @@ own crash-safe journal and hands it to the phone's library.
   (`res/values/wear.xml` in each app, matching `WatchLinkPaths`). No
   `DataClient`, no cloud node, no account. Without Play services the link has
   no peers and the phone app is unaffected.
-- **Paths (`WatchLinkPaths`, encoded only by `WatchLinkCodec`):**
+- **Paths (`WatchLinkPaths`, encoded by `WatchLinkCodec` unless another codec is
+  named):**
   `recording` (phone push, latest wins, dropped when out of reach),
   `recording/request` (watch asks and opens a watching lease), `command` and
   `command/outcome` (a press and its answer, matched on the command id, never
@@ -1098,7 +1104,7 @@ own crash-safe journal and hands it to the phone's library.
   (`WatchWalkCodec`) named by its SHA-256, offered then sent in 48 KiB chunks,
   each answered by the phone with the next index it wants, so a lost message or
   a restart on either side resumes where it stopped. The phone (`:app`, woken
-  by a manifest listener for `walk/offer` and `walk/chunk` only) stages chunks
+  by a manifest listener for `walk/offer` and `walk/chunk`) stages chunks
   in `noBackupFilesDir/watch-walks`, checks the digest, and saves the walk with
   `HikeRepository.saveWatchWalk`, as a hike whose id is the walk's id and
   digest (`WatchWalkReceiver.hikeIdOf`), in one transaction that does nothing
@@ -1231,8 +1237,9 @@ own crash-safe journal and hands it to the phone's library.
     TalkBack hears which of eight points the map faces. In heading-up, My
     Location shows a heading arrow rather than a compass, so the two never look
     alike.
-  - `SplitButton` and `ButtonGroup` / shape-morphing toggle buttons for primary
-    actions (Record / Follow, Map Modes, route style swatches).
+  - Connected toggle buttons: a `ButtonGroup` for a hike’s *Details* and
+    *History*, and a `Row` of `ToggleButton`s with `ButtonGroupDefaults`’ shapes
+    and spacing for how far around to look for places.
   - Material 3 `SearchBar` and `ExpandedFullScreenSearchBar` float over the
     map on compact windows. The docked field sits at the top of the side
     panel on wide windows. Both share one `HomeSearchViewModel` and keep
@@ -1313,7 +1320,9 @@ own crash-safe journal and hands it to the phone's library.
     layout space so the credits are never squeezed. `MapScaleBarPolicy`
     (`:core:model`) picks the round distance that fits the room the slot is
     given; the bar is the only collector of the per-frame camera scale.
-  - Wavy progress indicators / `LoadingIndicator` for downloads and routing.
+  - `LinearWavyProgressIndicator` for a library backup or restore and for a
+    recording being saved or recovered; `CircularProgressIndicator` for downloads
+    and Edit Route’s routing.
   - **Material Symbols** vector drawables — never copied SF Symbols.
 - **Copy & formatting:** Keep user-visible copy to 1–2 crisp sentences, American
   English in `values/strings.xml`, typographic apostrophes (`’`), `<plurals>`

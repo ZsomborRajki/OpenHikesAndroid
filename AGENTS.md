@@ -192,8 +192,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    `:core:model` / `:core:common`; shared JVM fakes (`TestClock`,
    `TestDispatchers`, bundled fixtures) belong in `:core:testing` so pure JVM
    modules can consume them as plain JARs.
-2. `:core:testing-android` is an Android library depending on `:core:testing`
-   and `:core:map` for Android/Compose test fakes (`TrailMapHost` fake,
+2. `:core:testing-android` is an Android library depending on `:core:testing`,
+   `:core:ui`, `:core:data`, `:core:location`, `:core:map`, and `:core:network`
+   for Android/Compose test fakes (`TrailMapHost` fake,
    Robolectric/Compose helpers). Shared `OpenHikesTestTags` live in `:core:ui`.
 3. `:core:data` depends on `:core:database`, `:core:datastore`, `:core:network`,
    `:core:model`, `:core:common`, exposing main-safe repository interfaces
@@ -248,8 +249,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
 - Exclude device-bound state (`TrackJournal` drafts, `HikeLocalState`, offline
   country PMTiles archives, atomic country index) from `<device-transfer>` as
   well, storing non-transferable caches/archives in `noBackupFilesDir` or
-  explicitly excluded paths — and keep device-local Room tables in a separate
-  excluded DB file if portable data is ever opted into local device transfer.
+  explicitly excluded paths. Device-local Room tables have a DB file of their own,
+  which stays excluded if portable data is ever opted into local device transfer.
 
 ### Unidirectional Data Flow (UDF)
 
@@ -496,8 +497,8 @@ contracts across every slice:
 - Call `enableEdgeToEdge()` in `MainActivity`; draw the map behind system bars
   and consume `WindowInsets` (`safeDrawing` / `navigationBars` / `ime`) in
   chrome and sheets.
-- Prefer expressive M3 components (`FloatingToolbar`, `SplitButton`,
-  `ButtonGroup`, `SearchBar`, wavy progress indicators) and Material Symbols
+- Prefer expressive M3 components (`FloatingToolbar`, `ButtonGroup`,
+  `SearchBar`, wavy progress indicators) and Material Symbols
   over bespoke widgets. Verify typography up to `200%` font scale; use crisp
   American English copy in `values/strings.xml`, typographic apostrophes (`’`),
   `<plurals>`, and locale-aware unit/number formatting.
