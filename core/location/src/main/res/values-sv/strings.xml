@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">I din takt når du slutet av %1$s runt %2$s, och det är mörkt från %3$s.</string>
     <string name="reminder_long_auto_pause_title">Är du klar med vandringen?</string>
     <string name="reminder_long_auto_pause_body">Din inspelning har varit autopausad i %1$s och använder fortfarande platsen. Om din vandring är slut stoppar du inspelningen.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">Din inspelning har varit autopausad i %1$s. Om din vandring är slut stoppar du inspelningen.</string>
     <string name="reminder_pause_recording_title">Tar du en paus?</string>
     <string name="reminder_pause_recording_body">Du har inte rört dig på %1$s. Pausa inspelningen så att stoppet inte räknas in i din tid i rörelse.</string>
     <string name="trail_arrival_title">Du är vid %1$s</string>

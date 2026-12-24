@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">In jouw tempo bereik je het einde van %1$s rond %2$s, en het is donker vanaf %3$s.</string>
     <string name="reminder_long_auto_pause_title">Klaar met je wandeling?</string>
     <string name="reminder_long_auto_pause_body">Je opname is al %1$s automatisch gepauzeerd en gebruikt nog steeds je locatie. Als je wandeling voorbij is, stop dan de opname.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">Je opname is al %1$s automatisch gepauzeerd. Als je wandeling voorbij is, stop dan de opname.</string>
     <string name="reminder_pause_recording_title">Even pauze?</string>
     <string name="reminder_pause_recording_body">Je hebt al %1$s niet bewogen. Pauzeer de opname om deze stop buiten je beweegtijd te houden.</string>
     <string name="trail_arrival_title">Je bent bij %1$s</string>

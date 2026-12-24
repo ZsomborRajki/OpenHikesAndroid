@@ -37,6 +37,7 @@
     <string name="reminder_after_dark_body">At your pace you’ll reach the end of %1$s around %2$s, and it’s dark from %3$s.</string>
     <string name="reminder_long_auto_pause_title">Finished your hike?</string>
     <string name="reminder_long_auto_pause_body">Your recording has been auto-paused for %1$s and is still using location. If your hike is over, stop the recording.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">Your recording has been auto-paused for %1$s. If your hike is over, stop the recording.</string>
     <string name="reminder_pause_recording_title">Taking a break?</string>
     <string name="reminder_pause_recording_body">You haven’t moved for %1$s. Pause the recording to keep the stop out of your moving time.</string>
     <!-- Background Trail Tracking reached the trail but Android didn’t let the walk start by itself. %1$s is the trail’s name. -->

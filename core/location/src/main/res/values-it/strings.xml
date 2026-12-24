@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">Al tuo ritmo raggiungerai la fine di %1$s verso le %2$s, e fa buio dalle %3$s.</string>
     <string name="reminder_long_auto_pause_title">Escursione finita?</string>
     <string name="reminder_long_auto_pause_body">La registrazione è in pausa automatica da %1$s e usa ancora la tua posizione. Se l’escursione è finita, interrompi la registrazione.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">La registrazione è in pausa automatica da %1$s. Se l’escursione è finita, interrompi la registrazione.</string>
     <string name="reminder_pause_recording_title">Stai facendo una pausa?</string>
     <string name="reminder_pause_recording_body">Non ti muovi da %1$s. Metti in pausa la registrazione per escludere la sosta dal tempo in movimento.</string>
     <string name="trail_arrival_title">Hai raggiunto %1$s</string>

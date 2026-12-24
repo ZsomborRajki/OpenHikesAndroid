@@ -136,18 +136,18 @@ sealed interface HikeReminderPayload {
         val civilDuskEpochMillis: Long
     ) : HikeReminderPayload
 
-    data class LongAutoPause(val pausedForMillis: Long) : HikeReminderPayload
+    /** [isUsingLocation] unless the app was closed underneath the recording, which then reads none. */
+    data class LongAutoPause(val pausedForMillis: Long, val isUsingLocation: Boolean = true) : HikeReminderPayload
 
     data class PauseRecording(val stillForMillis: Long) : HikeReminderPayload
 }
 
 /**
- * One hike reminder ready for notification delivery (optionally delayed for [HikeReminderKind.LONG_AUTO_PAUSE]).
+ * One hike reminder ready for notification delivery.
  * Its button acts on [target] alone: the recording or walk the reminder is about.
  */
 data class HikeReminder(
     val kind: HikeReminderKind,
     val payload: HikeReminderPayload,
-    val delayMillis: Long? = null,
     val target: LiveUpdateActionTarget? = null
 )

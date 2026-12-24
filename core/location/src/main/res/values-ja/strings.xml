@@ -32,6 +32,7 @@
     <string name="reminder_after_dark_body">今のペースだと%1$sの終点に着くのは%2$sごろで、%3$sからは暗くなります。</string>
     <string name="reminder_long_auto_pause_title">ハイキングは終わりましたか?</string>
     <string name="reminder_long_auto_pause_body">記録は%1$s自動一時停止しており、位置情報を使用し続けています。ハイキングが終わった場合は、記録を停止してください。</string>
+    <string name="reminder_long_auto_pause_app_closed_body">記録は%1$s自動一時停止しています。ハイキングが終わった場合は、記録を停止してください。</string>
     <string name="reminder_pause_recording_title">休憩中ですか?</string>
     <string name="reminder_pause_recording_body">%1$s動いていません。止まっている時間を移動時間に含めないように、記録を一時停止してください。</string>
     <string name="trail_arrival_title">%1$sに到着しました</string>

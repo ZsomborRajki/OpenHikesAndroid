@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">%1$s: Bu tempoyla sona yaklaşık %2$s civarında varırsınız; hava %3$s itibarıyla kararıyor.</string>
     <string name="reminder_long_auto_pause_title">Yürüyüşünüz bitti mi?</string>
     <string name="reminder_long_auto_pause_body">Kaydınız %1$s süredir otomatik olarak duraklatılmış durumda ve hâlâ konum kullanıyor. Yürüyüşünüz bittiyse kaydı durdurun.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">Kaydınız %1$s süredir otomatik olarak duraklatılmış durumda. Yürüyüşünüz bittiyse kaydı durdurun.</string>
     <string name="reminder_pause_recording_title">Mola mı veriyorsunuz?</string>
     <string name="reminder_pause_recording_body">%1$s süredir hareket etmediniz. Durağı hareket sürenizin dışında tutmak için kaydı duraklatın.</string>
     <string name="trail_arrival_title">%1$s parkuruna ulaştınız</string>

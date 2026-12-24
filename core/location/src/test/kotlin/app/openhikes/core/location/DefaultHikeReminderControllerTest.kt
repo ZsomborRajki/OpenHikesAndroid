@@ -14,10 +14,12 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -30,6 +32,7 @@ class DefaultHikeReminderControllerTest {
     private val anchor = GeoCoordinate(47.71842, 12.83177)
     private val hikeId = HikeId("ridge-loop")
     private val trailTitle = "Ridge Loop"
+    private val recordingId = "rec-1"
 
     @Test
     fun pausedRecordingArmsWatchFiltersInvalidFixesAndPostsResumeReminder() = runTest {
@@ -242,22 +245,27 @@ class DefaultHikeReminderControllerTest {
     }
 
     @Test
-    fun longAutoPauseSchedulesRemainingDelayCancelsOnEndAndDoesNotRetryRefusedPost() = runTest {
+    fun longAutoPauseSetsTheAlarmForHalfAnHourAfterTheStopAndTakesItBack() = runTest {
         val harness = createHarness()
         try {
             val stoppedAt = startMillis - 5L * 60_000L
             harness.controller.recordingDidAutoPause(stoppedAt)
             harness.controller.settle()
-
-            val scheduled = harness.notifier.postedReminders.single()
-            assertThat(scheduled.kind).isEqualTo(HikeReminderKind.LONG_AUTO_PAUSE)
-            assertThat(scheduled.delayMillis).isEqualTo(25L * 60_000L)
+            assertThat(harness.alarm.waiting)
+                .isEqualTo(
+                    LocalFakeAutoPauseReminderAlarm.WakeUp(
+                        pause = RecordingAutoPause(recordingId, stoppedAt),
+                        atElapsedMillis = harness.clock.monotonicMillis() + 25L * 60_000L
+                    )
+                )
+            assertThat(harness.notifier.posted).isEmpty()
 
             harness.controller.recordingAutoPauseDidEnd()
             harness.controller.settle()
+            assertThat(harness.alarm.waiting).isNull()
             assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.LONG_AUTO_PAUSE)
 
-            // Ending auto-pause while permission check is in flight suppresses posting.
+            // Ended while Android is still asked whether a notification may show.
             val gate = CompletableDeferred<Unit>()
             harness.notifier.canPostGate = gate
             harness.controller.recordingDidAutoPause(stoppedAt)
@@ -265,18 +273,114 @@ class DefaultHikeReminderControllerTest {
             gate.complete(Unit)
             harness.notifier.canPostGate = null
             harness.controller.settle()
-            assertThat(harness.notifier.postedReminders).hasSize(1)
+            assertThat(harness.alarm.waiting).isNull()
 
-            // Refused LONG_AUTO_PAUSE is not retried on foreground.
+            // Switching the reminders off takes it back too.
+            harness.controller.recordingDidAutoPause(stoppedAt)
+            harness.controller.settle()
+            assertThat(harness.alarm.waiting).isNotNull()
+            harness.settings.setHikeRemindersEnabled(false)
+            harness.controller.settle()
+            assertThat(harness.alarm.waiting).isNull()
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun anAutoPauseNoticedLateIsRemindedOfAtOnceAndARefusedReminderIsNotRetried() = runTest {
+        val harness = createHarness()
+        try {
+            val stoppedAt = startMillis - 40L * 60_000L
+            harness.controller.recordingDidAutoPause(stoppedAt)
+            harness.controller.settle()
+            assertThat(harness.notifier.postedReminders.single().payload)
+                .isEqualTo(HikeReminderPayload.LongAutoPause(pausedForMillis = 40L * 60_000L))
+            assertThat(harness.alarm.waiting).isNull()
+
             harness.notifier.refuseNextPosts = 1
             harness.controller.recordingDidAutoPause(stoppedAt)
             harness.controller.settle()
             harness.controller.onAppForegrounded()
             harness.controller.settle()
             assertThat(harness.notifier.postedReminders).hasSize(1)
+
+            // Without notifications the phone is not woken for one.
+            harness.notifier.isAuthorized = false
+            harness.controller.recordingDidAutoPause(startMillis)
+            harness.controller.settle()
+            assertThat(harness.alarm.waiting).isNull()
         } finally {
             harness.scope.cancel()
         }
+    }
+
+    @Test
+    fun theAlarmRemindsOnlyOfThePauseThatGoesOnHere() = runTest {
+        val harness = createHarness()
+        try {
+            val pause = RecordingAutoPause(recordingId, startMillis)
+            val notAsked: suspend () -> Long? = { error("This process knows, so the disk is not asked") }
+            harness.controller.recordingDidAutoPause(startMillis)
+            harness.clock.advanceBy(Duration.ofMinutes(47))
+
+            harness.controller.autoPauseReminderIsDue(pause.copy(sessionId = "another"), notAsked)
+            harness.controller.autoPauseReminderIsDue(pause.copy(stoppedAtEpochMillis = startMillis - 1L), notAsked)
+            assertThat(harness.notifier.posted).isEmpty()
+
+            // Ended while Android is still asked whether a notification may show.
+            val gate = CompletableDeferred<Unit>()
+            harness.notifier.canPostGate = gate
+            val ringing = launch(start = CoroutineStart.UNDISPATCHED) {
+                harness.controller.autoPauseReminderIsDue(pause, notAsked)
+            }
+            harness.controller.recordingAutoPauseDidEnd()
+            gate.complete(Unit)
+            harness.notifier.canPostGate = null
+            ringing.join()
+            harness.controller.settle()
+            assertThat(harness.notifier.posted).isEmpty()
+
+            harness.controller.recordingDidAutoPause(startMillis)
+            harness.controller.settle()
+            val shown = harness.notifier.postedReminders.single()
+            assertThat(shown.payload).isEqualTo(HikeReminderPayload.LongAutoPause(47L * 60_000L))
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun beforeThisProcessKnowsOfARecordingTheDiskSaysWhetherThePauseGoesOn() = runTest {
+        val pause = RecordingAutoPause(recordingId, startMillis)
+        val lasted = 33L * 60_000L
+
+        val reminded = createHarness()
+        reminded.controller.autoPauseReminderIsDue(pause) { null }
+        assertThat(reminded.notifier.posted).isEmpty()
+        reminded.controller.autoPauseReminderIsDue(pause) { lasted }
+        assertThat(reminded.notifier.postedReminders.single().payload)
+            .isEqualTo(HikeReminderPayload.LongAutoPause(lasted, isUsingLocation = false))
+        reminded.scope.cancel()
+
+        val broughtBack = createHarness()
+        broughtBack.controller.autoPauseReminderIsDue(pause) {
+            // The hiker opens the app while the disk is read.
+            broughtBack.controller.recordingAutoPauseDidEnd()
+            lasted
+        }
+        assertThat(broughtBack.notifier.posted).isEmpty()
+        broughtBack.scope.cancel()
+
+        val switchedOff = createHarness(remindersEnabled = false)
+        switchedOff.controller.autoPauseReminderIsDue(pause) { lasted }
+        assertThat(switchedOff.notifier.posted).isEmpty()
+        switchedOff.scope.cancel()
+
+        val notAllowed = createHarness(authorized = false)
+        notAllowed.controller.autoPauseReminderIsDue(pause) { lasted }
+        assertThat(notAllowed.notifier.posted).isEmpty()
+        notAllowed.scope.cancel()
     }
 
     @Test
@@ -441,13 +545,16 @@ class DefaultHikeReminderControllerTest {
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val notifier = LocalFakeHikeReminderNotifier(isAuthorized = authorized)
         val settings = LocalFakeUserSettingsRepository(UserSettings(hikeRemindersEnabled = remindersEnabled))
+        val alarm = LocalFakeAutoPauseReminderAlarm()
         val controller = DefaultHikeReminderController(
             notifier = notifier,
             userSettingsRepository = settings,
             clock = HikeClock(clock),
-            applicationScope = scope
+            applicationScope = scope,
+            autoPauseAlarm = alarm
         )
-        return Harness(clock, scope, notifier, settings, controller)
+        controller.activeRecordingId = { recordingId }
+        return Harness(clock, scope, notifier, alarm, settings, controller)
     }
 
     private fun fixNorthOfAnchor(meters: Double, accuracy: Double, atMillis: Long): LocationFix {
@@ -464,6 +571,7 @@ class DefaultHikeReminderControllerTest {
         val clock: TestClock,
         val scope: CoroutineScope,
         val notifier: LocalFakeHikeReminderNotifier,
+        val alarm: LocalFakeAutoPauseReminderAlarm,
         val settings: LocalFakeUserSettingsRepository,
         val controller: DefaultHikeReminderController
     )

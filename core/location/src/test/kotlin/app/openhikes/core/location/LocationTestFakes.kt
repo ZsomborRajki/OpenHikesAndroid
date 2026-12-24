@@ -303,6 +303,23 @@ internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) :
     }
 }
 
+/** The one wake-up that waits, as Android keeps it. */
+internal class LocalFakeAutoPauseReminderAlarm : AutoPauseReminderAlarm {
+    data class WakeUp(val pause: RecordingAutoPause, val atElapsedMillis: Long)
+
+    @Volatile
+    var waiting: WakeUp? = null
+        private set
+
+    override fun schedule(pause: RecordingAutoPause, atElapsedMillis: Long) {
+        waiting = WakeUp(pause, atElapsedMillis)
+    }
+
+    override fun cancel() {
+        waiting = null
+    }
+}
+
 internal class LocalFakeWeatherRepository : WeatherRepository {
     val badgeFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
     var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }

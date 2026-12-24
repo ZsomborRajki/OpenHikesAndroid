@@ -41,6 +41,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".AutoPauseReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".BackgroundTrailTrackingRestartReceiver"
             android:exported="false">
             <intent-filter>

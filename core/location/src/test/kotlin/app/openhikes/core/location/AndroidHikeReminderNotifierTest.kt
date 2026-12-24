@@ -2,10 +2,8 @@ package app.openhikes.core.location
 
 import android.Manifest
 import android.app.Application
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.ContextWrapper
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -28,8 +26,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -89,6 +85,23 @@ class AndroidHikeReminderNotifierTest {
     }
 
     @Test
+    fun aLongAutoPauseSaysHowLongAndClaimsLocationOnlyWhileItIsUsed() {
+        fun bodyOf(payload: HikeReminderPayload.LongAutoPause): String = HikeReminderFormatter.format(
+            context = context,
+            reminder = HikeReminder(kind = HikeReminderKind.LONG_AUTO_PAUSE, payload = payload),
+            distanceUnit = DistanceUnit.METRIC,
+            locale = Locale.US
+        ).body
+
+        assertThat(bodyOf(HikeReminderPayload.LongAutoPause(pausedForMillis = 30L * 60_000L))).isEqualTo(
+            "Your recording has been auto-paused for 30m and is still using location. " +
+                "If your hike is over, stop the recording."
+        )
+        assertThat(bodyOf(HikeReminderPayload.LongAutoPause(47L * 60_000L, isUsingLocation = false)))
+            .isEqualTo("Your recording has been auto-paused for 47m. If your hike is over, stop the recording.")
+    }
+
+    @Test
     fun formatsSafetyReminderCopyWithTimeZone() {
         val locale = Locale.US
         val offTrail = HikeReminderFormatter.format(
@@ -135,8 +148,7 @@ class AndroidHikeReminderNotifierTest {
         val notifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
+            resumeScreen = resumeScreen
         )
         assertThat(notifier.canPost()).isTrue()
 
@@ -187,8 +199,7 @@ class AndroidHikeReminderNotifierTest {
         val notifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
+            resumeScreen = resumeScreen
         )
         val reminded = LiveUpdateActionTarget.Recording("rec-1")
         val reminder = HikeReminder(
@@ -210,54 +221,11 @@ class AndroidHikeReminderNotifierTest {
     }
 
     @Test
-    fun delayedLongAutoPauseWaitsForDelayCancelsOnWithdrawAndPostsImmediatelyWhenOverdue() = runTest {
-        val notifier = AndroidHikeReminderNotifier(
-            context = context,
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
-        )
-        val reminder = HikeReminder(
-            kind = HikeReminderKind.LONG_AUTO_PAUSE,
-            payload = HikeReminderPayload.LongAutoPause(HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS),
-            delayMillis = 25L * 60_000L
-        )
-        assertThat(notifier.post(reminder, DistanceUnit.METRIC)).isTrue()
-        runCurrent()
-        assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.LONG_AUTO_PAUSE.notificationId))
-            .isNull()
-
-        // Withdrawing before deadline cancels delivery.
-        advanceTimeBy(10L * 60_000L)
-        notifier.withdraw(HikeReminderKind.LONG_AUTO_PAUSE)
-        advanceTimeBy(20L * 60_000L)
-        runCurrent()
-        assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.LONG_AUTO_PAUSE.notificationId))
-            .isNull()
-
-        // Scheduling again and letting the full delay pass delivers the notification.
-        assertThat(notifier.post(reminder, DistanceUnit.METRIC)).isTrue()
-        advanceTimeBy(25L * 60_000L)
-        runCurrent()
-        val delivered: Notification? = shadowOf(notificationManager)
-            .getNotification(HikeReminderKind.LONG_AUTO_PAUSE.notificationId)
-        assertThat(delivered).isNotNull()
-        assertThat(NotificationCompat.getActionCount(delivered!!)).isEqualTo(0)
-
-        // Overdue delay (<= 0) delivers immediately.
-        notifier.withdraw(HikeReminderKind.LONG_AUTO_PAUSE)
-        assertThat(notifier.post(reminder.copy(delayMillis = -1_000L), DistanceUnit.METRIC)).isTrue()
-        assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.LONG_AUTO_PAUSE.notificationId))
-            .isNotNull()
-    }
-
-    @Test
     fun refusesDeliveryWhenPermissionDeniedOrUiTesting() = runTest {
         val uiTestNotifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true)),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
+            resumeScreen = resumeScreen
         )
         assertThat(uiTestNotifier.canPost()).isFalse()
 
@@ -265,8 +233,7 @@ class AndroidHikeReminderNotifierTest {
         val prodNotifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
+            resumeScreen = resumeScreen
         )
         assertThat(prodNotifier.canPost()).isFalse()
         assertThat(
@@ -292,8 +259,7 @@ class AndroidHikeReminderNotifierTest {
         val notifier = AndroidHikeReminderNotifier(
             context = context,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
+            resumeScreen = resumeScreen
         )
         val startMillis = Instant.parse("2026-10-15T16:00:00Z").toEpochMilli()
         val duskMillis = Instant.parse("2026-10-15T17:10:00Z").toEpochMilli()
@@ -342,39 +308,5 @@ class AndroidHikeReminderNotifierTest {
         } finally {
             scope.cancel()
         }
-    }
-
-    @Test
-    fun withdrawDuringDelayedDeliveryPermissionCheckPreventsStaleBanner() = runTest {
-        var permissionChecks = 0
-        lateinit var notifier: AndroidHikeReminderNotifier
-        val interceptingContext = object : ContextWrapper(context) {
-            override fun checkPermission(permission: String, pid: Int, uid: Int): Int {
-                if (permission == Manifest.permission.POST_NOTIFICATIONS) {
-                    permissionChecks += 1
-                    if (permissionChecks == 2) {
-                        notifier.withdraw(HikeReminderKind.LONG_AUTO_PAUSE)
-                    }
-                }
-                return super.checkPermission(permission, pid, uid)
-            }
-        }
-        notifier = AndroidHikeReminderNotifier(
-            context = interceptingContext,
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            resumeScreen = resumeScreen,
-            applicationScope = backgroundScope
-        )
-        val reminder = HikeReminder(
-            kind = HikeReminderKind.LONG_AUTO_PAUSE,
-            payload = HikeReminderPayload.LongAutoPause(HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS),
-            delayMillis = 25L * 60_000L
-        )
-        assertThat(notifier.post(reminder, DistanceUnit.METRIC)).isTrue()
-        advanceTimeBy(25L * 60_000L)
-        runCurrent()
-        assertThat(permissionChecks).isEqualTo(2)
-        assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.LONG_AUTO_PAUSE.notificationId))
-            .isNull()
     }
 }

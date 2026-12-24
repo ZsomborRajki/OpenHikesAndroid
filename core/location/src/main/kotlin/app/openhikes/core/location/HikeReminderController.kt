@@ -21,6 +21,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -61,7 +62,15 @@ interface HikeReminderController {
 
     fun recordingDidAutoPause(stoppedAtEpochMillis: Long)
 
+    /** No Auto-Pause goes on, whether this process began it or an ended one did, whose alarm may still wait. */
     fun recordingAutoPauseDidEnd()
+
+    /**
+     * The [AutoPauseReminderAlarm] set for [pause] rang: reminds of it if it still goes on. Once this
+     * process has been told how its recording stands, it knows. Until then [lastedOnDiskMillis] does,
+     * from what an ended process left: how long the pause has gone on, or `null` if it is over.
+     */
+    suspend fun autoPauseReminderIsDue(pause: RecordingAutoPause, lastedOnDiskMillis: suspend () -> Long?)
 
     fun walkDidPause(
         hikeId: HikeId?,
@@ -113,7 +122,8 @@ internal class DefaultHikeReminderController @Inject constructor(
     private val notifier: HikeReminderNotifier,
     private val userSettingsRepository: UserSettingsRepository,
     private val clock: HikeClock,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val autoPauseAlarm: AutoPauseReminderAlarm = AutoPauseReminderAlarm.None
 ) : HikeReminderController {
     private data class PausedRecording(
         val id: String = UUID.randomUUID().toString(),
@@ -177,7 +187,10 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     private var pausedRecording: PausedRecording? = null
     private var pausedWalk: PausedWalk? = null
-    private var autoPausedRecordingId: String? = null
+    private var autoPause: RecordingAutoPause? = null
+
+    /** Whether [autoPause] is what there is to know; before that, an ended process may have left one. */
+    private var isAutoPauseKnown = false
     private val warnings = HikeWarningState()
     private var postingWarning: Pair<HikeReminderKind, String>? = null
     private var postingResume: ResumeAttempt? = null
@@ -199,9 +212,8 @@ internal class DefaultHikeReminderController @Inject constructor(
     override fun recordingDidPause(anchor: GeoCoordinate?, pausedAtEpochMillis: Long): Boolean {
         val armed = synchronized(stateLock) {
             warnings.resetRecording()
-            autoPausedRecordingId = null
+            endAutoPauseLocked()
             enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
-            enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
             val validAnchor = anchor != null &&
                 anchor.latitude.isFinite() &&
                 anchor.longitude.isFinite() &&
@@ -258,9 +270,8 @@ internal class DefaultHikeReminderController @Inject constructor(
     override fun recordingDidResume() {
         synchronized(stateLock) {
             pausedRecording = null
-            autoPausedRecordingId = null
+            endAutoPauseLocked()
             enqueueWithdraw(HikeReminderKind.RESUME_RECORDING)
-            enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
         }
     }
 
@@ -274,47 +285,64 @@ internal class DefaultHikeReminderController @Inject constructor(
     override fun recordingCannotBeWatched() {
         synchronized(stateLock) {
             pausedRecording = null
-            autoPausedRecordingId = null
+            endAutoPauseLocked()
             warnings.resetRecording()
             enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
-            enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
         }
     }
 
     override fun recordingDidAutoPause(stoppedAtEpochMillis: Long) {
-        val pauseId = synchronized(stateLock) {
-            autoPausedRecordingId = null
-            enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
-            if (!isEnabled) {
+        val pause = synchronized(stateLock) {
+            endAutoPauseLocked()
+            val sessionId = activeRecordingId()
+            if (!isEnabled || sessionId == null) {
                 null
             } else {
                 if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
-                UUID.randomUUID().toString().also { autoPausedRecordingId = it }
+                RecordingAutoPause(sessionId, stoppedAtEpochMillis).also { autoPause = it }
             }
         } ?: return
 
         notificationQueue.enqueue {
-            val allowed = mayPostLongAutoPause(pauseId) &&
-                notifier.canPost(HikeReminderKind.LONG_AUTO_PAUSE) &&
-                mayPostLongAutoPause(pauseId)
-            if (!allowed) return@enqueue
-            val delayMillis = (stoppedAtEpochMillis + HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS) -
-                clock.now().toEpochMilli()
-            val unit = synchronized(stateLock) { distanceUnit }
-            val reminder = HikeReminder(
-                kind = HikeReminderKind.LONG_AUTO_PAUSE,
-                payload = HikeReminderPayload.LongAutoPause(HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS),
-                delayMillis = delayMillis
-            )
-            notifier.post(reminder, unit, null)
+            if (!mayRemindOf(pause)) return@enqueue
+            val lastedMillis = clock.nowEpochMillis() - stoppedAtEpochMillis
+            if (lastedMillis >= HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS) {
+                postLongAutoPause(HikeReminderPayload.LongAutoPause(lastedMillis))
+            } else {
+                val dueAtEpochMillis = stoppedAtEpochMillis + HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS
+                autoPauseAlarm.schedule(pause, atElapsedMillis = clock.elapsedRealtimeAt(dueAtEpochMillis))
+            }
         }
     }
 
     override fun recordingAutoPauseDidEnd() {
-        synchronized(stateLock) {
-            autoPausedRecordingId = null
-            enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
-        }
+        synchronized(stateLock) { endAutoPauseLocked() }
+    }
+
+    override suspend fun autoPauseReminderIsDue(pause: RecordingAutoPause, lastedOnDiskMillis: suspend () -> Long?) {
+        notificationQueue.enqueue {
+            // A process begun for the alarm has not read the settings yet.
+            if (!userSettingsRepository.userSettings.first().hikeRemindersEnabled) return@enqueue
+            val isKnownHere = synchronized(stateLock) { isAutoPauseKnown }
+            val lastedMillis = if (isKnownHere) {
+                clock.nowEpochMillis() - pause.stoppedAtEpochMillis
+            } else {
+                lastedOnDiskMillis()
+            }
+            if (lastedMillis != null && mayRemindOf(pause, isLeftOnDisk = !isKnownHere)) {
+                postLongAutoPause(
+                    HikeReminderPayload.LongAutoPause(
+                        pausedForMillis = lastedMillis.coerceAtLeast(HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS),
+                        isUsingLocation = isKnownHere
+                    )
+                )
+            }
+        }.join()
+    }
+
+    private suspend fun postLongAutoPause(payload: HikeReminderPayload.LongAutoPause) {
+        val unit = synchronized(stateLock) { distanceUnit }
+        notifier.post(HikeReminder(kind = HikeReminderKind.LONG_AUTO_PAUSE, payload = payload), unit, null)
     }
 
     override fun walkDidPause(
@@ -478,7 +506,7 @@ internal class DefaultHikeReminderController @Inject constructor(
                 val wasWatchingWalk = pausedWalk != null
                 pausedRecording = null
                 pausedWalk = null
-                autoPausedRecordingId = null
+                autoPause = null
                 warnings.resetRecording()
                 if (initialOffDisarm) {
                     warnings.stopFollowing()
@@ -501,7 +529,7 @@ internal class DefaultHikeReminderController @Inject constructor(
     private fun hasArmedWorkLocked(): Boolean = armedBeforeInitialSettings ||
         pausedRecording != null ||
         pausedWalk != null ||
-        autoPausedRecordingId != null ||
+        autoPause != null ||
         warnings.pending.isNotEmpty() ||
         warnings.isOffTrail ||
         postingWarning != null ||
@@ -636,11 +664,28 @@ internal class DefaultHikeReminderController @Inject constructor(
     }
 
     private fun enqueueWithdraw(kind: HikeReminderKind) {
-        notificationQueue.enqueue { notifier.withdraw(kind) }
+        notificationQueue.enqueue {
+            if (kind == HikeReminderKind.LONG_AUTO_PAUSE) autoPauseAlarm.cancel()
+            notifier.withdraw(kind)
+        }
     }
 
-    private fun mayPostLongAutoPause(pauseId: String): Boolean =
-        synchronized(stateLock) { isEnabled && autoPausedRecordingId == pauseId }
+    private fun endAutoPauseLocked() {
+        autoPause = null
+        isAutoPauseKnown = true
+        enqueueWithdraw(HikeReminderKind.LONG_AUTO_PAUSE)
+    }
+
+    /** The pause may end while Android is asked whether a notification may show, so it is looked at again. */
+    private suspend fun mayRemindOf(pause: RecordingAutoPause, isLeftOnDisk: Boolean = false): Boolean =
+        isOwedReminder(pause, isLeftOnDisk) &&
+            notifier.canPost(HikeReminderKind.LONG_AUTO_PAUSE) &&
+            isOwedReminder(pause, isLeftOnDisk)
+
+    private fun isOwedReminder(pause: RecordingAutoPause, isLeftOnDisk: Boolean): Boolean = synchronized(stateLock) {
+        val goesOn = if (isLeftOnDisk) !isAutoPauseKnown else autoPause == pause
+        isEnabled && goesOn
+    }
 
     private fun mayPostResume(attempt: ResumeAttempt): Boolean =
         synchronized(stateLock) { mayPostResumeLocked(attempt) }

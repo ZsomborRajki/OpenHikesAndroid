@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">%1$s: a tempója alapján nagyjából %2$s körül ér a végére, és %3$s után már sötét van.</string>
     <string name="reminder_long_auto_pause_title">Befejezte a túrát?</string>
     <string name="reminder_long_auto_pause_body">A rögzítése %1$s óta automatikus szünetben van, és továbbra is használja a helyzetet. Ha a túrája véget ért, állítsa le a rögzítést.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">A rögzítése %1$s óta automatikus szünetben van. Ha a túrája véget ért, állítsa le a rögzítést.</string>
     <string name="reminder_pause_recording_title">Szünetet tart?</string>
     <string name="reminder_pause_recording_body">%1$s óta nem mozdult. Szüneteltesse a rögzítést, hogy a megálló ne számítson bele a mozgásban töltött időbe.</string>
     <string name="trail_arrival_title">Megérkezett ide: %1$s</string>

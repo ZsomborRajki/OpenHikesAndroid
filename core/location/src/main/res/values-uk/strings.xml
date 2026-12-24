@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">У вашому темпі ви дійдете до кінця стежки «%1$s» близько %2$s, а з %3$s уже темно.</string>
     <string name="reminder_long_auto_pause_title">Похід завершено?</string>
     <string name="reminder_long_auto_pause_body">Запис на автопаузі вже %1$s і досі використовує геопозицію. Якщо похід завершено, зупиніть запис.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">Запис на автопаузі вже %1$s. Якщо похід завершено, зупиніть запис.</string>
     <string name="reminder_pause_recording_title">Відпочиваєте?</string>
     <string name="reminder_pause_recording_body">Ви не рухаєтеся вже %1$s. Призупиніть запис, щоб зупинка не входила в час у русі.</string>
     <string name="trail_arrival_title">Ви біля стежки %1$s</string>

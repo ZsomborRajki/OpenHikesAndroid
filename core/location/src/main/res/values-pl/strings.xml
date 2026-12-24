@@ -33,6 +33,7 @@
     <string name="reminder_after_dark_body">W Twoim tempie dotrzesz do końca szlaku „%1$s” około %2$s, a od %3$s jest już ciemno.</string>
     <string name="reminder_long_auto_pause_title">Koniec wędrówki?</string>
     <string name="reminder_long_auto_pause_body">Nagrywanie jest automatycznie wstrzymane od %1$s i nadal używa położenia. Jeśli to koniec wędrówki, zatrzymaj nagrywanie.</string>
+    <string name="reminder_long_auto_pause_app_closed_body">Nagrywanie jest automatycznie wstrzymane od %1$s. Jeśli to koniec wędrówki, zatrzymaj nagrywanie.</string>
     <string name="reminder_pause_recording_title">Robisz przerwę?</string>
     <string name="reminder_pause_recording_body">Stoisz w miejscu od %1$s. Wstrzymaj nagrywanie, aby postój nie wliczał się do czasu w ruchu.</string>
     <string name="trail_arrival_title">Jesteś przy szlaku %1$s</string>

@@ -830,6 +830,12 @@ decision diverges them:
   (`HikeReminderResumeScreen`). An outing without location access, or whose
   service Android refuses, stays paused, its reminder still up. *Pause* never
   needs a screen and stays a broadcast, which ends once the pause is on disk.
+- **The reminder of a long Auto-Pause** is an inexact `AlarmManager` wake-up
+  (`AutoPauseReminderAlarm`), so it comes while the phone sleeps and after
+  Android ended the app. It names one pause of one recording. The process that
+  records knows whether that pause goes on; one begun for the alarm reads it
+  from the journal, and brings back neither the recording nor its service. What
+  ends the pause cancels the alarm.
 - **Launcher shortcuts & Assistant links:** The static shortcuts in
   `res/xml/shortcuts.xml` (*Record a hike*, *Make a trail*) target the
   non-exported `QuickSettingsCommandActivity` trampoline with
