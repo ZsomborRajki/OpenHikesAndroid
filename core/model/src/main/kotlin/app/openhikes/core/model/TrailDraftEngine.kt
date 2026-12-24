@@ -67,7 +67,7 @@ class TrailDraftEngine {
     /**
      * The places *Search This Area* found near the drawing, each once, in the order they were
      * found. Offers to plan toward rather than part of the route: a save keeps only the ones the
-     * line passes ([placesOnTheLine]), and they never count towards the two points a trail needs.
+     * line passes ([TrailDraftFoundPlaces.onTheLine]), and they never count towards the two points a trail needs.
      */
     val places: List<TrailPoint>
         get() = _places

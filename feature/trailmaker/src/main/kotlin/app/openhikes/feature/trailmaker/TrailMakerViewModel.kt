@@ -30,7 +30,6 @@ import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
-import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.DistanceUnit
@@ -45,12 +44,13 @@ import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftFoundPhotos
+import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailGraphProvider
-import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
+import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
@@ -60,8 +60,6 @@ import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
-import app.openhikes.core.model.TrailWaypoint
-import app.openhikes.core.model.placesOnTheLine
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -194,7 +192,6 @@ class TrailMakerViewModel @Inject constructor(
     /** Trail Maker's *Photos* chip, the app-wide choice; see [TrailMakerAction.SetPhotosShown]. */
     private var photosShown: Boolean = true
     private var photoPins: List<MapCommonsPhotoPinItem> = emptyList()
-    private var photoRowsCache: Pair<PhotoRowsKey, List<TrailFoundPhotoRow>>? = null
     private val stopNamer = TrailStopNamer(
         scope = viewModelScope,
         geocoder = stopPlaceSearchSource,
@@ -278,6 +275,13 @@ class TrailMakerViewModel @Inject constructor(
         source = placeSources.commonsPhotoSource,
         staging = placeSources.photoStaging,
         onChanged = ::onPhotosChanged
+    )
+
+    private val foundAlongLine = TrailDraftFoundAlongLine(
+        scope = viewModelScope,
+        engine = engine,
+        defaultDispatcher = defaultDispatcher,
+        onLanded = ::publishUiState
     )
 
     /**
@@ -685,7 +689,7 @@ class TrailMakerViewModel @Inject constructor(
     private fun saveDrawing(madeOn: Long) {
         val titleInput = nameDraftFlow.value
         val distanceMeters = engine.distanceMeters
-        val keptPlaces = engine.placesOnTheLine(shownPlaceSymbols)
+        val foundPlaces = placesOfShownKinds
         val foundPhotos = shownPhotos
         val rawRoute = engine.routeCoordinates
         val route = elevationController.samples?.interpolating(rawRoute) ?: rawRoute
@@ -698,7 +702,7 @@ class TrailMakerViewModel @Inject constructor(
                 distanceMeters = distanceMeters,
                 route = route,
                 madeOnEpochMillis = madeOn,
-                places = keptPlaces,
+                places = placesPassed(foundPlaces, route),
                 commonsPhotos = photosPassed(foundPhotos, route)
             )
         }
@@ -722,8 +726,24 @@ class TrailMakerViewModel @Inject constructor(
         }
     }
 
+    private val placesOfShownKinds: List<TrailPoint>
+        get() = engine.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownPlaceSymbols) }
+
     private val shownPhotos: List<CommonsTrailPhoto>
         get() = if (photosShown) photoFinder.photos else emptyList()
+
+    /**
+     * What a save keeps of [places]: only the ones [route] passes. Measured for the line being
+     * saved rather than read off the rows, which can still be about the line before it.
+     */
+    private suspend fun placesPassed(places: List<TrailPoint>, route: List<RouteCoordinate>): List<TrailPoint> =
+        if (places.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(defaultDispatcher) {
+                TrailDraftFoundPlaces.onTheLine(places, TrailPlaceOrder.anchors(places, route))
+            }
+        }
 
     /** What a save keeps of [photos]: only the ones [route] passes, pinned onto it. */
     private suspend fun photosPassed(
@@ -1400,24 +1420,25 @@ class TrailMakerViewModel @Inject constructor(
      * arrive, and the places and photos a save would keep are among its own. In any doubt the
      * drawing is a new trail, since a hike saved twice can be deleted and a drawing cleared is gone.
      *
-     * The hike is read last and nothing suspends after it, so one deleted while the photos were
-     * placed on the line is not taken for saved, nor is a drawing that changed meanwhile.
+     * The hike is read last and nothing suspends after it, so one deleted while the places and photos
+     * were placed on the line is not taken for saved, nor is a drawing that changed meanwhile.
      */
     private suspend fun isExactlySavedAs(hikeId: HikeId): Boolean {
         val drawn = savableNow()
+        val places = placesPassed(drawn.places, drawn.line)
         val photos = photosPassed(drawn.photos, drawn.line)
         val hike = hikeRepository.observeHike(hikeId).first() ?: return false
         val savedPhotoPages = hike.photos.mapNotNullTo(HashSet()) { it.license?.sourceUrl }
         return drawn.isSettled &&
             drawn == savableNow() &&
             hike.route.map { it.coordinate } == drawn.line.map { it.coordinate } &&
-            drawn.places.all { place -> hike.places.any { it.isSavedFrom(place) } } &&
+            places.all { place -> hike.places.any { it.isSavedFrom(place) } } &&
             photos.all { it.credit.license.sourceUrl in savedPhotoPages }
     }
 
     private fun savableNow() = SavableDrawing(
         line = engine.routeCoordinates,
-        places = engine.placesOnTheLine(shownPlaceSymbols),
+        places = placesOfShownKinds,
         photos = shownPhotos,
         isSettled = !engine.isRouting && !drawing.pending
     )
@@ -1538,6 +1559,7 @@ class TrailMakerViewModel @Inject constructor(
         photoFinder.clear()
         photoPins = emptyList()
         engine.clear()
+        foundAlongLine.reset()
         trailDraftOverlayState.clearOverlay()
         placeSources.overlayState.clearClaim(TrailMakerRoute)
         publishedPlaces = null
@@ -1631,9 +1653,11 @@ class TrailMakerViewModel @Inject constructor(
     /**
      * The found places' pins and *Search This Area* on the map, under Trail Maker's route key so
      * they leave the map with the maker and give way to a screen pushed over it. Not on a pin drag's
-     * every move: the pins only change when the stops, the places or the chips do.
+     * every move: the pins only change when the stops, the places or the chips do. The rows in the
+     * sheet are measured again here too, for the same reason; see [TrailDraftFoundAlongLine].
      */
     private fun publishPlaces() {
+        foundAlongLine.refresh(photoFinder.spots)
         val pins = engine.placesShown(shownPlaceSymbols).map { place ->
             MapPlacePin(
                 id = place.id,
@@ -1669,12 +1693,9 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun placesUiState(): TrailMakerPlacesState {
-        val key = PlaceRowsKey(engine.places, shownPlaceSymbols, engine.waypoints, engine.legs)
+        val key = PlaceRowsKey(foundAlongLine.places, shownPlaceSymbols, engine.coordinates)
         val rows = placeRowsCache?.takeIf { it.first == key }?.second
-            ?: foundPlaceRows(engine, shownPlaceSymbols).also { placeRowsCache = key to it }
-        val photoKey = PhotoRowsKey(photoFinder.spots, engine.waypoints, engine.legs)
-        val photoRows = photoRowsCache?.takeIf { it.first == photoKey }?.second
-            ?: foundPhotoRows(photoFinder.spots, engine.routeCoordinates).also { photoRowsCache = photoKey to it }
+            ?: foundPlaceRows(engine, shownPlaceSymbols, key.found).also { placeRowsCache = key to it }
         return TrailMakerPlacesState(
             isAvailable = placeFinder.isAvailable || photoFinder.isAvailable,
             shownSymbols = filterSaves.resolveShownSymbols(shownPlaceSymbols, shownFilterOverrides),
@@ -1689,7 +1710,7 @@ class TrailMakerViewModel @Inject constructor(
             rows = rows,
             photosAvailable = photoFinder.isAvailable,
             photosShown = photosShown,
-            photoRows = photoRows
+            photoRows = foundAlongLine.photoRows
         )
     }
 
@@ -1788,7 +1809,10 @@ class TrailMakerViewModel @Inject constructor(
         }
     }
 
-    /** What a save started now would write, and whether a path is still to arrive. */
+    /**
+     * What a save started now would be made from, and whether a path is still to arrive: of [places]
+     * and [photos] it keeps the ones [line] passes.
+     */
     private data class SavableDrawing(
         val line: List<RouteCoordinate>,
         val places: List<TrailPoint>,
@@ -1800,17 +1824,10 @@ class TrailMakerViewModel @Inject constructor(
 
     private data class PublishedPlaces(val pins: List<MapPlacePin>, val pill: PublishedPill)
 
-    private data class PhotoRowsKey(
-        val spots: List<CommonsAreaPhotoGroup>,
-        val waypoints: List<TrailWaypoint>,
-        val legs: List<TrailLeg>
-    )
-
     private data class PlaceRowsKey(
-        val places: List<TrailPoint>,
+        val found: FoundPlacesAlongLine,
         val shown: Set<TrailPlaceSymbol>,
-        val waypoints: List<TrailWaypoint>,
-        val legs: List<TrailLeg>
+        val stops: List<GeoCoordinate>
     )
 
     internal companion object {

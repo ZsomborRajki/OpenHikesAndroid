@@ -12,6 +12,7 @@ import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftFoundPhotos
+import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailDraftStopPromise
@@ -20,7 +21,6 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailTravelMode
-import app.openhikes.core.model.placesOnTheLine
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.model.stopPromise
 
@@ -303,13 +303,19 @@ internal object TrailMakerUiStateMapper {
 
 /**
  * The found places the sheet lists, as the map shows them ([TrailDraftEngine.placesShown]), in the
- * order a hiker walking the line meets them, each saying whether the line passes it now.
+ * order a hiker walking the line meets them, each saying whether the line passes it. Both come from
+ * [found], so the order and *On Trail* are always about the same line.
  */
-internal fun foundPlaceRows(engine: TrailDraftEngine, shownSymbols: Set<TrailPlaceSymbol>): List<TrailFoundPlaceRow> {
-    val shown = engine.placesShown(shownSymbols)
+internal fun foundPlaceRows(
+    engine: TrailDraftEngine,
+    shownSymbols: Set<TrailPlaceSymbol>,
+    found: FoundPlacesAlongLine
+): List<TrailFoundPlaceRow> {
+    val shown = engine.placesShown(shownSymbols, among = found.places)
     if (shown.isEmpty()) return emptyList()
-    val passed = engine.placesOnTheLine(shownSymbols).mapTo(HashSet()) { it.id }
-    return TrailPlaceOrder.ordered(shown, engine.routeCoordinates).map { row ->
+    val ofShownKinds = found.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownSymbols) }
+    val passed = TrailDraftFoundPlaces.onTheLine(ofShownKinds, found.anchors).mapTo(HashSet()) { it.id }
+    return TrailPlaceOrder.ordered(shown, found.anchors).map { row ->
         TrailFoundPlaceRow(
             id = row.id,
             name = row.place.name,
