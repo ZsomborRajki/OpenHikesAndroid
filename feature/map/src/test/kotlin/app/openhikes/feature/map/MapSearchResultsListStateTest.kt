@@ -17,13 +17,16 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -211,6 +214,23 @@ class MapSearchResultsListStateTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.mapPlaceSuggestion(0)).assertIsDisplayed()
 
         state = state.copy(matchingCommunityListings = trails("match", count = 25))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_COMMUNITY_HEADER).assertIsDisplayed()
+    }
+
+    /** Reached with Tab, which scrolls nothing while the row is in sight. */
+    @Test
+    fun theRowAKeyboardIsOnIsNotPushedOutByWhatLandsLater() {
+        state = state.copy(query = "Thumsee", placeSuggestions = listOf(Thumsee))
+        showResults()
+        val place = composeRule.onNodeWithTag(OpenHikesTestTags.mapPlaceSuggestion(0)).onChild()
+        place.requestFocus().assertIsFocused()
+        val before = place.getUnclippedBoundsInRoot()
+
+        state = state.copy(matchingCommunityListings = trails("match", count = 25))
+        place.assertIsDisplayed().assertIsFocused()
+        assertThat(place.getUnclippedBoundsInRoot()).isEqualTo(before)
+
+        state = state.copy(query = "Thumsee L")
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_COMMUNITY_HEADER).assertIsDisplayed()
     }
 

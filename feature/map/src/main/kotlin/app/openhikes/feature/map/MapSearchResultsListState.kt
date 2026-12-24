@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionOnScreen
@@ -28,29 +29,37 @@ import androidx.compose.ui.unit.round
  * - While the query stands, a list at its start stays at its start, and one the hiker has scrolled
  *   stays on the rows it shows.
  *
- * A row that a screen reader is on is the exception: rows landing above could push it out of the
- * list, and the screen reader's focus with it. The list then keeps its first row, and what landed is
- * found by going back from there. While the screen reader is still at the search field, the list
- * stays at its start as for anybody else.
+ * A row that a screen reader or a keyboard is on is the exception: rows landing above could push it
+ * out of the list, and the focus with it. The list then keeps its first row, and what landed is found
+ * by going back from there. While either is still at the search field, the list stays at its start as
+ * for anybody else.
+ *
+ * Asking for the start cancels a scroll that begins in the very frame results are composed, also when
+ * they land below the first row: only the list itself knows its new first row, and not before layout.
  *
  * Where the list stands is read only as new results are composed, never as it scrolls.
  */
 internal class MapSearchResultsListState(val lazyListState: LazyListState, private val view: View, query: String) {
     private var shownQuery = query
     private var coordinates: LayoutCoordinates? = null
+    private var hasInputFocus = false
 
-    /** Goes on the list, so that its place on the screen is known. */
-    val modifier: Modifier = Modifier.onPlaced { coordinates = it }
+    /** Goes on the list, so that its place on the screen is known, and whether a row has the input focus. */
+    val modifier: Modifier = Modifier
+        .onPlaced { coordinates = it }
+        .onFocusChanged { hasInputFocus = it.hasFocus }
 
     /** Called after composition and before layout, while the list still stands where it did without the new rows. */
     fun onResultsComposed(query: String) {
         val isNewQuery = query != shownQuery
         shownQuery = query
-        if (isNewQuery || (isAtStart() && !isScreenReaderOnRow())) lazyListState.requestScrollToItem(0)
+        if (isNewQuery || (isAtStart() && !isFocusOnRow())) lazyListState.requestScrollToItem(0)
     }
 
     private fun isAtStart(): Boolean =
         lazyListState.firstVisibleItemIndex == 0 && lazyListState.firstVisibleItemScrollOffset == 0
+
+    private fun isFocusOnRow(): Boolean = hasInputFocus || isScreenReaderOnRow()
 
     private fun isScreenReaderOnRow(): Boolean {
         val list = coordinates
