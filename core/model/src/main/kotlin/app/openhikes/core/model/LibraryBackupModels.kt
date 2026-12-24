@@ -29,7 +29,10 @@ enum class LibraryBackupFailure {
     /** A saved hike, named by the outcome, has a damaged route that could not be decoded for backup. */
     UNREADABLE_ROUTE,
 
-    /** The backup file could not be written; any partial file was removed. */
+    /**
+     * The backup file could not be written or stored. Any partial file was removed, unless its provider
+     * had stopped answering.
+     */
     WRITE_FAILED,
 
     /** Restored hikes could not be saved on this phone; hikes saved before the failure stay. */

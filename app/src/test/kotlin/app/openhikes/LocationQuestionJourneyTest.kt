@@ -16,12 +16,14 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
@@ -66,12 +68,16 @@ class LocationQuestionJourneyTest {
     @RecordingJournalDir
     lateinit var journalDir: File
 
+    @Inject
+    lateinit var locationFeed: FakeLocationFeed
+
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     @Before
     fun setUp() {
         hiltRule.inject()
         shadowOf(app).denyPermissions(*LOCATION, Manifest.permission.POST_NOTIFICATIONS)
+        locationFeed.setPermission(LocationPermissionStatus.DENIED)
     }
 
     @After
@@ -79,6 +85,7 @@ class LocationQuestionJourneyTest {
         trailWalkController.endWalk()
         recordingController.discard()
         journalDir.deleteRecursively()
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
         Unit
     }
@@ -92,7 +99,7 @@ class LocationQuestionJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_TOGGLE), JOURNEY_WAIT_MILLIS)
             assertThat(scenario.lastQuestion()).isNull()
 
-            shadowOf(app).grantPermissions(*LOCATION)
+            allowLocation()
             scenario.answer(question, PackageManager.PERMISSION_GRANTED)
             composeRule.waitUntilMainLooperShows { isWalking() }
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
@@ -112,7 +119,7 @@ class LocationQuestionJourneyTest {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             val question = scenario.askByStartHike()
 
-            shadowOf(app).grantPermissions(*LOCATION)
+            allowLocation()
             scenario.withdraw(question)
 
             composeRule.waitUntilMainLooperShows { isWalking() }
@@ -126,7 +133,7 @@ class LocationQuestionJourneyTest {
             val question = scenario.askByStartHike()
             scenario.openRecordingByLink()
 
-            shadowOf(app).grantPermissions(*LOCATION)
+            allowLocation()
             scenario.answer(question, PackageManager.PERMISSION_GRANTED)
             scenario.goBackToTheHike()
 
@@ -182,10 +189,15 @@ class LocationQuestionJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
             assertThat(scenario.lastQuestion()).isNull()
 
-            shadowOf(app).grantPermissions(*LOCATION)
+            allowLocation()
             scenario.answer(question, PackageManager.PERMISSION_GRANTED)
             composeRule.waitUntilMainLooperShows { recordingController.state.value.isCapturingFixes }
         }
+    }
+
+    private fun allowLocation() {
+        shadowOf(app).grantPermissions(*LOCATION)
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
     }
 
     private fun isWalking(): Boolean = trailWalkController.sessionState.value.phase == TrailWalkPhase.FOLLOWING

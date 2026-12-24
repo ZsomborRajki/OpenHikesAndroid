@@ -190,8 +190,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) },
-                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
+                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) }
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)

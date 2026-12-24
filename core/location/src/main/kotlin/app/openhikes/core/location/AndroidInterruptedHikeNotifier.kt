@@ -64,6 +64,8 @@ internal class AndroidInterruptedHikeNotifier @Inject constructor(@ApplicationCo
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
+                // A process Android begins for an alarm may find the service waiting to start too: both tell.
+                .setOnlyAlertOnce(true)
                 .setContentIntent(open)
                 .build()
         )
