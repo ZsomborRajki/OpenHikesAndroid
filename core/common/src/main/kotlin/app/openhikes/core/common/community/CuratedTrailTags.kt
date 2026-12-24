@@ -4,10 +4,10 @@ import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.CuratedTrailFacts
+import app.openhikes.core.model.OsmContactLinks
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
-import java.net.URI
 import java.util.Locale
 
 /**
@@ -39,15 +39,7 @@ object CuratedTrailTags {
             to = BoundedText.bounded(tags["to"], TextBound.CREDIT),
             via = BoundedText.bounded(tags["via"], TextBound.CREDIT),
             operatorName = BoundedText.bounded(tags["operator"], TextBound.CREDIT),
-            websiteUrl = safeWebUrl(tags["website"] ?: tags["contact:website"] ?: tags["url"])
+            websiteUrl = (tags["website"] ?: tags["contact:website"] ?: tags["url"])?.let(OsmContactLinks::webPage)
         )
-    }
-
-    fun safeWebUrl(raw: String?): String? {
-        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() }
-        val uri = trimmed?.let { runCatching { URI(it) }.getOrNull() }
-        val scheme = uri?.scheme?.lowercase(Locale.ROOT)
-        val valid = (scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()
-        return if (valid) trimmed else null
     }
 }
