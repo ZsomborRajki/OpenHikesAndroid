@@ -157,6 +157,7 @@ class StartDuringOutageTest {
             trailWalkController = SyncWalkStub(),
             cutOffHikes = CutOffHikeCheck(engine.journal, library, engine.locationFeed, engine.hikeClock),
             notifier = shade,
+            hikeReminderController = engine.reminderController,
             applicationScope = backgroundScope
         ).start()
         runCurrent()

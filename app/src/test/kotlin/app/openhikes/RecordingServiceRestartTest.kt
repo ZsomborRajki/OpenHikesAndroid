@@ -26,6 +26,7 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeAutoPauseReminderAlarm
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeNotificationPoster
 import app.openhikes.core.testing.android.FakeRecordingServiceBridge
@@ -84,6 +85,9 @@ class RecordingServiceRestartTest {
 
     @Inject
     lateinit var notificationPoster: FakeNotificationPoster
+
+    @Inject
+    lateinit var autoPauseAlarm: FakeAutoPauseReminderAlarm
 
     @Inject
     lateinit var clock: TestClock
@@ -225,6 +229,21 @@ class RecordingServiceRestartTest {
         recordingController.recoverOpenSession()
         assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
         assertThat(recordingController.stats.value.pointCount).isEqualTo(2)
+    }
+
+    /** Paused, so it does not go on by itself, and stopped now, so nothing reminds of the pause either. */
+    @Test
+    fun aRecordingThatHadPausedItselfIsToldOfOnceAndItsAlarmGoes() = runBlocking {
+        leaveARecordingUnderWay(autoPaused = true)
+        autoPauseAlarm.schedule(atElapsedMillis = clock.monotonicMillis() + Duration.ofMinutes(25).toMillis())
+
+        restart()
+        waitUntil { autoPauseAlarm.waitsForElapsedMillis == null }
+
+        assertThat(shade()).containsExactly("Recording stopped" to APP_CLOSED)
+        assertThat(autoPauseAlarm.waitsForElapsedMillis).isNull()
+        assertThat(shadowOf(restarted.get()).isStoppedBySelf).isTrue()
+        assertThat(locationFeed.activeProfile.value).isNull()
     }
 
     /** Such as an arrival that was still being confirmed: nobody was following or recording yet. */
@@ -382,7 +401,11 @@ class RecordingServiceRestartTest {
         return answer
     }
 
-    private suspend fun leaveARecordingUnderWay(paused: Boolean = false, isPhoneFull: Boolean = false) {
+    private suspend fun leaveARecordingUnderWay(
+        paused: Boolean = false,
+        autoPaused: Boolean = false,
+        isPhoneFull: Boolean = false
+    ) {
         val journal = TrackJournal(journalDir, clock, ioDispatcher)
         journal.start(SESSION, clock.now().toEpochMilli(), title = "Morning Hike")
         for (latitude in listOf(47.71842, 47.71900)) {
@@ -401,7 +424,7 @@ class RecordingServiceRestartTest {
         // Each write of the metadata makes a new copy first; a folder in its place refuses it.
         if (isPhoneFull) check(File(journalDir, "${TrackJournal.METADATA_FILE_NAME}.tmp").mkdirs())
         val failure = runCatching {
-            if (paused) journal.pause(clock.now().toEpochMilli(), byHiker = true)
+            if (paused || autoPaused) journal.pause(clock.now().toEpochMilli(), byHiker = paused)
             journal.close()
         }.exceptionOrNull()
         assertThat(failure != null).isEqualTo(isPhoneFull)

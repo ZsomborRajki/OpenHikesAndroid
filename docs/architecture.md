@@ -336,6 +336,19 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     opened. Without room for both copies, which may share this phone's storage,
     the backup is written straight into the document. If the room is gone by the
     time the copy is due, the backup fails and the older file stays.
+  - A picked document, a GPX or archive export included, counts as written only
+    once it is synced (`ExportDocumentWriter`): Android takes what is written to
+    a file before it has found room for it, and reports a full phone only to a
+    sync. Of its errors, only those that mean that the document cannot be synced
+    at all are passed over, as for the pipe of a cloud app. A provider that has
+    not answered the sync after ten minutes counts as failed. Its document alone
+    is not deleted, even if the answer comes a moment later: it may be whole, and
+    the deletion could wait just as long.
+  - Such a document is held until it is closed after all, which the app no longer
+    waits for. Until then another save to it fails before anything is opened,
+    whatever is saved: many providers store a document once it is closed, and the
+    older backup could replace one already reported as saved. One
+    `ExportDocumentWriter` serves the whole app for that reason.
 
 ## Health Connect (`:core:data`)
 
@@ -680,8 +693,9 @@ decision diverges them:
   activity capsule to say it. It is over only once dismissed or started anew.
   After a
   reboot or an app update, which restart no service,
-  `InterruptedHikeCheckReceiver` only tells. `RecordingForegroundService`’s KDoc
-  says what Android allows and why.
+  `InterruptedHikeCheckReceiver` only tells, as does the alarm of a long
+  Auto-Pause where Android did not get to a restart.
+  `RecordingForegroundService`’s KDoc says what Android allows and why.
 - **Location switched off on the phone:** Android keeps the request for fixes and
   delivers again once Location is on, so `LocationFeed` reports the switch
   (`isLocationOff`) rather than a failed registration. It relies on no single
@@ -835,6 +849,13 @@ decision diverges them:
   (`HikeReminderResumeScreen`). An outing without location access, or whose
   service Android refuses, stays paused, its reminder still up. *Pause* never
   needs a screen and stays a broadcast, which ends once the pause is on disk.
+- **The reminder of a long Auto-Pause** is an inexact `AlarmManager` wake-up
+  (`AutoPauseReminderAlarm`), so it comes while the phone sleeps. Only the
+  process that records reminds. One begun for the alarm brings back neither the
+  recording nor its service: that recording stopped, and `InterruptedHikeNotice`
+  says so, unless the hiker stopped the app themselves (`EndedProcesses`).
+  Whatever ends the pause cancels the alarm, and so does that notice, so the
+  hiker is told once.
 - **Launcher shortcuts & Assistant links:** The static shortcuts in
   `res/xml/shortcuts.xml` (*Record a hike*, *Make a trail*) target the
   non-exported `QuickSettingsCommandActivity` trampoline with

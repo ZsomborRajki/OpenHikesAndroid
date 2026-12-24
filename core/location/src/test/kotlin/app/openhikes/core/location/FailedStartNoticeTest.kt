@@ -107,6 +107,7 @@ class FailedStartNoticeTest {
             trailWalkController = SyncWalkStub(),
             cutOffHikes = cutOffHikes,
             notifier = shade,
+            hikeReminderController = engine.reminderController,
             applicationScope = CoroutineScope(backgroundScope.coroutineContext + busy)
         )
         notice.start()

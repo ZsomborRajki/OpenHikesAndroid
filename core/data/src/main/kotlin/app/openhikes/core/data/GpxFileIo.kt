@@ -133,12 +133,7 @@ internal class AndroidGpxFileSource @Inject constructor(
     }
 }
 
-internal class AndroidGpxFileSink @Inject constructor(
-    @ApplicationContext context: Context,
-    @IoDispatcher ioDispatcher: CoroutineDispatcher
-) : GpxFileSink {
-    private val documents = ExportDocumentWriter(context, ioDispatcher)
-
+internal class AndroidGpxFileSink @Inject constructor(private val documents: ExportDocumentWriter) : GpxFileSink {
     override suspend fun write(uriString: String, xml: String): Result<Unit> =
         documents.write(uriString) { output -> output.write(xml.toByteArray(Charsets.UTF_8)) }
 }

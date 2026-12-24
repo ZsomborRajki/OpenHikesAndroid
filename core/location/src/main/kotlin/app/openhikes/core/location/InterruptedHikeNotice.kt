@@ -47,8 +47,13 @@ import kotlinx.coroutines.launch
  * permission is taken away. [RecordingForegroundService] says when Android starts it again and the
  * hike goes on by itself; when it does not go on, [tellCutOff] tells of it. After a restart of the
  * phone or an update nothing starts the service, and [InterruptedHikeCheckReceiver] asks
- * [tellIfCutOff]. Neither changes anything on disk, so opening the app brings the hike back as at
- * any launch.
+ * [tellIfCutOff]. So does [AutoPauseReminderReceiver] when the alarm of a long Auto-Pause rings and the
+ * process that set it is gone. None changes anything on disk, so opening the app brings the hike back
+ * as at any launch.
+ *
+ * A recording told of here has stopped, so it is not auto-paused any more: the alarm of that goes, and
+ * so does the reminder if it is still up. The hiker finds one notification, and one they dismissed does
+ * not come back when the alarm would have rung.
  *
  * ## Without notifications
  *
@@ -61,6 +66,7 @@ class InterruptedHikeNotice @Inject constructor(
     private val trailWalkController: TrailWalkController,
     private val cutOffHikes: CutOffHikeCheck,
     private val notifier: InterruptedHikeNotifier,
+    private val hikeReminderController: HikeReminderController,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RecordingScreenSeen {
     private val started = AtomicBoolean(false)
@@ -118,7 +124,10 @@ class InterruptedHikeNotice @Inject constructor(
         } else {
             !trailWalkController.sessionState.value.isGoingOn
         }
-        if (waits && !isAppOnScreen) notifier.tell(hike)
+        if (waits && !isAppOnScreen) {
+            if (hike.walkedHikeId == null) hikeReminderController.recordingAutoPauseDidEnd()
+            notifier.tell(hike)
+        }
     }
 
     private fun settle() = synchronized(lock) {
