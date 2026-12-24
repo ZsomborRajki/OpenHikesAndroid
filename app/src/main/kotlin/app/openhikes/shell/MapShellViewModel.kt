@@ -1385,10 +1385,14 @@ class MapShellViewModel internal constructor(
     }
 
     /**
-     * Routes a tap on the map to whatever it landed on, and answers whether it landed on anything:
-     * a community trail's line or one of the hiker's own hikes. A tap on bare map returns `false`.
+     * Routes a tap on the map to whatever it landed on, a community trail's line or one of the
+     * hiker's own hikes, and answers whether the tap was used. A tap on bare map returns `false`.
+     *
+     * An open photo's preview covers part of the map, so it comes before anything the tap landed on:
+     * the tap closes it, does nothing else and returns `true`, and the next one is routed as ever.
      */
     fun onMapTap(coordinate: GeoCoordinate): Boolean {
+        if (trailPhotosOverlayState.closeCallout(mapClaimCoordinator.activeClaim.value?.routeKey)) return true
         mapClaimCoordinator.dispatchMapTap(coordinate)
         val communityListingId = hitCommunityRouteOnTap(coordinate)
         val hitHikeId = if (communityListingId == null) hitLibraryLineOnTap(coordinate) else null
@@ -1405,7 +1409,6 @@ class MapShellViewModel internal constructor(
     private fun hitCommunityRouteOnTap(coordinate: GeoCoordinate): String? {
         val overlay = communityOverlay.value
         val canHit = !recordingController.state.value.isActive &&
-            trailPhotosOverlay.value?.selectedPin == null &&
             overlay != null &&
             overlay.routes.isNotEmpty()
         return if (!canHit) {
@@ -1446,9 +1449,7 @@ class MapShellViewModel internal constructor(
     private fun hitLibraryLineOnTap(coordinate: GeoCoordinate): HikeId? {
         if (recordingController.state.value.isActive) return null
         val activeClaim = mapClaimCoordinator.activeClaim.value
-        val hasOpenPhotoCallout = trailPhotosOverlay.value?.selectedPin != null
-        val canTapLines = !hasOpenPhotoCallout &&
-            activeClaim?.hiddenRouteHikeId == null &&
+        val canTapLines = activeClaim?.hiddenRouteHikeId == null &&
             isLibraryLineTapRoute(activeClaim?.routeKey)
         val zoom = cameraStateFlow.value.zoom
         val hitSelected = LibraryLineHitTest.nearestHikeId(coordinate, zoom, latestSelectedRouteLines) != null

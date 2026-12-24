@@ -54,6 +54,7 @@ class WatchRecordingServiceTest {
     private val clock = TestClock(START_MILLIS)
     private val hikeClock = HikeClock(clock)
     private val link = FakeWearableMessageLink()
+    private val units = FakeWatchDistanceUnitSource()
 
     private class ScriptedLocation(var nextFlow: () -> Flow<LocationFix>) : WatchLocationSource {
         override fun hasPreciseLocation(): Boolean = true
@@ -95,7 +96,6 @@ class WatchRecordingServiceTest {
             phone = phone,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
@@ -109,6 +109,7 @@ class WatchRecordingServiceTest {
     private fun TestScope.buildService(recorder: WatchRecorder): WatchRecordingService =
         Robolectric.buildService(WatchRecordingService::class.java).get().apply {
             this.recorder = recorder
+            this.units = this@WatchRecordingServiceTest.units
             this.clock = hikeClock
             this.mainDispatcher = UnconfinedTestDispatcher(testScheduler)
         }
@@ -207,6 +208,26 @@ class WatchRecordingServiceTest {
         runCurrent()
         assertThat(shadowOf(service).isStoppedBySelf).isTrue()
 
+        service.onDestroy()
+    }
+
+    @Test
+    fun theNotificationShowsTheDistanceInThePhonesUnitAndAgainWhenItChanges() = runTest {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val recorder = recorderWith(ScriptedLocation { MutableSharedFlow() })
+        recorder.start()
+        runCurrent()
+        val service = buildService(recorder)
+        service.onStartCommand(Intent(context, WatchRecordingService::class.java), 0, 1)
+        runCurrent()
+        fun shownDistance() = shadowOf(manager).getNotification(WatchRecordingService.NOTIFICATION_ID)
+            .extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertThat(shownDistance()).isEqualTo("0\u00A0m")
+
+        units.unit.value = DistanceUnit.IMPERIAL
+        runCurrent()
+
+        assertThat(shownDistance()).isEqualTo("0\u00A0ft")
         service.onDestroy()
     }
 }

@@ -46,7 +46,6 @@ class WatchFiguresLocaleTest {
     private val following = TrailFollowState(
         hikeId = "hike-1",
         title = "Thumsee Loop",
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = true,
             coveredFraction = 0.25,
@@ -59,7 +58,10 @@ class WatchFiguresLocaleTest {
     private fun showFollowing() {
         composeRule.setContent {
             OpenHikesWatchTheme(useDynamicColor = false) {
-                AppScaffold { TrailFollowScreen(state = following, onOpenMap = {}, onStop = {}, onDismissCue = {}) }
+                AppScaffold {
+                    TrailFollowScreen(state = following, distanceUnit = DistanceUnit.METRIC, onOpenMap = {
+                    }, onStop = {}, onDismissCue = {})
+                }
             }
         }
     }

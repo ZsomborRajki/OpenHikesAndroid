@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.wear.compose.foundation.AmbientMode
 import androidx.wear.compose.foundation.AmbientModeManager
 import androidx.wear.compose.foundation.LocalAmbientModeManager
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchFollowPosition
@@ -64,6 +65,7 @@ private fun MapPreview(look: TrailMapLook, following: TrailFollowState?, positio
     WatchScreenshotHost {
         TrailMapScreen(
             title = MAP_TRAIL.title,
+            distanceUnit = DistanceUnit.METRIC,
             map = map,
             pictures = TrailMapPictures(held = { map.squares.toSet() }, load = ::ground),
             following = following,

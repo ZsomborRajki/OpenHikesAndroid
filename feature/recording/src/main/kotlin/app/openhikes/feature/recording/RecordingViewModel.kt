@@ -127,16 +127,12 @@ class RecordingViewModel @Inject constructor(
 
     private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
         override fun onTapPhotoPin(pinId: String) {
-            trailPhotosOverlayState.selectPhoto(RecordingRoute, pinId)
+            trailPhotosOverlayState.togglePin(RecordingRoute, pinId)
         }
 
         override fun onTapPhotoCallout(photoId: String) {
-            trailPhotosOverlayState.selectPhoto(RecordingRoute, null)
+            trailPhotosOverlayState.closeCallout(RecordingRoute)
             pendingOpenPhotoIdState.value = photoId
-        }
-
-        override fun onDismissPhotoCallout() {
-            trailPhotosOverlayState.selectPhoto(RecordingRoute, null)
         }
 
         override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =

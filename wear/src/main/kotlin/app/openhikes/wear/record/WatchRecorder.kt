@@ -159,7 +159,6 @@ class WatchRecorder @Inject constructor(
     private val phone: PhoneRecordingRepository,
     private val follow: TrailFollowController,
     private val sender: WatchWalkSender,
-    private val units: WatchDistanceUnitSource,
     private val autoPauseSwitch: WatchAutoPauseSwitch,
     private val clock: HikeClock,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -533,7 +532,6 @@ class WatchRecorder @Inject constructor(
             interrupted = recovered
             WatchRecordingState.Interrupted(
                 distanceMeters = recovered.distanceMeters,
-                distanceUnit = units.current(),
                 stoppedAtEpochMillis = recovered.lastRecordedAtEpochMillis
             )
         }
@@ -554,13 +552,13 @@ class WatchRecorder @Inject constructor(
             // until it goes, the walk is not sent, nor the version a Save kept under a derived id.
             lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
-            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance, units.current()))
+            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance))
             tapper.tap(RecordingTap.STOPPED)
             sender.reload()
             sender.send()
         } else {
             unsaved = walk to distance
-            mutableState.value = WatchRecordingState.Unsaved(distance, units.current())
+            mutableState.value = WatchRecordingState.Unsaved(distance)
         }
     }
 
@@ -824,7 +822,6 @@ class WatchRecorder @Inject constructor(
                 isRunning = !walk.isPaused
             ),
             distanceMeters = walk.distanceMeters,
-            distanceUnit = units.current(),
             climbMeters = walk.climbMeters,
             averageSpeedMps = walk.averageSpeedMps,
             trailName = walk.trailName,

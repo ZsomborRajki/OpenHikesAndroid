@@ -1,6 +1,7 @@
 package app.openhikes.wear.tile
 
 import android.content.res.Resources
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchGlanceOrder
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -55,17 +56,18 @@ data class PhoneRecordingTileContent(
             resources: Resources,
             watch: WatchRecordingState,
             state: WatchPhoneLinkState,
+            distanceUnit: DistanceUnit,
             nowMonotonicMillis: Long,
             nowEpochMillis: Long
         ): PhoneRecordingTileContent {
             val believed = state.expiredAt(nowMonotonicMillis)
-            val phone = from(resources, believed, nowMonotonicMillis)
+            val phone = from(resources, believed, distanceUnit, nowMonotonicMillis)
             return WatchGlanceOrder.first(
                 watchRecording = (watch as? WatchRecordingState.Active)
-                    ?.let { fromWatch(resources, it, nowEpochMillis) },
+                    ?.let { fromWatch(resources, it, distanceUnit, nowEpochMillis) },
                 phoneRecording = phone.takeIf { believed.display is WatchPhoneRecordingDisplay.Active },
                 watchFollow = null,
-                waitingHike = watch.takeIf { it.needsHiker }?.let { waitingOnHiker(resources, it) }
+                waitingHike = watch.takeIf { it.needsHiker }?.let { waitingOnHiker(resources, it, distanceUnit) }
             ) ?: phone
         }
 
@@ -76,7 +78,11 @@ data class PhoneRecordingTileContent(
                 this is WatchRecordingState.Unsaved
 
         /** A walk of the watch's [watch] that waits on the hiker, opening the app on it. */
-        fun waitingOnHiker(resources: Resources, watch: WatchRecordingState): PhoneRecordingTileContent {
+        fun waitingOnHiker(
+            resources: Resources,
+            watch: WatchRecordingState,
+            distanceUnit: DistanceUnit
+        ): PhoneRecordingTileContent {
             val openLabel = resources.getString(R.string.tile_open)
             val title = resources.getString(R.string.app_name)
             val headline = resources.getString(
@@ -86,15 +92,15 @@ data class PhoneRecordingTileContent(
                     R.string.record_interrupted_title
                 }
             )
-            val walked = when (watch) {
-                is WatchRecordingState.Interrupted -> watch.distanceMeters to watch.distanceUnit
-                is WatchRecordingState.Unsaved -> watch.distanceMeters to watch.distanceUnit
+            val walkedMeters = when (watch) {
+                is WatchRecordingState.Interrupted -> watch.distanceMeters
+                is WatchRecordingState.Unsaved -> watch.distanceMeters
                 else -> null
             }
             return PhoneRecordingTileContent(
                 title = title,
                 headline = headline,
-                detail = walked?.let { (meters, unit) -> WatchFigureFormatter.distance(resources, meters, unit) },
+                detail = walkedMeters?.let { WatchFigureFormatter.distance(resources, it, distanceUnit) },
                 primaryAction = null,
                 primaryLabel = openLabel,
                 primaryDescription = openLabel,
@@ -102,7 +108,7 @@ data class PhoneRecordingTileContent(
                 spoken = spokenParts(
                     title,
                     headline,
-                    walked?.let { (meters, unit) -> WatchFigureFormatter.spokenDistance(resources, meters, unit) }
+                    walkedMeters?.let { WatchFigureFormatter.spokenDistance(resources, it, distanceUnit) }
                 ),
                 opensWatchWalk = true
             )
@@ -111,6 +117,7 @@ data class PhoneRecordingTileContent(
         fun fromWatch(
             resources: Resources,
             active: WatchRecordingState.Active,
+            distanceUnit: DistanceUnit,
             nowEpochMillis: Long
         ): PhoneRecordingTileContent {
             val elapsedSeconds = active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
@@ -131,7 +138,7 @@ data class PhoneRecordingTileContent(
                     }
                 ),
                 headline = WatchFigureFormatter.minutes(resources, elapsedSeconds),
-                detail = WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit),
+                detail = WatchFigureFormatter.distance(resources, active.distanceMeters, distanceUnit),
                 trail = active.trailName,
                 primaryAction = primaryAction,
                 primaryLabel = resources.getString(
@@ -154,7 +161,7 @@ data class PhoneRecordingTileContent(
                     // The other two name the watch themselves.
                     resources.getString(R.string.record_on_this_watch).takeIf { active.isAutoPaused },
                     WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds),
-                    WatchFigureFormatter.spokenDistance(resources, active.distanceMeters, active.distanceUnit),
+                    WatchFigureFormatter.spokenDistance(resources, active.distanceMeters, distanceUnit),
                     active.trailName?.let(TileDetailLine::shownName)
                 ),
                 watchWalkId = active.walkId
@@ -164,11 +171,18 @@ data class PhoneRecordingTileContent(
         fun from(
             resources: Resources,
             state: WatchPhoneLinkState,
+            distanceUnit: DistanceUnit,
             nowMonotonicMillis: Long
         ): PhoneRecordingTileContent {
             val openLabel = resources.getString(R.string.tile_open)
             return when (val display = state.display) {
-                is WatchPhoneRecordingDisplay.Active -> active(resources, state, display, nowMonotonicMillis)
+                is WatchPhoneRecordingDisplay.Active -> active(
+                    resources,
+                    state,
+                    display,
+                    distanceUnit,
+                    nowMonotonicMillis
+                )
                 WatchPhoneRecordingDisplay.Checking -> idle(
                     title = resources.getString(R.string.app_name),
                     headline = resources.getString(R.string.phone_checking),
@@ -202,11 +216,11 @@ data class PhoneRecordingTileContent(
             resources: Resources,
             state: WatchPhoneLinkState,
             display: WatchPhoneRecordingDisplay.Active,
+            distanceUnit: DistanceUnit,
             nowMonotonicMillis: Long
         ): PhoneRecordingTileContent {
             val recording = display.recording
             val meters = recording.distanceMeters
-            val unit = recording.distanceUnit
             val elapsedSeconds = display.held.elapsedSecondsAt(nowMonotonicMillis)
             val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
             // A refusal takes the whole line: it says why the press did nothing.
@@ -227,7 +241,7 @@ data class PhoneRecordingTileContent(
                     if (display.isPaused) R.string.tile_paused_title else R.string.tile_recording_title
                 ),
                 headline = WatchFigureFormatter.minutes(resources, elapsedSeconds),
-                detail = refusal ?: WatchFigureFormatter.distance(resources, meters, unit),
+                detail = refusal ?: WatchFigureFormatter.distance(resources, meters, distanceUnit),
                 trail = trail,
                 primaryAction = action,
                 primaryLabel = label,
@@ -246,7 +260,7 @@ data class PhoneRecordingTileContent(
                         if (display.isPaused) R.string.ongoing_paused_title else R.string.ongoing_recording_title
                     ),
                     WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds),
-                    refusal ?: WatchFigureFormatter.spokenDistance(resources, meters, unit),
+                    refusal ?: WatchFigureFormatter.spokenDistance(resources, meters, distanceUnit),
                     trail?.let(TileDetailLine::shownName)
                 )
             )

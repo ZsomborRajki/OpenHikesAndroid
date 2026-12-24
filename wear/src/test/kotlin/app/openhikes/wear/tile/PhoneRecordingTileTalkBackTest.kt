@@ -56,7 +56,12 @@ class PhoneRecordingTileTalkBackTest {
 
     @Test
     fun aPhoneRecordingIsReadAsItsWholeStateThenItsButton() {
-        val content = PhoneRecordingTileContent.from(activity.resources, phoneHike(), nowMonotonicMillis = 0L)
+        val content = PhoneRecordingTileContent.from(
+            activity.resources,
+            phoneHike(),
+            DistanceUnit.METRIC,
+            nowMonotonicMillis = 0L
+        )
 
         val root = inflate(content)
 
@@ -66,7 +71,12 @@ class PhoneRecordingTileTalkBackTest {
 
     @Test
     fun aPausedWatchWalkIsReadAsItsWholeStateThenItsButton() {
-        val content = PhoneRecordingTileContent.fromWatch(activity.resources, watchWalk(), nowEpochMillis = NOW_MILLIS)
+        val content = PhoneRecordingTileContent.fromWatch(
+            activity.resources,
+            watchWalk(),
+            DistanceUnit.METRIC,
+            nowEpochMillis = NOW_MILLIS
+        )
 
         val root = inflate(content)
 
@@ -88,6 +98,7 @@ class PhoneRecordingTileTalkBackTest {
         val content = PhoneRecordingTileContent.from(
             activity.resources,
             held.copy(wait = wait),
+            DistanceUnit.METRIC,
             nowMonotonicMillis = 0L
         )
 
@@ -106,7 +117,12 @@ class PhoneRecordingTileTalkBackTest {
      */
     @Test
     fun aTapOutsideTheButtonOpensTheApp() {
-        val content = PhoneRecordingTileContent.from(activity.resources, phoneHike(), nowMonotonicMillis = 0L)
+        val content = PhoneRecordingTileContent.from(
+            activity.resources,
+            phoneHike(),
+            DistanceUnit.METRIC,
+            nowMonotonicMillis = 0L
+        )
         val root = inflate(content)
         val tile = root.views().first { it.hasOnClickListeners() }
         val main = root.views().single { it.contentDescription?.toString() == content.spoken }
@@ -124,6 +140,7 @@ class PhoneRecordingTileTalkBackTest {
         val content = PhoneRecordingTileContent.from(
             activity.resources,
             WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH),
+            DistanceUnit.METRIC,
             nowMonotonicMillis = 0L
         )
 
@@ -237,7 +254,6 @@ class PhoneRecordingTileTalkBackTest {
         walkId = "walk-1",
         clock = WatchWalkClock(activeMillisAtAnchor = 3_754_000L, anchorEpochMillis = NOW_MILLIS, isRunning = false),
         distanceMeters = 5_230.0,
-        distanceUnit = DistanceUnit.METRIC,
         trailName = "Thumsee Loop",
         hasFix = true
     )

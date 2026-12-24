@@ -10,12 +10,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -112,6 +119,41 @@ class PhotoPinTargetTest {
         pin.assertHasNoClickAction()
         showBar = false
         pin.assertHasClickAction().assertContentDescriptionEquals(item.spokenLabel)
+    }
+
+    /** TalkBack reads the state and what a double tap does, so a hiker who cannot see the photo can close it. */
+    @Test
+    fun thePinOfAnOpenPhotoIsSelectedAndSaysItsTapClosesThePhoto() {
+        val item = photoPin()
+        var isSelected by mutableStateOf(false)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                val targets = remember { MapMarkerTargets() }
+                TrackSheetTop(targets, NoSheetTop)
+                Box(modifier = Modifier.size(300.dp)) {
+                    PhotoPinTarget(
+                        item = item,
+                        isSelected = isSelected,
+                        targets = targets,
+                        stackIndex = 0,
+                        usablePadding = PaddingValues(),
+                        onClick = { isSelected = !isSelected },
+                        modifier = Modifier.offset(x = 120.dp, y = 120.dp)
+                    )
+                }
+            }
+        }
+
+        val pin = composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_PIN, useUnmergedTree = true)
+        pin.assertIsNotSelected().assert(hasClickLabel(null))
+        pin.performSemanticsAction(SemanticsActions.OnClick)
+        pin.assertIsSelected().assert(hasClickLabel("Close photo"))
+        pin.performSemanticsAction(SemanticsActions.OnClick)
+        pin.assertIsNotSelected().assert(hasClickLabel(null))
+    }
+
+    private fun hasClickLabel(label: String?) = SemanticsMatcher("click action is labeled $label") { node ->
+        node.config.getOrNull(SemanticsActions.OnClick)?.label == label
     }
 
     private fun photoPin(): MapPhotoPinItem {

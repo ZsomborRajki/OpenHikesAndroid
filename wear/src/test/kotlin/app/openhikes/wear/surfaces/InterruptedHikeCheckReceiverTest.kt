@@ -14,6 +14,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
@@ -39,6 +40,7 @@ class InterruptedHikeCheckReceiverTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
     private val interrupted = FakeInterruptedHikeSurface()
+    private val units = FakeWatchDistanceUnitSource()
     private val link = FakeWearableMessageLink()
 
     @Test
@@ -65,7 +67,7 @@ class InterruptedHikeCheckReceiverTest {
         assertThat(shadowOf(receiver).wentAsync()).isTrue()
         assertThat(isFinished(receiver)).isFalse()
 
-        val hike = WatchRecordingState.Interrupted(1_260.0, DistanceUnit.METRIC, START_MILLIS)
+        val hike = WatchRecordingState.Interrupted(1_260.0, START_MILLIS)
         watch.value = hike
         runCurrent()
 
@@ -96,7 +98,7 @@ class InterruptedHikeCheckReceiverTest {
         assertThat(isFinished(receiver)).isTrue()
         assertThat(interrupted.shown).isEmpty()
 
-        val hike = WatchRecordingState.Interrupted(1_260.0, DistanceUnit.METRIC, START_MILLIS)
+        val hike = WatchRecordingState.Interrupted(1_260.0, START_MILLIS)
         watch.value = hike
         runCurrent()
         assertThat(interrupted.current).isEqualTo(hike)
@@ -122,11 +124,11 @@ class InterruptedHikeCheckReceiverTest {
     ): InterruptedHikeCheckReceiver {
         val phone = PhoneRecordingRepository(link, TestClock(START_MILLIS), backgroundScope)
         val ongoing = object : OngoingRecordingSurface {
-            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
 
             override fun hide() = Unit
         }
-        val sync = WatchSurfacesSync(phone, watch, ongoing, interrupted, {}, backgroundScope)
+        val sync = WatchSurfacesSync(phone, watch, ongoing, interrupted, units, {}, backgroundScope)
         sync.start()
         runCurrent()
         val graph = object : InterruptedHikeCheckEntryPoint {

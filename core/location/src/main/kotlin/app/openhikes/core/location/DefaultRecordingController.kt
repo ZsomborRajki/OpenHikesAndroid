@@ -26,7 +26,6 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrailGraphProvider
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -298,6 +298,9 @@ internal class DefaultRecordingController @Inject constructor(
                     distanceUnit = settings.distanceUnit
                 )
             }
+        }
+        applicationScope.launch {
+            journal.cutsMade.drop(1).collect { engineMutex.withLock { autoPauseSupport.showWhatTheCutLeft() } }
         }
         applicationScope.launch {
             journal.backgroundFlushFailures.collect { failure ->
@@ -589,15 +592,7 @@ internal class DefaultRecordingController @Inject constructor(
                 val current = runtime.stateFlow.value
                 if (!current.isActive || current.phase == RecordingPhase.FAILED) return@withLock
                 journalQueue.drain()
-                try {
-                    journal.flush()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: TrackJournalException) {
-                    if (!journal.hasPendingRetry()) {
-                        runtime.fail(error.toStorageFailure("Journal flush failed"))
-                    }
-                }
+                runtime.writeJournal("Journal flush failed") { journal.flush() }
                 runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
             }
         }.await()

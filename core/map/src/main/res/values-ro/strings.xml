@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Mutați înapoi</string>
     <string name="trail_draft_dropped_pin_description">Reper plasat</string>
     <string name="trail_draft_stop_pin_open_action">Afișați detaliile opririi</string>
+    <string name="trail_photo_pin_close_action">Închideți poza</string>
     <string name="trail_place_placeholder_description">Poziția noului loc</string>
     <string name="map_walk_time_left">Încă %1$s</string>
 </resources>

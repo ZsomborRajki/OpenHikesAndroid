@@ -422,16 +422,12 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                                 overlay = MapTrailPhotosOverlay(pins = pins),
                                 handler = object : TrailPhotosMapInteractionHandler {
                                     override fun onTapPhotoPin(pinId: String) {
-                                        trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+                                        trailPhotosOverlayState.togglePin(routeKey, pinId)
                                     }
 
                                     override fun onTapPhotoCallout(photoId: String) {
-                                        trailPhotosOverlayState.selectPhoto(routeKey, null)
+                                        trailPhotosOverlayState.closeCallout(routeKey)
                                         pendingOpenPhotoIdState.value = photoId
-                                    }
-
-                                    override fun onDismissPhotoCallout() {
-                                        trailPhotosOverlayState.selectPhoto(routeKey, null)
                                     }
 
                                     override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =

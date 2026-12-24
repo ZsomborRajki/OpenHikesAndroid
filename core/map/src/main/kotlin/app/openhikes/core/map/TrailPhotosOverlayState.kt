@@ -63,8 +63,6 @@ interface TrailPhotosMapInteractionHandler {
 
     fun onTapPhotoCallout(photoId: String) = Unit
 
-    fun onDismissPhotoCallout() = Unit
-
     suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? = null
 }
 
@@ -82,6 +80,11 @@ data class TrailPhotosClaim(
  * belong to the deepest active map owner (hike detail, place detail, community trail preview, or
  * active recording) and withdraw immediately on returning to the library list. A full-screen photo
  * covers the map and publishes no pins of its own; see [openPhotoPin].
+ *
+ * An open callout covers part of the map, so it closes the same two ways on every one of those
+ * screens: a second tap on its pin ([togglePin]) and a tap anywhere else on the map
+ * ([closeCallout]), which the shell spends on that alone. A screen reader taps the pin too, or uses
+ * the map's own action for it: it is not offered a pin that the sheet or a control cuts off.
  */
 @Singleton
 class TrailPhotosOverlayState @Inject constructor() {
@@ -131,21 +134,31 @@ class TrailPhotosOverlayState @Inject constructor() {
         synchronized(lock) { claimsByRoute[routeKey] }
     }
 
-    fun selectPhoto(routeKey: Any, photoId: String?) {
+    /** A tap on the pin holding [photoId] on the map of [routeKey]: opens its callout, or closes it if it is open. */
+    fun togglePin(routeKey: Any, photoId: String) {
         synchronized(lock) {
             val current = claimsByRoute[routeKey] ?: return
-            val targetPinId = photoId?.let { id ->
-                current.overlay.pins.firstOrNull { it.contains(id) }?.id
-            }
-            val updated = current.copy(
-                overlay = current.overlay.copy(
-                    selectedPinId = targetPinId,
-                    selectionToken = tokenGenerator.incrementAndGet()
-                )
-            )
-            claimsByRoute[routeKey] = updated
-            claimsFlow.value = HashMap(claimsByRoute)
+            val tapped = current.overlay.pins.firstOrNull { it.contains(photoId) }
+            selectPin(current, tapped?.id?.takeIf { it != current.overlay.selectedPinId })
         }
+    }
+
+    /**
+     * Closes the callout open on the map of [routeKey] and returns whether there was one. Read from the
+     * claim itself, not from what the map drew last, so a callout just closed never takes a second tap.
+     */
+    fun closeCallout(routeKey: Any?): Boolean = synchronized(lock) {
+        val open = routeKey?.let { claimsByRoute[it] }?.takeIf { it.overlay.selectedPin != null }
+        if (open != null) selectPin(open, pinId = null)
+        open != null
+    }
+
+    private fun selectPin(claim: TrailPhotosClaim, pinId: String?) {
+        val overlay = claim.overlay.copy(
+            selectedPinId = pinId,
+            selectionToken = tokenGenerator.incrementAndGet()
+        )
+        publishClaim(claim.copy(overlay = overlay))
     }
 
     /**

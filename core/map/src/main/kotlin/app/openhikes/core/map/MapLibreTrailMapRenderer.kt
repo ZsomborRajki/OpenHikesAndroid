@@ -350,6 +350,7 @@ private fun TrailMapCanvas(
 ) {
     val mapContentDescription = stringResource(R.string.trail_map_content_description)
     val drawing = trailDraftOverlayState.isDrawing()
+    val tapOrder = remember { MapTapOrder() }
     MaplibreMap(
         uiOptions = if (drawing) DrawingMapOptions else MapUiOptions.Standard,
         modifier = modifier
@@ -361,6 +362,7 @@ private fun TrailMapCanvas(
         viewportInsets = viewportPadding,
         interactions = createMapInteractions(
             isPanEnabled = !isPanLocked,
+            tapOrder = tapOrder,
             onMapTap = { interactions().onMapTap(it) },
             onMapLongPress = { interactions().onMapLongPress(it) }
         ),
@@ -392,6 +394,7 @@ private fun TrailMapCanvas(
             TrailPhotosInteractiveOverlay(
                 trailPhotosOverlayState = trailPhotosOverlayState,
                 interactionHandlerProvider = trailPhotosHandlerProvider,
+                tapOrder = tapOrder,
                 viewportPadding = viewportPadding,
                 cameraFocusPadding = cameraFocusPadding,
                 sheetTopProvider = sheetTopProvider
@@ -732,6 +735,7 @@ private const val MAX_LONGITUDE = 180.0
 
 private fun createMapInteractions(
     isPanEnabled: Boolean,
+    tapOrder: MapTapOrder,
     onMapTap: (GeoCoordinate) -> Unit,
     onMapLongPress: (GeoCoordinate) -> Unit
 ): MapInteractions = MapInteractions {
@@ -743,7 +747,7 @@ private fun createMapInteractions(
     callbacks {
         click {
             onEvent { event ->
-                event.position?.toGeoCoordinateOrNull()?.let(onMapTap)
+                if (!tapOrder.isOvertaken(event.uptimeMillis)) event.position?.toGeoCoordinateOrNull()?.let(onMapTap)
                 ClickResult.Pass
             }
         }

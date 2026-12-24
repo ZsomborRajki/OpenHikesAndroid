@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Recuar</string>
     <string name="trail_draft_dropped_pin_description">Alfinete afixado</string>
     <string name="trail_draft_stop_pin_open_action">Mostrar detalhes da paragem</string>
+    <string name="trail_photo_pin_close_action">Fechar a fotografia</string>
     <string name="trail_place_placeholder_description">Localização do novo local</string>
     <string name="map_walk_time_left">Faltam %1$s</string>
 </resources>
