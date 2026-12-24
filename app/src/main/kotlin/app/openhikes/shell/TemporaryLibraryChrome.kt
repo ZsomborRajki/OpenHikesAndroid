@@ -75,7 +75,12 @@ internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
 internal fun FullPhoneDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        text = { Text(text = stringResource(RecordingR.string.recording_failure_storage_full)) },
+        text = {
+            Text(
+                text = stringResource(RecordingR.string.recording_failure_storage_full),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
+        },
         confirmButton = { TemporaryLibraryDismissButton(onDismiss) }
     )
 }

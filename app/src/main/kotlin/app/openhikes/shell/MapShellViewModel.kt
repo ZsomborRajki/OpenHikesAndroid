@@ -585,12 +585,13 @@ class MapShellViewModel internal constructor(
             // disk as orphaned and delete the photos of hikes that are only out of reach this launch,
             // and the first-run tips would take the hiker for a new one, which a tap on Record or
             // Make a Trail would keep for every launch after.
-            val library = libraryStorage.open()
-            fullPhoneNotice.value = libraryStorage.isPhoneFull()
-            if (library == LibraryStorageState.TEMPORARY) {
-                recoverableLibrary.value = libraryStorage.canRecoverCorruption()
-                temporaryLibraryNotice.value = true
-            } else {
+            val isTemporary = libraryStorage.open() == LibraryStorageState.TEMPORARY
+            val isPhoneFull = libraryStorage.isPhoneFull()
+            recoverableLibrary.value = isTemporary && libraryStorage.canRecoverCorruption()
+            // Told only once all of it is known, so that one notice says it all.
+            fullPhoneNotice.value = isPhoneFull
+            temporaryLibraryNotice.value = isTemporary
+            if (!isTemporary) {
                 launch { observeFirstRunTipsLibrary() }
                 hikeRepository.reclaimOrphanedPhotos()
             }

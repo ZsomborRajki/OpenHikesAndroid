@@ -3,10 +3,13 @@ package app.openhikes.shell
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.R
@@ -115,5 +118,21 @@ class TemporaryLibraryDialogTest {
             .performClick()
 
         assertThat(dismissals).isEqualTo(1)
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE-w320dp-h240dp-land")
+    fun aFullPhoneIsReadToItsEndInAShortWindow() {
+        composeRule.setContent {
+            OpenHikesTheme {
+                FullPhoneDialog(onDismiss = {})
+            }
+        }
+
+        val area = composeRule.onNode(hasScrollAction()).performTouchInput { repeat(5) { swipeUp() } }
+        val text = composeRule.onNodeWithText(context.getString(RecordingR.string.recording_failure_storage_full))
+
+        assertThat(text.getUnclippedBoundsInRoot().bottom).isAtMost(area.getUnclippedBoundsInRoot().bottom)
+        composeRule.onNodeWithTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS).assertIsDisplayed()
     }
 }

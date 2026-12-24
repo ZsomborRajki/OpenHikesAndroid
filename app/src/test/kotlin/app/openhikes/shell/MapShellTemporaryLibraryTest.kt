@@ -40,6 +40,7 @@ import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -103,6 +104,30 @@ class MapShellTemporaryLibraryTest {
             assertThat(shell.showsFullPhoneNotice.value).isFalse()
             assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
         }
+    }
+
+    /** Told in parts, the hiker could dismiss the first and never read why nothing can be saved. */
+    @Test
+    fun nothingIsSaidBeforeAllThatIsWrongIsKnown() = runTest {
+        val recovery = CompletableDeferred<Boolean>()
+        val shell = shellViewModel(
+            FakeHikeRepository(),
+            libraryStorage = object : LibraryStorage {
+                override suspend fun open() = LibraryStorageState.TEMPORARY
+                override suspend fun isPhoneFull() = true
+                override suspend fun canRecoverCorruption() = recovery.await()
+            }
+        )
+        advanceUntilIdle()
+        assertThat(shell.showsFullPhoneNotice.value).isFalse()
+        assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+
+        recovery.complete(true)
+        advanceUntilIdle()
+
+        assertThat(shell.showsFullPhoneNotice.value).isTrue()
+        assertThat(shell.showsTemporaryLibraryNotice.value).isTrue()
+        assertThat(shell.canRecoverLibrary.value).isTrue()
     }
 
     @Test
