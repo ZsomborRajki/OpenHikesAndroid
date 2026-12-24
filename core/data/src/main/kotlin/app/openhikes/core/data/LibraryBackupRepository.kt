@@ -337,16 +337,23 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         mutableState.value = LibraryBackupState.Running(operation, completedHikes = completed, totalHikes = total)
     }
 
+    /**
+     * [busy] and [mutableState] change together: whoever sees an operation finished can start the
+     * next, and the state of that one is not replaced by the outcome before it.
+     */
     private fun launchExclusive(operation: LibraryBackupOperation, block: suspend () -> LibraryBackupOutcome): Boolean {
-        if (!busy.compareAndSet(false, true)) return false
-        mutableState.value = LibraryBackupState.Running(operation)
+        synchronized(busy) {
+            if (!busy.compareAndSet(false, true)) return false
+            mutableState.value = LibraryBackupState.Running(operation)
+        }
         applicationScope.launch {
+            var ended: LibraryBackupState = LibraryBackupState.Idle
             try {
-                mutableState.value = LibraryBackupState.Finished(block())
+                ended = LibraryBackupState.Finished(block())
             } finally {
-                busy.set(false)
-                mutableState.update { current ->
-                    if (current is LibraryBackupState.Running) LibraryBackupState.Idle else current
+                synchronized(busy) {
+                    busy.set(false)
+                    mutableState.value = ended
                 }
             }
         }

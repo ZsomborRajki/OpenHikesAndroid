@@ -40,9 +40,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -264,6 +267,31 @@ class LibraryBackupRepositoryTest {
                 LibraryBackupOutcome.Restored(restoredHikeCount = 0, alreadyPresentCount = 1, unreadableCount = 0)
             )
         )
+    }
+
+    /** Whoever collects the state without a dispatch in between hears of the outcome while it is being published. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun anOperationSeenAsFinishedNoLongerBlocksTheNext() = runTest {
+        val backup = newPhone(StandardTestDispatcher(testScheduler)).backup
+        val seen = mutableListOf<LibraryBackupState>()
+        val started = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            backup.state.collect { state ->
+                seen += state
+                if (state is LibraryBackupState.Finished && started.isEmpty()) {
+                    started += backup.startRestore(BACKUP_URI)
+                }
+            }
+        }
+
+        backup.startBackup(BACKUP_URI)
+        backup.state.first { it is LibraryBackupState.Finished }
+        assertThat(started).containsExactly(true)
+
+        backup.state.first { (it as? LibraryBackupState.Finished)?.outcome is LibraryBackupOutcome.Restored }
+        assertThat(seen.filterIsInstance<LibraryBackupState.Finished>().map { it.outcome.operation })
+            .containsExactly(LibraryBackupOperation.BACK_UP, LibraryBackupOperation.RESTORE).inOrder()
     }
 
     /**
