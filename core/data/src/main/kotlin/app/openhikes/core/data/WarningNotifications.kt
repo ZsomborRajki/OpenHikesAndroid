@@ -82,19 +82,10 @@ internal class WarningNotifications(
         if (!last.warning.standsAt(now, listOf(reading))) {
             withdraw()
         } else if (current.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) {
-            // Also with no hike under way, when no watch sees the lower grade.
-            val issueIds = last.warning.issueIds + current.issueIds
-            watches.forEach { it.forget(issueIds) }
-            // Lowered rather than removed, because [openedSince] counts them.
-            opened.replaceAll {
-                if (it.id in
-                    issueIds
-                ) {
-                    it.copy(alert = it.alert.copy(severity = current.severity))
-                } else {
-                    it
-                }
-            }
+            // The milder part of a split names another issue: the severe part stays announced.
+            if (last.warning.id in current.issueIds) lower(last.warning, current, watches)
+            // Settled at its lower grade also with no hike under way, so an upgrade is news again.
+            remember(current, watches)
             withdraw()
         } else if (!last.isRead) {
             follow(current)
@@ -111,6 +102,19 @@ internal class WarningNotifications(
     fun openedSince(earlierCount: Int, alert: WeatherAlertSummary): Boolean = opened
         .takeLast((openedCount - earlierCount).coerceAtMost(opened.size))
         .any { (it.id == alert.id || it.id in alert.replacesIds) && it.severity.rank >= alert.severity.rank }
+
+    /** The issues of [earlier] count as announced or opened at the grade of its update [current] only. */
+    private fun lower(
+        earlier: OpenedWeatherWarning,
+        current: OpenedWeatherWarning,
+        watches: Collection<WeatherAlertWatch>
+    ) {
+        val issueIds = earlier.issueIds + current.issueIds
+        watches.forEach { it.forget(issueIds) }
+        // In place, because [openedSince] counts them.
+        val grade = current.severity
+        opened.replaceAll { if (it.id in issueIds) it.copy(alert = it.alert.copy(severity = grade)) else it }
+    }
 
     private fun remember(warning: OpenedWeatherWarning, watches: Collection<WeatherAlertWatch>) {
         openedCount += 1
