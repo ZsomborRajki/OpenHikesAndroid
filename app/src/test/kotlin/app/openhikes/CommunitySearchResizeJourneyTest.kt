@@ -4,21 +4,26 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.di.CuratedTrailSourceModule
+import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.model.CommunityIdentity
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.CuratedTrailTitleAnswer
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -70,6 +75,9 @@ class CommunitySearchResizeJourneyTest {
     @Inject
     lateinit var communitySessionStore: CommunitySessionStore
 
+    @Inject
+    lateinit var mapCameraTracker: MapCameraTracker
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -119,6 +127,31 @@ class CommunitySearchResizeJourneyTest {
             composeRule.waitUntilDoesNotExist(hasTestTag(ALMBACHKLAMM), WAIT_MILLIS)
             assertNamesAskedFor("Almbach", "Nowhere")
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_COMMUNITY_HEADER).assertDoesNotExist()
+        }
+    }
+
+    /** As with a hardware keyboard, which has Android focus the docked field before the shell asks it to. */
+    @Test
+    fun aSidePanelWhoseFieldAndroidFocusedAsksAgainOnlyOnceTheMapHasMoved() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
+            turnCommunityTrailsOn()
+            openSearchAndType("Almbach")
+            waitForMatch(ALMBACHKLAMM)
+
+            RuntimeEnvironment.setQualifiers(UNFOLDED)
+            assertSidePanelShowsMatch(ALMBACHKLAMM)
+            assertNamesAskedFor("Almbach")
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).requestFocus()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsNotFocused()
+            composeRule.runOnIdle {
+                mapCameraTracker.updateVisibleRegion(null)
+                mapCameraTracker.update(MapCameraState(center = GeoCoordinate(47.05, 12.2), zoom = 12.0))
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performClick()
+            assertSidePanelShowsMatch(ALMBACHKLAMM)
+            assertNamesAskedFor("Almbach", "Almbach")
         }
     }
 
