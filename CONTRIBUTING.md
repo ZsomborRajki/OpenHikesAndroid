@@ -103,8 +103,9 @@ align on scope before writing code.
    the Gradle Managed Device suite listed there.
 5. **Open a pull request against `main`.**
    - Keep the PR focused on one fix or vertical slice.
-   - Use a concise Conventional Commit title (for example, `fix:`, `feat:`,
-     `docs:`, `test:`, `ci:`).
+   - Title it with a plain sentence that says what it changes, as merged pull
+     requests do (for example, “Tell a hiker in sight why a Trail Maker save
+     stopped”).
    - Link any related issue (such as `Fixes #<number>`), summarize what changed
      and why, and report the checks you ran.
 

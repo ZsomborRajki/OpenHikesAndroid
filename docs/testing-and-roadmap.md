@@ -54,10 +54,11 @@ OpenHikes’s `OpenHikesUITests`:
    - Focused journeys requiring a real Android OS runtime: MapLibre rendering,
      Foreground Service + location + Live Update notification lifecycle
      (including Android 16.0 compatibility), predictive back & configuration/
-     fold/split-screen resizes, document picker intents, and automated
+     split-screen resizes, document picker intents, and automated
      Accessibility Test Framework checks (`composeTestRule.enableAccessibilityChecks()`).
-   - Executed reproducibly on **Gradle Managed Devices** (Pixel Phone + Pixel
-     Tablet/Foldable virtual devices defined in `build-logic`), with each test
+   - Executed reproducibly on **Gradle Managed Devices** (a Pixel phone and a
+     Pixel Tablet, defined in `build-logic`; no foldable, so no journey covers a
+     fold), with each test
      in its own process and cleared app data through the AndroidX Test
      Orchestrator, so memory never carries over and one crash cannot abort
      the journeys after it.
@@ -267,7 +268,8 @@ time, and only in that build. Two journeys therefore launch it.
   it, and the journey checks nothing that depends on the time.
 - **Steps live in `OpenHikesDevice`** and find leaves by test tags, which
   Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
-  shell, and the widget's setup activity). No class of the app's is on the test
+  shell, the widget's setup activity, and `QuestionWindow`). No class of the
+  app's is on the test
   APK's classpath, so the journeys keep their own copies of the tags and map
   colors they read (the light map’s, so both journeys hold the device in light
   mode, `LightMode`), and of the hosts and payloads the closed network serves, in
@@ -400,7 +402,7 @@ added to a build, and tests run as they always do.
   Android architecture and UI until green. Do not pre-write failing tests for
   unbuilt slices.
 - **Shared fixtures (`:core:testing`):** Reuse the exact bundled fixtures from
-  iOS (`ThumseeLoopFast.gpx`, `ThumseeWalkWithStop.gpx`, `ThumseeRidgePath`,
+  iOS (`ThumseeLoopFast.gpx`, `ThumseeRidgePath`,
   `ThumseeTwinPaths`, `ThumseeLoopTrails`, seeded offline country catalog) in
   pure-JVM `:core:testing` so both pure JVM tests and Android/Compose tests
   assert identical coordinates, distances, elevation profiles, and route-matching
@@ -411,8 +413,10 @@ added to a build, and tests run as they always do.
   `settings-button`, `settings-screen`, `import-gpx-button`, `hike-title-field`,
   `recording-phase`, `recording-point-count`, `offline-country-AT`,
   `offline-maps-search`, etc.) inside a central `OpenHikesTestTags` object in
-  `:core:ui`. Enable `Modifier.semantics { testTagsAsResourceId = true }` once
-  at the app root so UiAutomator and Macrobenchmark share the same tags.
+  `:core:ui`. Enable `Modifier.semantics { testTagsAsResourceId = true }` at
+  every Compose root whose tags UiAutomator reads
+  ([which do](#the-minified-release-journey-releasetest)): it does not reach into
+  another root, such as a dialog’s window.
 - **Debug-only launch harness (`LaunchConfig`):** Mirror iOS’s
   `AppLaunchEnvironment` for instrumented runs (in-memory DB, isolated
   DataStore, pre-imported GPX fixture, seeded offline countries, forced
