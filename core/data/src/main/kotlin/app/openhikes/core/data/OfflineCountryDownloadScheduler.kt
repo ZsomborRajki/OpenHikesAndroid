@@ -74,8 +74,15 @@ interface OfflineCountryDownloadScheduler {
 }
 
 /**
- * Production [OfflineCountryDownloadScheduler] backed by AndroidX [WorkManager] with
- * unmetered Wi-Fi and non-low-battery constraints.
+ * Production [OfflineCountryDownloadScheduler] backed by AndroidX [WorkManager], which holds a
+ * download back for nothing but unmetered Wi-Fi.
+ *
+ * A low battery alone does not hold one back, on purpose: the hiker asked for the country, perhaps
+ * on the evening before a hike with no charger at hand, and Battery Saver is their way to say that
+ * the battery comes first. A battery constraint would be a wait that the app cannot name.
+ * WorkManager's own scheduler calls the battery low at 15% or less when it starts to watch it, and
+ * JobScheduler until a battery that ran low has recovered, so at 17% one can start the work that the
+ * other holds, and a row that spoke for either would be wrong about the other.
  *
  * A download waiting for Wi-Fi, or paused by Battery Saver or heat, comes back to WorkManager as a
  * retry. Retries back off linearly: each wait grows by [RETRY_BACKOFF] instead of doubling, so a
@@ -187,7 +194,6 @@ internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
         ): OneTimeWorkRequest {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.UNMETERED)
-                .setRequiresBatteryNotLow(true)
                 .build()
             return OneTimeWorkRequestBuilder<OfflineCountryDownloadWorker>()
                 .setConstraints(constraints)

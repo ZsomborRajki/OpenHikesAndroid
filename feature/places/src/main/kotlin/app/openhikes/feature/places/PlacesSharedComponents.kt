@@ -404,25 +404,11 @@ internal fun PlaceSectionCard(title: String, modifier: Modifier = Modifier, cont
 @Composable
 private fun TrailPlaceFactRow(fact: TrailPlaceFact, distanceUnit: DistanceUnit, onOpenUrl: (String) -> Unit) {
     val label = factLabel(fact.kind)
-    val displayValue = formatFactValue(fact, distanceUnit)
-    when (fact.kind) {
-        TrailPlaceFact.Kind.WEBSITE -> {
-            val isHttp = fact.value.startsWith("https://") || fact.value.startsWith("http://")
-            if (isHttp) {
-                PlaceKeyValueLinkRow(label = label, value = fact.value, onClick = { onOpenUrl(fact.value) })
-            } else {
-                PlaceKeyValueRow(label = label, value = displayValue)
-            }
-        }
-        TrailPlaceFact.Kind.PHONE -> {
-            val dialDigits = fact.value.filter { it.isDigit() || it == '+' }
-            if (dialDigits.isNotEmpty()) {
-                PlaceKeyValueLinkRow(label = label, value = fact.value, onClick = { onOpenUrl("tel:$dialDigits") })
-            } else {
-                PlaceKeyValueRow(label = label, value = displayValue)
-            }
-        }
-        else -> PlaceKeyValueRow(label = label, value = displayValue)
+    val link = fact.link
+    if (link != null) {
+        PlaceKeyValueLinkRow(label = label, value = fact.value, onClick = { onOpenUrl(link) })
+    } else {
+        PlaceKeyValueRow(label = label, value = formatFactValue(fact, distanceUnit))
     }
 }
 

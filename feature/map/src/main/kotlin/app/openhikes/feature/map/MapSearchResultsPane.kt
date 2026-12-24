@@ -12,21 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -67,6 +60,8 @@ private val FallbackSpinnerStroke = 2.dp
  * 3. Region-biased map places (*Maps*)
  * 4. *Search Maps for “…”* fallback offer when none of the three has matched yet
  * 5. Standing *Near Here* Community trails when browsing the Community tab
+ *
+ * [MapSearchResultsListState] keeps in sight what lands above the rows already there.
  */
 @Composable
 fun MapSearchResultsPane(
@@ -81,10 +76,9 @@ fun MapSearchResultsPane(
 ) {
     val trimmedQuery = uiState.query.trim()
     val showsLibraryNotice = uiState.isLibraryUnavailable && trimmedQuery.isNotEmpty()
-    val listState = rememberLazyListState()
-    KeepStartWhenNoticeLands(showsNotice = showsLibraryNotice, listState = listState)
+    val listState = rememberMapSearchResultsListState(trimmedQuery)
     LazyColumn(
-        state = listState,
+        state = listState.lazyListState,
         contentPadding = PaddingValues(
             start = ListHorizontalPadding,
             end = ListHorizontalPadding,
@@ -94,6 +88,7 @@ fun MapSearchResultsPane(
         verticalArrangement = Arrangement.spacedBy(ItemSpacing),
         modifier = modifier
             .fillMaxSize()
+            .then(listState.modifier)
             .testTag(OpenHikesTestTags.MAP_SEARCH_RESULTS)
     ) {
         if (showsLibraryNotice) {
@@ -117,22 +112,6 @@ fun MapSearchResultsPane(
             lines = communityLines,
             onSelectCommunityListing = onSelectCommunityListing
         )
-    }
-}
-
-/**
- * Keeps [listState] at its start when the notice lands there. A list holds on to the row it shows
- * first, so without this the notice would come in above *Near Here* as the hiker types and stay out
- * of sight, and the search would read as if no saved hike matched. A list scrolled past its first
- * row stays where the hiker left it.
- */
-@Composable
-private fun KeepStartWhenNoticeLands(showsNotice: Boolean, listState: LazyListState) {
-    var wasShown by remember { mutableStateOf(showsNotice) }
-    SideEffect {
-        // Before this frame's layout, so the list still stands where it did without the notice.
-        if (showsNotice && !wasShown && listState.firstVisibleItemIndex == 0) listState.requestScrollToItem(0)
-        wasShown = showsNotice
     }
 }
 
