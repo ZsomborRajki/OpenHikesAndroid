@@ -41,6 +41,8 @@ package app.openhikes.core.common.storage
  * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
  *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
  *   page or Settings still works, since the tiles are outside the databases.
+ * - the thinned map lines kept from one launch to the next, which are neither read, replaced, nor
+ *   deleted: they are the kept hikes', and the stand-in has none of those hikes.
  * - Trail Maker's stored draft and recent stops: on a temporary launch the draft repository neither
  *   reads from nor writes or clears the stand-in, leaving any real draft on disk untouched and
  *   refusing Keep for Later so the hiker is never led to believe a drawing was stored.

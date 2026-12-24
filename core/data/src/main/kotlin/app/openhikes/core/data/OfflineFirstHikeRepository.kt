@@ -117,7 +117,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         Result.success(false)
     },
     libraryStorage: LibraryStorage = LibraryStorage.Durable,
-    libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher)
+    private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher)
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -588,6 +588,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         val deleted = hikeDao.deleteHikeById(hikeId.value)
         if (deleted > 0) {
             localStateRepairer.deleteBestEffort(hikeId.value)
+            libraryLineStore.forget(hikeId)
             photoStore.deleteFiles(photos)
             Result.success(Unit)
         } else {

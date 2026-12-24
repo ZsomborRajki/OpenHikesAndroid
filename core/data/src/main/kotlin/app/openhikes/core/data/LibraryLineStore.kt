@@ -10,6 +10,8 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.RouteCoordinate
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,28 +34,44 @@ import kotlinx.coroutines.yield
  *
  * - Every collector of [lines] shares one reading of the library in [sharingScope], which goes on
  *   for the others when one leaves. One coroutine does the work, so it holds one thread at most,
- *   and it gives that one up between two hikes.
- * - A hike whose encoded route did not change keeps its line, so a new color or name thins nothing.
+ *   and it gives that one up before each hike it thins.
+ * - A hike whose encoded route did not change keeps its line, so a new color or name thins nothing,
+ *   and [keptLines] hands the lines on to the next launch.
  *
  * Nothing is replayed once the last collector has left: the next one reads the library as it is then.
- * Without a [sharingScope], which only a test of something else leaves out, each collector reads the
- * library by itself.
+ *
+ * A test of something else leaves out [sharingScope] and [keptLines]: each collector then reads the
+ * library by itself, and nothing is written.
  */
 @Singleton
 internal class LibraryLineStore(
-    hikeDao: HikeDao,
+    private val hikeDao: HikeDao,
     defaultDispatcher: CoroutineDispatcher,
     sharingScope: CoroutineScope? = null,
+    private val keptLines: KeptLibraryLines? = null,
+    private val ruleVersion: Int = LibraryLineOutline.RULE_VERSION,
     private val thin: (List<RouteCoordinate>) -> List<List<GeoCoordinate>> = { route -> LibraryLineOutline.runs(route) }
 ) {
     @Inject
     constructor(
         hikeDao: HikeDao,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-        @ApplicationScope applicationScope: CoroutineScope
-    ) : this(hikeDao, defaultDispatcher, sharingScope = applicationScope)
+        @ApplicationScope applicationScope: CoroutineScope,
+        keptLines: KeptLibraryLines
+    ) : this(hikeDao, defaultDispatcher, sharingScope = applicationScope, keptLines = keptLines)
 
-    private class ThinnedLine(val chunkHash: Int, val runs: List<List<GeoCoordinate>>)
+    /** A hike's route as it is stored, and the [fingerprint] of it and of the rule that thins it. */
+    private class StoredRoute(val chunks: List<HikeMapRouteChunkRow>, ruleVersion: Int) {
+        val fingerprint: ByteArray = MessageDigest.getInstance("SHA-256").run {
+            update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(ruleVersion).array())
+            chunks.forEach { update(it.chunkBlob) }
+            digest()
+        }
+    }
+
+    private class ThinnedLine(private val fingerprint: ByteArray, val runs: List<List<GeoCoordinate>>) {
+        fun isOf(route: StoredRoute): Boolean = fingerprint.contentEquals(route.fingerprint)
+    }
 
     private val thinnedLines = ConcurrentHashMap<String, ThinnedLine>()
 
@@ -70,30 +88,36 @@ internal class LibraryLineStore(
             }
         }
 
+    /** Lets go of the line kept for a hike that was just deleted from the library. */
+    suspend fun forget(hikeId: HikeId) {
+        keptLines?.forget(hikeId.value)
+    }
+
     private suspend fun linesOf(rows: List<HikeMapRouteChunkRow>): List<LibraryLine> {
-        val chunksByHike = rows.groupBy { it.hikeId }
-        thinnedLines.keys.retainAll(chunksByHike.keys)
-        return chunksByHike.mapNotNull { (hikeId, chunks) ->
-            val runs = runsOf(hikeId, chunks.sortedBy { it.chunkIndex })
-            if (runs.isEmpty()) null else LibraryLine(HikeId(hikeId), tintHex = chunks.first().tintHex, runs = runs)
+        val routes = rows.groupBy { it.hikeId }
+            .mapValues { (_, chunks) -> StoredRoute(chunks.sortedBy { it.chunkIndex }, ruleVersion) }
+        thinnedLines.keys.retainAll(routes.keys)
+        keptLines?.forgetAllBut(routes.keys)
+        val changed = routes.filter { (hikeId, route) -> thinnedLines[hikeId]?.isOf(route) != true }
+        val kept = keptLines?.read(changed.mapValues { it.value.fingerprint }).orEmpty()
+        return routes.mapNotNull { (hikeId, route) ->
+            val line = thinnedLines[hikeId]?.takeIf { it.isOf(route) }
+                ?: ThinnedLine(route.fingerprint, kept[hikeId] ?: thinnedAndKept(hikeId, route))
+            thinnedLines[hikeId] = line
+            line.runs.takeIf { it.isNotEmpty() }?.let { runs ->
+                LibraryLine(HikeId(hikeId), tintHex = route.chunks.first().tintHex, runs = runs)
+            }
         }
     }
 
-    private suspend fun runsOf(hikeId: String, chunks: List<HikeMapRouteChunkRow>): List<List<GeoCoordinate>> {
-        val chunkHash = hashOf(chunks)
-        thinnedLines[hikeId]?.takeIf { it.chunkHash == chunkHash }?.let { return it.runs }
+    private suspend fun thinnedAndKept(hikeId: String, route: StoredRoute): List<List<GeoCoordinate>> {
         // Whatever else waits for this thread goes first.
         yield()
-        val runs = thin(RouteBlobCodec.decodeChunksOrEmpty(chunks.map { it.chunkBlob }))
-        thinnedLines[hikeId] = ThinnedLine(chunkHash, runs)
+        val runs = thin(RouteBlobCodec.decodeChunksOrEmpty(route.chunks.map { it.chunkBlob }))
+        // A route too short or broken to draw costs next to nothing to look at again.
+        if (runs.isNotEmpty()) {
+            keptLines?.keep(hikeId, route.fingerprint, runs) { hikeDao.getHikeById(hikeId) != null }
+        }
         return runs
-    }
-
-    private fun hashOf(chunks: List<HikeMapRouteChunkRow>): Int = chunks.fold(1) { hash, chunk ->
-        HASH_MULTIPLIER * (HASH_MULTIPLIER * hash + chunk.chunkIndex) + chunk.chunkBlob.contentHashCode()
-    }
-
-    private companion object {
-        const val HASH_MULTIPLIER = 31
     }
 }

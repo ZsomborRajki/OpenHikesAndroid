@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.entity.HikeLocalStateEntity
@@ -26,6 +27,7 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -36,13 +38,18 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LibraryMetricsStoreTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private lateinit var portableDb: OpenHikesDatabase
     private lateinit var localDb: OpenHikesLocalDatabase
     private val utc = ZoneOffset.UTC
@@ -461,6 +468,26 @@ class LibraryMetricsStoreTest {
     }
 
     @Test
+    fun aDeletedHikeTakesItsKeptLineWithItThoughNobodyWatchesTheLibrary() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val directory = File(folder.root, KeptLibraryLines.DIRECTORY_NAME)
+        val keptLines = KeptLibraryLines(directory, LibraryStorage.Durable, dispatcher)
+        val repo = createRepository(
+            LaunchConfig.Production,
+            dispatcher,
+            libraryLineStore = LibraryLineStore(portableDb.hikeDao(), dispatcher, keptLines = keptLines)
+        )
+        val ridge = repo.saveDrawnTrail("Ridge", 4_000.0, climbingRoute(), 1_760_000_000_000L).getOrThrow()
+        repo.saveDrawnTrail("Lake", 4_000.0, climbingRoute(), 1_760_100_000_000L).getOrThrow()
+        assertThat(repo.libraryLines.first()).hasSize(2)
+        assertThat(directory.listFiles()).hasLength(2)
+
+        assertThat(repo.deleteHike(ridge.id).isSuccess).isTrue()
+
+        assertThat(directory.listFiles()).hasLength(1)
+    }
+
+    @Test
     fun whatAnOutingIsReadFromIgnoresALookAndKeepsANameApartForTotals() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(LaunchConfig.Production, dispatcher)
@@ -495,7 +522,8 @@ class LibraryMetricsStoreTest {
     private fun createRepository(
         config: LaunchConfig,
         dispatcher: CoroutineDispatcher,
-        localStateDao: app.openhikes.core.database.dao.HikeLocalStateDao = localDb.hikeLocalStateDao()
+        localStateDao: app.openhikes.core.database.dao.HikeLocalStateDao = localDb.hikeLocalStateDao(),
+        libraryLineStore: LibraryLineStore = LibraryLineStore(portableDb.hikeDao(), dispatcher)
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -531,7 +559,8 @@ class LibraryMetricsStoreTest {
             launchConfigHolder = LaunchConfigHolder(config),
             clock = TestClock(Instant.parse("2026-06-01T12:00:00Z")),
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            libraryLineStore = libraryLineStore
         )
     }
 

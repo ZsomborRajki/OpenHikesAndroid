@@ -3,20 +3,24 @@ package app.openhikes.core.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
-import app.openhikes.core.database.dao.HikeDao
-import app.openhikes.core.database.dao.HikeMapRouteChunkRow
+import app.openhikes.core.database.entity.HikeEntity
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineOutline
+import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.RouteTint
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -24,18 +28,24 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Each hike's line is thinned once, whoever asks for it and whenever they come and go. */
+/**
+ * Each hike's line is thinned once, whoever asks for it, whenever they come and go, and however
+ * often the app is started.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LibraryLineStoreTest {
-    private lateinit var database: OpenHikesDatabase
+    @get:Rule
+    val folder = TemporaryFolder()
 
-    /** What the library's query answers, as Room would after each write. */
-    private val rows = MutableStateFlow((1..HIKES).map { row(it) })
+    private lateinit var directory: File
+    private var database: OpenHikesDatabase? = null
 
     /** The latitude of the first point of every route thinned, which tells the hikes apart. */
     private val thinned = mutableListOf<Double>()
@@ -43,18 +53,17 @@ class LibraryLineStoreTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()
+        directory = File(folder.root, KeptLibraryLines.DIRECTORY_NAME)
     }
 
     @After
     fun tearDown() {
-        database.close()
+        database?.close()
     }
 
     @Test
     fun twoCollectorsAtOnceGetEveryLineAndThinEachOnce() = runTest {
-        val store = store()
+        val store = store(library())
         val map = Collected()
         val list = Collected()
 
@@ -62,7 +71,7 @@ class LibraryLineStoreTest {
         list.collect(store, this)
         runCurrent()
 
-        assertThat(map.lines.map { it.hikeId.value }).containsExactlyElementsIn((1..HIKES).map(::id)).inOrder()
+        assertThat(map.lines.map { it.hikeId }).containsExactlyElementsIn((1..HIKES).map(::id)).inOrder()
         assertThat(list.lines).isEqualTo(map.lines)
         assertThat(thinned).hasSize(HIKES)
 
@@ -77,7 +86,7 @@ class LibraryLineStoreTest {
 
     @Test
     fun aCollectorThatLeavesInTheMiddleCostsTheOthersNothing() = runTest {
-        val store = store()
+        val store = store(library())
         val map = Collected()
         val list = Collected()
         map.collect(store, this)
@@ -94,7 +103,7 @@ class LibraryLineStoreTest {
 
     @Test
     fun whatWasThinnedBeforeEveryoneLeftIsNotThinnedAgain() = runTest {
-        val store = store()
+        val store = store(library())
         val map = Collected()
         map.collect(store, this)
         onThin = { if (thinned.size == HIKES / 2) map.leave() }
@@ -112,7 +121,7 @@ class LibraryLineStoreTest {
 
     @Test
     fun otherWorkGetsItsTurnBetweenTwoHikes() = runTest {
-        val store = store()
+        val store = store(library())
         var thinnedBeforeTheOtherWork = -1
         onThin = {
             if (thinned.size == 1) {
@@ -131,37 +140,39 @@ class LibraryLineStoreTest {
 
     @Test
     fun onlyAChangedRouteIsThinnedAgain() = runTest {
-        val store = store()
+        val library = library()
         val map = Collected()
-        map.collect(store, this)
+        map.collect(store(library), this)
         runCurrent()
         val before = map.lines
         thinned.clear()
 
-        rows.value = rows.value.map { if (it.hikeId == id(1)) it.copy(tintHex = "#D85A17") else it }
+        library.hikeDao().updateHike(hike(1).copy(tintHex = "#D85A17"))
         runCurrent()
         assertThat(map.lines.first().tintHex).isEqualTo("#D85A17")
         assertThat(map.lines.first().runs).isEqualTo(before.first().runs)
         assertThat(thinned).isEmpty()
 
-        rows.value = rows.value.map { if (it.hikeId == id(2)) row(2, latitude = 60.0) else it } - rows.value[2]
+        library.hikeDao().replaceHikeWithRoute(hike(2), route(2, latitude = 60.0))
+        library.hikeDao().deleteHikeById(id(3).value)
         runCurrent()
         assertThat(map.lines).hasSize(HIKES - 1)
-        assertThat(map.lines[1].runs.first().first().latitude).isEqualTo(60.0)
+        assertThat(map.lines[1].startLatitude).isEqualTo(60.0)
         assertThat(thinned).containsExactly(60.0)
         map.leave()
     }
 
     @Test
     fun aCollectorAfterEveryoneLeftIsGivenTheLibraryAsItIsNow() = runTest {
-        val store = store()
+        val library = library()
+        val store = store(library)
         val map = Collected()
         map.collect(store, this)
         runCurrent()
         map.leave()
         runCurrent()
 
-        rows.value = rows.value.drop(1)
+        library.hikeDao().deleteHikeById(id(1).value)
         val list = Collected()
         list.collect(store, this)
         runCurrent()
@@ -170,10 +181,112 @@ class LibraryLineStoreTest {
         list.leave()
     }
 
-    private fun TestScope.store() = LibraryLineStore(
-        hikeDao = RowsHikeDao(database.hikeDao(), rows),
+    @Test
+    fun aLaunchWithNothingChangedThinsNothing() = runTest {
+        val library = library()
+        val firstLaunch = linesOfALaunch(library)
+        assertThat(thinned).hasSize(HIKES)
+        thinned.clear()
+
+        assertThat(linesOfALaunch(library)).isEqualTo(firstLaunch)
+        assertThat(thinned).isEmpty()
+    }
+
+    @Test
+    fun theNextLaunchThinsOnlyTheRouteThatChanged() = runTest {
+        val library = library()
+        linesOfALaunch(library)
+        thinned.clear()
+
+        library.hikeDao().replaceHikeWithRoute(hike(2), route(2, latitude = 60.0))
+        val lines = linesOfALaunch(library)
+
+        assertThat(lines[1].startLatitude).isEqualTo(60.0)
+        assertThat(thinned).containsExactly(60.0)
+    }
+
+    @Test
+    fun aNewThinningRuleThinsEveryLineAgain() = runTest {
+        val library = library()
+        linesOfALaunch(library)
+        thinned.clear()
+
+        linesOfALaunch(library, ruleVersion = LibraryLineOutline.RULE_VERSION + 1)
+
+        assertThat(thinned).hasSize(HIKES)
+    }
+
+    @Test
+    fun aHikeGoneFromTheLibraryLeavesNoLineBehind() = runTest {
+        val library = library()
+        linesOfALaunch(library)
+        assertThat(keptFiles()).hasSize(HIKES)
+
+        // Gone without a word to the store, as when the process ended right after the deletion.
+        library.hikeDao().deleteHikeById(id(1).value)
+        linesOfALaunch(library)
+        assertThat(keptFiles()).hasSize(HIKES - 1)
+
+        (2..HIKES).forEach { library.hikeDao().deleteHikeById(id(it).value) }
+        linesOfALaunch(library)
+        assertThat(keptFiles()).isEmpty()
+    }
+
+    @Test
+    fun aHikeDeletedWhileItIsThinnedLeavesNoLineBehind() = runTest {
+        val library = library()
+        onThin = {
+            if (thinned.size == 1) {
+                library.openHelper.writableDatabase.execSQL("DELETE FROM hikes WHERE id = '${id(1).value}'")
+            }
+        }
+
+        linesOfALaunch(library)
+
+        assertThat(thinned).hasSize(HIKES)
+        assertThat(keptFiles()).hasSize(HIKES - 1)
+    }
+
+    @Test
+    fun aTemporaryLaunchLeavesTheKeptLinesForTheNextOne() = runTest {
+        val library = library()
+        linesOfALaunch(library)
+        thinned.clear()
+
+        val standIn = database(hikes = 0)
+        assertThat(linesOfALaunch(standIn, LibraryStorage { LibraryStorageState.TEMPORARY })).isEmpty()
+        standIn.close()
+
+        assertThat(linesOfALaunch(library)).hasSize(HIKES)
+        assertThat(thinned).isEmpty()
+    }
+    /** What the map is given in a process of its own, which leaves only its files to the next one. */
+    private fun TestScope.linesOfALaunch(
+        library: OpenHikesDatabase,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable,
+        ruleVersion: Int = LibraryLineOutline.RULE_VERSION
+    ): List<LibraryLine> {
+        val kept = KeptLibraryLines(directory, libraryStorage, StandardTestDispatcher(testScheduler))
+        val map = Collected()
+        map.collect(store(library, kept, ruleVersion), this)
+        runCurrent()
+        map.leave()
+        runCurrent()
+        return map.lines
+    }
+
+    private fun keptFiles(): List<File> = directory.listFiles().orEmpty().toList()
+
+    private fun TestScope.store(
+        library: OpenHikesDatabase,
+        keptLines: KeptLibraryLines? = null,
+        ruleVersion: Int = LibraryLineOutline.RULE_VERSION
+    ) = LibraryLineStore(
+        hikeDao = library.hikeDao(),
         defaultDispatcher = StandardTestDispatcher(testScheduler),
         sharingScope = backgroundScope,
+        keptLines = keptLines,
+        ruleVersion = ruleVersion,
         thin = ::countedThinning
     )
 
@@ -183,17 +296,49 @@ class LibraryLineStoreTest {
         return LibraryLineOutline.runs(route)
     }
 
-    private fun id(number: Int) = "hike-$number"
+    /** A library of [HIKES] hikes, the first the newest. */
+    private suspend fun TestScope.library(): OpenHikesDatabase = database(hikes = HIKES).also { database = it }
 
-    private fun row(number: Int, latitude: Double = 40.0 + number) = HikeMapRouteChunkRow(
-        hikeId = id(number),
-        chunkIndex = 0,
-        chunkBlob = RouteBlobCodec.encode((0..20).map { RouteCoordinate(latitude + it * 0.001, 11.0 + (it % 3) * 0.001) }),
-        tintHex = "#1A73E8",
-        routeBorderHex = "",
-        routeWidthDp = 3.0,
-        routeLinePatternId = "solid"
+    private suspend fun TestScope.database(hikes: Int): OpenHikesDatabase {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
+            .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
+            .build()
+        (1..hikes).forEach { database.hikeDao().insertHikeWithRoute(hike(it), route(it)) }
+        return database
+    }
+
+    private fun id(number: Int) = HikeId("hike-$number")
+
+    private fun hike(number: Int) = HikeEntity(
+        id = id(number).value,
+        title = "Hike $number",
+        customName = null,
+        distanceMeters = 2_000.0,
+        durationSeconds = null,
+        dateEpochMillis = 1_780_000_000_000L - number,
+        tintHex = RouteTint.DEFAULT_HEX,
+        routeWidthDp = 4.0,
+        routeLinePatternId = RouteLinePattern.Default.id,
+        routeBorderHex = RouteBorder.NONE_HEX,
+        isRecording = false,
+        autoFollowEnabled = true,
+        trackDescription = null,
+        author = null,
+        keywords = null,
+        routePointCount = ROUTE_POINTS
     )
+
+    /** In two chunks, as a long route is stored. */
+    private fun route(number: Int, latitude: Double = 40.0 + number): List<HikeRouteChunkEntity> {
+        val points = List(ROUTE_POINTS) { RouteCoordinate(latitude + it * 0.001, 11.0 + (it % 3) * 0.001) }
+        return RouteBlobCodec.encodeChunked(points, maxChunkBytes = 300).mapIndexed { index, blob ->
+            HikeRouteChunkEntity(hikeId = id(number).value, chunkIndex = index, chunkBlob = blob)
+        }
+    }
+
+    private val LibraryLine.startLatitude: Double
+        get() = runs.first().first().latitude
 
     private class Collected {
         val given = mutableListOf<List<LibraryLine>>()
@@ -210,12 +355,8 @@ class LibraryLineStoreTest {
         }
     }
 
-    private class RowsHikeDao(delegate: HikeDao, private val rows: Flow<List<HikeMapRouteChunkRow>>) :
-        HikeDao by delegate {
-        override fun observeAllMapRouteChunks(): Flow<List<HikeMapRouteChunkRow>> = rows
-    }
-
     private companion object {
         const val HIKES = 6
+        const val ROUTE_POINTS = 21
     }
 }
