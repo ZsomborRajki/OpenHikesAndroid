@@ -1,6 +1,5 @@
 package app.openhikes.feature.trailmaker
 
-import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsTrailPhoto
@@ -30,6 +29,7 @@ class TrailDraftFoundAlongLineTest {
     private val nearSouth = place("near-south", GeoCoordinate(47.7020, 12.8301))
     private val nearNorth = place("near-north", GeoCoordinate(47.7080, 12.8301))
 
+    private val allKinds = TrailPlaceSymbol.entries.toSet()
     private val measuring = HeldDispatcher()
     private var landed = 0
     private val engine = TrailDraftEngine().apply {
@@ -46,12 +46,12 @@ class TrailDraftFoundAlongLineTest {
     )
 
     private val TrailDraftFoundAlongLine.rows
-        get() = foundPlaceRows(engine, TrailPlaceSymbol.entries.toSet(), places).map { it.id to it.isOnTheLine }
+        get() = foundPlaceRows(engine, allKinds, places).map { it.id to it.isOnTheLine }
 
     @Test
     fun theRowsKeepTheLastAnswerUntilTheOneAboutTheNewLineLands() = runTest {
         val found = found()
-        found.refresh(emptyList())
+        found.refresh(allKinds, emptyList())
         runCurrent()
         // Handed to the other dispatcher, and nothing listed out of order meanwhile.
         assertThat(found.rows).isEmpty()
@@ -62,7 +62,7 @@ class TrailDraftFoundAlongLineTest {
         // Walked from the north now, and past only one of them.
         engine.moveWaypoint(fromIndex = 1, toIndex = 0)
         engine.move(waypointAt = 1, to = GeoCoordinate(47.7060, 12.8300))
-        found.refresh(emptyList())
+        found.refresh(allKinds, emptyList())
         runCurrent()
         assertThat(found.rows).containsExactly("near-south" to true, "near-north" to true).inOrder()
         assertThat(landed).isEqualTo(1)
@@ -76,10 +76,10 @@ class TrailDraftFoundAlongLineTest {
     @Test
     fun anAnswerAboutAnOlderLineNeverLands() = runTest {
         val found = found()
-        found.refresh(emptyList())
+        found.refresh(allKinds, emptyList())
         runCurrent()
         engine.moveWaypoint(fromIndex = 1, toIndex = 0)
-        found.refresh(emptyList())
+        found.refresh(allKinds, emptyList())
         runCurrent()
         assertThat(measuring.size).isEqualTo(2)
 
@@ -97,21 +97,21 @@ class TrailDraftFoundAlongLineTest {
     @Test
     fun whatLeavesTheLineAsItIsMeasuresNothingAgain() = runTest {
         val found = found()
-        val spots = listOf(photoSpot(nearSouth.coordinate))
-        found.refresh(spots)
+        val photos = listOf(photoAt(nearSouth.coordinate))
+        found.refresh(allKinds, photos)
         runCurrent()
         assertThat(measuring.size).isEqualTo(2)
         measuring.runNext()
         measuring.runNext()
         runCurrent()
-        assertThat(found.photoRows.single().isOnTheLine).isTrue()
+        assertThat(found.photos).containsExactly("commons:1", true)
 
         engine.beginRouting(engine.legs.map { it.ends })
-        found.refresh(spots)
+        found.refresh(allKinds, photos)
         engine.stopRouting()
-        found.refresh(spots)
+        found.refresh(allKinds, photos)
         engine.describe(engine.waypoints.first().id, south, name = "Thumsee")
-        found.refresh(spots)
+        found.refresh(allKinds, photos)
         runCurrent()
 
         assertThat(measuring.size).isEqualTo(0)
@@ -120,24 +120,39 @@ class TrailDraftFoundAlongLineTest {
     @Test
     fun photosTakenOffLeaveAtOnceAndThePlacesStay() = runTest {
         val found = found()
-        found.refresh(listOf(photoSpot(nearSouth.coordinate)))
+        found.refresh(allKinds, listOf(photoAt(nearSouth.coordinate)))
         runCurrent()
         measuring.runNext()
         measuring.runNext()
         runCurrent()
-        assertThat(found.photoRows).hasSize(1)
+        assertThat(found.photos).hasSize(1)
 
-        found.refresh(emptyList())
+        found.refresh(allKinds, emptyList())
 
-        assertThat(found.photoRows).isEmpty()
+        assertThat(found.photos).isEmpty()
         assertThat(found.rows).hasSize(2)
+        assertThat(measuring.size).isEqualTo(0)
+    }
+
+    @Test
+    fun aMeasurementUnderWayIsDroppedOnceEveryPlaceIsHidden() = runTest {
+        val found = found()
+        found.refresh(allKinds, emptyList())
+        runCurrent()
+
+        found.refresh(shownSymbols = setOf(TrailPlaceSymbol.SUMMIT), photos = emptyList())
+        measuring.runNext()
+        runCurrent()
+
+        assertThat(found.places.places).isEmpty()
+        assertThat(landed).isEqualTo(0)
         assertThat(measuring.size).isEqualTo(0)
     }
 
     @Test
     fun nothingLandsAfterAReset() = runTest {
         val found = found()
-        found.refresh(listOf(photoSpot(nearSouth.coordinate)))
+        found.refresh(allKinds, listOf(photoAt(nearSouth.coordinate)))
         runCurrent()
 
         found.reset()
@@ -146,7 +161,7 @@ class TrailDraftFoundAlongLineTest {
         runCurrent()
 
         assertThat(found.places.places).isEmpty()
-        assertThat(found.photoRows).isEmpty()
+        assertThat(found.photos).isEmpty()
         assertThat(landed).isEqualTo(0)
     }
 
@@ -174,22 +189,19 @@ class TrailDraftFoundAlongLineTest {
         symbol = TrailPlaceSymbol.WATER.rawValue
     )
 
-    private fun photoSpot(at: GeoCoordinate): CommonsAreaPhotoGroup {
-        val photo = CommonsTrailPhoto(
-            id = "commons:1",
-            pageId = 1,
-            coordinate = at,
-            capturedAtEpochMillis = 1_700_000_000_000L,
-            thumbnailUrl = "https://upload.wikimedia.org/thumb/1.jpg",
-            credit = CommonsPhotoCredit(
-                author = "Clara Berg",
-                license = CommonsPhotoLicense(
-                    name = "CC BY-SA 4.0",
-                    url = "https://creativecommons.org/licenses/by-sa/4.0/",
-                    sourceUrl = "https://commons.wikimedia.org/wiki/File:IMG_1.jpg"
-                )
+    private fun photoAt(at: GeoCoordinate) = CommonsTrailPhoto(
+        id = "commons:1",
+        pageId = 1,
+        coordinate = at,
+        capturedAtEpochMillis = 1_700_000_000_000L,
+        thumbnailUrl = "https://upload.wikimedia.org/thumb/1.jpg",
+        credit = CommonsPhotoCredit(
+            author = "Clara Berg",
+            license = CommonsPhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:IMG_1.jpg"
             )
         )
-        return CommonsAreaPhotoGroup(id = photo.id, coordinate = at, photos = listOf(photo))
-    }
+    )
 }

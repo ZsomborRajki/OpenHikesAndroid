@@ -7,11 +7,9 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteColoring
-import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
-import app.openhikes.core.model.TrailDraftFoundPhotos
 import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
@@ -326,23 +324,26 @@ internal fun foundPlaceRows(
 }
 
 /**
- * The spots *Search This Area* found photos at, as the sheet lists them, nearest the middle of the
- * searched area first, each saying whether the line passes it now.
+ * The spots *Search This Area* found photos at, as the map shows them, nearest the middle of the
+ * searched area first, each saying whether the line passes it. That alone comes from the last
+ * measurement, [passed] by photo ID, so a photo no longer held has no row; a spot is listed once
+ * one of its photos has been measured, as a found place is.
  */
 internal fun foundPhotoRows(
     spots: List<CommonsAreaPhotoGroup>,
-    route: List<RouteCoordinate>
-): List<TrailFoundPhotoRow> {
-    if (spots.isEmpty()) return emptyList()
-    val passed = TrailDraftFoundPhotos.onTheLine(spots.flatMap { it.photos }, route).mapTo(HashSet()) { it.id }
-    return spots.map { spot ->
+    passed: Map<String, Boolean>
+): List<TrailFoundPhotoRow> = spots.mapNotNull { spot ->
+    val measured = spot.photos.mapNotNull { passed[it.id] }
+    if (measured.isEmpty()) {
+        null
+    } else {
         TrailFoundPhotoRow(
             groupId = spot.id,
             coverPhotoId = spot.cover.id,
             coverFilePath = spot.cover.localFilePath,
             count = spot.count,
             capturedAtEpochMillis = spot.cover.capturedAtEpochMillis,
-            isOnTheLine = spot.photos.any { it.id in passed }
+            isOnTheLine = measured.any { it }
         )
     }
 }

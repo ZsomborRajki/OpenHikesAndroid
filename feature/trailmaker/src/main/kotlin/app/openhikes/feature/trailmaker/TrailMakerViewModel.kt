@@ -30,6 +30,7 @@ import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
+import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.DistanceUnit
@@ -192,6 +193,7 @@ class TrailMakerViewModel @Inject constructor(
     /** Trail Maker's *Photos* chip, the app-wide choice; see [TrailMakerAction.SetPhotosShown]. */
     private var photosShown: Boolean = true
     private var photoPins: List<MapCommonsPhotoPinItem> = emptyList()
+    private var photoRowsCache: Pair<PhotoRowsKey, List<TrailFoundPhotoRow>>? = null
     private val stopNamer = TrailStopNamer(
         scope = viewModelScope,
         geocoder = stopPlaceSearchSource,
@@ -1657,7 +1659,7 @@ class TrailMakerViewModel @Inject constructor(
      * sheet are measured again here too, for the same reason; see [TrailDraftFoundAlongLine].
      */
     private fun publishPlaces() {
-        foundAlongLine.refresh(photoFinder.spots)
+        foundAlongLine.refresh(shownPlaceSymbols, photoFinder.photos)
         val pins = engine.placesShown(shownPlaceSymbols).map { place ->
             MapPlacePin(
                 id = place.id,
@@ -1696,6 +1698,9 @@ class TrailMakerViewModel @Inject constructor(
         val key = PlaceRowsKey(foundAlongLine.places, shownPlaceSymbols, engine.coordinates)
         val rows = placeRowsCache?.takeIf { it.first == key }?.second
             ?: foundPlaceRows(engine, shownPlaceSymbols, key.found).also { placeRowsCache = key to it }
+        val photoKey = PhotoRowsKey(photoFinder.spots, foundAlongLine.photos)
+        val photoRows = photoRowsCache?.takeIf { it.first == photoKey }?.second
+            ?: foundPhotoRows(photoKey.spots, photoKey.passed).also { photoRowsCache = photoKey to it }
         return TrailMakerPlacesState(
             isAvailable = placeFinder.isAvailable || photoFinder.isAvailable,
             shownSymbols = filterSaves.resolveShownSymbols(shownPlaceSymbols, shownFilterOverrides),
@@ -1710,7 +1715,7 @@ class TrailMakerViewModel @Inject constructor(
             rows = rows,
             photosAvailable = photoFinder.isAvailable,
             photosShown = photosShown,
-            photoRows = foundAlongLine.photoRows
+            photoRows = photoRows
         )
     }
 
@@ -1823,6 +1828,8 @@ class TrailMakerViewModel @Inject constructor(
     private data class PublishedPill(val isVisible: Boolean, val isSearching: Boolean, val isEnabled: Boolean)
 
     private data class PublishedPlaces(val pins: List<MapPlacePin>, val pill: PublishedPill)
+
+    private data class PhotoRowsKey(val spots: List<CommonsAreaPhotoGroup>, val passed: Map<String, Boolean>)
 
     private data class PlaceRowsKey(
         val found: FoundPlacesAlongLine,

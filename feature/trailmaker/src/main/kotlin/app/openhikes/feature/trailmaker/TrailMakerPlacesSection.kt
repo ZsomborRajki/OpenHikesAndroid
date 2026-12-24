@@ -77,8 +77,7 @@ internal fun LazyListScope.trailMakerPlacesItems(
         PlacesCardPart(
             isFirst = true,
             isLast = rows.isEmpty() && photoRows.isEmpty(),
-            endSpacing = endSpacing,
-            modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_MAKER_PLACES)
+            endSpacing = endSpacing
         ) {
             TrailMakerPlacesHeader(places = places, enabled = enabled, onAction = onAction)
         }
@@ -98,7 +97,8 @@ internal fun LazyListScope.trailMakerPlacesItems(
     }
     itemsIndexed(
         items = photoRows,
-        key = { _, row -> "found_photo:${row.groupId}" },
+        // The spot's own ID changes when a second photo joins it; its first photo stays its cover.
+        key = { _, row -> "found_photo:${row.coverPhotoId}" },
         contentType = { _, _ -> "found_photo" }
     ) { index, row ->
         PlacesCardPart(isLast = index == photoRows.lastIndex, endSpacing = endSpacing) {
@@ -113,19 +113,13 @@ internal fun LazyListScope.trailMakerPlacesItems(
 
 /** One item's part of the card: rounded where the card begins and ends, and square where it goes on. */
 @Composable
-private fun PlacesCardPart(
-    isLast: Boolean,
-    endSpacing: Dp,
-    modifier: Modifier = Modifier,
-    isFirst: Boolean = false,
-    content: @Composable () -> Unit
-) {
+private fun PlacesCardPart(isLast: Boolean, endSpacing: Dp, isFirst: Boolean = false, content: @Composable () -> Unit) {
     val topRadius = if (isFirst) PlacesCardCornerRadius else 0.dp
     val bottomRadius = if (isLast) PlacesCardCornerRadius else 0.dp
     Surface(
         shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = if (isLast) endSpacing else 0.dp)
     ) {
@@ -154,7 +148,9 @@ private fun TrailMakerPlacesHeader(
             text = stringResource(R.string.trail_places_title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .semantics { heading() }
+                .testTag(OpenHikesTestTags.TRAIL_MAKER_PLACES)
         )
         Text(
             text = stringResource(R.string.trail_places_footer),

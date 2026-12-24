@@ -41,12 +41,10 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -427,7 +425,7 @@ class TrailMakerPlacesViewModelTest {
 
     @Test
     fun aSaveKeepsThePlacesOfTheLineItWritesWhileTheRowsAreStillAboutTheOneBefore() = runTest(testDispatcher) {
-        val measuring = HoldingDispatcher()
+        val measuring = HoldingDispatcher(testDispatcher)
         val viewModel = openMaker(draft = unshadedDraft(), dispatcher = measuring)
         tapSearchThisArea()
         advanceUntilIdle()
@@ -457,7 +455,7 @@ class TrailMakerPlacesViewModelTest {
 
     @Test
     fun aKindSwitchedOffLeavesTheListWhileTheLineIsStillMeasuredAndTheRestStay() = runTest(testDispatcher) {
-        val measuring = HoldingDispatcher()
+        val measuring = HoldingDispatcher(testDispatcher)
         val viewModel = openMaker(draft = unshadedDraft(), dispatcher = measuring)
         tapSearchThisArea()
         advanceUntilIdle()
@@ -480,6 +478,30 @@ class TrailMakerPlacesViewModelTest {
             .inOrder()
     }
 
+    @Test
+    fun placesOfKindsSwitchedOffAreMeasuredOnlyOnceOneIsSwitchedOnAgain() = runTest(testDispatcher) {
+        val measuring = HoldingDispatcher(testDispatcher)
+        val viewModel = openMaker(draft = unshadedDraft(), dispatcher = measuring)
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val found = listOf(TrailPlaceSymbol.SHELTER, TrailPlaceSymbol.WATER, TrailPlaceSymbol.SUMMIT)
+        found.forEach { viewModel.onAction(TrailMakerAction.TogglePlaceKind(it, visible = false)) }
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.rows).isEmpty()
+
+        measuring.holdsNext = true
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+        assertThat(measuring.held).isNull()
+
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.WATER, visible = true))
+        advanceUntilIdle()
+        requireNotNull(measuring.held).run()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.rows.map { it.id to it.isOnTheLine })
+            .containsExactly("spring" to true)
+    }
+
     /** Drawn for walking, which has no trail shading to work out beside the places. */
     private fun unshadedDraft() = FakeTrailDraftRepository(
         initialDraft = StoredTrailDraft(
@@ -487,22 +509,6 @@ class TrailMakerPlacesViewModelTest {
             travelMode = TrailTravelMode.WALKING
         )
     )
-
-    /** Keeps the next block it is given in [held], for a test to run when it wants that work to end. */
-    private inner class HoldingDispatcher : CoroutineDispatcher() {
-        var holdsNext = false
-        var held: Runnable? = null
-            private set
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            if (holdsNext) {
-                holdsNext = false
-                held = block
-            } else {
-                testDispatcher.dispatch(context, block)
-            }
-        }
-    }
 
     private fun TestScope.openMakerWith(settings: FakeUserSettingsRepository): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(

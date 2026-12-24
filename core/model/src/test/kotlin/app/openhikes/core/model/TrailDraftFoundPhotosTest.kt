@@ -1,7 +1,9 @@
 package app.openhikes.core.model
 
+import java.util.concurrent.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,6 +79,24 @@ class TrailDraftFoundPhotosTest {
         assertTrue(kept[0].distanceAlongRouteMeters!! < kept[1].distanceAlongRouteMeters!!)
         assertEquals(early.credit, kept[0].credit)
         assertEquals(early.localFilePath, kept[0].localFilePath)
+    }
+
+    @Test
+    fun aMeasurementNoLongerWantedStopsBeforeTheNextPhoto() {
+        val route = listOf(
+            RouteCoordinate(latitude = 46.5, longitude = 8.0),
+            RouteCoordinate(latitude = 46.5, longitude = 8.01)
+        )
+        var checks = 0
+
+        assertThrows(CancellationException::class.java) {
+            TrailDraftFoundPhotos.onTheLine((1..5).map(::photo), route) {
+                checks += 1
+                if (checks == 2) throw CancellationException()
+            }
+        }
+
+        assertEquals(2, checks)
     }
 
     @Test

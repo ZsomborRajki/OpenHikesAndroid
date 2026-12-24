@@ -1,10 +1,13 @@
 package app.openhikes.feature.trailmaker
 
-import app.openhikes.core.model.CommonsAreaPhotoGroup
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailDraftEngine
+import app.openhikes.core.model.TrailDraftFoundPhotos
+import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailPlaceAnchor
 import app.openhikes.core.model.TrailPlaceOrder
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -41,25 +44,41 @@ internal class TrailDraftFoundAlongLine(
         val context = currentCoroutineContext()
         FoundPlacesAlongLine(places, TrailPlaceOrder.anchors(places, line) { context.ensureActive() })
     }
-    private val photosAnswer = LatestAnswer(none = emptyList(), measure = ::foundPhotoRows)
+    private val photosAnswer = LatestAnswer(none = emptyMap(), measure = ::photosAlong)
 
     val places: FoundPlacesAlongLine
         get() = placesAnswer.answer
 
-    val photoRows: List<TrailFoundPhotoRow>
+    /** Whether the line passes each photo measured, by the photo's ID. */
+    val photos: Map<String, Boolean>
         get() = photosAnswer.answer
 
-    /** Measures the drawing's places and the photo [spots] again if they or the line have changed. */
-    fun refresh(spots: List<CommonsAreaPhotoGroup>) {
-        val line = if (engine.places.isEmpty() && spots.isEmpty()) emptyList() else engine.routeCoordinates
-        placesAnswer.ask(engine.places, line)
-        photosAnswer.ask(spots, line)
+    /**
+     * Measures the drawing's places and the found [photos] again if they or the line have changed.
+     * While every place is of a kind not in [shownSymbols], none has a row, so none is measured.
+     */
+    fun refresh(shownSymbols: Set<TrailPlaceSymbol>, photos: List<CommonsTrailPhoto>) {
+        val isAnyShown = engine.places.any { TrailDraftFoundPlaces.isShownAmong(it, shownSymbols) }
+        val places = if (isAnyShown) engine.places else emptyList()
+        val line = if (places.isEmpty() && photos.isEmpty()) emptyList() else engine.routeCoordinates
+        placesAnswer.ask(places, line)
+        photosAnswer.ask(photos, line)
     }
 
     /** Forgets every answer, one still being worked out included. */
     fun reset() {
         placesAnswer.reset()
         photosAnswer.reset()
+    }
+
+    private suspend fun photosAlong(
+        photos: List<CommonsTrailPhoto>,
+        line: List<RouteCoordinate>
+    ): Map<String, Boolean> {
+        val context = currentCoroutineContext()
+        val passed = TrailDraftFoundPhotos.onTheLine(photos, line) { context.ensureActive() }
+        val passedIds = passed.mapTo(HashSet()) { it.id }
+        return photos.associate { it.id to (it.id in passedIds) }
     }
 
     private inner class LatestAnswer<T, A>(

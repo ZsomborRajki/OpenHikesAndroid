@@ -7,11 +7,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -91,11 +91,29 @@ class TrailMakerFoundRowsTest {
     }
 
     @Test
+    fun theListStaysWhereItWasWhenMorePhotosJoinTheSpotsOnScreen() {
+        val before = List(60) { photoRow("commons:$it") }
+        show(rows = emptyList(), photoRows = before)
+        list.performScrollToNode(hasTestTag(TrailPhotoTestTags.trailMakerFoundPhoto("commons:30")))
+        val bounds = composeRule.onNodeWithTag(TrailPhotoTestTags.trailMakerFoundPhoto("commons:30")).getBoundsInRoot()
+
+        // A second photo at a spot gives it a group's ID; its cover stays. The search found places too.
+        places = places.copy(
+            rows = placeRows(40),
+            photoRows = before.map { it.copy(groupId = "group:${it.coverPhotoId}", count = 2) }
+        )
+
+        val grown = composeRule.onNodeWithTag(TrailPhotoTestTags.trailMakerFoundPhoto("group:commons:30"))
+        assertThat(grown.getBoundsInRoot()).isEqualTo(bounds)
+    }
+
+    @Test
     fun aPlaceAndAPhotoThatShareAnIdAreTwoRowsUnderOneHeading() {
         show(rows = listOf(placeRow("commons:7")), photoRows = listOf(photoRow("commons:7")))
 
         list.performScrollToNode(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_PLACES))
-        composeRule.onNodeWithText("Search This Area")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_PLACES)
+            .assertTextEquals("Search This Area")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         list.performScrollToNode(hasTestTag(OpenHikesTestTags.trailMakerFoundPlace("commons:7")))
         composeRule.onNodeWithTag(OpenHikesTestTags.trailMakerFoundPlace("commons:7")).assertIsDisplayed()
