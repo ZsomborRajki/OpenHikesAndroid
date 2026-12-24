@@ -91,6 +91,7 @@ internal fun TrailMakerDialogs(
             onDismiss = { onAction(TrailMakerAction.DismissRefusal) }
         )
     }
+    uiState.savePathWarning?.let { snap -> TrailPathWarningDialog(snap = snap, onAction = onAction) }
     uiState.closeFailure?.let { failure ->
         TrailCloseFailureDialog(
             failure = failure,

@@ -66,7 +66,7 @@ private val ColoringCardSpacing = 8.dp
  * outside the app to go back past it, answered as the hiker's own Back is once nothing is being
  * saved or closed. [isReturnedTo] is a request for Trail Maker itself that found it under other
  * screens: it is there to draw in then, not to open the trail it finished meanwhile.
- * [onBackRequestTaken] ends either request.
+ * [onBackRequestTaken] ends either request. [onCollapseSheet] uncovers the map for *Show on Map*.
  */
 @Composable
 fun TrailMakerRoute(
@@ -76,6 +76,7 @@ fun TrailMakerRoute(
     isBackRequested: Boolean = false,
     isReturnedTo: Boolean = false,
     onBackRequestTaken: () -> Unit = {},
+    onCollapseSheet: () -> Unit = {},
     viewModel: TrailMakerViewModel = hiltViewModel(),
     openPlaceShareSheet: (Context, String, String, String) -> Boolean = { context, title, body, chooserTitle ->
         PhotoShareSheet.openText(
@@ -140,7 +141,10 @@ fun TrailMakerRoute(
         onSharePlace = { title, body ->
             viewModel.onAction(TrailMakerAction.SharePlace(title = title, body = body))
         },
-        onAction = viewModel::onAction,
+        onAction = { action ->
+            viewModel.onAction(action)
+            if (action == TrailMakerAction.ShowLegsWithoutPath) onCollapseSheet()
+        },
         modifier = modifier,
         nameDraft = nameDraft,
         stopSearch = stopSearch

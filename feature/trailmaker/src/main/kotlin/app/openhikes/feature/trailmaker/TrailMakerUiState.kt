@@ -265,6 +265,12 @@ data class TrailMakerUiState(
     /** When the hiker began naming the trail: the time an unnamed one is saved under. */
     val namingStartedAtEpochMillis: Long? = null,
     val refusal: TrailDraftRefusal? = null,
+    /**
+     * A save stopped because part of the line follows no mapped path, which the hiker had not been
+     * told: the worst of those legs as it was then. An offline area that lands meanwhile can give
+     * the leg a path, which does not answer the question.
+     */
+    val savePathWarning: TrailLegSnap? = null,
     val placeCard: TrailPlaceCardState? = null,
     val pendingPlaceShare: PendingTrailPlaceShare? = null,
     val showPlaceShareFailure: Boolean = false,
@@ -365,6 +371,20 @@ sealed interface TrailMakerAction {
     data object DismissNameDialog : TrailMakerAction
 
     data object DismissRefusal : TrailMakerAction
+
+    /** An answer to [TrailMakerUiState.savePathWarning]. */
+    sealed interface PathWarning : TrailMakerAction
+
+    /** *Save Anyway*: the save goes on with the line as it is drawn. */
+    data object SaveWithoutPath : PathWarning
+
+    /** *Try Again*: the refused legs are asked for once more, and the save goes on from there. */
+    data object RetryPathsAndSave : PathWarning
+
+    /** *Show on Map*: back to the drawing, with the legs that follow no path framed. */
+    data object ShowLegsWithoutPath : PathWarning
+
+    data object DismissPathWarning : PathWarning
 
     data object DismissCloseFailure : TrailMakerAction
 

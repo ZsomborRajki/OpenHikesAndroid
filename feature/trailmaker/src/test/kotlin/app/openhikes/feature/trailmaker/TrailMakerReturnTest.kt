@@ -214,6 +214,7 @@ class TrailMakerReturnTest {
         assertTrailMakerIsOpen()
         assertThat(navigator.backRequestedOn).isNull()
         assertThat(savedHikes()).isEmpty()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PATH_WARNING_DIALOG).assertIsDisplayed()
 
         // Seen now: the next request leaves the kept drawing as Back does.
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }

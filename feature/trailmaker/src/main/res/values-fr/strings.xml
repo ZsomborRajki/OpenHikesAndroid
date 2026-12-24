@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Impossible d’enregistrer ce sentier.</string>
     <string name="trail_refusal_not_saved_message">Votre tracé n’a pas été perdu. Vérifiez que l’appareil dispose d’espace de stockage, puis enregistrez à nouveau.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Ce sentier n’est pas encore enregistré.</string>
+    <string name="trail_path_warning_message">Une partie du tracé ne suit aucun chemin cartographié.</string>
+    <string name="trail_path_warning_save_anyway">Enregistrer quand même</string>
+    <string name="trail_path_warning_show_on_map">Afficher sur la carte</string>
     <string name="trail_search_placeholder">Rechercher un lieu</string>
     <string name="trail_search_cancel">Annuler</string>
     <string name="trail_search_recents_header">Récents</string>

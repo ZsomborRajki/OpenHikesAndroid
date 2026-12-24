@@ -52,6 +52,10 @@
     <string name="trail_refusal_not_saved_title">Bu parkur kaydedilemedi.</string>
     <string name="trail_refusal_not_saved_message">Çiziminiz kaybolmadı. Aygıtta kullanılabilir saklama alanı olduğunu denetleyip yeniden kaydedin.</string>
     <string name="trail_refusal_ok">Tamam</string>
+    <string name="trail_path_warning_title">Bu parkur henüz kaydedilmedi.</string>
+    <string name="trail_path_warning_message">Bir bölümü haritalanmış bir patikayı takip etmiyor.</string>
+    <string name="trail_path_warning_save_anyway">Yine de Kaydet</string>
+    <string name="trail_path_warning_show_on_map">Haritada Göster</string>
     <string name="trail_search_placeholder">Bir yer arayın</string>
     <string name="trail_search_cancel">Vazgeç</string>
     <string name="trail_search_recents_header">Son Kullanılanlar</string>
