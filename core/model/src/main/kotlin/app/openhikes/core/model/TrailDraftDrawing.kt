@@ -62,7 +62,7 @@ class TrailDraftDrawing(private val engine: TrailDraftEngine) {
                     if (loop) engine.setReturnsToStart(true)
                 }
                 result != null -> engine.settleHeldWays(line, result)
-                else -> pending.addLast(line)
+                engine.holds(line) -> pending.addLast(line)
             }
         }
     }

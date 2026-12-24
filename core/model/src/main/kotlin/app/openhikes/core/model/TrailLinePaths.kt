@@ -77,11 +77,21 @@ internal class TrailLineAlignment(private val line: RouteProfile, private val ot
             meters <= 0.0 -> atLeast
             step >= steps.lastIndex -> total
             else -> {
-                val from = maxOf(atLeast, total * (partners[step].first - 1) / otherSteps.lastIndex)
-                val to = minOf(total, total * (partners[step + 1].last + 1) / otherSteps.lastIndex)
-                other.metersNearest(spot, from..maxOf(from, to))
+                // A step more on either side only for a spot that is not beside its own steps: just
+                // after a turn, the step before is still on the way out.
+                val own = metersOfSteps(partners[step].first, partners[step + 1].last, atLeast)
+                val wider = metersOfSteps(partners[step].first - 1, partners[step + 1].last + 1, atLeast)
+                val nearest = other.metersNearest(spot, own)
+                val isBesideThem = nearest > own.start && nearest < own.endInclusive
+                if (isBesideThem) nearest else other.metersNearest(spot, wider)
             }
         }
+    }
+
+    private fun metersOfSteps(first: Int, last: Int, atLeast: Double): ClosedFloatingPointRange<Double> {
+        val total = other.totalDistanceMeters
+        val from = maxOf(atLeast, total * first / otherSteps.lastIndex)
+        return from..maxOf(from, minOf(total, total * last / otherSteps.lastIndex))
     }
 
     private fun RouteProfile.steps(): List<GeoCoordinate> {
@@ -113,15 +123,27 @@ internal class TrailLineAlignment(private val line: RouteProfile, private val ot
     }
 
     private fun costs(): List<DoubleArray> {
+        val (x, y) = steps.onPlane()
+        val (otherX, otherY) = otherSteps.onPlane()
         val costs = List(steps.size) { DoubleArray(otherSteps.size) }
-        for ((i, step) in steps.withIndex()) {
-            for ((j, partner) in otherSteps.withIndex()) {
+        for (i in x.indices) {
+            for (j in otherX.indices) {
                 val before = minOf(costs.at(i - 1, j - 1), costs.at(i - 1, j), costs.at(i, j - 1))
-                val apart = RouteGeometry.distanceMeters(step, partner)
-                costs[i][j] = apart * apart + if (i == 0 && j == 0) 0.0 else before
+                val east = x[i] - otherX[j]
+                val north = y[i] - otherY[j]
+                costs[i][j] = east * east + north * north + if (i == 0 && j == 0) 0.0 else before
             }
         }
         return costs
+    }
+
+    /**
+     * Meters east and north of the line's first step. Every step is compared with every other, and
+     * on a flat plane that takes a fraction of the time that distances on the globe do.
+     */
+    private fun List<GeoCoordinate>.onPlane(): Pair<DoubleArray, DoubleArray> {
+        val offsets = map { RouteGeometry.localOffset(steps.first(), it) }
+        return DoubleArray(size) { offsets[it].first } to DoubleArray(size) { offsets[it].second }
     }
 
     private fun List<DoubleArray>.at(step: Int, partner: Int) =

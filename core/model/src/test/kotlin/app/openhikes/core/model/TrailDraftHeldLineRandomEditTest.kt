@@ -45,6 +45,8 @@ class TrailDraftHeldLineRandomEditTest {
                     check()
                 }
             }
+            repeat(lines.size) { answer() }
+            lines.toList().forEach(::giveToOneLeg)
         }
 
         private fun edit(kind: Int) {
@@ -54,10 +56,11 @@ class TrailDraftHeldLineRandomEditTest {
                 kind == 4 -> append(spot())
                 kind < 7 && size > 0 -> remove(random.nextInt(size))
                 kind == 7 && size > 0 -> move(random.nextInt(size))
-                kind == 8 && lines.size < 3 -> draw()
+                kind == 8 -> draw()
                 kind == 9 -> askTheRouter()
-                kind == 10 && size > 1 && random.nextInt(3) == 0 -> reorder(random.nextInt(size), random.nextInt(size))
+                kind == 10 && size > 1 && random.nextBoolean() -> reorder(random.nextInt(size), random.nextInt(size))
                 kind == 11 -> changeOption()
+                kind == 12 -> drawTheWayBack()
             }
         }
 
@@ -92,8 +95,10 @@ class TrailDraftHeldLineRandomEditTest {
 
         /** Up and across in bends too wide to be left out, and half the time back beside itself. */
         private fun draw() {
+            if (lines.size > 2) return
             val last = engine.waypoints.lastOrNull()
-            val from = last?.coordinate?.takeIf { random.nextBoolean() } ?: spot()
+            // Not from a lone destination: the line would get a stop of its own on the very same point.
+            val from = last?.coordinate?.takeIf { random.nextBoolean() && !engine.startIsOpen } ?: spot()
             val out = List(random.nextInt(2, 5)) { index ->
                 val side = if (index % 2 == 0) 1 else -1
                 GeoCoordinate(
@@ -102,7 +107,32 @@ class TrailDraftHeldLineRandomEditTest {
                 )
             }
             val back = out.reversed().map { it.copy(longitude = it.longitude + BESIDE) }.takeIf { random.nextBoolean() }
-            val line = Line(TrailStroke(listOf(from) + out + back.orEmpty(), 30.0))
+            hold(Line(TrailStroke(listOf(from) + out + back.orEmpty(), 30.0)))
+        }
+
+        /** From the last stop to the first, instead of the way back there was, which may be a line too. */
+        private fun drawTheWayBack() {
+            if (engine.waypoints.size < 3) return
+            val from = engine.waypoints.last().coordinate
+            val to = engine.waypoints.first().coordinate
+            val length = RouteGeometry.distanceMeters(from, to)
+            if (length < 1_000.0) return
+            log += "take the way back off"
+            engine.setReturnsToStart(false)
+            // One bend on either side, far enough off the straight line to be kept.
+            val bends = listOf(0.3 to 1, 0.7 to -1).map { (fraction, side) ->
+                val on = RouteGeometry.interpolate(from, to, fraction)
+                val off = side * random.nextDouble(100.0, 300.0) / length
+                GeoCoordinate(
+                    on.latitude - (to.longitude - from.longitude) * off * COS_LATITUDE,
+                    on.longitude + (to.latitude - from.latitude) * off / COS_LATITUDE
+                )
+            }
+            hold(Line(TrailStroke(listOf(from) + bends + to, 30.0)))
+        }
+
+        private fun hold(line: Line) {
+            val from = line.stroke.coordinates.first()
             log += "draw ${line.stroke.coordinates}"
             val before = engine.waypoints
             drawing.hold(line.stroke)
@@ -163,6 +193,19 @@ class TrailDraftHeldLineRandomEditTest {
             if (engine.moveWaypoint(from, to)) isReordered = true
         }
 
+        /** Moves the last stop of a line right behind its first, whose leg then has all of it, and back again. */
+        private fun giveToOneLeg(line: Line) {
+            val stops = engine.waypoints.indices.filter { index ->
+                val id = engine.waypoints[index].id
+                departures[id]?.line === line || arrivals[id]?.line === line
+            }
+            if (stops.size < 4) return
+            reorder(stops.last(), stops.first() + 1)
+            check()
+            reorder(stops.first() + 1, stops.last())
+            check()
+        }
+
         private fun askTheRouter() {
             val snap = listOf(
                 TrailLegSnap.Snapped,
@@ -197,6 +240,8 @@ class TrailDraftHeldLineRandomEditTest {
             log += "answer up to $matched for ${drawn.first()}"
             val before = engine.waypoints
             val next = lines.filter { it !== line && it.isWaiting }
+            val takenOff = next.filter { other -> before.zipWithNext().none { (a, b) -> partOf(a, b)?.line === other } }
+                .filter { !engine.returnsToStart }
             drawing.settle(trace)
             line.isWaiting = false
             if (matched > 0) line.shown = path.take(matched + 1) + drawn.drop(matched + 1)
@@ -206,6 +251,10 @@ class TrailDraftHeldLineRandomEditTest {
                 forget(line)
                 next.filter { other -> after.none { departures[it.id]?.line === other } }.forEach(::forget)
             }
+            // A way back taken off the route is not laid down again with a stop that moved onto its path.
+            val moved = before.map { it.id }.toSet() - before.intersect(after.toSet()).map { it.id }.toSet()
+            takenOff.filter { other -> moved.any { departures[it]?.line === other || arrivals[it]?.line === other } }
+                .forEach(::forget)
             val kept = after.map { it.id }.filter { id -> before.any { it.id == id } }
             assertWithMessage(told()).that(kept).isEqualTo(before.map { it.id }.filter { it in kept })
         }
@@ -233,6 +282,15 @@ class TrailDraftHeldLineRandomEditTest {
                 assertWithMessage(told()).that(leg.coordinates.first()).isEqualTo(leg.ends.start)
                 assertWithMessage(told()).that(leg.coordinates.last()).isEqualTo(leg.ends.end)
                 checkBends(leg, partOf(pair.first, pair.second), arrivals[pair.second.id])
+            }
+            for (line in lines) {
+                val bends = line.shown.drop(1).dropLast(1)
+                assertWithMessage(told("walked twice")).that(
+                    engine.legs.flatMap {
+                        it.coordinates
+                    }.filter { it in bends }
+                )
+                    .containsNoDuplicates()
             }
             val again = TrailDraftEngine().apply { replace(engine.toStoredDraft()) }
             // Back on Follow Paths a leg is straight, with its way kept, until the router has answered.
@@ -264,8 +322,9 @@ class TrailDraftHeldLineRandomEditTest {
     private companion object {
         const val SEQUENCES = 300
         const val EDITS = 14
-        const val EDIT_KINDS = 12
+        const val EDIT_KINDS = 13
         const val BESIDE = 0.0003
         const val ASIDE = 0.00013
+        const val COS_LATITUDE = 0.68
     }
 }
