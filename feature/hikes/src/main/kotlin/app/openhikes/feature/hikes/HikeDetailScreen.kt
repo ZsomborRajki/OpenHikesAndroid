@@ -43,7 +43,7 @@ import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
-import app.openhikes.core.ui.components.LibraryUnavailableNotice
+import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.components.announced
@@ -308,7 +308,10 @@ fun HikeDetailScreen(
         }
         if (hike == null && uiState.isLoaded) {
             if (uiState.isLibraryUnavailable) {
-                LibraryUnavailableNotice(modifier = Modifier.padding(DetailHorizontalPadding))
+                LibraryUnavailableBody(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(DetailHorizontalPadding)
+                )
             } else {
                 MissingHikeState(modifier = Modifier.weight(1f))
             }

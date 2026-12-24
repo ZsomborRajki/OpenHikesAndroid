@@ -225,6 +225,9 @@ fun HikeLibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // In a low side panel with large text what stands above the notice leaves it less than a
+            // line, so the whole page scrolls while the notice is all that it has to show.
+            .then(if (uiState.showsLibraryNotice) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = HorizontalPadding)
     ) {
         if (showSearchHeader) {
@@ -264,16 +267,15 @@ fun HikeLibraryScreen(
             onDismissImportError = onDismissImportError,
             onDismissActionError = onDismissActionError
         )
-        uiState.importReport?.let { report ->
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            ImportReportBanner(report = report, onDismiss = onDismissImportReport)
-        }
-        uiState.importSummary?.let { summary ->
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            ImportSummaryBanner(summary = summary, onDismiss = onDismissImportSummary)
-        }
+        LibraryImportBanners(
+            uiState = uiState,
+            onDismissImportReport = onDismissImportReport,
+            onDismissImportSummary = onDismissImportSummary
+        )
         Spacer(modifier = Modifier.height(ContentSpacing))
-        if (history.isShown && searchQuery.isBlank() && !uiState.isReordering) {
+        if (uiState.showsLibraryNotice) {
+            LibraryUnavailableNotice(modifier = Modifier.padding(bottom = ListBottomPadding))
+        } else if (history.isShown && searchQuery.isBlank() && !uiState.isReordering) {
             val pinned = remember(uiState) { LibraryHistoryPinnedHike.of(uiState) }
             LibraryHistoryList(
                 content = history.content,
@@ -366,11 +368,6 @@ private fun HikeLibraryBody(
 ) {
     when {
         !uiState.isLoaded -> Spacer(modifier = modifier)
-        filteredHikes.isEmpty() && uiState.isLibraryUnavailable -> {
-            Column(modifier = modifier.fillMaxWidth()) {
-                LibraryUnavailableNotice()
-            }
-        }
         searchQuery.isNotBlank() && filteredHikes.isEmpty() -> {
             Column(modifier = modifier.fillMaxWidth()) {
                 SearchEmptyResultsCard(query = searchQuery, onClearSearch = onClearSearch)

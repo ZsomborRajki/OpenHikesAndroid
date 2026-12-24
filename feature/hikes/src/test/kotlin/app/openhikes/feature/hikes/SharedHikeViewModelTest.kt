@@ -1,6 +1,7 @@
 package app.openhikes.feature.hikes
 
 import androidx.lifecycle.ViewModelStore
+import app.cash.turbine.Event
 import app.cash.turbine.test
 import app.openhikes.core.common.links.SharedHikeDocument
 import app.openhikes.core.common.links.SharedHikeDocumentRead
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -106,8 +108,61 @@ class SharedHikeViewModelTest {
             advanceUntilIdle()
             val state = expectMostRecentItem()
             assertThat(state.summary?.title).isEqualTo("Thumsee Loop")
-            assertThat(state.isLibraryUnavailable).isTrue()
+            assertThat(state.library).isEqualTo(LibraryStorageState.TEMPORARY)
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        assertThat(repository.added).isEmpty()
+
+        // The hiker comes back after the page let go of what it reads.
+        advanceTimeBy(COME_BACK_MILLIS)
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val states = cancelAndConsumeRemainingEvents().filterIsInstance<Event.Item<SharedHikeUiState>>()
+            assertThat(states.map { it.value.library }.toSet()).containsExactly(LibraryStorageState.TEMPORARY)
+        }
+    }
+
+    @Test
+    fun addingWaitsUntilTheLibraryIsKnownToBeOpen() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val opening = CompletableDeferred<LibraryStorageState>()
+        val viewModel = viewModel(libraryStorage = LibraryStorage { opening.await() })
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val shown = expectMostRecentItem()
+            assertThat(shown.summary?.title).isEqualTo("Thumsee Loop")
+            assertThat(shown.library).isNull()
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            expectNoEvents()
+            assertThat(repository.added).isEmpty()
+
+            opening.complete(LibraryStorageState.DURABLE)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().library).isEqualTo(LibraryStorageState.DURABLE)
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            assertThat(repository.added).containsExactly(id)
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun anOrdinaryLaunchOffersAddingFromTheMomentTheHikeShows() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val viewModel = viewModel()
+
+        repeat(2) {
+            viewModel.uiState.test {
+                advanceUntilIdle()
+                val states = cancelAndConsumeRemainingEvents().filterIsInstance<Event.Item<SharedHikeUiState>>()
+                val shown = states.map { it.value }.filter { it.summary != null }
+                assertThat(shown.map { it.library }.toSet()).containsExactly(LibraryStorageState.DURABLE)
+            }
+            advanceTimeBy(COME_BACK_MILLIS)
         }
     }
 
@@ -329,6 +384,11 @@ class SharedHikeViewModelTest {
 
     private fun read(name: String): SharedHike =
         (SharedHikeDocument.read(SharedHikeFixtures.goldenText(name)) as SharedHikeDocumentRead.Read).hike
+
+    private companion object {
+        /** Longer than the page keeps reading for a hiker who left it. */
+        const val COME_BACK_MILLIS = 6_000L
+    }
 
     /**
      * The repository's two halves as the app's own: the seeded source for the document, and a

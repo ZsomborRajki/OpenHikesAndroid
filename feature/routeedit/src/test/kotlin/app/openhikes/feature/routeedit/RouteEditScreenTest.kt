@@ -3,6 +3,8 @@ package app.openhikes.feature.routeedit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -28,6 +32,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class RouteEditScreenTest {
@@ -225,6 +231,29 @@ class RouteEditScreenTest {
         composeRule
             .onNodeWithText("OpenHikes couldn’t open its saved hikes. Your saved hikes were left untouched.")
             .assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h300dp", fontScale = 2.0f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Text of its real size.
+    fun aRefusalIsNotCutOffInALowWindow() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RouteEditRefusalDialog(refusal = RouteEditRefusal.LIBRARY_UNAVAILABLE, onDismiss = {})
+            }
+        }
+
+        val sentence = composeRule
+            .onNodeWithText("OpenHikes couldn’t open its saved hikes. Your saved hikes were left untouched.")
+            .assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        sentence.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertThat(layouts.single().hasVisualOverflow).isFalse()
+
+        // Taller than the dialog leaves it, so it scrolls between the title and the button.
+        val scrolls = sentence.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertThat(scrolls.maxValue()).isGreaterThan(0f)
+        composeRule.onNodeWithText("OK").assertIsDisplayed()
     }
 
     @Test

@@ -42,6 +42,10 @@ data class HikeLibraryUiState(
     /** How many hikes are saved, or null while that is not known or cannot be known. */
     val savedHikeCount: Int?
         get() = hikes.size.takeIf { isLoaded && !isLibraryUnavailable }
+
+    /** Whether the page has only that the saved hikes could not be opened to show under its header. */
+    val showsLibraryNotice: Boolean
+        get() = isLibraryUnavailable && hikes.isEmpty()
 }
 
 /**

@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.links.SharedHikeText
 import app.openhikes.core.common.storage.LibraryStorage
-import app.openhikes.core.common.storage.unavailability
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.SharedHikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -108,8 +109,12 @@ data class SharedHikeUiState(
     val addFailed: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingOpenHikeId: HikeId? = null,
-    /** This launch could not open the saved hikes: whether this is one of them is not known. */
-    val isLibraryUnavailable: Boolean = false
+    /**
+     * What this launch made of the saved hikes, null until it has tried to open them. Until then
+     * adding is not offered; on a launch that could not open them, whether this hike is one of them
+     * is not known, and nothing can be added.
+     */
+    val library: LibraryStorageState? = null
 ) {
     val summary: SharedHikeSummary?
         get() = (phase as? SharedHikePhase.Loaded)?.summary
@@ -165,13 +170,17 @@ class SharedHikeViewModel @AssistedInject constructor(
         .onStart { emit(DistanceUnit.METRIC) }
         .distinctUntilChanged()
 
+    /** Kept as long as the screen is, so one the hiker comes back to does not ask again. */
+    private val libraryState = flow<LibraryStorageState?> { emit(libraryStorage.open()) }
+        .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = null)
+
     val uiState: StateFlow<SharedHikeUiState> = combine(
         contentState,
         savedCopyFlow,
         addState,
         distanceUnitFlow,
-        libraryStorage.unavailability().onStart { emit(false) }
-    ) { content, savedCopyId, add, distanceUnit, isLibraryUnavailable ->
+        libraryState
+    ) { content, savedCopyId, add, distanceUnit, library ->
         SharedHikeUiState(
             phase = content.phase,
             savedCopyId = savedCopyId,
@@ -179,7 +188,7 @@ class SharedHikeViewModel @AssistedInject constructor(
             addFailed = add.addFailed,
             distanceUnit = distanceUnit,
             pendingOpenHikeId = add.pendingOpenHikeId,
-            isLibraryUnavailable = isLibraryUnavailable
+            library = library
         )
     }.stateIn(
         scope = viewModelScope,
@@ -200,7 +209,7 @@ class SharedHikeViewModel @AssistedInject constructor(
 
     /**
      * The main button: opens the copy already in My Hikes, or adds this hike once. A second tap
-     * while adding, or before the hike has loaded, does nothing.
+     * while adding, or one before the hike has loaded or the library is known to be open, does nothing.
      */
     fun onAddOrOpen() {
         val savedCopyId = uiState.value.savedCopyId
@@ -208,7 +217,8 @@ class SharedHikeViewModel @AssistedInject constructor(
         val hike = contentState.value.hike
         when {
             savedCopyId != null -> addState.update { it.copy(pendingOpenHikeId = savedCopyId) }
-            id != null && hike != null && !addState.value.isAdding -> add(id, hike)
+            libraryState.value != LibraryStorageState.DURABLE || addState.value.isAdding -> Unit
+            id != null && hike != null -> add(id, hike)
         }
     }
 

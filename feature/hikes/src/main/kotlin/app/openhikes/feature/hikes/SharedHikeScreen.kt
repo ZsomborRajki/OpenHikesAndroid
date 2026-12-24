@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
@@ -186,7 +187,9 @@ internal fun formatSharedDay(day: LocalDate, locale: Locale): String =
 @Composable
 private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> Unit) {
     val isSaved = uiState.savedCopyId != null
-    if (!isSaved && uiState.summary == null) return
+    // Until the library was tried, nothing here is known: neither what to offer nor what to say of it.
+    if (!isSaved && (uiState.summary == null || uiState.library == null)) return
+    val isLibraryUnavailable = uiState.library == LibraryStorageState.TEMPORARY
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (isSaved) {
             FilledTonalButton(
@@ -205,10 +208,10 @@ private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> 
         } else {
             SharedHikeAddButton(
                 isAdding = uiState.isAdding,
-                enabled = !uiState.isLibraryUnavailable,
+                enabled = !isLibraryUnavailable,
                 onAdd = onAddOrOpen
             )
-            if (uiState.isLibraryUnavailable) {
+            if (isLibraryUnavailable) {
                 LibraryUnavailableNotice()
             } else if (uiState.addFailed) {
                 Text(

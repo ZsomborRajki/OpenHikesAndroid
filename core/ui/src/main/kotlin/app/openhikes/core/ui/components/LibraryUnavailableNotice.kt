@@ -1,8 +1,12 @@
 package app.openhikes.core.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,16 +28,32 @@ fun LibraryUnavailableNotice(modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(NoticeCornerRadius),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE)
+        modifier = modifier.fillMaxWidth()
     ) {
         Text(
             text = stringResource(R.string.library_unavailable_notice),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(NoticePadding)
+            modifier = Modifier
+                .padding(NoticePadding)
+                .testTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE)
         )
+    }
+}
+
+/**
+ * [LibraryUnavailableNotice] where it is all a screen has to show under its header. It scrolls: in a
+ * low window with large text the sentence is taller than what the header leaves of the screen.
+ */
+@Composable
+fun LibraryUnavailableBody(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding)
+    ) {
+        LibraryUnavailableNotice()
     }
 }
 
