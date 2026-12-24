@@ -155,12 +155,18 @@ class HomeSearchViewModel @Inject constructor(
         )
     }
 
+    /**
+     * An empty query matches nothing, whatever [communitySessionStore] holds: it lives as long as the
+     * process, so it may still hold the trails that an activity closed by now was looking for. Once a
+     * name is typed, the store itself drops the trails of any other.
+     */
     private val communityStateFlow = combine(
+        queryFlow,
         communitySessionStore.matchingListings,
         communitySessionStore.snapshot
-    ) { matching, snapshot ->
+    ) { query, matching, snapshot ->
         CommunitySearchProjection(
-            matchingListings = matching,
+            matchingListings = if (query.isBlank()) emptyList() else matching,
             nearbyListings = snapshot.listings,
             isBrowsing = snapshot.isBrowsing
         )
