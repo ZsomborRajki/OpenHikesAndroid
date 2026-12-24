@@ -20,7 +20,7 @@ class TrailDraftEngine {
     private var _places: List<TrailPoint> = emptyList()
     private val memo = TrailLegMemo()
     private val choices = LinkedHashMap<TrailLegEnds, TrailLegChoice>()
-    private val heldWays = mutableMapOf<TrailLegEnds, TrailLegChoice>()
+    private val heldWays = mutableMapOf<TrailLegEnds, TrailHeldWay>()
 
     val waypoints: List<TrailWaypoint>
         get() = _waypoints
@@ -73,7 +73,7 @@ class TrailDraftEngine {
         get() = _places
 
     val chosenLegs: List<TrailLegChoice>
-        get() = _legs.mapNotNull { heldWays[it.ends]?.copy(hasUncheckedAccess = true) ?: choices[it.ends] }
+        get() = _legs.mapNotNull { heldWays[it.ends]?.way?.copy(hasUncheckedAccess = true) ?: choices[it.ends] }
 
     val distanceMeters: Double
         get() = _distancesAlongLine.lastOrNull() ?: 0.0
@@ -179,9 +179,12 @@ class TrailDraftEngine {
         _waypoints = if (addition.prepend) addition.points + _waypoints else _waypoints + addition.points
         _startIsOpen = false
         if (addition.closes) _returnsToStart = true
+        var from = 0.0
         for (way in addition.ways) {
             if (waiting) {
-                heldWays[way.ends] = way
+                val to = from + way.distanceMeters
+                heldWays[way.ends] = TrailHeldWay(addition, way, from, to)
+                from = to
             } else {
                 choices[way.ends] = way
                 memo.remember(way.asLeg(""))
@@ -190,19 +193,49 @@ class TrailDraftEngine {
         rebuildLegs()
     }
 
+    /**
+     * Takes a held line off the route to lay it down again, and answers its own stops. Changes
+     * nothing and answers `null` once the hiker has changed the line or gone on from it.
+     */
     internal fun liftTrace(addition: TrailAddition): List<TrailWaypoint>? {
-        val size = addition.points.size
-        val current = addition.unchangedPoints(this)
-        for (way in addition.ways) heldWays.remove(way.ends)
-        if (current != null) {
-            _waypoints = if (addition.prepend) _waypoints.drop(size) else _waypoints.dropLast(size)
-            if (addition.closes) _returnsToStart = false
-            _startIsOpen = _waypoints.size == 1 && addition.startWasOpen
-        }
-        val ends = addition.ways.mapTo(hashSetOf()) { it.ends }
-        _legs = _legs.filterNot { it.ends in ends }
+        val current = addition.unchangedPoints(this) ?: return null
+        val held = takeHeldWays(addition)
+        _waypoints = if (addition.prepend) _waypoints.drop(current.size) else _waypoints.dropLast(current.size)
+        if (addition.closes) _returnsToStart = false
+        _startIsOpen = _waypoints.size == 1 && addition.startWasOpen
+        _legs = _legs.filterNot { it.ends in held }
         rebuildLegs()
         return current
+    }
+
+    /**
+     * Lands what was found for a held line where it stands, since taking it off the route would undo
+     * an edit. No stop moves. Each leg left of the line follows its part of [trace], or stays as it
+     * was drawn, and is then asked of the router only for ways to offer beside it. A leg an edit took
+     * away has its way kept too, for when the hiker takes that edit back. While the drawing does not
+     * follow paths, which draws every leg straight, the line's bends become stops instead.
+     */
+    internal fun settleHeldWays(addition: TrailAddition, trace: TrailTrace) {
+        val held = takeHeldWays(addition)
+        val found = trace.withGapsAsDrawn(addition.stroke)
+        for (line in held.values) {
+            val way = line.along(found)
+            choices[way.ends] = way
+            if (!way.hasUncheckedAccess) memo.remember(way.asLeg(""))
+        }
+        if (!_snapsToPaths) {
+            _waypoints = _waypoints.flatMapIndexed { index, stop ->
+                listOf(stop) + _legs.getOrNull(index)?.let { held[it.ends] }?.bends().orEmpty()
+            }
+        }
+        _legs = _legs.filterNot { it.ends in held }
+        rebuildLegs()
+    }
+
+    private fun takeHeldWays(addition: TrailAddition): Map<TrailLegEnds, TrailHeldWay> {
+        val taken = heldWays.filterValues { it.addition === addition }
+        heldWays -= taken.keys
+        return taken
     }
 
     /**
@@ -212,13 +245,8 @@ class TrailDraftEngine {
     internal fun refuseHeldWays(outage: TrailLegOutage) {
         val held = heldWays.toMap()
         heldWays.clear()
-        publish(
-            _legs.map { leg ->
-                val way = held[leg.ends] ?: return@map leg
-                choices[leg.ends] = way.copy(hasUncheckedAccess = true)
-                leg.copy(snap = TrailLegSnap.Refused(outage))
-            }
-        )
+        for ((ends, line) in held) choices[ends] = line.way.copy(hasUncheckedAccess = true)
+        publish(_legs.map { leg -> if (leg.ends in held) leg.copy(snap = TrailLegSnap.Refused(outage)) else leg })
     }
 
     fun append(coordinate: GeoCoordinate, name: String = "") {
@@ -337,7 +365,9 @@ class TrailDraftEngine {
     }
 
     fun insert(coordinate: GeoCoordinate, intoLegAt: Int, name: String = "") {
-        if (intoLegAt !in _legs.indices) return
+        val ends = _legs.getOrNull(intoLegAt)?.ends ?: return
+        // The whole way stays beside its halves, and is the leg again if the stop is removed.
+        heldWays[ends]?.splitAt(coordinate)?.forEach { heldWays[it.way.ends] = it }
         val updated = _waypoints.toMutableList()
         updated.add(intoLegAt + 1, TrailWaypoint.at(coordinate, name = name))
         _waypoints = updated
@@ -664,7 +694,7 @@ class TrailDraftEngine {
             val chosen = choices[ends].takeIf { _snapsToPaths }
             rebuilt.add(
                 when {
-                    held != null -> held.asLeg(next.id).copy(snap = TrailLegSnap.Routing)
+                    held != null -> held.way.asLeg(next.id).copy(snap = TrailLegSnap.Routing)
                     remembered != null && chosen != null && remembered.coordinates == chosen.coordinates -> remembered
                     existing != null -> existing.copy(id = next.id)
                     // On restore show the chosen geometry while asking for alternatives.

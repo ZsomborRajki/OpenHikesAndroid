@@ -6,10 +6,13 @@ import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
+import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceCorridorSearch
 import app.openhikes.core.model.TrailPoint
@@ -222,6 +225,83 @@ class TrailMakerDrawingViewModelTest {
     }
 
     @Test
+    fun aStrokeKeepsItsBendsWhenStopsAreAddedWhileItIsMatchedAndTheTrailIsSaved() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val corner = GeoCoordinate(47.005, 12.006)
+        val bent = TrailGraph(
+            nodes = listOf(start, corner, end).mapIndexed { i, at ->
+                TrailGraphNode(i + 1L, at.latitude, at.longitude)
+            },
+            edges = listOf(start to corner, corner to end).mapIndexed { i, (from, to) ->
+                val meters = RouteGeometry.distanceMeters(from, to)
+                TrailGraphEdge(TrailGraphEdgeId(42, i), i + 1L, i + 2L, meters, highway = "path")
+            }
+        )
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                gate.await()
+                AssembledTrailGraph(bent, null, true)
+            })
+        )
+        val drawn = TrailStroke(listOf(start, corner.copy(longitude = 12.0061), end), 30.0)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(drawn)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        val beyond = GeoCoordinate(47.02, 12.0)
+        val onTheLine = GeoCoordinate(47.0025, 12.003)
+        addStop(maker, beyond, legEnds = null)
+        addStop(maker, onTheLine, legEnds = TrailLegEnds(start, end))
+        advanceUntilIdle()
+        assertThat(router.requestedLegs.map { it.first }).containsExactly(TrailLegEnds(end, beyond))
+        assertThat(overlayState.overlay.value?.legs?.flatMap { it.coordinates }).contains(drawn.coordinates[1])
+
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        maker.onConfirmSave()
+        runCurrent()
+        assertThat(maker.uiState.value.isSaving).isTrue()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
+        val line = saved.route.map { it.coordinate }
+        assertThat(line).containsAtLeast(start, onTheLine, corner, end, beyond).inOrder()
+        assertThat(line).doesNotContain(drawn.coordinates[1])
+        assertThat(router.requestedLegs.map { it.first }).containsExactly(TrailLegEnds(end, beyond))
+    }
+
+    @Test
+    fun aStrokeWithNoPathStopsTheSaveOnceAndIsThenSavedAsDrawnBeforeTheLaterStop() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                gate.await()
+                AssembledTrailGraph(null, null, true)
+            })
+        )
+        val bent = TrailStroke(listOf(start, GeoCoordinate(47.005, 12.006), end), 30.0)
+        val beyond = GeoCoordinate(47.02, 12.0)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(bent)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        addStop(maker, beyond, legEnds = null)
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        maker.onConfirmSave()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(maker.uiState.value.savedHikeId).isNull()
+        assertThat(maker.uiState.value.hasUnseenStop).isTrue()
+        assertThat(maker.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.ENDPOINT_OFF_NETWORK))
+        assertThat(overlayState.overlay.value?.legs?.first()?.alternatives).hasSize(1)
+
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        maker.onConfirmSave()
+        advanceUntilIdle()
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
+        assertThat(saved.route.map { it.coordinate }).isEqualTo(bent.coordinates + beyond)
+    }
+
+    @Test
     fun aStrokeDiscardedBeforeItWasMatchedIsNotDrawnIntoTheNextTrail() = runTest(testDispatcher) {
         val gate = CompletableDeferred<Unit>()
         val maker = openMaker(
@@ -256,11 +336,13 @@ class TrailMakerDrawingViewModelTest {
         assertThat(stored.chosenLegs).isEmpty()
     }
 
+    private fun addStop(maker: TrailMakerViewModel, stop: GeoCoordinate, legEnds: TrailLegEnds?) {
+        requireNotNull(overlayState.interactionHandler).onDropPin(stop, legEnds)
+        maker.onAction(TrailMakerAction.AddStopFromPlaceCard)
+    }
+
     private fun TestScope.addLoop(maker: TrailMakerViewModel, vararg stops: GeoCoordinate, close: () -> Unit) {
-        for (stop in stops) {
-            requireNotNull(overlayState.interactionHandler).onDropPin(stop, legEnds = null)
-            maker.onAction(TrailMakerAction.AddStopFromPlaceCard)
-        }
+        for (stop in stops) addStop(maker, stop, legEnds = null)
         advanceUntilIdle()
         close()
         advanceUntilIdle()
