@@ -222,9 +222,10 @@ class LibraryRecoveryRepositoryTest {
     @Test
     fun aFileProviderThatFailsLeavesTheOriginalsAndTheNextTryCanStart() = runTest {
         seedLibraryThenDamage(portable)
+        val dispatcher = StandardTestDispatcher(testScheduler)
         val repository = repository(
             openLibrary(),
-            AndroidLibraryArchiveFileIo(context, StandardTestDispatcher(testScheduler))
+            AndroidLibraryArchiveFileIo(context, dispatcher, ExportDocumentWriter(context, dispatcher))
         )
         val originals = snapshot()
         val resolver = shadowOf(context.contentResolver)
