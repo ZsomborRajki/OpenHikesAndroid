@@ -64,9 +64,9 @@
     <string name="hikes_search_clear_button">Borrar búsqueda</string>
     <string name="hikes_import_error_multiple_tracks">Este archivo GPX contiene más de un track.</string>
     <string name="hikes_import_error_no_usable_points">No se han encontrado puntos de track válidos en este archivo.</string>
-    <string name="hikes_import_error_too_large">Este archivo GPX es demasiado grande para importarlo.</string>
+    <string name="hikes_import_error_too_large">Este archivo es demasiado grande para importarlo.</string>
     <string name="hikes_import_error_too_short">Esta excursión necesita al menos dos puntos para formar una ruta.</string>
-    <string name="hikes_import_error_unreadable">No se ha podido leer este archivo. Comprueba que sea un archivo .gpx válido.</string>
+    <string name="hikes_import_error_unreadable">No se ha podido leer este archivo. Comprueba que sea un archivo .gpx o una excursión compartida con sus fotos.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes no ha podido abrir sus excursiones guardadas, así que la importación está desactivada por ahora. No se ha importado nada.</string>
     <string name="hikes_error_dismiss">Cerrar</string>
     <string name="hikes_delete_dialog_title">¿Eliminar la excursión?</string>

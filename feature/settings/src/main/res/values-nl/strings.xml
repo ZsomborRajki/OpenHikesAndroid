@@ -36,7 +36,7 @@
     <string name="settings_background_tracking_disclosure_continue">Doorgaan</string>
     <string name="settings_background_tracking_disclosure_not_now">Niet nu</string>
     <string name="settings_live_updates_title">Live-updates</string>
-    <string name="settings_live_updates_summary">Toont afstand, verstreken tijd en voortgang op het pad als doorlopende melding tijdens opnemen of volgen.</string>
+    <string name="settings_live_updates_summary">Vraagt Android 16 of hoger om de melding van je wandeling tijdens opnemen of volgen uit te lichten in de statusbalk en op het vergrendelscherm. Als dit uitgeschakeld of niet beschikbaar is, toont een gewone doorlopende melding nog steeds afstand, tijd en voortgang.</string>
     <string name="settings_junction_warnings_summary">Zegt voor elke kruising welke kant je op moet terwijl je een pad volgt. Op je horloge voel je een tikje op je pols.</string>
     <string name="settings_keep_screen_awake_title">Houd scherm aan</string>
     <string name="settings_keep_screen_awake_summary">Houdt het scherm aan terwijl een wandeling actief is op de voorgrond. Gebruikt meer batterij.</string>

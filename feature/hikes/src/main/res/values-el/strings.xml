@@ -63,9 +63,9 @@
     <string name="hikes_search_clear_button">Εκκαθάριση αναζήτησης</string>
     <string name="hikes_import_error_multiple_tracks">Αυτό το αρχείο GPX περιέχει περισσότερα από ένα ίχνη.</string>
     <string name="hikes_import_error_no_usable_points">Δεν βρέθηκαν χρησιμοποιήσιμα σημεία ίχνους σε αυτό το αρχείο.</string>
-    <string name="hikes_import_error_too_large">Αυτό το αρχείο GPX είναι πολύ μεγάλο για εισαγωγή.</string>
+    <string name="hikes_import_error_too_large">Αυτό το αρχείο είναι πολύ μεγάλο για εισαγωγή.</string>
     <string name="hikes_import_error_too_short">Αυτή η πεζοπορία χρειάζεται τουλάχιστον δύο σημεία για να σχηματίσει διαδρομή.</string>
-    <string name="hikes_import_error_unreadable">Αδυναμία ανάγνωσης αυτού του αρχείου. Ελέγξτε ότι είναι έγκυρο αρχείο .gpx.</string>
+    <string name="hikes_import_error_unreadable">Αδυναμία ανάγνωσης αυτού του αρχείου. Ελέγξτε ότι είναι αρχείο .gpx ή πεζοπορία που κοινοποιήθηκε με τις φωτογραφίες της.</string>
     <string name="hikes_import_error_library_unavailable">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε η εισαγωγή είναι προς το παρόν απενεργοποιημένη. Δεν εισήχθη τίποτα.</string>
     <string name="hikes_error_dismiss">Παράβλεψη</string>
     <string name="hikes_delete_dialog_title">Διαγραφή πεζοπορίας;</string>

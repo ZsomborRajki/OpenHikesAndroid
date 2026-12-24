@@ -64,9 +64,9 @@
     <string name="hikes_search_clear_button">Effacer la recherche</string>
     <string name="hikes_import_error_multiple_tracks">Ce fichier GPX contient plus d’une trace.</string>
     <string name="hikes_import_error_no_usable_points">Aucun point de trace utilisable n’a été trouvé dans ce fichier.</string>
-    <string name="hikes_import_error_too_large">Ce fichier GPX est trop volumineux pour être importé.</string>
+    <string name="hikes_import_error_too_large">Ce fichier est trop volumineux pour être importé.</string>
     <string name="hikes_import_error_too_short">Cette randonnée a besoin d’au moins deux points pour former un itinéraire.</string>
-    <string name="hikes_import_error_unreadable">Impossible de lire ce fichier. Vérifiez qu’il s’agit d’un fichier .gpx valide.</string>
+    <string name="hikes_import_error_unreadable">Impossible de lire ce fichier. Vérifiez qu’il s’agit d’un fichier .gpx ou d’une randonnée partagée avec ses photos.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées : l’importation est désactivée pour l’instant. Rien n’a été importé.</string>
     <string name="hikes_error_dismiss">Fermer</string>
     <string name="hikes_delete_dialog_title">Supprimer la randonnée ?</string>
