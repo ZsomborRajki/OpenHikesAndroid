@@ -1,6 +1,5 @@
 package app.openhikes.core.location
 
-import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -16,6 +15,7 @@ import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * One process of the app as far as a reminder's buttons go: both engines as a fresh process has
  * them, with nothing recovered yet, over what an earlier one left in [journalDir] and [library].
- * The two share one location feed and one foreground service, as they do in the app.
+ * The two share one location feed, one foreground service and its notification, as they do in the app.
  */
 internal class HikeReminderLaunch(
     dispatcher: CoroutineDispatcher,
@@ -36,30 +36,23 @@ internal class HikeReminderLaunch(
     val library: DefaultTrailWalkControllerTest.WalkTestHikeRepository =
         DefaultTrailWalkControllerTest.WalkTestHikeRepository(emptyList()),
     recordings: LocalFakeHikeRepository = LocalFakeHikeRepository(),
-    libraryStorage: LibraryStorage = LibraryStorage.Durable
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    walkSettings: UserSettings = UserSettings(),
+    junctionProvider: TrailJunctionProvider = NoJunctions
 ) {
     val engine = launchRecordingEngine(dispatcher, journalDir, libraryStorage, clock, recordings)
     val recording: DefaultRecordingController = engine.controller
     val walk = DefaultTrailWalkController(
         clock = engine.hikeClock,
         hikeRepository = library,
-        userSettingsRepository = LocalFakeUserSettingsRepository(),
+        userSettingsRepository = LocalFakeUserSettingsRepository(walkSettings),
         weatherRepository = LocalFakeWeatherRepository(),
         locationFeed = engine.locationFeed,
         recordingController = recording,
-        notificationController = LiveUpdateNotificationController(
-            builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-            poster = LocalFakeNotificationPoster(),
-            clock = clock
-        ),
-        serviceBridge = engine.serviceBridge,
+        notificationController = engine.notificationController,
+        outings = engine.outings,
         hikeReminderController = engine.reminderController,
-        junctionProvider = object : TrailJunctionProvider {
-            override suspend fun junctionsAlong(
-                profile: RouteProfile,
-                earlier: List<TrailJunction>
-            ): TrailJunctionRead = TrailJunctionRead(emptyList())
-        },
+        junctionProvider = junctionProvider,
         junctionVoice = object : JunctionVoice {
             override val speechStatus = MutableStateFlow(JunctionSpeechStatus.IDLE)
             override fun speak(prompt: JunctionSpeechPrompt) = Unit
@@ -115,6 +108,11 @@ internal class HikeReminderLaunch(
 
     /** The process ends here, as when Android closes the app. */
     fun end() = engine.end()
+
+    private object NoJunctions : TrailJunctionProvider {
+        override suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction>): TrailJunctionRead =
+            TrailJunctionRead(emptyList())
+    }
 }
 
 /** A walk along a saved trail, paused a minute ago by a process that is gone. */

@@ -3,6 +3,7 @@ package app.openhikes.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.database.SQLException
 import android.service.quicksettings.TileService
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.updateAll
@@ -37,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -146,6 +148,10 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
  * later moment than the one already waiting is left alone: the earlier redraw comes first and asks
  * again. Like the weather expiry, it is a [TrailWidgetExpiryWorker], and it survives the process
  * dying (not a force stop, which cancels every job).
+ *
+ * On a phone with no storage left WorkManager cannot queue it. Such a moment is not counted as
+ * waiting, so the widget's next drawing asks again, and [TrailWidgetLostRedraws] does at the next
+ * start of the app.
  */
 @Singleton
 internal class TrailWidgetRedrawScheduler @Inject constructor(
@@ -158,14 +164,33 @@ internal class TrailWidgetRedrawScheduler @Inject constructor(
         val now = clock.nowEpochMillis()
         val pending = waiting[appWidgetId]
         if (pending != null && pending in now..atEpochMillis) return
-        val scheduled = runCatching {
+        val asked = runCatching {
             val request = OneTimeWorkRequestBuilder<TrailWidgetExpiryWorker>()
                 .setInitialDelay((atEpochMillis - now).coerceAtLeast(MINIMUM_DELAY_MILLIS), TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(workName(appWidgetId), ExistingWorkPolicy.REPLACE, request)
         }
-        if (scheduled.isSuccess) waiting[appWidgetId] = atEpochMillis
+        val answer = asked.getOrNull()?.result ?: return
+        waiting[appWidgetId] = atEpochMillis
+        answer.addListener(
+            { if (runCatching { answer.get() }.isFailure) waiting.remove(appWidgetId, atEpochMillis) },
+            Runnable::run
+        )
+    }
+
+    /** Whether a redraw of [appWidgetId] is queued, or `null` when WorkManager could not say. */
+    suspend fun isRedrawQueued(appWidgetId: Int): Boolean? = try {
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(workName(appWidgetId))
+            .first()
+            .any { !it.state.isFinished }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: SQLException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
     }
 
     /** Forgets widgets taken off the home screen. */
@@ -183,6 +208,35 @@ internal class TrailWidgetRedrawScheduler @Inject constructor(
         const val MINIMUM_DELAY_MILLIS = 1_000L
     }
 }
+
+/**
+ * Draws the placed trail widgets again at the start of the app if one of them has no redraw queued.
+ * Every drawing queues the next ([TrailWidgetRedrawScheduler]), so a widget without one lost it:
+ * WorkManager empties its queue to open its database again on a phone with no storage left, and
+ * would leave the widget as it was drawn until Android's six-hour update.
+ */
+@Singleton
+class TrailWidgetLostRedraws @Inject internal constructor(
+    @ApplicationContext private val context: Context,
+    private val redraws: TrailWidgetRedrawScheduler,
+    private val updateDispatcher: WidgetUpdateDispatcher,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val applicationScope: CoroutineScope
+) {
+    fun start() {
+        applicationScope.launch(ioDispatcher) {
+            val placed = placedTrailWidgetIds(context)
+            if (placed.any { redraws.isRedrawQueued(it) == false }) updateDispatcher.requestTrailWidgetUpdate()
+        }
+    }
+}
+
+/** The Trail and Trail Stats widgets on the hiker's home screens, by their widget IDs. */
+private fun placedTrailWidgetIds(context: Context): List<Int> = runCatching {
+    val manager = AppWidgetManager.getInstance(context)
+    listOf(TrailStatsWidgetReceiver::class.java, TrailGlanceWidgetReceiver::class.java)
+        .flatMap { receiver -> manager.getAppWidgetIds(ComponentName(context, receiver)).asList() }
+}.getOrDefault(emptyList())
 
 /**
  * One-shot WorkManager worker redrawing every placed trail widget: at a weather reading's 3-hour

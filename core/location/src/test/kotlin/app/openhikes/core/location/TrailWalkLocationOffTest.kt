@@ -303,7 +303,7 @@ class TrailWalkLocationOffTest {
                 poster = notificationPoster,
                 clock = clock
             ),
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge),
             hikeReminderController = DefaultHikeReminderController(
                 notifier = reminderNotifier,
                 userSettingsRepository = settingsRepository,

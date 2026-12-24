@@ -40,6 +40,7 @@ import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -82,6 +83,53 @@ class MapShellTemporaryLibraryTest {
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
     }
 
+    /** With no storage left the library opens on some launches and not on others: both say why nothing is saved. */
+    @Test
+    fun aFullPhoneIsSaidWhicheverWayTheLibraryOpenedUntilDismissed() = runTest {
+        for (state in LibraryStorageState.entries) {
+            val shell = shellViewModel(
+                FakeHikeRepository(),
+                libraryStorage = object : LibraryStorage {
+                    override suspend fun open() = state
+                    override suspend fun isPhoneFull() = true
+                }
+            )
+            advanceUntilIdle()
+
+            assertThat(shell.showsFullPhoneNotice.value).isTrue()
+            assertThat(shell.showsTemporaryLibraryNotice.value).isEqualTo(state == LibraryStorageState.TEMPORARY)
+
+            shell.onDismissTemporaryLibraryNotice()
+
+            assertThat(shell.showsFullPhoneNotice.value).isFalse()
+            assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+        }
+    }
+
+    /** Told in parts, the hiker could dismiss the first and never read why nothing can be saved. */
+    @Test
+    fun nothingIsSaidBeforeAllThatIsWrongIsKnown() = runTest {
+        val recovery = CompletableDeferred<Boolean>()
+        val shell = shellViewModel(
+            FakeHikeRepository(),
+            libraryStorage = object : LibraryStorage {
+                override suspend fun open() = LibraryStorageState.TEMPORARY
+                override suspend fun isPhoneFull() = true
+                override suspend fun canRecoverCorruption() = recovery.await()
+            }
+        )
+        advanceUntilIdle()
+        assertThat(shell.showsFullPhoneNotice.value).isNull()
+        assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+
+        recovery.complete(true)
+        advanceUntilIdle()
+
+        assertThat(shell.showsFullPhoneNotice.value).isTrue()
+        assertThat(shell.showsTemporaryLibraryNotice.value).isTrue()
+        assertThat(shell.canRecoverLibrary.value).isTrue()
+    }
+
     @Test
     fun cancellingTheRecoveryPickerLeavesTheNoticeAndNeverStartsRestore() = runTest {
         val backup = FakeLibraryBackupRepository()
@@ -112,6 +160,7 @@ class MapShellTemporaryLibraryTest {
         advanceUntilIdle()
 
         assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+        assertThat(shell.showsFullPhoneNotice.value).isFalse()
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(1)
     }
 

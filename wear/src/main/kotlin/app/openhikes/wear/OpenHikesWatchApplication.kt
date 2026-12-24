@@ -16,7 +16,7 @@ import javax.inject.Inject
  * WorkManager, which runs the background retry of a walk the phone has not stored
  * ([app.openhikes.core.model.WatchWalkBackgroundRetry]), starts on demand from here rather than at
  * every start of the process: the tile and the phone's pushes start it far more often than a walk
- * waits.
+ * waits. A watch with no storage left refuses it, and stays open ([keepRunningOnFullStorage]).
  */
 @HiltAndroidApp
 class OpenHikesWatchApplication :
@@ -32,7 +32,7 @@ class OpenHikesWatchApplication :
     lateinit var recorder: WatchRecorder
 
     override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder().build()
+        get() = Configuration.Builder().keepRunningOnFullStorage().build()
 
     override fun onCreate() {
         super.onCreate()
