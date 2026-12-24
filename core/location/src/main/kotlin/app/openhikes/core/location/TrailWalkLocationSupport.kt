@@ -5,15 +5,14 @@ import app.openhikes.core.model.TrailWalkPhase
 
 /**
  * Coordinates the walk’s use of the shared location feed and service under the controller mutex.
- * A recording takes ownership of both, so releasing a walk must leave that recording running.
+ * Both are taken and given back through [outings], so that releasing a walk leaves a recording
+ * running, whenever that began.
  */
 internal class TrailWalkLocationSupport(
     private val locationFeed: LocationFeed,
-    private val serviceBridge: RecordingServiceBridge,
-    private val hikeReminderController: HikeReminderController,
-    private val isRecordingActive: () -> Boolean
+    private val outings: OutingOwner,
+    private val hikeReminderController: HikeReminderController
 ) {
-    private var ownsLocationUpdates = false
     var permissionIssue: TrailWalkPermissionIssue? = null
 
     val isLocationOff: Boolean
@@ -23,33 +22,25 @@ internal class TrailWalkLocationSupport(
     val locationOffAtMillis: Long?
         get() = locationFeed.locationOffAtElapsedMillis.value
 
+    /**
+     * Asks for the fixes the walk needs, or gives its request back when it needs none. `null` when
+     * nothing was asked for: also beside a recording, whose own request serves every screen. One
+     * not settled yet may still be refused, so the walk keeps the request it has until then.
+     */
     fun syncLocationFeed(walk: TrailWalkRuntimeState): LocationRegistrationResult? {
-        val desiredProfile = if (isRecordingActive()) null else desiredLocationProfile(walk)
-        return when {
-            isRecordingActive() -> {
-                ownsLocationUpdates = false
-                null
-            }
-            desiredProfile != null -> {
-                val currentProfile = locationFeed.activeProfile.value
-                val result = if (!ownsLocationUpdates || currentProfile == null) {
-                    locationFeed.startUpdates(desiredProfile)
-                } else if (currentProfile != desiredProfile) {
-                    locationFeed.updateProfile(desiredProfile)
-                } else if (locationFeed.isLocationOff.value) {
-                    LocationRegistrationResult.LocationOff
-                } else {
-                    LocationRegistrationResult.Registered
-                }
-                ownsLocationUpdates = result.isTaken
-                result
-            }
-            else -> {
-                if (ownsLocationUpdates) {
-                    locationFeed.stopUpdates()
-                    ownsLocationUpdates = false
-                }
-                null
+        val desiredProfile = desiredLocationProfile(walk)
+        if (desiredProfile == null) {
+            outings.giveWalkLocationBack { locationFeed.stopUpdates() }
+            return null
+        }
+        if (outings.claim != RecordingClaim.NONE) return null
+        return outings.takeWalkLocation { isOwn ->
+            val currentProfile = locationFeed.activeProfile.value
+            when {
+                !isOwn || currentProfile == null -> locationFeed.startUpdates(desiredProfile)
+                currentProfile != desiredProfile -> locationFeed.updateProfile(desiredProfile)
+                locationFeed.isLocationOff.value -> LocationRegistrationResult.LocationOff
+                else -> LocationRegistrationResult.Registered
             }
         }
     }
@@ -58,17 +49,14 @@ internal class TrailWalkLocationSupport(
         result?.trailWalkIssue()?.let { permissionIssue = it }
     }
 
-    fun stopServiceIfUnused() {
-        if (!isRecordingActive()) {
-            serviceBridge.stopService()
-        }
-    }
+    /** Whoever still needs the service keeps it; see [OutingOwner]. */
+    fun letGoOfService() = outings.walkService.stopService()
 
     fun refreshLocationPermission() {
         locationFeed.refreshPermissionStatus()
     }
 
-    fun needsPausedWatchLocation(walk: TrailWalkRuntimeState): Boolean = !isRecordingActive() &&
+    fun needsPausedWatchLocation(walk: TrailWalkRuntimeState): Boolean = outings.claim == RecordingClaim.NONE &&
         locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE &&
         walk.activeRecord?.phase == TrailWalkPhase.PAUSED &&
         hikeReminderController.isWatchingPausedWalk
@@ -131,7 +119,7 @@ internal class TrailWalkLocationSupport(
 
     /** Whether the service runs in the foreground now, `false` when Android refused it. */
     suspend fun tryEnsureServiceStarted(): Boolean = try {
-        serviceBridge.ensureStarted()
+        outings.walkService.ensureStarted()
         true
     } catch (_: SecurityException) {
         false

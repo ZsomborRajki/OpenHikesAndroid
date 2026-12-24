@@ -1,6 +1,5 @@
 package app.openhikes.core.location
 
-import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -27,7 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * One process of the app as far as a reminder's buttons go: both engines as a fresh process has
  * them, with nothing recovered yet, over what an earlier one left in [journalDir] and [library].
- * The two share one location feed and one foreground service, as they do in the app.
+ * The two share one location feed, one foreground service and its notification, as they do in the app.
  */
 internal class HikeReminderLaunch(
     dispatcher: CoroutineDispatcher,
@@ -47,12 +46,8 @@ internal class HikeReminderLaunch(
         weatherRepository = LocalFakeWeatherRepository(),
         locationFeed = engine.locationFeed,
         recordingController = recording,
-        notificationController = LiveUpdateNotificationController(
-            builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-            poster = LocalFakeNotificationPoster(),
-            clock = clock
-        ),
-        serviceBridge = engine.serviceBridge,
+        notificationController = engine.notificationController,
+        outings = engine.outings,
         hikeReminderController = engine.reminderController,
         junctionProvider = object : TrailJunctionProvider {
             override suspend fun junctionsAlong(

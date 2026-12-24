@@ -746,7 +746,7 @@ class DefaultTrailWalkControllerTest {
             locationFeed = locationFeed,
             recordingController = recordingController,
             notificationController = notificationController,
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge).also { it.recorderIs(recordingController.state) { false } },
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(

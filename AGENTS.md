@@ -387,7 +387,10 @@ contracts across every slice:
   once, as the Stop that kept it would have, before anything can start a
   recording and without the rating prompt.
 - **Recording outranks trail following** on notifications, Live Updates,
-  widgets, and launcher shortcuts.
+  widgets, and launcher shortcuts, and the two are never under way together.
+  `OutingOwner` (`:core:location`) alone decides which may begin and starts and
+  stops the foreground service they share: a walk asks it, a recording never
+  waits for a walk, and neither engine takes the service or GPS from the other.
 - **Health Connect is opt-in and write-only:** nothing is written until the
   hiker turns *Save Hikes to Health Connect* on, permission is asked for only
   then, and the manifest declares write permissions alone. Only hikes recorded

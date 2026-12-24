@@ -36,9 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,7 +57,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val locationFeed: LocationFeed,
     private val recordingController: RecordingController,
     private val notificationController: LiveUpdateNotificationController,
-    private val serviceBridge: RecordingServiceBridge,
+    private val outings: OutingOwner,
     private val hikeReminderController: HikeReminderController,
     junctionProvider: TrailJunctionProvider,
     private val junctionVoice: JunctionVoice,
@@ -105,11 +103,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         weatherRepository = weatherRepository,
         locationFeed = locationFeed,
         notificationController = notificationController,
-        serviceBridge = serviceBridge,
+        outings = outings,
         hikeReminderController = hikeReminderController,
         junctionVoice = junctionVoice,
-        isRecordingActive = { recordingController.state.value.isActive },
-        isRecordingStarting = { recordingController.isStartPending },
         // A walk that reached its trail's end is one of the moments the rating prompt follows.
         walkWasKept = appReviewPrompt::walkWasKept
     )
@@ -130,6 +126,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         clock = clock,
         hikeRepository = hikeRepository,
         runtime = runtime,
+        outings = outings,
         syncJunctionGuide = { junctionSupport.syncLocked() },
         waitForLocation = { now -> phaseSupport.locationWentOffLocked(now, now) },
         publishFlows = { now -> publishFlowsLocked(now) }
@@ -206,18 +203,16 @@ internal class DefaultTrailWalkController @Inject constructor(
             }
         }
         applicationScope.launch {
-            recordingController.state
-                .map { it.isActive }
-                .distinctUntilChanged()
-                .collect { isRecording ->
-                    mutex.withLock {
-                        // A recording outranks following, and a walk waiting to be confirmed too.
-                        if (isRecording) endArrivalLocked(clock.now().toEpochMilli())
-                        locationFeed.refreshPermissionStatus()
-                        runtime.syncLocationFeed()
-                        publishFlowsLocked(clock.now().toEpochMilli())
-                    }
+            outings.claims.collect { claim ->
+                mutex.withLock {
+                    // A recording outranks following, and a walk waiting to be confirmed too.
+                    if (claim != RecordingClaim.NONE) endArrivalLocked(clock.now().toEpochMilli())
+                    giveWayLocked(clock.now().toEpochMilli())
+                    locationFeed.refreshPermissionStatus()
+                    runtime.syncLocationFeed()
+                    publishFlowsLocked(clock.now().toEpochMilli())
                 }
+            }
         }
         applicationScope.launch {
             junctionVoice.speechStatus.collect { status ->
@@ -457,7 +452,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.clearArrival()
         if (runtime.activeRecord == null) {
             notificationController.endFollowing()
-            if (!recordingController.state.value.isActive) serviceBridge.stopService()
+            runtime.location.letGoOfService()
         }
         runtime.syncLocationFeed()
         publishFlowsLocked(now)
@@ -648,9 +643,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     hikeReminderController.walkDidStopFollowing()
                     junctionSupport.cancelLocked()
                     notificationController.endFollowing()
-                    if (!recordingController.state.value.isActive) {
-                        serviceBridge.stopService()
-                    }
+                    runtime.location.letGoOfService()
                     runtime.syncLocationFeed()
                 }
                 publishFlowsLocked(clock.now().toEpochMilli())
@@ -783,6 +776,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         // A fix is proof enough that Location is back on, should the word of it be late.
         if (!locationFeed.isLocationOff.value) locationCameBackLocked(clock.now().toEpochMilli())
         endIfAbandonedLocked(clock.now().toEpochMilli())
+        // Only one that the store would not let end is still here to give way.
+        giveWayLocked(clock.now().toEpochMilli())
         // Read once an abandoned walk has let go of the clock: this fix may begin the next one.
         keepClockLocked()
         val now = clock.now().toEpochMilli()
@@ -966,10 +961,12 @@ internal class DefaultTrailWalkController @Inject constructor(
      * Starts [record] only once its first checkpoint is on disk, the way pause and resume treat
      * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
      * write leaves nothing shown, posted, or running; a foreground service that then cannot start
-     * takes the checkpoint back off disk. The start is felt only once the service runs; a start
-     * [byHand] that could not happen is felt as refused, while an automatic one the hiker never
-     * asked for stays silent. With [serviceRunning], the service already runs for an arrival and
-     * is not asked for again.
+     * takes the checkpoint back off disk. So does a recording asked for while the checkpoint was
+     * being written: it comes first ([OutingOwner]), and the walk never shows. The start is felt
+     * only once the service runs; a start [byHand] that could not happen is felt as refused, while
+     * an automatic one the hiker never asked for stays silent, and so does one that gave way to a
+     * recording, whose own start is felt. With [serviceRunning], the service already runs for an
+     * arrival and is not asked for again.
      */
     private suspend fun activateFollowingWalkLocked(
         record: TrailWalkRecord,
@@ -999,6 +996,12 @@ internal class DefaultTrailWalkController @Inject constructor(
             publishFlowsLocked(now)
             return WalkActivation.NOT_STARTED
         }
+        if (!outings.mayWalk()) {
+            withContext(NonCancellable) {
+                rollbackFailedActivationLocked(record, hike, profile, registration = null, byHand = false, now)
+            }
+            return WalkActivation.NOT_STARTED
+        }
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
@@ -1016,7 +1019,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         } else {
             // Also for a start whose screen closed while Android was deciding.
             withContext(NonCancellable) {
-                rollbackFailedActivationLocked(record, hike, profile, serviceStarted, registration, byHand, now)
+                rollbackFailedActivationLocked(record, hike, profile, registration, byHand && outings.mayWalk(), now)
             }
         }
         return when {
@@ -1031,7 +1034,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun letGoOfUnstoredWalkLocked(wasArriving: Boolean, now: Long) {
         if (wasArriving) {
             notificationController.endFollowing()
-            if (!recordingController.state.value.isActive) serviceBridge.stopService()
+            runtime.location.letGoOfService()
             runtime.syncLocationFeed()
         }
         publishFlowsLocked(now)
@@ -1041,7 +1044,6 @@ internal class DefaultTrailWalkController @Inject constructor(
         record: TrailWalkRecord,
         hike: Hike,
         profile: RouteProfile,
-        serviceStarted: Boolean,
         registration: LocationRegistrationResult?,
         byHand: Boolean,
         now: Long
@@ -1052,14 +1054,14 @@ internal class DefaultTrailWalkController @Inject constructor(
             hikeReminderController.walkDidResumeOrEnd()
             hikeReminderController.walkDidStopFollowing()
             notificationController.endFollowing()
-            if (serviceStarted) runtime.location.stopServiceIfUnused()
+            runtime.location.letGoOfService()
             runtime.syncLocationFeed()
             publishFlowsLocked(now)
         } else {
             // The first checkpoint can't be taken back, so a relaunch would restore this walk. Keep
             // it, paused like a restored walk whose service can't start, rather than report that it
-            // never began.
-            if (serviceStarted) runtime.location.stopServiceIfUnused()
+            // never began. Beside a recording it then ends like any other (giveWayLocked).
+            runtime.location.letGoOfService()
             recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
         if (byHand) feelLocked(ActivityHaptic.FAILED, now)
@@ -1083,6 +1085,16 @@ internal class DefaultTrailWalkController @Inject constructor(
             runtime.finishWalk(TrailWalkEndReason.ABANDONED, nowEpochMillis)
             junctionSupport.cancelLocked()
         }
+    }
+
+    /**
+     * Ends the walk under way for a recording that is there: one that began while the walk did, or
+     * was started without the question whether to end the walk. The store may refuse, and the walk
+     * then stays until the next fix asks it again.
+     */
+    private suspend fun giveWayLocked(nowEpochMillis: Long) {
+        if (runtime.activeRecord == null || outings.claim != RecordingClaim.THERE) return
+        if (runtime.giveWayToRecording(nowEpochMillis) !is TrailWalkEnd.Refused) junctionSupport.cancelLocked()
     }
 
     private suspend fun resolveHikeLocked(hikeId: HikeId): Hike? = runtime.foregroundHike?.takeIf { it.id == hikeId }

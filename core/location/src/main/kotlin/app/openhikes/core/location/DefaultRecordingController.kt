@@ -92,7 +92,7 @@ internal class DefaultRecordingController @Inject constructor(
     hikeRepository: HikeRepository,
     private val journal: TrackJournal,
     notificationController: LiveUpdateNotificationController,
-    serviceBridge: RecordingServiceBridge,
+    outings: OutingOwner,
     private val hikeReminderController: HikeReminderController,
     launchConfigHolder: LaunchConfigHolder,
     titleWords: RecordingTitleWords,
@@ -105,15 +105,14 @@ internal class DefaultRecordingController @Inject constructor(
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val journalQueue = SerialTaskQueue(applicationScope)
     private val startedMotionFeed = StartedMotionFeed(motionFeed)
-    private val takenLocationFeed = RecordingLocationFeed(locationFeed)
-    private val takenService = RecordingService(serviceBridge)
+    private val takenLocationFeed = RecordingLocationFeed(locationFeed, outings)
     private val runtime = RecordingSessionRuntime(
         clock = clock,
         locationFeed = takenLocationFeed,
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         notificationController = notificationController,
-        serviceBridge = takenService
+        serviceBridge = outings.recordingService
     )
     private val starts = RecordingStarts(runtime, engineMutex, applicationScope) { lifecycleSupport.takeBackStart() }
     private val liveTrailMatcher = RecordingLiveTrailMatcher(
@@ -172,7 +171,7 @@ internal class DefaultRecordingController @Inject constructor(
         barometerFeed = barometerFeed,
         journal = journal,
         journalQueue = journalQueue,
-        serviceBridge = takenService,
+        serviceBridge = outings.recordingService,
         hikeReminderController = hikeReminderController,
         defaultDispatcher = defaultDispatcher,
         libraryStorage = libraryStorage,
@@ -200,7 +199,7 @@ internal class DefaultRecordingController @Inject constructor(
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
-        serviceBridge = takenService,
+        serviceBridge = outings.recordingService,
         hikeReminderController = hikeReminderController,
         libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
@@ -222,6 +221,7 @@ internal class DefaultRecordingController @Inject constructor(
     override val completedSave: StateFlow<CompletedRecordingSave?> = runtime.completedSaveFlow.asStateFlow()
 
     init {
+        outings.recorderIs(state = runtime.stateFlow, isStartPending = { isStartPending })
         runtime.displayedTraceProvider = { hikeId, tintHex ->
             liveTrailMatcher.displayedTraceSnapshot(hikeId = hikeId, tintHex = tintHex)
         }
@@ -334,7 +334,15 @@ internal class DefaultRecordingController @Inject constructor(
 
     override fun letGoOfUnclaimedWalk() = runtime.seedRetry.letGo()
 
-    override val isStartPending: Boolean
+    /**
+     * Whether a start asked for has yet to come to anything: [state] still reads idle until its
+     * recording is published or has failed, which may be long after the screen that asked closed.
+     *
+     * It is up before the start is under way and goes down only once [state] says what came of it,
+     * so whoever may begin nothing beside a recording reads this first and [state] after
+     * ([OutingOwner.mayWalk]).
+     */
+    internal val isStartPending: Boolean
         get() = starts.isPending
 
     override suspend fun start() = start(carrying = null)

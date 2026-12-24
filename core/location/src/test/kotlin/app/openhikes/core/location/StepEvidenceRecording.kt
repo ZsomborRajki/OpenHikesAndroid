@@ -86,7 +86,7 @@ internal class StepEvidenceRecording(
             poster = LocalFakeNotificationPoster(),
             clock = clock
         ),
-        serviceBridge = serviceBridge,
+        outings = OutingOwner(serviceBridge),
         hikeReminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = userSettings,

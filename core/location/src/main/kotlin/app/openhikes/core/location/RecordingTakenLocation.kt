@@ -4,47 +4,20 @@ import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
 
 /**
- * The [LocationFeed] and, below, the [RecordingServiceBridge] as the recording uses them. It shares
- * both with the followed trail, so it gives back only what it took: a recorder that finds nothing to
- * recover, as at most launches, or whose start is refused, would otherwise stop the walk under way
- * without a word.
+ * The [LocationFeed] as the recording uses it. It shares the request for fixes with the followed
+ * trail, so it takes it and gives it back through [outings], and gives back only what it took: a
+ * recorder that finds nothing to recover, as at most launches, or whose start is refused, would
+ * otherwise stop the walk under way without a word.
  */
-internal class RecordingLocationFeed(private val feed: LocationFeed) : LocationFeed by feed {
-    @Volatile
-    private var isTaken = false
+internal class RecordingLocationFeed(private val feed: LocationFeed, private val outings: OutingOwner) :
+    LocationFeed by feed {
+    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult =
+        outings.takeRecordingLocation { feed.startUpdates(profile) }
 
-    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
-        isTaken = true
-        return feed.startUpdates(profile)
-    }
+    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult =
+        outings.takeRecordingLocation { feed.updateProfile(profile) }
 
-    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult {
-        isTaken = true
-        return feed.updateProfile(profile)
-    }
-
-    override fun stopUpdates() {
-        if (!isTaken) return
-        isTaken = false
-        feed.stopUpdates()
-    }
-}
-
-/** See [RecordingLocationFeed]. */
-internal class RecordingService(private val bridge: RecordingServiceBridge) : RecordingServiceBridge {
-    @Volatile
-    private var isTaken = false
-
-    override suspend fun ensureStarted() {
-        isTaken = true
-        bridge.ensureStarted()
-    }
-
-    override fun stopService() {
-        if (!isTaken) return
-        isTaken = false
-        bridge.stopService()
-    }
+    override fun stopUpdates() = outings.giveRecordingLocationBack { feed.stopUpdates() }
 }
 
 /** What a recording lacks of the hiker's permission, asked of Android anew, or `null` with all it needs. */

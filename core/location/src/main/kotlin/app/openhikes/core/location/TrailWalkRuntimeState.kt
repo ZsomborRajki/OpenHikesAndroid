@@ -43,12 +43,9 @@ internal class TrailWalkRuntimeState(
     private val weatherRepository: WeatherRepository,
     locationFeed: LocationFeed,
     private val notificationController: LiveUpdateNotificationController,
-    serviceBridge: RecordingServiceBridge,
+    private val outings: OutingOwner,
     private val hikeReminderController: HikeReminderController,
     private val junctionVoice: JunctionVoice,
-    private val isRecordingActive: () -> Boolean,
-    /** See [RecordingController.isStartPending]. */
-    private val isRecordingStarting: () -> Boolean,
     /**
      * Told of every walk the store kept, whatever closed it, once it is kept: the rating prompt
      * reads a walk that reached its trail's end there. See [app.openhikes.core.common.walkWasKept].
@@ -131,7 +128,7 @@ internal class TrailWalkRuntimeState(
     var lastPersistedRecord: TrailWalkRecord? = null
     var isJunctionWarningsEnabled: Boolean = false
     var distanceUnit: DistanceUnit = DistanceUnit.METRIC
-    val location = TrailWalkLocationSupport(locationFeed, serviceBridge, hikeReminderController, isRecordingActive)
+    val location = TrailWalkLocationSupport(locationFeed, outings, hikeReminderController)
     var startNotice: TrailWalkStartNotice? = null
     var offTrailQuestion: OffTrailQuestion? = null
     var lastEndedWalk: HikeWalk? = null
@@ -168,17 +165,14 @@ internal class TrailWalkRuntimeState(
         )
     }
 
-    /** A recording is under way, or was asked for and may yet be: asked in this order, none slips through. */
-    private fun recordingComesFirst(): Boolean = isRecordingStarting() || isRecordingActive()
-
     fun canAutoStart(hike: Hike): Boolean = activeRecord == null &&
-        !recordingComesFirst() &&
+        outings.mayWalk() &&
         !hike.isRecording &&
         hike.autoFollowEnabled &&
         hike.id !in endedHikeIds
 
     fun canStartByHand(hike: Hike): Boolean = activeRecord == null &&
-        !recordingComesFirst() &&
+        outings.mayWalk() &&
         !hike.isRecording
 
     fun currentSessionState(): TrailWalkSessionState {
@@ -374,10 +368,12 @@ internal class TrailWalkRuntimeState(
         }
     }
 
+    /** An ending that [isSilent] is neither felt nor followed by the walk's summary. */
     suspend fun finishWalk(
         reason: TrailWalkEndReason,
         nowEpochMillis: Long,
-        endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED
+        endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED,
+        isSilent: Boolean = false
     ): TrailWalkEnd {
         val current = activeRecord ?: return TrailWalkEnd.Discarded
         // Ended before a fix came again: the time since Location went off was not seen to be walked.
@@ -400,15 +396,15 @@ internal class TrailWalkRuntimeState(
             if (reason != TrailWalkEndReason.ABANDONED) {
                 endedHikeIds.add(endedId)
             }
-            if (saved != null && reason != TrailWalkEndReason.ABANDONED) {
+            if (saved != null && reason != TrailWalkEndReason.ABANDONED && !isSilent) {
                 lastEndedWalk = saved
             }
             notificationController.endFollowing()
-            location.stopServiceIfUnused()
+            location.letGoOfService()
             syncLocationFeed()
             if (saved != null) TrailWalkEnd.Kept(saved) else TrailWalkEnd.Discarded
         }
-        endHaptic(reason, end)?.let(::signal)
+        if (!isSilent) endHaptic(reason, end)?.let(::signal)
         if (end is TrailWalkEnd.Kept) walkWasKept(end.walk)
         return end
     }
@@ -446,6 +442,15 @@ internal class TrailWalkRuntimeState(
         val end = finishWalk(TrailWalkEndReason.ENDED, nowEpochMillis, endsAtLastActivity = true)
         return TrailWalkHandOff(end = end, seed = seed.takeIf { end !is TrailWalkEnd.Refused })
     }
+
+    /**
+     * Ends the active walk for a recording that began without asking about it: as *Record Instead*
+     * does, at its last match and into its trail's History if it covered enough to keep. Silently,
+     * since the hiker is setting off with the recording and never asked for the walk to end. A store
+     * that refuses keeps the walk, for the next try.
+     */
+    suspend fun giveWayToRecording(nowEpochMillis: Long): TrailWalkEnd =
+        finishWalk(TrailWalkEndReason.ENDED, nowEpochMillis, endsAtLastActivity = true, isSilent = true)
 
     fun clearActiveWalkState() {
         activeRecord = null

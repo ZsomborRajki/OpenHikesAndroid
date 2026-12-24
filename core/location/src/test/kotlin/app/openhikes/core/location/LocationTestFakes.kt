@@ -233,11 +233,19 @@ internal class LocalFakeNotificationPoster @Inject constructor() : NotificationP
     /** Every notification posted, oldest first. */
     val posted: MutableList<Notification> = Collections.synchronizedList(mutableListOf())
 
+    /** The one in the shade now. */
+    @Volatile
+    var showing: Notification? = null
+        private set
+
     override fun canPostPromotedNotifications(): Boolean = true
     override fun post(notificationId: Int, notification: Notification) {
         posted += notification
+        showing = notification
     }
-    override fun cancel(notificationId: Int) = Unit
+    override fun cancel(notificationId: Int) {
+        showing = null
+    }
 }
 
 internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) : HikeReminderNotifier {
