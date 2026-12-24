@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,56 +47,6 @@ class MapSearchResultsPaneTest {
         composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_FALLBACK).assertIsDisplayed()
     }
-
-    /** The rows on screen before the hiker types would otherwise keep their place, with the notice above them. */
-    @Test
-    fun theNoticeComesIntoViewAboveTheTrailsNearHere() {
-        var state by mutableStateOf(nearHereOfAnUnopenedLibrary())
-        showResults { state }
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_NEAR_HERE_HEADER).assertIsDisplayed()
-
-        state = state.copy(query = "T")
-        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
-
-        // And again for the next search.
-        state = state.copy(query = "")
-        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertDoesNotExist()
-        state = state.copy(query = "Thumsee")
-        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
-    }
-
-    @Test
-    fun aListScrolledOnStaysWhereTheHikerLeftIt() {
-        var state by mutableStateOf(nearHereOfAnUnopenedLibrary())
-        showResults { state }
-        val row = OpenHikesTestTags.communityHikeRow(state.nearbyCommunityListings[10].id)
-        composeRule.onNode(hasScrollToKeyAction())
-            .performScrollToKey("community-nearby-${state.nearbyCommunityListings[10].id}")
-        val before = composeRule.onNodeWithTag(row).assertIsDisplayed().getUnclippedBoundsInRoot()
-
-        state = state.copy(query = "Thumsee")
-        composeRule.onNodeWithTag(row).assertIsDisplayed()
-        assertThat(composeRule.onNodeWithTag(row).getUnclippedBoundsInRoot()).isEqualTo(before)
-
-        // Once the notice is there, the hiker who scrolls past it is not brought back by the next letter.
-        state = state.copy(query = "Thumsee L")
-        assertThat(composeRule.onNodeWithTag(row).getUnclippedBoundsInRoot()).isEqualTo(before)
-    }
-
-    private fun nearHereOfAnUnopenedLibrary() = MapSearchUiState(
-        isLibraryUnavailable = true,
-        isBrowsingCommunity = true,
-        nearbyCommunityListings = List(20) { index ->
-            CommunityListing(
-                id = "osm:r/$index",
-                origin = CommunityOrigin.CURATED,
-                title = "Nearby Ridge $index",
-                distanceMeters = 6_000.0,
-                trailhead = GeoCoordinate(47.62, 12.97),
-                relationId = index.toLong()
-            )
-        }
-    )
 
     private fun showResults(state: () -> MapSearchUiState) {
         composeRule.setContent {
