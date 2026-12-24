@@ -226,6 +226,9 @@ private fun BackgroundTrackingDisclosureContent(optionLabel: String) {
             state = indicator,
             orientation = Orientation.Vertical,
             thumbColor = MaterialTheme.colorScheme.outline,
+            // Material's own 90% throws while drawing when the text gets 28 to 30dp: it is then less
+            // than the shortest thumb. At the whole track it never is, and a shorter track draws none.
+            thumbMaxLengthFraction = 1f,
             isFadeEnabled = false,
             crossAxisTrackInset = -DisclosureScrollbarOffset
         )

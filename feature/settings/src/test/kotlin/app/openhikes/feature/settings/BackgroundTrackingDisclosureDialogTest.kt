@@ -1,8 +1,9 @@
 package app.openhikes.feature.settings
 
-import androidx.compose.ui.test.SemanticsNodeInteraction
+import android.view.WindowManager
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -24,11 +25,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
- * The disclosure on a phone held sideways: Google Play requires all of it to be readable before
- * Android is asked for location all the time, so the text scrolls to its last line while *Continue*
- * and *Not Now* stay in sight.
+ * The disclosure in a short window, such as a phone held sideways: Google Play requires all of it to
+ * be readable before Android is asked for location all the time, so the text scrolls to its last line
+ * while *Continue* and *Not Now* stay in sight.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land")
@@ -36,6 +38,14 @@ import org.robolectric.annotation.GraphicsMode
 class BackgroundTrackingDisclosureDialogTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val answers = mutableListOf<String>()
+    private val dialog get() = composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE)
+    private val scrollingText get() = composeRule.onNode(hasScrollAction())
+    private val continueButton
+        get() = composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE_CONTINUE)
+    private val notNowButton
+        get() = composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE_NOT_NOW)
 
     @Test
     @Config(fontScale = 2.0f)
@@ -58,42 +68,67 @@ class BackgroundTrackingDisclosureDialogTest {
         assertScrollsToTheStepsWithTheButtonsInSight()
     }
 
-    private fun assertScrollsToTheStepsWithTheButtonsInSight() {
-        var continued = 0
-        var dismissed = 0
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                BackgroundTrackingDisclosureDialog(
-                    optionLabel = "Allow all the time",
-                    onContinue = { continued++ },
-                    onDismiss = { dismissed++ }
-                )
-            }
+    /** Material's scrollbar threw while drawing here until its thumb was allowed the whole track. */
+    @Test
+    @Config(qualifiers = "w800dp-h150dp-land")
+    fun aWindowThatLeavesTheText30dpDrawsWithTheButtonsInSight() {
+        showDisclosure()
+
+        dialog.captureToImage()
+
+        assertThat(scrollingText.getBoundsInRoot().height).isEqualTo(30.dp)
+        assertButtonsInSight()
+    }
+
+    /** As when the hiker drags a split screen's divider over the open dialog, until the text has no room left. */
+    @Test
+    fun shrinkingTheWindowOfTheOpenDialogDrawsItAtEveryHeight() {
+        showDisclosure()
+        val window = checkNotNull(ShadowDialog.getLatestDialog().window)
+
+        for (heightPx in 200 downTo 120) { // A pixel is a dp here.
+            composeRule.runOnIdle { window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, heightPx) }
+            dialog.captureToImage()
+            assertThat(scrollingText.getBoundsInRoot().height).isEqualTo((heightPx - 120).dp)
+            assertButtonsInSight()
         }
+    }
+
+    private fun assertScrollsToTheStepsWithTheButtonsInSight() {
+        showDisclosure()
         val steps = composeRule.onNodeWithText("choose “Allow all the time”", substring = true)
-        val continueButton = composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE_CONTINUE)
-        val notNowButton = composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE_NOT_NOW)
-        assertButtonInSight(continueButton)
-        assertButtonInSight(notNowButton)
+        assertButtonsInSight()
 
         steps.performScrollTo().assertIsDisplayed()
         // The rest of them, when they are taller than the dialog has room for.
-        composeRule.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        scrollingText.performTouchInput { swipeUp() }
 
         val visible = steps.getBoundsInRoot()
         val whole = steps.getUnclippedBoundsInRoot()
         assertThat(visible.bottom).isEqualTo(whole.bottom)
         assertThat(visible.height).isAtLeast(minOf(whole.height, READABLE_HEIGHT))
-        assertButtonInSight(continueButton)
-        assertButtonInSight(notNowButton)
+        assertButtonsInSight()
         notNowButton.performClick()
         continueButton.performClick()
-        assertThat(dismissed).isEqualTo(1)
-        assertThat(continued).isEqualTo(1)
+        assertThat(answers).containsExactly("not now", "continue").inOrder()
     }
 
-    private fun assertButtonInSight(button: SemanticsNodeInteraction) {
-        button.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    private fun showDisclosure() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                BackgroundTrackingDisclosureDialog(
+                    optionLabel = "Allow all the time",
+                    onContinue = { answers += "continue" },
+                    onDismiss = { answers += "not now" }
+                )
+            }
+        }
+    }
+
+    private fun assertButtonsInSight() {
+        listOf(notNowButton, continueButton).forEach { button ->
+            button.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        }
     }
 
     private companion object {
