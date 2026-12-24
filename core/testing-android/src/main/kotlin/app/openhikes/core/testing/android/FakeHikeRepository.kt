@@ -230,21 +230,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         localStateMap.update { it + (localState.hikeId to localState) }
     }
 
-    override val mapRoutes: Flow<List<HikeMapRoute>> = hikesState.map { list ->
-        list.filterNot { it.isRecording }
-            .sortedByDescending { it.dateEpochMillis }
-            .map { hike ->
-                HikeMapRoute(
-                    hikeId = hike.id,
-                    route = hike.route,
-                    tintHex = hike.tintHex,
-                    routeBorderHex = hike.routeBorderHex,
-                    routeWidthDp = hike.routeWidthDp,
-                    linePattern = hike.linePattern
-                )
-            }
-    }
-
     override val libraryLines: Flow<List<LibraryLine>> = hikesState.map { list ->
         list.filterNot { it.isRecording }
             .sortedByDescending { it.dateEpochMillis }
@@ -253,7 +238,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 if (runs.isEmpty()) {
                     null
                 } else {
-                    LibraryLine(hikeId = hike.id, tintHex = hike.tintHex, runs = runs)
+                    LibraryLine(
+                        hikeId = hike.id,
+                        tintHex = hike.tintHex,
+                        runs = runs,
+                        routeBorderHex = hike.routeBorderHex,
+                        routeWidthDp = hike.routeWidthDp,
+                        linePattern = hike.linePattern
+                    )
                 }
             }
     }
@@ -288,6 +280,19 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
 
     override fun observeHike(hikeId: HikeId): Flow<Hike?> =
         hikesState.map { list -> list.firstOrNull { it.id == hikeId } }
+
+    override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = hikesState.map { list ->
+        list.firstOrNull { it.id == hikeId && !it.isRecording && it.route.isNotEmpty() }?.let { hike ->
+            HikeMapRoute(
+                hikeId = hike.id,
+                route = hike.route,
+                tintHex = hike.tintHex,
+                routeBorderHex = hike.routeBorderHex,
+                routeWidthDp = hike.routeWidthDp,
+                linePattern = hike.linePattern
+            )
+        }
+    }.distinctUntilChanged()
 
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { map -> map[hikeId] }
 
