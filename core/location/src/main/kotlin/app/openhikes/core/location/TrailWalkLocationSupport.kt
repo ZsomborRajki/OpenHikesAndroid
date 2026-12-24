@@ -29,19 +29,23 @@ internal class TrailWalkLocationSupport(
      */
     fun syncLocationFeed(walk: TrailWalkRuntimeState): LocationRegistrationResult? {
         val desiredProfile = desiredLocationProfile(walk)
-        if (desiredProfile == null) {
-            outings.giveWalkLocationBack { locationFeed.stopUpdates() }
-            return null
-        }
-        if (outings.claim != RecordingClaim.NONE) return null
-        return outings.takeWalkLocation { isOwn ->
-            val currentProfile = locationFeed.activeProfile.value
-            when {
-                !isOwn || currentProfile == null -> locationFeed.startUpdates(desiredProfile)
-                currentProfile != desiredProfile -> locationFeed.updateProfile(desiredProfile)
-                locationFeed.isLocationOff.value -> LocationRegistrationResult.LocationOff
-                else -> LocationRegistrationResult.Registered
+        return when {
+            desiredProfile == null -> {
+                outings.giveWalkLocationBack { locationFeed.stopUpdates() }
+                null
             }
+            outings.claim != RecordingClaim.NONE -> null
+            else -> outings.takeWalkLocation { isOwn -> request(desiredProfile, isOwn) }
+        }
+    }
+
+    private fun request(profile: RecordingEnergyProfile, isOwn: Boolean): LocationRegistrationResult {
+        val currentProfile = locationFeed.activeProfile.value
+        return when {
+            !isOwn || currentProfile == null -> locationFeed.startUpdates(profile)
+            currentProfile != profile -> locationFeed.updateProfile(profile)
+            locationFeed.isLocationOff.value -> LocationRegistrationResult.LocationOff
+            else -> LocationRegistrationResult.Registered
         }
     }
 

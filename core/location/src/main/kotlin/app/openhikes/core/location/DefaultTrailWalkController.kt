@@ -977,31 +977,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         now: Long,
         serviceRunning: Boolean = false
     ): WalkActivation {
-        clock.hold(HikeClockUse.FOLLOWING)
-        // A walk, however it starts, replaces an arrival waiting to be confirmed.
-        val wasArriving = runtime.arrivingHike != null
-        if (wasArriving) giveUpAlarm.cancel()
-        arrivalGiveUpJob?.cancel()
-        arrivalGiveUpJob = null
-        runtime.clearArrival()
-        var isStored = false
-        try {
-            isStored = runtime.persistMilestone(record, now)
-        } finally {
-            // Also when the start was cancelled meanwhile, as by the closing of the hike's sheet.
-            if (!isStored) letGoOfUnstoredWalkLocked(wasArriving, now)
-        }
-        if (!isStored) {
-            if (byHand) runtime.signal(ActivityHaptic.FAILED)
-            publishFlowsLocked(now)
-            return WalkActivation.NOT_STARTED
-        }
-        if (!outings.mayWalk()) {
-            withContext(NonCancellable) {
-                rollbackFailedActivationLocked(record, hike, profile, registration = null, byHand = false, now)
-            }
-            return WalkActivation.NOT_STARTED
-        }
+        if (!storeFirstCheckpointLocked(record, hike, profile, byHand, now)) return WalkActivation.NOT_STARTED
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
@@ -1028,6 +1004,40 @@ internal class DefaultTrailWalkController @Inject constructor(
             // The walk was taken back off disk: for a start by hand, it never began.
             else -> if (byHand) WalkActivation.NOT_STARTED else WalkActivation.SERVICE_REFUSED
         }
+    }
+
+    /** Whether [record] is on disk and may begin; if not, nothing of it is left there. */
+    private suspend fun storeFirstCheckpointLocked(
+        record: TrailWalkRecord,
+        hike: Hike,
+        profile: RouteProfile,
+        byHand: Boolean,
+        now: Long
+    ): Boolean {
+        clock.hold(HikeClockUse.FOLLOWING)
+        // A walk, however it starts, replaces an arrival waiting to be confirmed.
+        val wasArriving = runtime.arrivingHike != null
+        if (wasArriving) giveUpAlarm.cancel()
+        arrivalGiveUpJob?.cancel()
+        arrivalGiveUpJob = null
+        runtime.clearArrival()
+        var isStored = false
+        try {
+            isStored = runtime.persistMilestone(record, now)
+        } finally {
+            // Also when the start was cancelled meanwhile, as by the closing of the hike's sheet.
+            if (!isStored) letGoOfUnstoredWalkLocked(wasArriving, now)
+        }
+        val mayBegin = isStored && outings.mayWalk()
+        if (!isStored) {
+            if (byHand) runtime.signal(ActivityHaptic.FAILED)
+            publishFlowsLocked(now)
+        } else if (!mayBegin) {
+            withContext(NonCancellable) {
+                rollbackFailedActivationLocked(record, hike, profile, registration = null, byHand = false, now)
+            }
+        }
+        return mayBegin
     }
 
     /** No walk came of a start: lets go of the clock, and of the service and GPS an arrival had running for it. */

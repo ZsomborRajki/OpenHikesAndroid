@@ -53,12 +53,7 @@ internal fun launchRecordingEngine(
     val notificationController = notificationController(notificationPoster, clock)
     val powerMonitor = LocalFakeDevicePowerMonitor()
     val reminderNotifier = LocalFakeHikeReminderNotifier()
-    val reminderController = DefaultHikeReminderController(
-        notifier = reminderNotifier,
-        userSettingsRepository = userSettingsRepository,
-        clock = hikeClock,
-        applicationScope = scope
-    )
+    val reminderController = DefaultHikeReminderController(reminderNotifier, userSettingsRepository, hikeClock, scope)
     val journal = TrackJournal(
         directory = journalDir,
         clock = hikeClock,

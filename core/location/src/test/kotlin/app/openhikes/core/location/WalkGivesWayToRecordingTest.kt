@@ -246,22 +246,20 @@ class WalkGivesWayToRecordingTest {
      * The process is ended whatever comes of [test]: a recording left running keeps the test's clock
      * going for ever, and a failure would never be told.
      */
-    private fun inApp(
-        journalDir: File = tempFolder.newFolder(),
-        test: suspend TestScope.(HikeReminderLaunch) -> Unit
-    ) = runTest {
-        val app = HikeReminderLaunch(
-            dispatcher = StandardTestDispatcher(testScheduler),
-            journalDir = journalDir,
-            clock = clock,
-            library = trails,
-            recordings = recordings
-        )
-        try {
-            app.openShell()
-            test(app)
-        } finally {
-            app.end()
+    private fun inApp(journalDir: File = tempFolder.newFolder(), test: suspend TestScope.(HikeReminderLaunch) -> Unit) =
+        runTest {
+            val app = HikeReminderLaunch(
+                dispatcher = StandardTestDispatcher(testScheduler),
+                journalDir = journalDir,
+                clock = clock,
+                library = trails,
+                recordings = recordings
+            )
+            try {
+                app.openShell()
+                test(app)
+            } finally {
+                app.end()
+            }
         }
-    }
 }
