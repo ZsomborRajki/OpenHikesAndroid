@@ -203,7 +203,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
-    TemporaryLibraryNoticeHost(shellViewModel.temporaryLibraryChrome)
+    LibraryNoticeHosts(shellViewModel.libraryNoticeChrome, state.activityCapsuleDialogs.isStartLost)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
