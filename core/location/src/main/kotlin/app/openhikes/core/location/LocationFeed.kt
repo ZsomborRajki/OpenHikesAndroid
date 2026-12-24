@@ -49,8 +49,9 @@ sealed interface LocationRegistrationResult {
  *
  * The one-shot lookups answer with positions that are sent on: as the place a forecast is for, or
  * the map around the hiker. So none of them gives a location that has to stay on the phone
- * ([LocationsKeptOnPhone]); to them it is as if the phone did not know it. A lookup of a new one ends
- * with `null` when the hiker leaves the app.
+ * ([LocationsKeptOnPhone]); to them it is as if the phone did not know it. [requestCurrentCoordinate]
+ * and [requestFreshCoordinate] look only while OpenHikes is on screen: asked before, they wait for it,
+ * and they end with `null` when the hiker leaves.
  */
 interface LocationFeed {
     val permissionStatus: StateFlow<LocationPermissionStatus>

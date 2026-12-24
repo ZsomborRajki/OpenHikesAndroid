@@ -304,7 +304,12 @@ class BackgroundTrailTracker @Inject constructor(
             .distinctUntilChanged()
             .catch { }
             .collect { isOn ->
+                // The hiker turned the feature off, so a check near the trail ends at once, as with Not
+                // Now, however long storing that takes. A walk the arrival has become is theirs, and goes on.
+                if (!isOn) trailWalkController.dismissArrival()
                 update { current ->
+                    // And once a fix being judged meanwhile is done with, which can have begun a check.
+                    if (!isOn) trailWalkController.dismissArrival()
                     val switched = current.switched(isOn).withAccess(accessSource.current(), allowancesSource.current())
                     val opened = trailWalkController.openedTrail.value
                     if (isOn && !current.isSwitchOn && opened != null) {
@@ -313,9 +318,6 @@ class BackgroundTrailTracker @Inject constructor(
                         switched
                     }
                 }
-                // The hiker turned the feature off, so the check ends too, as with Not Now. A walk the
-                // arrival has become is theirs, and goes on.
-                if (!isOn) trailWalkController.dismissArrival()
             }
     }
 
@@ -361,7 +363,7 @@ class BackgroundTrailTracker @Inject constructor(
             .collect { hikeId -> if (libraryStorage.isDurable()) update { it.walkStarted(hikeId) } }
     }
 
-    private suspend fun update(transform: (TrailArming) -> TrailArming) {
+    private suspend fun update(transform: suspend (TrailArming) -> TrailArming) {
         mutex.withLock { setLocked(transform(armingFlow.value)) }
     }
 

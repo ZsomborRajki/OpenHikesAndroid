@@ -269,11 +269,13 @@ internal class AndroidLocationFeed internal constructor(
         }
     }
 
-    override suspend fun requestFreshCoordinate(): GeoCoordinate? = freshLastKnownCoordinate() ?: fetchFreshFix()
+    override suspend fun requestFreshCoordinate(): GeoCoordinate? = keptOnPhone.whileAppIsOpen {
+        freshLastKnownCoordinate() ?: fetchFreshFix()
+    }
 
-    override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
+    override suspend fun requestCurrentCoordinate(): GeoCoordinate? = keptOnPhone.whileAppIsOpen {
         keptOnPhone.awaitSettings()
-        return lastKnownCoordinate() ?: fetchFreshFix()
+        lastKnownCoordinate() ?: fetchFreshFix()
     }
 
     private suspend fun fetchFreshFix(): GeoCoordinate? {

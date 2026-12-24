@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
@@ -15,8 +16,11 @@ import app.openhikes.core.model.UserSettings
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -145,6 +149,32 @@ class AndroidLocationFeedKeptOnPhoneTest {
         assertThat(answer.await()).isNull()
     }
 
+    /** The hiker is gone again before the settings are read; the shell waits for those in a step of its own. */
+    @Test
+    fun aLookupThatWaitedForTheSettingsNeverStartsWithTheAppClosed() = runTest {
+        val read = CompletableDeferred<Unit>()
+        val feed = feed(tracking = false, settingsRead = read)
+        keptOnPhone.onAppForegrounded()
+        val lookup = async { feed.requestCurrentCoordinate() }
+        val launchLookup = async { feed.freshLastKnownCoordinate() ?: feed.requestFreshCoordinate() }
+        runCurrent()
+
+        keptOnPhone.onAppBackgrounded()
+        read.complete(Unit)
+        runCurrent()
+
+        assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER)).isEmpty()
+        assertThat(lookup.await()).isNull()
+
+        // The one only asked for since then looks once the hiker is back.
+        keptOnPhone.onAppForegrounded()
+        runCurrent()
+        assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER)).hasSize(1)
+        shadowLocationManager.simulateLocation(locationAt(HERE))
+        ShadowLooper.idleMainLooper()
+        assertThat(launchLookup.await()).isEqualTo(HERE)
+    }
+
     @Test
     fun aFixMayLeaveOnlyWhenMeasuredWithTheAppOpen() = runTest {
         val feed = feed(tracking = true)
@@ -203,8 +233,14 @@ class AndroidLocationFeedKeptOnPhoneTest {
         assertThat(feed.freshLastKnownCoordinate()).isNull()
     }
 
-    private fun TestScope.feed(tracking: Boolean): AndroidLocationFeed {
-        val settings = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = tracking))
+    private fun TestScope.feed(
+        tracking: Boolean,
+        settingsRead: Deferred<Unit> = CompletableDeferred(Unit)
+    ): AndroidLocationFeed {
+        val stored = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = tracking))
+        val settings = object : UserSettingsRepository by stored {
+            override val userSettings = stored.userSettings.onStart { settingsRead.await() }
+        }
         keptOnPhone = LocationsKeptOnPhone(settings, clock, backgroundScope)
         runCurrent()
         return AndroidLocationFeed(app, HikeClock(clock), keptOnPhone)

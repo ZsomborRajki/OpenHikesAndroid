@@ -19,23 +19,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Android may answer `getCurrentLocation` with a location it already had, up to half a minute old by
  * its source: one [BackgroundTrailTracker] was given just before the app was opened, too. Such a one
- * is not passed on ([LocationsKeptOnPhone]); the next one measured is. Either way it looks only for
- * as long as OpenHikes is on screen.
+ * is not passed on ([LocationsKeptOnPhone]); the next one measured is.
  */
 internal class OneShotLocation(
     private val executor: Executor,
     private val registrar: LocationUpdateRegistrar,
     private val keptOnPhone: LocationsKeptOnPhone
 ) {
-    /**
-     * Where the phone is, or `null` when Android finds no location, or none that may leave the phone
-     * in time, or the hiker leaves the app first.
-     */
-    suspend fun find(manager: LocationManager, provider: String, access: LocationPermissionStatus): Location? =
-        keptOnPhone.untilAppLeaves {
-            val answer = currentLocation(manager, provider)
-            if (answer != null && keptOnPhone.keeps(answer)) nextLocation(provider, access) else answer
-        }
+    /** Where the phone is, or `null` when Android finds no location, or none that may leave the phone in time. */
+    suspend fun find(manager: LocationManager, provider: String, access: LocationPermissionStatus): Location? {
+        val answer = currentLocation(manager, provider)
+        return if (answer != null && keptOnPhone.keeps(answer)) nextLocation(provider, access) else answer
+    }
 
     @SuppressLint("MissingPermission")
     private suspend fun currentLocation(manager: LocationManager, provider: String): Location? =

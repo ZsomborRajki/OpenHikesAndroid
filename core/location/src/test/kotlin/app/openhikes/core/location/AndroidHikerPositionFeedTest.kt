@@ -54,6 +54,9 @@ class AndroidHikerPositionFeedTest {
         override fun monotonicMillis(): Long = SystemClock.elapsedRealtime()
     }
 
+    /** Its background scope is the privacy gate's, and ends with the test. */
+    private val testScope = TestScope(UnconfinedTestDispatcher())
+
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -62,11 +65,11 @@ class AndroidHikerPositionFeedTest {
         shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
         shadowSensorManager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
         permissionFeed = LocalFakeLocationFeed()
-        feed = AndroidHikerPositionFeed(app, permissionFeed, nothingKeptOnPhone(clock))
+        feed = AndroidHikerPositionFeed(app, permissionFeed, nothingKeptOnPhone(clock, testScope.backgroundScope))
     }
 
     @Test
-    fun deniedAccessShowsNoDotAndNeverListensForLocation() = runTest {
+    fun deniedAccessShowsNoDotAndNeverListensForLocation() = testScope.runTest {
         permissionFeed.setPermission(LocationPermissionStatus.DENIED)
         val (collected, job) = collectPositions()
 
@@ -78,7 +81,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun fusedFixesBecomePositionsAndListeningStopsWhenTheMapStopsCollecting() = runTest {
+    fun fusedFixesBecomePositionsAndListeningStopsWhenTheMapStopsCollecting() = testScope.runTest {
         val (collected, job) = collectPositions()
 
         shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 6f))
@@ -96,7 +99,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun lastKnownLocationShowsTheDotBeforeTheFirstLiveFix() = runTest {
+    fun lastKnownLocationShowsTheDotBeforeTheFirstLiveFix() = testScope.runTest {
         shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 30f))
         val (collected, job) = collectPositions()
 
@@ -109,7 +112,7 @@ class AndroidHikerPositionFeedTest {
 
     /** The map follows the dot, and fetches what it shows there. */
     @Test
-    fun aFixTheArrivalCheckGotIsNotShownAndTheNextOneIs() = runTest(UnconfinedTestDispatcher()) {
+    fun aFixTheArrivalCheckGotIsNotShownAndTheNextOneIs() = testScope.runTest {
         val settings = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = true))
         val keptOnPhone = LocationsKeptOnPhone(settings, clock, backgroundScope)
         feed = AndroidHikerPositionFeed(ApplicationProvider.getApplicationContext(), permissionFeed, keptOnPhone)
@@ -128,7 +131,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun anHoursOldCachedFixIsNotShownAsTheHikersPosition() = runTest {
+    fun anHoursOldCachedFixIsNotShownAsTheHikersPosition() = testScope.runTest {
         shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 6f))
         ShadowSystemClock.advanceBy(Duration.ofHours(2))
         val (collected, job) = collectPositions()
@@ -143,7 +146,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun aCachedFixFromHalfAMinuteAgoStillShowsTheDot() = runTest {
+    fun aCachedFixFromHalfAMinuteAgoStillShowsTheDot() = testScope.runTest {
         shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 12f))
         ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
         val (collected, job) = collectPositions()
@@ -155,7 +158,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun approximateAccessStillShowsTheHikerThroughTheNetworkProvider() = runTest {
+    fun approximateAccessStillShowsTheHikerThroughTheNetworkProvider() = testScope.runTest {
         permissionFeed.setPermission(LocationPermissionStatus.GRANTED_COARSE)
         shadowLocationManager.setProviderEnabled(LocationManager.NETWORK_PROVIDER, true)
         val (collected, job) = collectPositions()
@@ -171,7 +174,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun compassHeadingIsCorrectedFromMagneticToTrueNorth() = runTest {
+    fun compassHeadingIsCorrectedFromMagneticToTrueNorth() = testScope.runTest {
         val sensor = SensorBuilder.newBuilder().setType(Sensor.TYPE_ROTATION_VECTOR).build()
         shadowSensorManager.addSensor(sensor)
         val (collected, job) = collectPositions()
@@ -196,7 +199,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun compassJitterBelowThreeDegreesDoesNotRedrawTheDot() = runTest {
+    fun compassJitterBelowThreeDegreesDoesNotRedrawTheDot() = testScope.runTest {
         val sensor = SensorBuilder.newBuilder().setType(Sensor.TYPE_ROTATION_VECTOR).build()
         shadowSensorManager.addSensor(sensor)
         val (collected, job) = collectPositions()
@@ -222,7 +225,7 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
-    fun withoutACompassATrustedWalkingCourseBecomesTheHeading() = runTest {
+    fun withoutACompassATrustedWalkingCourseBecomesTheHeading() = testScope.runTest {
         val (collected, job) = collectPositions()
 
         shadowLocationManager.simulateLocation(

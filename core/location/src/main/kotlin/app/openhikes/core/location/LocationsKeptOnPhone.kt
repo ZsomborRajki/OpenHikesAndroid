@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -88,10 +87,11 @@ class LocationsKeptOnPhone @Inject constructor(
     /**
      * What [lookup] finds, or `null` as soon as OpenHikes goes off screen, which ends it: with the app
      * closed only the arrival check uses location, and with the switch on what a lookup found then
-     * could not be used either. One begun just before the app comes on screen goes on.
+     * could not be used either. One asked for with the app closed waits until it is open.
      */
-    suspend fun <T : Any> untilAppLeaves(lookup: suspend () -> T?): T? {
-        val left = openedAtMillis.dropWhile { it == null }.filter { it == null }.map<Long?, T?> { null }
+    suspend fun <T : Any> whileAppIsOpen(lookup: suspend () -> T?): T? {
+        openedAtMillis.filterNotNull().first()
+        val left = openedAtMillis.filter { it == null }.map<Long?, T?> { null }
         return merge(flow { emit(lookup()) }, left).first()
     }
 

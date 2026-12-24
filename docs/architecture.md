@@ -843,8 +843,10 @@ decision diverges them:
   and `HikerPositionFeed` ask it, so a caller that sends a position on gets none
   of those, and waits for a fix. `LocationFeed.fixes` carry the arrival check's
   own, so whoever sends one on with no hike under way asks `mayLeavePhone`. A
-  lookup ends when the app goes off screen; the launch forecast then waits for
-  the first position the map shows.
+  lookup runs only while the app is on screen: asked for before, it waits, and it
+  ends when the hiker leaves. The launch forecast then waits for the first
+  position the map shows, and Trail Maker's open stop search looks again on the
+  return.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.
