@@ -41,6 +41,16 @@ class MapRouteOverlayTest {
     }
 
     @Test
+    fun aStandInIsNeverEqualToTheFullRouteItLooksLike() {
+        val route = sampleOverlay(RouteLinePattern.DOTTED)
+        val standIn = route.copy(isStandIn = true)
+
+        assertThat(standIn).isNotEqualTo(route)
+        assertThat(standIn.copy(tintHex = "#D85A17").isStandIn).isTrue()
+        assertThat(standIn.copy(isStandIn = false)).isEqualTo(route)
+    }
+
+    @Test
     fun directionalAndArrowheadsRenderChevronsWithDistinctLineVisibilityAndTintContrast() {
         val directionalPlan = buildWalkedRouteRenderPlan(
             sampleOverlay(

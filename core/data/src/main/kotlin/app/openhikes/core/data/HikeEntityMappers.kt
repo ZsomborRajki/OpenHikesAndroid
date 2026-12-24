@@ -18,12 +18,16 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.PhotoMatchEvidence
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
 internal fun HikeEntity.toSummary(localState: HikeLocalStateEntity?, walkCount: Int = 0): HikeSummary = HikeSummary(
@@ -192,19 +196,17 @@ internal fun TrailPoint.toEntity(hikeIdValue: String, sortOrder: Int): TrailPoin
     createdAtEpochMillis = createdAtEpochMillis
 )
 
-internal fun List<HikeMapRouteChunkRow>.toMapRoutes(): List<HikeMapRoute> {
-    if (isEmpty()) return emptyList()
-    val grouped = LinkedHashMap<String, MutableList<HikeMapRouteChunkRow>>()
-    for (row in this) {
-        grouped.getOrPut(row.hikeId) { ArrayList() }.add(row)
-    }
-    return grouped.values.map { chunks ->
-        val first = chunks.first()
+/**
+ * The one hike whose stored route these rows are, in order, or `null` for no rows. Room reads them
+ * again after a write to any hike; rows that came back the same are not decoded again.
+ */
+internal fun Flow<List<HikeMapRouteChunkRow>>.toMapRoute(
+    decode: (List<ByteArray>) -> List<RouteCoordinate> = RouteBlobCodec::decodeChunksOrEmpty
+): Flow<HikeMapRoute?> = distinctUntilChanged().map { rows ->
+    rows.firstOrNull()?.let { first ->
         HikeMapRoute(
             hikeId = HikeId(first.hikeId),
-            route = RouteBlobCodec.decodeChunksOrEmpty(
-                chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob }
-            ),
+            route = decode(rows.map { it.chunkBlob }),
             tintHex = first.tintHex,
             routeBorderHex = first.routeBorderHex,
             routeWidthDp = first.routeWidthDp,
