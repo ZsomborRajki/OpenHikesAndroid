@@ -336,6 +336,19 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     opened. Without room for both copies, which may share this phone's storage,
     the backup is written straight into the document. If the room is gone by the
     time the copy is due, the backup fails and the older file stays.
+  - A picked document, a GPX or archive export included, counts as written only
+    once it is synced (`ExportDocumentWriter`): Android takes what is written to
+    a file before it has found room for it, and reports a full phone only to a
+    sync. Of its errors, only those that mean that the document cannot be synced
+    at all are passed over, as for the pipe of a cloud app. A provider that has
+    not answered the sync after ten minutes counts as failed. Its document alone
+    is not deleted, even if the answer comes a moment later: it may be whole, and
+    the deletion could wait just as long.
+  - Such a document is held until it is closed after all, which the app no longer
+    waits for. Until then another save to it fails before anything is opened,
+    whatever is saved: many providers store a document once it is closed, and the
+    older backup could replace one already reported as saved. One
+    `ExportDocumentWriter` serves the whole app for that reason.
 
 ## Health Connect (`:core:data`)
 

@@ -11,6 +11,10 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.Executor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import org.robolectric.Robolectric
 
 /** Another app's documents provider with one document, asked through the real `ContentResolver`. */
@@ -81,5 +85,16 @@ internal class TestDocumentsProvider : DocumentsProvider() {
                     writePermission = Manifest.permission.MANAGE_DOCUMENTS
                 }
             ).get()
+    }
+}
+
+/**
+ * Stores and closes a document for [ExportDocumentWriter] at the moment its time runs out: too late to
+ * count, and before the writer goes on to clean up.
+ */
+internal fun TestScope.justTooLate() = Executor { task ->
+    launch {
+        delay(ExportDocumentWriter.SYNC_LIMIT)
+        task.run()
     }
 }
