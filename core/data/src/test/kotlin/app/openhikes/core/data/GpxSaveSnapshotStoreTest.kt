@@ -149,7 +149,9 @@ class GpxSaveSnapshotStoreTest {
             shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { throw failure }
             store.prepare(hike, requestId).getOrThrow()
 
-            assertThat(store.write(requestId, uri.toString()).exceptionOrNull()).isSameInstanceAs(failure)
+            val error = store.write(requestId, uri.toString()).exceptionOrNull()
+            assertThat(error).isInstanceOf(IOException::class.java)
+            assertThat(generateSequence(error) { it.cause }.last()).isSameInstanceAs(failure)
         }
 
         assertThat(empty.exists()).isFalse()

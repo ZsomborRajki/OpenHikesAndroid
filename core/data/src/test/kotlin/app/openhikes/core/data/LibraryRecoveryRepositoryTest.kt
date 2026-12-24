@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.ArchivedPhoto
@@ -35,6 +36,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -167,6 +169,27 @@ class LibraryRecoveryRepositoryTest {
             assertThat(snapshot()).isEqualTo(originals)
             assertThat(launch.recovery?.hasRetainedLibrary()).isFalse()
         }
+    }
+
+    @Test
+    fun aFileProviderThatFailsLeavesTheOriginalsAndTheNextTryCanStart() = runTest {
+        seedLibraryThenDamage(portable)
+        val repository = repository(
+            openLibrary(),
+            AndroidLibraryArchiveFileIo(context, StandardTestDispatcher(testScheduler))
+        )
+        val originals = snapshot()
+        val resolver = shadowOf(context.contentResolver)
+        for (failure in TestDocumentsProvider.failures()) {
+            resolver.registerInputStreamSupplier(Uri.parse(BACKUP_URI)) { throw failure }
+
+            assertThat(recover(repository)).isEqualTo(LibraryRecoveryState.Failed(LibraryBackupFailure.UNREADABLE))
+
+            assertThat(snapshot()).isEqualTo(originals)
+        }
+
+        resolver.registerInputStreamSupplier(Uri.parse(BACKUP_URI)) { backup(hike("restored")).inputStream() }
+        assertThat(recover(repository)).isInstanceOf(LibraryRecoveryState.Ready::class.java)
     }
 
     /** Both use one folder, and the launch's own look at what an earlier process left can come at any time. */
