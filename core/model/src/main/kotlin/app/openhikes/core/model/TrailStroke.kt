@@ -10,6 +10,10 @@ class TrailStroke(coordinates: List<GeoCoordinate>, reachMeters: Double) {
     val isLine get() = lengthMeters >= reachMeters
     val followsPaths get() = reachMeters <= MAX_REACH
 
+    /** Whether a finger at one of the two spots means the other. */
+    internal fun reaches(spot: GeoCoordinate, other: GeoCoordinate) =
+        RouteGeometry.distanceMeters(spot, other) <= reachMeters
+
     internal fun samples(): List<GeoCoordinate> {
         val profile = RouteProfile.from(coordinates.strokeRoute())
         val count = (lengthMeters / reachMeters).roundToInt().coerceIn(1, MAX_SAMPLES - 1)
