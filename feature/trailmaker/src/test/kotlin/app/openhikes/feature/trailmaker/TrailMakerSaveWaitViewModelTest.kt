@@ -12,6 +12,7 @@ import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStroke
+import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -263,6 +264,58 @@ class TrailMakerSaveWaitViewModelTest {
         assertThat(hikes.hikes.first()).isEmpty()
 
         answers.getValue(unanswered).complete(Unit)
+        runCurrent()
+        assertThat(savedLine().count { it == bend }).isEqualTo(2)
+    }
+
+    @Test
+    fun aSaveRightAfterTheTravelModeChangedWaitsForTheLastLeg() = runTest(testDispatcher) {
+        saveWaitsForTheLastLegAfter { it.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING)) }
+    }
+
+    @Test
+    fun aSaveRightAfterFollowPathsWentOffAndOnWaitsForTheLastLeg() = runTest(testDispatcher) {
+        saveWaitsForTheLastLegAfter {
+            it.onAction(TrailMakerAction.ToggleSnapToPaths(false))
+            it.onAction(TrailMakerAction.ToggleSnapToPaths(true))
+        }
+    }
+
+    /**
+     * [askAgain] has every leg asked for once more, while the request it cancels for the last one is
+     * still finishing. The end of that old request is no answer for the leg.
+     */
+    private suspend fun TestScope.saveWaitsForTheLastLegAfter(askAgain: (TrailMakerViewModel) -> Unit) {
+        val beyond = TrailWaypoint.at(GeoCoordinate(47.7360, 12.8320), name = "Summit", id = "c")
+        drafts.saveDraft(StoredTrailDraft(waypoints = listOf(start, end, beyond)))
+        val first = TrailLegEnds.between(start, end)
+        val last = TrailLegEnds.between(end, beyond)
+        val stillFinishing = CompletableDeferred<Unit>()
+        router.handler = { ends, _ ->
+            if (ends == last) finishOnlyAfter(stillFinishing)
+            TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+        }
+        val maker = openMaker()
+        assertThat(maker.uiState.value.isRouting).isTrue()
+
+        val answers = mapOf(first to CompletableDeferred<Unit>(), last to CompletableDeferred())
+        val bend = GeoCoordinate(47.7320, 12.8340)
+        router.handler = { ends, _ ->
+            answers.getValue(ends).await()
+            TrailLegRoute(listOf(ends.start, bend, ends.end), distanceMeters = 1_000.0, snap = TrailLegSnap.Snapped)
+        }
+        askAgain(maker)
+        runCurrent()
+        stillFinishing.complete(Unit)
+        runCurrent()
+        answers.getValue(first).complete(Unit)
+        runCurrent()
+        save(maker)
+
+        assertThat(maker.uiState.value.isSaving).isTrue()
+        assertThat(hikes.hikes.first()).isEmpty()
+
+        answers.getValue(last).complete(Unit)
         runCurrent()
         assertThat(savedLine().count { it == bend }).isEqualTo(2)
     }
