@@ -148,6 +148,14 @@
     <string name="settings_restore_error_too_large">Cette sauvegarde est trop volumineuse pour être restaurée. Libérez de l’espace, puis réessayez.</string>
     <string name="settings_restore_error_unreadable">Impossible de lire cette sauvegarde. Elle est peut-être endommagée ou incomplète.</string>
     <string name="settings_restore_error_save">Toutes les randonnées restaurées n’ont pas pu être enregistrées. Vérifiez l’espace disponible, puis restaurez à nouveau pour ajouter le reste.</string>
+    <string name="settings_backup_keep_open">Gardez OpenHikes ouvert jusqu’à la fin.</string>
+    <string name="settings_backup_interrupted_title">Sauvegarde inachevée</string>
+    <string name="settings_restore_interrupted_title">Restauration inachevée</string>
+    <string name="settings_backup_interrupted">La dernière sauvegarde de votre bibliothèque ne s’est pas terminée, car OpenHikes a été fermé.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes n’a pas modifié l’ancien fichier que vous aviez choisi de remplacer.</string>
+    <string name="settings_backup_may_be_incomplete">Si « %1$s » existe encore, il est peut-être incomplet. Ne vous y fiez pas.</string>
+    <string name="settings_backup_interrupted_again">Refaites une sauvegarde et gardez OpenHikes ouvert jusqu’à la fin.</string>
+    <string name="settings_restore_interrupted">La dernière restauration de votre bibliothèque ne s’est pas terminée, car OpenHikes a été fermé. Restaurez à nouveau la même sauvegarde pour ajouter les randonnées manquantes et gardez OpenHikes ouvert jusqu’à la fin.</string>
     <string name="settings_remove_recovery_files">Supprimer les fichiers d’origine de la bibliothèque</string>
     <string name="settings_recovery_files_summary">Ces fichiers ont été conservés lors de la récupération de votre bibliothèque à partir d’une sauvegarde.</string>
     <string name="settings_remove_recovery_confirm">Supprimer définitivement les bases de données et les photos d’origine mises de côté lors de la récupération ?</string>

@@ -83,6 +83,7 @@ import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeTrailAnalysis
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.LibraryRecoveryState
@@ -542,13 +543,17 @@ class MapShellViewModel internal constructor(
     /** Whether to tell the hiker that the phone has no storage left, whichever way the library opened. */
     val showsFullPhoneNotice: StateFlow<Boolean> = fullPhoneNotice.asStateFlow()
     val canRecoverLibrary: StateFlow<Boolean> = recoverableLibrary.asStateFlow()
-    internal val temporaryLibraryChrome = TemporaryLibraryChrome(
-        showsNotice = showsTemporaryLibraryNotice,
-        isPhoneFull = showsFullPhoneNotice,
-        canRecover = canRecoverLibrary,
-        recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
-        onSourcePicked = ::onRecoverySourcePicked,
-        onDismiss = ::onDismissTemporaryLibraryNotice
+    internal val libraryNoticeChrome = LibraryNoticeChrome(
+        temporaryLibrary = TemporaryLibraryChrome(
+            showsNotice = showsTemporaryLibraryNotice,
+            isPhoneFull = showsFullPhoneNotice,
+            canRecover = canRecoverLibrary,
+            recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
+            onSourcePicked = ::onRecoverySourcePicked,
+            onDismiss = ::onDismissTemporaryLibraryNotice
+        ),
+        transfer = libraryBackupRepository?.state ?: MutableStateFlow(LibraryBackupState.Idle),
+        onDismissInterruptedTransfer = { libraryBackupRepository?.dismissOutcome() }
     )
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
@@ -571,6 +576,7 @@ class MapShellViewModel internal constructor(
         // whether or not this launch opens it; this process's are in use. So do the photos of its
         // Add Place forms, once none of those can come back (sweepAbandonedPlacePhotos).
         communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
+        libraryBackupRepository?.checkUnfinished()
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
             if (!hasCameraMoved) {

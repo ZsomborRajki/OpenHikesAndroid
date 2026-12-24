@@ -128,7 +128,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   viewpoint, which says roughly where the hiker has been, the trail Background
   Trail Tracking is armed for, `datastore/armed_trail.pb`, and the last weather
   reading and the last severe-weather warning a notification was posted for,
-  `weather_last_reading*.json`) in `Context.noBackupFilesDir` (or cache dir where
+  `weather_last_reading*.json`, and the library backup or restore under way,
+  `library_transfer.json`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
   OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one
@@ -294,6 +295,32 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     bytes, and total decompressed bytes, also capped by free space. Records go
     through `LibraryArchiveSanitizer`, which applies GPX import's text, point,
     and coordinate bounds.
+  - Nothing keeps the process running for a backup or restore: Android may end
+    the app in the background, and no foreground service type is declared for
+    it. `LibraryTransferJournal` instead writes what the next launch is to say
+    to `noBackupFilesDir/library_transfer.json` before the document is opened,
+    and strikes it off with the outcome. A record found at
+    the next launch that opens the library is a transfer that never finished,
+    and the shell says so (`InterruptedLibraryTransferHost`), at each launch
+    until the hiker dismisses it. A recording that never began is said first.
+  - That launch only reads its own record. It deletes nothing where the hiker
+    saves backups, not even an empty file: a folder kept in step with another
+    device can put that device's whole backup in the place of the cut-off one,
+    under the name the save dialog offers on both, and Android has no way to
+    delete a document only if it is still what was looked at. It asks no
+    provider either, so the file is named as it was called when the backup
+    began, and nobody waits for an answer. Nor does it tell the hiker to delete
+    that file, which may be their next backup by then. It does clear what the
+    app staged in its own cache, also when the library could not be opened.
+    While the app runs, a backup that
+    fails deletes the file it opened, as it is still in the middle of writing it.
+  - Opening a picked document empties it, so a backup that replaces a file is
+    built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
+    and copied over it only then, from a stream opened before the document is.
+    The record calls the older file unchanged only until just before it is
+    opened. Without room for both copies, which may share this phone's storage,
+    the backup is written straight into the document. If the room is gone by the
+    time the copy is due, the backup fails and the older file stays.
 
 ## Health Connect (`:core:data`)
 

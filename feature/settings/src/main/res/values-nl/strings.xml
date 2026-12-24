@@ -137,6 +137,14 @@
     <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
     <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
     <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
+    <string name="settings_backup_keep_open">Houd OpenHikes open tot het klaar is.</string>
+    <string name="settings_backup_interrupted_title">Reservekopie niet voltooid</string>
+    <string name="settings_restore_interrupted_title">Herstel niet voltooid</string>
+    <string name="settings_backup_interrupted">De laatste reservekopie van je bibliotheek is niet voltooid omdat OpenHikes werd gesloten.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes heeft het oudere bestand dat je wilde vervangen, niet gewijzigd.</string>
+    <string name="settings_backup_may_be_incomplete">Als ‘%1$s’ er nog is, is het bestand mogelijk onvolledig. Vertrouw er niet op.</string>
+    <string name="settings_backup_interrupted_again">Maak opnieuw een reservekopie en houd OpenHikes open tot het klaar is.</string>
+    <string name="settings_restore_interrupted">Het laatste herstel van je bibliotheek is niet voltooid omdat OpenHikes werd gesloten. Herstel dezelfde reservekopie opnieuw om ontbrekende wandelingen toe te voegen en houd OpenHikes open tot het klaar is.</string>
     <string name="settings_remove_recovery_files">Oorspronkelijke bibliotheekbestanden verwijderen</string>
     <string name="settings_recovery_files_summary">Deze bestanden zijn bewaard toen je de bibliotheek met een reservekopie herstelde.</string>
     <string name="settings_remove_recovery_confirm">De oorspronkelijke databases en foto’s die bij het herstellen zijn bewaard definitief verwijderen?</string>

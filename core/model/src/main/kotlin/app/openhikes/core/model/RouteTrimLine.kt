@@ -72,6 +72,9 @@ class RouteTrimLine private constructor(
     val totalMeters: Double
         get() = profile.totalDistanceMeters
 
+    /** The points with a time, so that a handle's time is looked up without walking an untimed line. */
+    private val timedIndices: List<Int> = route.indices.filter { route[it].timestampEpochMillis != null }
+
     fun startSpot(atMeters: Double, takingOffPause: Boolean = false): GeoCoordinate? {
         if (isLeftAlone(RouteTrimHandle.START, atMeters, takingOffPause)) {
             return profile.coordinates.firstOrNull()
@@ -96,7 +99,24 @@ class RouteTrimLine private constructor(
         }
         val leg = bracket(atMeters, handle)
         val at = distances[leg.lower] + (distances[leg.upper] - distances[leg.lower]) * leg.fraction
-        return RouteTrim.timeAt(at, lower = leg.lower, upper = leg.upper, route = route, distances = distances)
+        return timeOnLeg(at, leg)
+    }
+
+    /** [RouteTrim.timeAt], from [timedIndices] rather than a walk along the line in both directions. */
+    private fun timeOnLeg(atMeters: Double, leg: Bracket): Long? {
+        val before = timedIndices.getOrNull(timedIndices.partitionPoint { it <= leg.lower } - 1)
+        val after = timedIndices.getOrNull(timedIndices.partitionPoint { it < leg.upper })
+        if (before == null || after == null) return null
+        val pausedLegs = profile.trailRuns.pausedLegs
+        val nextPause = pausedLegs.getOrNull(pausedLegs.partitionPoint { it < before })
+        return RouteTrim.timeBetween(
+            targetMeters = atMeters,
+            before = before,
+            after = after,
+            isPaused = nextPause != null && nextPause < after,
+            route = route,
+            distances = distances
+        )
     }
 
     /**
@@ -135,12 +155,8 @@ class RouteTrimLine private constructor(
         keptRange: ClosedFloatingPointRange<Double>? = null
     ): WalkedHit? = RouteTrimRuns.walkedHitAt(profile, coordinate, withinReachMeters, keptRange)
 
-    fun coordinatesBetween(startMeters: Double, endMeters: Double, withinRun: IntRange? = null): List<GeoCoordinate> =
-        when {
-            withinRun != null -> RouteTrimRuns.coordinatesInRun(profile, startMeters, endMeters, withinRun)
-            endMeters <= startMeters -> emptyList()
-            else -> RouteTrimRuns.coordinatesAcrossLine(this, startMeters, endMeters)
-        }
+    fun coordinatesBetween(startMeters: Double, endMeters: Double, withinRun: IntRange): List<GeoCoordinate> =
+        RouteTrimRuns.coordinatesInRun(profile, startMeters, endMeters, withinRun)
 
     fun metersOfCheck(checkId: Int): ClosedFloatingPointRange<Double>? {
         val range = checkRanges[checkId]?.takeIf { it.isValidFor(distances.size) }
@@ -402,25 +418,6 @@ private object RouteTrimRuns {
         isKept != bestIsKept ->
             if (isKept) off <= bestOff + HIT_TIE_EPSILON_METERS else off < bestOff - HIT_TIE_EPSILON_METERS
         else -> off < bestOff
-    }
-
-    fun coordinatesAcrossLine(line: RouteTrimLine, startMeters: Double, endMeters: Double): List<GeoCoordinate> {
-        val from = line.startSpot(startMeters, takingOffPause = startMeters > 0.0)
-        val to = line.endSpot(endMeters, takingOffPause = endMeters < line.totalMeters)
-        return if (from == null || to == null) {
-            emptyList()
-        } else {
-            ArrayList<GeoCoordinate>().apply {
-                add(from)
-                for (index in line.profile.coordinates.indices) {
-                    val dist = line.distances[index]
-                    if (dist > startMeters && dist < endMeters) {
-                        add(line.profile.coordinates[index])
-                    }
-                }
-                add(to)
-            }
-        }
     }
 
     fun coordinatesInRun(

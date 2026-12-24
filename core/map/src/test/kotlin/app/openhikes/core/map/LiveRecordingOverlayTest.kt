@@ -134,12 +134,12 @@ class LiveRecordingOverlayTest {
         val specs = liveRecordingLayerSpecs(hikeId.value, plan, blocks, tailHasWalked = true, tailHasPaused = false)
 
         val walkedSources = blocks.map { liveWalkedSourceKey(it.id) } + liveWalkedSourceKey(null)
-        val chevrons = specs.filter { it.kind == LiveRecordingLayerKind.CHEVRONS }
+        val chevrons = specs.filter { it.kind == RouteBlockLayerKind.CHEVRONS }
         assertThat(chevrons.map { it.sourceKey }).containsExactlyElementsIn(walkedSources).inOrder()
         assertThat(specs.map { it.id }).containsNoDuplicates()
         // Chevrons sit above every stroke, as on a saved hike's line.
-        val lastLine = specs.indexOfLast { it.kind == LiveRecordingLayerKind.LINE }
-        val firstChevron = specs.indexOfFirst { it.kind == LiveRecordingLayerKind.CHEVRONS }
+        val lastLine = specs.indexOfLast { it.kind == RouteBlockLayerKind.LINE }
+        val firstChevron = specs.indexOfFirst { it.kind == RouteBlockLayerKind.CHEVRONS }
         assertThat(firstChevron).isGreaterThan(lastLine)
     }
 

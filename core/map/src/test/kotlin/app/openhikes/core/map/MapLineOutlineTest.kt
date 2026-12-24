@@ -6,7 +6,9 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteBorder
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.RouteProfile
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
@@ -215,7 +217,7 @@ class MapLineOutlineTest {
         borderHex = borderHex,
         widthDp = widthDp,
         linePattern = pattern,
-        keptWalkedSegments = listOf(listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.71, 12.81))),
+        line = RouteProfile.from(listOf(RouteCoordinate(47.7, 12.8), RouteCoordinate(47.71, 12.81))),
         pullCoverSegments = listOf(listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.705, 12.805))),
         startHandle = GeoCoordinate(47.7, 12.8),
         endHandle = GeoCoordinate(47.71, 12.81)

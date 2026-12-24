@@ -33,6 +33,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.RouteTrimHandle
@@ -136,7 +137,7 @@ class MapShellViewModelTest {
             hikeId = hikeId,
             tintHex = RouteTint.DEFAULT_HEX,
             widthDp = 3f,
-            keptWalkedSegments = listOf(listOf(a, b)),
+            line = RouteProfile.from(sampleHike(hikeId, a, b).route),
             startHandle = a,
             endHandle = b
         )
