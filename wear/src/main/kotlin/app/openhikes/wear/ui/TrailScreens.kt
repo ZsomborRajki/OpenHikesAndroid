@@ -1,12 +1,17 @@
 package app.openhikes.wear.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -18,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
@@ -36,6 +42,9 @@ import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchFollowPosition
+import app.openhikes.core.model.WatchFollowReading
+import app.openhikes.core.model.WatchFollowStatus
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailMap
@@ -415,10 +424,19 @@ private fun MapCredits() {
  * Following a trail on the wrist: whether the hiker is on it, how much is left, and the next turn.
  * A junction warning shows on top for a few seconds as the wrist is tapped, and is read once by
  * TalkBack.
+ *
+ * With [position] too old to go by ([isPositionStale]) it says that it is finding the hiker, in place
+ * of whether they are on the trail, and tells of no turn, warned of or next: so many meters from
+ * where they were would send them wrong at another fork. What is left and walked stays, as it stood.
+ *
+ * Every row has a key, so a list scrolled down to the buttons keeps them in place as the turn above them
+ * goes and comes back.
  */
 @Composable
 fun TrailFollowScreen(
     state: TrailFollowState,
+    position: State<WatchFollowPosition?>,
+    elapsedRealtimeMillis: () -> Long,
     distanceUnit: DistanceUnit,
     onOpenMap: () -> Unit,
     onStop: () -> Unit,
@@ -426,6 +444,7 @@ fun TrailFollowScreen(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberWatchListState()
+    val isPositionStale = isPositionStale(position, elapsedRealtimeMillis).value
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
@@ -433,13 +452,31 @@ fun TrailFollowScreen(
             autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            item { TrailTitleHeader(state.title) }
-            state.cue?.let { shown ->
-                item(key = "cue-${shown.id}") { JunctionCueCard(shown, distanceUnit, onDismissCue) }
+            item(key = "title") { TrailTitleHeader(state.title) }
+            item(key = "status") {
+                // One row for both: the list holds the first row in view in its place, so with the title
+                // scrolled away a warning in a row of its own would come up above the screen.
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    state.cue?.takeUnless { isPositionStale }?.let { shown ->
+                        key(shown.id) { JunctionCueCard(shown, distanceUnit, onDismissCue) }
+                    }
+                    Text(
+                        text = stringResource(state.reading.status(isPositionStale).label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .watchListTextPadding()
+                            .testTag(WatchTestTags.FOLLOW_STATUS)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
             }
-            followFigures(state, distanceUnit)
-            item { MapButton(onOpenMap) }
-            item {
+            followFigures(state.reading, isPositionStale, distanceUnit)
+            item(key = "map") { MapButton(onOpenMap) }
+            item(key = "stop") {
                 FilledTonalButton(
                     onClick = onStop,
                     label = { Text(stringResource(R.string.follow_stop)) },
@@ -448,32 +485,18 @@ fun TrailFollowScreen(
                         .testTag(WatchTestTags.STOP_FOLLOWING)
                 )
             }
-            item { MapCredits() }
+            item(key = "credits") { MapCredits() }
         }
     }
 }
 
-private fun ScalingLazyListScope.followFigures(state: TrailFollowState, distanceUnit: DistanceUnit) {
-    val reading = state.reading
-    item {
-        val status = when {
-            reading.hasReachedEnd -> R.string.follow_reached_end
-            reading.isOnTrail == null -> R.string.follow_finding
-            reading.isOnTrail == true -> R.string.follow_on_trail
-            else -> R.string.follow_off_trail
-        }
-        Text(
-            text = stringResource(status),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .watchListTextPadding()
-                .testTag(WatchTestTags.FOLLOW_STATUS)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-        )
-    }
+private fun ScalingLazyListScope.followFigures(
+    reading: WatchFollowReading,
+    isPositionStale: Boolean,
+    distanceUnit: DistanceUnit
+) {
     if (!reading.hasReachedEnd) {
-        item {
+        item(key = "left") {
             val resources = LocalResources.current
             val left = WatchFigureFormatter.distance(resources, reading.metersLeft, distanceUnit)
             Text(
@@ -485,7 +508,7 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState, distance
                     .testTag(WatchTestTags.FOLLOW_LEFT)
             )
         }
-        item {
+        item(key = "walked") {
             val walked = WatchFigureFormatter.percent(reading.coveredFraction, LocalResources.current.figureLocale)
             Text(
                 text = stringResource(R.string.follow_walked, walked),
@@ -495,8 +518,8 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState, distance
             )
         }
     }
-    reading.nextJunction?.let { ahead ->
-        item {
+    reading.nextJunction?.takeUnless { isPositionStale }?.let { ahead ->
+        item(key = "next-turn") {
             Text(
                 text = WatchFigureFormatter.junctionAhead(LocalResources.current, ahead, distanceUnit),
                 style = MaterialTheme.typography.bodySmall,
@@ -508,6 +531,14 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState, distance
         }
     }
 }
+
+internal val WatchFollowStatus.label: Int
+    @StringRes get() = when (this) {
+        WatchFollowStatus.FINDING_LOCATION -> R.string.follow_finding
+        WatchFollowStatus.ON_TRAIL -> R.string.follow_on_trail
+        WatchFollowStatus.OFF_TRAIL -> R.string.follow_off_trail
+        WatchFollowStatus.REACHED_END -> R.string.follow_reached_end
+    }
 
 /** A junction warning, over the figures or the map, until it is tapped or [TrailFollowController] ends it. */
 @Composable
