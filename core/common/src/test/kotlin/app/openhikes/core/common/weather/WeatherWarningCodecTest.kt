@@ -2,6 +2,7 @@ package app.openhikes.core.common.weather
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.OpenedWeatherWarning
+import app.openhikes.core.model.PostedWeatherWarning
 import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
@@ -30,6 +31,16 @@ class WeatherWarningCodecTest {
 
         assertThat(encoded.length).isLessThan(1_000)
         assertThat(WeatherWarningCodec.decode(encoded)).isEqualTo(warning)
+    }
+
+    @Test
+    fun theWarningKeptOnDiskKeepsTheIssuesItReplaces() {
+        val posted = PostedWeatherWarning(
+            warning = warning.copy(alert = warning.alert.copy(replacesIds = listOf("storm-1", "storm-2"))),
+            isRead = true
+        )
+
+        assertThat(WeatherWarningCodec.decodePosted(WeatherWarningCodec.encodePosted(posted))).isEqualTo(posted)
     }
 
     @Test

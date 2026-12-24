@@ -61,22 +61,31 @@ internal class WarningNotifications(
         val last = posted?.warning
         if (last == null || last.id == warning.id) {
             keep(if (stands) PostedWeatherWarning(warning, isRead = true) else null)
+        } else if (warning.id in last.alert.replacesIds && last.severity.rank <= warning.severity.rank) {
+            // The tap came as a check replaced that issue with one that is no news after it.
+            keep(PostedWeatherWarning(last, isRead = true))
         }
         return stands
     }
 
     /**
      * Takes the notification down and forgets the warning once that is over: a later check of the
-     * place it warns of no longer lists it, or it has ended. While such a check lists an update of it,
-     * a notification not opened yet becomes that update's, which may end sooner or later.
+     * place it warns of no longer lists it, or only below the grade that interrupts, or it has ended.
+     * While such a check lists an update of it, a notification not opened yet becomes that update's,
+     * which may end sooner or later.
      */
-    fun onChecked(reading: StoredWeatherReading) {
+    fun onChecked(reading: StoredWeatherReading, watches: Collection<WeatherAlertWatch>) {
         val last = posted ?: return
         val now = clock.nowEpochMillis()
+        val current = last.warning.updatedBy(reading, now)
         if (!last.warning.standsAt(now, listOf(reading))) {
             withdraw()
+        } else if (current.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) {
+            // Settled at its lower grade also with no hike under way, so an upgrade is news again.
+            remember(current, watches)
+            withdraw()
         } else if (!last.isRead) {
-            follow(last.warning.updatedBy(reading, now))
+            follow(current)
         }
     }
 

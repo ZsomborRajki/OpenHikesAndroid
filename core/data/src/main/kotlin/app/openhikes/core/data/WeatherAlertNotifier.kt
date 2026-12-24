@@ -112,7 +112,8 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(isUpdate)
+            // Alerting only once is not enough: dismissed just before an update, it would ring as a new one.
+            .setSilent(isUpdate)
             .setTimeoutAfter(millisLeft)
             .setContentIntent(appLink.openIntent(warning))
             .build()

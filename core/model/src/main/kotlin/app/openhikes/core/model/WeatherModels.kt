@@ -388,11 +388,15 @@ data class WeatherSnapshot(
     fun holdsWarning(warning: OpenedWeatherWarning, asOfEpochMillis: Long): Boolean =
         standingIssuesOf(warning, asOfEpochMillis).isNotEmpty()
 
-    /** [warning] and the updates of it that still stand in this reading at [asOfEpochMillis]. */
-    fun standingIssuesOf(warning: OpenedWeatherWarning, asOfEpochMillis: Long): List<WeatherAlertSummary> =
-        standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty().filter { alert ->
-            alert.id == warning.id || warning.id in alert.replacesIds
-        }
+    /**
+     * [warning] and the updates of it that still stand in this reading at [asOfEpochMillis]. An issue
+     * that replaced the same one as [warning] did counts too: the authority split that one in two.
+     */
+    fun standingIssuesOf(warning: OpenedWeatherWarning, asOfEpochMillis: Long): List<WeatherAlertSummary> {
+        val line = warning.alert.replacesIds.toSet() + warning.id
+        return standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty()
+            .filter { alert -> alert.id == warning.id || alert.replacesIds.any(line::contains) }
+    }
 
     /**
      * This reading with any warning data cleared to "not checked".

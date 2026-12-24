@@ -57,19 +57,25 @@ data class OpenedWeatherWarning(
 
     /**
      * This warning as the check behind [reading] lists it at [asOfEpochMillis]: the issue that
-     * updates it, or the same one with another end, tied to that check. The warning itself when
-     * neither changed, or that check does not list it.
+     * updates it, or the same one with another end, as of that check. Of several it is the worst, and
+     * then the one that lasts longest. It is still about the place this one was raised for, wherever
+     * within its reach that check was made. The warning itself when nothing changed, or that check
+     * does not list it.
      *
      * An authority may name only the issue before in each update, so a warning that is followed over
      * several has to become the newest one to be found in the next.
      */
     fun updatedBy(reading: StoredWeatherReading, asOfEpochMillis: Long): OpenedWeatherWarning {
         val check = reading.effectiveAlertOrigin
-        val issues = reading.snapshot.standingIssuesOf(this, asOfEpochMillis)
-        if (check == null || issues.isEmpty() || isListedBy(reading, asOfEpochMillis) != true) return this
-        val issue = issues.maxWith(compareBy({ it.severity.rank }, { it.endsAtEpochMillis ?: Long.MAX_VALUE }))
-        val isUnchanged = issue.id == id && issue.endsAtEpochMillis == alert.endsAtEpochMillis
-        return if (isUnchanged) this else copy(alert = issue, origin = check)
+        if (check == null || isListedBy(reading, asOfEpochMillis) != true) return this
+        val asOfCheck = origin.copy(checkedAtEpochMillis = check.checkedAtEpochMillis)
+        val current = reading.snapshot.standingIssuesOf(this, asOfEpochMillis)
+            .map { copy(alert = it, origin = asOfCheck) }
+            .maxWith(compareBy({ it.severity.rank }, { it.endEpochMillis }))
+        val isUnchanged = current.id == id &&
+            current.severity == severity &&
+            current.alert.endsAtEpochMillis == alert.endsAtEpochMillis
+        return if (isUnchanged) this else current
     }
 
     /**

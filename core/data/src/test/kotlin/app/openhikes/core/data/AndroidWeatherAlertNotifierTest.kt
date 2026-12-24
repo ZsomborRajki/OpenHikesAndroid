@@ -126,6 +126,9 @@ class AndroidWeatherAlertNotifierTest {
     private fun postedAlert() =
         shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
 
+    /** How `NotificationCompat` marks a silent one: only the summary of its group alerts, and it has none. */
+    private fun Notification.isSilent() = group != null && groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+
     private fun repository(
         scope: CoroutineScope,
         warnings: FakeWeatherAlertSource,
@@ -257,7 +260,7 @@ class AndroidWeatherAlertNotifierTest {
     @Test
     fun anUpdatedWarningTakesOverItsNotificationQuietlyWithItsOwnEnd() = runTest {
         notifier().notifySevereAlert(warning(storm().copy(endsAtEpochMillis = millisIn(Duration.ofHours(1)))))
-        assertThat(postedAlert().flags and Notification.FLAG_ONLY_ALERT_ONCE).isEqualTo(0)
+        assertThat(postedAlert().isSilent()).isFalse()
         val extended = warning(storm("storm-2").copy(endsAtEpochMillis = millisIn(Duration.ofHours(3))))
         clock.advanceBy(Duration.ofMinutes(30))
 
@@ -265,13 +268,14 @@ class AndroidWeatherAlertNotifierTest {
         notifier().update(extended)
 
         assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofMinutes(150).toMillis())
-        assertThat(postedAlert().flags and Notification.FLAG_ONLY_ALERT_ONCE).isNotEqualTo(0)
+        // Silent even where Android takes it for a new one, dismissed just before.
+        assertThat(postedAlert().isSilent()).isTrue()
         assertThat(postedAlert().contentIntent).isEqualTo(appLink.intents.getValue("storm-2"))
 
         // An upgrade announced later rings, and goes by its own end.
         notifier().notifySevereAlert(warning(storm("storm-3").copy(endsAtEpochMillis = millisIn(Duration.ofHours(1)))))
         assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofHours(1).toMillis())
-        assertThat(postedAlert().flags and Notification.FLAG_ONLY_ALERT_ONCE).isEqualTo(0)
+        assertThat(postedAlert().isSilent()).isFalse()
     }
 
     @Test
