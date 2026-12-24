@@ -45,6 +45,18 @@ fun TrailMapOffTrailPreview() {
     )
 }
 
+/** No fix for a minute: the hiker is gray, faces nowhere, and is being found again. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun TrailMapLocationLostPreview() {
+    MapPreview(
+        look = TrailMapLook.CLOSE_UP,
+        following = WatchScreenshotFixtures.following(MAP_TRAIL),
+        position = hiker(longitude = 12.81, offTrailMeters = 0.0, secondsAgo = 60)
+    )
+}
+
 /** The wrist down on the trail: thin lines on black, and nothing to tap. */
 @PreviewTest
 @WatchScreenPreviews
@@ -72,16 +84,15 @@ private fun MapPreview(look: TrailMapLook, following: TrailFollowState?, positio
             position = remember { mutableStateOf(position) },
             heading = remember { mutableStateOf(if (position == null) null else 270.0) },
             onDismissCue = {},
-            nowEpochMillis = { WatchScreenshotFixtures.NOW_EPOCH_MILLIS },
+            elapsedRealtimeMillis = WatchScreenshotFixtures::elapsedRealtimeMillis,
             camera = remember { TrailMapCamera(map, look) }
         )
     }
 }
 
-private fun hiker(longitude: Double, offTrailMeters: Double) = WatchFollowPosition(
-    coordinate = GeoCoordinate(47.721, longitude),
-    courseDegrees = null,
-    fixEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS,
+private fun hiker(longitude: Double, offTrailMeters: Double, secondsAgo: Int = 0) = WatchScreenshotFixtures.hiker(
+    at = GeoCoordinate(47.721, longitude),
+    secondsAgo = secondsAgo,
     nearestOnTrail = GeoCoordinate(47.721, 12.81),
     offTrailMeters = offTrailMeters
 )

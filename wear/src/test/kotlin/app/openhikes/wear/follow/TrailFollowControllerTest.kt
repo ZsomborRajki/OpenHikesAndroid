@@ -28,9 +28,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -177,6 +179,20 @@ class TrailFollowControllerTest {
         controller.stop()
         runCurrent()
         assertThat(controller.position.value).isNull()
+    }
+
+    /** A new position makes a screen take the figures for current again, so they are there before it. */
+    @Test
+    fun aNewPositionIsNeverToldBeforeWhatWasReadFromIt() = runTest {
+        val controller = controller(keptTrails())
+        val metersLeft = mutableListOf<Double?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.position.filterNotNull().collect { metersLeft += controller.state.value?.reading?.metersLeft }
+        }
+
+        val followed = follow(controller, northward(from = 0, to = 200))
+
+        assertThat(metersLeft).containsExactlyElementsIn(followed.readings.map { it.metersLeft }).inOrder()
     }
 
     @Test

@@ -61,7 +61,8 @@ class TrailMapViewModel @Inject constructor(
         }
     }.distinctUntilChanged()
 
-    fun nowEpochMillis(): Long = clock.now().toEpochMilli()
+    /** The clock [position]'s age is told by. */
+    fun elapsedRealtimeMillis(): Long = clock.monotonicMillis()
 
     suspend fun mapOf(trail: WatchTrail): WatchTrailMap = withContext(defaultDispatcher) { WatchTrailMap(trail) }
 

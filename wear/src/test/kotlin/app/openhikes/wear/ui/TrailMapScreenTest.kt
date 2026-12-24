@@ -60,7 +60,9 @@ class TrailMapScreenTest {
     private val ambientModeManager = FakeAmbientModeManager()
     private val loads = mutableListOf<TileAddress>()
     private var unit by mutableStateOf(DistanceUnit.METRIC)
-    private var now = NOW
+
+    /** On the clock the screen's waits run on. */
+    private fun elapsedRealtimeMillis(): Long = STARTED + composeRule.mainClock.currentTime
 
     private fun reading(isOnTrail: Boolean?, hasReachedEnd: Boolean = false) = TrailFollowState(
         hikeId = "hike-1",
@@ -77,7 +79,8 @@ class TrailMapScreenTest {
     private fun hikerAt(latitude: Double, longitude: Double = 8.0, offTrailMeters: Double = 0.0) = WatchFollowPosition(
         coordinate = GeoCoordinate(latitude, longitude),
         courseDegrees = null,
-        fixEpochMillis = now,
+        fixEpochMillis = 0L,
+        takenAtMillis = elapsedRealtimeMillis(),
         nearestOnTrail = GeoCoordinate(latitude, 8.0),
         offTrailMeters = offTrailMeters
     )
@@ -106,7 +109,7 @@ class TrailMapScreenTest {
                             position = position,
                             heading = heading,
                             onDismissCue = {},
-                            nowEpochMillis = { now },
+                            elapsedRealtimeMillis = ::elapsedRealtimeMillis,
                             camera = camera
                         )
                     }
@@ -277,15 +280,33 @@ class TrailMapScreenTest {
         // TalkBack is not told of the old place as if it were the hiker's now.
         mapNode().assertContentDescriptionEquals("Map of Ridge\nFinding your location…")
 
-        now += 31_000
         position.value = hikerAt(46.009)
+        composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(100)
         assertThat(mapNode().captureToImage().toPixelMap().buffer).isEqualTo(fresh)
         mapNode().assertContentDescriptionEquals("Map of Ridge\nOn the trail\n1.5 kilometers left")
     }
 
+    /** What the old position said goes with it, and so does a turn that has been behind the hiker since. */
+    @Test
+    fun aLostSignalIsSaidOverTheMapInPlaceOfWhatTheLastFixSaid() {
+        val cue = JunctionCue(junctionIndex = 0, JunctionManeuver.KEEP_LEFT, 140.0)
+        following.value = reading(isOnTrail = false).copy(cue = ShownJunctionCue(id = 1, cue = cue))
+        position.value = hikerAt(46.009, longitude = 8.002, offTrailMeters = 154.0)
+        show()
+        composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE).assertIsDisplayed()
+
+        composeRule.mainClock.advanceTimeBy(31_000)
+        composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE).assertDoesNotExist()
+        composeRule.onNodeWithTag(WatchTestTags.MAP_STATUS).assertTextEquals("Finding your location…")
+
+        following.value = reading(isOnTrail = false)
+        position.value = hikerAt(46.009, longitude = 8.002, offTrailMeters = 154.0)
+        composeRule.onNodeWithTag(WatchTestTags.MAP_STATUS).assertTextEquals("Off the trail")
+    }
+
     private companion object {
-        const val NOW = 1_781_518_200_000L
+        const val STARTED = 5_000_000L
         val GROUND = Color(0xFF204030)
     }
 }

@@ -265,10 +265,11 @@ class TrailFollowController @Inject constructor(
             cue?.let(tapper::tap)
             // With the wrist down the watch sleeps from fix to fix, and the wait in [raiseLocked] with it.
             val isOver = clock.monotonicMillis() - cueRaisedAtMillis >= CUE_SHOWN_MILLIS
-            mutablePosition.value = follower.position
             mutableState.update { current ->
                 current?.copy(reading = follower.reading, cue = shown ?: current.cue?.takeUnless { isOver })
             }
+            // After what was read from it: the first fix after a lost signal must not make the old figures current.
+            mutablePosition.value = follower.position
             if (follower.reading.hasReachedEnd) {
                 // The end of the trail: nothing more to match, so the location and the service go.
                 following.fixes?.cancel()
