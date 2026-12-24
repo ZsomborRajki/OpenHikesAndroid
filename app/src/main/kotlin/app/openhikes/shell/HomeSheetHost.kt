@@ -121,7 +121,7 @@ internal fun HomeSheetHost(
     searchViewModel: HomeSearchViewModel = hiltViewModel()
 ) {
     var isSearchFocused by remember { mutableStateOf(false) }
-    val searchFocusRequester = rememberSearchTakeOverFromTopBar(scope)
+    val takeOver = rememberSearchTakeOverFromTopBar(scope)
     val searchQuery = scope.searchQueryState.value
     val isSearching = scope.showsInlineSearch && isSearchFocused && searchQuery.trim().isNotEmpty()
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
@@ -149,9 +149,14 @@ internal fun HomeSheetHost(
                 onSearchFocusChanged = { focused ->
                     isSearchFocused = focused
                     scope.onSearchFocusChanged(focused)
-                    searchViewModel.onSearchFocusChanged(focused, scope.searchQueryState.value)
+                    searchViewModel.onSearchFocusChanged(
+                        focused = focused,
+                        currentQuery = scope.searchQueryState.value,
+                        isTakenOver = focused && takeOver.isUnderWay
+                    )
+                    if (focused) takeOver.isUnderWay = false
                 },
-                searchFocusRequester = searchFocusRequester
+                searchFocusRequester = takeOver.focusRequester
             )
         } else {
             ExpandedSheetChipTipSlot(scope = scope, tipsStateFlow = tipsStateFlow, onDismissTip = onDismissTip)
@@ -180,23 +185,29 @@ internal fun HomeSheetHost(
 }
 
 /**
- * Returns the docked search field's [FocusRequester], and focuses that field when the window has
- * just widened from the compact layout while a search was open in the top bar. The last layout is
- * saved, so a resize that recreates the activity is recognized as well, while returning from a
- * pushed route in the same layout is not.
+ * The docked search field's [focusRequester], and whether the focus it gets next brings an open
+ * search over from the top bar ([isUnderWay]) rather than the hiker's tap.
+ */
+private class SearchTakeOver(val focusRequester: FocusRequester = FocusRequester(), var isUnderWay: Boolean = false)
+
+/**
+ * Focuses the docked search field when the window has just widened from the compact layout while a
+ * search was open in the top bar. The last layout is saved, so a resize that recreates the activity
+ * is recognized as well, while returning from a pushed route in the same layout is not.
  */
 @Composable
-private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusRequester {
-    val searchFocusRequester = remember { FocusRequester() }
+private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): SearchTakeOver {
+    val takeOver = remember { SearchTakeOver() }
     var lastShowedInlineSearch by rememberSaveable { mutableStateOf(scope.showsInlineSearch) }
     LaunchedEffect(scope.showsInlineSearch) {
         val widenedIntoSidePanel = scope.showsInlineSearch && !lastShowedInlineSearch
         lastShowedInlineSearch = scope.showsInlineSearch
         if (widenedIntoSidePanel && scope.isSearchActiveState.value && scope.searchQueryState.value.isNotBlank()) {
-            searchFocusRequester.requestFocus()
+            takeOver.isUnderWay = true
+            if (!takeOver.focusRequester.requestFocus()) takeOver.isUnderWay = false
         }
     }
-    return searchFocusRequester
+    return takeOver
 }
 
 /**
@@ -351,7 +362,6 @@ private fun ExpandedSheetChipTipSlot(
 private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier) {
     if (scope.chips.browsesCommunity) {
         CommunityBrowseRoute(
-            searchQuery = "",
             onOpenPreview = scope.onOpenCommunityPreview,
             onOpenSavedHike = scope.onOpenHike,
             onOpenRecording = scope.onOpenRecording,

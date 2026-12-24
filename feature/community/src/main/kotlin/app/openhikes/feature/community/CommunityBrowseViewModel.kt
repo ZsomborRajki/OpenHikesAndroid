@@ -67,7 +67,7 @@ data class CommunityBrowseUiState(
 
 /**
  * ViewModel for the root *Community* tab coordinating [CommunitySessionStore], imported-hike
- * badges, pinned active walks/recordings, zoom-ceiling reactivity, and local title search.
+ * badges, pinned active walks/recordings, and zoom-ceiling reactivity.
  */
 @HiltViewModel
 class CommunityBrowseViewModel @Inject constructor(
@@ -172,10 +172,6 @@ class CommunityBrowseViewModel @Inject constructor(
 
     fun onStopBrowsing() {
         sessionStore.stopBrowsing()
-    }
-
-    fun onSearchQueryChanged(query: String) {
-        sessionStore.scheduleTitleSearch(query)
     }
 
     fun onRetry() {

@@ -10,6 +10,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocus
 import app.openhikes.core.map.MapFocusGate
+import app.openhikes.core.model.CuratedTrailTitleAnswer
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -226,6 +227,35 @@ class HomeSearchViewModelTest {
         harness.advanceAll(10L)
         assertThat(harness.curatedSource.requestedTitleAreas).hasSize(2)
         assertThat(harness.curatedSource.requestedTitleAreas.last()?.center).isEqualTo(movedCenter)
+        collector.cancel()
+    }
+
+    @Test
+    fun aSearchTakenOverByTheOtherFieldIsNotAskedForAgain() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        val answer = CompletableDeferred<Unit>()
+        harness.curatedSource.titleAnswerProvider = { _, _, _ ->
+            answer.await()
+            CuratedTrailTitleAnswer(listOf(CommunityTestFixtures.gruensteinTrail()))
+        }
+        harness.viewModel.onQueryChanged("Ridge")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+
+        // The side panel leaves another part of the same map in sight, while the search is under way.
+        harness.cameraTracker.update(MapCameraState(center = GeoCoordinate(47.674, 13.077), zoom = 12.5))
+        harness.viewModel.onSearchFocusChanged(focused = false, currentQuery = "Ridge")
+        harness.viewModel.onSearchFocusChanged(focused = true, currentQuery = "Ridge", isTakenOver = true)
+        answer.complete(Unit)
+        harness.advanceAll(10L)
+        assertThat(harness.curatedSource.requestedQueries).containsExactly("Ridge")
+        assertThat(harness.viewModel.uiState.value.matchingCommunityListings.map { it.title })
+            .containsExactly("Grünstein Ridge")
+
+        // A letter typed as the window turned has not been asked about yet.
+        harness.viewModel.onSearchFocusChanged(focused = true, currentQuery = "Ridges", isTakenOver = true)
+        harness.advanceAll(10L)
+        assertThat(harness.curatedSource.requestedQueries).containsExactly("Ridge", "Ridges").inOrder()
         collector.cancel()
     }
 

@@ -208,7 +208,7 @@ class CommunityBrowseViewModelTest {
         assertThat(overlayState.overlay.value?.pins).hasSize(2)
         assertThat(overlayState.overlay.value?.areaPhotoGroups).hasSize(2)
 
-        viewModel.onSearchQueryChanged("Almbach")
+        sessionStore.scheduleTitleSearch("Almbach")
         sessionScope.advanceTimeBy(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 1L)
         sessionScope.runCurrent()
         advanceUntilIdle()

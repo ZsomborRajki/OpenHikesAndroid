@@ -235,14 +235,21 @@ class HomeSearchViewModel @Inject constructor(
         }
     }
 
-    fun onSearchFocusChanged(focused: Boolean, currentQuery: String) {
+    /**
+     * The hiker opened or left the search field. [isTakenOver] is when a search already open only
+     * moved here from the other layout's field, as it does when the phone turns. Its trails have been
+     * asked for, and asking again would not be recognized as the same question: the new layout leaves
+     * another part of the map in sight, which reads as a map the hiker has moved.
+     */
+    fun onSearchFocusChanged(focused: Boolean, currentQuery: String, isTakenOver: Boolean = false) {
         if (focused) {
             val trimmed = currentQuery.trim()
             if (trimmed.isNotEmpty()) {
+                val isAskedFor = isTakenOver && queryFlow.value == currentQuery
                 if (queryFlow.value != currentQuery) {
                     queryFlow.value = currentQuery
                 }
-                communitySessionStore.searchTitlesNow(trimmed)
+                if (!isAskedFor) communitySessionStore.searchTitlesNow(trimmed)
                 val currentRegion = mapCameraTracker.currentCommunityRegionOrNull()
                 val matchesCurrent = placeSuggestionsFlow.value.key?.matches(trimmed, currentRegion) == true
                 if (queryPolicy.committedQuery == null && !matchesCurrent) {
