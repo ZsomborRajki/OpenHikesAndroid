@@ -250,12 +250,17 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   unless it is told otherwise. Both apps give it an initialization handler and
   a task executor (`keepRunningOnFullStorage`, one in `:app` and one in
   `:wear`) that log such a refusal and go on; any other failure ends the app as
-  before. WorkManager may have emptied its queue to open its database again, so
-  no request is taken to have survived: a country download WorkManager no
-  longer has is asked for again at the next start or catalog refresh
-  (`OfflineCountryWorkSubmissions`), a placed trail widget with no redraw
-  queued is drawn again at the next start (`TrailWidgetLostRedraws`), and every
-  round that sends a watch hike arms its retry afresh. The library's own
+  before. The executor is a small pool for blocking work, not WorkManager's
+  default, which shares the threads that a large library keeps busy at launch.
+  A job that was running when the phone or watch restarted is put back in the
+  queue by the next start that has room, not by the one that was refused.
+  WorkManager may have emptied its queue to open its database again, so no
+  request is taken to have survived. A country download that WorkManager no
+  longer has is shown as failed and waits for the hiker's Retry, which checks
+  the space first: started by itself it could take what the hiker just freed. A
+  placed trail widget with no redraw queued is drawn again at the next start
+  (`TrailWidgetLostRedraws`) or by Android's own update every six hours, and
+  every round that sends a watch hike arms its retry afresh. The library's own
   databases open on some such launches and not on others, by the space their
   logs find to reuse, so `LibraryStorage.isPhoneFull()` has the map shell name
   the storage on either. The watch's home screen asks `WatchStorage` each time

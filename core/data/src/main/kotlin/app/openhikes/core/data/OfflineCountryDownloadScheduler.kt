@@ -33,11 +33,7 @@ enum class OfflineDownloadEnqueueResult {
  * Current state of a country's unique WorkManager download chain.
  *
  * [UNKNOWN] means the lookup itself failed: the chain may still be healthy, so it is neither
- * active nor over, and the caller asks again later.
- *
- * [MISSING] means WorkManager holds no request at all. A download still under way that has none lost
- * it: the process ended before it was queued, or WorkManager emptied its own database, which it does
- * when a phone with no storage left keeps it from opening it. So it is asked for again.
+ * active nor confirmed gone, and the caller asks again later.
  */
 enum class OfflineDownloadWorkState {
     RUNNING,
@@ -51,13 +47,8 @@ enum class OfflineDownloadWorkState {
     val isActive: Boolean
         get() = this == RUNNING || this == ENQUEUED || this == BLOCKED
 
-    /** The chain ended without the country, and only the hiker starts it again. */
-    val isOver: Boolean
-        get() = this == FAILED || this == CANCELLED
-
-    /** No request is known to be waiting, and none is known to have ended. */
-    val isUnconfirmed: Boolean
-        get() = this == MISSING || this == UNKNOWN
+    val isConfirmedGone: Boolean
+        get() = this == FAILED || this == CANCELLED || this == MISSING
 }
 
 /**

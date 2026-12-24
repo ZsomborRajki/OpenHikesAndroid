@@ -212,7 +212,7 @@ internal class OfflineCountryReconciler @Inject constructor(
             if (recovered.isReady) {
                 readyToFinishIds.add(item.country.id)
             }
-            if (recovered.workState?.isUnconfirmed == true) {
+            if (recovered.workState == OfflineDownloadWorkState.UNKNOWN) {
                 unconfirmedWorkIds.add(item.country.id)
             }
         }
@@ -307,9 +307,8 @@ internal class OfflineCountryReconciler @Inject constructor(
      * Fully staged files stay eligible for verification whatever WorkManager says, and a failure
      * already recorded stays failed. Otherwise the country's unique work decides: a chain still
      * queued, blocked or running keeps waiting, downloading, paused for power or due to try again,
-     * and work confirmed failed or cancelled is a connection failure the hiker retries. A lookup that
-     * failed, or a request WorkManager no longer has, keeps the row as its network implies until
-     * [OfflineCountryWorkSubmissions.confirmRecovered] asks again.
+     * work confirmed failed, cancelled or missing is a connection failure the hiker retries, and a
+     * lookup that failed keeps the row waiting until it can be asked again.
      */
     private suspend fun recoverPendingItem(
         item: PendingCountryDownload,
@@ -383,7 +382,7 @@ private fun resolvePendingPhase(
     workState: OfflineDownloadWorkState,
     networkDecision: TileNetworkDecision
 ): OfflineDownloadPhase = when {
-    workState.isOver -> OfflineDownloadPhase.FAILED
+    workState.isConfirmedGone -> OfflineDownloadPhase.FAILED
     item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
     item.connectionRetry?.tryAtEpochMillis != null &&
         networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.RETRYING
