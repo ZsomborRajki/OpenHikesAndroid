@@ -11,8 +11,10 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RecordingTraceChunk
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
+import org.maplibre.compose.expressions.ast.Expression
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.image
+import org.maplibre.compose.expressions.value.BooleanValue
 import org.maplibre.compose.expressions.value.IconPitchAlignment
 import org.maplibre.compose.expressions.value.IconRotationAlignment
 import org.maplibre.compose.expressions.value.LineCap
@@ -133,9 +135,25 @@ internal class LiveSealedGeoJsonCache(val chunksPerBlock: Int = DEFAULT_CHUNKS_P
     }
 }
 
-internal enum class LiveRecordingLayerKind { BORDER, LINE, CHEVRONS, PAUSED }
+/** The layers of a hike's line that is drawn in blocks, each from its own source, bottom to top. */
+internal enum class RouteBlockLayerKind { BORDER, LINE, CHEVRONS, PAUSED }
 
-internal data class LiveRecordingLayerSpec(val id: String, val kind: LiveRecordingLayerKind, val sourceKey: String)
+/** The zooms a layer is drawn at: from [min] up to [max], but not at it. */
+internal data class MapZoomRange(val min: Float = MIN, val max: Float = MAX) {
+    companion object {
+        const val MIN: Float = 0f
+        const val MAX: Float = 24f
+    }
+}
+
+/** The layers of [RouteBlockLayerKind] a walked stretch drawn as this plan says takes. */
+internal fun WalkedRouteRenderPlan.walkedLayerKinds(): List<RouteBlockLayerKind> = listOfNotNull(
+    RouteBlockLayerKind.BORDER.takeIf { drawsLine && borderColor != null && borderWidthDp != null },
+    RouteBlockLayerKind.LINE.takeIf { drawsLine },
+    RouteBlockLayerKind.CHEVRONS.takeIf { chevronSpec != null }
+)
+
+internal data class LiveRecordingLayerSpec(val id: String, val kind: RouteBlockLayerKind, val sourceKey: String)
 
 internal fun liveWalkedSourceKey(blockId: Long?): String =
     if (blockId == null) "tail-walked" else "sealed-walked-$blockId"
@@ -160,17 +178,13 @@ internal fun liveRecordingLayerSpecs(
     val pausedSources = blocks.filter { it.hasPaused }.map { "sealed-${it.id}" to livePausedSourceKey(it.id) } +
         if (tailHasPaused) listOf("tail" to livePausedSourceKey(null)) else emptyList()
     val specs = ArrayList<LiveRecordingLayerSpec>()
-    fun addAll(kind: LiveRecordingLayerKind, name: String, sources: List<Pair<String, String>>) {
+    fun addAll(kind: RouteBlockLayerKind, name: String, sources: List<Pair<String, String>>) {
         for ((label, sourceKey) in sources) {
             specs.add(LiveRecordingLayerSpec("route-$label-$name-$hikeKey", kind, sourceKey))
         }
     }
-    if (plan.drawsLine && plan.borderColor != null && plan.borderWidthDp != null) {
-        addAll(LiveRecordingLayerKind.BORDER, "border", walkedSources)
-    }
-    if (plan.drawsLine) addAll(LiveRecordingLayerKind.LINE, "line", walkedSources)
-    if (plan.chevronSpec != null) addAll(LiveRecordingLayerKind.CHEVRONS, "chevrons", walkedSources)
-    addAll(LiveRecordingLayerKind.PAUSED, "paused", pausedSources)
+    for (kind in plan.walkedLayerKinds()) addAll(kind, kind.name.lowercase(), walkedSources)
+    addAll(RouteBlockLayerKind.PAUSED, "paused", pausedSources)
     return specs
 }
 
@@ -235,7 +249,7 @@ private fun ChunkedLiveRecordingLayers(
         for (spec in specs) {
             val source = sources[spec.sourceKey] ?: continue
             key(spec.id) {
-                LiveRecordingLayer(spec = spec, plan = plan, source = source)
+                RouteBlockLayer(id = spec.id, kind = spec.kind, plan = plan, source = source)
             }
         }
     }
@@ -248,11 +262,21 @@ private fun rememberOptionalGeoJsonSource(enabled: Boolean, data: GeoJsonData): 
 
 @Composable
 @MaplibreComposable
-private fun LiveRecordingLayer(spec: LiveRecordingLayerSpec, plan: WalkedRouteRenderPlan, source: GeoJsonSource) {
-    when (spec.kind) {
-        LiveRecordingLayerKind.BORDER -> LineLayer(
-            id = spec.id,
+internal fun RouteBlockLayer(
+    id: String,
+    kind: RouteBlockLayerKind,
+    plan: WalkedRouteRenderPlan,
+    source: GeoJsonSource,
+    zooms: MapZoomRange = MapZoomRange(),
+    filter: Expression<BooleanValue>? = null
+) {
+    when (kind) {
+        RouteBlockLayerKind.BORDER -> LineLayer(
+            id = id,
             source = source,
+            filter = filter,
+            minZoom = zooms.min,
+            maxZoom = zooms.max,
             color = const(requireNotNull(plan.borderColor)),
             width = const(requireNotNull(plan.borderWidthDp).dp),
             opacity = const(SELECTED_OPACITY),
@@ -260,9 +284,12 @@ private fun LiveRecordingLayer(spec: LiveRecordingLayerSpec, plan: WalkedRouteRe
             join = const(LineJoin.Round),
             dasharray = plan.borderDashArray?.let { const(it) }
         )
-        LiveRecordingLayerKind.LINE -> LineLayer(
-            id = spec.id,
+        RouteBlockLayerKind.LINE -> LineLayer(
+            id = id,
             source = source,
+            filter = filter,
+            minZoom = zooms.min,
+            maxZoom = zooms.max,
             color = const(plan.lineColor),
             width = const(plan.lineWidthDp.dp),
             opacity = const(SELECTED_OPACITY),
@@ -270,29 +297,14 @@ private fun LiveRecordingLayer(spec: LiveRecordingLayerSpec, plan: WalkedRouteRe
             join = const(LineJoin.Round),
             dasharray = plan.lineDashArray?.let { const(it) }
         )
-        LiveRecordingLayerKind.CHEVRONS -> {
-            val chevron = requireNotNull(plan.chevronSpec)
-            val chevronPainter = remember(chevron) { RouteChevronPainter(chevron) }
-            SymbolLayer(
-                id = spec.id,
-                source = source,
-                placement = const(SymbolPlacement.Line),
-                spacing = const(chevron.spacingDp.dp),
-                iconImage = image(
-                    value = chevronPainter,
-                    size = DpSize(chevron.iconWidthDp.dp, chevron.iconHeightDp.dp)
-                ),
-                iconOpacity = const(SELECTED_OPACITY),
-                iconRotationAlignment = const(IconRotationAlignment.Map),
-                iconPitchAlignment = const(IconPitchAlignment.Map),
-                iconKeepUpright = const(false),
-                iconAllowOverlap = const(true),
-                iconIgnorePlacement = const(true)
-            )
-        }
-        LiveRecordingLayerKind.PAUSED -> LineLayer(
-            id = spec.id,
+        RouteBlockLayerKind.CHEVRONS ->
+            RouteBlockChevronLayer(id, requireNotNull(plan.chevronSpec), source, zooms, filter)
+        RouteBlockLayerKind.PAUSED -> LineLayer(
+            id = id,
             source = source,
+            filter = filter,
+            minZoom = zooms.min,
+            maxZoom = zooms.max,
             color = const(plan.lineColor),
             width = const(plan.lineWidthDp.dp),
             opacity = const(PAUSED_SEGMENT_OPACITY),
@@ -301,6 +313,37 @@ private fun LiveRecordingLayer(spec: LiveRecordingLayerSpec, plan: WalkedRouteRe
             dasharray = const(listOf<Number>(PAUSED_DASH_LENGTH, PAUSED_GAP_LENGTH))
         )
     }
+}
+
+@Composable
+@MaplibreComposable
+private fun RouteBlockChevronLayer(
+    id: String,
+    chevron: RouteChevronRenderSpec,
+    source: GeoJsonSource,
+    zooms: MapZoomRange,
+    filter: Expression<BooleanValue>?
+) {
+    val chevronPainter = remember(chevron) { RouteChevronPainter(chevron) }
+    SymbolLayer(
+        id = id,
+        source = source,
+        filter = filter,
+        minZoom = zooms.min,
+        maxZoom = zooms.max,
+        placement = const(SymbolPlacement.Line),
+        spacing = const(chevron.spacingDp.dp),
+        iconImage = image(
+            value = chevronPainter,
+            size = DpSize(chevron.iconWidthDp.dp, chevron.iconHeightDp.dp)
+        ),
+        iconOpacity = const(SELECTED_OPACITY),
+        iconRotationAlignment = const(IconRotationAlignment.Map),
+        iconPitchAlignment = const(IconPitchAlignment.Map),
+        iconKeepUpright = const(false),
+        iconAllowOverlap = const(true),
+        iconIgnorePlacement = const(true)
+    )
 }
 
 internal fun toPositionLines(segments: List<List<GeoCoordinate>>): List<List<Position>> =
