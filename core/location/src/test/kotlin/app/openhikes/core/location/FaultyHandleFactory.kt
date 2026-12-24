@@ -12,6 +12,9 @@ internal class FaultyHandleFactory(
     var syncAttempts: Int = 0
         private set
 
+    /** Runs once, when the next truncation is made: the moment after an Auto-Pause's cut. */
+    var onNextTruncate: () -> Unit = {}
+
     override fun open(file: File): TrackJournalHandle {
         val delegate = FileTrackJournalHandle(file)
         return object : TrackJournalHandle {
@@ -37,7 +40,10 @@ internal class FaultyHandleFactory(
                 delegate.synchronize()
             }
 
-            override fun truncate(length: Long) = delegate.truncate(length)
+            override fun truncate(length: Long) {
+                delegate.truncate(length)
+                onNextTruncate.also { onNextTruncate = {} }()
+            }
 
             override fun close() = delegate.close()
         }

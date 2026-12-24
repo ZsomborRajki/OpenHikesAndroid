@@ -59,6 +59,7 @@ internal class PhoneRecordingWireHarness {
                         AppScaffold {
                             PhoneRecordingScreen(
                                 state = state,
+                                distanceUnit = DistanceUnit.IMPERIAL,
                                 onPress = viewModel::press,
                                 onAcknowledgeRefusal = viewModel::acknowledgeRefusal,
                                 nowMonotonicMillis = clock::monotonicMillis

@@ -2,6 +2,8 @@ package app.openhikes.watch
 
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.WatchPhoneSettings
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -36,7 +38,7 @@ class WatchSettingsLinkTest {
     }
 
     @Test
-    fun aNearbyWatchHearsTheSwitchesAsTheAppStartsAndEachTimeOneIsTurned() = runTest {
+    fun aNearbyWatchHearsTheSettingsAsTheAppStartsAndEachTimeOneChanges() = runTest {
         startLink()
         assertThat(told()).containsExactly(WATCH to AS_INSTALLED)
 
@@ -46,11 +48,14 @@ class WatchSettingsLinkTest {
         runCurrent()
         settings.setJunctionWarningsEnabled(true)
         runCurrent()
+        settings.changeRegionalUnits(MILES)
+        runCurrent()
 
         assertThat(told()).containsExactly(
             WATCH to AS_INSTALLED,
-            WATCH to WatchPhoneSettings(autoPauseEnabled = false, junctionWarningsEnabled = false),
-            WATCH to WatchPhoneSettings(autoPauseEnabled = false, junctionWarningsEnabled = true)
+            WATCH to AS_INSTALLED.copy(autoPauseEnabled = false),
+            WATCH to AS_INSTALLED.copy(autoPauseEnabled = false, junctionWarningsEnabled = true),
+            WATCH to WatchPhoneSettings(false, junctionWarningsEnabled = true, DistanceUnit.IMPERIAL)
         ).inOrder()
     }
 
@@ -66,6 +71,21 @@ class WatchSettingsLinkTest {
         ask(from = WATCH)
 
         assertThat(told()).containsExactly(WATCH to NO_AUTO_PAUSE)
+    }
+
+    /** Also when nothing was recorded or followed meanwhile: the hiker does nothing for it. */
+    @Test
+    fun aWatchOutOfReachAsTheUnitChangedHearsItWhenItNextAsks() = runTest {
+        startLink()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+        settings.changeRegionalUnits(MILES)
+        runCurrent()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, listOf(WATCH))
+        link.clearSent()
+
+        ask(from = WATCH)
+
+        assertThat(told()).containsExactly(WATCH to AS_INSTALLED.copy(distanceUnit = DistanceUnit.IMPERIAL))
     }
 
     /** The one message Play services starts the phone app for: a start tells every nearby watch too. */
@@ -115,7 +135,12 @@ class WatchSettingsLinkTest {
     private companion object {
         const val WATCH = "watch-1"
         const val OTHER_WATCH = "watch-2"
-        val AS_INSTALLED = WatchPhoneSettings(autoPauseEnabled = true, junctionWarningsEnabled = false)
+        val MILES = RegionalUnits(distance = DistanceUnit.IMPERIAL)
+        val AS_INSTALLED = WatchPhoneSettings(
+            autoPauseEnabled = true,
+            junctionWarningsEnabled = false,
+            distanceUnit = DistanceUnit.METRIC
+        )
         val NO_AUTO_PAUSE = AS_INSTALLED.copy(autoPauseEnabled = false)
     }
 }

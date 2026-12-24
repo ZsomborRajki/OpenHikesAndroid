@@ -73,12 +73,18 @@ class WatchLinkCodecTest {
     }
 
     @Test
-    fun thePhonesSwitchesRoundTripAndAMessageThatDoesNotSayThemIsIgnored() {
-        for (settings in listOf(WatchPhoneSettings(true, false), WatchPhoneSettings(false, true))) {
+    fun thePhonesSettingsRoundTripAndAMessageThatDoesNotSayTheSwitchesIsIgnored() {
+        for (settings in listOf(
+            WatchPhoneSettings(true, false, DistanceUnit.METRIC),
+            WatchPhoneSettings(false, true, DistanceUnit.IMPERIAL),
+            WatchPhoneSettings(true, null, null)
+        )) {
             assertThat(WatchLinkCodec.decodeSettings(WatchLinkCodec.encodeSettings(settings))).isEqualTo(settings)
         }
-        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarningsEnabled":true,"flying":true}"""
-        assertThat(WatchLinkCodec.decodeSettings(later.encodeToByteArray())).isEqualTo(WatchPhoneSettings(false, true))
+        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarningsEnabled":true,""" +
+            """"distanceUnit":"imperial","flying":true}"""
+        assertThat(WatchLinkCodec.decodeSettings(later.encodeToByteArray()))
+            .isEqualTo(WatchPhoneSettings(false, true, DistanceUnit.IMPERIAL))
         listOf("""{"schemaVersion":1}""", """{"schemaVersion":2,"autoPauseEnabled":false}""", "nope").forEach {
             assertThat(WatchLinkCodec.decodeSettings(it.encodeToByteArray())).isNull()
         }
@@ -88,7 +94,32 @@ class WatchLinkCodecTest {
     @Test
     fun aPhoneThatDoesNotSayWhetherItWarnsOfJunctionsStillSaysTheRest() {
         val before = """{"schemaVersion":1,"autoPauseEnabled":false}"""
-        assertThat(WatchLinkCodec.decodeSettings(before.encodeToByteArray())).isEqualTo(WatchPhoneSettings(false, null))
+        assertThat(
+            WatchLinkCodec.decodeSettings(before.encodeToByteArray())
+        ).isEqualTo(WatchPhoneSettings(false, null, null))
+    }
+
+    /** A phone app from before the unit went to the watch, and one after a unit this app does not know. */
+    @Test
+    fun aPhoneWhoseUnitTheWatchCannotTellStillSaysTheRest() {
+        val switches = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarningsEnabled":true"""
+        for (message in listOf(
+            "$switches}",
+            "$switches,\"distanceUnit\":null}",
+            "$switches,\"distanceUnit\":\"li\"}"
+        )) {
+            assertThat(WatchLinkCodec.decodeSettings(message.encodeToByteArray()))
+                .isEqualTo(WatchPhoneSettings(false, true, null))
+        }
+    }
+
+    /** A watch app from before the unit reads the switches where they were and drops the field it does not know. */
+    @Test
+    fun aWatchFromBeforeTheUnitStillReadsTheSwitches() {
+        val message = WatchLinkCodec.encodeSettings(WatchPhoneSettings(false, true, DistanceUnit.IMPERIAL))
+
+        assertThat(previousWatchJson.decodeFromString<PreviousSettingsWire>(message.decodeToString()))
+            .isEqualTo(PreviousSettingsWire(1, autoPauseEnabled = false, junctionWarningsEnabled = true))
     }
 
     @Test
@@ -183,6 +214,14 @@ class WatchLinkCodecTest {
         val commandId: String,
         val refusal: String? = null,
         val recording: JsonObject
+    )
+
+    /** The settings as the watch decoded them before the unit: these fields, all others ignored. */
+    @Serializable
+    private data class PreviousSettingsWire(
+        val schemaVersion: Int,
+        val autoPauseEnabled: Boolean,
+        val junctionWarningsEnabled: Boolean? = null
     )
 
     private companion object {

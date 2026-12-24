@@ -63,7 +63,7 @@ class PhoneRecordingScreenTest {
             state = state,
             elapsedSeconds = 754.0,
             distanceMeters = 2_414.0,
-            distanceUnit = DistanceUnit.IMPERIAL,
+            distanceUnit = DistanceUnit.METRIC,
             trailName = "Thumsee Loop",
             isAutoPaused = autoPaused,
             updatedAtEpochMillis = 1L,
@@ -79,6 +79,7 @@ class PhoneRecordingScreenTest {
                 AppScaffold {
                     PhoneRecordingScreen(
                         state = screenState,
+                        distanceUnit = DistanceUnit.IMPERIAL,
                         onPress = { action, token -> presses += action to token },
                         onAcknowledgeRefusal = { acknowledged += 1 },
                         nowMonotonicMillis = { 0L }
@@ -88,6 +89,7 @@ class PhoneRecordingScreenTest {
         }
     }
 
+    /** Its distance in the unit asked for, whatever unit came with the reading. */
     @Test
     fun aPausedHikeShowsItsStillClockFiguresAndResume() {
         show(held(WatchPhoneRecordingState.PAUSED, autoPaused = true))

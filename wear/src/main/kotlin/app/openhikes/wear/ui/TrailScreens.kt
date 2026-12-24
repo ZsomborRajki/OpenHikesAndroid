@@ -35,6 +35,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailMap
@@ -63,6 +64,7 @@ fun WatchHomeScreen(
     phone: WatchPhoneRecordingDisplay,
     trails: List<WatchTrail>?,
     following: TrailFollowState?,
+    distanceUnit: DistanceUnit,
     onOpenRecord: () -> Unit,
     onOpenPhone: () -> Unit,
     onOpenFollow: () -> Unit,
@@ -82,7 +84,7 @@ fun WatchHomeScreen(
             autoCentering = AutoCenteringParams(itemIndex = 0),
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (watchBusy) item { RecordHikeButton(watch, waitingCount, onOpenRecord) }
+            if (watchBusy) item { RecordHikeButton(watch, waitingCount, distanceUnit, onOpenRecord) }
             if (isStorageFull) {
                 item {
                     RecordNote(
@@ -93,10 +95,10 @@ fun WatchHomeScreen(
                 }
             }
             if (phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
-            if (following != null) item { FollowingButton(following, onOpenFollow) }
-            if (!watchBusy) item { RecordHikeButton(watch, waitingCount, onOpenRecord) }
+            if (following != null) item { FollowingButton(following, distanceUnit, onOpenFollow) }
+            if (!watchBusy) item { RecordHikeButton(watch, waitingCount, distanceUnit, onOpenRecord) }
             if (!phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
-            trailItems(trails = trails, followingHikeId = following?.hikeId, onOpenTrail = onOpenTrail)
+            trailItems(trails, followingHikeId = following?.hikeId, distanceUnit, onOpenTrail)
         }
     }
 }
@@ -104,6 +106,7 @@ fun WatchHomeScreen(
 private fun ScalingLazyListScope.trailItems(
     trails: List<WatchTrail>?,
     followingHikeId: String?,
+    distanceUnit: DistanceUnit,
     onOpenTrail: (String) -> Unit
 ) {
     item {
@@ -133,7 +136,7 @@ private fun ScalingLazyListScope.trailItems(
                         if (trail.hikeId == followingHikeId) {
                             stringResource(R.string.following_label)
                         } else {
-                            WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)
+                            WatchFigureFormatter.distance(resources, trail.lengthMeters, distanceUnit)
                         }
                     )
                 },
@@ -187,7 +190,12 @@ private val WatchRecordingState.needsTheHiker: Boolean
         this is WatchRecordingState.Unsaved
 
 @Composable
-private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onClick: () -> Unit) {
+private fun RecordHikeButton(
+    watch: WatchRecordingState,
+    waitingCount: Int,
+    distanceUnit: DistanceUnit,
+    onClick: () -> Unit
+) {
     val resources = LocalResources.current
     val label = stringResource(
         when (watch) {
@@ -199,7 +207,7 @@ private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onCl
     )
     val secondary = when {
         watch is WatchRecordingState.Active ->
-            WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
+            WatchFigureFormatter.distance(resources, watch.distanceMeters, distanceUnit)
         watch.needsTheHiker -> stringResource(R.string.record_on_this_watch)
         waitingCount > 0 -> pluralStringResource(R.plurals.record_waiting, waitingCount, waitingCount)
         else -> stringResource(R.string.record_on_this_watch)
@@ -227,7 +235,7 @@ private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onCl
 }
 
 @Composable
-private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
+private fun FollowingButton(following: TrailFollowState, distanceUnit: DistanceUnit, onClick: () -> Unit) {
     val resources = LocalResources.current
     Button(
         onClick = onClick,
@@ -236,7 +244,7 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
             Text(
                 resources.getString(
                     R.string.follow_left,
-                    WatchFigureFormatter.distance(resources, following.reading.metersLeft, following.distanceUnit)
+                    WatchFigureFormatter.distance(resources, following.reading.metersLeft, distanceUnit)
                 )
             )
         },
@@ -255,6 +263,7 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
 @Composable
 fun TrailDetailScreen(
     trail: WatchTrail,
+    distanceUnit: DistanceUnit,
     isFollowing: Boolean,
     needsPermission: Boolean,
     serviceRefused: Boolean,
@@ -279,7 +288,7 @@ fun TrailDetailScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             item { TrailTitleHeader(trail.title) }
-            item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)) }
+            item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, distanceUnit)) }
             if (needsPermission) {
                 item { TrailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
             }
@@ -410,6 +419,7 @@ private fun MapCredits() {
 @Composable
 fun TrailFollowScreen(
     state: TrailFollowState,
+    distanceUnit: DistanceUnit,
     onOpenMap: () -> Unit,
     onStop: () -> Unit,
     onDismissCue: (Int) -> Unit,
@@ -424,8 +434,10 @@ fun TrailFollowScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             item { TrailTitleHeader(state.title) }
-            state.cue?.let { shown -> item(key = "cue-${shown.id}") { JunctionCueCard(shown, state, onDismissCue) } }
-            followFigures(state)
+            state.cue?.let { shown ->
+                item(key = "cue-${shown.id}") { JunctionCueCard(shown, distanceUnit, onDismissCue) }
+            }
+            followFigures(state, distanceUnit)
             item { MapButton(onOpenMap) }
             item {
                 FilledTonalButton(
@@ -441,7 +453,7 @@ fun TrailFollowScreen(
     }
 }
 
-private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
+private fun ScalingLazyListScope.followFigures(state: TrailFollowState, distanceUnit: DistanceUnit) {
     val reading = state.reading
     item {
         val status = when {
@@ -463,7 +475,7 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
     if (!reading.hasReachedEnd) {
         item {
             val resources = LocalResources.current
-            val left = WatchFigureFormatter.distance(resources, reading.metersLeft, state.distanceUnit)
+            val left = WatchFigureFormatter.distance(resources, reading.metersLeft, distanceUnit)
             Text(
                 text = stringResource(R.string.follow_left, left),
                 style = MaterialTheme.typography.titleMedium,
@@ -486,7 +498,7 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
     reading.nextJunction?.let { ahead ->
         item {
             Text(
-                text = WatchFigureFormatter.junctionAhead(LocalResources.current, ahead, state.distanceUnit),
+                text = WatchFigureFormatter.junctionAhead(LocalResources.current, ahead, distanceUnit),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -499,8 +511,8 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
 
 /** A junction warning, over the figures or the map, until it is tapped or [TrailFollowController] ends it. */
 @Composable
-internal fun JunctionCueCard(shown: ShownJunctionCue, state: TrailFollowState, onDismissCue: (Int) -> Unit) {
-    val text = WatchFigureFormatter.junctionCue(LocalResources.current, shown.cue, state.distanceUnit)
+internal fun JunctionCueCard(shown: ShownJunctionCue, distanceUnit: DistanceUnit, onDismissCue: (Int) -> Unit) {
+    val text = WatchFigureFormatter.junctionCue(LocalResources.current, shown.cue, distanceUnit)
     Card(
         onClick = { onDismissCue(shown.id) },
         modifier = Modifier

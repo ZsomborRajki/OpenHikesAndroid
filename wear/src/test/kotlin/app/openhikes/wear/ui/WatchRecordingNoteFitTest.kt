@@ -170,6 +170,7 @@ class WatchRecordingNoteFitTest {
                         AppScaffold {
                             WatchRecordingScreen(
                                 state = current.state,
+                                distanceUnit = current.unit,
                                 waiting = WaitingWalks(isLoaded = true),
                                 needsPermission = false,
                                 actions = WatchRecordingActions(),
@@ -247,7 +248,6 @@ class WatchRecordingNoteFitTest {
                 climbMeters = LONG_CLIMB_METERS,
                 averageSpeedMps = FAST_MPS
             ).copy(
-                distanceUnit = unit,
                 storageFull = reason == Reason.STORAGE_FULL,
                 locationUnavailable = reason == Reason.LOCATION_OFF,
                 isAutoPaused = reason == Reason.AUTO_PAUSED

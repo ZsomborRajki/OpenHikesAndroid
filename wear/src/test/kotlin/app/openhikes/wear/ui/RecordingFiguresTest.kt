@@ -32,12 +32,14 @@ class RecordingFiguresTest {
     val composeRule = createComposeRule()
 
     private var shown by mutableStateOf(WatchRecordingFixtures.active())
+    private var unit by mutableStateOf(DistanceUnit.METRIC)
 
     private fun showScreen() = composeRule.setContent {
         OpenHikesWatchTheme(useDynamicColor = false) {
             AppScaffold {
                 WatchRecordingScreen(
                     state = shown,
+                    distanceUnit = unit,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -59,7 +61,7 @@ class RecordingFiguresTest {
             "Average speed 5.0 kilometers per hour"
         )
 
-        shown = shown.copy(distanceUnit = DistanceUnit.IMPERIAL)
+        unit = DistanceUnit.IMPERIAL
         assertFigure(WatchTestTags.RECORD_CLIMB, listOf("Climb", "1,122\u00A0ft"), "Climb 1,122 feet")
         assertFigure(
             WatchTestTags.RECORD_AVERAGE_SPEED,

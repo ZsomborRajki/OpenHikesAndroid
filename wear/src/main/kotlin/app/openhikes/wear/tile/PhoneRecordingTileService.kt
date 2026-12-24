@@ -13,6 +13,7 @@ import androidx.wear.tiles.tile
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.ui.MainActivity
@@ -52,6 +53,9 @@ class PhoneRecordingTileService :
     lateinit var recorder: WatchRecorder
 
     @Inject
+    lateinit var units: WatchDistanceUnitSource
+
+    @Inject
     lateinit var clock: HikeClock
 
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
@@ -69,10 +73,13 @@ class PhoneRecordingTileService :
         // In a process just started for the tile, the journal the last one left is read first, so
         // a walk interrupted when the app died shows here rather than nothing.
         recorder.load().join()
+        // Nor is a hike shown in the wrong unit first: the tile is drawn once for each ask.
+        val distanceUnit = units.settled()
         val content = PhoneRecordingTileContent.from(
             resources = resources,
             watch = recorder.state.value,
             state = repository.state.value,
+            distanceUnit = distanceUnit,
             nowMonotonicMillis = clock.monotonicMillis(),
             nowEpochMillis = clock.nowEpochMillis()
         )

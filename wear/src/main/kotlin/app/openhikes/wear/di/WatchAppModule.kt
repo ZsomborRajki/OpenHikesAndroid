@@ -165,6 +165,10 @@ interface WatchSurfacesModule {
     @Binds
     @IntoSet
     fun bindJunctionWarningsSwitchReceiver(impl: PhoneJunctionWarningsSwitch): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindDistanceUnitReceiver(impl: PhoneDistanceUnitSource): WearableLinkReceiver
 }
 
 /**
@@ -198,7 +202,7 @@ interface WatchFollowModule {
 
 /**
  * Recording a hike on the watch alone: its journal, the walks kept for the phone, their background
- * retry and the recording check their unasked sends wait on, the unit its figures are shown in,
+ * retry and the recording check their unasked sends wait on, the unit every figure is shown in,
  * whether it pauses by itself, the wrist taps that confirm it, and the foreground service.
  */
 @Module

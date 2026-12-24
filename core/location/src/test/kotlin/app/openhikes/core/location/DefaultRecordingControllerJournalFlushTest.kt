@@ -42,6 +42,47 @@ class DefaultRecordingControllerJournalFlushTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun oneFailedWriteWhileWalkingLeavesTheRecordingRunningWithEachPointOnDiskOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder("controller-one-failed-append")
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 1)
+        val harness = createHarness(dispatcher, journalDir, handleFactory)
+        try {
+            harness.controller.start()
+            harness.clock.advanceBy(Duration.ofSeconds(6))
+            advanceTimeBy(6_000L)
+            val firstFix = fixAt(lat = 47.71842, clock = harness.clock)
+            harness.locationFeed.emitFix(firstFix)
+            runCurrent()
+
+            assertThat(handleFactory.syncAttempts).isEqualTo(1)
+            assertThat(harness.journal.journalFile.length()).isEqualTo(TrackJournalCodec.HEADER_BYTE_COUNT.toLong())
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.locationFeed.activeProfile.value).isNotNull()
+
+            harness.clock.advanceBy(Duration.ofSeconds(6))
+            advanceTimeBy(6_000L)
+            val secondFix = fixAt(lat = 47.71850, clock = harness.clock)
+            harness.locationFeed.emitFix(secondFix)
+            runCurrent()
+            harness.clock.advanceBy(Duration.ofSeconds(6))
+            advanceTimeBy(6_000L)
+            runCurrent()
+
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(harness.controller.stats.value.pointCount).isEqualTo(2)
+            val loaded = checkNotNull(TrackJournal(journalDir, harness.clock, dispatcher).loadSession())
+            assertThat(loaded.points.map { it.timestampEpochMillis })
+                .containsExactly(firstFix.timestampEpochMillis, secondFix.timestampEpochMillis)
+                .inOrder()
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
     fun oneShotLifecycleFlushFailureRetriesAndPersistsQuietSessionExactOnce() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val journalDir = tempFolder.newFolder("controller-one-shot-flush")

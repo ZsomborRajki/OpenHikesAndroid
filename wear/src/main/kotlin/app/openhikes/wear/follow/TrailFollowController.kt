@@ -2,7 +2,6 @@ package app.openhikes.wear.follow
 
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.HikeClock
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchFollowPosition
@@ -29,7 +28,6 @@ data class ShownJunctionCue(val id: Int, val cue: JunctionCue)
 data class TrailFollowState(
     val hikeId: String,
     val title: String,
-    val distanceUnit: DistanceUnit,
     val reading: WatchFollowReading,
     val cue: ShownJunctionCue? = null
 )
@@ -168,8 +166,7 @@ class TrailFollowController @Inject constructor(
             val started = Session(sessionId, follower)
             session = started
             mutableTrail.value = trail
-            mutableState.value =
-                TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
+            mutableState.value = TrailFollowState(trail.hikeId, trail.title, started.follower.reading)
             started.fixes = scope.launch {
                 launch { junctionWarnings.isOn().collect { isOn -> onJunctionWarningsTurned(started, isOn) } }
                 location.fixes().collect { fix -> onFix(started, fix) }

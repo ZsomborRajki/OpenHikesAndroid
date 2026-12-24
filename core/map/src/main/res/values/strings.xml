@@ -8,6 +8,7 @@
     <string name="route_edit_handle_move_backward">Move backward along route</string>
     <string name="trail_draft_dropped_pin_description">Dropped Pin</string>
     <string name="trail_draft_stop_pin_open_action">Show stop details</string>
+    <string name="trail_photo_pin_close_action">Close photo</string>
     <string name="trail_place_placeholder_description">New place location</string>
     <string name="map_walk_time_left">%1$s left</string>
 </resources>
