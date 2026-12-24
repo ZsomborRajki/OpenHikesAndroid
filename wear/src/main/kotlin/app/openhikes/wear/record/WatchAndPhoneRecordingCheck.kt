@@ -3,6 +3,7 @@ package app.openhikes.wear.record
 import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.link.awaitAnswer
 import javax.inject.Inject
 import javax.inject.Provider
 

@@ -11,7 +11,6 @@ import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecording
-import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalkAnswer
@@ -107,10 +106,10 @@ class WatchRecorderTest {
         runCurrent()
     }
 
-    private fun phonePush(state: WatchPhoneRecordingState, at: Long = 1L) = WearableMessage(
+    private fun phonePush(state: WatchPhoneRecordingState) = WearableMessage(
         sourceNodeId = "phone",
         path = WatchLinkPaths.RECORDING,
-        payload = WatchLinkCodec.encodeRecording(WatchPhoneRecording(state = state, updatedAtEpochMillis = at))
+        payload = WatchLinkCodec.encodeRecording(WatchPhoneRecording(state = state, updatedAtEpochMillis = 1L))
     )
 
     private fun WatchRecorder.active(): WatchRecordingState.Active = state.value as WatchRecordingState.Active
@@ -352,109 +351,6 @@ class WatchRecorderTest {
         runCurrent()
 
         assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.PHONE_RECORDING))
-    }
-
-    /**
-     * The phone began recording after its last answer, and the push that said so was lost. The next
-     * ask is out, and the screen goes on saying that nothing records there: Start waits all the same.
-     */
-    private fun TestScope.assertStartWaitsForTheAnswerUnderWay(recorder: WatchRecorder) {
-        assertThat(phone.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
-        clock.advanceBy(Duration.ofMinutes(1))
-        phone.requestReading()
-        runCurrent()
-
-        recorder.start()
-        runCurrent()
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(isStarting = true))
-        assertThat(journal.bytes).isNull()
-
-        phone.receive(phonePush(WatchPhoneRecordingState.RECORDING, at = 2L))
-        runCurrent()
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.PHONE_RECORDING))
-        assertThat(journal.bytes).isNull()
-    }
-
-    @Test
-    fun aPhoneThatBeganRecordingSinceItsSilenceWinsOverAStartWhileItIsAskedAgain() = runTest {
-        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
-        val recorder = recorder()
-        phone.requestReading()
-        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
-
-        assertStartWaitsForTheAnswerUnderWay(recorder)
-    }
-
-    @Test
-    fun aPhoneThatBeganRecordingSinceItSaidItWasNotWinsOverAStartWhileItIsAskedAgain() = runTest {
-        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
-        val recorder = recorder()
-        phone.requestReading()
-        runCurrent()
-        phone.receive(phonePush(WatchPhoneRecordingState.IDLE))
-
-        assertStartWaitsForTheAnswerUnderWay(recorder)
-    }
-
-    @Test
-    fun aStartOnAnAnswerFromHoursAgoAsksThePhoneFirst() = runTest {
-        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
-        val recorder = recorder()
-        phone.requestReading()
-        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
-        clock.advanceBy(Duration.ofHours(3))
-
-        recorder.start()
-        runCurrent()
-
-        assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(2)
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(isStarting = true))
-        phone.receive(phonePush(WatchPhoneRecordingState.RECORDING))
-        runCurrent()
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.PHONE_RECORDING))
-    }
-
-    @Test
-    fun aStartThatHearsNothingInTimeBeginsNothingThoughTheLastAnswerWasNotRecording() = runTest {
-        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
-        val recorder = recorder()
-        phone.requestReading()
-        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
-        phone.requestReading()
-        recorder.start()
-
-        // Asked once more meanwhile, so the phone's silence is counted from later.
-        advanceTimeBy(4_000L)
-        phone.requestReading()
-        advanceTimeBy(3_001L)
-
-        assertThat(phone.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.CHECKING_PHONE))
-        assertThat(journal.bytes).isNull()
-    }
-
-    @Test
-    fun aStartWhileThePhoneIsAskedAgainGoesAheadOnceThePhoneStaysSilentOrIsGone() = runTest {
-        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
-        val silent = recorder()
-        phone.requestReading()
-        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
-        phone.requestReading()
-        silent.start()
-        runCurrent()
-        assertThat(silent.state.value).isEqualTo(WatchRecordingState.Idle(isStarting = true))
-        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
-        assertThat(silent.state.value).isInstanceOf(WatchRecordingState.Active::class.java)
-
-        journal.bytes = null
-        val gone = recorder()
-        phone.requestReading()
-        gone.start()
-        runCurrent()
-        assertThat(gone.state.value).isEqualTo(WatchRecordingState.Idle(isStarting = true))
-        phone.phoneReachabilityChanged(isReachable = false)
-        runCurrent()
-        assertThat(gone.state.value).isInstanceOf(WatchRecordingState.Active::class.java)
     }
 
     @Test

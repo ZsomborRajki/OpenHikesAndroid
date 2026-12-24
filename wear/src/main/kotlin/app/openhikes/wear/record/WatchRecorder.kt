@@ -19,6 +19,7 @@ import app.openhikes.core.model.walkOnEntries
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.link.awaitAnswer
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject

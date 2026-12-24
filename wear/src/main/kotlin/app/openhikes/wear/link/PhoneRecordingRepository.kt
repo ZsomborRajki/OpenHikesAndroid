@@ -103,29 +103,15 @@ class PhoneRecordingRepository @Inject constructor(
                     request != lastRequest -> Unit
                     asked -> {
                         mutableState.value = mutableState.value.phoneFound()
-                        silenceJob = scope.launch { endInSilence(request) }
+                        silenceJob = scope.launch {
+                            delay(SILENCE_TIMEOUT_MILLIS)
+                            mutate { if (request == lastRequest) it.silent(clock.monotonicMillis()) else it }
+                        }
                     }
                     else -> phoneLost()
                 }
             }
         }
-    }
-
-    private suspend fun endInSilence(request: Int) {
-        delay(SILENCE_TIMEOUT_MILLIS)
-        mutate { if (request == lastRequest) it.silent(clock.monotonicMillis()) else it }
-    }
-
-    /**
-     * What the phone last answered, once no ask is out: waits for the answer under way, or for the
-     * silence that counts as one, for up to [timeoutMillis]. A hike the phone is known to record is
-     * given at once. Still [WatchPhoneLinkState.isAwaitingAnswer] when neither came in time.
-     */
-    suspend fun awaitAnswer(timeoutMillis: Long): WatchPhoneLinkState {
-        withTimeoutOrNull(timeoutMillis) {
-            state.first { !it.isAwaitingAnswer || it.display is WatchPhoneRecordingDisplay.Active }
-        }
-        return state.value
     }
 
     /** Asks again only when the last ask is older than the phone's watching lease renewal. */
@@ -324,6 +310,18 @@ class PhoneRecordingRepository @Inject constructor(
         const val SILENCE_TIMEOUT_MILLIS: Long = 5_000L
         const val COMMAND_TIMEOUT_MILLIS: Long = 10_000L
     }
+}
+
+/**
+ * What the phone last answered, once no ask is out: waits for the answer under way, or for the
+ * silence that counts as one, for up to [timeoutMillis]. A hike the phone is known to record is
+ * given at once. Still [WatchPhoneLinkState.isAwaitingAnswer] when neither came in time.
+ */
+suspend fun PhoneRecordingRepository.awaitAnswer(timeoutMillis: Long): WatchPhoneLinkState {
+    withTimeoutOrNull(timeoutMillis) {
+        state.first { !it.isAwaitingAnswer || it.display is WatchPhoneRecordingDisplay.Active }
+    }
+    return state.value
 }
 
 /**
