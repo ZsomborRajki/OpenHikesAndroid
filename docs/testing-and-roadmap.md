@@ -302,7 +302,9 @@ time, and only in that build. Two journeys therefore launch it.
   asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
   anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
   passed. `verify` checks both by dry run
-  (`.github/scripts/check-release-journey-device-guard.sh`). Android Studio's
+  (`.github/scripts/check-release-journey-device-guard.sh`), which fails too
+  when the dry run does not list `:app`'s connected run and `:releasetest`'s own
+  anchors, since a list without them shows nothing. Android Studio's
   run button on the test class asks for that connected-device run, so it
   fails the same way; run the managed-device task above instead.
 - **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
@@ -466,6 +468,15 @@ added to a build, and tests run as they always do.
   zero classes. Screenshot tests are checked module by module: every module
   with a `src/screenshotTest` source set, the watch's included, must have run
   some of its own.
+- **A hung test run explains itself:** `verify` runs its two test steps under
+  `.github/scripts/run-with-hang-dump.sh`, which past a limit prints every test
+  JVM's threads twice, ends those JVMs, and so fails the build with its reports.
+  The limits and the durations they were chosen from are in the comments of
+  `.github/workflows/ci.yml`: a limit has to stay well above a healthy run, and
+  the job's own timeout above every limit with the time the dumps take. The
+  script and the connected-device guard have tests of their own, which `verify`
+  runs before the gate and which need only a JDK:
+  `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`.
 
 ---
 
