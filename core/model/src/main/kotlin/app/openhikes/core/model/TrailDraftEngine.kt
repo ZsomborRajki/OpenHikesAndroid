@@ -20,7 +20,10 @@ class TrailDraftEngine {
     private var _places: List<TrailPoint> = emptyList()
     private val memo = TrailLegMemo()
     private val choices = LinkedHashMap<TrailLegEnds, TrailLegChoice>()
-    private val heldWays = TrailHeldWays()
+    private val heldLines = TrailHeldLines()
+
+    /** The legs that wait for the paths of their line, by the stop they arrive at. */
+    private var heldWays: Map<String, TrailHeldWay> = emptyMap()
 
     val waypoints: List<TrailWaypoint>
         get() = _waypoints
@@ -73,7 +76,7 @@ class TrailDraftEngine {
         get() = _places
 
     val chosenLegs: List<TrailLegChoice>
-        get() = _legs.mapNotNull { heldWays[it.ends]?.way?.copy(hasUncheckedAccess = true) ?: choices[it.ends] }
+        get() = _legs.mapNotNull { heldWays[it.id]?.way ?: choices[it.ends] }
 
     val distanceMeters: Double
         get() = _distancesAlongLine.lastOrNull() ?: 0.0
@@ -149,7 +152,7 @@ class TrailDraftEngine {
         _travelMode = stored.travelMode.offeredMode
         _startIsOpen = stored.waypoints.size == 1 && stored.startIsOpen
         _returnsToStart = stored.returnsToStart
-        heldWays.clear()
+        heldLines.clear()
         _places = stored.places.map(TrailDraftPlace::toTrailPoint)
         memo.clear()
         choices.clear()
@@ -164,7 +167,7 @@ class TrailDraftEngine {
     }
 
     fun clear() {
-        heldWays.clear()
+        heldLines.clear()
         _drag = null
         _places = emptyList()
         memo.clear()
@@ -179,7 +182,7 @@ class TrailDraftEngine {
         _waypoints = if (addition.prepend) addition.points + _waypoints else _waypoints + addition.points
         _startIsOpen = false
         if (addition.closes) _returnsToStart = true
-        if (waiting) heldWays.hold(addition) else addition.ways.forEach(::choose)
+        if (waiting) heldLines.hold(addition) else addition.ways.forEach(::choose)
         rebuildLegs()
     }
 
@@ -194,32 +197,38 @@ class TrailDraftEngine {
      */
     internal fun liftTrace(addition: TrailAddition): List<TrailWaypoint>? {
         val current = addition.unchangedPoints(this) ?: return null
-        val held = heldWays.take(addition)
+        heldLines.drop(addition)
         _waypoints = if (addition.prepend) _waypoints.drop(current.size) else _waypoints.dropLast(current.size)
         if (addition.closes) _returnsToStart = false
         _startIsOpen = _waypoints.size == 1 && addition.startWasOpen
-        _legs = _legs.filterNot { it.ends in held }
         rebuildLegs()
         return current
     }
 
+    /** Whether anything on the route still depends on the paths of [addition]. */
+    internal fun awaitsPaths(addition: TrailAddition) =
+        heldWays.values.any { it.line.addition === addition } || addition.unchangedPoints(this) != null
+
     /**
      * Lands what was found for a held line where it stands, since taking it off the route would undo
      * an edit. No stop moves. Each leg left of the line follows its part of [trace], or stays as it
-     * was drawn, and is then asked of the router only for ways to offer beside it. A leg an edit took
-     * away has its way kept too, for when the hiker takes that edit back. While the drawing does not
-     * follow paths, which draws every leg straight, the line's bends become stops instead.
+     * was drawn, and is then asked of the router only for ways to offer beside it. While the drawing
+     * does not follow paths, which draws every leg straight, the line's bends become stops instead.
      */
     internal fun settleHeldWays(addition: TrailAddition, trace: TrailTrace) {
-        val held = heldWays.take(addition)
-        val found = trace.withGapsAsDrawn(addition.stroke)
-        for (line in held.values) {
-            val way = line.along(found)
-            if (way.hasUncheckedAccess) choices[way.ends] = way else choose(way)
+        if (_snapsToPaths) {
+            heldLines.settle(addition, trace)
+        } else {
+            _waypoints = heldWays.values.filter { it.line.addition === addition }.withBends(_waypoints)
+            heldLines.drop(addition)
         }
-        if (!_snapsToPaths) _waypoints = held.withBends(_waypoints, _legs)
-        _legs = _legs.filterNot { it.ends in held }
         rebuildLegs()
+    }
+
+    /** Keeps [held] once its line is settled. The router is asked beside an unchecked way, for others to offer. */
+    private fun settle(held: TrailHeldWay) {
+        val way = held.way
+        if (way.hasUncheckedAccess) choices[held.ends] = way else choose(way)
     }
 
     /**
@@ -227,9 +236,10 @@ class TrailDraftEngine {
      * drawn in as the way chosen for it, so asking again offers a path and never straightens it.
      */
     internal fun refuseHeldWays(outage: TrailLegOutage) {
-        val held = heldWays.take()
-        for ((ends, line) in held) choices[ends] = line.way.copy(hasUncheckedAccess = true)
-        publish(_legs.map { leg -> if (leg.ends in held) leg.copy(snap = TrailLegSnap.Refused(outage)) else leg })
+        val refused = heldWays.keys
+        heldLines.refuse()
+        rebuildLegs()
+        publish(_legs.map { leg -> if (leg.id in refused) leg.copy(snap = TrailLegSnap.Refused(outage)) else leg })
     }
 
     fun append(coordinate: GeoCoordinate, name: String = "") {
@@ -348,10 +358,11 @@ class TrailDraftEngine {
     }
 
     fun insert(coordinate: GeoCoordinate, intoLegAt: Int, name: String = "") {
-        val ends = _legs.getOrNull(intoLegAt)?.ends ?: return
-        heldWays.split(ends, coordinate)
+        val leg = _legs.getOrNull(intoLegAt) ?: return
+        val stop = TrailWaypoint.at(coordinate, name = name)
+        heldWays[leg.id]?.let { it.line.put(stop, into = it) }
         val updated = _waypoints.toMutableList()
-        updated.add(intoLegAt + 1, TrailWaypoint.at(coordinate, name = name))
+        updated.add(intoLegAt + 1, stop)
         _waypoints = updated
         rebuildLegs()
     }
@@ -478,6 +489,7 @@ class TrailDraftEngine {
         _travelMode = offered
         memo.clear()
         choices.clear()
+        heldLines.forgetSettled()
         straightenLegs()
         return true
     }
@@ -518,22 +530,17 @@ class TrailDraftEngine {
         val chosen = choices[ends]
         publish(
             _legs.map { leg ->
-                if (leg.ends != ends || !leg.snap.isRouting || ends in heldWays) {
-                    leg
-                } else {
-                    val base = leg.copy(
-                        coordinates = route.coordinates,
-                        distanceMeters = route.distanceMeters,
-                        snap = route.snap,
-                        travelTimeSeconds = route.travelTimeSeconds,
-                        alternatives = route.alternatives
-                    )
-                    if (chosen != null) {
-                        val applied = if (route.snap.offersWays) base.taking(chosen) else chosen.asLeg(leg.id)
+                when {
+                    leg.ends != ends || !leg.snap.isRouting || leg.id in heldWays -> leg
+                    chosen == null -> leg.along(route)
+                    // Nobody vouches for this way yet, so the leg may still be asked about.
+                    chosen.hasUncheckedAccess && route.snap.isRetryable ->
+                        chosen.asLeg(leg.id).copy(snap = route.snap)
+                    else -> {
+                        val offered = leg.along(route)
+                        val applied = if (route.snap.offersWays) offered.taking(chosen) else chosen.asLeg(leg.id)
                         choices[ends] = TrailLegChoice.fromLeg(applied)
                         applied
-                    } else {
-                        base
                     }
                 }
             }
@@ -568,13 +575,7 @@ class TrailDraftEngine {
                 (leg.coordinates != route.coordinates || leg.snap != route.snap)
             if (replaces) {
                 refreshes = true
-                leg.copy(
-                    coordinates = route.coordinates,
-                    distanceMeters = route.distanceMeters,
-                    snap = route.snap,
-                    travelTimeSeconds = route.travelTimeSeconds,
-                    alternatives = route.alternatives
-                )
+                leg.along(route)
             } else {
                 leg
             }
@@ -598,7 +599,8 @@ class TrailDraftEngine {
     fun abandonRouting(ends: TrailLegEnds) {
         publish(
             _legs.map { leg ->
-                if (leg.ends == ends && leg.snap.isRouting) leg.copy(snap = TrailLegSnap.Freehand) else leg
+                val isAsked = leg.ends == ends && leg.snap.isRouting && leg.id !in heldWays
+                if (isAsked) leg.copy(snap = TrailLegSnap.Freehand) else leg
             }
         )
     }
@@ -606,7 +608,7 @@ class TrailDraftEngine {
     fun stopRouting() {
         publish(
             _legs.map { leg ->
-                if (leg.snap.isRouting && leg.ends !in heldWays) leg.copy(snap = TrailLegSnap.Freehand) else leg
+                if (leg.snap.isRouting && leg.id !in heldWays) leg.copy(snap = TrailLegSnap.Freehand) else leg
             }
         )
     }
@@ -664,15 +666,19 @@ class TrailDraftEngine {
      */
     private fun rebuildLegs() {
         if (_returnsToStart && _waypoints.size < FEWEST_POINTS_IN_A_LOOP) _returnsToStart = false
-        val resolved = _legs.associateBy { it.ends }
         val outward = _waypoints.zipWithNext()
         val pairs = if (_returnsToStart) outward + (_waypoints.last() to _waypoints.first()) else outward
+        val ways = heldLines.ways(pairs)
+        val settling = ways.values.filter { it.line.settles(it.ends) }.onEach(::settle).map { it.ends }
+        // What a leg was before it ran along a line, or while its line waited, is no answer for it now.
+        val resolved = _legs.filterNot { it.id in heldWays || it.ends in settling }.associateBy { it.ends }
+        heldWays = ways.filterValues { it.line.isWaiting }
         val rebuilt = ArrayList<TrailLeg>(pairs.size)
         for ((prev, next) in pairs) {
             val ends = TrailLegEnds.between(prev, next)
             val existing = resolved[ends]
             val remembered = if (_snapsToPaths) memo.leg(ends, arrivingAtId = next.id) else null
-            val held = heldWays[ends]
+            val held = heldWays[next.id]
             val chosen = choices[ends].takeIf { _snapsToPaths }
             rebuilt.add(
                 when {
@@ -693,7 +699,7 @@ class TrailDraftEngine {
     private fun straightenLegs() {
         publish(
             _legs.map { leg ->
-                if (leg.ends in heldWays) return@map leg
+                if (leg.id in heldWays) return@map leg
                 leg.copy(
                     coordinates = leg.ends.straightCoordinates,
                     distanceMeters = leg.ends.straightDistanceMeters,

@@ -447,6 +447,168 @@ class TrailDraftHeldLineEditTest {
         assertLineIsNear(start, pathStart, onPath, middle, onPath, pathFar, corner, lake)
     }
 
+    @Test
+    fun aStopOnTheWayBackStaysThereThoughItIsNearerToThePathOut() {
+        // Two paths side by side, 23 meters apart. The hut is a little nearer to the one walked out on.
+        val turn = GeoCoordinate(47.01, 12.0)
+        val back = GeoCoordinate(47.01, 12.0003)
+        val home = GeoCoordinate(47.001, 12.0003)
+        val drawnBack = GeoCoordinate(47.01, 12.0002)
+        val drawnHome = GeoCoordinate(47.001, 12.0002)
+        val hut = GeoCoordinate(47.004, 12.00014)
+        drawing.hold(stroke(start, turn, drawnBack, drawnHome))
+        engine.addStop(hut, preferredLegEnds = TrailLegEnds(start, drawnHome))
+
+        drawing.settle(found(start, turn, back, home))
+
+        val passing = GeoCoordinate(47.004, 12.0003)
+        assertLineIsNear(start, turn, back, passing, hut, passing, home, drawnHome)
+    }
+
+    @Test
+    fun aSecondStopIsPutWhereItStandsOnTheLineHoweverFarOffTheFirstIs() {
+        val far = GeoCoordinate(47.003, 12.0004)
+        val nearEnd = end.copy(longitude = 12.0088)
+        drawing.hold(line)
+        engine.addStop(far, preferredLegEnds = TrailLegEnds(start, end))
+        engine.addStop(nearEnd, preferredLegEnds = TrailLegEnds(far, end))
+
+        val passing = GeoCoordinate(47.003, 12.0)
+        assertLineIsNear(start, passing, far, passing, bend, nearEnd, end)
+        drawing.settle(path)
+
+        val onPath = GeoCoordinate(47.003, 12.0001)
+        val lastOnPath = pathEnd.copy(longitude = 12.0088)
+        assertLineIsNear(start, pathStart, onPath, far, onPath, pathBend, lastOnPath, nearEnd, lastOnPath, pathEnd, end)
+    }
+
+    @Test
+    fun theLineIsWholeAgainBetweenTheStopsThatAreLeftOnIt() {
+        val first = GeoCoordinate(47.003, 12.0)
+        val second = GeoCoordinate(47.006, 12.0045)
+        val secondOnPath = pathEnd.copy(longitude = 12.0045)
+        for (settlesFirst in listOf(false, true)) {
+            for (removed in listOf(first, second)) {
+                val engine = TrailDraftEngine()
+                val drawing = TrailDraftDrawing(engine)
+                drawing.hold(line)
+                engine.addStop(first, preferredLegEnds = TrailLegEnds(start, end))
+                engine.addStop(second, preferredLegEnds = TrailLegEnds(first, end))
+                if (settlesFirst) drawing.settle(path)
+                engine.removeAt(engine.coordinates.indexOf(removed))
+                if (!settlesFirst) drawing.settle(path)
+
+                val name = "$removed removed, settles first: $settlesFirst"
+                val left = if (removed == first) second else first
+                assertWithMessage(name).that(engine.coordinates).containsExactly(start, left, end).inOrder()
+                val points = engine.routeCoordinates.map { it.coordinate }
+                assertWithMessage(name).that(points).containsAtLeast(start, pathStart, pathBend, pathEnd, end).inOrder()
+                assertWithMessage(name).that(engine.legs.map { it.snap }.toSet()).containsExactly(TrailLegSnap.Snapped)
+                if (left == second) {
+                    val near = points.minOf { RouteGeometry.distanceMeters(it, secondOnPath) }
+                    assertWithMessage(name).that(near).isLessThan(0.5)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aPartOfTheLineIsAsDrawnAgainOnceItsStopsAreInOrderAgain() {
+        val first = GeoCoordinate(47.003, 12.0)
+        val second = GeoCoordinate(47.006, 12.0045)
+        drawing.hold(line)
+        engine.addStop(second, preferredLegEnds = TrailLegEnds(start, end))
+        engine.addStop(first, preferredLegEnds = TrailLegEnds(start, second))
+        // Start, second, first, end: the way from the first to the end is the router's.
+        engine.moveWaypoint(1, 2)
+        drawing.settle(TrailTrace.loose(line))
+        val rest = TrailLegEnds(first, end)
+        assertThat(engine.legsAwaitingRoutes(false)).contains(rest)
+        engine.beginRouting(listOf(rest))
+        engine.applyRoute(rest, TrailLegRoute.straight(rest, TrailLegSnap.Snapped))
+
+        engine.removeAt(1)
+
+        assertThat(engine.coordinates).containsExactly(start, first, end).inOrder()
+        assertLineIsNear(start, first, bend, end)
+        assertThat(reopened().routeCoordinates).isEqualTo(engine.routeCoordinates)
+    }
+
+    @Test
+    fun aLineLaidStraightWithoutFollowPathsIsTheRoutersAgainOnceItIsBackOn() {
+        // A bend too small to become a stop.
+        val small = GeoCoordinate(47.003, 12.0002)
+        val far = GeoCoordinate(47.006, 12.0)
+        drawing.hold(stroke(start, small, far))
+        engine.append(lake)
+        engine.setSnapsToPaths(false)
+        drawing.settleWithoutPaths()
+        assertLine(start, far, lake)
+        assertThat(engine.chosenLegs).isEmpty()
+
+        engine.setSnapsToPaths(true)
+        val asked = TrailLegEnds(start, far)
+        assertThat(engine.legsAwaitingRoutes(false)).contains(asked)
+        engine.beginRouting(listOf(asked))
+        val around = GeoCoordinate(47.003, 12.003)
+        val routed = listOf(start, around, far)
+        engine.applyRoute(
+            asked,
+            TrailLegRoute(routed, RouteGeometry.lengthMeters(routed), TrailLegSnap.Snapped)
+        )
+
+        assertLine(start, around, far, lake)
+    }
+
+    @Test
+    fun aLineKeptAsDrawnCanBeAskedAgainAfterTheRouterWasOutOfReach() {
+        drawing.hold(line)
+        engine.append(lake)
+        drawing.settle(TrailTrace.loose(line))
+        val drawn = TrailLegEnds(start, end)
+        val offline = TrailLegSnap.Refused(TrailLegOutage.OFFLINE)
+
+        repeat(2) {
+            engine.beginRouting(listOf(drawn))
+            engine.applyRoute(drawn, TrailLegRoute.straight(drawn, offline))
+
+            assertLine(start, bend, end, lake)
+            assertThat(engine.legs.first().snap).isEqualTo(offline)
+            assertThat(engine.legsAwaitingRoutes(true)).contains(drawn)
+            assertThat(reopened().routeCoordinates).isEqualTo(engine.routeCoordinates)
+        }
+        engine.beginRouting(listOf(drawn))
+        engine.applyRoute(drawn, TrailLegRoute.straight(drawn, TrailLegSnap.Snapped))
+        assertLine(start, bend, end, lake)
+        assertThat(engine.legs.first().alternatives).hasSize(1)
+    }
+
+    @Test
+    fun aLineNoLegIsLeftOfIsNotLookedUpUntilOneIsBack() {
+        val hut = GeoCoordinate(47.003, 12.0)
+        val second = stroke(end, beyond, lake)
+        drawing.hold(line)
+        drawing.hold(second)
+        engine.addStop(hut, preferredLegEnds = TrailLegEnds(start, end))
+        engine.move(1, GeoCoordinate(47.003, 11.98))
+
+        assertThat(drawing.next).isSameInstanceAs(second)
+        drawing.settle(found(end, beyond, lake))
+        assertThat(drawing.next).isNull()
+        assertThat(engine.isRouting).isFalse()
+
+        engine.removeAt(1)
+        assertLine(start, bend, end, beyond, lake)
+        assertThat(drawing.next).isSameInstanceAs(line)
+        drawing.settle(path)
+        assertThat(
+            engine.routeCoordinates.map {
+                it.coordinate
+            }
+        ).containsAtLeast(pathStart, pathBend, pathEnd).inOrder()
+        assertThat(drawing.next).isNull()
+    }
+
     private fun stroke(vararg points: GeoCoordinate) = TrailStroke(points.toList(), 30.0)
 
     private fun found(vararg points: GeoCoordinate) = TrailTrace(listOf(TrailTracePiece(points.toList(), true)))

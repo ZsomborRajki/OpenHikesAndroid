@@ -1570,6 +1570,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun commitLineAndRoute() {
         followsPathsFromOfflineMaps = false
+        drawing.routeChanged()
         persistDraft()
         resolveLegs(retryingRefusals = false)
         publishAll()

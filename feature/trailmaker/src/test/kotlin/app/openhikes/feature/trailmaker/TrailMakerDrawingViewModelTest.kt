@@ -13,6 +13,8 @@ import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegGap
+import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceCorridorSearch
 import app.openhikes.core.model.TrailPoint
@@ -34,6 +36,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -302,6 +305,67 @@ class TrailMakerDrawingViewModelTest {
     }
 
     @Test
+    fun aStrokeKeptAsDrawnCanBeTriedAgainWhenTheRouterWasOutOfReach() = runTest(testDispatcher) {
+        val offline = TrailLegSnap.Refused(TrailLegOutage.OFFLINE)
+        router.handler = { ends, _ -> TrailLegRoute.straight(ends, offline) }
+        val maker = openMaker(FakeTrailGraphProvider(assembledOverride = { AssembledTrailGraph(null, null, true) }))
+        val bent = TrailStroke(listOf(start, GeoCoordinate(47.005, 12.006), end), 30.0)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(bent)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        addStop(maker, GeoCoordinate(47.02, 12.0), legEnds = null)
+        advanceUntilIdle()
+        val leg = { requireNotNull(overlayState.overlay.value).legs.first() }
+        assertThat(leg().snap).isEqualTo(offline)
+        assertThat(leg().coordinates).isEqualTo(bent.coordinates)
+
+        router.requestedLegs.clear()
+        router.handler = { ends, _ -> TrailLegRoute.straight(ends, TrailLegSnap.Snapped) }
+        maker.onAction(TrailMakerAction.RetryRefusedLegs)
+        advanceUntilIdle()
+
+        assertThat(router.requestedLegs.map { it.first }).contains(TrailLegEnds(start, end))
+        assertThat(leg().coordinates).isEqualTo(bent.coordinates)
+        assertThat(leg().alternatives).hasSize(1)
+    }
+
+    @Test
+    fun aSaveDoesNotWaitForAStrokeNoLegIsLeftOf() = runTest(testDispatcher) {
+        val maker = openMaker(FakeTrailGraphProvider(assembledOverride = { awaitCancellation() }))
+        partTheStroke(maker)
+        assertThat(maker.uiState.value.isRouting).isFalse()
+
+        val tapped = testDispatcher.scheduler.currentTime
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        maker.onConfirmSave()
+        advanceUntilIdle()
+
+        assertThat(maker.uiState.value.savedHikeId).isNotNull()
+        assertThat(testDispatcher.scheduler.currentTime - tapped).isLessThan(1_000L)
+    }
+
+    @Test
+    fun aStrokeIsReadAgainOnceTheStopThatPartedItIsGone() = runTest(testDispatcher) {
+        var reads = 0
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                reads++
+                if (reads == 1) awaitCancellation()
+                AssembledTrailGraph(graph)
+            })
+        )
+        val parting = partTheStroke(maker)
+        assertThat(reads).isEqualTo(1)
+
+        maker.onAction(TrailMakerAction.DeleteStop(parting))
+        advanceUntilIdle()
+
+        assertThat(reads).isEqualTo(2)
+        assertThat(overlayState.overlay.value?.legs?.single()?.snap).isEqualTo(TrailLegSnap.Snapped)
+        assertThat(draft.currentStoredDraft.chosenLegs.single().coordinates.size).isGreaterThan(2)
+    }
+
+    @Test
     fun aStrokeDiscardedBeforeItWasMatchedIsNotDrawnIntoTheNextTrail() = runTest(testDispatcher) {
         val gate = CompletableDeferred<Unit>()
         val maker = openMaker(
@@ -334,6 +398,22 @@ class TrailMakerDrawingViewModelTest {
         assertThat(stored.waypoints.map { it.coordinate }).containsExactlyElementsIn(elsewhere).inOrder()
         assertThat(stored.returnsToStart).isTrue()
         assertThat(stored.chosenLegs).isEmpty()
+    }
+
+    /** Puts a stop into the stroke and drags it far off, so that no leg follows the stroke. Answers the stop. */
+    private fun TestScope.partTheStroke(maker: TrailMakerViewModel): String {
+        val handler = requireNotNull(overlayState.interactionHandler)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        handler.onStroke(stroke)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        addStop(maker, stroke.coordinates[1], legEnds = TrailLegEnds(start, end))
+        advanceUntilIdle()
+        assertThat(maker.uiState.value.isRouting).isTrue()
+        assertThat(handler.onBeginPinDrag(1)).isTrue()
+        handler.onMovePinDrag(GeoCoordinate(47.005, 12.03))
+        handler.onEndPinDrag()
+        advanceUntilIdle()
+        return draft.currentStoredDraft.waypoints[1].id
     }
 
     private fun addStop(maker: TrailMakerViewModel, stop: GeoCoordinate, legEnds: TrailLegEnds?) {

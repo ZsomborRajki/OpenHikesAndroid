@@ -35,22 +35,28 @@ internal class TrailTracePlan(
         val stops = stops()
         val first = if (extends) checkNotNull(end) else stops.first().point
         val loop = closes && stops.size >= fewestStopsForLoop
-        val points = mutableListOf<TrailWaypoint>()
+        val spots = mutableListOf<TrailLineSpot>()
         val ways = mutableListOf<TrailLegChoice>()
         var from = first
+        var meters = 0.0
         for ((i, stop) in stops.withIndex()) {
             val last = i == stops.lastIndex
             val point = pin(stop, i == 0, last, loop, first)
             if (stop.way.isNotEmpty()) ways.add(trailWay(from, stop.way, point))
-            val reused = if (last) arrives || loop else i == 0 && extends
-            if (!reused) points.add(waypoint(point, stop.name, i, stops.lastIndex, previous))
+            val joined = when {
+                last && (arrives || loop) -> before.firstOrNull() ?: spots.first().stop
+                !last && i == 0 && extends -> before.last()
+                else -> null
+            }
+            meters += RouteGeometry.lengthMeters(stop.way)
+            spots.add(TrailLineSpot(joined ?: waypoint(point, stop.name, i, stops.lastIndex, previous), meters))
             from = point
         }
         return TrailAddition(
             stroke = stroke,
             route = before,
             wasLoop = engine.returnsToStart,
-            points = points,
+            spots = spots,
             ways = ways,
             prepend = engine.startIsOpen || arrives,
             closes = loop,
@@ -168,18 +174,21 @@ internal class TrailTracePlan(
     }
 }
 
-/** What [stroke] put on [route]: its own [points] at one end, and the [ways] it was drawn along. */
+/**
+ * What [stroke] put on [route]: [points] of its own at one end, and the [ways] it was drawn along.
+ * [spots] are all its stops, with those of the route it begins or ends at.
+ */
 internal class TrailAddition(
     val stroke: TrailStroke,
     private val route: List<TrailWaypoint>,
     private val wasLoop: Boolean,
-    val points: List<TrailWaypoint>,
+    val spots: List<TrailLineSpot>,
     val ways: List<TrailLegChoice>,
     val prepend: Boolean,
     val closes: Boolean,
     val startWasOpen: Boolean
 ) {
-    val lengthMeters = ways.sumOf { it.distanceMeters }
+    val points = spots.map { it.stop }.distinctBy { it.id }.filter { stop -> route.none { it.id == stop.id } }
 
     /**
      * The line's own stops as they stand now, or `null` once it cannot be taken off the route and

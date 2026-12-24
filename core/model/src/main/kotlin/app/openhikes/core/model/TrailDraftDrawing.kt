@@ -11,7 +11,12 @@ package app.openhikes.core.model
  */
 class TrailDraftDrawing(private val engine: TrailDraftEngine) {
     private val pending = ArrayDeque<TrailAddition>()
-    val next: TrailStroke? get() = pending.firstOrNull()?.stroke
+
+    /**
+     * The stroke to look paths up for. One no leg of the route is left of is passed over: it stays
+     * for when the stop that parted it is taken out again, and nothing waits for it until then.
+     */
+    val next: TrailStroke? get() = nextPending()?.stroke
 
     fun hold(stroke: TrailStroke) {
         if (!stroke.isLine) return
@@ -21,7 +26,7 @@ class TrailDraftDrawing(private val engine: TrailDraftEngine) {
     }
 
     fun settle(trace: TrailTrace) {
-        val first = pending.firstOrNull() ?: return
+        val first = nextPending() ?: return
         relay { held -> trace.takeIf { held === first } }
     }
 
@@ -38,6 +43,8 @@ class TrailDraftDrawing(private val engine: TrailDraftEngine) {
         pending.clear()
         engine.refuseHeldWays(outage)
     }
+
+    private fun nextPending() = pending.firstOrNull(engine::awaitsPaths)
 
     private fun relay(resultFor: (TrailAddition) -> TrailTrace?) {
         val wasLoop = engine.returnsToStart
