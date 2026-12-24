@@ -249,9 +249,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
 - Exclude device-bound state (`TrackJournal` drafts, `HikeLocalState`, offline
   country PMTiles archives, atomic country index) from `<device-transfer>` as
   well, storing non-transferable caches/archives in `noBackupFilesDir` or
-  explicitly excluded paths. Device-local Room tables have a DB file of their own
-  (`OpenHikesLocalDatabase`), which stays excluded if portable data is ever opted
-  into local device transfer.
+  explicitly excluded paths. Device-local Room tables have a DB file of their own,
+  which stays excluded if portable data is ever opted into local device transfer.
 
 ### Unidirectional Data Flow (UDF)
 

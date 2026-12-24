@@ -121,8 +121,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   atomic index. Until an explicit portable-only transfer story exists, exclude
   the entire app from `<device-transfer>` as well; if portable hike data is ever
   opted into local D2D transfer, the device-local database, which already keeps
-  `HikeLocalState` in a file of its own (`OpenHikesLocalDatabase`), stays
-  excluded.
+  `HikeLocalState` in a file of its own (`noBackupFilesDir/openhikes_local.db`),
+  stays excluded.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches, map
   tiles kept with hikes, first-run tip retirement, the map's last viewpoint,
@@ -658,10 +658,12 @@ decision diverges them:
   queued after, on the keeper's own worker. Nothing reads MapLibre's ambient
   cache: a tile MapLibre draws from it is kept the next time MapLibre asks for
   it.
-- **Attribution:** Render the credits of the map drawn and its overlays
-  (`MapAttribution`, `:core:model`) visibly in map chrome and Map Modes:
+- **Attribution:** `MapAttribution` (`:core:model`) holds the credits:
   OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0), Copernicus, OpenFreeMap and
-  OpenMapTiles, and the Waymarked Trails style credit.
+  OpenMapTiles, and the Waymarked Trails style credit. The map always shows those
+  of the style and the overlays it draws. Map Modes shows them too, and with them
+  those of every map and sample pictured there (`MapAttribution.forMapModes`),
+  drawn on the map or not.
 - **Live location dot:** `HikerPositionFeed` (`:core:location`) is a cold
   foreground feed of fused/GPS fixes combined with the rotation-vector compass,
   corrected to true north. It is separate from `LocationFeed`, whose single
@@ -1232,8 +1234,9 @@ own crash-safe journal and hands it to the phone's library.
     TalkBack hears which of eight points the map faces. In heading-up, My
     Location shows a heading arrow rather than a compass, so the two never look
     alike.
-  - Connected toggle buttons (`ButtonGroup`, `ToggleButton`) for a hike’s
-    *Details* and *History* and for how far around to look for places.
+  - Connected toggle buttons: a `ButtonGroup` for a hike’s *Details* and
+    *History*, and a `Row` of `ToggleButton`s with `ButtonGroupDefaults`’ shapes
+    and spacing for how far around to look for places.
   - Material 3 `SearchBar` and `ExpandedFullScreenSearchBar` float over the
     map on compact windows. The docked field sits at the top of the side
     panel on wide windows. Both share one `HomeSearchViewModel` and keep
