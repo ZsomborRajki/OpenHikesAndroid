@@ -64,6 +64,17 @@ class WeatherAlertWatchTest {
         assertThat(watch.observed(WeatherAlerts.Active(listOf(severe)))).isEmpty()
     }
 
+    @Test
+    fun aForgottenWarningIsNewsAgainWhileAnotherStaysQuiet() {
+        val watch = WeatherAlertWatch()
+        watch.observed(WeatherAlerts.Active(listOf(severe, extreme)), passId = "pass")
+        watch.forget(setOf("a3", "never seen"))
+        watch.retract("another pass")
+
+        val reissue = severe.copy(id = "a6", replacesIds = listOf("a3"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue, extreme)))).containsExactly(reissue)
+    }
+
     private fun opened(alert: WeatherAlertSummary) =
         OpenedWeatherWarning(alert, WeatherAlertOrigin(GeoCoordinate(47.674, 13.019), 1_750_000_000_000L))
 
