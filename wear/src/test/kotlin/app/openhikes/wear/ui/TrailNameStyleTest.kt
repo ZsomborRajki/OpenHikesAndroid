@@ -2,6 +2,8 @@ package app.openhikes.wear.ui
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -98,8 +100,15 @@ class TrailNameStyleTest {
     @Test
     fun theFollowsHeadingIsTheWholeNameUnhyphenated() {
         show {
-            TrailFollowScreen(state = following, distanceUnit = DistanceUnit.METRIC, onOpenMap = {
-            }, onStop = {}, onDismissCue = {})
+            TrailFollowScreen(
+                state = following,
+                position = remember { mutableStateOf(null) },
+                elapsedRealtimeMillis = { 0L },
+                distanceUnit = DistanceUnit.METRIC,
+                onOpenMap = {},
+                onStop = {},
+                onDismissCue = {}
+            )
         }
 
         assertWholeHeading()

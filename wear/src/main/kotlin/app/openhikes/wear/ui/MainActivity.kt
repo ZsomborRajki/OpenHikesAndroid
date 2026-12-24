@@ -224,19 +224,24 @@ private fun stackAfterFollowGone(stack: List<String>, endedHikeId: String?, shel
 
 /** The trail being followed, until the follow is over and [onGone] takes the screen away. */
 @Composable
-private fun FollowRoute(
+internal fun FollowRoute(
     state: TrailFollowState?,
     distanceUnit: DistanceUnit,
     onOpenMap: (String) -> Unit,
     onStop: () -> Unit,
     onDismissCue: (Int) -> Unit,
-    onGone: () -> Unit
+    onGone: () -> Unit,
+    viewModel: FollowPositionViewModel = hiltViewModel()
 ) {
+    // Kept a state and read only for its age: it changes with every fix, which the screen's words do not.
+    val position = viewModel.position.collectAsStateWithLifecycle()
     if (state == null) {
         LaunchedEffect(Unit) { onGone() }
     } else {
         TrailFollowScreen(
             state = state,
+            position = position,
+            elapsedRealtimeMillis = viewModel::elapsedRealtimeMillis,
             distanceUnit = distanceUnit,
             onOpenMap = { onOpenMap(state.hikeId) },
             onStop = onStop,

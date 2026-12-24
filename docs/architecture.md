@@ -1034,13 +1034,16 @@ own crash-safe journal and hands it to the phone's library.
   that runs only while following and stops at the trail's end. Following
   records nothing. It taps before junctions only with the phone's Junction
   Warnings switch on (`WatchJunctionWarningsSwitch`); the next junction is on
-  screen either way. Its ongoing activity steps aside while the phone or the
-  watch records. `TrailMapScreen` shows the hiker on the trail's map with their
-  heading (`WatchCompass`, listened to only there, lit). It draws the line even
-  with no pictures, never joins it across a pause, names the map's sources
-  whenever a picture is drawn (their full credits end the two screens it opens
-  from), and with the wrist down shows thin lines on black, moving
-  the hiker at the ambient tick.
+  screen either way. A position more than 30 s old is not where the hiker is
+  (`WatchFollowPosition.isStaleAt`): the follow screen and the map then say they
+  are finding it, and name no turn, until the next fix. Its ongoing activity
+  steps aside while the phone or the watch records. `TrailMapScreen` shows the
+  hiker on the trail's map with their heading (`WatchCompass`, listened to only
+  there, lit). It draws the line even with no pictures, never joins it across a
+  pause, names the map's sources whenever a picture is drawn (their full credits
+  end the two screens it opens from), and with the wrist down shows thin lines
+  on black, moving the hiker, or the dashed ring where they last were, at the
+  ambient tick.
 - **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
   Start to Stop. Start asks the phone first and refuses while it records or has
   not answered (`WatchStartRefusal`), so there are never two owners of one

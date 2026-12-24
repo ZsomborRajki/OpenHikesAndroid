@@ -7,10 +7,14 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -33,6 +37,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionManeuver
+import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchFollowReading
 import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -80,8 +85,42 @@ class TrailScreensTest {
         cue = cue
     )
 
-    private fun content(block: @androidx.compose.runtime.Composable () -> Unit) {
+    /** When the watch's fixes began, on the clock the screen's waits run on. */
+    private fun elapsedRealtimeMillis(): Long = STARTED + composeRule.mainClock.currentTime
+
+    private fun hikerNow() = WatchFollowPosition(
+        coordinate = GeoCoordinate(47.0, 12.0),
+        courseDegrees = null,
+        fixEpochMillis = 0L,
+        takenAtMillis = elapsedRealtimeMillis(),
+        nearestOnTrail = GeoCoordinate(47.0, 12.0),
+        offTrailMeters = 0.0
+    )
+
+    private val position by lazy { mutableStateOf<WatchFollowPosition?>(hikerNow()) }
+
+    private fun content(block: @Composable () -> Unit) {
         composeRule.setContent { OpenHikesWatchTheme(useDynamicColor = false) { AppScaffold { block() } } }
+    }
+
+    @Composable
+    private fun FollowScreen(
+        state: TrailFollowState,
+        position: State<WatchFollowPosition?> = this.position,
+        distanceUnit: DistanceUnit = DistanceUnit.METRIC,
+        onOpenMap: () -> Unit = {},
+        onStop: () -> Unit = {},
+        onDismissCue: (Int) -> Unit = {}
+    ) {
+        TrailFollowScreen(
+            state = state,
+            position = position,
+            elapsedRealtimeMillis = ::elapsedRealtimeMillis,
+            distanceUnit = distanceUnit,
+            onOpenMap = onOpenMap,
+            onStop = onStop,
+            onDismissCue = onDismissCue
+        )
     }
 
     @Test
@@ -451,10 +490,7 @@ class TrailScreensTest {
 
     @Test
     fun followingShowsWhatIsLeftAndTheNextTurn() {
-        content {
-            TrailFollowScreen(state = following(), distanceUnit = DistanceUnit.METRIC, onOpenMap = {
-            }, onStop = {}, onDismissCue = {})
-        }
+        content { FollowScreen(following()) }
 
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("On the trail"))
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6\u00A0km left"))
@@ -493,13 +529,7 @@ class TrailScreensTest {
                     onOpenMap = {},
                     onRemove = {}
                 )
-                else -> TrailFollowScreen(
-                    state = following(cue),
-                    distanceUnit = DistanceUnit.IMPERIAL,
-                    onOpenMap = {},
-                    onStop = {},
-                    onDismissCue = {}
-                )
+                else -> FollowScreen(following(cue), distanceUnit = DistanceUnit.IMPERIAL)
             }
         }
         composeRule.onNodeWithText("2.2\u00A0mi left").assertExists()
@@ -521,9 +551,7 @@ class TrailScreensTest {
         val isFollowScreen = mutableStateOf(false)
         content {
             if (isFollowScreen.value) {
-                TrailFollowScreen(state = following(), distanceUnit = DistanceUnit.METRIC, onOpenMap = {
-                    opened++
-                }, onStop = {}, onDismissCue = {})
+                FollowScreen(following(), onOpenMap = { opened++ })
             } else {
                 TrailDetailScreen(
                     trail = trail,
@@ -552,15 +580,8 @@ class TrailScreensTest {
     @Test
     fun aJunctionWarningSaysWhichWayAndGoesWhenTapped() {
         val dismissed = mutableListOf<Int>()
-        content {
-            TrailFollowScreen(
-                state = following(ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, null))),
-                distanceUnit = DistanceUnit.METRIC,
-                onOpenMap = {},
-                onStop = {},
-                onDismissCue = { dismissed += it }
-            )
-        }
+        val cue = ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, null))
+        content { FollowScreen(following(cue), onDismissCue = { dismissed += it }) }
 
         composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE)
             .assert(hasTextEqualTo("Turn right at the junction"))
@@ -571,10 +592,7 @@ class TrailScreensTest {
     /** The map has room for the names alone, and no link: the wording its sources ask for is here. */
     @Test
     fun theScreenTheMapOpensFromCreditsItsSourcesInFull() {
-        content {
-            TrailFollowScreen(state = following(), distanceUnit = DistanceUnit.METRIC, onOpenMap = {
-            }, onStop = {}, onDismissCue = {})
-        }
+        content { FollowScreen(following()) }
 
         scrollTo(WatchTestTags.MAP_CREDITS)
         composeRule.onNodeWithTag(WatchTestTags.MAP_CREDITS).assert(
@@ -592,12 +610,10 @@ class TrailScreensTest {
         var stopped = 0
         RuntimeEnvironment.setFontScale(2.0f)
         content {
-            TrailFollowScreen(
-                state = following(onTrail = null),
-                distanceUnit = DistanceUnit.METRIC,
-                onOpenMap = {},
-                onStop = { stopped++ },
-                onDismissCue = {}
+            FollowScreen(
+                following(onTrail = null),
+                position = remember { mutableStateOf(null) },
+                onStop = { stopped++ }
             )
         }
 
@@ -607,10 +623,69 @@ class TrailScreensTest {
         assertThat(stopped).isEqualTo(1)
     }
 
+    /** Into a gorge: no fix comes to say that the last one is old, so the screen has to. */
+    @Test
+    fun aPositionOlderThanHalfAMinuteIsNotCalledTheHikersAndIsAgainWithTheNextFix() {
+        var state by mutableStateOf(following())
+        composeRule.mainClock.autoAdvance = false
+        content { FollowScreen(state) }
+
+        composeRule.mainClock.advanceTimeBy(29_000)
+        assertStatus("On the trail")
+        composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION).assertExists()
+
+        composeRule.mainClock.advanceTimeBy(2_000)
+        assertStatus("Finding your location…")
+        // How far the hiker had come still holds; a turn “in 140 m” from there does not.
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6\u00A0km left"))
+        composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION).assertDoesNotExist()
+
+        state = following(onTrail = false)
+        position.value = hikerNow()
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(100)
+        assertStatus("Off the trail")
+    }
+
+    /** The watch slept with a warning up, whose eight seconds did not pass meanwhile. */
+    @Test
+    fun aTurnWarnedOfWhereTheSignalWasLostIsNotShownAsAheadLater() {
+        val cue = ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, metersAhead = 40.0))
+        position.value = hikerNow().let { it.copy(takenAtMillis = it.takenAtMillis - 60_000L) }
+        content { FollowScreen(following(cue)) }
+
+        assertStatus("Finding your location…")
+        composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE).assertDoesNotExist()
+    }
+
+    /** The follow asks for no fix after the end, so the last one only gets older. */
+    @Test
+    fun aFinishedTrailStaysFinishedHoweverOldItsLastPositionIs() {
+        val finished = following().let {
+            it.copy(reading = it.reading.copy(hasReachedEnd = true, nextJunction = null))
+        }
+        content { FollowScreen(finished) }
+
+        composeRule.mainClock.advanceTimeBy(60_000)
+
+        assertStatus("You reached the end of the trail.")
+    }
+
+    /** Said by TalkBack as it changes: the status is one live region throughout. */
+    private fun assertStatus(text: String) {
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS)
+            .assert(hasTextEqualTo(text))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
     private fun scrollTo(tag: String) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
     }
 
     private fun hasTextEqualTo(text: String) =
         SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text)))
+
+    private companion object {
+        const val STARTED = 5_000_000L
+    }
 }
