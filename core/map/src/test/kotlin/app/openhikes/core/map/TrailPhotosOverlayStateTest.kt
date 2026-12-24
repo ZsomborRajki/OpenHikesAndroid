@@ -63,6 +63,57 @@ class TrailPhotosOverlayStateTest {
         assertThat(overlayState.claimFor("place")?.overlay?.selectedPinId).isNull()
     }
 
+    @Test
+    fun aTapOnAPinOpensItMovesToAnotherAndClosesTheOneThatIsOpen() {
+        val overlayState = TrailPhotosOverlayState()
+        overlayState.setClaim(claim("hike", summitPhoto, summitSecond, lakePhoto))
+
+        overlayState.togglePin("hike", photoId = "p1")
+        assertThat(overlayState.openPinId("hike")).isEqualTo("p1")
+
+        overlayState.togglePin("hike", photoId = "p3")
+        assertThat(overlayState.openPinId("hike")).isEqualTo("p3")
+
+        overlayState.togglePin("hike", photoId = "p3")
+        assertThat(overlayState.openPinId("hike")).isNull()
+
+        // The pin is known by any of its photos: another may lead it by the time the tap arrives.
+        overlayState.togglePin("hike", photoId = "p1")
+        overlayState.togglePin("hike", photoId = "p2")
+        assertThat(overlayState.openPinId("hike")).isNull()
+    }
+
+    @Test
+    fun closeCalloutAnswersOnceAndOnlyForTheScreenWithAnOpenCallout() {
+        val overlayState = TrailPhotosOverlayState()
+        overlayState.setClaim(claim("hike", summitPhoto))
+        overlayState.setClaim(claim("place", lakePhoto))
+        overlayState.togglePin("hike", photoId = "p1")
+
+        assertThat(overlayState.closeCallout("place")).isFalse()
+        assertThat(overlayState.closeCallout("no-photos")).isFalse()
+        assertThat(overlayState.closeCallout(null)).isFalse()
+        assertThat(overlayState.openPinId("hike")).isEqualTo("p1")
+
+        assertThat(overlayState.closeCallout("hike")).isTrue()
+        assertThat(overlayState.closeCallout("hike")).isFalse()
+        assertThat(overlayState.claimFor("hike")?.overlay?.pins).hasSize(1)
+    }
+
+    @Test
+    fun aCalloutWhosePhotoIsDeletedLeavesNothingToClose() {
+        val overlayState = TrailPhotosOverlayState()
+        overlayState.setClaim(claim("hike", summitPhoto, lakePhoto))
+        overlayState.togglePin("hike", photoId = "p3")
+
+        overlayState.setPins("hike", pinItems(summitPhoto), object : TrailPhotosMapInteractionHandler {})
+
+        assertThat(overlayState.closeCallout("hike")).isFalse()
+    }
+
+    private fun TrailPhotosOverlayState.openPinId(routeKey: String): String? =
+        claimFor(routeKey)?.overlay?.selectedPinId
+
     private fun claim(routeKey: String, vararg photos: HikePhoto): TrailPhotosClaim =
         TrailPhotosClaim(routeKey = routeKey, overlay = MapTrailPhotosOverlay(pins = pinItems(*photos)))
 

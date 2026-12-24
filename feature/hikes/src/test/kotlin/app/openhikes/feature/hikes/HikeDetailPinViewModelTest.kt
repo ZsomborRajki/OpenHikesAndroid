@@ -168,6 +168,38 @@ class HikeDetailPinViewModelTest {
     }
 
     @Test
+    fun aSecondTapOnAPhotoPinClosesItsPreviewAndAnotherPinTakesItOver() = runTest {
+        val hike = sampleDetailHike()
+        val photos = listOf("p1" to 12.8310, "p2" to 12.8315).map { (id, longitude) ->
+            HikePhoto(
+                id = id,
+                hikeId = hike.id,
+                capturedAtEpochMillis = 1_000L,
+                coordinate = GeoCoordinate(47.7190, longitude)
+            )
+        }
+        val photosOverlay = TrailPhotosOverlayState()
+        createViewModel(
+            hike.copy(photos = photos),
+            FakeTrailWalkController(),
+            MapClaimCoordinator(),
+            RouteHighlightState(),
+            photosOverlay
+        )
+        advanceUntilIdle()
+        val claim = checkNotNull(photosOverlay.claimFor(HikeDetailRoute(hike.id)))
+        val handler = checkNotNull(claim.handler)
+        fun openPin() = photosOverlay.claimFor(claim.routeKey)?.overlay?.selectedPinId
+
+        handler.onTapPhotoPin("p1")
+        handler.onTapPhotoPin("p2")
+        assertThat(openPin()).isEqualTo("p2")
+
+        handler.onTapPhotoPin("p2")
+        assertThat(openPin()).isNull()
+    }
+
+    @Test
     fun photoPinAnnouncementsFollowAChangedClockSetting() = runTest {
         val capturedAt = ZonedDateTime.of(2026, 6, 15, 15, 5, 0, 0, ZoneId.systemDefault())
             .toInstant().toEpochMilli()
