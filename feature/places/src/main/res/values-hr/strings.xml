@@ -81,6 +81,7 @@
     <string name="places_nearby_footer">Mjesta iz OpenStreetMapa u području na karti. Dodirnite i držite kartu kako biste dodali vlastito.</string>
     <string name="places_search_failed_title">Pretraživanje nije uspjelo</string>
     <string name="places_outage_offline">Niste na mreži. Prikazuju se mjesta koja su već na ovom uređaju.</string>
+    <string name="places_outage_data_saver">Štednja podatkovnog prometa je uključena. Prikazuju se mjesta koja su već na ovom uređaju. Isključite štednju podatkovnog prometa kako biste pretražili više mjesta.</string>
     <string name="places_outage_rate_limited">OpenStreetMap je trenutačno zauzet. Pokušajte ponovno za trenutak.</string>
     <string name="places_outage_unavailable">OpenStreetMap trenutačno nije dostupan.</string>
     <string name="places_recording_mapped_here">Ucrtano ovdje</string>

@@ -291,6 +291,9 @@ data class CommunityListing(
  */
 enum class CuratedTrailOutage {
     OFFLINE,
+
+    /** Nothing was asked, because Data Saver is on and the network is metered. */
+    DATA_SAVER,
     RATE_LIMITED,
     UNAVAILABLE
 }
@@ -303,6 +306,8 @@ sealed interface CuratedTrailNotice {
     data object NoTrails : CuratedTrailNotice
 
     data object Offline : CuratedTrailNotice
+
+    data object DataSaver : CuratedTrailNotice
 
     data object RateLimited : CuratedTrailNotice
 
@@ -319,6 +324,7 @@ sealed interface CuratedTrailNotice {
         } else {
             when (outage) {
                 CuratedTrailOutage.OFFLINE -> Offline
+                CuratedTrailOutage.DATA_SAVER -> DataSaver
                 CuratedTrailOutage.RATE_LIMITED -> RateLimited
                 CuratedTrailOutage.UNAVAILABLE -> Unavailable
             }

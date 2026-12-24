@@ -269,6 +269,7 @@
     <string name="place_filter_save_failed_single">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="place_filter_save_failed_multiple">No se han podido guardar los cambios. Vuelve a intentarlo.</string>
     <string name="place_share_failed">No se ha podido compartir este lugar.</string>
+    <string name="place_search_data_saver">El Ahorro de datos está activado. Desactiva el Ahorro de datos para buscar lugares.</string>
     <string name="place_filter_save_dismiss">Cerrar</string>
     <string name="place_filter_save_try_again">Reintentar</string>
     <string name="community_listing_route_not_loaded">Ruta no cargada</string>

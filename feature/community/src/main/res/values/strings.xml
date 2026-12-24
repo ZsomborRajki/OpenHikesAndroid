@@ -17,6 +17,8 @@
 
     <string name="community_outage_offline_title">You’re offline</string>
     <string name="community_outage_offline_suggestion">Connect to the internet or download this country in Offline Maps.</string>
+    <string name="community_outage_data_saver_title">Data Saver is on</string>
+    <string name="community_outage_data_saver_suggestion">Turn off Data Saver or download this country in Offline Maps.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap is busy right now</string>
     <string name="community_outage_rate_limited_suggestion">Wait a moment and try searching this area again.</string>
     <string name="community_outage_unavailable_title">Couldn’t load community hikes</string>
@@ -27,6 +29,7 @@
     <string name="community_notice_rate_limited">OpenStreetMap trails rate-limited · try again shortly</string>
     <string name="community_notice_unavailable">OpenStreetMap trails unavailable</string>
     <string name="community_notice_incomplete">Some OpenStreetMap trails unavailable</string>
+    <string name="community_notice_with_cause" translatable="false">%1$s · %2$s</string>
 
     <string name="community_waymark_color_black">Black</string>
     <string name="community_waymark_color_blue">Blue</string>

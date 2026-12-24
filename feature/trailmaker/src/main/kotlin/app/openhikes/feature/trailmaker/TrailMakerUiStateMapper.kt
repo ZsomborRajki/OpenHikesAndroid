@@ -379,6 +379,7 @@ internal object TrailPlaceSearchNotices {
 
     private fun noticeOf(outage: PlaceSearchOutage): TrailPlaceSearchNotice = when (outage) {
         PlaceSearchOutage.OFFLINE -> TrailPlaceSearchNotice.PHOTOS_OFFLINE
+        PlaceSearchOutage.DATA_SAVER -> TrailPlaceSearchNotice.PHOTOS_DATA_SAVER
         PlaceSearchOutage.RATE_LIMITED -> TrailPlaceSearchNotice.PHOTOS_RATE_LIMITED
         PlaceSearchOutage.UNAVAILABLE -> TrailPlaceSearchNotice.PHOTOS_UNAVAILABLE
     }

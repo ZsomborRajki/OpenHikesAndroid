@@ -273,6 +273,7 @@
     <string name="place_filter_save_failed_single">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="place_filter_save_failed_multiple">Не вдалося зберегти зміни. Спробуйте ще раз.</string>
     <string name="place_share_failed">Не вдалося поділитися цим місцем.</string>
+    <string name="place_search_data_saver">Увімкнено заощадження трафіку. Вимкніть заощадження трафіку, щоб шукати місця.</string>
     <string name="place_filter_save_dismiss">Закрити</string>
     <string name="place_filter_save_try_again">Ще раз</string>
     <string name="community_listing_route_not_loaded">Маршрут не завантажено</string>

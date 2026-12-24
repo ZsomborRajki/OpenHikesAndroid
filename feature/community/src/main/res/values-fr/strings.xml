@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">En cours</string>
     <string name="community_outage_offline_title">Vous êtes hors ligne</string>
     <string name="community_outage_offline_suggestion">Connectez-vous à Internet ou téléchargez ce pays dans Cartes hors ligne.</string>
+    <string name="community_outage_data_saver_title">L’Économiseur de données est activé</string>
+    <string name="community_outage_data_saver_suggestion">Désactivez l’Économiseur de données ou téléchargez ce pays dans Cartes hors ligne.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap est saturé pour le moment</string>
     <string name="community_outage_rate_limited_suggestion">Patientez un instant, puis relancez la recherche dans cette zone.</string>
     <string name="community_outage_unavailable_title">Impossible de charger les randonnées de la communauté</string>

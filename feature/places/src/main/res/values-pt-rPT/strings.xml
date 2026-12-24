@@ -81,6 +81,7 @@
     <string name="places_nearby_footer">Locais do OpenStreetMap na zona do mapa. Mantenha premido o mapa para adicionar os seus.</string>
     <string name="places_search_failed_title">Não foi possível pesquisar</string>
     <string name="places_outage_offline">Está offline. A mostrar os locais que já estão neste dispositivo.</string>
+    <string name="places_outage_data_saver">A Poupança de dados está ativada. A mostrar os locais que já estão neste dispositivo. Desative a Poupança de dados para pesquisar mais locais.</string>
     <string name="places_outage_rate_limited">O OpenStreetMap está sobrecarregado neste momento. Volte a tentar daqui a pouco.</string>
     <string name="places_outage_unavailable">Não foi possível aceder ao OpenStreetMap neste momento.</string>
     <string name="places_recording_mapped_here">Mapeados aqui</string>

@@ -82,6 +82,7 @@
     <string name="places_nearby_footer">Miejsca z OpenStreetMap na obszarze widocznym na mapie. Dotknij i przytrzymaj mapę, aby dodać własne.</string>
     <string name="places_search_failed_title">Nie udało się wyszukać</string>
     <string name="places_outage_offline">Jesteś offline. Widać miejsca, które są już na tym urządzeniu.</string>
+    <string name="places_outage_data_saver">Oszczędzanie danych jest włączone. Widać miejsca, które są już na tym urządzeniu. Wyłącz Oszczędzanie danych, aby wyszukać więcej miejsc.</string>
     <string name="places_outage_rate_limited">OpenStreetMap jest teraz przeciążony. Spróbuj ponownie za chwilę.</string>
     <string name="places_outage_unavailable">Nie można teraz połączyć się z OpenStreetMap.</string>
     <string name="places_recording_mapped_here">Na mapie w tym miejscu</string>

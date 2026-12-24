@@ -71,10 +71,10 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         val held = withContext(ioDispatcher) {
             readDownloadedGraph(region) ?: readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
         }
+        val denial = tileNetworkPolicy.decide(purpose).denialReason
         return when {
             held != null -> RoutingSquareReadResult.Graph(held)
-            !tileNetworkPolicy.decide(purpose).isAllowed ->
-                RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+            denial != null -> RoutingSquareReadResult.Failed(denial.toSquareOutage().toTrailLegOutage())
             else -> joinOrStartFetch(region, purpose).await()
         }
     }
@@ -122,6 +122,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
 
     private fun SquareOutage.toTrailLegOutage(): TrailLegOutage = when (this) {
         SquareOutage.OFFLINE -> TrailLegOutage.OFFLINE
+        SquareOutage.DATA_SAVER -> TrailLegOutage.DATA_SAVER
         SquareOutage.RATE_LIMITED -> TrailLegOutage.RATE_LIMITED
         SquareOutage.UNAVAILABLE -> TrailLegOutage.UNAVAILABLE
     }

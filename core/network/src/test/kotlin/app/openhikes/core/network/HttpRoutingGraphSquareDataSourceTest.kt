@@ -112,6 +112,22 @@ class HttpRoutingGraphSquareDataSourceTest {
     }
 
     @Test
+    fun namesDataSaverWhenItHoldsBackARegionNotKept() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        val harness = createDataSource(
+            conditions = MutableStateFlow(
+                TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
+            ),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        assertThat(harness.dataSource.readRegion(region))
+            .isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.DATA_SAVER))
+        assertThat(server.requestCount).isEqualTo(0)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun downloadedAreaAnswersRegionsItHoldsWithTheNetworkRefused() = runTest {
         val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
         val emptyRegion = TrailGraphRegion(zoom = 12, x = region.x + 1, y = region.y)
@@ -177,7 +193,7 @@ class HttpRoutingGraphSquareDataSourceTest {
         )
 
         val blockedSpeculative = harness.dataSource.readRegion(region, TileNetworkPurpose.SPECULATIVE)
-        assertThat(blockedSpeculative).isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE))
+        assertThat(blockedSpeculative).isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE))
         assertThat(server.requestCount).isEqualTo(0)
 
         val interactive = harness.dataSource.readRegion(region, TileNetworkPurpose.INTERACTIVE)
@@ -214,7 +230,7 @@ class HttpRoutingGraphSquareDataSourceTest {
             }
         }
         val answered = RoutingSquareReadResult.Graph(TrailGraph.Empty)
-        val refused = RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+        val refused = RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
         val metered = unmetered.copy(isMetered = true)
 
         assertThat(read(TileNetworkPurpose.SPECULATIVE, afterRefresh = unmetered)).isEqualTo(answered)

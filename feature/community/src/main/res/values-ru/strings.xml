@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">В пути</string>
     <string name="community_outage_offline_title">Вы не в сети</string>
     <string name="community_outage_offline_suggestion">Подключитесь к интернету или загрузите эту страну в разделе «Офлайн-карты».</string>
+    <string name="community_outage_data_saver_title">Включена экономия трафика</string>
+    <string name="community_outage_data_saver_suggestion">Отключите экономию трафика или загрузите эту страну в разделе «Офлайн-карты».</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap сейчас перегружен</string>
     <string name="community_outage_rate_limited_suggestion">Подождите немного и повторите поиск в этой области.</string>
     <string name="community_outage_unavailable_title">Не удалось загрузить походы сообщества</string>

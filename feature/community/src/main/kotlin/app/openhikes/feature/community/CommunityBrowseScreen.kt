@@ -699,6 +699,7 @@ private fun CommunityEmptyFailureContent(outage: CuratedTrailOutage, onRetry: ()
 @Composable
 private fun outageTitle(outage: CuratedTrailOutage): String = when (outage) {
     CuratedTrailOutage.OFFLINE -> stringResource(R.string.community_outage_offline_title)
+    CuratedTrailOutage.DATA_SAVER -> stringResource(R.string.community_outage_data_saver_title)
     CuratedTrailOutage.RATE_LIMITED -> stringResource(R.string.community_outage_rate_limited_title)
     CuratedTrailOutage.UNAVAILABLE -> stringResource(R.string.community_outage_unavailable_title)
 }
@@ -706,6 +707,7 @@ private fun outageTitle(outage: CuratedTrailOutage): String = when (outage) {
 @Composable
 private fun outageSuggestion(outage: CuratedTrailOutage): String = when (outage) {
     CuratedTrailOutage.OFFLINE -> stringResource(R.string.community_outage_offline_suggestion)
+    CuratedTrailOutage.DATA_SAVER -> stringResource(R.string.community_outage_data_saver_suggestion)
     CuratedTrailOutage.RATE_LIMITED -> stringResource(R.string.community_outage_rate_limited_suggestion)
     CuratedTrailOutage.UNAVAILABLE -> stringResource(R.string.community_outage_unavailable_suggestion)
 }

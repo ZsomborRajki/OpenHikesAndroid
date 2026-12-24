@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Надто далеко, щоб прокласти маршрут доріжками</string>
     <string name="trail_notice_off_network">Перевірте, чи можна пройти між зупинками й маршрутом</string>
     <string name="trail_notice_offline">Немає мережі — не вдалося зв’язатися з OpenStreetMap</string>
+    <string name="trail_notice_data_saver">Увімкнено заощадження трафіку. Вимкніть заощадження трафіку, щоб знайти тут доріжку.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap зараз перевантажений</string>
     <string name="trail_notice_unavailable">Зараз не вдається зв’язатися з OpenStreetMap</string>
     <string name="trail_close_dialog_title">Закрити цю стежку?</string>
@@ -64,7 +65,6 @@
     <string name="trail_search_location_denied">Доступ до геопозиції вимкнено</string>
     <string name="trail_search_failed">Не вдалося знайти це місце. Спробуйте інший запит.</string>
     <string name="trail_search_offline">Не вдалося виконати пошук місць. Схоже, ви не в мережі.</string>
-    <string name="trail_search_data_saver">Увімкнено заощадження трафіку. Вимкніть заощадження трафіку, щоб шукати місця.</string>
     <string name="trail_search_busy">Не вдалося виконати пошук місць. Сервіс пошуку на карті перевантажений. Спробуйте ще раз трохи згодом.</string>
     <string name="trail_search_unavailable">Не вдалося виконати пошук місць. Спробуйте ще раз трохи згодом.</string>
     <string name="trail_search_remove_recent_description">Видалити недавнє місце</string>
@@ -103,6 +103,7 @@
 
     <string name="trail_photos_chip">Фото</string>
     <string name="trail_photos_offline">Немає мережі — не вдалося зв’язатися з Wikimedia Commons</string>
+    <string name="trail_photos_data_saver">Увімкнено заощадження трафіку. Вимкніть заощадження трафіку, щоб шукати фото.</string>
     <string name="trail_photos_rate_limited">Сервіс Wikimedia Commons зараз перевантажений</string>
     <string name="trail_photos_unavailable">Зараз не вдається зв’язатися з Wikimedia Commons</string>
     <string name="trail_photo_title">Фото</string>

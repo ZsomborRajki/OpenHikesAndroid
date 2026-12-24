@@ -15,6 +15,8 @@
     <string name="community_active_walking_badge">歩行中</string>
     <string name="community_outage_offline_title">オフラインです</string>
     <string name="community_outage_offline_suggestion">インターネットに接続するか、「オフラインマップ」でこの国の地図をダウンロードしてください。</string>
+    <string name="community_outage_data_saver_title">データセーバーがオンです</string>
+    <string name="community_outage_data_saver_suggestion">データセーバーをオフにするか、「オフラインマップ」でこの国の地図をダウンロードしてください。</string>
     <string name="community_outage_rate_limited_title">OpenStreetMapが混み合っています</string>
     <string name="community_outage_rate_limited_suggestion">少し待ってから、このエリアをもう一度検索してください。</string>
     <string name="community_outage_unavailable_title">コミュニティのハイキングを読み込めませんでした</string>

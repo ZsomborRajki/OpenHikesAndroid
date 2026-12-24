@@ -79,6 +79,7 @@
     <string name="places_nearby_footer">Places from OpenStreetMap in the area on the map. Press and hold the map to add your own.</string>
     <string name="places_search_failed_title">Couldn’t Search</string>
     <string name="places_outage_offline">You’re offline. Showing any places already on this device.</string>
+    <string name="places_outage_data_saver">Data Saver is on. Showing any places already on this device. Turn off Data Saver to search for more places.</string>
     <string name="places_outage_rate_limited">OpenStreetMap is busy right now. Try again in a moment.</string>
     <string name="places_outage_unavailable">OpenStreetMap couldn’t be reached right now.</string>
     <string name="places_recording_mapped_here">Mapped Here</string>

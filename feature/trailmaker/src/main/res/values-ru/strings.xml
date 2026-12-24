@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Слишком далеко друг от друга для маршрута по дорожкам</string>
     <string name="trail_notice_off_network">Проверьте доступ между остановками и маршрутом</string>
     <string name="trail_notice_offline">Нет сети — не удалось связаться с OpenStreetMap</string>
+    <string name="trail_notice_data_saver">Включена экономия трафика. Отключите экономию трафика, чтобы найти здесь дорожку.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap сейчас перегружен</string>
     <string name="trail_notice_unavailable">Сейчас не удается связаться с OpenStreetMap</string>
     <string name="trail_close_dialog_title">Закрыть эту тропу?</string>
@@ -64,7 +65,6 @@
     <string name="trail_search_location_denied">Доступ к геопозиции выключен</string>
     <string name="trail_search_failed">Не удалось найти это место. Попробуйте другой запрос.</string>
     <string name="trail_search_offline">Не удалось выполнить поиск мест. Похоже, вы не в сети.</string>
-    <string name="trail_search_data_saver">Включена экономия трафика. Отключите экономию трафика, чтобы искать места.</string>
     <string name="trail_search_busy">Не удалось выполнить поиск мест. Сервис поиска по карте перегружен. Повторите попытку чуть позже.</string>
     <string name="trail_search_unavailable">Не удалось выполнить поиск мест. Повторите попытку чуть позже.</string>
     <string name="trail_search_remove_recent_description">Удалить недавнее место</string>
@@ -103,6 +103,7 @@
 
     <string name="trail_photos_chip">Фото</string>
     <string name="trail_photos_offline">Нет сети — не удалось связаться с Wikimedia Commons</string>
+    <string name="trail_photos_data_saver">Включена экономия трафика. Отключите экономию трафика, чтобы искать фото.</string>
     <string name="trail_photos_rate_limited">Сервис Wikimedia Commons сейчас перегружен</string>
     <string name="trail_photos_unavailable">Сейчас не удается связаться с Wikimedia Commons</string>
     <string name="trail_photo_title">Фото</string>
