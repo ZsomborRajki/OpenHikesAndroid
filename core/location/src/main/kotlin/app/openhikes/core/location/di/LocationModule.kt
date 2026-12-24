@@ -11,8 +11,10 @@ import app.openhikes.core.common.motion.SignificantMotionSensor
 import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.data.RecordingDraftPlacesJournal
 import app.openhikes.core.location.AndroidArrivalGiveUpAlarm
+import app.openhikes.core.location.AndroidAutoPauseReminderAlarm
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
+import app.openhikes.core.location.AndroidEndedProcesses
 import app.openhikes.core.location.AndroidHikeReminderNotifier
 import app.openhikes.core.location.AndroidHikerPositionFeed
 import app.openhikes.core.location.AndroidInterruptedHikeNotifier
@@ -25,12 +27,14 @@ import app.openhikes.core.location.AndroidRecordingTitleWords
 import app.openhikes.core.location.AndroidSignificantMotionSensor
 import app.openhikes.core.location.AndroidStepCountSensor
 import app.openhikes.core.location.ArrivalGiveUpAlarm
+import app.openhikes.core.location.AutoPauseReminderAlarm
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DefaultHikeReminderController
 import app.openhikes.core.location.DefaultRecordingController
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
+import app.openhikes.core.location.EndedProcesses
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
@@ -94,9 +98,6 @@ abstract class LocationBindingsModule {
 
     @Binds
     abstract fun bindRecordingScreenSeen(impl: InterruptedHikeNotice): RecordingScreenSeen
-
-    @Binds
-    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
 
     @Binds
     @Singleton
@@ -197,4 +198,21 @@ abstract class LocationHardwareModule {
         fun provideRecordingJournalDir(@ApplicationContext context: Context): File =
             File(context.noBackupFilesDir, JOURNAL_DIR_NAME)
     }
+}
+
+/**
+ * What Android keeps for the app past the end of a process: the alarms it set, and how it ended. Replaced
+ * in the same test modules as [LocationHardwareModule], so that no test sets an alarm of the phone's.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class LocationAlarmModule {
+    @Binds
+    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
+
+    @Binds
+    internal abstract fun bindAutoPauseReminderAlarm(impl: AndroidAutoPauseReminderAlarm): AutoPauseReminderAlarm
+
+    @Binds
+    internal abstract fun bindEndedProcesses(impl: AndroidEndedProcesses): EndedProcesses
 }

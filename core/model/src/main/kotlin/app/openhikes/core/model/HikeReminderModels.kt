@@ -142,12 +142,11 @@ sealed interface HikeReminderPayload {
 }
 
 /**
- * One hike reminder ready for notification delivery (optionally delayed for [HikeReminderKind.LONG_AUTO_PAUSE]).
+ * One hike reminder ready for notification delivery.
  * Its button acts on [target] alone: the recording or walk the reminder is about.
  */
 data class HikeReminder(
     val kind: HikeReminderKind,
     val payload: HikeReminderPayload,
-    val delayMillis: Long? = null,
     val target: LiveUpdateActionTarget? = null
 )

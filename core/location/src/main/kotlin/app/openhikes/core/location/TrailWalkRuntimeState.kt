@@ -28,6 +28,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.WalkDusk
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import kotlin.math.min
@@ -675,14 +676,16 @@ internal class TrailWalkRuntimeState(
         val finishAt = wallNow + (secondsLeft * MILLIS_PER_SECOND).toLong()
         val hikeId = HikeId(record.hikeId)
         val coordinate = profile.coordinateAt(distanceAlongRoute)
-        val walkDaylight = weatherRepository.daylightForWalk(hikeId, coordinate)
+        // Reads what is held and asks for nothing. Without a forecast, no time zone goes with the dusk
+        // either: the reminder then keeps to the phone's own, the one of the clock it is read beside.
+        val forecast = weatherRepository.daylightForWalk(hikeId, coordinate)
         hikeReminderController.walkFinishEstimated(
             finishAtEpochMillis = finishAt,
-            civilDuskEpochMillis = walkDaylight?.daylight?.civilDuskEpochMillis,
+            civilDuskEpochMillis = WalkDusk.epochMillis(coordinate, forecast?.daylight?.civilDuskEpochMillis, wallNow),
             hikeId = hikeId,
             trailTitle = walkedHike?.displayTitle.orEmpty(),
             atEpochMillis = wallNow,
-            timeZoneId = walkDaylight?.timeZoneId
+            timeZoneId = forecast?.timeZoneId
         )
     }
 

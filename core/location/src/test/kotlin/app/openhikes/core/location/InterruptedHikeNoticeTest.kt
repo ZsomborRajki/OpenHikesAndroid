@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
@@ -37,6 +38,8 @@ class InterruptedHikeNoticeTest {
     private val walk = SyncWalkStub()
     private val library = WalksInProgressRepository()
     private val shade = FakeInterruptedHikeNotifier()
+    private val reminders = LocalFakeHikeReminderNotifier()
+    private val autoPauseAlarm = LocalFakeAutoPauseReminderAlarm()
 
     @Test
     fun everyWayARecordingEndsByItselfIsToldWithItsOwnReason() = runTest {
@@ -314,6 +317,30 @@ class InterruptedHikeNoticeTest {
         assertThat(shade.walk).isNull()
     }
 
+    /** The alarm of the Auto-Pause outlived the process, and so did a reminder that was up already. */
+    @Test
+    fun aRecordingToldOfIsNoLongerAutoPaused() = runTest {
+        leaveARecordingUnderWay()
+        val notice = startedNotice()
+        autoPauseAlarm.schedule(atElapsedMillis = 1_800_000L)
+
+        // Not told of, so the alarm is still to say it.
+        notice.onAppForegrounded()
+        notice.tellIfCutOff()
+        notice.onAppBackgrounded()
+        notice.tellCutOff(InterruptedHike(HikeInterruption.APP_CLOSED, walkedHikeId = TRAIL))
+        runCurrent()
+        assertThat(shade.recording).isNull()
+        assertThat(autoPauseAlarm.waitsForElapsedMillis).isNotNull()
+        assertThat(reminders.withdrawn).isEmpty()
+
+        notice.tellIfCutOff()
+        runCurrent()
+        assertThat(shade.recording).isEqualTo(HikeInterruption.APP_CLOSED)
+        assertThat(autoPauseAlarm.waitsForElapsedMillis).isNull()
+        assertThat(reminders.withdrawn).containsExactly(HikeReminderKind.LONG_AUTO_PAUSE)
+    }
+
     private fun TestScope.publish(state: RecordingSessionState) {
         recording.publish(state)
         runCurrent()
@@ -323,12 +350,20 @@ class InterruptedHikeNoticeTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val hikeClock = HikeClock(clock)
         val journal = TrackJournal(journalDir, hikeClock, dispatcher)
+        val appScope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
         return InterruptedHikeNotice(
             recordingController = recording,
             trailWalkController = walk,
             cutOffHikes = CutOffHikeCheck(journal, library, LocalFakeLocationFeed(), hikeClock),
             notifier = shade,
-            applicationScope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
+            hikeReminderController = DefaultHikeReminderController(
+                notifier = reminders,
+                userSettingsRepository = LocalFakeUserSettingsRepository(),
+                clock = hikeClock,
+                applicationScope = appScope,
+                autoPauseAlarm = autoPauseAlarm
+            ),
+            applicationScope = appScope
         ).also {
             it.start()
             runCurrent()
