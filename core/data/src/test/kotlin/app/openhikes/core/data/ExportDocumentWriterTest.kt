@@ -18,15 +18,20 @@ import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -39,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /** When a picked document counts as written, and what becomes of one that does not. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ExportDocumentWriterTest {
     @get:Rule
@@ -113,23 +119,73 @@ class ExportDocumentWriterTest {
 
     /** The provider may only be slow, so the document may be whole. A deletion could also wait for it without end. */
     @Test
-    fun aProviderThatNeverSaysWhetherTheDocumentIsStoredIsGivenUpOnAndTheDocumentLeftAlone() = runBlocking {
+    fun aProviderThatNeverSaysWhetherTheDocumentIsStoredIsGivenUpOnAndTheDocumentLeftAlone() = runTest {
+        val syncing = CountDownLatch(1)
         val answer = CountDownLatch(1)
         val closed = reportClosing()
-        val documents = ExportDocumentWriter(context, io, syncLimit = 1.milliseconds) { answer.awaitOrFail() }
+        val documents = documents(storing = io.executor) {
+            syncing.countDown()
+            answer.awaitOrFail()
+        }
+        val saving = async { documents.write(URI) { it.write(BYTES) } }
+        runCurrent()
+        syncing.awaitOrFail()
 
-        val result = documents.write(URI) { it.write(BYTES) }
-        documents.delete(URI)
+        // Everything due before the limit has run after this, and with runCurrent what is due at it too.
+        advanceTimeBy(ExportDocumentWriter.SYNC_LIMIT)
+        assertThat(saving.isCompleted).isFalse()
+        runCurrent()
 
-        assertThat(result.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(saving.getCompleted().exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(document.readBytes()).isEqualTo(BYTES)
         assertThat(provider.calls).doesNotContain("delete")
         assertThat(closed.count).isEqualTo(1)
 
         // It comes back after all: its thread closes the document, and nothing more happens to it.
         answer.countDown()
-        withContext(io) { closed.awaitOrFail() }
+        closed.awaitOrFail()
         assertThat(document.readBytes()).isEqualTo(BYTES)
+    }
+
+    /** By the time the failure is cleaned up nothing holds the document any more, yet it may be whole. */
+    @Test
+    fun aDocumentStoredJustAfterTheTimeRanOutIsLeftAlone() = runTest {
+        val documents = documents(storing = justTooLate()) {}
+        for (isCancelled in listOf(false, true)) {
+            provider.calls.clear()
+            val saving = async { documents.write(URI) { it.write(BYTES) } }
+            runCurrent()
+
+            if (isCancelled) saving.cancel()
+            advanceUntilIdle()
+
+            if (!isCancelled) assertThat(saving.await().exceptionOrNull()).isInstanceOf(IOException::class.java)
+            assertThat(provider.calls).containsExactly("wt")
+            assertThat(document.readBytes()).isEqualTo(BYTES)
+        }
+    }
+
+    /** Some providers store a document once it is closed, so the late one would replace what was saved after it. */
+    @Test
+    fun aDocumentThatAnEarlierWriteStillHoldsIsNeitherOpenedNorDeleted() = runTest {
+        val late = mutableListOf<Runnable>()
+        val documents = documents(storing = { late += it }) {}
+        assertThat(documents.write(URI) { it.write(BYTES) }.isFailure).isTrue()
+
+        val refused = documents.write(URI) { it.write(NEWER_BYTES) }
+        documents.deleteIfEmpty(URI)
+
+        assertThat(refused.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(provider.calls).containsExactly("wt")
+        assertThat(document.readBytes()).isEqualTo(BYTES)
+
+        // Once the late one has closed it, the document can be written again.
+        late.single().run()
+        val saving = async { documents.write(URI) { it.write(NEWER_BYTES) } }
+        runCurrent()
+        late.last().run()
+        assertThat(saving.await().isSuccess).isTrue()
+        assertThat(document.readBytes()).isEqualTo(NEWER_BYTES)
     }
 
     /** Some providers store a document once it is closed, and would bring one deleted before that back. */
@@ -140,7 +196,7 @@ class ExportDocumentWriterTest {
         val closed = reportClosing()
         var wasClosedAtDeletion = false
         provider.onCall = { call -> if (call == "delete") wasClosedAtDeletion = closed.count == 0L }
-        val documents = ExportDocumentWriter(context, io, syncLimit = 1.minutes) {
+        val documents = ExportDocumentWriter(context, io) {
             syncing.countDown()
             answer.awaitOrFail()
         }
@@ -159,8 +215,10 @@ class ExportDocumentWriterTest {
         assertThat(document.exists()).isFalse()
     }
 
-    private fun TestScope.documents(fsync: (FileDescriptor) -> Unit) =
-        ExportDocumentWriter(context, StandardTestDispatcher(testScheduler), fsync = fsync)
+    private fun TestScope.documents(
+        storing: Executor = StandardTestDispatcher(testScheduler).asExecutor(),
+        fsync: (FileDescriptor) -> Unit
+    ) = ExportDocumentWriter(context, StandardTestDispatcher(testScheduler), storing, fsync)
 
     private fun reportClosing(): CountDownLatch {
         val closed = CountDownLatch(1)
@@ -180,6 +238,7 @@ class ExportDocumentWriterTest {
     private companion object {
         val URI = TestDocumentsProvider.URI
         val BYTES = byteArrayOf(1, 2, 3)
+        val NEWER_BYTES = byteArrayOf(4, 5)
         const val WAIT_SECONDS = 20L
     }
 }

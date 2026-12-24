@@ -192,7 +192,10 @@ class AndroidLibraryArchiveFileIoTest {
         assertThat(empty.exists()).isFalse()
     }
 
-    private fun TestScope.fileIo() = AndroidLibraryArchiveFileIo(context, StandardTestDispatcher(testScheduler))
+    private fun TestScope.fileIo(): LibraryArchiveFileIo {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        return AndroidLibraryArchiveFileIo(context, dispatcher, ExportDocumentWriter(context, dispatcher))
+    }
 
     private suspend fun TestScope.failureOf(call: suspend LibraryArchiveFileIo.() -> Unit): Throwable? =
         runCatching { fileIo().call() }.exceptionOrNull()

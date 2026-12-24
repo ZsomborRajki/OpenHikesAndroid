@@ -29,7 +29,9 @@ data class PickedArchiveDocument(val name: String?, val holdsSomething: Boolean?
 interface LibraryArchiveFileIo {
     /**
      * Opens [uriString] for writing from the start and hands the stream to [block]. Returns once what
-     * was written is stored, as far as the provider lets the app find out.
+     * was written is stored, as far as the provider lets the app find out; what a [block] that throws
+     * has written is not stored first. A [DocumentStillOpenException] means that the document must not
+     * be deleted.
      */
     suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T
 
@@ -42,31 +44,22 @@ interface LibraryArchiveFileIo {
      */
     suspend fun describe(uriString: String): PickedArchiveDocument
 
-    /**
-     * Removes the document at [uriString], best effort; used to drop a backup that failed half-way. One
-     * its provider never said was stored is left alone.
-     */
+    /** Removes the document at [uriString], best effort; used to drop a backup that failed half-way. */
     suspend fun delete(uriString: String)
 
     /**
      * Removes the document at [uriString] only while it holds no bytes: the empty file the save
      * picker created for a backup refused before writing began. A file the hiker chose to replace
-     * still has its old contents and is kept.
+     * still has its old contents and is kept, as is one that an earlier write still holds open.
      */
     suspend fun deleteIfEmpty(uriString: String)
 }
 
-internal class AndroidLibraryArchiveFileIo(
-    private val context: Context,
-    private val ioDispatcher: CoroutineDispatcher,
+internal class AndroidLibraryArchiveFileIo @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val documents: ExportDocumentWriter
 ) : LibraryArchiveFileIo {
-    @Inject
-    constructor(
-        @ApplicationContext context: Context,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher
-    ) : this(context, ioDispatcher, ExportDocumentWriter(context, ioDispatcher))
-
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T =
         documents.replace(uriString, orWithoutTruncating = true, block)
 
