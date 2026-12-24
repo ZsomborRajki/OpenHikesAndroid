@@ -6,9 +6,10 @@ import androidx.savedstate.serialization.decodeFromSavedState
 import androidx.savedstate.serialization.encodeToSavedState
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
-import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceSymbol
+import java.util.UUID
 import kotlinx.serialization.Serializable
 
 /**
@@ -23,8 +24,11 @@ import kotlinx.serialization.Serializable
  * Whether *Add* has already put the place on the hike is not here either. The hike tells, by
  * [placeId], and it also knows of an *Add* that went on after this was saved.
  *
- * @property cutOffStaging what to tell the hiker about photos that were still being copied, which
- *   are in no list yet; `null` when there were none.
+ * A draft always has a place on Earth and ids that are UUIDs. Saved state that says otherwise is no
+ * draft, and [restoredFrom] answers `null` for it.
+ *
+ * @property photos those still being copied included: the copy may have finished after this was
+ *   saved, and its file tells.
  */
 @Serializable
 internal data class AddHikePlaceDraft(
@@ -33,21 +37,29 @@ internal data class AddHikePlaceDraft(
     val isNameTyped: Boolean,
     val symbolId: String?,
     val note: String,
-    val latitude: Double,
-    val longitude: Double,
-    val photos: List<Photo>,
-    val cutOffStaging: PhotoCaptureAlert?
+    val coordinate: GeoCoordinate,
+    val photos: List<Photo>
 ) {
+    init {
+        requireId(placeId)
+    }
+
+    /** @property id also the name of the photo's file, which is deleted with it. */
     @Serializable
     data class Photo(
         val id: String,
         val capturedAtEpochMillis: Long?,
         val fromCamera: Boolean,
         val assetLocalIdentifier: String?
-    )
+    ) {
+        init {
+            requireId(id)
+        }
 
-    val coordinate: GeoCoordinate
-        get() = GeoCoordinate(latitude = latitude, longitude = longitude)
+        /** Whether it is on the hike as [stored], which has another id if the hike held the picture before. */
+        fun isStoredAs(stored: HikePhoto): Boolean = stored.id == id ||
+            (assetLocalIdentifier != null && stored.assetLocalIdentifier == assetLocalIdentifier)
+    }
 
     val photoIds: List<String>
         get() = photos.map { it.id }
@@ -69,11 +81,12 @@ internal data class AddHikePlaceDraft(
     )
 
     companion object {
-        private const val KEY = "app.openhikes.add_place.draft"
+        const val KEY = "app.openhikes.add_place.draft"
 
         /** The draft Android kept from the process before, or `null` for a form that is opened anew. */
-        fun restoredFrom(savedState: SavedStateHandle): AddHikePlaceDraft? = savedState.get<SavedState>(KEY)
-            ?.let { saved -> runCatching { decodeFromSavedState(serializer(), saved) }.getOrNull() }
+        fun restoredFrom(savedState: SavedStateHandle): AddHikePlaceDraft? = runCatching {
+            savedState.get<SavedState>(KEY)?.let { saved -> decodeFromSavedState(serializer(), saved) }
+        }.getOrNull()
 
         /** Has [draft] asked for whenever Android saves the activity's state, and only then. */
         fun keepIn(savedState: SavedStateHandle, draft: () -> AddHikePlaceDraft) {
@@ -84,28 +97,28 @@ internal data class AddHikePlaceDraft(
             placeId: String,
             form: AddHikePlaceUiState,
             coordinate: GeoCoordinate,
-            cutOffStaging: PhotoCaptureAlert?
+            photosBeingCopied: List<StagedPlacePhoto>
         ) = AddHikePlaceDraft(
             placeId = placeId,
             name = form.name.cutTo(TextBound.TITLE),
             isNameTyped = form.isNameTyped,
             symbolId = form.symbol?.rawValue,
             note = form.note.cutTo(TextBound.NOTES),
-            latitude = coordinate.latitude,
-            longitude = coordinate.longitude,
-            photos = form.stagedPhotos.map { photo ->
+            coordinate = coordinate,
+            photos = (form.stagedPhotos + photosBeingCopied).map { photo ->
                 Photo(
                     id = photo.id,
                     capturedAtEpochMillis = photo.capturedAtEpochMillis,
                     fromCamera = photo.fromCamera,
                     assetLocalIdentifier = photo.assetLocalIdentifier
                 )
-            },
-            cutOffStaging = cutOffStaging
+            }
         )
 
         /** Text within [bound] stays as typed, a space at its end included. */
         private fun String.cutTo(bound: TextBound): String =
             if (length <= bound.characters) this else BoundedText.boundedOrEmpty(this, bound)
+
+        private fun requireId(id: String) = require(UUID.fromString(id).toString() == id) { "No id: $id" }
     }
 }

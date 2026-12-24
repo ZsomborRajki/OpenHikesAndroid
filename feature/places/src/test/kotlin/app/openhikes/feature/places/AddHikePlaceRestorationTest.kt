@@ -7,6 +7,7 @@ import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureController
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -53,7 +55,7 @@ class AddHikePlaceRestorationTest {
 
     private val photoFileIo = FakePhotoFileIo()
     private val hikes = FakeHikeRepository(listOf(thumseeLoop(HIKE_ID)))
-    private val savedState = ScreenSavedState()
+    private var savedState = ScreenSavedState()
     private lateinit var stagingDir: File
     private lateinit var app: App
 
@@ -167,6 +169,30 @@ class AddHikePlaceRestorationTest {
     }
 
     @Test
+    fun aPhotoWhoseFileWasLeftWhenTheAppEndedIsNotAttachedTwice() = runTest {
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG)
+        app = App(deletesFiles = false)
+        app.form.onStageCameraPhoto(CAMERA_JPEG, capturedAtEpochMillis = 30_000L)
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().photos).hasSize(2)
+        assertThat(stagedFiles()).hasSize(2)
+
+        restart()
+        advanceUntilIdle()
+
+        assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        assertThat(app.photos.alert.value).isNull()
+        assertThat(stagedFiles()).isEmpty()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().photos).hasSize(2)
+    }
+
+    @Test
     fun aMapThatOpensElsewhereMovesToTheRestoredPinAndNotThePinToIt() = runTest {
         app.finishCameraMove()
         app.panTo(PANNED)
@@ -188,6 +214,37 @@ class AddHikePlaceRestorationTest {
         app.finishCameraMove()
         app.panTo(INITIAL)
         assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+    }
+
+    @Test
+    fun aFormUnderAnotherScreenMovesTheMapOnceThatScreenCloses() = runTest {
+        app.finishCameraMove()
+        app.panTo(PANNED)
+        savedState.save()
+        val restored = { restart(isCovered = true) }
+        val opened = {
+            savedState = ScreenSavedState()
+            app = App(isCovered = true)
+        }
+
+        for ((show, pin) in listOf(restored to PANNED, opened to INITIAL)) {
+            show()
+            advanceUntilIdle()
+            // The map is the other screen's, and goes where that one sends it.
+            app.camera.update(MapCameraState(center = HIKER, zoom = 14.0))
+            advanceUntilIdle()
+            app.panTo(HIKER)
+            assertThat(app.claims.pendingCameraCommand.value).isNull()
+            assertThat(app.form.coordinate.value).isEqualTo(pin)
+
+            app.claims.releaseClaim(COVERING_SCREEN)
+            advanceUntilIdle()
+
+            assertThat((app.claims.pendingCameraCommand.value as MapCameraCommand.MoveTo).center).isEqualTo(pin)
+            app.finishCameraMove()
+            app.panTo(PANNED)
+            assertThat(app.form.coordinate.value).isEqualTo(PANNED)
+        }
     }
 
     @Test
@@ -254,23 +311,55 @@ class AddHikePlaceRestorationTest {
         assertThat(app.form.uiState.value.isStagingPhoto).isFalse()
     }
 
+    @Test
+    fun photosWhoseCopyFinishedAfterTheStateWasSavedComeBack() = runTest {
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG)
+        photoFileIo.readGate = copying
+        app.form.onStageCameraPhoto(CAMERA_JPEG, capturedAtEpochMillis = 30_000L)
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        // The hiker leaves the app at once, which goes on copying for a while before Android ends it.
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+
+        restart()
+        advanceUntilIdle()
+
+        val staged = app.form.uiState.value.stagedPhotos
+        assertThat(staged.map { it.capturedAtEpochMillis }).containsExactly(30_000L, null).inOrder()
+        assertThat(staged.map { it.fromCamera }).containsExactly(true, false).inOrder()
+        assertThat(staged.all { it.previewBytes != null }).isTrue()
+        assertThat(app.photos.alert.value).isNull()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().photos).hasSize(2)
+        assertThat(stagedFiles()).isEmpty()
+    }
+
     private fun endProcess() {
         savedState.save()
         restart()
     }
 
-    private fun restart() {
+    private fun restart(isCovered: Boolean = false) {
         savedState.restart()
-        app = App()
+        app = App(isCovered = isCovered)
     }
 
     private suspend fun hike(): Hike = requireNotNull(hikes.observeHike(HIKE_ID).first())
 
     private fun stagedFiles(): List<File> = stagingDir.listFiles().orEmpty().toList()
 
-    /** One process of the app with the form open, sharing only the disk and the saved state with the last. */
-    private inner class App {
-        val claims = MapClaimCoordinator()
+    /**
+     * One process of the app with the form open, sharing only the disk and the saved state with the
+     * last. The form [isCovered] when it is drawn first under a screen that Back is about to close.
+     * One that no longer [deletesFiles] ends before it gets to that.
+     */
+    private inner class App(isCovered: Boolean = false, deletesFiles: Boolean = true) {
+        val claims = MapClaimCoordinator().apply {
+            if (isCovered) registerClaim(MapClaim(routeKey = COVERING_SCREEN, depth = 9))
+        }
         val camera = MapCameraTracker()
         val photos = PhotoCaptureController()
         private val overlays = TrailPlacesOverlayState()
@@ -287,7 +376,8 @@ class AddHikePlaceRestorationTest {
             stagedPlacePhotoStore = DiskStagedPlacePhotoStore(
                 rootDir = stagingDir,
                 photoFileIo = photoFileIo,
-                cleanupScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher),
+                cleanupScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher)
+                    .apply { if (!deletesFiles) cancel() },
                 ioDispatcher = mainDispatcherRule.testDispatcher,
                 defaultDispatcher = mainDispatcherRule.testDispatcher,
                 previewRenderer = { PREVIEW }
@@ -314,6 +404,7 @@ class AddHikePlaceRestorationTest {
         val CAMERA_JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x01)
         val PICKED_JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x02)
         val PREVIEW = byteArrayOf(1, 2, 3)
+        const val COVERING_SCREEN = "a shared hike"
         const val PICKED_URI = "content://media/picker/0/restored/media/1"
 
         /** Well under the megabyte or so that Android shares among everything the app saves. */

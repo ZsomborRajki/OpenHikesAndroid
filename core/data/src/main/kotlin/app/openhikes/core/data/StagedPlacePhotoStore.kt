@@ -3,10 +3,8 @@ package app.openhikes.core.data
 import android.graphics.ImageDecoder
 import app.openhikes.core.common.photos.PhotoByteBudget
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Collections
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -58,16 +56,19 @@ data class StagedPhotoFile(
  * A process that ends leaves its drafts' files behind. The form Android restores takes its own back
  * ([reclaim]), and [sweepAbandoned] deletes the rest, which this store can't tell apart from those of
  * a form that is still to be restored: call it only while no such form is left on the back stack.
+ *
+ * The draft chooses each photo's id, a new UUID, before the copy starts, so that it can name a photo
+ * whose copy outlives the saved state. The original is there ([hasOriginal]) only once it is whole.
  */
 interface StagedPlacePhotoStore {
-    suspend fun stagePickedUri(uriString: String): StagedPhotoFile?
+    suspend fun stagePickedUri(id: String, uriString: String): StagedPhotoFile?
 
-    suspend fun stageCameraBytes(bytes: ByteArray): StagedPhotoFile?
+    suspend fun stageCameraBytes(id: String, bytes: ByteArray): StagedPhotoFile?
 
     /** Marks [ids], staged by an earlier process, active again for the draft that was restored with them. */
     fun reclaim(ids: Collection<String>)
 
-    /** Whether the original of [id] is on disk: not committed, removed, or swept. */
+    /** Whether the whole original of [id] is on disk: not cut off, committed, removed, or swept. */
     suspend fun hasOriginal(id: String): Boolean
 
     /** Draws the bounded preview of a [reclaim]ed original again, or `null` when that can't be done. */
@@ -107,60 +108,39 @@ class DiskStagedPlacePhotoStore(
 
     fun fileForId(id: String): File = File(rootDir, "$FILE_PREFIX$id$FILE_SUFFIX")
 
-    override suspend fun stagePickedUri(uriString: String): StagedPhotoFile? {
-        val id = UUID.randomUUID().toString()
-        val destination = fileForId(id)
-        activeIds.add(id)
-        var committed = false
-        return try {
-            val copied = photoFileIo.copyPickedUriToFile(uriString, destination)
-            if (copied == null || copied.byteCount <= 0L || copied.byteCount > maxImageBytes.toLong()) {
-                null
-            } else {
-                val preview = renderPreview(destination)
-                committed = true
-                StagedPhotoFile(
-                    id = id,
-                    byteCount = copied.byteCount,
-                    assetLocalIdentifier = copied.assetLocalIdentifier,
-                    previewBytes = preview
-                )
+    private fun partialFileForId(id: String): File = File(rootDir, "$FILE_PREFIX$id$PARTIAL_SUFFIX")
+
+    override suspend fun stagePickedUri(id: String, uriString: String): StagedPhotoFile? =
+        stage(id) { partial -> photoFileIo.copyPickedUriToFile(uriString, partial) }
+
+    override suspend fun stageCameraBytes(id: String, bytes: ByteArray): StagedPhotoFile? {
+        if (bytes.isEmpty() || bytes.size > maxImageBytes) return null
+        return stage(id) { partial ->
+            withContext(ioDispatcher) {
+                rootDir.mkdirs()
+                partial.writeBytes(bytes)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
-            null
-        } finally {
-            if (!committed) {
-                withContext(NonCancellable) {
-                    activeIds.remove(id)
-                    withContext(ioDispatcher) { runCatching { destination.delete() } }
-                }
-            }
+            PickedImageFileResult(byteCount = bytes.size.toLong(), assetLocalIdentifier = null)
         }
     }
 
-    override suspend fun stageCameraBytes(bytes: ByteArray): StagedPhotoFile? {
-        if (bytes.isEmpty() || bytes.size > maxImageBytes) return null
-        val id = UUID.randomUUID().toString()
+    /** Has [write] fill a file beside the one of [id], and gives it that name once it is whole. */
+    private suspend fun stage(id: String, write: suspend (File) -> PickedImageFileResult?): StagedPhotoFile? {
+        val partial = partialFileForId(id)
         val destination = fileForId(id)
         activeIds.add(id)
         var committed = false
         return try {
-            val written = withContext(ioDispatcher) {
-                writeBytesToFile(destination, bytes)
-            }
-            if (!written) {
+            val written = write(partial)?.takeIf { it.byteCount in 1L..maxImageBytes.toLong() }
+            if (written == null || !withContext(ioDispatcher) { partial.renameTo(destination) }) {
                 null
             } else {
                 val preview = renderPreview(destination)
                 committed = true
                 StagedPhotoFile(
                     id = id,
-                    byteCount = bytes.size.toLong(),
-                    assetLocalIdentifier = null,
+                    byteCount = written.byteCount,
+                    assetLocalIdentifier = written.assetLocalIdentifier,
                     previewBytes = preview
                 )
             }
@@ -171,12 +151,7 @@ class DiskStagedPlacePhotoStore(
         } catch (_: SecurityException) {
             null
         } finally {
-            if (!committed) {
-                withContext(NonCancellable) {
-                    activeIds.remove(id)
-                    withContext(ioDispatcher) { runCatching { destination.delete() } }
-                }
-            }
+            if (!committed) withContext(NonCancellable) { delete(id) }
         }
     }
 
@@ -227,6 +202,7 @@ class DiskStagedPlacePhotoStore(
         activeIds.remove(id)
         withContext(ioDispatcher) {
             runCatching { fileForId(id).delete() }
+            runCatching { partialFileForId(id).delete() }
         }
     }
 
@@ -235,9 +211,7 @@ class DiskStagedPlacePhotoStore(
         val snapshot = ids.toList()
         snapshot.forEach(activeIds::remove)
         cleanupScope.launch(ioDispatcher) {
-            for (id in snapshot) {
-                runCatching { fileForId(id).delete() }
-            }
+            for (id in snapshot) delete(id)
         }
     }
 
@@ -247,42 +221,21 @@ class DiskStagedPlacePhotoStore(
         var removed = 0
         for (entry in entries) {
             if (!entry.isFile) continue
-            val id = parseId(entry.name)
-            val isActive = id != null && activeIds.contains(id)
-            if (!isActive && runCatching { entry.delete() }.getOrDefault(false)) {
+            if (parseId(entry.name) !in activeIds && runCatching { entry.delete() }.getOrDefault(false)) {
                 removed += 1
             }
         }
         removed
     }
 
-    private fun writeBytesToFile(destination: File, bytes: ByteArray): Boolean = try {
-        rootDir.mkdirs()
-        FileOutputStream(destination).use { output ->
-            output.write(bytes)
-            output.flush()
-        }
-        true
-    } catch (_: IOException) {
-        runCatching { destination.delete() }
-        false
-    } catch (_: SecurityException) {
-        runCatching { destination.delete() }
-        false
-    }
-
-    private fun parseId(fileName: String): String? = if (fileName.startsWith(FILE_PREFIX) &&
-        fileName.endsWith(FILE_SUFFIX) &&
-        fileName.length > FILE_PREFIX.length + FILE_SUFFIX.length
-    ) {
-        fileName.substring(FILE_PREFIX.length, fileName.length - FILE_SUFFIX.length)
-    } else {
-        null
-    }
+    /** The photo a file belongs to, whole or partial. */
+    private fun parseId(fileName: String): String =
+        fileName.removePrefix(FILE_PREFIX).removeSuffix(FILE_SUFFIX).removeSuffix(PARTIAL_SUFFIX)
 
     private companion object {
         const val FILE_PREFIX = "staged-"
         const val FILE_SUFFIX = ".img"
+        const val PARTIAL_SUFFIX = ".part"
     }
 }
 

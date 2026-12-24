@@ -7,11 +7,17 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +56,7 @@ class StagedPlacePhotoStoreTest {
             maxImageBytes = maxOf(largeJpeg.size, cameraJpeg.size)
         )
 
-        val picked = store.stagePickedUri("content://media/picker/0/local/1")
+        val picked = store.stagePickedUri(newId(), "content://media/picker/0/local/1")
         assertThat(picked).isNotNull()
         assertThat(picked!!.assetLocalIdentifier).isEqualTo("media:1")
         assertThat(picked.byteCount).isEqualTo(largeJpeg.size.toLong())
@@ -64,7 +70,7 @@ class StagedPlacePhotoStoreTest {
             .isAtMost(StagedPlacePhotoStore.PREVIEW_MAX_EDGE_PX)
         decodedPreview.recycle()
 
-        val camera = store.stageCameraBytes(cameraJpeg)
+        val camera = store.stageCameraBytes(newId(), cameraJpeg)
         assertThat(camera).isNotNull()
         assertThat(camera!!.assetLocalIdentifier).isNull()
         assertThat(store.readOriginalBytes(camera.id)).isEqualTo(cameraJpeg)
@@ -78,11 +84,11 @@ class StagedPlacePhotoStoreTest {
             defaultDispatcher = dispatcher,
             maxImageBytes = 1024
         )
-        assertThat(tightStore.stagePickedUri("content://media/picker/0/local/empty")).isNull()
-        assertThat(tightStore.stagePickedUri("content://media/picker/0/local/missing")).isNull()
-        assertThat(tightStore.stagePickedUri("content://media/picker/0/local/big")).isNull()
-        assertThat(tightStore.stageCameraBytes(ByteArray(0))).isNull()
-        assertThat(tightStore.stageCameraBytes(oversized)).isNull()
+        assertThat(tightStore.stagePickedUri(newId(), "content://media/picker/0/local/empty")).isNull()
+        assertThat(tightStore.stagePickedUri(newId(), "content://media/picker/0/local/missing")).isNull()
+        assertThat(tightStore.stagePickedUri(newId(), "content://media/picker/0/local/big")).isNull()
+        assertThat(tightStore.stageCameraBytes(newId(), ByteArray(0))).isNull()
+        assertThat(tightStore.stageCameraBytes(newId(), oversized)).isNull()
         assertThat(tightStore.sweepAbandoned()).isEqualTo(0)
     }
 
@@ -103,8 +109,8 @@ class StagedPlacePhotoStoreTest {
             previewRenderer = { throw OutOfMemoryError("Preview allocation failed") }
         )
 
-        val picked = requireNotNull(store.stagePickedUri(uri))
-        val camera = requireNotNull(store.stageCameraBytes(original))
+        val picked = requireNotNull(store.stagePickedUri(newId(), uri))
+        val camera = requireNotNull(store.stageCameraBytes(newId(), original))
 
         for (staged in listOf(picked, camera)) {
             assertThat(staged.previewBytes).isNull()
@@ -127,10 +133,10 @@ class StagedPlacePhotoStoreTest {
             previewRenderer = { null }
         )
 
-        val keep = requireNotNull(store.stageCameraBytes(TINY_JPEG))
-        val singleDelete = requireNotNull(store.stageCameraBytes(TINY_JPEG))
-        val bulkReleaseA = requireNotNull(store.stageCameraBytes(TINY_JPEG))
-        val bulkReleaseB = requireNotNull(store.stageCameraBytes(TINY_JPEG))
+        val keep = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
+        val singleDelete = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
+        val bulkReleaseA = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
+        val bulkReleaseB = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
         val deadProcessLeftover = File(rootDir, "staged-dead-process-id.img").apply { writeBytes(TINY_JPEG) }
 
         store.delete(singleDelete.id)
@@ -176,8 +182,8 @@ class StagedPlacePhotoStoreTest {
             previewRenderer = previewRenderer
         )
         val earlier = aProcess { null }
-        val ofTheDraft = requireNotNull(earlier.stageCameraBytes(TINY_JPEG))
-        val ofNoDraft = requireNotNull(earlier.stageCameraBytes(TINY_JPEG))
+        val ofTheDraft = requireNotNull(earlier.stageCameraBytes(newId(), TINY_JPEG))
+        val ofNoDraft = requireNotNull(earlier.stageCameraBytes(newId(), TINY_JPEG))
 
         val store = aProcess(File::readBytes)
         store.reclaim(listOf(ofTheDraft.id, "committed"))
@@ -190,6 +196,59 @@ class StagedPlacePhotoStoreTest {
         assertThat(store.drawPreview(ofTheDraft.id)).isEqualTo(TINY_JPEG)
         assertThat(aProcess { throw IOException("No such file") }.drawPreview("committed")).isNull()
     }
+
+    @Test
+    fun aPhotoIsThereOnlyOnceItsCopyIsWhole() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val rootDir = tempFolder.newFolder("staged_partial")
+        val restOfTheFile = CompletableDeferred<Unit>()
+        val slowIo = object : PhotoFileIo by TestPhotoFileIo() {
+            override suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult {
+                destination.writeBytes(TINY_JPEG.copyOf(2))
+                restOfTheFile.await()
+                destination.writeBytes(TINY_JPEG)
+                return PickedImageFileResult(byteCount = TINY_JPEG.size.toLong(), assetLocalIdentifier = null)
+            }
+        }
+        fun aProcess() = DiskStagedPlacePhotoStore(
+            rootDir = rootDir,
+            photoFileIo = slowIo,
+            cleanupScope = backgroundScope,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            previewRenderer = { null }
+        )
+        val store = aProcess()
+        val finished = newId()
+        val abandoned = newId()
+
+        val copy = async { store.stagePickedUri(finished, "content://media/picker/0/local/1") }
+        val left = launch { store.stagePickedUri(abandoned, "content://media/picker/0/local/2") }
+        runCurrent()
+
+        assertThat(store.hasOriginal(finished)).isFalse()
+        assertThat(rootDir.list()).hasLength(2)
+        // The sweep of this launch leaves a copy that is still running alone.
+        assertThat(store.sweepAbandoned()).isEqualTo(0)
+        left.cancelAndJoin()
+        assertThat(rootDir.list()).hasLength(1)
+
+        // What a process leaves of a copy it was ended in goes with the draft, or with the next sweep.
+        File(rootDir, "staged-$abandoned.part").writeBytes(TINY_JPEG)
+        store.releaseInBackground(listOf(abandoned))
+        runCurrent()
+        assertThat(rootDir.list()).hasLength(1)
+
+        restOfTheFile.complete(Unit)
+        assertThat(copy.await()?.id).isEqualTo(finished)
+        assertThat(store.hasOriginal(finished)).isTrue()
+        assertThat(store.readOriginalBytes(finished)).isEqualTo(TINY_JPEG)
+        assertThat(rootDir.list()).hasLength(1)
+        File(rootDir, "staged-$abandoned.part").writeBytes(TINY_JPEG)
+        assertThat(aProcess().sweepAbandoned()).isEqualTo(2)
+    }
+
+    private fun newId(): String = UUID.randomUUID().toString()
 
     private fun encodeTestJpeg(width: Int, height: Int): ByteArray {
         val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
