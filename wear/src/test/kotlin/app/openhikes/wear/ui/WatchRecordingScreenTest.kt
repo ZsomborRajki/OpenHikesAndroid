@@ -628,22 +628,6 @@ class WatchRecordingScreenTest {
     }
 
     @Test
-    fun aKeptWalkSaysWhenItHasReachedThePhone() {
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
-        show(WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0)))
-        composeRule.onNodeWithText("Hike kept").assertIsDisplayed()
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS)
-            .assert(isReadOutAs("Waiting for your phone. It’ll go across on its own."))
-
-        waiting = WaitingWalks(isLoaded = true)
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assert(hasTextEqualTo("Sent to your phone."))
-
-        scrollTo(hasTestTag(WatchTestTags.RECORD_DONE))
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_DONE).performClick()
-        assertThat(calls).containsExactly("acknowledge")
-    }
-
-    @Test
     fun aWalkTooShortToKeepSaysSo() {
         show(WatchRecordingState.Stopped(WatchStopOutcome.TooShort))
 

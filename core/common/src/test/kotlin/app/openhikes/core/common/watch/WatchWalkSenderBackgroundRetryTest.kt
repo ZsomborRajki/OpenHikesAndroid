@@ -101,6 +101,7 @@ class WatchWalkSenderBackgroundRetryTest {
         assertThat(outcome.situation).isEqualTo(WatchWalkRetrySituation.DELIVERED)
         assertThat(fixture.outbox.walkIds).isEmpty()
         assertThat(fixture.phone.stored.keys).containsExactly("walk-1")
+        assertThat(retrying.waiting.value.storedIds).containsExactly("walk-1")
         assertThat(fixture.retries.isArmed).isFalse()
     }
 

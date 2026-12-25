@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,6 +54,9 @@ import java.time.ZoneId
  * not. A walk the process lost mid-recording comes back as interrupted, and Start waits until the
  * hiker carries it on, saves it, or discards it. The running clock is read only by its own leaf, and
  * with the wrist down the other figures keep its cadence ([atAmbientCadence]).
+ *
+ * A kept hike waits for the phone until the phone has answered that it stored it, and only then is
+ * it sent ([WaitingWalks.storedIds]): TalkBack reads the note out each time its words change.
  *
  * A hike that stops counting by itself, or cannot go on, is read out by TalkBack with its reason,
  * wherever the list is scrolled to ([ReadOutWhileScrolledAway]).
@@ -459,12 +463,16 @@ private fun ScalingLazyListScope.stoppedItems(
             item { Header(R.string.record_kept_title) }
             item { Distance(outcome.distanceMeters, distanceUnit) }
             item {
-                val sent = waiting.isLoaded && outcome.walkId !in waiting.waitingIds
-                RecordNote(
-                    text = stringResource(if (sent) R.string.record_kept_sent else R.string.record_kept_waiting),
-                    tag = WatchTestTags.RECORD_STATUS,
-                    live = true
-                )
+                val sent = outcome.walkId in waiting.storedIds
+                // A new note for the new words: words that change in place, and with them the note's
+                // height, are reported to TalkBack twice.
+                key(sent) {
+                    RecordNote(
+                        text = stringResource(if (sent) R.string.record_kept_sent else R.string.record_kept_waiting),
+                        tag = WatchTestTags.RECORD_STATUS,
+                        live = true
+                    )
+                }
             }
         }
         WatchStopOutcome.TooShort -> item {
