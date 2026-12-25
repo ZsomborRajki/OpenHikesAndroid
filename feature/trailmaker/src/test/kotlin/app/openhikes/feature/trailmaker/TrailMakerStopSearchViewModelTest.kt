@@ -7,6 +7,7 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopSearchAnswer
@@ -61,6 +62,7 @@ class TrailMakerStopSearchViewModelTest {
 
     private val camera = MapCameraTracker()
     private val source = FakeStopPlaceSearchSource()
+    private val locationFeed = FakeLocationFeed()
     private val hut = TrailStopSearchResult(
         id = "hut",
         name = "Alpine Hut",
@@ -163,6 +165,33 @@ class TrailMakerStopSearchViewModelTest {
         assertThat(viewModel.stopSearch.value).isNull()
     }
 
+    /** The app was closed with the search open, and an arrival at the armed trail is being confirmed. */
+    @Test
+    fun aFixThatHasToStayOnThePhoneIsNotWhereMyLocationIs() = runTest(testDispatcher) {
+        val viewModel = openStopSearch()
+
+        locationFeed.fixesAreKeptOnPhone = true
+        locationFeed.emitFix(fixAt(CHECKED))
+        advanceUntilIdle()
+        assertThat(viewModel.stopSearch.value?.myLocationAvailable).isFalse()
+        viewModel.onAction(TrailMakerAction.PickMyLocation)
+        advanceUntilIdle()
+        assertThat(viewModel.stopSearch.value).isNotNull()
+
+        // Back in the app, the next fix is one it may use.
+        locationFeed.fixesAreKeptOnPhone = false
+        locationFeed.emitFix(fixAt(hut.coordinate))
+        advanceUntilIdle()
+        assertThat(viewModel.stopSearch.value?.myLocationAvailable).isTrue()
+    }
+
+    private fun fixAt(coordinate: GeoCoordinate) = LocationFix(
+        latitude = coordinate.latitude,
+        longitude = coordinate.longitude,
+        timestampEpochMillis = 1_780_000_005_000L,
+        horizontalAccuracyMeters = 5.0
+    )
+
     private fun showMapAt(center: GeoCoordinate) = camera.update(MapCameraState(center = center, zoom = 12.0))
 
     private fun TestScope.openStopSearch(): TrailMakerViewModel {
@@ -178,7 +207,7 @@ class TrailMakerStopSearchViewModelTest {
             stopPlaceSearchSource = source,
             trailStopGround = FakeTrailStopGround(),
             stopWords = EnglishTrailStopWords,
-            locationFeed = FakeLocationFeed(),
+            locationFeed = locationFeed,
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailDraftOverlayState = TrailDraftOverlayState(),
@@ -200,5 +229,6 @@ class TrailMakerStopSearchViewModelTest {
 
     private companion object {
         const val DEBOUNCE_PASSED_MILLIS = 300L
+        val CHECKED = GeoCoordinate(47.7215, 12.825)
     }
 }

@@ -8,7 +8,6 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
-import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.GeoCoordinate
@@ -20,14 +19,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Platform registration seam for [AndroidLocationFeed] so unit tests can drive missing providers,
@@ -98,13 +95,15 @@ internal class PlatformLocationUpdateRegistrar(
 internal class AndroidLocationFeed internal constructor(
     private val context: Context,
     private val clock: HikeClock,
+    private val keptOnPhone: LocationsKeptOnPhone,
     private val registrar: LocationUpdateRegistrar,
     private val permissionReader: () -> LocationPermissionStatus
 ) : LocationFeed {
     @Inject
-    constructor(@ApplicationContext context: Context, clock: HikeClock) : this(
+    constructor(@ApplicationContext context: Context, clock: HikeClock, keptOnPhone: LocationsKeptOnPhone) : this(
         context = context,
         clock = clock,
+        keptOnPhone = keptOnPhone,
         registrar = PlatformLocationUpdateRegistrar(
             locationManager = context.getSystemService(LocationManager::class.java),
             executor = context.mainExecutor
@@ -114,6 +113,8 @@ internal class AndroidLocationFeed internal constructor(
 
     private val locationManager: LocationManager? =
         context.getSystemService(LocationManager::class.java)
+
+    private val oneShotLocation = OneShotLocation(context.mainExecutor, registrar, keptOnPhone)
 
     private val permissionStatusState = MutableStateFlow(permissionReader())
     private val fixesFlow = MutableSharedFlow<LocationFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
@@ -162,6 +163,8 @@ internal class AndroidLocationFeed internal constructor(
         switch.stands(isOff = isOff, wentOff = isOff || wentOff)
         if (provider != null && !isOff && provider.name != listenedProvider) startUpdates(profile)
     }
+
+    override fun mayLeavePhone(fix: LocationFix): Boolean = !keptOnPhone.keeps(fix)
 
     override fun refreshPermissionStatus() {
         permissionStatusState.value = permissionReader()
@@ -241,17 +244,21 @@ internal class AndroidLocationFeed internal constructor(
         activeProfileState.value = null
     }
 
-    override fun lastKnownCoordinate(): GeoCoordinate? = lastKnownLocation()?.toValidCoordinate()
+    override fun lastKnownCoordinate(staysOnPhone: Boolean): GeoCoordinate? =
+        lastKnownLocation { staysOnPhone || !keptOnPhone.keeps(it) }?.toValidCoordinate()
 
-    override fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownLocation(onlyFresh = true)?.toValidCoordinate()
+    override suspend fun freshLastKnownCoordinate(): GeoCoordinate? {
+        keptOnPhone.awaitSettings()
+        return lastKnownLocation { LocationFreshness.isFresh(it) && !keptOnPhone.keeps(it) }?.toValidCoordinate()
+    }
 
     @SuppressLint("MissingPermission")
-    private fun lastKnownLocation(onlyFresh: Boolean = false): Location? {
+    private fun lastKnownLocation(mayAnswer: (Location) -> Boolean): Location? {
         refreshPermissionStatus()
         val status = permissionStatusState.value
         val manager = locationManager
         val usable: (Location?) -> Location? = { location ->
-            location?.takeIf { it.toValidCoordinate() != null && (!onlyFresh || LocationFreshness.isFresh(it)) }
+            location?.takeIf { it.toValidCoordinate() != null && mayAnswer(it) }
         }
         return when {
             status == LocationPermissionStatus.DENIED -> null
@@ -262,48 +269,25 @@ internal class AndroidLocationFeed internal constructor(
         }
     }
 
-    override suspend fun requestFreshCoordinate(): GeoCoordinate? = freshLastKnownCoordinate() ?: fetchFreshFix()
+    override suspend fun requestFreshCoordinate(): GeoCoordinate? = keptOnPhone.whileAppIsOpen {
+        freshLastKnownCoordinate() ?: fetchFreshFix()
+    }
+
+    override suspend fun requestCurrentCoordinate(): GeoCoordinate? = keptOnPhone.whileAppIsOpen {
+        keptOnPhone.awaitSettings()
+        lastKnownCoordinate() ?: fetchFreshFix()
+    }
 
     private suspend fun fetchFreshFix(): GeoCoordinate? {
         val status = permissionStatusState.value
         val manager = locationManager?.takeIf { status != LocationPermissionStatus.DENIED }
         val provider = manager?.let { resolveOneShotProvider(it, status) }
-        return if (manager != null && provider != null) fetchSingleFix(manager, provider) else null
+        if (manager == null || provider == null) return null
+        val location = oneShotLocation.find(manager, provider, status)
+        val coordinate = location?.toValidCoordinate()
+        if (coordinate != null) latestFix = location
+        return coordinate
     }
-
-    @SuppressLint("MissingPermission")
-    override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
-        val cached = lastKnownCoordinate()
-        val status = permissionStatusState.value
-        val manager = locationManager
-        val provider = if (cached == null && status != LocationPermissionStatus.DENIED && manager != null) {
-            resolveOneShotProvider(manager, status)
-        } else {
-            null
-        }
-        return when {
-            cached != null -> cached
-            provider == null || manager == null -> null
-            else -> fetchSingleFix(manager, provider)
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private suspend fun fetchSingleFix(manager: LocationManager, provider: String): GeoCoordinate? =
-        suspendCancellableCoroutine { continuation ->
-            val signal = CancellationSignal()
-            continuation.invokeOnCancellation { signal.cancel() }
-            val started = runCatching {
-                manager.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
-                    val coord = location?.toValidCoordinate()
-                    if (coord != null) latestFix = location
-                    if (continuation.isActive) continuation.resume(coord)
-                }
-            }
-            if (started.isFailure && continuation.isActive) {
-                continuation.resume(null)
-            }
-        }
 
     private fun buildLocationRequest(profile: RecordingEnergyProfile): LocationRequest {
         val minDistanceMeters = if (
@@ -399,5 +383,5 @@ private fun resolveOneShotProvider(manager: LocationManager, status: LocationPer
         ?: candidates.firstOrNull { it in available }
 }
 
-private fun Location.toValidCoordinate(): GeoCoordinate? = takeIf { latitude.isFinite() && longitude.isFinite() }
+internal fun Location.toValidCoordinate(): GeoCoordinate? = takeIf { latitude.isFinite() && longitude.isFinite() }
     ?.let { loc -> runCatching { GeoCoordinate(loc.latitude, loc.longitude) }.getOrNull() }

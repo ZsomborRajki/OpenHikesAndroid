@@ -78,6 +78,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -1074,20 +1076,34 @@ class TrailMakerViewModel @Inject constructor(
     private fun startMyLocationLookup(needsOneShot: Boolean) {
         myLocationJob = viewModelScope.launch {
             launch {
-                locationFeed.fixes.collect { fix ->
+                // The search can stay open while the app is closed and an arrival is confirmed on this
+                // feed: those fixes stay on the phone, and a picked place does not.
+                locationFeed.fixes.filter { locationFeed.mayLeavePhone(it) }.collect { fix ->
                     val coord = runCatching { GeoCoordinate(fix.latitude, fix.longitude) }.getOrNull() ?: return@collect
                     publishResolvedMyLocation(coord)
                 }
             }
             if (needsOneShot) {
-                val fresh = locationFeed.requestCurrentCoordinate()
-                if (fresh != null) {
-                    publishResolvedMyLocation(fresh)
-                } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
-                    val active = stopSearchFlow.value ?: return@launch
-                    stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
-                }
+                lookUpMyLocation()
+                // Leaving the app ends a lookup, so a search still without a position looks again once
+                // its screen, which listens only while it shows, is back.
+                stopSearchFlow.subscriptionCount
+                    .map { it > 0 }
+                    .distinctUntilChanged()
+                    .dropWhile { isShown -> isShown }
+                    .filter { isShown -> isShown }
+                    .collect { if (myLocationCoordinate == null) lookUpMyLocation() }
             }
+        }
+    }
+
+    private suspend fun lookUpMyLocation() {
+        val fresh = locationFeed.requestCurrentCoordinate()
+        if (fresh != null) {
+            publishResolvedMyLocation(fresh)
+        } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
+            val active = stopSearchFlow.value ?: return
+            stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
         }
     }
 

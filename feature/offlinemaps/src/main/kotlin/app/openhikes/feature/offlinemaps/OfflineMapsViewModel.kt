@@ -582,6 +582,7 @@ private fun resolveInitialLocation(locationFeed: LocationFeed, launchConfigHolde
     return if (config.enableSimulatedLocation && config.mapStart != null) {
         config.mapStart
     } else {
-        locationFeed.lastKnownCoordinate()
+        // Only sorts the list and picks what is nearby, both on the phone.
+        locationFeed.lastKnownCoordinate(staysOnPhone = true)
     }
 }
