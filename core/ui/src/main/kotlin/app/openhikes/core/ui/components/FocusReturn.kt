@@ -1,5 +1,9 @@
 package app.openhikes.core.ui.components
 
+import android.view.View
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -9,49 +13,104 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalView
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * Gives keyboard focus back to a control that opened a screen over the whole window, such as a
- * photo tile opening the full-screen viewer, once that screen closes.
+ * Gives keyboard focus, and TalkBack's place, back to a control that opened something in place of
+ * the screen it is on, once that closes: a photo tile that opened the full-screen viewer, or a row
+ * whose card took the place of its list.
  *
- * The screen the control is on leaves composition while the other screen covers it, and its
- * focus goes with it, so without this a hiker on a keyboard or a D-pad would start again from the
- * top of the screen. Whether the control had focus as it opened the other screen is saved with
- * the screen's own state, so the control takes focus back when it is composed again, and only
- * then. A control opened by touch leaves focus where it was.
+ * The control leaves composition while the other screen covers it, and its focus goes with it, so
+ * without this a hiker on a keyboard, a D-pad or TalkBack would start again from the top of the
+ * screen. Whether the control had focus as it opened the other screen is saved, so the control
+ * takes focus back when it is composed again, and only then. A control opened by touch leaves focus
+ * where it was.
+ *
+ * TalkBack has no focus an app can ask for, but it follows the keyboard's. So while it explores by
+ * touch, a row of a list counts as focused when it is opened, and takes the keyboard's focus as it
+ * comes back, which a control that is only clicked otherwise refuses on a touch screen. A single
+ * control does not: what covers it covers the whole screen, and when that closes TalkBack chooses
+ * its place itself, whatever has the keyboard's focus.
  *
  * Put [modifier] before the control's own focusable or clickable modifier, and call [opening] from
  * its click.
  */
 @Stable
-class FocusReturn internal constructor(private val returnsFocus: MutableState<Boolean>) {
+class FocusReturn internal constructor(
+    private val key: String,
+    private val opened: MutableState<String?>,
+    private val leadsTalkBack: Boolean,
+    private val view: View
+) {
     private val requester = FocusRequester()
+    private val viewport = BringIntoViewRequester()
     private var focused = false
+    private var takesFocusOnTouchScreen = false
+    private val isTalkBackLed get() = leadsTalkBack && view.isExploredByTouch()
 
     /** Follows the control's focus, and takes it back after the other screen closes. */
     val modifier: Modifier = Modifier
+        .bringIntoViewRequester(viewport)
         .focusRequester(requester)
-        .onFocusChanged { state -> focused = state.isFocused }
+        .focusProperties { if (takesFocusOnTouchScreen) canFocus = true }
+        .onFocusChanged { state ->
+            focused = state.isFocused
+            if (!focused) takesFocusOnTouchScreen = false
+        }
 
     /** The control is opening the other screen. */
     fun opening() {
-        returnsFocus.value = focused
+        opened.value = key.takeIf { focused || isTalkBackLed }
     }
 
-    internal fun restore() {
-        if (!returnsFocus.value) return
-        returnsFocus.value = false
-        requester.requestFocus()
+    internal suspend fun restore() {
+        if (opened.value != key) return
+        opened.value = null
+        if (isTalkBackLed) {
+            // TalkBack is told of a focus that moves to a control it knows of, not of a control
+            // that comes with it. It learns of those on screen in a message Compose has queued.
+            viewport.bringIntoView()
+            view.awaitQueuedMessages()
+            takesFocusOnTouchScreen = true
+        }
+        if (!requester.requestFocus()) takesFocusOnTouchScreen = false
     }
+}
+
+private fun View.isExploredByTouch(): Boolean =
+    context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+
+private suspend fun View.awaitQueuedMessages() = suspendCancellableCoroutine { continuation ->
+    val message = Runnable { continuation.resume(Unit) }
+    post(message)
+    continuation.invokeOnCancellation { removeCallbacks(message) }
 }
 
 /** A [FocusReturn] for one control, saved with the screen it is on. */
 @Composable
-fun rememberFocusReturn(): FocusReturn {
-    val returnsFocus = rememberSaveable { mutableStateOf(false) }
-    val focusReturn = remember(returnsFocus) { FocusReturn(returnsFocus) }
+fun rememberFocusReturn(): FocusReturn =
+    rememberFocusReturn(SINGLE_CONTROL, rememberSaveable { mutableStateOf(null) }, leadsTalkBack = false)
+
+/**
+ * A [FocusReturn] for the row [key] of a list that leaves composition, saved state and all, while
+ * something it opened is shown. [opened] holds the key of the row that focus goes back to. Remember
+ * it above the list, and clear it when that row is no longer listed as the list comes back.
+ */
+@Composable
+fun rememberRowFocusReturn(key: String, opened: MutableState<String?>): FocusReturn =
+    rememberFocusReturn(key, opened, leadsTalkBack = true)
+
+@Composable
+private fun rememberFocusReturn(key: String, opened: MutableState<String?>, leadsTalkBack: Boolean): FocusReturn {
+    val view = LocalView.current
+    val focusReturn = remember(key, opened, view) { FocusReturn(key, opened, leadsTalkBack, view) }
     LaunchedEffect(focusReturn) { focusReturn.restore() }
     return focusReturn
 }
+
+private const val SINGLE_CONTROL = "control"

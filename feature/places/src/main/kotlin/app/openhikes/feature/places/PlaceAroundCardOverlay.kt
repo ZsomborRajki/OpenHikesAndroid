@@ -220,12 +220,14 @@ private fun PlaceAroundCardActionsRow(isOnHike: Boolean, onAdd: () -> Unit, onSh
 
 /**
  * Shared selectable list row with immediate `+` Add action or added checkmark used by both
- * *Places Around Trail* and *Places Nearby*.
+ * *Places Around Trail* and *Places Nearby*. The row a place was opened from is found again through
+ * [listReturn] once its card closes.
  */
 @Composable
 internal fun TrailPlaceAroundListRow(
     entry: TrailPlaceAroundEntry,
     distanceUnit: DistanceUnit,
+    listReturn: PlaceListReturn,
     onOpen: () -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
@@ -234,6 +236,7 @@ internal fun TrailPlaceAroundListRow(
     val displayName = entry.row.place.rememberDisplayName()
     val addDescription = stringResource(R.string.places_action_add_named, displayName)
     val addedDescription = stringResource(R.string.places_on_this_hike)
+    val rowReturn = rememberPlaceRowReturn(entry.id, listReturn)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -244,10 +247,14 @@ internal fun TrailPlaceAroundListRow(
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
     ) {
         Surface(
-            onClick = onOpen,
+            onClick = {
+                rowReturn.opening()
+                onOpen()
+            },
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .weight(1f)
+                .then(rowReturn.modifier)
                 .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .semantics(mergeDescendants = true) {}
                 .testTag(OpenHikesTestTags.TRAIL_PLACE_ROW)
