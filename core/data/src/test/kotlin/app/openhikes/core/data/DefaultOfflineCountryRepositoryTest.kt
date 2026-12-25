@@ -272,35 +272,6 @@ class DefaultOfflineCountryRepositoryTest {
     }
 
     @Test
-    fun startupAndASurvivingWorkerCheckEachFileOnceAndKeepItWhenTheIndexWriteFails() = runTest {
-        val archive = buildSampleArchive(4, 8, 5, "staged")
-        val pending = buildCountry("SI", "20261117", archive, archive)
-        val server = InMemoryCountryServer(OfflineCountryManifest(1, listOf(pending)), emptyMap())
-        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
-        val installed = buildCountry("AT", "20261117", archive, archive)
-        harness.installCountryWithStagedPending(installed, pending, archive, archive)
-        val repo = harness.repository
-        repo.ensurePrepared()
-        File(harness.store.directory, "index.json.tmp").mkdir()
-        val checked = mutableListOf<OfflineCountryFile>()
-        harness.executor.verifyFile = { file, staged ->
-            checked += file
-            OfflineCountryDigest.isWhole(file, staged)
-        }
-
-        val startup = async { repo.start() }
-        val worker = async { repo.runScheduledDownload("SI") }
-        startup.await()
-        worker.await()
-
-        assertThat(checked).containsExactlyElementsIn(pending.files)
-        assertThat(repo.failureOf("SI")).isEqualTo(OfflineDownloadFailure.SPACE)
-        assertThat(repo.state.value.recovering).isEmpty()
-        pending.files.forEach { assertThat(harness.store.stagedFileFor(it).readBytes()).isEqualTo(archive) }
-        harness.archives.close()
-    }
-
-    @Test
     fun concurrentInstallsPersistBothCountriesAtomicallyAndSurviveRestart() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val atArchive = buildSampleArchive(z = 4, x = 8, y = 5, payload = "at")

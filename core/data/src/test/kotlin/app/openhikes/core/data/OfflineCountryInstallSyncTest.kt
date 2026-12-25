@@ -12,6 +12,7 @@ import java.io.File
 import java.io.SyncFailedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -139,6 +140,32 @@ class OfflineCountryInstallSyncTest {
         assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
         assertThat(staged.readBytes()).isEqualTo(device.archive)
         assertThat(repository.failureOf("AT")).isNull()
+    }
+
+    @Test
+    fun startupAndASurvivingWorkerCheckEachFileOnceWhenTheIndexWriteFails() = runTest(dispatcher.scheduler) {
+        repositoryWithAnUpdate()
+        val files = device.server.countries.single().files
+        files.forEach { device.store.stagedFileFor(it).writeBytes(device.archive) }
+        val repository = device.newRepository()
+        repository.ensurePrepared()
+        File(device.store.directory, "index.json.tmp").mkdir()
+        val checked = mutableListOf<OfflineCountryFile>()
+        device.executor.verifyFile = { file, staged ->
+            checked += file
+            OfflineCountryDigest.isWhole(file, staged)
+        }
+
+        val startup = async { repository.start() }
+        val worker = async { repository.runScheduledDownload("AT") }
+        startup.await()
+        worker.await()
+
+        assertThat(checked).containsExactlyElementsIn(files)
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.SPACE)
+        assertThat(repository.state.value.recovering).isEmpty()
+        assertThat(listedBuild()).isEqualTo(EARLIER)
+        files.forEach { assertThat(device.store.stagedFileFor(it).readBytes()).isEqualTo(device.archive) }
     }
 
     /** Syncing a large map can take seconds. */
