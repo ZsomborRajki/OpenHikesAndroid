@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Показати елементи керування картою</string>
     <string name="action_record_hike">Запис походу</string>
     <string name="action_make_trail">Створити стежку</string>
-    <string name="photo_alert_permission_title">Потрібен доступ до камери</string>
-    <string name="photo_alert_permission_message">Дозвольте доступ до камери в системних налаштуваннях, щоб знімати фото під час походу.</string>
     <string name="photo_alert_camera_failed_title">Не вдалося зберегти фото</string>
     <string name="photo_alert_camera_failed_message">OpenHikes не вдалося зберегти фото з камери. Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="photo_alert_library_failed_title">Не вдалося додати фото</string>

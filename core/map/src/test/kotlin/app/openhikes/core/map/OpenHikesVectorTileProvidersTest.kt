@@ -2,7 +2,6 @@ package app.openhikes.core.map
 
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
@@ -31,6 +30,7 @@ import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
 import app.openhikes.core.network.VectorTileNetworkClient
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher

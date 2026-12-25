@@ -1,7 +1,7 @@
 package app.openhikes.core.network
 
 import app.openhikes.core.common.pmtiles.PMTilesArchive
-import app.openhikes.core.common.pmtiles.PMTilesWriter
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse

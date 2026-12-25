@@ -1,6 +1,5 @@
 package app.openhikes.core.testing
 
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
@@ -10,6 +9,7 @@ import app.openhikes.core.common.vectortile.MvtPoint
 import app.openhikes.core.common.vectortile.MvtPolygon
 import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 
 /**
  * Deterministic z14 vector tile fixture (around Thumsee) containing forest and meadow ground,

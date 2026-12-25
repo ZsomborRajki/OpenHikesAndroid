@@ -155,8 +155,6 @@ private fun rememberShellLibraryLauncher(
 @Composable
 private fun PhotoCaptureAlertDialog(alert: PhotoCaptureAlert, onDismiss: () -> Unit) {
     val (titleRes, messageRes) = when (alert) {
-        PhotoCaptureAlert.CAMERA_PERMISSION_DENIED ->
-            R.string.photo_alert_permission_title to R.string.photo_alert_permission_message
         PhotoCaptureAlert.CAMERA_SAVE_FAILED ->
             R.string.photo_alert_camera_failed_title to R.string.photo_alert_camera_failed_message
         PhotoCaptureAlert.LIBRARY_IMPORT_FAILED ->

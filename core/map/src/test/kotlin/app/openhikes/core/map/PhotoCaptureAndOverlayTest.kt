@@ -13,33 +13,34 @@ class PhotoCaptureAndOverlayTest {
     private val spot = GeoCoordinate(47.7185, 12.8318)
 
     @Test
-    fun captureControllerArbitratesDeepestRouteAndWithdrawsFloatingButtonsAtRoot() {
+    fun captureControllerRoutesRequestsToTheDeepestScreenAndReleasesClaimsAtRoot() {
         val controller = PhotoCaptureController()
         val homeKey = "home"
         val hikeKey = "hike-detail"
         val placeKey = "place-detail"
 
         controller.syncBackStack(listOf(homeKey, hikeKey))
-        assertThat(controller.showFloatingButtons.value).isFalse()
+        assertThat(controller.requestCamera()).isFalse()
         controller.registerSubject(
             PhotoCaptureSubject(routeKey = hikeKey, depth = 1, hikeId = hikeId, placeId = null)
         )
-        assertThat(controller.activeSubject.value?.routeKey).isEqualTo(hikeKey)
-        assertThat(controller.showFloatingButtons.value).isTrue()
+        assertThat(controller.requestLibrary()).isTrue()
+        val request = checkNotNull(controller.pendingRequest.value)
+        assertThat(request.subject.routeKey).isEqualTo(hikeKey)
+        controller.consumeRequest(request.token)
 
         controller.registerSubject(
             PhotoCaptureSubject(routeKey = placeKey, depth = 2, hikeId = hikeId, placeId = "place-1")
         )
         controller.syncBackStack(listOf(homeKey, hikeKey, placeKey))
-        assertThat(controller.activeSubject.value?.placeId).isEqualTo("place-1")
         assertThat(controller.requestCamera()).isTrue()
         assertThat(controller.pendingRequest.value?.subject?.placeId).isEqualTo("place-1")
 
-        // Popping back to root removes claims, hides floating buttons, and bumps import cancellation epoch.
+        // Popping back to root removes claims and bumps import cancellation epoch.
         val epochBefore = controller.importCancellationEpoch.value
         controller.syncBackStack(listOf(homeKey))
-        assertThat(controller.activeSubject.value).isNull()
-        assertThat(controller.showFloatingButtons.value).isFalse()
+        assertThat(controller.requestLibrary()).isFalse()
+        assertThat(controller.requestCamera()).isFalse()
         assertThat(controller.importCancellationEpoch.value).isGreaterThan(epochBefore)
     }
 

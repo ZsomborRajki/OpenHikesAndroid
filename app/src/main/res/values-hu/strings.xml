@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Térképvezérlők megjelenítése</string>
     <string name="action_record_hike">Túra rögzítése</string>
     <string name="action_make_trail">Útvonal készítése</string>
-    <string name="photo_alert_permission_title">Kamerahozzáférés szükséges</string>
-    <string name="photo_alert_permission_message">A rendszerbeállításokban engedélyezze a kamerahozzáférést, hogy fotókat készíthessen a túra során.</string>
     <string name="photo_alert_camera_failed_title">Nem sikerült menteni a fotót</string>
     <string name="photo_alert_camera_failed_message">Az OpenHikes nem tudta menteni a kamera fotóját. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="photo_alert_library_failed_title">Nem sikerült hozzáadni a fotókat</string>

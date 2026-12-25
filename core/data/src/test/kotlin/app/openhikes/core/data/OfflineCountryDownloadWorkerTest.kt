@@ -16,7 +16,6 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountriesState
@@ -42,6 +41,7 @@ import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException

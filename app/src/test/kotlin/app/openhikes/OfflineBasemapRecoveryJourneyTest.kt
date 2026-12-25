@@ -20,7 +20,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.OfflineTileArchiveSource
@@ -34,6 +33,7 @@ import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application

@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Afișați comenzile hărții</string>
     <string name="action_record_hike">Înregistrați o drumeție</string>
     <string name="action_make_trail">Creați un traseu</string>
-    <string name="photo_alert_permission_title">Este necesar accesul la cameră</string>
-    <string name="photo_alert_permission_message">Permiteți accesul la cameră în setările sistemului pentru a face poze pe parcursul drumeției.</string>
     <string name="photo_alert_camera_failed_title">Nu s-a putut salva poza</string>
     <string name="photo_alert_camera_failed_message">OpenHikes nu a putut salva poza de la cameră. Verificați spațiul liber și reîncercați.</string>
     <string name="photo_alert_library_failed_title">Nu s-au putut adăuga pozele</string>

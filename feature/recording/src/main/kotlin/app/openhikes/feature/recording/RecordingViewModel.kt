@@ -484,7 +484,6 @@ class RecordingViewModel @Inject constructor(
                                 depth = DEFAULT_CLAIM_DEPTH,
                                 hikeId = activeHikeId,
                                 placeId = null,
-                                showFloatingMapButtons = true,
                                 anchorProvider = { shutterMillis ->
                                     recordingController.photoCoordinateAt(shutterMillis)
                                 }

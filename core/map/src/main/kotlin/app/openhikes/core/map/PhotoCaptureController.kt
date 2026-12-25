@@ -18,7 +18,6 @@ data class PhotoCaptureSubject(
     val depth: Int,
     val hikeId: HikeId,
     val placeId: String? = null,
-    val showFloatingMapButtons: Boolean = true,
     val anchorProvider: (shutterEpochMillis: Long?) -> GeoCoordinate? = { null }
 )
 
@@ -31,24 +30,22 @@ enum class PhotoCaptureRequestKind {
 }
 
 /**
- * One-shot capture/picker request routed from any screen or floating map control to the shell's
+ * One-shot capture/picker request routed from the owning screen to the shell's
  * `TakePicture` / `PickMultipleVisualMedia` launcher host.
  */
 data class PhotoCaptureRequest(val token: Long, val kind: PhotoCaptureRequestKind, val subject: PhotoCaptureSubject)
 
 /**
- * User-visible alert surfaced when camera permission, capture storage, or library import fails.
+ * User-visible alert surfaced when capture storage or library import fails.
  */
 enum class PhotoCaptureAlert {
-    CAMERA_PERMISSION_DENIED,
     CAMERA_SAVE_FAILED,
     LIBRARY_IMPORT_FAILED
 }
 
 /**
- * Arbitrates photo capture/library ownership across the Navigation 3 back stack so the deepest
- * photo-capable route (hike detail, place detail, or active recording) owns the floating camera
- * and library buttons, immediately withdrawing them when returning to the library root.
+ * The deepest photo-capable screen owns camera and library requests. A request keeps its
+ * original subject even if another screen takes ownership before the launcher returns.
  */
 @Singleton
 class PhotoCaptureController {
@@ -67,17 +64,13 @@ class PhotoCaptureController {
     private val tokenGenerator = AtomicLong(0L)
     private val subjectsByRoute = LinkedHashMap<Any, PhotoCaptureSubject>()
     private val lastKnownDepthByKey = HashMap<Any, Int>()
-    private var topBackStackKey: Any? = null
-    private val activeSubjectFlow = MutableStateFlow<PhotoCaptureSubject?>(null)
-    private val showFloatingButtonsFlow = MutableStateFlow(false)
+    private var activeSubject: PhotoCaptureSubject? = null
     private val pendingRequestFlow = MutableStateFlow<PhotoCaptureRequest?>(null)
     private val alertFlow = MutableStateFlow<PhotoCaptureAlert?>(null)
     private val isBusyFlow = MutableStateFlow(false)
     private val busyTokens = HashSet<Long>()
     private val importCancellationEpochFlow = MutableStateFlow(0L)
 
-    val activeSubject: StateFlow<PhotoCaptureSubject?> = activeSubjectFlow.asStateFlow()
-    val showFloatingButtons: StateFlow<Boolean> = showFloatingButtonsFlow.asStateFlow()
     val pendingRequest: StateFlow<PhotoCaptureRequest?> = pendingRequestFlow.asStateFlow()
     val alert: StateFlow<PhotoCaptureAlert?> = alertFlow.asStateFlow()
     val isBusy: StateFlow<Boolean> = isBusyFlow.asStateFlow()
@@ -101,7 +94,6 @@ class PhotoCaptureController {
 
     fun syncBackStack(activeKeysInOrder: List<Any>) {
         synchronized(lock) {
-            topBackStackKey = activeKeysInOrder.lastOrNull()
             lastKnownDepthByKey.clear()
             activeKeysInOrder.forEachIndexed { index, key ->
                 lastKnownDepthByKey[key] = index
@@ -172,7 +164,7 @@ class PhotoCaptureController {
 
     private fun enqueueRequest(kind: PhotoCaptureRequestKind, explicitSubject: PhotoCaptureSubject?): Boolean {
         synchronized(lock) {
-            val target = explicitSubject ?: activeSubjectFlow.value ?: return false
+            val target = explicitSubject ?: activeSubject ?: return false
             pendingRequestFlow.value = PhotoCaptureRequest(
                 token = tokenGenerator.incrementAndGet(),
                 kind = kind,
@@ -190,12 +182,6 @@ class PhotoCaptureController {
                 winner = subject
             }
         }
-        activeSubjectFlow.value = winner
-        val topKey = topBackStackKey
-        showFloatingButtonsFlow.value = if (topKey != null) {
-            subjectsByRoute[topKey]?.showFloatingMapButtons == true
-        } else {
-            winner?.showFloatingMapButtons == true
-        }
+        activeSubject = winner
     }
 }
