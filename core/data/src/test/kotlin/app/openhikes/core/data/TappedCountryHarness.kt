@@ -31,8 +31,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 
 /** One device's offline maps, for tests of what becomes of the hiker's taps on them. */
-internal class TappedCountryHarness(directory: File, private val dispatcher: TestDispatcher) {
-    val store = OfflineCountryStore(directory)
+internal class TappedCountryHarness(val store: OfflineCountryStore, private val dispatcher: TestDispatcher) {
+    constructor(directory: File, dispatcher: TestDispatcher) : this(OfflineCountryStore(directory), dispatcher)
+
     val archive = PMTilesWriter.buildArchive(
         tiles = listOf(PMTilesWriter.TileSpec(z = 4, x = 8, y = 5, payload = "whole".encodeToByteArray()))
     )
