@@ -151,16 +151,8 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
     val decodedHours = payload.hourly.mapNotNull { it.toDomainOrNull() }.takeIf { it.size == payload.hourly.size }
     val decodedDays = payload.days.mapNotNull { it.toDomainOrNull() }.takeIf { it.size == payload.days.size }
     val decodedSubject = coordinate?.let { payload.decodeSubject(it) }
-    val decodedAlerts = if (payload.alerts == null) {
-        DecodedOptional(null)
-    } else {
-        payload.alerts.toDomainOrNull()?.let(::DecodedOptional)
-    }
-    val decodedAlertOrigin = if (payload.alertOrigin == null) {
-        DecodedOptional(null)
-    } else {
-        payload.alertOrigin.toDomainOrNull()?.let(::DecodedOptional)
-    }
+    val decodedAlerts = decodeOptional(payload.alerts) { it.toDomainOrNull() }
+    val decodedAlertOrigin = decodeOptional(payload.alertOrigin) { it.toDomainOrNull() }
     if (payload.alerts != null && payload.alertOrigin == null) return null
     val hasCoreFields = payload.temperatureCelsius.isFinite() && payload.capturedAtEpochMillis > 0L
     val allValid = hasCoreFields &&
@@ -205,7 +197,7 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
 
 private data class DecodedOptional<T>(val value: T?)
 
-private fun <T> decodeOptional(key: String?, mapper: (String) -> T?): DecodedOptional<T>? =
+private fun <K, T> decodeOptional(key: K?, mapper: (K) -> T?): DecodedOptional<T>? =
     if (key == null) DecodedOptional(null) else mapper(key)?.let(::DecodedOptional)
 
 private fun StoredReadingPayload.decodeSubject(coordinate: GeoCoordinate): WeatherSubject? = when (subjectKind) {
