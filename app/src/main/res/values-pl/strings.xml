@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Pokaż elementy sterujące mapy</string>
     <string name="action_record_hike">Nagrywanie wędrówki</string>
     <string name="action_make_trail">Utwórz szlak</string>
-    <string name="photo_alert_permission_title">Potrzebny dostęp do aparatu</string>
-    <string name="photo_alert_permission_message">Zezwól na dostęp do aparatu w ustawieniach systemu, aby robić zdjęcia podczas wędrówki.</string>
     <string name="photo_alert_camera_failed_title">Nie udało się zapisać zdjęcia</string>
     <string name="photo_alert_camera_failed_message">OpenHikes nie udało się zapisać zdjęcia z aparatu. Sprawdź wolne miejsce i spróbuj ponownie.</string>
     <string name="photo_alert_library_failed_title">Nie udało się dodać zdjęć</string>

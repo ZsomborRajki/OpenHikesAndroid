@@ -17,7 +17,6 @@ import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.places.PlaceSquareFile
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.common.routing.TrailGraphSquareFile
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
@@ -33,6 +32,7 @@ import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application

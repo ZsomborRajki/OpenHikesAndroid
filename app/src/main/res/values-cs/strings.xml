@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Zobrazit ovládání mapy</string>
     <string name="action_record_hike">Zaznamenat túru</string>
     <string name="action_make_trail">Vytvořit trasu</string>
-    <string name="photo_alert_permission_title">Je potřeba přístup k fotoaparátu</string>
-    <string name="photo_alert_permission_message">Povolte přístup k fotoaparátu v nastavení systému, abyste mohli během túry fotit.</string>
     <string name="photo_alert_camera_failed_title">Fotku se nepodařilo uložit</string>
     <string name="photo_alert_camera_failed_message">OpenHikes nemohl uložit fotku z fotoaparátu. Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="photo_alert_library_failed_title">Fotky se nepodařilo přidat</string>

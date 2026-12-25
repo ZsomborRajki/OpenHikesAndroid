@@ -22,7 +22,6 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.offline.OfflineStoreList
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineConnectionRetry
@@ -40,6 +39,7 @@ import app.openhikes.core.network.OfflineFileTransferStatus
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File

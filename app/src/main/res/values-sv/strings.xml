@@ -39,8 +39,6 @@
     <string name="shortcut_make_trail_long">Skapa en led</string>
     <string name="shortcut_hike_fallback_label">Vandring</string>
     <string name="shortcut_hike_deleted">Vandringen har raderats</string>
-    <string name="photo_alert_permission_title">Kamerabehörighet behövs</string>
-    <string name="photo_alert_permission_message">Ge åtkomst till kameran i systeminställningarna om du vill ta bilder under vandringen.</string>
     <string name="photo_alert_camera_failed_title">Det gick inte att spara bilden</string>
     <string name="photo_alert_camera_failed_message">OpenHikes kunde inte spara bilden från kameran. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
     <string name="photo_alert_library_failed_title">Det gick inte att lägga till bilder</string>

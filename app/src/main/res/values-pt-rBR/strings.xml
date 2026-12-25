@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Mostrar controles do mapa</string>
     <string name="action_record_hike">Gravar Trilha</string>
     <string name="action_make_trail">Criar uma trilha</string>
-    <string name="photo_alert_permission_title">Acesso à Câmera Necessário</string>
-    <string name="photo_alert_permission_message">Permita o acesso à câmera nas configurações do sistema para tirar fotos durante a trilha.</string>
     <string name="photo_alert_camera_failed_title">Não foi possível salvar a foto</string>
     <string name="photo_alert_camera_failed_message">O OpenHikes não conseguiu salvar a foto da câmera. Verifique o espaço livre e tente novamente.</string>
     <string name="photo_alert_library_failed_title">Não Foi Possível Adicionar as Fotos</string>
