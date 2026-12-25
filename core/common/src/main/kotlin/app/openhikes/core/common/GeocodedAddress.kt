@@ -37,10 +37,18 @@ data class GeocodedAddress(
     private val numberInLine: Regex? =
         (houseNumber ?: featureName?.takeIf { it != postalCode && it.isHouseNumber() })?.let(::numberPattern)
 
-    private val line: String = addressLine?.normalized().orEmpty()
+    private val line: String = addressLine.orEmpty()
+
+    /** What is searched for the number. What is shown comes from [line], at the same places. */
+    private val plainLine: String = line.plain()
 
     /** The parts of the line between its commas. */
     private val lineParts: List<String> = line.split(COMMA).map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Where the line has the postcode: the last of two, because a house can have the same number. */
+    private val postcodeInLine: IntRange? = postalCode?.let { postcode ->
+        Regex(WORD_START + Regex.escape(postcode.plain()) + WORD_END).findAll(plainLine).lastOrNull()?.range
+    }
 
     /**
      * What the place is called: its own name, else its street address. `null` when the geocoder knows
@@ -55,76 +63,121 @@ data class GeocodedAddress(
     fun nameWithTown(): String? {
         val ownName = ownName()
         val place = if (ownName == null) streetAddress() else ownName.takeIf { it !in setOf(town, region, postalCode) }
-        return HikeTitle.bounded(if (place == null || town == null || place.names(town)) place else "$place, $town")
+        val saysTown = place == null || town == null || (ownName == null && place.isNumberedIn(town))
+        return HikeTitle.bounded(if (saysTown) place else "$place, $town")
     }
 
-    /** Whether this is the town itself, or a house numbered in it: “Harrachov 213”. */
-    private fun String.names(town: String): Boolean =
-        this == town || (street == null && numberInLine?.replaceFirst(this, "")?.trim() == town)
+    /**
+     * Whether this street address counts its houses in [town] itself: “Harrachov 213”, also with a mark
+     * for the number, “Harrachov č. p. 213”. Some such villages are given as the street too.
+     */
+    private fun String.isNumberedIn(town: String): Boolean = when (street) {
+        null -> numberInLine?.replaceFirst(plain(), "").orEmpty().trim().startsWithWord(town.plain())
+        else -> street == town
+    }
 
+    /**
+     * The feature's name where it is one. A building with a number in its name has a part of the line to
+     * itself (“Tower 42, 25 Old Broad St”), a suite or a floor only stands behind the house's number.
+     */
     private fun ownName(): String? = featureName?.takeUnless { feature ->
         when {
             feature == houseNumber -> true
             street == null -> feature != postalCode && feature.isHouseNumber()
             feature in setOf(street, town, region, postalCode) || feature.isHouseNumber() -> true
-            // A suite or a floor stands behind the number, a building in a part of its own.
-            else -> (feature.length == 1 || feature.any(Char::isDigit)) && feature.normalized() !in lineParts
+            else -> feature.isNumberedOrLettered() && lineParts.none { it.plain() == feature.plain() }
         }
     }
 
     private fun streetAddress(): String? = if (street == null) numberedHouse() else numbered(street) ?: street
 
-    /** [street] with the number on the side it has in the line, or `null` when the line does not say. */
+    /**
+     * [street] with the number on the side it has in the line, or `null` when the line does not say.
+     *
+     * A building can have its street's name, and then the number stands between the two: “Rockefeller
+     * Plaza, 30 Rockefeller Plaza”. It belongs to the one that no comma parts it from.
+     */
     private fun numbered(street: String): String? {
         val words = street.split(' ')
-        return numberInLine?.findAll(line)?.firstNotNullOfOrNull { number ->
-            val before = line.substring(0, number.range.first)
-            val after = line.substring(number.range.last + 1)
+        return numbersInLine().firstNotNullOfOrNull { range ->
+            val before = line.substring(0, range.first)
+            val after = line.substring(range.last + 1)
             val gapBefore = before.takeLastWhile(::isGap)
             val gapAfter = after.takeWhile(::isGap)
             val wordBefore = before.removeSuffix(gapBefore).takeLastWhile { !isGap(it) }
             val wordAfter = after.removePrefix(gapAfter).takeWhile { !isGap(it) }
+            val isBehind = gapBefore.isNotEmpty() && wordBefore.standsFor(words.last())
+            val isInFront = gapAfter.isNotEmpty() && wordAfter.standsFor(words.first())
+            val number = line.substring(range)
             when {
-                gapBefore.isNotEmpty() && wordBefore.standsFor(words.last()) -> street + gapBefore + number.value
-                gapAfter.isNotEmpty() && wordAfter.standsFor(words.first()) -> number.value + gapAfter + street
+                isInFront && (!isBehind || (COMMA in gapBefore && COMMA !in gapAfter)) -> number + gapAfter + street
+                isBehind -> street + gapBefore + number
                 else -> null
             }
         }
     }
 
+    /** Where the line has the house's number, which a postcode can begin with: 60 and “60-848 Poznań”. */
+    private fun numbersInLine(): Sequence<IntRange> = numberInLine?.findAll(plainLine).orEmpty()
+        .map { it.range }
+        .filter { number -> postcodeInLine == null || number.none { it in postcodeInLine } }
+
     /** The part of the line that is the number and what it is counted in, never one with the postcode. */
     private fun numberedHouse(): String? = lineParts.firstOrNull { part ->
-        val number = numberInLine?.find(part)?.range
+        val number = numberInLine?.find(part.plain())?.range
         number != null &&
             (number.first == 0 || number.last == part.lastIndex) &&
             part.removeRange(number).any(Char::isLetter) &&
-            (postalCode == null || postalCode !in part)
+            (postalCode == null || postalCode.plain() !in part.plain())
     }
 
     private companion object {
-        const val COMMAS = ",،、"
-        val COMMA = Regex("[$COMMAS]")
+        val COMMA = Regex("[,،、，]")
         val NUMBER_PARTS = Regex("""\p{N}+|\p{L}+""")
         const val BETWEEN_PARTS = """[^\p{L}\p{N}]*"""
-        const val LABEL = """(?<![\p{L}\p{N}])(?:(?:n[or][.:°]?|#)\s?)?"""
-        const val SUFFIX = """(?![\p{L}\p{N}])(?:[/–−-](?:\p{N}+\p{L}?|\p{L})(?![\p{L}\p{N}]))*(?:\.(?=[\s,]|$))?"""
+        const val WORD_START = """(?<![\p{L}\p{N}])"""
+        const val WORD_END = """(?![\p{L}\p{N}])"""
+        const val LABEL = """(?:(?:n[orº°][.:°]?|[#№])\s?)?"""
+        const val PREFIX = """(?:\p{N}+\p{L}?/)*"""
+        const val SUFFIX = """(?:[/–−-](?:\p{N}+\p{L}?|\p{L})$WORD_END)*(?:\.(?=[\s,]|$))?"""
 
         /** “7”, “12a”, “12–14”, “12/B”, “9 11”, “12.”, “# 8 - 68”, but not “5th”, “E5” or “Floor 7”. */
         val HOUSE_NUMBER =
             Regex("""#?\s?\p{N}+(?:\s?\p{L})?(?:[^\p{L}\p{N}]+(?:\p{N}+\p{L}?|\p{L}))*\.?""")
 
-        /** [number] as a line may write it, with what belongs to it: “1/5” for “1”, “No:1”, “# 13A-15”. */
-        fun numberPattern(number: String): Regex? = NUMBER_PARTS.findAll(number.normalized())
+        /** How far a full-width character is from its plain one. */
+        const val WIDTH_OFFSET = '！' - '!'
+
+        /**
+         * [number] as a line may write it, with what belongs to it: “1/5” and the Czech “196/1” for “1”,
+         * “No:1”, “# 13A-15”.
+         */
+        fun numberPattern(number: String): Regex? = NUMBER_PARTS.findAll(number.plain())
             .joinToString(BETWEEN_PARTS) { it.value }
             .takeIf { it.isNotEmpty() }
-            ?.let { Regex(LABEL + it + SUFFIX, RegexOption.IGNORE_CASE) }
+            ?.let { Regex(WORD_START + LABEL + PREFIX + it + WORD_END + SUFFIX, RegexOption.IGNORE_CASE) }
 
-        fun isGap(char: Char): Boolean = char.isWhitespace() || char in COMMAS
+        fun isGap(char: Char): Boolean = char.isWhitespace() || COMMA.matches(char.toString())
 
         fun String.isHouseNumber(): Boolean = HOUSE_NUMBER.matches(this)
 
-        /** One way to write digits and spaces: a phone in Japanese is told “４０３３” for the line's 4033. */
-        fun String.normalized(): String = Normalizer.normalize(this, Normalizer.Form.NFKC)
+        /** Whether this may be a suite or a floor: “Floor 7”, “Apartment E”, “#100”. */
+        fun String.isNumberedOrLettered(): Boolean = any(Char::isDigit) || substringAfterLast(' ').length == 1
+
+        /**
+         * With full-width characters and all kinds of spaces as plain ones, each in its place: a phone in
+         * Japanese is told “４０３３” for the line's 4033. A “½” stays, because “12½” is not “121⁄2”.
+         */
+        fun String.plain(): String = map { char ->
+            when {
+                char in '！'..'～' -> char - WIDTH_OFFSET
+                char.isWhitespace() -> ' '
+                else -> char
+            }
+        }.joinToString("")
+
+        fun String.startsWithWord(word: String): Boolean =
+            startsWith(word) && getOrNull(word.length)?.isLetterOrDigit() != true
 
         /** Whether this word is [word], whole or shortened: “krt.” for “körút”, “Rathauspl.” for “Rathausplatz”. */
         fun String.standsFor(word: String): Boolean {

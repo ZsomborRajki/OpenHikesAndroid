@@ -77,11 +77,17 @@ class GeocodedAddressTest {
                 "Calle 28 # 13A-15",
             // The feature is the staircase here: “5”.
             address("Museumsplatz", "1", "Museumsplatz 1/5, 1070 Wien, Austria", feature = "5") to "Museumsplatz 1/5",
+            // Czech and Slovak houses have two numbers, of which the geocoder may give the second alone.
+            address("Dominikánské náměstí", "1", "Dominikánské nám. 196/1, 601 67 Brno-střed, Česko") to
+                "Dominikánské náměstí 196/1",
             // Made up: other ways to write a number that Google's answers did not show.
             address("Museumstraße", "12a", "Museumstraße 12 a, 83471 Berchtesgaden") to "Museumstraße 12 a",
             address("Museumstraße", "12–14", "Museumstraße 12–14, 83471 Berchtesgaden") to "Museumstraße 12–14",
             address("Museumstraße", "12/B", "Museumstraße 12/B, 83471 Berchtesgaden") to "Museumstraße 12/B",
-            address("Fő utca", "12", "Budapest, Fő u. 12., 1011 Hungary") to "Fő utca 12."
+            address("Fő utca", "12", "Budapest, Fő u. 12., 1011 Hungary") to "Fő utca 12.",
+            address("Main Street", "12½", "12½ Main St, Anytown, USA") to "12½ Main Street",
+            address("Museumstraße", "12²", "Museumstraße 12², 83471 Berchtesgaden") to "Museumstraße 12²",
+            address("Rua do Museu", "５", "Rua do Museu, nº 5, 1000-001 Lisboa, Portugal") to "Rua do Museu, nº 5"
         )
 
         assertThat(expected.keys.associateWith { it.name() }).isEqualTo(expected)
@@ -100,6 +106,39 @@ class GeocodedAddressTest {
             address("Straße des 17. Juni", "17", "Str. des 17. Juni 17, 10623 Berlin, Germany") to
                 "Straße des 17. Juni 17",
             address("5th Avenue", "5", "5 5th Ave, New York, NY 10003, USA") to "5 5th Avenue"
+        )
+
+        assertThat(expected.keys.associateWith { it.name() }).isEqualTo(expected)
+    }
+
+    @Test
+    fun aPostcodeIsNotTakenForTheHousesNumber() {
+        val expected = mapOf(
+            // Made up: a line without the number, and a town that begins as the street does.
+            address("Poznańska", "60", "60-848 Poznań, Poland").copy(postalCode = "60-848") to "Poznańska",
+            // The house has the number of the postcode.
+            address("Strada Minert", "39046", "Str. Minert, 39046, 39046 Ortisei BZ, Italia")
+                .copy(postalCode = "39046") to "Strada Minert, 39046",
+            address("Kleine Scheidegg", "3823", "Kleine Scheidegg 3823, 3823 Lauterbrunnen, Switzerland")
+                .copy(postalCode = "3823") to "Kleine Scheidegg 3823"
+        )
+
+        assertThat(expected.keys.associateWith { it.name() }).isEqualTo(expected)
+    }
+
+    @Test
+    fun aBuildingNamedAfterItsStreetDoesNotTakeTheNumber() {
+        val expected = mapOf(
+            address(
+                "Rockefeller Plaza",
+                "30",
+                "Rockefeller Plaza, 30 Rockefeller Plaza, New York, NY 10112, USA",
+                feature = "Rockefeller Plaza"
+            ) to "30 Rockefeller Plaza",
+            // Made up: Google gives this house without the building's name in front.
+            address("Wall Street", "1", "One Wall Street, 1 Wall St, New York, NY 10005, USA") to "1 Wall Street",
+            // Made up: no postcode parts the number from a town that begins as the street does.
+            address("Krakowska", "31", "Krakowska 31, Kraków, Poland") to "Krakowska 31"
         )
 
         assertThat(expected.keys.associateWith { it.name() }).isEqualTo(expected)
@@ -141,13 +180,23 @@ class GeocodedAddressTest {
             addressLine = "Kehlsteinhaus, 83471 Berchtesgaden, Germany"
         )
         val summit = GeocodedAddress(featureName = "Zugspitze", addressLine = "Zugspitze")
-        val tower = address("信義路五段", "7", "Taipei 101, No. 7信義路五段西村里信義區臺北市台灣 110", feature = "Taipei 101")
+        val numbered = listOf(
+            address("信義路五段", "7", "Taipei 101, No. 7信義路五段西村里信義區臺北市台灣 110", feature = "Taipei 101"),
+            address("Old Broad Street", "25", "Tower 42, 25 Old Broad St, London EC2N 1HN, UK", feature = "Tower 42"),
+            address("11th Avenue", "25", "Pier 57, 25 11th Ave, New York, NY 10011, USA", feature = "Pier 57"),
+            address(
+                "Innsbrucker Bundesstraße",
+                "105",
+                "Terminal 1, Innsbrucker Bundesstraße 105, 5020 Salzburg, Österreich",
+                feature = "Terminal 1"
+            )
+        )
 
         assertThat(statue.name()).isEqualTo("Arany János szobor")
         assertThat(statue.nameWithTown()).isEqualTo("Arany János szobor, Budapest")
         assertThat(hut.nameWithTown()).isEqualTo("Kehlsteinhaus, Berchtesgaden")
         assertThat(summit.nameWithTown()).isEqualTo("Zugspitze")
-        assertThat(tower.name()).isEqualTo("Taipei 101")
+        assertThat(numbered.map { it.name() }).isEqualTo(listOf("Taipei 101", "Tower 42", "Pier 57", "Terminal 1"))
         // Made up: a geocoder that names the building beside its bare postal address.
         assertThat(german.copy(featureName = "Haus der Berge").name()).isEqualTo("Haus der Berge")
     }
@@ -166,7 +215,13 @@ class GeocodedAddressTest {
                 "99",
                 "Westfield Carrousel Louvre, 99 Rue de Rivoli Ét 0, 75001 Paris, France",
                 feature = "Étage 0"
-            ) to "99 Rue de Rivoli"
+            ) to "99 Rue de Rivoli",
+            address(
+                "Pershing Drive",
+                "1504",
+                "1504 Pershing Dr Apt E, San Francisco, CA 94129, USA",
+                feature = "Apartment E"
+            ) to "1504 Pershing Drive"
         )
 
         assertThat(expected.keys.associateWith { it.name() }).isEqualTo(expected)
@@ -190,8 +245,40 @@ class GeocodedAddressTest {
         assertThat(harrachov.name()).isEqualTo("Harrachov 213")
         assertThat(harrachov.nameWithTown()).isEqualTo("Harrachov 213")
         assertThat(strbskePleso.nameWithTown()).isEqualTo("Štrbské Pleso 4033, Vysoké Tatry")
+        // Made up: with the marks for a house's and for a cabin's number.
+        assertThat(harrachov.copy(addressLine = "Harrachov č. p. 213, 512 46 Harrachov").nameWithTown())
+            .isEqualTo("Harrachov č. p. 213")
+        assertThat(harrachov.copy(addressLine = "Harrachov č.ev. 213, 512 46 Harrachov").nameWithTown())
+            .isEqualTo("Harrachov č.ev. 213")
         // A phone in Japanese is told the number in full-width digits, and the line in plain ones.
         assertThat(strbskePleso.copy(featureName = "４０３３").name()).isEqualTo("Štrbské Pleso 4033")
+    }
+
+    @Test
+    fun theTownIsSaidOnceOnlyWhereItIsTheVillageOfTheHouse() {
+        val malaUpa = GeocodedAddress(
+            featureName = "136",
+            town = "Malá Úpa",
+            postalCode = "542 27",
+            addressLine = "Horní Malá Úpa 136, 542 27 Malá Úpa-Pec pod Sněžkou 1, Česko"
+        )
+        // Here the geocoder gives the village as the street too.
+        val koetschach = address("Kötschach", "390", "Kötschach 390, 9640 Kötschach, Austria")
+            .copy(town = "Kötschach", postalCode = "9640")
+        val station = address(
+            "Bayerstraße",
+            "10A",
+            "München Hauptbahnhof, Bayerstraße 10A, 80335 München, Deutschland",
+            feature = "München Hauptbahnhof"
+        ).copy(town = "München", postalCode = "80335")
+
+        assertThat(malaUpa.nameWithTown()).isEqualTo("Horní Malá Úpa 136, Malá Úpa")
+        // Made up: a town that is only the first letters of the village's name.
+        assertThat(malaUpa.copy(town = "Horn").nameWithTown()).isEqualTo("Horní Malá Úpa 136, Horn")
+        assertThat(koetschach.nameWithTown()).isEqualTo("Kötschach 390")
+        assertThat(station.nameWithTown()).isEqualTo("München Hauptbahnhof, München")
+        assertThat(station.copy(street = null, houseNumber = null).nameWithTown())
+            .isEqualTo("München Hauptbahnhof, München")
     }
 
     @Test
