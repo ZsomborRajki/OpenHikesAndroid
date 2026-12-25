@@ -1,9 +1,9 @@
 package app.openhikes.core.testing
 
-import app.openhikes.core.common.pmtiles.InMemoryPMTilesByteReader
 import app.openhikes.core.common.pmtiles.PMTilesArchive
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.OpenHikesWaterTileComposer
+import app.openhikes.core.testing.pmtiles.InMemoryPMTilesByteReader
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 

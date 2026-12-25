@@ -6,7 +6,6 @@ import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.common.routing.TrailGraphSquareFile
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeTrailAnalysis
@@ -26,6 +25,7 @@ import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailSurface
 import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquareReadResult
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
 import kotlin.math.roundToInt
