@@ -1,7 +1,6 @@
 package app.openhikes.core.location
 
-import android.system.ErrnoException
-import android.system.OsConstants
+import app.openhikes.core.data.isOutOfStorage
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPoint
@@ -30,11 +29,8 @@ sealed class TrackJournalException(message: String, cause: Throwable? = null) : 
 /** This error as the recording's failure, which says whether the phone ran out of storage. */
 internal fun Throwable.toStorageFailure(fallbackDetail: String): RecordingFailure.Storage = RecordingFailure.Storage(
     detail = message ?: fallbackDetail,
-    isPhoneFull = generateSequence(this) { it.cause }.any { it is ErrnoException && it.errno in NO_ROOM_ERRORS }
+    isPhoneFull = isOutOfStorage()
 )
-
-/** Not a byte left on the phone, or none left of what it gives OpenHikes. */
-private val NO_ROOM_ERRORS = setOf(OsConstants.ENOSPC, OsConstants.EDQUOT)
 
 internal data class DecodedJournalHeader(val sessionUuid: UUID, val startedAtEpochMillis: Long)
 

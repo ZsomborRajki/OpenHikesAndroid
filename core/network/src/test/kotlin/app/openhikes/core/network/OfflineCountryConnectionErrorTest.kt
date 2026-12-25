@@ -8,6 +8,7 @@ import app.openhikes.core.network.di.NetworkProvidesModule
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -121,15 +122,13 @@ class OfflineCountryConnectionErrorTest {
     }
 
     @Test
-    fun aDiskThatTakesNoMoreIsFinal() = runTest {
+    fun aDiskThatTakesNoMoreIsFinalAndSaysWhyItself() = runTest {
         // A folder in the partial file's place: the answer is fine and only the write fails.
         assertThat(partial.delete()).isTrue()
         assertThat(partial.mkdirs()).isTrue()
         server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(payload)).build())
-        val failure = downloadFailure()
 
-        assertThat(failure).isInstanceOf(IOException::class.java)
-        assertThat(failure).isNotInstanceOf(OfflineConnectionException::class.java)
+        assertThat(downloadFailure()).isInstanceOf(FileNotFoundException::class.java)
     }
 
     @Test

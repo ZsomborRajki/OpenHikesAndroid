@@ -164,7 +164,8 @@ internal class OfflineCountryReconciler @Inject constructor(
         }
     }
 
-    suspend fun availableBytes(): Long? = withContext(ioDispatcher) { store.availableBytes() }
+    /** Whether a download that has [byteCount] bytes to write may start. */
+    suspend fun hasRoomToStart(byteCount: Long): Boolean = withContext(ioDispatcher) { store.hasRoomToStart(byteCount) }
 
     /**
      * Returns same-build offered countries and their newly listed mandatory (non-optional) files
@@ -309,6 +310,9 @@ internal class OfflineCountryReconciler @Inject constructor(
      * queued, blocked or running keeps waiting, downloading, paused for power or due to try again,
      * work confirmed failed, cancelled or missing is a connection failure the hiker retries, and a
      * lookup that failed keeps the row waiting until it can be asked again.
+     *
+     * Either of these two is a failure for space where the rest does not fit: a phone that ran full
+     * could not write down why the download failed, and WorkManager cannot be asked on it.
      */
     private suspend fun recoverPendingItem(
         item: PendingCountryDownload,
@@ -335,9 +339,10 @@ internal class OfflineCountryReconciler @Inject constructor(
         } else {
             scheduler.lookupWorkState(item.country.id)
         }
+        val hasRunOutOfRoom = workState != null && !workState.isActive && !store.hasRoomToGoOn(files)
         val phase = when {
             isStaged -> OfflineDownloadPhase.CHECKING
-            workState == null -> OfflineDownloadPhase.FAILED
+            workState == null || hasRunOutOfRoom -> OfflineDownloadPhase.FAILED
             else -> resolvePendingPhase(
                 item = item,
                 workState = workState,
@@ -348,10 +353,10 @@ internal class OfflineCountryReconciler @Inject constructor(
             country = item.country,
             roles = item.roles,
             phase = phase,
-            failure = if (phase == OfflineDownloadPhase.FAILED) {
-                item.failure ?: OfflineDownloadFailure.CONNECTION
-            } else {
-                null
+            failure = when {
+                phase != OfflineDownloadPhase.FAILED -> null
+                hasRunOutOfRoom -> OfflineDownloadFailure.SPACE
+                else -> item.failure ?: OfflineDownloadFailure.CONNECTION
             },
             writtenBytes = written,
             totalBytes = files.sumOf { it.byteCount },

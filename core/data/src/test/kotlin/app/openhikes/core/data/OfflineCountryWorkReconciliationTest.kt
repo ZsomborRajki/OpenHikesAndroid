@@ -31,6 +31,7 @@ import app.openhikes.core.network.OfflineFileTransferStatus
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -491,6 +492,39 @@ class OfflineCountryWorkReconciliationTest {
         }
     }
 
+    /** WorkManager's own database does not open on such a phone, and no failure could be written down. */
+    @Test
+    fun aDownloadTooBigForThePhoneSaysSoAtLaunchUnlessItsWorkIsConfirmedAlive() = runTest {
+        val archive = buildArchive("austria-full-phone".encodeToByteArray())
+        val austria = buildCountry("AT", "20261117", archive)
+        val server = FakeCountryServer(OfflineCountryManifest(1, listOf(austria)), payloads = emptyMap())
+        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
+        val space = OfflineDownloadPhase.FAILED to OfflineDownloadFailure.SPACE
+        val connection = OfflineDownloadPhase.FAILED to OfflineDownloadFailure.CONNECTION
+        val downloading = OfflineDownloadPhase.DOWNLOADING to null
+        // By the state of the work: on a phone with no room, and on one with just enough to go on.
+        val rows = mapOf(
+            OfflineDownloadWorkState.UNKNOWN to (space to downloading),
+            OfflineDownloadWorkState.MISSING to (space to connection),
+            OfflineDownloadWorkState.ENQUEUED to (downloading to downloading)
+        )
+        try {
+            harness.store.writePending(listOf(PendingCountryDownload(austria, listOf(OfflineFileRole.BASEMAP))))
+            for ((workState, expected) in rows) {
+                harness.scheduler.workStates["AT"] = workState
+                val leastFree = archive.size + OfflineCountryStore.SPARE_BYTES_UNDER_WAY
+                val shown = listOf(leastFree - 1L, leastFree).map { free ->
+                    harness.freeBytes = free
+                    val launched = harness.newRepository().also { it.start() }
+                    launched.state.value.downloads["AT"]?.let { it.phase to it.failure }
+                }
+                assertWithMessage("$workState").that(shown).containsExactly(expected.first, expected.second).inOrder()
+            }
+        } finally {
+            harness.archives.close()
+        }
+    }
+
     @Test
     fun failedWorkLookupAtLaunchLetsTheOriginalRequestRunAndInstallOnce() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -656,7 +690,7 @@ class OfflineCountryWorkReconciliationTest {
     )
 
     private fun createHarness(server: FakeCountryServer, dispatcher: CoroutineDispatcher): Harness = Harness(
-        store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries")),
+        directory = File(tempFolder.root, "OfflineCountries"),
         server = server,
         scheduler = FakeScheduler(),
         networkPolicy = MutableNetworkPolicy(),
@@ -667,7 +701,7 @@ class OfflineCountryWorkReconciliationTest {
     )
 
     private class Harness(
-        val store: OfflineCountryStore,
+        directory: File,
         val server: FakeCountryServer,
         val scheduler: FakeScheduler,
         val networkPolicy: MutableNetworkPolicy,
@@ -676,6 +710,8 @@ class OfflineCountryWorkReconciliationTest {
         val clock: TestClock,
         val dispatcher: CoroutineDispatcher
     ) {
+        var freeBytes = Long.MAX_VALUE
+        val store = OfflineCountryStore(directory, usableBytes = { freeBytes })
         lateinit var executor: OfflineCountryDownloadExecutor
         val repository: DefaultOfflineCountryRepository = newRepository()
 
