@@ -440,6 +440,30 @@ class HomeSearchViewModelTest {
     }
 
     @Test
+    fun aResizeKeepsAPendingSuggestionUntilTheHikerMovesTheMap() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        val answer = CompletableDeferred<List<MapPlaceSuggestion>>()
+        harness.placeSource.suggestProvider = { _, _ -> answer.await() }
+        harness.viewModel.onQueryChanged("Watzmann")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        harness.viewModel.onSearchFocusChanged(false, "Watzmann")
+        harness.cameraTracker.update(MapCameraState(center = GeoCoordinate(47.674, 13.077), zoom = 12.5))
+        harness.viewModel.onSearchFocusChanged(true, "Watzmann", isTakenOver = true)
+        answer.complete(listOf(watzmann))
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).containsExactly(watzmann)
+        assertThat(harness.placeSource.suggestRequests).hasSize(1)
+
+        harness.cameraTracker.onUserCameraGesture()
+        harness.cameraTracker.update(MapCameraState(center = GeoCoordinate(47.5, 19.04), zoom = 12.0))
+        harness.viewModel.onSearchFocusChanged(true, "Watzmann", isTakenOver = true)
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(harness.placeSource.suggestRequests).hasSize(2)
+        collector.cancel()
+    }
+
+    @Test
     fun editingQueryClearsStalePlaceSuggestionsAndPanRefocusRefreshesForNewViewport() = runTest {
         val budapestPlace = MapPlaceSuggestion(
             id = "p-budapest",

@@ -34,6 +34,14 @@ class MapCameraTracker @Inject constructor() {
     @Volatile
     private var hasReportedCamera = false
 
+    /** Changes on a pan or zoom by the hiker, never just because the viewport was resized. */
+    var gestureRevision: Long = 0L
+        private set
+
+    fun onUserCameraGesture() {
+        gestureRevision++
+    }
+
     val cameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
 
     /**

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableFloatStateOf
@@ -361,30 +363,32 @@ private fun BoxScope.MapTopLeadingOverlays(
     topPadding: Dp,
     onLeadingChromePositioned: (LayoutCoordinates) -> Unit
 ) {
-    val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
-        communityChrome.searchPill?.isVisible == true
-    val topStartStackPadding = if (hasTopSearchPill) topPadding + SearchThisAreaPillClearance else topPadding
-    WalkChromeStack(
-        walkChrome = walkChrome,
-        basemapChrome = basemapChrome,
-        topStartPadding = topStartPadding,
-        topPadding = topStartStackPadding,
-        onContentPositioned = onLeadingChromePositioned,
-        modifier = Modifier.align(Alignment.TopStart)
-    )
     val placesPill = placesChrome.searchAreaPill?.takeIf { it.isVisible }
-    if (placesPill != null) {
-        SearchAreaPillOverlay(
-            pill = placesPill,
-            topStartPadding = topStartPadding,
-            topPadding = topPadding
-        )
-    } else if (communityChrome.searchPill?.isVisible == true) {
-        CommunitySearchPillOverlay(
-            chrome = communityChrome,
-            topStartPadding = topStartPadding,
-            topPadding = topPadding
-        )
+    // Measure the whole search notice, including wrapped lines, before placing the walk and map.
+    Column(
+        verticalArrangement = Arrangement.spacedBy(WalkStackSpacing),
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(top = topPadding)
+            .onGloballyPositioned(onLeadingChromePositioned)
+            .verticalScroll(rememberScrollState())
+    ) {
+        if (placesPill != null) {
+            SearchAreaPillOverlay(pill = placesPill, topStartPadding = topStartPadding, topPadding = 0.dp)
+        } else if (communityChrome.searchPill?.isVisible == true) {
+            CommunitySearchPillOverlay(chrome = communityChrome, topStartPadding = topStartPadding, topPadding = 0.dp)
+        }
+        val noticePadding = Modifier.padding(start = topStartPadding, end = MapTrailingControlsClearance)
+        walkChrome.session.startNotice?.let { notice ->
+            Box(modifier = noticePadding) {
+                WalkStartedPill(
+                    notice = notice,
+                    onOpenHike = walkChrome.onOpenWalkedHike,
+                    onDismiss = walkChrome.onDismissStartNotice
+                )
+            }
+        }
+        MapBasemapNoticeSlot(chrome = basemapChrome, modifier = noticePadding)
     }
 }
 
@@ -666,37 +670,6 @@ private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float): Modifi
             val y = (sheetTopOffsetProvider() - gapPx - placeable.height).coerceAtLeast(minTopPx).roundToInt()
             placeable.placeRelative(0, y)
         }
-    }
-}
-
-@Composable
-private fun WalkChromeStack(
-    walkChrome: MapWalkChromeState,
-    basemapChrome: MapBasemapChromeState,
-    topStartPadding: Dp,
-    topPadding: Dp,
-    onContentPositioned: (LayoutCoordinates) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(WalkStackSpacing),
-        modifier = modifier
-            .padding(
-                start = topStartPadding,
-                top = topPadding,
-                end = MapTrailingControlsClearance
-            )
-            .onGloballyPositioned(onContentPositioned)
-    ) {
-        walkChrome.session.startNotice?.let { notice ->
-            WalkStartedPill(
-                notice = notice,
-                onOpenHike = walkChrome.onOpenWalkedHike,
-                onDismiss = walkChrome.onDismissStartNotice
-            )
-        }
-        // Below the walk: an activity under way always reads first.
-        MapBasemapNoticeSlot(chrome = basemapChrome)
     }
 }
 
