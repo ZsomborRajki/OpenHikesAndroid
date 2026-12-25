@@ -135,7 +135,8 @@ transfer portable data alone. What is stored where:
   Room table, so a schema reset or a library that reads empty cannot touch
   them. A tile is written to a temporary file, synced and renamed; a claim is
   appended and synced after its tile, and `load()` drops claims whose tile is
-  missing and sweeps tiles no claim holds. The rules (`KeptTileRules`,
+  missing and sweeps tiles no claim holds, or sweeps nothing while a claim file
+  or their folder cannot be read. The rules (`KeptTileRules`,
   `KeptTileCorridor`, `KeptTileClaims`, `KeptTileSource` in `:core:model`) are
   iPhone's: a 1.5 km corridor around the route, cut at pauses; 3,000 tiles a
   hike; claims per source, tile and hike, shared by overlapping hikes. Deleting
