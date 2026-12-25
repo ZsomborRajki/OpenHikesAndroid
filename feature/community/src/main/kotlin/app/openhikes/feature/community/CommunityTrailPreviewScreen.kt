@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +39,7 @@ import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -64,7 +64,7 @@ fun CommunityTrailPreviewRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
         val hikeId = uiState.pendingOpenHikeId ?: return@LaunchedEffect
@@ -85,7 +85,7 @@ fun CommunityTrailPreviewRoute(
         onImport = viewModel::onImport,
         onRetryFailedPhotos = viewModel::onRetryFailedPhotos,
         onOpenPhoto = { photo -> onOpenPhoto(listingId, photo.id) },
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier,
         onSaveResultSeen = viewModel::onSaveResultSeen,
         weatherChip = weatherChip

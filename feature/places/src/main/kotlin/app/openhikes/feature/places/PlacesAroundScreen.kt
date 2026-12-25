@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,6 +50,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Suppress("LongParameterList")
@@ -70,7 +70,7 @@ fun PlacesAroundRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.pendingLongPressCoordinate) {
         val coord = uiState.pendingLongPressCoordinate ?: return@LaunchedEffect
@@ -96,7 +96,7 @@ fun PlacesAroundRoute(
         onAddPlace = viewModel::onAddPlace,
         onCloseCard = viewModel::onCloseCard,
         onShareCard = viewModel::onRequestShareCard,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
         onDismissShareFailure = viewModel::onDismissShareFailure,
         onTakeCardPhoto = {
