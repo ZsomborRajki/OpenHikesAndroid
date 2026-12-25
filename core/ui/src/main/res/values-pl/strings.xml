@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Nazwa wędrówki</string>
     <string name="activity_stop_clear_name">Wyczyść nazwę wędrówki</string>
     <string name="activity_stop_save">Zapisz</string>
+    <string name="form_discard_changes">Odrzucić niezapisane zmiany?</string>
+    <string name="form_keep_editing">Edytuj dalej</string>
     <string name="activity_stop_discard">Odrzuć</string>
     <string name="activity_stop_keep">Nagrywaj dalej</string>
     <string name="activity_stop_short_title">Odrzucić to nagranie?</string>

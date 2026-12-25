@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Nome da caminhada</string>
     <string name="activity_stop_clear_name">Limpar o nome da caminhada</string>
     <string name="activity_stop_save">Guardar</string>
+    <string name="form_discard_changes">Descartar as alterações não guardadas?</string>
+    <string name="form_keep_editing">Continuar a editar</string>
     <string name="activity_stop_discard">Eliminar</string>
     <string name="activity_stop_keep">Continuar a gravar</string>
     <string name="activity_stop_short_title">Eliminar esta gravação?</string>

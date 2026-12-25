@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Naziv ture</string>
     <string name="activity_stop_clear_name">Očisti naziv ture</string>
     <string name="activity_stop_save">Spremi</string>
+    <string name="form_discard_changes">Odbaciti nespremljene promjene?</string>
+    <string name="form_keep_editing">Nastavi uređivati</string>
     <string name="activity_stop_discard">Odbaci</string>
     <string name="activity_stop_keep">Nastavi snimati</string>
     <string name="activity_stop_short_title">Odbaciti ovu snimku?</string>

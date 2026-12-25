@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Yürüyüş adı</string>
     <string name="activity_stop_clear_name">Yürüyüş adını temizle</string>
     <string name="activity_stop_save">Kaydet</string>
+    <string name="form_discard_changes">Kaydedilmemiş değişiklikler silinsin mi?</string>
+    <string name="form_keep_editing">Düzenlemeye devam et</string>
     <string name="activity_stop_discard">Sil</string>
     <string name="activity_stop_keep">Kayda Devam Et</string>
     <string name="activity_stop_short_title">Bu kayıt silinsin mi?</string>

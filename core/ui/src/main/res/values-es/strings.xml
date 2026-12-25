@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Nombre de la excursión</string>
     <string name="activity_stop_clear_name">Borrar el nombre de la excursión</string>
     <string name="activity_stop_save">Guardar</string>
+    <string name="form_discard_changes">¿Descartar los cambios sin guardar?</string>
+    <string name="form_keep_editing">Seguir editando</string>
     <string name="activity_stop_discard">Descartar</string>
     <string name="activity_stop_keep">Seguir grabando</string>
     <string name="activity_stop_short_title">¿Descartar esta grabación?</string>

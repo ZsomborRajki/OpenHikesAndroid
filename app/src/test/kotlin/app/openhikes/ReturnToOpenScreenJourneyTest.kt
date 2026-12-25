@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -127,13 +128,19 @@ class ReturnToOpenScreenJourneyTest {
     }
 
     @Test
-    fun theRecordingNotificationReturnsToTheRecordingUnderAddPlace() {
+    fun theRecordingNotificationWaitsForPermissionToDiscardAddPlace() {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             startRecording()
             openAddPlace()
 
             scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
+            answerDiscardQuestion("Keep editing")
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+            composeRule.onNode(hasTestTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME) and hasText("Old Spring"))
+                .assertExists()
 
+            scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
+            answerDiscardQuestion("Discard")
             waitForScreen(OpenHikesTestTags.RECORDING_SCREEN)
             waitUntilGone(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME)
             assertThat(recordingController.state.value.isActive).isTrue()
@@ -154,7 +161,9 @@ class ReturnToOpenScreenJourneyTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
 
+            composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
             scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
+            answerDiscardQuestion("Discard")
             waitForScreen(OpenHikesTestTags.RECORDING_SCREEN)
             assertBackLeadsToTheMap(from = OpenHikesTestTags.RECORDING_SCREEN)
         }
@@ -359,6 +368,11 @@ class ReturnToOpenScreenJourneyTest {
             speedMps = 1.4
         )
         composeRule.emitFixAndWaitUntilHandled(locationFeed, fix)
+    }
+
+    private fun answerDiscardQuestion(action: String) {
+        composeRule.waitUntilExactlyOneExists(hasText("Discard unsaved changes?"), JOURNEY_WAIT_MILLIS)
+        composeRule.onNodeWithText(action).performClick()
     }
 
     /** Opens Add Place over the recording and types a name into it. */

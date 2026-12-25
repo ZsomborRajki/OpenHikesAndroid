@@ -99,10 +99,39 @@ class AddHikePlaceReturnTest {
         )
         showBackStack()
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun aCleanFormDoesNotHoldTheRequest() {
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+    }
+
+    @Test
+    fun aStagedPhotoNeedsConfirmationBeforeFollowingAnOutsideRequest() {
+        stagePhoto()
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.runOnIdle {
+            assertThat(viewModel.uiState.value.stagedPhotos).hasSize(1)
+            assertThat(navigator.backRequestedOn).isNull()
+            navigator.returnTo(RecordingRoute)
+        }
+        composeRule.onNodeWithText("Discard").performClick()
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+    }
+
+    private fun stagePhoto() {
         composeRule.runOnUiThread {
             viewModel.onStageCameraPhoto(byteArrayOf(1, 2, 3), capturedAtEpochMillis = 30_000L)
         }
         waitUntilShown { viewModel.uiState.value.let { it.stagedPhotos.size == 1 && !it.isStagingPhoto } }
+    }
+
+    private fun startAttachment() {
+        stagePhoto()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD).performClick()
         waitUntilShown { viewModel.uiState.value.isSaving }
     }
@@ -114,6 +143,7 @@ class AddHikePlaceReturnTest {
 
     @Test
     fun aRequestForTheRecordingWaitsForThePhotosAndIsThenCarriedOut() {
+        startAttachment()
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
@@ -130,6 +160,7 @@ class AddHikePlaceReturnTest {
 
     @Test
     fun theSummaryOfAWalkEndedMeanwhileWaitsUnderTheFormForThePhotos() {
+        startAttachment()
         val summary = WalkSummaryRoute(HIKE_ID, "walk")
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute, next = summary) }
         composeRule.waitForIdle()
@@ -144,6 +175,7 @@ class AddHikePlaceReturnTest {
 
     @Test
     fun backAloneWaitsForThePhotosAndThenTheNewPlaceOpens() {
+        startAttachment()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         assertThat(backStack.lastOrNull()).isEqualTo(form)
@@ -156,6 +188,7 @@ class AddHikePlaceReturnTest {
 
     @Test
     fun aPhotoThatCouldNotBeAttachedKeepsTheFormAndItsQuestion() {
+        startAttachment()
         repo.nextPhotoSaveFailure = IOException("Disk full")
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
 

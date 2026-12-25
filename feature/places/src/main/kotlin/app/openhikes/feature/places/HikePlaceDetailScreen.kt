@@ -52,8 +52,39 @@ import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.link.rememberLinkOpener
+import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+
+@Composable
+private fun HoldPlaceEdit(
+    uiState: HikePlaceDetailUiState,
+    isBackRequested: Boolean,
+    editName: () -> String,
+    editNote: () -> String,
+    onBack: () -> Unit,
+    onBackRequestTaken: () -> Unit
+) {
+    val place = uiState.row?.place
+    val waiting = when {
+        !uiState.isLoaded -> true
+        place == null -> !uiState.isLibraryUnavailable
+        else -> uiState.isSavingEdit
+    }
+    val changed = if (isBackRequested && uiState.isEditing && place != null) {
+        editName() != place.name || editNote() != place.note || uiState.editSymbol != place.symbolKind
+    } else {
+        false
+    }
+    HoldBackWhileBusy(
+        isBusy = isBackRequested && waiting,
+        hasQuestion = uiState.showRemoveDialog || uiState.showSaveRefusal || uiState.showShareFailure,
+        hasChanges = changed,
+        isBackRequested = isBackRequested,
+        onBack = onBack,
+        onBackRequestTaken = onBackRequestTaken
+    )
+}
 
 @Suppress("LongParameterList")
 @Composable
@@ -65,6 +96,8 @@ fun HikePlaceDetailRoute(
     onCollapseSheet: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhoto: (String) -> Unit = {},
+    isBackRequested: Boolean = false,
+    onBackRequestTaken: () -> Unit = {},
     viewModel: HikePlaceDetailViewModel = hiltViewModel<HikePlaceDetailViewModel, HikePlaceDetailViewModel.Factory>(
         key = "${hikeId.value}:$placeId"
     ) { factory ->
@@ -75,6 +108,7 @@ fun HikePlaceDetailRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val editName = viewModel.editName.collectAsCurrentValue()
     val editNote = viewModel.editNote.collectAsCurrentValue()
+    HoldPlaceEdit(uiState, isBackRequested, editName, editNote, onBack, onBackRequestTaken)
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val context = LocalContext.current
     val openLink = rememberLinkOpener()

@@ -48,8 +48,9 @@ fun RouteEditRoute(
 
     // A save ends with the screen, and the edits it was writing with it.
     HoldBackWhileBusy(
-        isBusy = uiState.isSaving,
-        hasQuestion = uiState.refusal != null && uiState.hasChanges,
+        isBusy = uiState.isSaving || uiState.saveCompleted,
+        hasQuestion = uiState.showRevertDialog || (uiState.refusal != null && uiState.hasChanges),
+        hasChanges = uiState.hasChanges,
         isBackRequested = isBackRequested,
         onBack = onBack,
         onBackRequestTaken = onBackRequestTaken

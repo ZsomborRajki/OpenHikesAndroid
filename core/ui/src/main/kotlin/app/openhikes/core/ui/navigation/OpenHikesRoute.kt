@@ -85,7 +85,9 @@ data class WalkShareRoute(override val hikeId: HikeId, val walkId: String) :
  * Saved or recording hike place detail destination pushed from a hike's Places list or map pin.
  */
 @Serializable
-data class HikePlaceDetailRoute(override val hikeId: HikeId, val placeId: String) : HikeScopedRoute
+data class HikePlaceDetailRoute(override val hikeId: HikeId, val placeId: String) :
+    HikeScopedRoute,
+    HoldsBackRoute
 
 /**
  * Center-map placement form for adding a custom place to a hike.

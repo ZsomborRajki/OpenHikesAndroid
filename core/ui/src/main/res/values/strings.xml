@@ -120,6 +120,8 @@
     <string name="activity_stop_name_label">Hike name</string>
     <string name="activity_stop_clear_name">Clear hike name</string>
     <string name="activity_stop_save">Save</string>
+    <string name="form_discard_changes">Discard unsaved changes?</string>
+    <string name="form_keep_editing">Keep editing</string>
     <string name="activity_stop_discard">Discard</string>
     <string name="activity_stop_keep">Keep recording</string>
     <string name="activity_stop_short_title">Discard this recording?</string>

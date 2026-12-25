@@ -5,10 +5,12 @@ import android.os.Parcel
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.createSavedStateHandle
@@ -51,10 +53,29 @@ class HikePlaceEditProcessDeathTest {
 
     private val hikes = FakeHikeRepository(listOf(thumseeLoop(HIKE_ID, places = listOf(BOATHOUSE, BENCH))))
     private val backStack = mutableStateListOf<NavKey>(HikePlaceDetailRoute(HIKE_ID, BOATHOUSE.id))
+    private val request = mutableStateOf(false)
+    private var left = false
     private lateinit var activity: ActivityController<ComponentActivity>
 
     @After
     fun tearDown() = activity.close()
+
+    @Test
+    fun aRestoredEditCanBeKeptOrDiscardedOnAnExternalRequest() {
+        open()
+        edit(name = "North Boathouse", note = "Closed in winter")
+        endAppAndReturn()
+        composeRule.runOnIdle { request.value = true }
+        composeRule.onNodeWithText("Keep editing").performClick()
+        assertFieldsShow(name = "North Boathouse", note = "Closed in winter")
+        composeRule.runOnIdle {
+            assertThat(left).isFalse()
+            assertThat(request.value).isFalse()
+            request.value = true
+        }
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.runOnIdle { assertThat(left).isTrue() }
+    }
 
     @Test
     fun theFieldsComeBackAsTypedAndBackLeavesTheEditBeforeThePlace() {
@@ -158,7 +179,9 @@ class HikePlaceEditProcessDeathTest {
                             HikePlaceDetailRoute(
                                 hikeId = route.hikeId,
                                 placeId = route.placeId,
-                                onBack = {},
+                                isBackRequested = request.value,
+                                onBackRequestTaken = { request.value = false },
+                                onBack = { left = true },
                                 onOpenPlace = {},
                                 onCollapseSheet = {},
                                 viewModel = viewModel {

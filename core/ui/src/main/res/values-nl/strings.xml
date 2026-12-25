@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Naam van wandeling</string>
     <string name="activity_stop_clear_name">Naam van wandeling wissen</string>
     <string name="activity_stop_save">Bewaar</string>
+    <string name="form_discard_changes">Niet-opgeslagen wijzigingen verwijderen?</string>
+    <string name="form_keep_editing">Doorgaan met bewerken</string>
     <string name="activity_stop_discard">Verwijder</string>
     <string name="activity_stop_keep">Blijf opnemen</string>
     <string name="activity_stop_short_title">Deze opname verwijderen?</string>

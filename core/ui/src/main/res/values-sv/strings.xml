@@ -109,6 +109,8 @@
     <string name="activity_stop_name_label">Vandringens namn</string>
     <string name="activity_stop_clear_name">Rensa vandringens namn</string>
     <string name="activity_stop_save">Spara</string>
+    <string name="form_discard_changes">Vill du kasta osparade ändringar?</string>
+    <string name="form_keep_editing">Fortsätt redigera</string>
     <string name="activity_stop_discard">Kasta</string>
     <string name="activity_stop_keep">Fortsätt spela in</string>
     <string name="activity_stop_short_title">Vill du kasta den här inspelningen?</string>

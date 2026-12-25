@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Nome da trilha</string>
     <string name="activity_stop_clear_name">Limpar o nome da trilha</string>
     <string name="activity_stop_save">Salvar</string>
+    <string name="form_discard_changes">Descartar alterações não salvas?</string>
+    <string name="form_keep_editing">Continuar editando</string>
     <string name="activity_stop_discard">Descartar</string>
     <string name="activity_stop_keep">Continuar Gravando</string>
     <string name="activity_stop_short_title">Descartar esta gravação?</string>

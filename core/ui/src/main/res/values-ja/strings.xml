@@ -108,6 +108,8 @@
     <string name="activity_stop_name_label">ハイキングの名前</string>
     <string name="activity_stop_clear_name">ハイキング名を消去</string>
     <string name="activity_stop_save">保存</string>
+    <string name="form_discard_changes">保存していない変更を破棄しますか？</string>
+    <string name="form_keep_editing">編集を続ける</string>
     <string name="activity_stop_discard">破棄</string>
     <string name="activity_stop_keep">記録を続ける</string>
     <string name="activity_stop_short_title">この記録を破棄しますか?</string>

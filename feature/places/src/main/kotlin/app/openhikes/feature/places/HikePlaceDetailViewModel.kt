@@ -74,6 +74,7 @@ data class HikePlaceDetailUiState(
     /** This launch could not open the saved hikes, so what is not here is not gone. */
     val isLibraryUnavailable: Boolean = false,
     val isEditing: Boolean = false,
+    val isSavingEdit: Boolean = false,
     val editSymbol: TrailPlaceSymbol? = null,
     val showRemoveDialog: Boolean = false,
     val showSaveRefusal: Boolean = false,
@@ -199,6 +200,7 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
             isLibraryUnavailable = isLibraryUnavailable,
             // A restored edit is of a place that may be gone, or that this launch cannot read.
             isEditing = editor.isEditing && row?.place?.isHikersOwn == true,
+            isSavingEdit = editor.edit == EditStage.SAVING || editor.edit == EditStage.SAVE_UNANSWERED,
             editSymbol = editor.symbol,
             showRemoveDialog = editor.showRemoveDialog,
             showSaveRefusal = editor.showSaveRefusal,

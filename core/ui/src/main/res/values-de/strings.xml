@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Name der Wanderung</string>
     <string name="activity_stop_clear_name">Namen der Wanderung löschen</string>
     <string name="activity_stop_save">Speichern</string>
+    <string name="form_discard_changes">Ungespeicherte Änderungen verwerfen?</string>
+    <string name="form_keep_editing">Weiter bearbeiten</string>
     <string name="activity_stop_discard">Verwerfen</string>
     <string name="activity_stop_keep">Weiter aufzeichnen</string>
     <string name="activity_stop_short_title">Diese Aufzeichnung verwerfen?</string>

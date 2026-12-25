@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Túra neve</string>
     <string name="activity_stop_clear_name">Túra nevének törlése</string>
     <string name="activity_stop_save">Mentés</string>
+    <string name="form_discard_changes">Elveted a nem mentett módosításokat?</string>
+    <string name="form_keep_editing">Szerkesztés folytatása</string>
     <string name="activity_stop_discard">Elvetés</string>
     <string name="activity_stop_keep">Rögzítés folytatása</string>
     <string name="activity_stop_short_title">Elveti ezt a rögzítést?</string>
