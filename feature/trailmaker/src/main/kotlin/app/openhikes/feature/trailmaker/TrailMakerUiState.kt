@@ -173,6 +173,7 @@ data class TrailMakerPlacesState(
     val isAvailable: Boolean = false,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
     val failedSymbols: Set<TrailPlaceSymbol> = emptySet(),
+    val photoSaveFailed: Boolean = false,
     val isSearching: Boolean = false,
     val canSearchArea: Boolean = false,
     val notice: TrailPlaceSearchNotice? = null,

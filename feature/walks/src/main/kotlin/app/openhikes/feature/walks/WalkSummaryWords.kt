@@ -16,7 +16,7 @@ internal object WalkSummaryWords {
     /** The day the walk began, in full, as the summary's heading: "Thursday, January 1, 2026". */
     fun day(startedAtEpochMillis: Long, locale: Locale, zoneId: ZoneId): String =
         DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-            .withLocale(locale)
+            .withLocale(HikeMetricsFormatter.dateLocale(locale))
             .withZone(zoneId)
             .format(Instant.ofEpochMilli(startedAtEpochMillis))
 

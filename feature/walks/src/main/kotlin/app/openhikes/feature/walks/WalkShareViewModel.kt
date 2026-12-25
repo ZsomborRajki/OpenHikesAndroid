@@ -184,7 +184,7 @@ class WalkShareViewModel @AssistedInject constructor(
         DomainSnapshot(
             hike = hike,
             walk = walk,
-            isRouteReady = walk != null && prepared != null,
+            isRouteReady = hike != null && walk != null && prepared != null,
             offeredPhotos = offered,
             figures = figures,
             drawings = drawings,
@@ -200,7 +200,7 @@ class WalkShareViewModel @AssistedInject constructor(
             tintHex = domain.hike?.tintHex ?: RouteTint.DEFAULT_HEX,
             distanceUnit = domain.settings.distanceUnit,
             isRouteReady = domain.isRouteReady,
-            isMissingWalk = domain.walk == null,
+            isMissingWalk = domain.walk == null || domain.hike == null,
             offeredPhotos = domain.offeredPhotos,
             picture = session.picture,
             pictureSize = session.pictureSize,

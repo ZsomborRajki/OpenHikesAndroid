@@ -159,7 +159,9 @@ fun WalkShareScreen(
                     onAction = onAction,
                     onClose = onClose
                 )
-                if (isWide) {
+                if (uiState.isMissingWalk) {
+                    MissingWalkMessage()
+                } else if (isWide) {
                     Row(modifier = Modifier.weight(1f)) {
                         WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
                         WalkSharePictureStrip(
@@ -200,6 +202,13 @@ fun WalkShareScreen(
 }
 
 @Composable
+private fun MissingWalkMessage() {
+    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(stringResource(R.string.walk_summary_not_found))
+    }
+}
+
+@Composable
 private fun WalkShareTopBar(uiState: WalkShareUiState, onAction: (WalkShareAction) -> Unit, onClose: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -219,6 +228,7 @@ private fun WalkShareTopBar(uiState: WalkShareUiState, onAction: (WalkShareActio
                 tint = Color.White
             )
         }
+        if (uiState.isMissingWalk) return@Row
         Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f)) {
             WalkShareFormatPicker(
                 format = uiState.layout.format,

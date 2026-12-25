@@ -13,6 +13,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class HikeMetricsFormatterTest {
     @Test
+    fun aPhoneLanguageWithoutATranslationUsesEnglishDateWords() {
+        val danish = Locale.forLanguageTag("da-DK")
+        val date = HikeMetricsFormatter.formatDate(1_767_225_600_000L, danish, ZoneOffset.UTC)
+        assertThat(date).contains("Jan")
+        assertThat(HikeMetricsFormatter.formatDate(1_767_225_600_000L, Locale.FRANCE, ZoneOffset.UTC))
+            .contains("janv")
+    }
+
+    @Test
     fun formatsMetricAndImperialDistancesElevationsSpeedsAndDurations() {
         assertThat(HikeMetricsFormatter.formatDistance(750.0, DistanceUnit.METRIC, Locale.US))
             .isEqualTo("750 m")

@@ -410,6 +410,32 @@ class TrailMakerPlacesViewModelTest {
     }
 
     @Test
+    fun failedPhotosToggleKeepsTheSavedValueAndAllowsRetryOrDismissal() = runTest(testDispatcher) {
+        val settings = FakeUserSettingsRepository()
+        val viewModel = openMakerWith(settings)
+        val initial = settings.currentSettings.trailPhotosShown
+        settings.nextWriteFailure = IOException("storage full")
+        viewModel.onAction(TrailMakerAction.SetPhotosShown(!initial))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.photoSaveFailed).isTrue()
+        assertThat(viewModel.uiState.value.places.photosShown).isEqualTo(initial)
+
+        viewModel.onAction(TrailMakerAction.RetryPlaceKindSaves)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.photoSaveFailed).isFalse()
+        assertThat(settings.currentSettings.trailPhotosShown).isEqualTo(!initial)
+
+        settings.nextWriteFailure = IOException("storage full")
+        viewModel.onAction(TrailMakerAction.SetPhotosShown(initial))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.photoSaveFailed).isTrue()
+        viewModel.onAction(TrailMakerAction.DismissPlaceKindSaveError)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.photoSaveFailed).isFalse()
+        assertThat(settings.currentSettings.trailPhotosShown).isEqualTo(!initial)
+    }
+
+    @Test
     fun failedPlaceKindToggleSurfacesErrorKeepsSavedPinsAndRecoversOnRetryOrDismiss() = runTest(testDispatcher) {
         val settings = FakeUserSettingsRepository()
         val viewModel = openMakerWith(settings)

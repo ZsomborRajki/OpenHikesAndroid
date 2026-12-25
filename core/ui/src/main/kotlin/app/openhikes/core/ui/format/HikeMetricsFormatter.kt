@@ -160,12 +160,15 @@ object HikeMetricsFormatter {
         }
     }
 
+    /** The language Android selected for date words, including the English fallback. */
+    fun dateLocale(locale: Locale): Locale = LocaleUnits.appLanguage(locale)
+
     fun formatDate(
         epochMillis: Long,
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        .withLocale(locale)
+        .withLocale(dateLocale(locale))
         .withZone(zoneId)
         .format(Instant.ofEpochMilli(epochMillis))
 
