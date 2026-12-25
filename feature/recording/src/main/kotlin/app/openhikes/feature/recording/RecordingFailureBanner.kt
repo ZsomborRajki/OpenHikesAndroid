@@ -15,12 +15,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.NeutralButton
@@ -29,9 +35,13 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 @Composable
 internal fun RecordingFailureBanner(
     failure: RecordingFailure,
-    canRetrySave: Boolean,
+    session: RecordingSessionState,
     onAction: (RecordingAction) -> Unit
 ) {
+    var visible by remember { mutableStateOf(false) }
+    if (visible) {
+        RecordingScreenSeenEffect(session) { onAction(RecordingAction.FailureSeen(it)) }
+    }
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(NoticeCornerRadius),
@@ -49,12 +59,13 @@ internal fun RecordingFailureBanner(
                 )
                 Text(
                     text = failureMessage(failure),
+                    modifier = Modifier.onVisibilityChanged(minFractionVisible = 1f) { visible = it },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
             RecordingFailureActions(
-                canRetrySave = canRetrySave,
+                canRetrySave = session.canRetrySave,
                 // A confirmed discard that failed is finished by Try Again, never set aside.
                 canDismiss = failure !is RecordingFailure.Discard,
                 onAction = onAction

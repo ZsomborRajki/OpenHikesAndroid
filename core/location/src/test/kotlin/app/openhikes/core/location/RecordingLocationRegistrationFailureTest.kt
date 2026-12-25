@@ -211,6 +211,35 @@ class RecordingLocationRegistrationFailureTest {
     }
 
     @Test
+    fun aServiceRefusalNeverClaimsTheRecordingResumed() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder()
+        val first = createHarness(dispatcher, journalDir = journalDir)
+        try {
+            first.controller.start()
+            testScheduler.runCurrent()
+            first.journal.flush()
+        } finally {
+            first.scope.cancel()
+        }
+
+        val second = createHarness(dispatcher, journalDir = journalDir)
+        try {
+            second.serviceBridge.onEnsureStarted = {
+                assertThat(second.controller.state.value.recoveryState).isNotEqualTo(RecordingRecoveryState.Resumed)
+                throw SecurityException("Service refused")
+            }
+            second.controller.recoverOpenSession()
+            val state = second.controller.state.value
+            assertThat(state.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(state.recoveryState).isInstanceOf(RecordingRecoveryState.NeedsDecision::class.java)
+            assertThat(second.journal.hasSession()).isTrue()
+        } finally {
+            second.scope.cancel()
+        }
+    }
+
+    @Test
     fun recoveryFailurePreservesJournalClearsResumedNoticeAndAllowsRetry() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val journalDir = tempFolder.newFolder("recovery-journal")

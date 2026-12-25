@@ -6,10 +6,12 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
@@ -150,6 +152,22 @@ class InterruptedRecordingJourneyTest {
             scenario.moveToState(Lifecycle.State.CREATED)
             composeRule.waitForIdle()
             assertThat(notices()).isEmpty()
+        }
+    }
+
+    @Test
+    fun aFailureBelowTheLoweredSheetStillNotifiesWhenThePhoneIsPutAway() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            startRecording()
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE)
+                .performCustomAccessibilityActionWithLabel("Collapse sheet")
+            composeRule.waitForIdle()
+            endByItself()
+            composeRule.waitUntilMainLooperShows(JOURNEY_WAIT_MILLIS) { recordingController.hasEndedByItself() }
+            composeRule.mainClock.advanceTimeBy(4_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_FAILURE_DIALOG).assertIsNotDisplayed()
+            scenario.moveToState(Lifecycle.State.CREATED)
+            assertThat(notices()).hasSize(1)
         }
     }
 

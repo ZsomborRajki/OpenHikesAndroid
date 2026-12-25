@@ -357,6 +357,7 @@ class RecordingViewModel @Inject constructor(
             }
             RecordingAction.RetrySave -> retrySave()
             RecordingAction.TryAgain -> tryAgain()
+            is RecordingAction.FailureSeen -> onScreenSeen(action.session)
             RecordingAction.DismissFailure -> recordingController.dismissFailure()
             RecordingAction.DismissRecoveryNotice -> recordingController.dismissRecoveryNotice()
             RecordingAction.DismissAddPlaceTip -> firstRunTipsRepository.dismiss(FirstRunTip.ADD_PLACE)

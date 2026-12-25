@@ -95,7 +95,10 @@ fun RecordingRoute(
         onConsumeOpenPhoto = viewModel::consumePendingOpenPhoto,
         onOpenPhoto = onOpenPhoto
     )
-    RecordingScreenSeenEffect(session = uiState.session, onSeen = viewModel::onScreenSeen)
+    // A failure is read at the message itself. A lowered sheet may show only the header.
+    if (uiState.session.failure == null) {
+        RecordingScreenSeenEffect(session = uiState.session, onSeen = viewModel::onScreenSeen)
+    }
     RecordingKeptShareEffect(
         pendingShare = uiState.keptCard.pendingShare,
         onShareSheetOpened = viewModel::onKeptShareOpened
@@ -180,7 +183,7 @@ private const val SCREEN_READ_MILLIS = 3_000L
  * recording now: a notification of the same is over then, and none is owed.
  */
 @Composable
-private fun RecordingScreenSeenEffect(session: RecordingSessionState, onSeen: (RecordingSessionState) -> Unit) {
+internal fun RecordingScreenSeenEffect(session: RecordingSessionState, onSeen: (RecordingSessionState) -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(
         session.sessionId,
@@ -364,7 +367,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
         item(key = "failure") {
             RecordingFailureBanner(
                 failure = failure,
-                canRetrySave = session.canRetrySave,
+                session = session,
                 onAction = onAction
             )
         }

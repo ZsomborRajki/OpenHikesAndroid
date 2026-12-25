@@ -5,6 +5,7 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -60,6 +61,7 @@ class StartBesideOlderSessionTest {
                 val failed = next.controller.state.value
                 assertWithMessage(case).that(failed.phase).isEqualTo(RecordingPhase.FAILED)
                 assertWithMessage(case).that(failed.failure).isEqualTo(RecordingFailure.LocationUnavailable)
+                assertWithMessage(case).that(failed.recoveryState).isEqualTo(RecordingRecoveryState.Absent)
                 assertWithMessage(case).that(failed.sessionId).isEqualTo(sessionId)
                 next.assertThatItIsKept(sessionId, case)
                 next.end()
