@@ -383,7 +383,9 @@ class HikeLibraryViewModel @Inject constructor(
         pendingDeleteHikeState.value = null
     }
 
-    fun onConfirmDelete(onHikeDeleted: (HikeId) -> Unit) {
+    internal val deletedHikes = HikeNavigationResults<HikeId>()
+
+    fun onConfirmDelete() {
         val target = pendingDeleteHikeState.value ?: return
         pendingDeleteHikeState.value = null
         viewModelScope.launch {
@@ -394,7 +396,7 @@ class HikeLibraryViewModel @Inject constructor(
             if (result.isSuccess) {
                 routeHighlightState.clearIfHike(target.id)
                 actionErrorState.value = null
-                onHikeDeleted(target.id)
+                deletedHikes.publish(target.id)
             } else {
                 actionErrorState.value = DELETE_ERROR_KEY
             }

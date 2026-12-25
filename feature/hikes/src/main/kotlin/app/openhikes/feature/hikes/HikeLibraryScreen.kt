@@ -96,6 +96,7 @@ fun HikeLibraryRoute(
     viewModel: HikeLibraryViewModel = hiltViewModel(),
     historyViewModel: LibraryHistoryViewModel = hiltViewModel()
 ) {
+    NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by historyViewModel.uiState.collectAsStateWithLifecycle()
     if (history.isShown) {
@@ -125,7 +126,7 @@ fun HikeLibraryRoute(
         headerAction = headerAction,
         onOpenHike = onOpenHike,
         onRequestDelete = viewModel::onRequestDelete,
-        onConfirmDelete = { viewModel.onConfirmDelete(onHikeDeleted) },
+        onConfirmDelete = viewModel::onConfirmDelete,
         onCancelDelete = viewModel::onCancelDelete,
         onDismissImportError = viewModel::onDismissImportError,
         onDismissImportReport = viewModel::onDismissImportReport,

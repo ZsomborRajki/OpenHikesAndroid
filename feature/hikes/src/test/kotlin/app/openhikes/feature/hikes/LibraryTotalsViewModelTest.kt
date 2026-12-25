@@ -87,10 +87,9 @@ class LibraryTotalsViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
 
-            val opened = mutableListOf<HikeId>()
-            viewModel.onOpenRecordHike(hike.id) { opened.add(it) }
+            viewModel.onOpenRecordHike(hike.id)
             advanceUntilIdle()
-            assertThat(opened).containsExactly(hike.id)
+            assertThat(viewModel.recordsToOpen.take()).isEqualTo(hike.id)
 
             repo.deleteHike(hike.id)
             advanceUntilIdle()
@@ -98,9 +97,9 @@ class LibraryTotalsViewModelTest {
             assertThat(afterDelete.totals.thisYear.outings).isEqualTo(0)
             assertThat(afterDelete.totals.longest).isNull()
 
-            viewModel.onOpenRecordHike(hike.id) { opened.add(it) }
+            viewModel.onOpenRecordHike(hike.id)
             advanceUntilIdle()
-            assertThat(opened).containsExactly(hike.id)
+            assertThat(viewModel.recordsToOpen.take()).isNull()
 
             cancelAndIgnoreRemainingEvents()
         }

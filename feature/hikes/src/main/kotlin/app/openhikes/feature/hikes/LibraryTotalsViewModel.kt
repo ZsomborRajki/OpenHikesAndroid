@@ -104,10 +104,12 @@ class LibraryTotalsViewModel internal constructor(
         refreshIfTimeHasMovedOn()
     }
 
-    fun onOpenRecordHike(hikeId: HikeId, onOpenHike: (HikeId) -> Unit) {
+    internal val recordsToOpen = HikeNavigationResults<HikeId>()
+
+    fun onOpenRecordHike(hikeId: HikeId) {
         viewModelScope.launch {
             if (hikeRepository.observeHike(hikeId).first() != null) {
-                onOpenHike(hikeId)
+                recordsToOpen.publish(hikeId)
             }
         }
     }

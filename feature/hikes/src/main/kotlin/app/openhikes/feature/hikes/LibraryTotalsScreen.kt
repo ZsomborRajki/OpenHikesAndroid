@@ -73,12 +73,13 @@ fun LibraryTotalsRoute(
     viewModel: LibraryTotalsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    NavigateAfterWork(viewModel.recordsToOpen, onOpenHike)
     TimeChangeEffect(onTimeChanged = viewModel::onTimeChanged)
     LibraryTotalsScreen(
         uiState = uiState,
         onBack = onBack,
         onRetry = viewModel::onRetry,
-        onOpenHike = { hikeId -> viewModel.onOpenRecordHike(hikeId, onOpenHike) },
+        onOpenHike = viewModel::onOpenRecordHike,
         modifier = modifier
     )
 }
