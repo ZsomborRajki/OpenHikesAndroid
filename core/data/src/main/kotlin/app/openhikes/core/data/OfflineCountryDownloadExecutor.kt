@@ -25,6 +25,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
@@ -98,10 +99,11 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             connectionRetry: OfflineConnectionRetry? = null
         ): PendingTransitionResult
 
-        suspend fun failVerificationDamaged(
+        suspend fun failVerification(
             countryId: String,
             download: OfflineCountryDownload,
-            damagedFiles: List<OfflineCountryFile>
+            rejectedFiles: List<OfflineCountryFile>,
+            failure: OfflineDownloadFailure
         ): OfflineDownloadExecutionResult
         suspend fun installAndCommit(
             countryId: String,
@@ -211,35 +213,22 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val damagedFiles = withContext(ioDispatcher) {
             files.filter { file -> !verifyFile(file, store.stagedFileFor(file)) }
         }
-        val unsyncedFiles = if (damagedFiles.isEmpty()) {
-            withContext(ioDispatcher) { files.filterNot(store::syncStaged) }
-        } else {
-            emptyList()
+        if (damagedFiles.isNotEmpty()) {
+            return callbacks.failVerification(countryId, download, damagedFiles, OfflineDownloadFailure.DAMAGED)
         }
-        val liveDownload = callbacks.currentDownload(countryId)
-        val isCurrent = liveDownload != null &&
-            liveDownload.attemptId == download.attemptId &&
-            liveDownload.country.build == download.country.build &&
-            liveDownload.roles == download.roles
-        return when {
-            !isCurrent -> OfflineDownloadExecutionResult.CANCELLED
-            damagedFiles.isNotEmpty() -> callbacks.failVerificationDamaged(
-                countryId = countryId,
-                download = download,
-                damagedFiles = damagedFiles
-            )
-
-            unsyncedFiles.isNotEmpty() -> {
-                val syncedFiles = files - unsyncedFiles.toSet()
-                callbacks.fail(
-                    countryId = countryId,
-                    attemptId = download.attemptId,
-                    failure = OfflineDownloadFailure.SPACE,
-                    writtenBytes = syncedFiles.sumOf { it.byteCount },
-                    stagedRoles = syncedFiles.map { it.role }.toSet()
-                )
+        // A failed sync must reach the attempt owner even if the worker is stopped in the meantime.
+        val failure = withContext(ioDispatcher + NonCancellable) {
+            val unsynced = files.filterNot(store::syncStaged)
+            if (unsynced.isEmpty()) {
+                null
+            } else {
+                callbacks.failVerification(countryId, download, unsynced, OfflineDownloadFailure.SPACE)
             }
-
+        }
+        val live = callbacks.currentDownload(countryId)
+        return when {
+            failure != null -> failure
+            live?.attemptId != download.attemptId -> OfflineDownloadExecutionResult.CANCELLED
             else -> callbacks.installAndCommit(
                 countryId = countryId,
                 download = download,

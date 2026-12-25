@@ -15,8 +15,29 @@ class OfflineCountryGeometryTest {
         val eastEdge = country(west = 170.0, east = 180.0)
         val westEdge = country(west = -180.0, east = -170.0)
 
-        assertThat(OfflineCountryGeometry.distanceKm(eastEdge, greenwich)).isWithin(1.0).of(18_957.0)
-        assertThat(OfflineCountryGeometry.distanceKm(westEdge, greenwich)).isWithin(1.0).of(18_957.0)
+        assertThat(OfflineCountryGeometry.distanceKm(eastEdge, greenwich)).isWithin(1.0).of(17_539.0)
+        assertThat(OfflineCountryGeometry.distanceKm(westEdge, greenwich)).isWithin(1.0).of(17_539.0)
+    }
+
+    @Test
+    fun aShortCoastAcrossTheOppositeMeridianStaysInAlaska() {
+        val munich = GeoCoordinate(latitude = 48.0, longitude = 11.0)
+        val alaska = country(-170.0, -168.0).copy(
+            bounds = OfflineBounds(west = -170.0, south = 65.0, east = -168.0, north = 66.0),
+            outline = listOf(listOf(listOf(-170.0, 65.0), listOf(-168.0, 65.0)))
+        )
+
+        assertThat(OfflineCountryGeometry.distanceKm(alaska, munich)).isWithin(1.0).of(7_450.0)
+    }
+
+    @Test
+    fun theClosestPointOnACoastCrossingTheDateLineCanBeInTheMiddle() {
+        val coast = country(-179.0, 179.0).copy(
+            outline = listOf(listOf(listOf(179.0, 10.0), listOf(-179.0, 10.0)))
+        )
+        val hiker = GeoCoordinate(latitude = 9.0, longitude = 180.0)
+
+        assertThat(OfflineCountryGeometry.distanceKm(coast, hiker)).isWithin(0.1).of(111.2)
     }
 
     private fun country(west: Double, east: Double) = OfflineCountry(

@@ -15,6 +15,7 @@ import app.openhikes.core.model.TrailCellGrid
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import java.io.Closeable
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -47,43 +48,54 @@ class OfflineCountryArchives @Inject constructor() :
     /**
      * Reopens archives for [records] from [store], atomically swaps the active handle list,
      * closes replaced handles, and returns any unopenable roles keyed by country id.
+     * Keep serving the old handles until [commit] accepts the replacements and persists the index.
+     * Throwing [IOException] from [commit] discards the replacements.
      */
-    fun reopen(records: List<InstalledCountryRecord>, store: OfflineCountryStore): Map<String, Set<OfflineFileRole>> =
-        synchronized(reopenLock) {
-            // One reopen at a time, so each takes the next revision and the routing files it kept.
-            val nextOpened = ArrayList<OpenedCountry>(records.size)
-            val unopenable = LinkedHashMap<String, Set<OfflineFileRole>>()
-            val nextRevision = revisionCounter.get() + 1L
-            val routingSince = synchronized(lock) {
-                openedCountries.mapNotNull { country ->
-                    country.routingFile?.let { it to country.routingSince }
-                }.toMap()
-            }
-
-            for (record in records) {
-                openCountry(record, store, unopenable, firstOpenedAt = { file -> routingSince[file] ?: nextRevision })
-                    ?.let(nextOpened::add)
-            }
-
-            val nextMaxBasemapZoom = nextOpened.maxOfOrNull { country ->
-                maxOf(country.basemap.header.maximumZoom, country.detail?.header?.maximumZoom ?: 0)
-            } ?: 0
-            val nextMaxExtrasZoom = nextOpened.maxOfOrNull { country ->
-                maxOf(country.extras?.header?.maximumZoom ?: 0, country.detailExtras?.header?.maximumZoom ?: 0)
-            } ?: 0
-
-            val previous = synchronized(lock) {
-                val old = openedCountries
-                openedCountries = nextOpened
-                old
-            }
-            previous.forEach { it.close() }
-            maxBasemapZoomState.value = nextMaxBasemapZoom
-            maxExtrasZoomState.value = nextMaxExtrasZoom
-            revisionCounter.set(nextRevision)
-            revisionState.value = nextRevision
-            unopenable
+    fun reopen(
+        records: List<InstalledCountryRecord>,
+        store: OfflineCountryStore,
+        commit: (Map<String, Set<OfflineFileRole>>) -> Unit = {}
+    ): Map<String, Set<OfflineFileRole>> = synchronized(reopenLock) {
+        // One reopen at a time, so each takes the next revision and the routing files it kept.
+        val nextOpened = ArrayList<OpenedCountry>(records.size)
+        val unopenable = LinkedHashMap<String, Set<OfflineFileRole>>()
+        val nextRevision = revisionCounter.get() + 1L
+        val routingSince = synchronized(lock) {
+            openedCountries.mapNotNull { country ->
+                country.routingFile?.let { it to country.routingSince }
+            }.toMap()
         }
+
+        for (record in records) {
+            openCountry(record, store, unopenable, firstOpenedAt = { file -> routingSince[file] ?: nextRevision })
+                ?.let(nextOpened::add)
+        }
+
+        try {
+            commit(unopenable)
+        } catch (failure: IOException) {
+            nextOpened.forEach { it.close() }
+            throw failure
+        }
+        val nextMaxBasemapZoom = nextOpened.maxOfOrNull { country ->
+            maxOf(country.basemap.header.maximumZoom, country.detail?.header?.maximumZoom ?: 0)
+        } ?: 0
+        val nextMaxExtrasZoom = nextOpened.maxOfOrNull { country ->
+            maxOf(country.extras?.header?.maximumZoom ?: 0, country.detailExtras?.header?.maximumZoom ?: 0)
+        } ?: 0
+
+        val previous = synchronized(lock) {
+            val old = openedCountries
+            openedCountries = nextOpened
+            old
+        }
+        previous.forEach { it.close() }
+        maxBasemapZoomState.value = nextMaxBasemapZoom
+        maxExtrasZoomState.value = nextMaxExtrasZoom
+        revisionCounter.set(nextRevision)
+        revisionState.value = nextRevision
+        unopenable
+    }
 
     /**
      * Opens [record]'s files, or `null` without a basemap, noting roles that would not open in

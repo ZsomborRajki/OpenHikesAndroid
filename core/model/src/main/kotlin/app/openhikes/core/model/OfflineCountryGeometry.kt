@@ -1,16 +1,11 @@
 package app.openhikes.core.model
 
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.hypot
-
 /**
  * Geometric helpers for offline country outlines: distance to nearest polygon border and
  * padded map camera framing bounds.
  */
 object OfflineCountryGeometry {
-    private const val KM_PER_DEGREE_LAT = 111.32
-    private const val RADIANS_PER_DEGREE = PI / 180.0
+    private const val METERS_PER_KM = 1_000.0
     private const val FRAME_PADDING_FACTOR = 1.2
     private const val HALF_FACTOR = 0.5
     private const val MAX_LATITUDE = 85.05112878
@@ -22,26 +17,37 @@ object OfflineCountryGeometry {
      */
     fun distanceKm(country: OfflineCountry, from: GeoCoordinate): Double {
         if (country.contains(longitude = from.longitude, latitude = from.latitude)) return 0.0
-        val cosLat = cos(from.latitude * RADIANS_PER_DEGREE).coerceAtLeast(0.0)
-        var bestKm = Double.POSITIVE_INFINITY
+        var bestMeters = Double.POSITIVE_INFINITY
         for (ring in country.outline) {
-            if (ring.isEmpty()) continue
-            var previous = ring.last()
+            var previous = ring.lastOrNull()?.coordinate()
             for (vertex in ring) {
-                if (vertex.size >= 2 && previous.size >= 2) {
-                    val dist = pointToSegmentDistanceKm(
-                        point = LonLat(lon = from.longitude, lat = from.latitude),
-                        start = LonLat(lon = previous[0], lat = previous[1]),
-                        end = LonLat(lon = vertex[0], lat = vertex[1]),
-                        cosLat = cosLat
-                    )
-                    if (dist < bestKm) bestKm = dist
+                val end = vertex.coordinate()
+                if (previous != null && end != null) {
+                    // Project along the short way round, then measure on the sphere. Far away,
+                    // either endpoint can be closer than the projection on the flat map.
+                    val fraction = RouteGeometry.project(from, previous, end).fraction
+                    bestMeters = minOf(bestMeters, RouteGeometry.distanceMeters(from, end))
+                    if (fraction > 0.0 && fraction < 1.0) {
+                        val nearest = RouteGeometry.interpolate(previous, end, fraction)
+                        bestMeters = minOf(bestMeters, RouteGeometry.distanceMeters(from, nearest))
+                    }
                 }
-                previous = vertex
+                previous = end
             }
         }
-        return if (bestKm.isFinite()) bestKm else fallbackBoundsDistanceKm(country.bounds, from, cosLat)
+        if (!bestMeters.isFinite()) {
+            val bounds = country.bounds
+            val nearest = GeoCoordinate(
+                latitude = from.latitude.coerceIn(bounds.south, bounds.north),
+                longitude = from.longitude.coerceIn(bounds.west, bounds.east)
+            )
+            bestMeters = RouteGeometry.distanceMeters(from, nearest)
+        }
+        return bestMeters / METERS_PER_KM
     }
+
+    private fun List<Double>.coordinate(): GeoCoordinate? =
+        if (size >= 2 && GeoCoordinate.isOnGlobe(this[1], this[0])) GeoCoordinate(this[1], this[0]) else null
 
     /**
      * Padded bounding box suitable for framing [country] on the map camera (`1.2x` span padding).
@@ -85,27 +91,5 @@ object OfflineCountryGeometry {
             northLat = maxLat.coerceIn(-MAX_LATITUDE, MAX_LATITUDE),
             eastLon = maxLon.coerceIn(-MAX_LONGITUDE, MAX_LONGITUDE)
         )
-    }
-
-    private fun fallbackBoundsDistanceKm(bounds: OfflineBounds, from: GeoCoordinate, cosLat: Double): Double {
-        val clampedLat = from.latitude.coerceIn(bounds.south, bounds.north)
-        val clampedLon = from.longitude.coerceIn(bounds.west, bounds.east)
-        val dy = (from.latitude - clampedLat) * KM_PER_DEGREE_LAT
-        val dx = RouteGeometry.normalizedLongitudeDelta(from.longitude - clampedLon) * cosLat * KM_PER_DEGREE_LAT
-        return hypot(dx, dy)
-    }
-
-    private data class LonLat(val lon: Double, val lat: Double)
-
-    private fun pointToSegmentDistanceKm(point: LonLat, start: LonLat, end: LonLat, cosLat: Double): Double {
-        val axRel = RouteGeometry.normalizedLongitudeDelta(start.lon - point.lon) * cosLat * KM_PER_DEGREE_LAT
-        val ayRel = (start.lat - point.lat) * KM_PER_DEGREE_LAT
-        val bxRel = RouteGeometry.normalizedLongitudeDelta(end.lon - point.lon) * cosLat * KM_PER_DEGREE_LAT
-        val byRel = (end.lat - point.lat) * KM_PER_DEGREE_LAT
-        val dx = bxRel - axRel
-        val dy = byRel - ayRel
-        val lenSq = dx * dx + dy * dy
-        val t = if (lenSq > 0.0) (-(axRel * dx + ayRel * dy) / lenSq).coerceIn(0.0, 1.0) else 0.0
-        return hypot(axRel + t * dx, ayRel + t * dy)
     }
 }
