@@ -66,7 +66,7 @@ Read the docs that own the area you’re touching:
   settled decisions.
 - [docs/architecture.md](docs/architecture.md) — module layout, storage/backup
   policy, map/location details, and Material 3 Expressive patterns.
-- [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — 3-tier test
+- [docs/testing.md](docs/testing.md) — 3-tier test
   pyramid, fakes-over-mocks conventions, and static analysis standards.
 
 ## Proposing changes
@@ -87,7 +87,7 @@ align on scope before writing code.
    and `:core:testing-android` instead of mocks, and preserve accessibility
    semantics and touch-target contracts.
 3. **Add or update tests.** Match the test tier to your change as described in
-   [Multi-tier testing pyramid](docs/testing-and-roadmap.md#multi-tier-testing-pyramid)
+   [Multi-tier testing pyramid](docs/testing.md#multi-tier-testing-pyramid)
    (fast JVM unit tests, Robolectric/Compose scenario and screenshot tests, or
    Gradle Managed Device tests when changing platform-runtime behavior).
 4. **Run the checks before opening a PR.** Run the full local and CI

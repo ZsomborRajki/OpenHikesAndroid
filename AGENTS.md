@@ -63,7 +63,7 @@ cases as a genuinely native Android app.
   in leaf composables or deferred to layout/draw phases — never hoisted into
   root screen recompositions. The optional recomposition trace
   (`-Popenhikes.recompositionTrace`, see
-  [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#recomposition-trace))
+  [docs/testing.md](docs/testing.md#recomposition-trace))
   shows which composables a test statement made run and why.
 - **Deterministic test seams.** Tests never touch the network, real GPS, wall
   clock, or singletons. Every external dependency sits behind an injectable seam
@@ -72,7 +72,7 @@ cases as a genuinely native Android app.
   `:releasetest`'s journey against the minified build, which by design has no
   seams: it takes the device offline and stands in for GPS with the platform's
   test provider, but its walk runs on the device's real clock (see
-  [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#the-minified-release-journey-releasetest)).
+  [docs/testing.md](docs/testing.md#the-minified-release-journey-releasetest)).
 - **No fixed sleeps as barriers.** Never use `Thread.sleep` or arbitrary
   `delay(...)` to wait for UI or async work. Use Compose clock/semantics
   synchronization, `waitUntil`, `TestDispatcher`, and Turbine.
@@ -492,7 +492,7 @@ the types named here. Enforce these contracts across every slice:
 runs the full gate's tasks in five sequential invocations, the minified release
 apps on their own and `:app`'s Robolectric journeys last and alone, so they
 never compete for the runner's memory. See
-[docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) for the 3-tier test
+[docs/testing.md](docs/testing.md) for the 3-tier test
 strategy and static analysis details.)*
 
 ```sh
@@ -574,7 +574,7 @@ Each fact lives in exactly one place:
 |---|---|
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
-| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, how to run and read the recomposition trace, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
+| `docs/testing.md` | 3-tier test pyramid details, how to run and read the recomposition trace, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), and static analysis wiring. |
 | `docs/releasing.md` | How a release reaches Google Play: what the release workflow does and checks, what an approval trusts, version numbers, the owner's one-time Play Console, Google Cloud and GitHub setup with the secrets and variables it reads, cutting a release, and what to do when Play refuses one. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |

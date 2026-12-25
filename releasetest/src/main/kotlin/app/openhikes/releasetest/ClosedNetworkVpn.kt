@@ -18,6 +18,13 @@ import android.system.StructPollfd
  * its requests to the proxy, and any packet the app sends anywhere else (a DNS query, a socket
  * that ignores the proxy) is read here, logged, and dropped.
  *
+ * On the API 36 managed device a global HTTP proxy alone produced no requests. TileNetworkPolicy
+ * needs a network with internet capability before the app asks for tiles. OkHttp picks up a global
+ * proxy when the process starts and can prefer it over a VPN proxy, but on a live network anything
+ * bypassing that proxy could reach the internet. This VPN supplies the capability while the radios
+ * stay off and contains all traffic. The test certificate must be in the build because the system
+ * image is read-only and the release configuration distrusts user-installed certificates.
+ *
  * Started by [ClosedNetwork] through a bind with [ACTION_START]; Android binds the VPN itself with
  * [VpnService.SERVICE_INTERFACE], answered by the platform's own binder.
  */
