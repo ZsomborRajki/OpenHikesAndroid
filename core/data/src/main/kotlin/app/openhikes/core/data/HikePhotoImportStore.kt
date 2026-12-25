@@ -64,7 +64,7 @@ internal class HikePhotoImportStore(
     private val defaultDispatcher: CoroutineDispatcher,
     private val shareCache: ShareCache,
     private val creditWording: PhotoCreditWording,
-    private val archiveStagingDir: () -> File,
+    private val stagingManager: PhotoStagingManager,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
     private val canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen,
     buildSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan = { route, walks ->
@@ -87,6 +87,8 @@ internal class HikePhotoImportStore(
         photoStore = photoStore,
         photoLibraryMirror = photoLibraryMirror
     )
+
+    /** One save stages at a time: its archive can take as much room as all of a hike's photos. */
     private val archiveStagingLock = Mutex()
 
     suspend fun addCameraPhoto(
@@ -298,7 +300,7 @@ internal class HikePhotoImportStore(
         try {
             runPhotoCatching {
                 archiveStagingLock.withLock {
-                    val staged = createStagedArchiveFile()
+                    val staged = stagedArchivePath()
                     try {
                         val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds, requiredPhotoIds)
                         staged.outputStream().buffered().use(bundle::writeTo)
@@ -372,17 +374,14 @@ internal class HikePhotoImportStore(
         return PreparedArchiveExport(prepared = prepared, filesById = filesById)
     }
 
-    /**
-     * An empty file for one Save's ZIP in the staging folder, cleared first of whatever an export
-     * cut short by the process dying left there: one Save stages at a time, under the lock.
-     */
-    private fun createStagedArchiveFile(): File {
-        val stagingDir = archiveStagingDir()
-        stagingDir.listFiles()?.forEach { it.delete() }
+    /** The path for one Save's ZIP, in a folder that is there: Android may clear the cache at any time. */
+    private suspend fun stagedArchivePath(): File {
+        val staged = stagingManager.newArchiveSavePath()
+        val stagingDir = checkNotNull(staged.parentFile)
         if (!stagingDir.isDirectory && !stagingDir.mkdirs()) {
             throw IOException("Unable to create the archive staging folder")
         }
-        return File.createTempFile(STAGED_ARCHIVE_PREFIX, ".zip", stagingDir)
+        return staged
     }
 
     private class PreparedArchiveExport(val prepared: PreparedHikeArchive, private val filesById: Map<String, File>) {
@@ -678,7 +677,6 @@ internal class HikePhotoImportStore(
     }
 
     private companion object {
-        const val STAGED_ARCHIVE_PREFIX = "hike-archive-"
         const val MAX_SEEDED_PHOTOS = 24
 
         /** Keeps the one full bitmap a drawn copy needs under 64 MiB. */

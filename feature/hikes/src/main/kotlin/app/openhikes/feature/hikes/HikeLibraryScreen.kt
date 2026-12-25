@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,9 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -62,7 +61,9 @@ import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
 import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -106,13 +107,15 @@ fun HikeLibraryRoute(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        if (uris.isNotEmpty()) viewModel.onImportGpxUris(uris.map { it.toString() })
+        viewModel.onImportGpxUris(uris.map { it.toString() })
     }
 
     LaunchedEffect(importRequested) {
         if (importRequested) {
             onImportRequestConsumed()
-            if (!viewModel.isImporting) importLauncher.launch(arrayOf("*/*"))
+            if (!viewModel.isImporting) {
+                importLauncher.launchPicker(arrayOf("*/*"), viewModel::onImportPickerUnavailable)
+            }
         }
     }
 
@@ -258,6 +261,7 @@ fun HikeLibraryScreen(
     uiState.pendingDeleteHike?.let { hike ->
         DeleteHikeConfirmationDialog(
             hikeTitle = hike.displayTitle,
+            hasLink = uiState.pendingDeleteHasLink,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
         )
@@ -279,13 +283,21 @@ private fun LibraryErrorBanners(
     onDismissImportError: () -> Unit,
     onDismissActionError: () -> Unit
 ) {
-    uiState.importError?.let { error ->
+    val importError = when {
+        uiState.importPickerFailures > 0 -> stringResource(R.string.hikes_import_error_no_file_picker)
+        else -> uiState.importError?.let { importErrorText(it) }
+    }
+    if (importError != null) {
         Spacer(modifier = Modifier.height(ContentSpacing))
-        LibraryErrorBanner(
-            message = importErrorText(error),
-            onDismiss = onDismissImportError,
-            tag = OpenHikesTestTags.HIKE_IMPORT_ERROR
-        )
+        // Its own message, not new words in the last one, which TalkBack would read twice.
+        key(uiState.importPickerFailures > 0) {
+            LibraryErrorBanner(
+                message = importError,
+                onDismiss = onDismissImportError,
+                tag = OpenHikesTestTags.HIKE_IMPORT_ERROR,
+                occurrence = uiState.importPickerFailures
+            )
+        }
     }
     if (uiState.actionError != null) {
         Spacer(modifier = Modifier.height(ContentSpacing))
@@ -518,16 +530,18 @@ private fun EmptyLibraryCard() {
 }
 
 @Composable
-private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: String) {
+private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: String, occurrence: Int = 0) {
     LibraryBanner(
         message = message,
         onDismiss = onDismiss,
         tag = tag,
         containerColor = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        occurrence = occurrence
     )
 }
 
+/** Says [message], which TalkBack reads out as it appears and again with each new [occurrence]. */
 @Composable
 internal fun LibraryBanner(
     message: String,
@@ -535,7 +549,8 @@ internal fun LibraryBanner(
     tag: String,
     containerColor: Color,
     contentColor: Color,
-    maxMessageHeight: Dp = Dp.Unspecified
+    maxMessageHeight: Dp = Dp.Unspecified,
+    occurrence: Int = 0
 ) {
     // A long message scrolls inside the banner, so it never pushes the list, or Dismiss, away.
     val messageBound = if (maxMessageHeight == Dp.Unspecified) {
@@ -567,7 +582,7 @@ internal fun LibraryBanner(
                 modifier = Modifier
                     .weight(1f)
                     .then(messageBound)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .announced(occurrence)
             )
             TextButton(
                 onClick = onDismiss,
@@ -583,12 +598,22 @@ internal fun LibraryBanner(
 }
 
 @Composable
-internal fun DeleteHikeConfirmationDialog(hikeTitle: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun DeleteHikeConfirmationDialog(
+    hikeTitle: String,
+    hasLink: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.HIKE_DELETE_DIALOG),
         title = { Text(text = stringResource(R.string.hikes_delete_dialog_title)) },
-        text = { Text(text = stringResource(R.string.hikes_delete_dialog_body, hikeTitle)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = stringResource(R.string.hikes_delete_dialog_body, hikeTitle))
+                if (hasLink) Text(text = stringResource(R.string.hike_link_delete_note))
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,

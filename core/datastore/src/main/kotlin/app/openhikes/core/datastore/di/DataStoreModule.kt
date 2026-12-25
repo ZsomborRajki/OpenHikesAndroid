@@ -8,6 +8,7 @@ import androidx.datastore.dataStoreFile
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.datastore.ArmedTrailPreferences
 import app.openhikes.core.datastore.ArmedTrailSerializer
 import app.openhikes.core.datastore.FirstRunTipsPreferences
@@ -51,9 +52,11 @@ object DataStoreModule {
         @ApplicationContext context: Context,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         @ApplicationScope applicationScope: CoroutineScope,
-        launchConfigHolder: LaunchConfigHolder
+        launchConfigHolder: LaunchConfigHolder,
+        clock: OpenHikesClock
     ): DataStore<UserPreferences> = createUserPreferencesDataStore(
         scope = CoroutineScope(applicationScope.coroutineContext + ioDispatcher),
+        clock = clock,
         produceFile = {
             if (launchConfigHolder.current.value.useIsolatedDataStore) {
                 File(context.cacheDir, "$ISOLATED_DIR_NAME/user_preferences_${UUID.randomUUID()}.pb")
@@ -68,20 +71,23 @@ object DataStoreModule {
      * [UserPreferencesSerializer.unreadableRecoveryValue] so automatic Wikimedia Commons searches
      * remain off after repair until the hiker opts back in.
      */
-    fun userPreferencesCorruptionHandler(): ReplaceFileCorruptionHandler<UserPreferences> =
-        ReplaceFileCorruptionHandler { UserPreferencesSerializer.unreadableRecoveryValue }
+    fun userPreferencesCorruptionHandler(clock: OpenHikesClock): ReplaceFileCorruptionHandler<UserPreferences> =
+        ReplaceFileCorruptionHandler { UserPreferencesSerializer.unreadableRecoveryValue(clock) }
 
     /**
      * Creates a [UserPreferences] [DataStore] using the production serializer and corruption
      * handler.
      */
-    fun createUserPreferencesDataStore(scope: CoroutineScope, produceFile: () -> File): DataStore<UserPreferences> =
-        DataStoreFactory.create(
-            serializer = UserPreferencesSerializer,
-            corruptionHandler = userPreferencesCorruptionHandler(),
-            scope = scope,
-            produceFile = produceFile
-        )
+    fun createUserPreferencesDataStore(
+        scope: CoroutineScope,
+        clock: OpenHikesClock,
+        produceFile: () -> File
+    ): DataStore<UserPreferences> = DataStoreFactory.create(
+        serializer = UserPreferencesSerializer,
+        corruptionHandler = userPreferencesCorruptionHandler(clock),
+        scope = scope,
+        produceFile = produceFile
+    )
 
     @Provides
     @Singleton

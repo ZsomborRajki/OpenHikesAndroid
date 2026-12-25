@@ -26,6 +26,7 @@ import app.openhikes.core.map.PhotoCaptureRequest
 import app.openhikes.core.map.PhotoCaptureRequestKind
 import app.openhikes.core.map.rememberCameraCaptureLauncher
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.picker.launchPicker
 import java.io.File
 
 private const val MAX_LIBRARY_PICK_ITEMS = 10
@@ -141,11 +142,9 @@ private fun rememberShellLibraryLauncher(
     }
 
     return { request ->
-        runCatching {
-            pendingHikeId = request.subject.hikeId.value
-            pendingPlaceId = request.subject.placeId
-            libraryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }.onFailure {
+        pendingHikeId = request.subject.hikeId.value
+        pendingPlaceId = request.subject.placeId
+        libraryLauncher.launchPicker(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
             pendingHikeId = null
             pendingPlaceId = null
             onCameraCaptureFailed(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)

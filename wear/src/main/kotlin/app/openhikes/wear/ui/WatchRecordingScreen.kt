@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,7 +55,9 @@ import java.time.ZoneId
  * with the wrist down the other figures keep its cadence ([atAmbientCadence]).
  *
  * A kept hike waits for the phone until the phone has answered that it stored it, and only then is
- * it sent ([WaitingWalks.storedIds]): TalkBack reads the note out each time its words change.
+ * it sent ([WaitingWalks.storedIds]). One that the phone could not take ([WaitingWalks.rejectedIds])
+ * says so, here as on the start screen, for as long as the refusal stands: it would not go across on
+ * its own. TalkBack reads the note out each time its words change.
  *
  * A hike that stops counting by itself, or cannot go on, is read out by TalkBack with its reason,
  * wherever the list is scrolled to ([ReadOutWhileScrolledAway]).
@@ -462,18 +463,7 @@ private fun ScalingLazyListScope.stoppedItems(
         is WatchStopOutcome.Kept -> {
             item { Header(R.string.record_kept_title) }
             item { Distance(outcome.distanceMeters, distanceUnit) }
-            item {
-                val sent = outcome.walkId in waiting.storedIds
-                // A new note for the new words: words that change in place, and with them the note's
-                // height, are reported to TalkBack twice.
-                key(sent) {
-                    RecordNote(
-                        text = stringResource(if (sent) R.string.record_kept_sent else R.string.record_kept_waiting),
-                        tag = WatchTestTags.RECORD_STATUS,
-                        live = true
-                    )
-                }
-            }
+            item { KeptHikeNote(outcome.walkId, waiting) }
         }
         WatchStopOutcome.TooShort -> item {
             RecordNote(stringResource(R.string.record_too_short), tag = WatchTestTags.RECORD_STATUS, live = true)

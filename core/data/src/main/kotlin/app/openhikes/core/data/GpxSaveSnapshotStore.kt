@@ -26,9 +26,7 @@ internal class GpxSaveSnapshotStore(
         return try {
             withContext(ioDispatcher) {
                 val now = clock.nowEpochMillis()
-                root.listFiles()?.forEach { old ->
-                    if (now - old.lastModified() >= RETENTION_MILLIS) old.delete()
-                }
+                deleteExpired(now)
                 val fileName = GpxExporter.fileName(hike)
                 root.mkdirs()
                 val context = currentCoroutineContext()
@@ -64,6 +62,20 @@ internal class GpxSaveSnapshotStore(
 
     suspend fun discard(requestId: String) {
         withContext(ioDispatcher) { snapshot(requestId).delete() }
+    }
+
+    /**
+     * Deletes the snapshots past [RETENTION_MILLIS], for storage upkeep, so what an interrupted save
+     * left does not wait for the next one. A younger snapshot stays, also an earlier process's: Android
+     * can end the app while the hiker is still in the file picker, and the launch that brings them back
+     * writes their file from it.
+     */
+    suspend fun sweepExpired() = withContext(ioDispatcher) { deleteExpired(clock.nowEpochMillis()) }
+
+    private fun deleteExpired(now: Long) {
+        root.listFiles()?.forEach { old ->
+            if (now - old.lastModified() >= RETENTION_MILLIS) old.delete()
+        }
     }
 
     private fun snapshot(requestId: String): File {

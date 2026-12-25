@@ -9,7 +9,8 @@ import java.util.Locale
 
 /**
  * The id of a hike shared as an `openhikes.app` link: exactly 22 characters of `[0-9A-Za-z]`,
- * the record name the iOS app draws from a cryptographic source.
+ * the record name the iOS app draws from a cryptographic source, or what this app works out from
+ * a link's [HikeLinkKey].
  *
  * The id is the only thing that keeps a link private, and the only thing a request carries, so
  * nothing else is ever looked up: [parse] refuses anything of another shape before it can reach
@@ -17,6 +18,10 @@ import java.util.Locale
  */
 @JvmInline
 value class SharedHikeLinkId private constructor(val value: String) {
+    /** The link itself, as it is handed out. */
+    val url: String
+        get() = "https://$HOST/$value"
+
     override fun toString(): String = value
 
     companion object {

@@ -143,11 +143,13 @@
     <string name="settings_backup_error_write">Impossibile salvare il backup. Verifica che la posizione scelta abbia spazio, poi riprova.</string>
     <string name="settings_backup_error_too_large">La tua libreria è troppo grande per salvarla in un unico backup. Salva le singole escursioni dalle rispettive pagine o rimuovi quelle che non ti servono, poi riprova.</string>
     <string name="settings_backup_error_unreadable_route">Impossibile eseguire il backup della libreria perché una delle escursioni salvate, «%1$s», ha un percorso danneggiato. Le escursioni salvate non sono state toccate. Salva le escursioni integre dalle rispettive pagine o rimuovi quella danneggiata, poi riprova.</string>
+    <string name="settings_backup_error_no_file_picker">Impossibile aprire il selettore di file. Potrebbe essere disattivato su questo telefono. Non è stato creato alcun backup.</string>
     <string name="settings_restore_error_not_backup">Questo file non è un backup della libreria di OpenHikes.</string>
     <string name="settings_restore_error_newer">Questo backup proviene da una versione più recente di OpenHikes. Aggiorna l’app, poi riprova.</string>
     <string name="settings_restore_error_too_large">Questo backup è troppo grande da ripristinare. Libera spazio, poi riprova.</string>
     <string name="settings_restore_error_unreadable">Impossibile leggere questo backup. Potrebbe essere danneggiato o incompleto.</string>
     <string name="settings_restore_error_save">Impossibile salvare tutte le escursioni ripristinate. Controlla lo spazio disponibile e ripristina di nuovo per aggiungere le altre.</string>
+    <string name="settings_restore_error_no_file_picker">Impossibile aprire il selettore di file. Potrebbe essere disattivato su questo telefono. Non è stato ripristinato nulla.</string>
     <string name="settings_backup_keep_open">Tieni aperto OpenHikes finché non è finito.</string>
     <string name="settings_backup_interrupted_title">Backup non completato</string>
     <string name="settings_restore_interrupted_title">Ripristino non completato</string>

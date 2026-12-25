@@ -55,6 +55,8 @@ class OfflineMapsViewModelTest {
         val coordinator = MapClaimCoordinator()
         val locationFeed = FakeLocationFeed().apply {
             lastKnownCoordinateOverride = TestFixtures.TRAILHEAD
+            // Sorting by distance happens on the phone, so a position that stays there will do.
+            lastKnownIsKeptOnPhone = true
         }
         val viewModel = createViewModel(
             overMap = true,

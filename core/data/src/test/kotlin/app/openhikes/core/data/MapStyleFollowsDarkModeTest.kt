@@ -8,6 +8,7 @@ import app.openhikes.core.datastore.UserPreferences
 import app.openhikes.core.datastore.UserPreferencesSerializer
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
@@ -139,7 +140,8 @@ class MapStyleFollowsDarkModeTest {
                     scope = backgroundScope,
                     produceFile = { File(tempFolder.root, "map_style_prefs.pb") }
                 )
-            )
+            ),
+            TestClock()
         ),
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits())),

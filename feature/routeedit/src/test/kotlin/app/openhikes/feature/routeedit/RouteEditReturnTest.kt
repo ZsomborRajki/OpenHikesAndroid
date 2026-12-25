@@ -123,7 +123,7 @@ class RouteEditReturnTest {
                             onBack = { navigator.pop() },
                             onDone = { navigator.removeRoutesMatching { it == route } },
                             isBackRequested = navigator.backRequestedOn == route,
-                            onBackRequestTaken = navigator::onBackRequestTaken,
+                            onBackRequestTaken = { navigator.onBackRequestTaken(route) },
                             viewModel = viewModel { createViewModel() }
                         )
                     }

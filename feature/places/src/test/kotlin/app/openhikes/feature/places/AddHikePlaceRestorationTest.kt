@@ -273,6 +273,17 @@ class AddHikePlaceRestorationTest {
     }
 
     @Test
+    fun aNoteThatFitsComesBackAsItWasTypedHoweverManyUnitsItsEmojiTake() = runTest {
+        val note = "\uD83C\uDF32".repeat(3_000) + "\n"
+        app.form.onNoteChange(note)
+
+        endProcess()
+        advanceUntilIdle()
+
+        assertThat(app.form.uiState.value.note).isEqualTo(note)
+    }
+
+    @Test
     fun aHikeDeletedMeanwhileRefusesTheAddAndTheFormKeepsWhatItHolds() = runTest {
         app.form.onNoteChange("Behind the hut")
         app.form.onStageCameraPhoto(CAMERA_JPEG, capturedAtEpochMillis = 30_000L)

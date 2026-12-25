@@ -2,6 +2,7 @@ package app.openhikes.core.database
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.RoomDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
@@ -129,12 +130,13 @@ class OpenHikesDatabasesTest {
         assertThat(library.portable.hikeDao().getHikeById(FrozenLibraryRows.HIKE_ID)).isNull()
         closeAll()
         assertThat(portableFile.readBytes()).isEqualTo(damaged)
-        assertThat(readVersion(localFile)).isEqualTo(OpenHikesMigrations.LOCAL_FROZEN_VERSION)
+        // The healthy file opened, and was brought up to this build's version as it did.
+        assertThat(readVersion(localFile)).isEqualTo(currentLocalVersion())
     }
 
     @Test
     fun corruptionDoesNotAuthorizeRecoveryIfTheOtherDatabaseWasWrittenByANewerApp() = runTest {
-        writeFrozenLibrary(localVersionOnDisk = OpenHikesMigrations.LOCAL_FROZEN_VERSION + 1)
+        writeFrozenLibrary(localVersionOnDisk = currentLocalVersion() + 1)
         RandomAccessFile(portableFile, "rw").use { file -> file.write(ByteArray(HEADER_BYTES) { 0x5A }) }
 
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
@@ -269,14 +271,19 @@ class OpenHikesDatabasesTest {
         libraries.clear()
     }
 
-    private fun currentPortableVersion(): Int = OpenHikesDatabases.inMemory(context).let { library ->
-        try {
-            library.portable.openHelper.writableDatabase.version
-        } finally {
-            library.portable.close()
-            library.local.close()
+    private fun currentPortableVersion(): Int = currentVersion { it.portable }
+
+    private fun currentLocalVersion(): Int = currentVersion { it.local }
+
+    private fun currentVersion(of: (OpenHikesDatabases) -> RoomDatabase): Int =
+        OpenHikesDatabases.inMemory(context).let { library ->
+            try {
+                of(library).openHelper.writableDatabase.version
+            } finally {
+                library.portable.close()
+                library.local.close()
+            }
         }
-    }
 
     private fun readHikeFile(file: File): HikeFile =
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->

@@ -193,8 +193,9 @@ transfer portable data alone. What is stored where:
   only the device-local database was damaged, the replacement starts with a
   copy of the healthy portable library and its photos. If only the portable
   database was damaged, recovery keeps the device’s Trail Maker drawing, recent
-  stops, and Health Connect links. Hike-local state is rebuilt from the restored
-  trails, and queued Health Connect changes from the damaged library are cleared.
+  stops, Health Connect links, and the keys of hikes shared by link. Hike-local
+  state is rebuilt from the restored trails, and queued Health Connect changes
+  from the damaged library are cleared.
   OpenHikes opens and checks the replacements before a journaled swap. An
   interrupted swap rolls back before the next Room open, and a committed swap
   opens the replacement on the next process launch. Both original databases,
@@ -221,8 +222,10 @@ transfer portable data alone. What is stored where:
   WorkManager may have emptied its queue to open its database again, so no
   request is taken to have survived. A country download that WorkManager no
   longer has is shown as failed and waits for the hiker's Retry, which checks
-  the space first: started by itself it could take what the hiker just freed. A
-  placed trail widget with no redraw queued is drawn again at the next start
+  the space first: started by itself it could take what the hiker just freed.
+  While its rest does not fit, it says that the space is missing, also where
+  WorkManager's database cannot be opened to ask about it. A placed trail
+  widget with no redraw queued is drawn again at the next start
   (`TrailWidgetLostRedraws`) or by Android's own update every six hours, and
   every round that sends a watch hike arms its retry afresh. The library's own
   databases open on some such launches and not on others, by the space their
@@ -361,7 +364,9 @@ decision diverges them:
     included) refuse the whole archive. The photos are staged in
     `cacheDir/hike_archive_import/`. What an import that Android ended left
     there is deleted at the next launch, or by the next import if that comes
-    first, before any archive is staged (`PhotoStagingManager`).
+    first, before any archive is staged (`PhotoStagingManager`). A save to a
+    file is staged whole in `cacheDir/hike_archive_staging/` before the file is
+    opened, and what an ended one left goes the same way.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated
@@ -648,7 +653,8 @@ decision diverges them:
   only begins a bounded confirmation on GPS, and the walk starts once the hiker
   sets off. Starting the service from a closed app rests on behavior that
   Android does not document for apps; `BackgroundTrailTracker`'s KDoc says
-  which, and what happens when Android refuses.
+  which, and what happens when Android refuses. `LocationsKeptOnPhone` holds the
+  locations it checks back from whatever would send them on.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.
@@ -694,6 +700,16 @@ decision diverges them:
   `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
   `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
+- **Sharing a hike by link:** `HikeLinkDocument` (`:core:common`) writes the
+  "openhikes.share" document whose specification OpenHikesWeb owns
+  (`src/lib/hikes/share-document.ts` there), held to its golden documents.
+  `HikeLinkKey` (`:core:model`) makes a link's key and works its id out from it.
+  `HttpHikeLinkPublisher` (`:core:network`) saves with `PUT` and stops with
+  `DELETE` at `/api/hikes/<id>`, the key as the bearer token.
+  `HikeLinkRepository` (`:core:data`) decides what is sent and stopped, and when
+  (its KDoc has the argument), over the device-local `hike_links` table.
+  `LinkAwareHikeRepository` stops a deleted hike's links, and `MainActivity`'s
+  `onStart` finishes the stops that could not reach the site.
 - **Google Play rating prompt:** `AppReviewPolicy` (`:core:model`) decides the
   two moments, callers ask through `AppReviewPrompt` (`:core:common`), and
   `PlayAppReviewPrompt` (`:app`) asks Play. The library is

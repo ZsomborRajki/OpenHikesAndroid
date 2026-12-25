@@ -131,6 +131,7 @@ fun HikeDetailRoute(
         onArchivePromptAction = viewModel::onArchivePromptAction,
         onGpxLimitPromptChoice = viewModel::onGpxLimitPromptChoice,
         watchSend = viewModel.watchSendControl,
+        link = viewModel.linkControl,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
         weatherChip = weatherChip,
@@ -281,7 +282,8 @@ fun HikeDetailScreen(
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
     watchSend: HikeWatchSendControl = HikeWatchSendControl.None,
     zoneId: ZoneId = rememberCurrentZone(),
-    is24Hour: Boolean = rememberIs24HourClock()
+    is24Hour: Boolean = rememberIs24HourClock(),
+    link: HikeLinkControl = HikeLinkControl.None
 ) {
     val hike = uiState.hike
     val listState = rememberLazyListState()
@@ -330,6 +332,7 @@ fun HikeDetailScreen(
                     onZoomToRoute = onZoomToRoute,
                     onShareAction = onShareAction,
                     watchSend = watchSend,
+                    link = link,
                     onOpenOfflineDialog = { onOfflineAction(HikeOfflineAction.OpenDialog) },
                     onDeleteKeptTiles = { onOfflineAction(HikeOfflineAction.DeleteKeptTiles) },
                     onOpenRouteStyle = onOpenRouteStyle,
@@ -357,6 +360,7 @@ fun HikeDetailScreen(
     }
     HikeDetailDialogs(
         uiState = uiState,
+        link = link,
         onConfirmDelete = onConfirmDelete,
         onCancelDelete = onCancelDelete,
         onArchivePromptAction = onArchivePromptAction,
@@ -368,6 +372,7 @@ fun HikeDetailScreen(
 @Composable
 private fun HikeDetailDialogs(
     uiState: HikeDetailUiState,
+    link: HikeLinkControl,
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     onArchivePromptAction: (HikeArchivePromptAction) -> Unit,
@@ -376,8 +381,10 @@ private fun HikeDetailDialogs(
 ) {
     val hike = uiState.hike
     if (uiState.showDeleteDialog && hike != null) {
+        val linkState by link.state.collectAsStateWithLifecycle()
         DeleteHikeConfirmationDialog(
             hikeTitle = hike.displayTitle,
+            hasLink = linkState.hasLink,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
         )
@@ -429,6 +436,7 @@ private data class DetailListCallbacks(
     val onZoomToRoute: () -> Unit,
     val onShareAction: (HikeShareAction) -> Unit,
     val watchSend: HikeWatchSendControl,
+    val link: HikeLinkControl,
     val onOpenOfflineDialog: () -> Unit,
     val onDeleteKeptTiles: () -> Unit,
     val onOpenRouteStyle: () -> Unit,
@@ -547,7 +555,9 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
             canSharePicture = latestWalkId != null,
             onSharePicture = { latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } },
-            watchSend = callbacks.watchSend
+            watchSend = callbacks.watchSend,
+            canShareLink = hike.route.size > 1,
+            link = callbacks.link
         )
     }
     item(key = "follow_trail") {

@@ -54,7 +54,7 @@ private fun EntryProviderScope<NavKey>.registerPlaceDetailEntries(navigator: Ope
             onAdded = { newPlaceId -> navigator.replaceTop(HikePlaceDetailRoute(route.hikeId, newPlaceId)) },
             onCancel = { navigator.pop() },
             isBackRequested = navigator.backRequestedOn == route,
-            onBackRequestTaken = navigator::onBackRequestTaken
+            onBackRequestTaken = { navigator.onBackRequestTaken(route) }
         )
     }
 }

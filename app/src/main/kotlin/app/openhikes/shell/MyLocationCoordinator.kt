@@ -4,10 +4,12 @@ import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MyLocationPolicy
 import app.openhikes.core.model.MyLocationTapOutcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,14 +48,17 @@ internal class MyLocationCoordinator(
     private val permissionRequestState = MutableStateFlow<Long?>(null)
     private val showDeniedNoticeState = MutableStateFlow(false)
     private var lastPermissionToken = 0L
+    private val firstShown = CompletableDeferred<GeoCoordinate>()
 
-    val hikerPosition: StateFlow<HikerPosition?> = hikerPositionFeed.position.stateIn(
-        scope = scope,
-        // Forget the last position once the feed stops, so returning to the app never draws or
-        // follows a dot from before the hiker left; the feed decides afresh what is current.
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS, replayExpirationMillis = 0L),
-        initialValue = null
-    )
+    val hikerPosition: StateFlow<HikerPosition?> = hikerPositionFeed.position
+        .onEach { position -> position?.let { firstShown.complete(it.coordinate) } }
+        .stateIn(
+            scope = scope,
+            // Forget the last position once the feed stops, so returning to the app never draws or
+            // follows a dot from before the hiker left; the feed decides afresh what is current.
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS, replayExpirationMillis = 0L),
+            initialValue = null
+        )
 
     val trackingMode: StateFlow<HikerTrackingMode> = combine(
         requestedModeState,
@@ -88,6 +94,12 @@ internal class MyLocationCoordinator(
             }
         }
     }
+
+    /**
+     * The first place the map shows the hiker at, whenever that is. Unlike collecting [hikerPosition],
+     * waiting for it turns no sensor on: it comes only while the map is on screen and listens.
+     */
+    suspend fun firstShownPosition(): GeoCoordinate = firstShown.await()
 
     fun onButtonTap() {
         locationFeed.refreshPermissionStatus()

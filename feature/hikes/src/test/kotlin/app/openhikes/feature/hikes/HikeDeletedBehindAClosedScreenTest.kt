@@ -22,6 +22,7 @@ import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
+import app.openhikes.core.testing.android.FakeHikeLinkRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -98,6 +99,7 @@ class HikeDeletedBehindAClosedScreenTest {
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
         mapFocusGate = MapFocusGate(),
+        hikeLinks = FakeHikeLinkRepository(),
         importLandings = GpxImportLandings(),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         savedState = SavedStateHandle()
@@ -127,6 +129,7 @@ class HikeDeletedBehindAClosedScreenTest {
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),
+        hikeLinks = FakeHikeLinkRepository(),
         watchTrailSender = FakeWatchTrailSender()
     )
 }

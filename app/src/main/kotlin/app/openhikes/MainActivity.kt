@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.MutableCreationExtras
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.HikeHealthExport
+import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderActionHandler
@@ -27,6 +28,7 @@ import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderLanding
 import app.openhikes.core.location.HikeWeatherSync
 import app.openhikes.core.location.InterruptedHikeNotice
+import app.openhikes.core.location.LocationsKeptOnPhone
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
@@ -92,6 +94,9 @@ class MainActivity : ComponentActivity() {
     lateinit var hikeWeatherSync: HikeWeatherSync
 
     @Inject
+    lateinit var locationsKeptOnPhone: LocationsKeptOnPhone
+
+    @Inject
     lateinit var hikeReminderController: HikeReminderController
 
     @Inject
@@ -115,6 +120,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var hikeHealthExport: HikeHealthExport
+
+    @Inject
+    lateinit var hikeLinks: HikeLinkRepository
 
     @Inject
     lateinit var recordingCommandCoordinator: QuickSettingsRecordingCoordinator
@@ -220,11 +228,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        locationsKeptOnPhone.onAppForegrounded()
         trailWalkController.onAppForegrounded()
         hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        hikeLinks.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()
@@ -236,6 +246,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            locationsKeptOnPhone.onAppBackgrounded()
             trailWalkController.onAppBackgrounded()
             interruptedHikeNotice.onAppBackgrounded()
         }

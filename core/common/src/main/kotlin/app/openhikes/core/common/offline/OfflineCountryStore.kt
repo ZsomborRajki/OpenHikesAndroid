@@ -38,7 +38,8 @@ sealed interface OfflineStoreList<out T> {
 class OfflineCountryStore(
     val directory: File,
     private val syncFile: (File) -> Unit = ::syncToDisk,
-    private val syncDirectory: (File) -> Unit = ::syncDirectory
+    private val syncDirectory: (File) -> Unit = ::syncDirectory,
+    private val usableBytes: (File) -> Long = File::getUsableSpace
 ) {
     val stagingDirectory: File = File(directory, STAGING_DIR_NAME)
     val indexFile: File = File(directory, INDEX_FILE_NAME)
@@ -200,17 +201,33 @@ class OfflineCountryStore(
         sweepFolder(stagingDirectory, keptStaged)
     }
 
-    fun availableBytes(): Long? {
-        if (!directory.exists()) {
-            runCatching { ensureDirectory(directory) }
-        }
-        val usable = directory.usableSpace
-        return usable.takeIf { it > 0L }
+    /** Whether a download that has [byteCount] bytes to write may start. */
+    fun hasRoomToStart(byteCount: Long): Boolean = hasRoomFor(byteCount, SPARE_BYTES)
+
+    /** Whether a download of [files] under way may go on: what they still lack fits, if they lack anything. */
+    fun hasRoomToGoOn(files: List<OfflineCountryFile>): Boolean {
+        val bytesToWrite = files.filterNot { stagedFileFor(it).length() == it.byteCount }
+            .sumOf { (it.byteCount - partialFileFor(it).length()).coerceAtLeast(0L) }
+        return bytesToWrite == 0L || hasRoomFor(bytesToWrite, SPARE_BYTES_UNDER_WAY)
+    }
+
+    /** Where the folder cannot be made there is nothing to ask, and the write itself has to tell. */
+    private fun hasRoomFor(byteCount: Long, spareBytes: Long): Boolean {
+        runCatching { ensureDirectory(directory) }
+        return !directory.isDirectory || usableBytes(directory) >= byteCount + spareBytes
     }
 
     companion object {
         const val DIRECTORY_NAME = "OfflineCountries"
+
+        /** What a download leaves free on the phone, or it does not start. */
         const val SPARE_BYTES = 500L * 1024L * 1024L
+
+        /**
+         * What a download under way leaves free, or it goes no further. Less than [SPARE_BYTES], so one
+         * that just fit when it started is not stopped by the little the phone wrote meanwhile.
+         */
+        const val SPARE_BYTES_UNDER_WAY = SPARE_BYTES / 2
         private const val STAGING_DIR_NAME = "Staging"
         private const val INDEX_FILE_NAME = "index.json"
         private const val PENDING_FILE_NAME = "pending.json"

@@ -33,11 +33,14 @@ object OpenHikesMigrations {
     /** The portable version that began recording how many points a hike's raw trace holds. */
     internal const val PORTABLE_RAW_TRACE_COUNT_VERSION = 10
 
+    /** The device-local version that began keeping the links hikes were shared by. */
+    internal const val LOCAL_HIKE_LINKS_VERSION = 5
+
     /** Portable library migrations, oldest first. */
     val portable: List<Migration> = listOf(PortableMigration9To10)
 
     /** Device-local migrations, oldest first. */
-    val local: List<Migration> = emptyList()
+    val local: List<Migration> = listOf(LocalMigration4To5)
 }
 
 /**
@@ -51,5 +54,20 @@ internal object PortableMigration9To10 : Migration(
 ) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE hikes ADD COLUMN raw_route_point_count INTEGER")
+    }
+}
+
+/** Version 5 adds the links this device shared hikes by, of which an older version made none. */
+internal object LocalMigration4To5 : Migration(
+    OpenHikesMigrations.LOCAL_FROZEN_VERSION,
+    OpenHikesMigrations.LOCAL_HIKE_LINKS_VERSION
+) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `hike_links` (`link_key` TEXT NOT NULL, `hike_id` TEXT NOT NULL, " +
+                "`digest` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `is_confirmed` INTEGER NOT NULL, " +
+                "`is_stopping` INTEGER NOT NULL, PRIMARY KEY(`link_key`))"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_hike_links_hike_id` ON `hike_links` (`hike_id`)")
     }
 }

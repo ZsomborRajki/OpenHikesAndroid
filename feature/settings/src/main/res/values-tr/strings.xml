@@ -132,11 +132,13 @@
     <string name="settings_backup_error_write">Yedek kaydedilemedi. Seçtiğiniz yerde boş alan olduğundan emin olup yeniden deneyin.</string>
     <string name="settings_backup_error_too_large">Kitaplığınız tek bir yedek dosyasına sığmayacak kadar büyük. Her yürüyüşü kendi sayfasından kaydedin veya ihtiyacınız olmayanları kaldırıp yeniden deneyin.</string>
     <string name="settings_backup_error_unreadable_route">Kayıtlı yürüyüşlerinizden birinin (“%1$s”) rotası hasarlı olduğundan kitaplığınız yedeklenemedi. Kayıtlı yürüyüşlerinize dokunulmadı. Sorunsuz yürüyüşleri kendi sayfalarından kaydedin veya hasarlı yürüyüşü kaldırıp yeniden deneyin.</string>
+    <string name="settings_backup_error_no_file_picker">Dosya seçici açılamadı. Bu telefonda kapalı olabilir. Yedek oluşturulmadı.</string>
     <string name="settings_restore_error_not_backup">Bu dosya bir OpenHikes kitaplık yedeği değil.</string>
     <string name="settings_restore_error_newer">Bu yedek OpenHikes’ın daha yeni bir sürümünden. Uygulamayı güncelleyip yeniden deneyin.</string>
     <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>
     <string name="settings_restore_error_unreadable">Bu yedek okunamadı. Hasarlı veya eksik olabilir.</string>
     <string name="settings_restore_error_save">Geri yüklenen yürüyüşlerin hepsi kaydedilemedi. Kullanılabilir depolamayı kontrol edip kalanları eklemek için yeniden geri yükleyin.</string>
+    <string name="settings_restore_error_no_file_picker">Dosya seçici açılamadı. Bu telefonda kapalı olabilir. Hiçbir şey geri yüklenmedi.</string>
     <string name="settings_backup_keep_open">Bitene kadar OpenHikes’ı açık tutun.</string>
     <string name="settings_backup_interrupted_title">Yedekleme tamamlanmadı</string>
     <string name="settings_restore_interrupted_title">Geri yükleme tamamlanmadı</string>

@@ -21,6 +21,7 @@ import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkEndPromptState
+import app.openhikes.core.ui.navigation.HoldsBackRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +35,9 @@ import kotlinx.coroutines.launch
  * navigation outcomes for the adaptive shell.
  *
  * A recording the hiker saves from the capsule's name question, and a walk its *End and Save Hike*
- * kept once it covered its trail, ask [appReviewPrompt] for the store's rating prompt.
+ * kept once it covered its trail, ask [appReviewPrompt] for the store's rating prompt. An open form
+ * outlasts the activity it was opened during and may put up a question at any moment, such as a photo
+ * that could not be attached, so nothing is asked while there is one ([onScreensShown]), or later.
  */
 @Suppress("TooManyFunctions")
 internal class MapActivityCapsuleCoordinator(
@@ -49,11 +52,17 @@ internal class MapActivityCapsuleCoordinator(
     private val endingEventState = MutableStateFlow<ActivityEndingEvent?>(null)
     private var isSettlingRecordingStop: Boolean = false
     private var nextEndingToken: Long = 1L
+    private var isFormOpen: Boolean = false
 
     val recordingPrompt: StateFlow<RecordingStopPromptState> = recordingPromptState.asStateFlow()
     val walkPrompt: StateFlow<WalkEndPromptState> = walkPromptState.asStateFlow()
     val walkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> = walkPermissionIssueState.asStateFlow()
     val endingEvent: StateFlow<ActivityEndingEvent?> = endingEventState.asStateFlow()
+
+    /** The shell shows [screens] now, the open ones that are covered included. */
+    fun onScreensShown(screens: List<Any>) {
+        isFormOpen = screens.any { it is HoldsBackRoute }
+    }
 
     fun onStopRequested(controls: MapActivityCapsuleControls) {
         when (controls.activity) {
@@ -86,7 +95,7 @@ internal class MapActivityCapsuleCoordinator(
             ).onSuccess { saved ->
                 recordingController.consumeCompletedSave(saved.id)
                 emitEnding(ActivityEnding.RecordingSaved(saved.id))
-                appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
+                if (!isFormOpen) appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
             }.onFailure { error ->
                 // Kept for a launch that can open the library: no hike to open, and no rating asked
                 // after a Save that saved nothing yet.
@@ -125,7 +134,7 @@ internal class MapActivityCapsuleCoordinator(
                 is TrailWalkEnd.Kept -> {
                     trailWalkController.consumeLastEndedWalk(end.walk.id)
                     emitEnding(ActivityEnding.WalkKept(end.walk.hikeId, end.walk.id))
-                    appReviewPrompt.walkWasEndedAndSaved(end.walk)
+                    if (!isFormOpen) appReviewPrompt.walkWasEndedAndSaved(end.walk)
                 }
                 TrailWalkEnd.Discarded,
                 TrailWalkEnd.Stale -> Unit

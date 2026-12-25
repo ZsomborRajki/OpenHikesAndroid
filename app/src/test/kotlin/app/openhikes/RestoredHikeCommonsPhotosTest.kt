@@ -11,6 +11,7 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.HikeCommonsPhotoSearch
+import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LibraryBackupRepository
@@ -116,6 +117,8 @@ class RestoredHikeCommonsPhotosTest {
     lateinit var applicationScope: CoroutineScope
 
     @Inject lateinit var watchTrailSender: WatchTrailSender
+
+    @Inject lateinit var hikeLinks: HikeLinkRepository
 
     @Inject lateinit var photoPinWords: PhotoPinWords
 
@@ -252,6 +255,7 @@ class RestoredHikeCommonsPhotosTest {
             // On the main looper, which this test idles, so nothing the screen reads is still in flight.
             defaultDispatcher = Dispatchers.Main,
             applicationScope = applicationScope,
+            hikeLinks = hikeLinks,
             watchTrailSender = watchTrailSender,
             photoPinWords = photoPinWords,
             appReviewPrompt = appReviewPrompt,

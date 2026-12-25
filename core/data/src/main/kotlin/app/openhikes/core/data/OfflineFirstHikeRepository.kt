@@ -241,7 +241,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
         creditWording = ResourcePhotoCreditWording(context),
-        archiveStagingDir = { File(context.cacheDir, ARCHIVE_STAGING_DIR) },
+        stagingManager = photoStagingManager,
         archiveLimits = { singleHikeArchiveLimits },
         buildSearchPlan = { route, walks -> buildPhotoSearchPlan(route, walks) }
     )
@@ -832,7 +832,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()
 
-    override suspend fun reclaimOrphanedPhotos(): Result<Int> = hikePhotoImportStore.reclaimOrphanedPhotos()
+    override suspend fun reclaimOrphanedPhotos(): Result<Int> {
+        gpxSaveSnapshots.sweepExpired()
+        return hikePhotoImportStore.reclaimOrphanedPhotos()
+    }
 
     override suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> =
         libraryMetricsStore.saveCustomHikeOrder(orderedIds)
@@ -896,6 +899,3 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         return importedId
     }
 }
-
-/** The cache folder a Save to Files stages a hike's photo archive in before writing the file. */
-private const val ARCHIVE_STAGING_DIR = "hike_archive_staging"

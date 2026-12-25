@@ -27,12 +27,16 @@ data class HikeLibraryUiState(
     val walkedPhase: TrailWalkPhase? = null,
     val isImporting: Boolean = false,
     val importError: GpxImportFailure? = null,
+    /** How often *Import GPX* has opened no file picker since one last did or this was dismissed. */
+    val importPickerFailures: Int = 0,
     val importReport: GpxImportReport? = null,
     val importProgress: GpxImportProgress? = null,
     val importSummary: GpxImportBatchSummary? = null,
     val trackChoice: GpxTrackChoiceState? = null,
     val actionError: String? = null,
     val pendingDeleteHike: HikeSummary? = null,
+    /** Whether [pendingDeleteHike] has a link that deleting it stops. */
+    val pendingDeleteHasLink: Boolean = false,
     /** Whether the library has been read. Until then, that no hike is here says nothing about it. */
     val isLoaded: Boolean = true,
     /** This launch could not open the saved hikes, so what is not here is not gone. */

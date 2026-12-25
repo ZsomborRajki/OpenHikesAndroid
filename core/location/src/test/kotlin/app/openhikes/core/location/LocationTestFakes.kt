@@ -46,6 +46,7 @@ import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +88,11 @@ internal class LocalFakeLocationFeed(clock: OpenHikesClock) : LocationFeed {
     fun setPermission(status: LocationPermissionStatus) {
         permissionFlow.value = status
     }
+
+    /** Whether [fixes] have to stay on the phone, as those of an arrival being confirmed do. */
+    var fixesAreKeptOnPhone: Boolean = false
+
+    override fun mayLeavePhone(fix: LocationFix): Boolean = !fixesAreKeptOnPhone
 
     suspend fun emitFix(fix: LocationFix) {
         fixesFlow.emit(switch.marked(fix))
@@ -1039,3 +1045,7 @@ internal class FakeJunctionSpeechBackendFactory(
         return created
     }
 }
+
+/** The gate as a hiker who never turned *Background Trail Tracking* on has it: it holds nothing back. */
+internal fun nothingKeptOnPhone(clock: OpenHikesClock, scope: CoroutineScope): LocationsKeptOnPhone =
+    LocationsKeptOnPhone(LocalFakeUserSettingsRepository(), clock, scope)

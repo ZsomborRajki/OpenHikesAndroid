@@ -42,6 +42,11 @@ import kotlinx.coroutines.withContext
  * over and unmetered Wi-Fi is there. A run that comes sooner, because the process died before
  * WorkManager heard how the last one ended, hands over to that try. Every run asks the network policy
  * before it transfers anything.
+ *
+ * A full phone is never tried again by itself, and what came down stays for the hiker's Try Again.
+ * Every run asks whether the rest still fits before it transfers anything, so that a download does not
+ * take the last of a phone that has filled up since it started, which a recording may need. Where the
+ * phone fills up during a run, the write that finds no room says so ([isOutOfStorage]).
  */
 @Singleton
 internal class OfflineCountryDownloadExecutor @Inject constructor(
@@ -165,11 +170,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             else -> {
                 val active = (resumed as PendingTransitionResult.Committed).download
                 if (active.files.isEmpty()) {
-                    if (callbacks.failDownload(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)) {
-                        OfflineDownloadExecutionResult.FAILED
-                    } else {
-                        OfflineDownloadExecutionResult.CANCELLED
-                    }
+                    callbacks.fail(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)
                 } else {
                     executeTransfersAndInstall(countryId, active, callbacks)
                 }
@@ -230,14 +231,13 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
 
             unsyncedFiles.isNotEmpty() -> {
                 val syncedFiles = files - unsyncedFiles.toSet()
-                val hasFailed = callbacks.failDownload(
+                callbacks.fail(
                     countryId = countryId,
                     attemptId = download.attemptId,
                     failure = OfflineDownloadFailure.SPACE,
                     writtenBytes = syncedFiles.sumOf { it.byteCount },
                     stagedRoles = syncedFiles.map { it.role }.toSet()
                 )
-                if (hasFailed) OfflineDownloadExecutionResult.FAILED else OfflineDownloadExecutionResult.CANCELLED
             }
 
             else -> callbacks.installAndCommit(
@@ -306,6 +306,15 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
     ): OfflineDownloadExecutionResult? {
         val files = download.files
         val progress = initializeTransferProgress(download.attemptId, files)
+        if (!withContext(ioDispatcher) { store.hasRoomToGoOn(files) }) {
+            return callbacks.fail(
+                countryId = countryId,
+                attemptId = progress.attemptId,
+                failure = OfflineDownloadFailure.SPACE,
+                writtenBytes = progress.bytesByRole.values.sum(),
+                stagedRoles = progress.stagedRoles.toSet()
+            )
+        }
         var interruption: OfflineDownloadExecutionResult? = null
         for (file in files.filterNot { it.role in progress.stagedRoles }) {
             interruption = transferOneFile(countryId, file, progress, callbacks)
@@ -409,7 +418,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 } else {
                     null
                 }
-                pause ?: retryOrFailConnection(countryId, progress, callbacks, ex as? OfflineConnectionException)
+                pause ?: retryOrFail(countryId, progress, callbacks, ex)
             }
         }
     }
@@ -511,28 +520,29 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 ) ?: if (advancedThisFile || completedEarlierFileBeforeBudget) {
                     continueSliceOrCancelled(countryId, progress, callbacks)
                 } else {
-                    retryOrFailConnection(countryId, progress, callbacks)
+                    retryOrFail(countryId, progress, callbacks)
                 }
 
                 advancedThisFile -> continueSliceOrCancelled(countryId, progress, callbacks)
-                else -> retryOrFailConnection(countryId, progress, callbacks)
+                else -> retryOrFail(countryId, progress, callbacks)
             }
         }
     }
 
     /**
      * Ends the run where no more can be transferred: with another try planned when [error] can pass
-     * by itself and tries are left, and failed otherwise.
+     * by itself and tries are left, and failed otherwise, for space if that is what a write found
+     * missing.
      */
-    private suspend fun retryOrFailConnection(
+    private suspend fun retryOrFail(
         countryId: String,
         progress: TransferProgress,
         callbacks: Callbacks,
-        error: OfflineConnectionException? = null
+        error: IOException? = null
     ): OfflineDownloadExecutionResult {
         val writtenBytes = progress.bytesByRole.values.sum()
         val stagedRoles = progress.stagedRoles.toSet()
-        val retry = error?.let {
+        val retry = (error as? OfflineConnectionException)?.let {
             OfflineConnectionRetry.next(
                 previous = callbacks.currentDownload(countryId)?.connectionRetry,
                 writtenBytes = writtenBytes,
@@ -544,8 +554,8 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 )
             )
         }
-        return when {
-            retry != null -> callbacks.commitPendingPhase(
+        return if (retry != null) {
+            callbacks.commitPendingPhase(
                 countryId = countryId,
                 attemptId = progress.attemptId,
                 targetPhase = OfflineDownloadPhase.RETRYING,
@@ -553,16 +563,15 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 stagedRoles = stagedRoles,
                 connectionRetry = retry
             ).asResult(committed = OfflineDownloadExecutionResult.RETRY_CONNECTION)
-
-            callbacks.failDownload(
+        } else {
+            val isOutOfRoom = error !is OfflineConnectionException && error?.isOutOfStorage() == true
+            callbacks.fail(
                 countryId = countryId,
                 attemptId = progress.attemptId,
-                failure = OfflineDownloadFailure.CONNECTION,
+                failure = if (isOutOfRoom) OfflineDownloadFailure.SPACE else OfflineDownloadFailure.CONNECTION,
                 writtenBytes = writtenBytes,
                 stagedRoles = stagedRoles
-            ) -> OfflineDownloadExecutionResult.FAILED
-
-            else -> OfflineDownloadExecutionResult.CANCELLED
+            )
         }
     }
 
@@ -628,6 +637,18 @@ private fun OfflineCountryStore.bytesOnDisk(file: OfflineCountryFile): Long {
     if (staged.isFile && staged.length() == file.byteCount) return file.byteCount
     val part = partialFileFor(file)
     return if (part.isFile && part.length() in 1L until file.byteCount) part.length() else 0L
+}
+
+private suspend fun OfflineCountryDownloadExecutor.Callbacks.fail(
+    countryId: String,
+    attemptId: Long,
+    failure: OfflineDownloadFailure,
+    writtenBytes: Long? = null,
+    stagedRoles: Set<OfflineFileRole>? = null
+): OfflineDownloadExecutionResult = if (failDownload(countryId, attemptId, failure, writtenBytes, stagedRoles)) {
+    OfflineDownloadExecutionResult.FAILED
+} else {
+    OfflineDownloadExecutionResult.CANCELLED
 }
 
 private fun OfflineCountryDownloadExecutor.PendingTransitionResult.asResult(

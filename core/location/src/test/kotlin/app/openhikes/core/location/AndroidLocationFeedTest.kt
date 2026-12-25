@@ -55,6 +55,10 @@ class AndroidLocationFeedTest {
         }
     )
 
+    /** Its background scope is the privacy gate's, and ends with the test. */
+    private val testScope = TestScope(UnconfinedTestDispatcher())
+    private val keptOnPhone = nothingKeptOnPhone(clock, testScope.backgroundScope)
+
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -63,11 +67,11 @@ class AndroidLocationFeedTest {
         val manager = context.getSystemService(LocationManager::class.java)
         shadowLocationManager = Shadows.shadowOf(manager)
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
-        feed = AndroidLocationFeed(context, clock)
+        feed = AndroidLocationFeed(context, clock, keptOnPhone)
     }
 
     @Test
-    fun activeProfilesDeliverTimedStationarySamplesWhileAutoPausedAppliesDistanceFilter() = runTest {
+    fun activeProfilesDeliverTimedStationarySamplesWhileAutoPausedAppliesDistanceFilter() = testScope.runTest {
         val collected = mutableListOf<LocationFix>()
         val collectJob = feed.fixes
             .onEach { collected.add(it) }
@@ -100,7 +104,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun presentButDisabledProvidersWaitForLocationWhileAnEnabledOneRegistersAndWaitsForAFix() = runTest {
+    fun presentButDisabledProvidersWaitForLocationWhileAnEnabledOneRegistersAndWaitsForAFix() = testScope.runTest {
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
         shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, false)
         val collected = mutableListOf<LocationFix>()
@@ -127,7 +131,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun aProfileChangeWithLocationOffKeepsTheRequestAndFixesComeOnceItIsBackOn() = runTest {
+    fun aProfileChangeWithLocationOffKeepsTheRequestAndFixesComeOnceItIsBackOn() = testScope.runTest {
         val collected = mutableListOf<LocationFix>()
         val collectJob = feed.fixes
             .onEach { collected.add(it) }
@@ -154,7 +158,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun theSwitchIsSeenWhileUpdatesRunAndIsNobodysBusinessOnceTheyEnd() {
+    fun theSwitchIsSeenWhileUpdatesRunAndIsNobodysBusinessOnceTheyEnd() = testScope.runTest {
         feed.startUpdates(RecordingEnergyProfile.Precise)
         assertThat(feed.isLocationOff.value).isFalse()
 
@@ -169,7 +173,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun locationTurnedOnWhileItIsAskedForIsSeenThoughAndroidSaysNothingOfIt() {
+    fun locationTurnedOnWhileItIsAskedForIsSeenThoughAndroidSaysNothingOfIt() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER, isEnabled = false)
         registrar.onRequested = { registrar.isEnabled = true }
         val seamFeed = feedOver(registrar)
@@ -181,7 +185,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun aNewFixSaysThatLocationIsOnThoughAndroidNeverDid() {
+    fun aNewFixSaysThatLocationIsOnThoughAndroidNeverDid() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
         val seamFeed = feedOver(registrar)
         seamFeed.startUpdates(RecordingEnergyProfile.Precise)
@@ -202,7 +206,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun aLateOrRepeatedWordThatLocationWentOffIsNotTakenWhenItIsOn() {
+    fun aLateOrRepeatedWordThatLocationWentOffIsNotTakenWhenItIsOn() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
         val seamFeed = feedOver(registrar)
         seamFeed.startUpdates(RecordingEnergyProfile.Precise)
@@ -214,7 +218,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun locationBackThroughAnotherProviderIsSeenByItsBroadcastAndListenedTo() = runTest {
+    fun locationBackThroughAnotherProviderIsSeenByItsBroadcastAndListenedTo() = testScope.runTest {
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
         shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, false)
         val collected = mutableListOf<LocationFix>()
@@ -241,11 +245,12 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun updatesWithAnEndAreEndedByThePlatformInTheTimeThatIsLeft() {
+    fun updatesWithAnEndAreEndedByThePlatformInTheTimeThatIsLeft() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = keptOnPhone,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -263,11 +268,12 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun missingProviderReturnsUnavailableWithoutPublishingProfileOrGhostListener() {
+    fun missingProviderReturnsUnavailableWithoutPublishingProfileOrGhostListener() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = null)
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = keptOnPhone,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -280,7 +286,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun permissionRevokedAtRegistrationReturnsPermissionDeniedWithoutPublishingProfileOrGhostListener() {
+    fun permissionRevokedAtRegistrationReturnsPermissionDeniedWithoutProfileOrGhostListener() = testScope.runTest {
         var permission = LocationPermissionStatus.GRANTED_FINE
         val registrar = FakeLocationUpdateRegistrar(
             provider = LocationManager.GPS_PROVIDER,
@@ -292,6 +298,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = keptOnPhone,
             registrar = registrar,
             permissionReader = { permission }
         )
@@ -304,11 +311,12 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun providerDisappearingDuringProfileReplacementRemovesOldListenerAndClearsProfile() {
+    fun providerDisappearingDuringProfileReplacementRemovesOldListenerAndClearsProfile() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = LocationManager.GPS_PROVIDER)
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = keptOnPhone,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -329,11 +337,12 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun successfulRetryAfterFailureRegistersSingleListenerAndPreservesRequestParameters() = runTest {
+    fun successfulRetryAfterFailureRegistersSingleListenerAndPreservesRequestParameters() = testScope.runTest {
         val registrar = FakeLocationUpdateRegistrar(provider = null)
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = keptOnPhone,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -381,7 +390,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun aFreshFixIsKeptHoweverFarTheSatellitesTimeIsFromThePhones() = runTest {
+    fun aFreshFixIsKeptHoweverFarTheSatellitesTimeIsFromThePhones() = testScope.runTest {
         for (secondsApart in listOf(-600L, -6L, 31L, 600L)) {
             val fix = deliver(satelliteTimeMillis = phoneTime.minusSeconds(secondsApart).toEpochMilli())
 
@@ -392,7 +401,7 @@ class AndroidLocationFeedTest {
     }
 
     @Test
-    fun aFixThatIsOldByElapsedRealtimeIsRefusedThoughItsSatelliteTimeIsThePhones() = runTest {
+    fun aFixThatIsOldByElapsedRealtimeIsRefusedThoughItsSatelliteTimeIsThePhones() = testScope.runTest {
         val fix = deliver(satelliteTimeMillis = phoneTime.toEpochMilli(), age = Duration.ofSeconds(31))
 
         assertThat(isAccepted(fix)).isFalse()
@@ -410,6 +419,7 @@ class AndroidLocationFeedTest {
         val seamFeed = AndroidLocationFeed(
             context = context,
             clock = clock,
+            keptOnPhone = keptOnPhone,
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -451,6 +461,7 @@ class AndroidLocationFeedTest {
     private fun feedOver(registrar: LocationUpdateRegistrar) = AndroidLocationFeed(
         context = context,
         clock = clock,
+        keptOnPhone = keptOnPhone,
         registrar = registrar,
         permissionReader = { LocationPermissionStatus.GRANTED_FINE }
     )
