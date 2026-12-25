@@ -358,7 +358,10 @@ decision diverges them:
     counted, and named in the import’s report, and so is one over 64 MiB, for
     which iOS has no limit. The reader’s other bounds (`HikeArchiveLimits`:
     entries, photos, the GPX, and 2 GiB unpacked in all, skipped entries
-    included) refuse the whole archive.
+    included) refuse the whole archive. The photos are staged in
+    `cacheDir/hike_archive_import/`. What an import that Android ended left
+    there is deleted at the next launch, or by the next import if that comes
+    first, before any archive is staged (`PhotoStagingManager`).
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated

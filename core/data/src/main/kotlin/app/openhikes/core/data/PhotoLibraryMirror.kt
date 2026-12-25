@@ -9,9 +9,8 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.photos.PhotoAssetIdentity
 import app.openhikes.core.model.GeoCoordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,6 +33,7 @@ interface PhotoLibraryMirror {
 @Singleton
 internal class MediaStorePhotoLibraryMirror @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val stagingManager: PhotoStagingManager,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : PhotoLibraryMirror {
     override suspend fun saveCameraPhoto(
@@ -41,7 +41,7 @@ internal class MediaStorePhotoLibraryMirror @Inject constructor(
         capturedAtEpochMillis: Long,
         coordinate: GeoCoordinate?
     ): Result<String> = withContext(ioDispatcher) {
-        val tempFile = File(context.cacheDir, "mirror-${UUID.randomUUID()}.jpeg")
+        val tempFile = stagingManager.newGalleryCopyPath()
         try {
             tempFile.writeBytes(jpegBytes)
             PhotoMetadataCodec.stampCaptureMetadata(
@@ -77,6 +77,9 @@ internal class MediaStorePhotoLibraryMirror @Inject constructor(
             stream.use { output ->
                 output.write(bytes)
                 output.flush()
+                // Android takes the bytes before it has found room for them, and tells only a sync that
+                // there is none. On a device the resolver always wraps a descriptor.
+                (output as? FileOutputStream)?.fd?.sync()
             }
             val publishValues = ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
