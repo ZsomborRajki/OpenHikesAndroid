@@ -24,14 +24,9 @@ import androidx.compose.ui.window.DialogProperties
  * dialog window of its own over the whole app: the map, its chrome and the sheet or side panel
  * alike.
  *
- * Why a window and not a scrim and card drawn in the screen, as these once were (#393): a card
- * drawn in the screen shares the screen's window and its one focus system, so a hardware
- * keyboard, Tab or the arrow keys moved focus out of it to the map chrome behind, and a typed
- * space then pressed whatever it reached (in the sighting, a weather badge the map had then). That
- * scrim covered only the sheet or side panel it was drawn in, never the map beside it, and nothing drawn in a
- * sheet entry can hide the shell's chrome from TalkBack or Switch Access. A dialog window holds
- * keyboard focus while it is up, so a key it does not use goes nowhere, focus moves only among
- * its own controls, and the platform keeps accessibility services in it.
+ * The dialog window keeps keyboard focus and accessibility services among its own controls.
+ * This prevents a key press from activating map chrome behind the sheet and keeps the map
+ * out of reach of TalkBack and Switch Access while the question is open.
  *
  * What the in-screen version gave survives the window. The question's state is the caller's (a
  * view model's), so it outlasts rotation, unfolding and a resize from sheet to side panel, and

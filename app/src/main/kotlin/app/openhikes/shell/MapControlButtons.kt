@@ -49,9 +49,8 @@ private val RecordProgressStroke = 3.dp
  *
  * Map Modes is always offered. The compass appears only while the map is turned or tilted, its
  * needle pointing north, and zoom buttons are added on wide windows, where a mouse or trackpad is
- * likely. On phones pinch and
- * double-tap zoom the map, and the map itself offers zoom as accessibility actions, so the buttons
- * would only cover trail.
+ * likely. On phones, pinch and double-tap zoom the map, and the map offers zoom as accessibility
+ * actions, so buttons would only cover trail.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -98,7 +97,7 @@ internal fun MapSecondaryToolbar(
 }
 
 /**
- * Primary action over the map: starts (or returns to) recording a hike. Hidden while a recording
+ * The home map alone offers this button to start recording a hike. Hidden while a recording
  * is under way, when the activity capsule takes over. Tapped before the launch knows what the last
  * one left open, it shows that it is working, and says so, until the tap can be acted on.
  */

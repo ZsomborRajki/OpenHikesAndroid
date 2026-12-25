@@ -52,7 +52,7 @@ data class MapCommonsPhotoPinItem(
 
 /**
  * Floating *Search This Area* pill and optional dismissible notice banner shown over the map while
- * the Community tab is active.
+ * *Community trails* is on.
  */
 @Immutable
 data class MapCommunitySearchPillState(

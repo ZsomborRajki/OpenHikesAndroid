@@ -35,9 +35,8 @@ import org.maplibre.spatialk.geojson.Position
  * short from a tile as it reads it.
  *
  * **One feature for all the lines that look the same** ([MultiLineString]): a line's layers know it by
- * its networks alone. MapLibre Compose hands a tile over as GeoJSON text, held whole more than once as
- * it is written, and the tile over western Germany at zoom 6 was 7.2 million characters for 50,000
- * lines, two thirds of them the words around each line rather than its points. It is 1.6 million now.
+ * its networks alone. MapLibre Compose holds the whole tile as GeoJSON text several times while
+ * writing it, so grouping lines by network avoids repeating thousands of feature headers.
  *
  * **Signs stand where their square placed them** ([DrawnRouteSquare.waymarks]), one point feature a
  * sign: placed once for a square and a zoom, so every tile shows the same signs, and MapLibre draws

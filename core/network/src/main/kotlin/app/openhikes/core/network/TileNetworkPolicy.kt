@@ -316,7 +316,7 @@ internal class SystemNetworkStateTracker(private val publish: (TileNetworkCondit
 }
 
 /**
- * Only `NOT_METERED` makes a network unmetered, as before this policy was unified: a temporarily
+ * Only `NOT_METERED` makes a network unmetered. A temporarily
  * unmetered network is still metered for Data Saver and speculative downloads.
  */
 internal fun NetworkCapabilities.toObservedCapabilities(): ObservedNetworkCapabilities = ObservedNetworkCapabilities(

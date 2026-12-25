@@ -401,10 +401,7 @@ private fun PausedRouteLayer(route: MapRouteOverlay, lineColor: Color, widthDp: 
 
 /**
  * How the stretches a walk covered are drawn over its hike's line: in the hike's tint at full
- * strength, on a white casing, both sized from the line as drawn, as the iOS app sizes them. Fixed
- * widths were wider than a thin line but not than a thick one: once the line's outline turned white
- * over a dark map, a selected 4.5 dp line's 10 dp outline swallowed the 9 dp casing and the walked
- * stretches could not be told from the rest. At 2.6 times the line the casing stands clear of any
+ * strength, on a white casing. At 2.6 times the line width the casing stands clear of any
  * outline the line wears (at most 1 + 2/3 of it), black or white, and the stretch reads as a wider
  * line laid on the route.
  */

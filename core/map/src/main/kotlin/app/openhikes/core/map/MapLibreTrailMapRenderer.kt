@@ -133,7 +133,7 @@ internal fun resolveMapStylePlan(
             val rasterUrl = template?.takeIf { remoteAllowed }
             MapStylePlan(
                 // The same base as the OpenHikes maps, so switching between them keeps the style
-                // and only swaps layers, as it did before the OpenHikes maps named glyphs.
+                // and only swaps layers.
                 baseStyle = OpenHikesGlyphs.baseStyle,
                 remoteStyleId = style.id.takeIf { rasterUrl != null },
                 baseRasterTileUrl = rasterUrl,

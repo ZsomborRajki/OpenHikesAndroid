@@ -25,8 +25,8 @@ import org.maplibre.compose.resource.MapResourceRequest
  * figure tiles for OpenHikes Terrain and OpenHikes Terrain Dark under the `openhikes-relief://`
  * scheme.
  *
- * Works identically online and in `ForceOffline` mode by delegating directly to
- * [ReliefSquaresSource] and respecting [TileNetworkPolicy]. Provisional partial tiles on the border
+ * [ReliefSquaresSource] follows [TileNetworkPolicy]. Offline, a tile missing some squares draws
+ * immediately with what is available. Provisional partial tiles on the border
  * of downloaded countries are marked `mustRevalidate = true` with an expired timestamp so they
  * render without pinning incomplete terrain into MapLibre's ambient cache.
  *

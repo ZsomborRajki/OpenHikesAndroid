@@ -211,7 +211,7 @@ class StepCountLog(private val maximumSamples: Int = DEFAULT_MAXIMUM_SAMPLES) {
     companion object {
         const val THINNING_MILLIS = 5_000L
 
-        /** About 35 hours of steady walking at the thinned rate of two readings per five seconds. */
+        /** About 69 hours of steady walking at one retained reading per five seconds. */
         const val DEFAULT_MAXIMUM_SAMPLES = 50_000
     }
 }

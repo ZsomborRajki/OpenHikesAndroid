@@ -6,11 +6,8 @@ import kotlin.math.min
 /**
  * The stretches of a route one walk covered, for an elevation graph to tell from the rest.
  *
- * A walk's summary draws the trail's profile as the hike's own screen does and says on it which of
- * the trail was hiked: those stretches in the hike's colour and the rest in a muted gray. It is the
- * bar the summary used to draw under its percentage, laid along the profile, so a stretch left out
- * is seen for the climb it was: a walk that turned round before the climb and one that left out the
- * flat road back filled the same bar.
+ * The summary draws the stretches walked in the hike's color and the rest in muted gray.
+ * The profile shows which climbs the walk included, even when two walks covered the same percentage.
  *
  * [ranges] are the walk's own ([HikeWalk.coverage]), in meters from the start of the route, which is
  * the graph's x-axis. None draws the whole profile as left out, which is what a walk says of a

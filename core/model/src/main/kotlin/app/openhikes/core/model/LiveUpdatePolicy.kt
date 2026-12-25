@@ -52,7 +52,7 @@ sealed interface LiveUpdateActionTarget {
 }
 
 /**
- * Normalized Live Update payload shared between recording and future trail-following engines.
+ * Normalized Live Update payload shared between recording and trail following.
  */
 data class LiveUpdatePayload(
     val kind: LiveUpdateKind,
@@ -98,7 +98,8 @@ enum class LiveUpdateDecision {
 /**
  * Pure precedence and rate-limit arbiter for Live Updates:
  * - Recording always outranks trail following.
- * - Updates are throttled to at most once every 20 s or 25 m distance delta unless a state change occurs.
+ * - Routine updates wait at least 20 seconds between posts. They also require a change in progress,
+ *   elevation gain or title, or at least 25 m of distance change.
  * - Run state, control targets and clock availability change immediately, even without another fix.
  *   Repeated on/off-route changes have a 10 s floor.
  * - So does the start of a stopwatch on show that moved by [MINIMUM_TIMER_SHIFT_MILLIS] or more. While an outing
@@ -177,8 +178,8 @@ class LiveUpdateArbiter {
             previous.actionTarget != payload.actionTarget ||
             timerChanged(previous, payload) ||
             canPostFlip(routeFlipped, lastRouteFlipAtMillis, nowElapsedMillis)
-        val enoughTimeOrDistance = isDueByIntervalOrDistance(previous, payload, nowElapsedMillis)
-        return if (!bypassesThrottle && !enoughTimeOrDistance) {
+        val routineUpdateDue = isRoutineUpdateDue(previous, payload, nowElapsedMillis)
+        return if (!bypassesThrottle && !routineUpdateDue) {
             LiveUpdateDecision.SUPPRESS
         } else {
             recordPost(payload, nowElapsedMillis, routeFlipped = routeFlipped)
@@ -189,7 +190,7 @@ class LiveUpdateArbiter {
     private fun canPostFlip(flipped: Boolean, lastFlipAtMillis: Long?, nowElapsedMillis: Long): Boolean =
         flipped && (lastFlipAtMillis == null || (nowElapsedMillis - lastFlipAtMillis) >= MINIMUM_FLIP_INTERVAL_MILLIS)
 
-    private fun isDueByIntervalOrDistance(
+    private fun isRoutineUpdateDue(
         previous: LiveUpdatePayload,
         next: LiveUpdatePayload,
         nowElapsedMillis: Long

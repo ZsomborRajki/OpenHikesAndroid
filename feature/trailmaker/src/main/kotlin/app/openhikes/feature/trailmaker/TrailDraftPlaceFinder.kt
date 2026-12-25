@@ -23,8 +23,8 @@ import kotlinx.coroutines.withContext
  * Where Trail Maker's *Search This Area* asks, and where its pins and pill go: the place source
  * *Places Around Trail* already asks (place squares first, then Overpass under the app's network
  * policy), the map's place pins keyed by the deepest screen, the camera the area is read from, and,
- * with the *Photos* chip on, the Wikimedia Commons source the Community tab's map asks, with where
- * its downloads are kept.
+ * with the *Photos* chip on, the Wikimedia Commons source shared with *Community trails* and
+ * the directory for its downloads.
  */
 class TrailMakerPlaceSources @Inject constructor(
     val trailPointSource: TrailPointSource,

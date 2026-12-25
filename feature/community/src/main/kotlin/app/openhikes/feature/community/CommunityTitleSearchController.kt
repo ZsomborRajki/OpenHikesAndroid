@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates debounced and immediate OpenStreetMap trail-name searches around the latest settled
- * map viewport, whether or not the *Community* tab is open.
+ * map viewport, whether or not *Community trails* is on.
  *
  * Requests are deduplicated by [CommunityTitleRequest] (`normalizedTitle` + 25–50 km search circle):
  * - Same words over the same map reuse the standing complete answer.

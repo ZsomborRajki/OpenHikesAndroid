@@ -162,7 +162,7 @@ enum class SettingsCategory {
 data object RecordingRoute : OpenHikesRoute
 
 /**
- * Trail Maker destination pushed from the home map toolbar to draw a new trail on the live map.
+ * Opens Trail Maker from the *Make a trail* chip or a shortcut.
  */
 @Serializable
 data object TrailMakerRoute : HoldsBackRoute
@@ -184,7 +184,7 @@ data object MapModesRoute : OpenHikesRoute
 data class OfflineMapsRoute(val overMap: Boolean = true) : OpenHikesRoute
 
 /**
- * Curated community trail preview destination pushed from the Community tab or a map pin.
+ * A community trail opened from a listing or a map pin.
  */
 @Serializable
 data class CommunityTrailPreviewRoute(val listingId: String) : OpenHikesRoute

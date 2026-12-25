@@ -54,7 +54,7 @@ sealed interface HikingRouteSquaresAnswer {
  * Main-safe: everything is read on the injected IO dispatcher, never on a map render thread.
  */
 interface HikingRouteSquareDataSource {
-    /** Squares that just came into memory from the network, so tiles drawn empty without them can ask again. */
+    /** Squares now in memory, including stale disk copies after a network failure. Empty tiles can ask again. */
     val arrivals: Flow<Set<RouteSquare>>
 
     /**

@@ -19,9 +19,8 @@ data class TrailDraftSave(val hikeId: HikeId, val isDraftCleared: Boolean)
  * navigation pops and a reopened editor always awaits pending writes from the previous session
  * before reading the stored draft.
  *
- * Each write hands back the repository's result. Writes made while drawing are not awaited, and a
- * failure there stays quiet because the drawing is still on screen. Leaving the editor awaits its
- * own write with [writeAndAwait], so a refusal keeps Trail Maker open.
+ * Trail Maker awaits each draft write and holds Back if the drawing could not be stored.
+ * Leaving the editor also waits for [writeAndAwait], so a refusal keeps Trail Maker open.
  *
  * Saving the drawing as a hike is one of those writes too ([enqueueSave]). Android can end the
  * screen in the middle of one, and the hike and the drawing it was made from must not part then: a

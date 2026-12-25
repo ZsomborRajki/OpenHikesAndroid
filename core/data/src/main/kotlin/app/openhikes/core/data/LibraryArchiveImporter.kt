@@ -159,13 +159,13 @@ internal class LibraryArchiveImporter(
         }
     }
 
+    private enum class PhotoRestoreResult { WRITTEN, SKIPPED_MARKER, MISSING, INVALID }
+
     /**
      * Copies each staged original that is a real image into the photo store under its photo's id,
      * recording the extension its bytes prove. Expected originals whose file is absent or invalid
      * keep their metadata without a file and are counted separately from place-only markers.
      */
-    private enum class PhotoRestoreResult { WRITTEN, SKIPPED_MARKER, MISSING, INVALID }
-
     private suspend fun writePhotoOriginals(
         hike: ArchivedHike,
         staged: StagedArchiveHike,

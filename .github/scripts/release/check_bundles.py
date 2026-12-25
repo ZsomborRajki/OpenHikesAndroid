@@ -26,7 +26,7 @@ For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
 
 It rejects media and storage permissions since the apps use picker grants, and lists the other
 declared permissions that need a declaration in Play Console's App content
-before a release is reviewed (issue #301 tracks them). Those are reported, not failed.
+before a release is reviewed. See docs/google-play.md for the declarations.
 
 Prints a summary (to $GITHUB_STEP_SUMMARY on GitHub Actions) and exits non-zero on any failure.
 """
@@ -581,7 +581,7 @@ def main():
         for declaration, names in declarations_needed(permissions).items():
             for permission in names:
                 needed.setdefault(declaration, set()).add(f"{permission} ({form_factor})")
-    report.lines += ["", "### Play Console declarations these permissions need (issue #301)", ""]
+    report.lines += ["", "### Play Console declarations these permissions need (see docs/google-play.md)", ""]
     if needed:
         report.lines += ["| Declaration | Permissions |", "|---|---|"]
         for declaration in sorted(needed):
