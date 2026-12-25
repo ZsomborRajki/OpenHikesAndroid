@@ -58,6 +58,7 @@
     <string name="hikes_import_error_too_short">ルートを作るには少なくとも2点が必要です。</string>
     <string name="hikes_import_error_unreadable">このファイルを読み込めませんでした。.gpxファイルか、写真付きで共有されたハイキングであることを確認してください。</string>
     <string name="hikes_import_error_library_unavailable">保存済みのハイキングを開けなかったため、現在は読み込めません。ファイルは読み込まれていません。</string>
+    <string name="hikes_import_error_no_file_picker">ファイルの選択画面を開けませんでした。このスマートフォンでオフになっている可能性があります。ファイルは読み込まれていません。</string>
     <string name="hikes_error_dismiss">閉じる</string>
     <string name="hikes_open_gpx_failed_title">GPXファイルを読み込めませんでした</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>

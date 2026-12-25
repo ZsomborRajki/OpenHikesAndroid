@@ -65,6 +65,7 @@
     <string name="hikes_import_error_too_short">This hike needs at least two points to form a route.</string>
     <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes couldn’t open its saved hikes, so importing is off for now. Nothing was imported.</string>
+    <string name="hikes_import_error_no_file_picker">Couldn’t open the file picker. It may be turned off on this phone. Nothing was imported.</string>
     <string name="hikes_error_dismiss">Dismiss</string>
     <string name="hikes_open_gpx_failed_title">Couldn’t Import GPX File</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>

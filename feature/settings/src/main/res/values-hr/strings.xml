@@ -143,11 +143,13 @@
     <string name="settings_backup_error_write">Sigurnosnu kopiju nije moguće spremiti. Provjerite ima li odabrano mjesto prostora pa pokušajte ponovno.</string>
     <string name="settings_backup_error_too_large">Vaša biblioteka je prevelika za sigurnosnu kopiju u jednoj datoteci. Spremite pojedinačne ture s njihovih stranica ili uklonite ture koje vam ne trebaju pa pokušajte ponovno.</string>
     <string name="settings_backup_error_unreadable_route">Nije moguće izraditi sigurnosnu kopiju biblioteke jer jedna od vaših spremljenih tura, “%1$s”, ima oštećenu rutu. Vaše spremljene ture ostale su netaknute. Spremite ispravne ture s njihovih stranica ili uklonite oštećenu turu pa pokušajte ponovno.</string>
+    <string name="settings_backup_error_no_file_picker">Birač datoteka nije moguće otvoriti. Možda je isključen na ovom telefonu. Sigurnosna kopija nije izrađena.</string>
     <string name="settings_restore_error_not_backup">Ova datoteka nije sigurnosna kopija biblioteke OpenHikes.</string>
     <string name="settings_restore_error_newer">Ova sigurnosna kopija dolazi iz novije verzije aplikacije OpenHikes. Ažurirajte aplikaciju pa pokušajte ponovno.</string>
     <string name="settings_restore_error_too_large">Ova sigurnosna kopija je prevelika za vraćanje. Oslobodite prostor pa pokušajte ponovno.</string>
     <string name="settings_restore_error_unreadable">Ovu sigurnosnu kopiju nije moguće pročitati. Možda je oštećena ili nepotpuna.</string>
     <string name="settings_restore_error_save">Nije moguće spremiti sve vraćene ture. Provjerite slobodnu pohranu i ponovno pokrenite vraćanje da dodate ostatak.</string>
+    <string name="settings_restore_error_no_file_picker">Birač datoteka nije moguće otvoriti. Možda je isključen na ovom telefonu. Ništa nije vraćeno.</string>
     <string name="settings_backup_keep_open">Ostavite OpenHikes otvoren dok se ne završi.</string>
     <string name="settings_backup_interrupted_title">Sigurnosno kopiranje nije dovršeno</string>
     <string name="settings_restore_interrupted_title">Vraćanje nije dovršeno</string>
