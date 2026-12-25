@@ -380,17 +380,11 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
         HikeLibraryRoute(
             importRequested = scope.chips.importRequested,
             onImportRequestConsumed = scope.chips.onImportRequestConsumed,
-            searchQuery = "",
-            onSearchQueryChange = scope.onSearchQueryChange,
-            onClearSearch = scope.onClearSearch,
-            onSearchFocusChanged = scope.onSearchFocusChanged,
-            onOpenSettings = scope.onOpenSettings,
             onOpenTotals = scope.onOpenTotals,
             headerAction = scope.weatherChip,
             onOpenHike = scope.onOpenHike,
             onOpenWalk = scope.onOpenWalk,
             onHikeDeleted = scope.onHikeDeleted,
-            showSearchHeader = false,
             modifier = modifier
         )
     }

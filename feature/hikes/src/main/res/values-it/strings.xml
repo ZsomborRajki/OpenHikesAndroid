@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Cerca sentieri e luoghi</string>
-    <string name="hikes_search_clear_description">Cancella la ricerca</string>
-    <string name="hikes_settings_description">Impostazioni</string>
     <string name="hikes_import_gpx">Importa GPX</string>
     <string name="hikes_importing">Importazione del GPX…</string>
-    <string name="hikes_your_hikes_header">Le tue escursioni</string>
     <string name="hikes_sort_content_description">Ordina escursioni</string>
     <string name="hikes_sort_newest">Prima le più recenti</string>
     <string name="hikes_sort_alphabetical">Nome</string>
@@ -59,9 +55,6 @@
     </plurals>
     <string name="hikes_empty_title">Le tue escursioni restano su questo dispositivo</string>
     <string name="hikes_empty_body">Private, locali e pronte offline. Importa un sentiero GPX per vederne il percorso, il profilo altimetrico e le statistiche.</string>
-    <string name="hikes_search_no_results_title">Nessuna escursione salvata corrisponde a «%1$s»</string>
-    <string name="hikes_search_no_results_body">Prova con un altro nome o cancella la ricerca per vedere tutte le escursioni salvate.</string>
-    <string name="hikes_search_clear_button">Cancella la ricerca</string>
     <string name="hikes_import_error_multiple_tracks">Questo file GPX contiene più di una traccia.</string>
     <string name="hikes_import_error_no_usable_points">In questo file non sono stati trovati punti traccia utilizzabili.</string>
     <string name="hikes_import_error_too_large">Questo file è troppo grande per essere importato.</string>

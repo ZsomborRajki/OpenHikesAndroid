@@ -1,10 +1,8 @@
 package app.openhikes
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
@@ -13,15 +11,10 @@ import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
-import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.MapStyleId
-import app.openhikes.feature.hikes.HikeLibraryScreen
-import app.openhikes.feature.hikes.HikeLibraryUiState
-import app.openhikes.shell.HomeDockedHeader
 import app.openhikes.shell.MapCameraChromeState
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.OpenHikesShellContent
-import app.openhikes.shell.ShellHomeScope
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -129,36 +122,5 @@ private fun ShellPreviewHost(
                 homeContent = { scope -> PreviewHomeContent(scope) }
             )
         }
-    }
-}
-
-@Composable
-private fun PreviewHomeContent(scope: ShellHomeScope) {
-    Column {
-        if (scope.showsInlineSearch) {
-            HomeDockedHeader(
-                scope = scope,
-                showChips = true,
-                tipsStateFlow = remember { MutableStateFlow(FirstRunTipsState.Disabled) },
-                onDismissTip = {},
-                onClearSearch = scope.onClearSearch,
-                onSubmitSearch = {},
-                onSearchFocusChanged = scope.onSearchFocusChanged,
-                searchFocusRequester = remember { FocusRequester() }
-            )
-        }
-        HikeLibraryScreen(
-            uiState = HikeLibraryUiState(),
-            searchQuery = scope.searchQueryState.value,
-            showSearchHeader = false,
-            onSearchQueryChange = scope.onSearchQueryChange,
-            onClearSearch = scope.onClearSearch,
-            onSearchFocusChanged = scope.onSearchFocusChanged,
-            onOpenSettings = scope.onOpenSettings,
-            onOpenHike = scope.onOpenHike,
-            onRequestDelete = {},
-            onConfirmDelete = {},
-            onCancelDelete = {}
-        )
     }
 }

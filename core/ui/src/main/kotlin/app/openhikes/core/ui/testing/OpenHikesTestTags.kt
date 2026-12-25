@@ -111,7 +111,6 @@ object OpenHikesTestTags {
     const val LIBRARY_RECORD_HIGHEST = "library-record-highest"
     const val LIBRARY_RECORD_STEEPEST = "library-record-steepest"
     const val HIKE_EMPTY_STATE = "hike-empty-state"
-    const val HIKE_SEARCH_EMPTY_STATE = "hike-search-empty-state"
     const val HIKE_SEARCH_SECTION_HEADER = "hike-search-section-header"
     const val HIKE_DETAIL_SCREEN = "hike-detail-screen"
     const val HIKE_DETAIL_BACK = "hike-detail-back"

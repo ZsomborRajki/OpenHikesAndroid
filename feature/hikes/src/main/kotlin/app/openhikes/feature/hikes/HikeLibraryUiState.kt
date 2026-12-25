@@ -6,7 +6,6 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
-import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.model.TrailWalkPhase
@@ -98,6 +97,3 @@ data class GpxImportReport(
         private fun LeftOutPhotos.fitToShow() = copy(fileNames = fileNames.mapNotNull(::displayableFileName))
     }
 }
-
-internal fun filterHikes(hikes: List<HikeSummary>, searchQuery: String): List<HikeSummary> =
-    if (searchQuery.isBlank()) hikes else HikeSearch.rankHikes(hikes = hikes, query = searchQuery)

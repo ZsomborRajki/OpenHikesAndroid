@@ -304,12 +304,6 @@ class OpenHikesWalkSwitchTest {
                     homeContent = { scope ->
                         HikeLibraryScreen(
                             uiState = HikeLibraryUiState(),
-                            searchQuery = scope.searchQueryState.value,
-                            showSearchHeader = scope.showsInlineSearch,
-                            onSearchQueryChange = scope.onSearchQueryChange,
-                            onClearSearch = scope.onClearSearch,
-                            onSearchFocusChanged = scope.onSearchFocusChanged,
-                            onOpenSettings = scope.onOpenSettings,
                             onOpenHike = scope.onOpenHike,
                             onRequestDelete = {},
                             onConfirmDelete = {},

@@ -163,7 +163,7 @@ class CommunityBrowseViewModelTest {
     }
 
     @Test
-    fun loadsListingsPublishesMapOverlayFiltersSearchAndClearsOnStop() = runTest {
+    fun loadsListingsPublishesMapOverlayFindsTitlesAndClearsOnStop() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trails = listOf(CommunityTestFixtures.almbachklammTrail(), CommunityTestFixtures.gruensteinTrail())
         val curatedSource = FakeCuratedTrailSource(trailsOutcome = CuratedTrailOutcome.Trails(trails))
@@ -212,7 +212,7 @@ class CommunityBrowseViewModelTest {
         sessionScope.advanceTimeBy(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 1L)
         sessionScope.runCurrent()
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.matchingListings.map { it.title }).containsExactly("Almbachklamm Trail")
+        assertThat(sessionStore.matchingListings.value.map { it.title }).containsExactly("Almbachklamm Trail")
 
         sessionStore.stopBrowsing()
         advanceUntilIdle()
@@ -578,7 +578,7 @@ class CommunityBrowseViewModelTest {
             .containsExactly(d.toListing().id, bId, cId).inOrder()
 
         // Leaving the tab puts the controls away and keeps the order for this session.
-        viewModel.onStopBrowsing()
+        sessionStore.stopBrowsing()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isReordering).isFalse()
         assertThat(viewModel.uiState.value.listings.map { it.id }).containsExactly(cId, bId, d.toListing().id).inOrder()

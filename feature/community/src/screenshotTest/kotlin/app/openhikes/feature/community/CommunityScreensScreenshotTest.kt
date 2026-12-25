@@ -175,7 +175,6 @@ fun CommunityBrowseLightPreview() {
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
                 ),
-                searchQuery = "",
                 onSelectListing = {},
                 onOpenActiveHike = {},
                 onRetry = {},
@@ -198,7 +197,6 @@ fun CommunityBrowseDarkPreview() {
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
                 ),
-                searchQuery = "",
                 onSelectListing = {},
                 onOpenActiveHike = {},
                 onRetry = {},
@@ -228,7 +226,6 @@ fun CommunityBrowseLargeFontPreview() {
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
                 ),
-                searchQuery = "",
                 onSelectListing = {},
                 onOpenActiveHike = {},
                 onRetry = {},
@@ -273,7 +270,6 @@ private fun CommunityBrowseReorderingContent() {
                     distanceUnit = DistanceUnit.METRIC,
                     isReordering = true
                 ),
-                searchQuery = "",
                 onSelectListing = {},
                 onOpenActiveHike = {},
                 onRetry = {},
