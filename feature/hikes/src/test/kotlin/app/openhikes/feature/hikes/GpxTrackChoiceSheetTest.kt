@@ -8,16 +8,19 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GpxTrackChoiceQuestion
@@ -28,12 +31,40 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class GpxTrackChoiceSheetTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeTextScrollsFromHeadingToNotesWithBothActionsInSight() {
+        var confirmed = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                GpxTrackChoiceSheet(
+                    state = GpxTrackChoiceState(QUESTION, chosen = QUESTION.allTrackIndices),
+                    distanceUnit = DistanceUnit.METRIC,
+                    onToggleTrack = {},
+                    onConfirm = { confirmed = true },
+                    onCancel = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("thumsee-three-days.gpx").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_CANCEL).assertIsDisplayed()
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasTestTag(OpenHikesTestTags.GPX_TRACK_CHOICE_NOTE))
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_NOTE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertIsDisplayed().performClick()
+        assertThat(confirmed).isTrue()
+    }
 
     @Test
     fun listsEachTrackTickedSaysWhatIsLeftOutAndImportsOnlyWithATick() {

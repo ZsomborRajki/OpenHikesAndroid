@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +54,7 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.WikidataPhoto
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.components.TrailPlaceBadge
 import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -324,14 +322,11 @@ private fun WikidataPhotoCreditPill(creditLabel: String, onClick: () -> Unit, mo
 
 @Composable
 private fun WikidataCreditDialog(photo: WikidataPhoto, onOpenUrl: (String) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.places_wikidata_credit_dialog_title)) },
         text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.scrollingDialogBody(rememberScrollState(), edgeColor = DividerDefaults.color)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 photo.credit.author?.let { author ->
                     Text(
                         text = stringResource(

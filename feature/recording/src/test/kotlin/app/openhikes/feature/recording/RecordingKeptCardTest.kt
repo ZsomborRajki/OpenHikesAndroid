@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The card a kept hike stands in where Start would: which hike waits, why nothing else can be
@@ -75,6 +76,8 @@ class RecordingKeptCardTest {
     }
 
     @Test
+    @Config(qualifiers = "w800dp-h400dp-land", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theDiscardQuestionNamesTheHikeAndSaysItCannotBeUndone() {
         show(KeptRecording(sessionId = "kept", summary = SUMMARY), KeptRecordingCardState(showDiscardDialog = true))
 
@@ -84,9 +87,11 @@ class RecordingKeptCardTest {
         composeRule.onNode(
             hasText("Photos and their locations are left out.", substring = true) and
                 hasAnyAncestor(hasTestTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_DIALOG))
-        ).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_CANCEL_BUTTON).performClick()
-        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_CONFIRM_BUTTON).performClick()
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_CANCEL_BUTTON)
+            .assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_CONFIRM_BUTTON)
+            .assertIsDisplayed().performClick()
 
         assertThat(actions).containsExactly(
             RecordingAction.DismissDiscardKeptRecording,

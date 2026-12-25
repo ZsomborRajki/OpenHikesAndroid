@@ -9,7 +9,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,15 +16,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.NotificationsOffTestTags
 
@@ -47,12 +42,6 @@ private val StatusHorizontalPadding = 16.dp
 private val StatusBottomPadding = 12.dp
 private val StatusIconSize = 20.dp
 private val StatusTouchTargetMinSize = 48.dp
-
-/** Material's own space above and below a dialog's title. */
-private val DisclosureTitleSpacing = 16.dp
-
-/** Puts the scrollbar in the dialog's margin, clear of the text. */
-private val DisclosureScrollbarOffset = 12.dp
 
 /**
  * *Background Trail Tracking*: the switch, and under it a line saying what it is doing. The switch
@@ -184,10 +173,19 @@ private fun AccessWarning(
  */
 @Composable
 internal fun BackgroundTrackingDisclosureDialog(optionLabel: String, onContinue: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(BackgroundTrailTrackingTestTags.DISCLOSURE),
-        text = { BackgroundTrackingDisclosureContent(optionLabel) },
+        icon = { Icon(painterResource(OpenHikesIcons.MyLocation), contentDescription = null) },
+        title = { Text(text = stringResource(R.string.settings_background_tracking_disclosure_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(text = stringResource(R.string.settings_background_tracking_disclosure_body))
+                if (optionLabel.isNotBlank()) {
+                    Text(text = stringResource(R.string.settings_background_tracking_disclosure_steps, optionLabel))
+                }
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = onContinue,
@@ -209,52 +207,6 @@ internal fun BackgroundTrackingDisclosureDialog(optionLabel: String, onContinue:
             }
         }
     )
-}
-
-/**
- * The disclosure from its icon to its last line, in one scroll above the buttons. Material keeps a
- * dialog's own title in place: on a phone held sideways at 200% text the title alone fills the
- * dialog and leaves the text no height to scroll in, so here the title scrolls with it. Where not
- * all of it fits, a scrollbar says so from the start and never fades: a title or line that ends
- * exactly at the edge reads as the last one.
- */
-@Composable
-private fun BackgroundTrackingDisclosureContent(optionLabel: String) {
-    val scroll = rememberScrollState()
-    val scrollbar = scroll.scrollIndicatorState?.let { indicator ->
-        Modifier.nonInteractiveScrollbar(
-            state = indicator,
-            orientation = Orientation.Vertical,
-            thumbColor = MaterialTheme.colorScheme.outline,
-            // Material's own 90% throws while drawing when the text gets 28 to 30dp: it is then less
-            // than the shortest thumb. At the whole track it never is, and a shorter track draws none.
-            thumbMaxLengthFraction = 1f,
-            isFadeEnabled = false,
-            crossAxisTrackInset = -DisclosureScrollbarOffset
-        )
-    } ?: Modifier
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = scrollbar.verticalScroll(scroll)
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.MyLocation),
-            contentDescription = null,
-            tint = AlertDialogDefaults.iconContentColor
-        )
-        Text(
-            text = stringResource(R.string.settings_background_tracking_disclosure_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = AlertDialogDefaults.titleContentColor,
-            modifier = Modifier.padding(vertical = DisclosureTitleSpacing)
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(text = stringResource(R.string.settings_background_tracking_disclosure_body))
-            if (optionLabel.isNotBlank()) {
-                Text(text = stringResource(R.string.settings_background_tracking_disclosure_steps, optionLabel))
-            }
-        }
-    }
 }
 
 /**

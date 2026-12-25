@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
@@ -43,6 +44,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class TrailMakerScreenTest {
@@ -536,6 +539,8 @@ class TrailMakerScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w800dp-h400dp-land", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun closeFailureOffersTryAgainOrKeepDrawing() {
         val actions = mutableListOf<TrailMakerAction>()
         var retries = 0
@@ -556,9 +561,10 @@ class TrailMakerScreenTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_DIALOG).assertIsDisplayed()
-        composeRule.onNodeWithText("This trail couldn’t be discarded.").assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
-        composeRule.onNodeWithText("Keep Drawing").performClick()
+        composeRule.onNodeWithText("This trail couldn’t be discarded.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY)
+            .assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Keep Drawing").assertIsDisplayed().performClick()
 
         assertThat(retries).isEqualTo(1)
         assertThat(actions).containsExactly(TrailMakerAction.DismissCloseFailure)
