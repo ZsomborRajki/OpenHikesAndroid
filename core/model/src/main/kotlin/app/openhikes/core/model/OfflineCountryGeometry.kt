@@ -9,7 +9,6 @@ object OfflineCountryGeometry {
     private const val FRAME_PADDING_FACTOR = 1.2
     private const val HALF_FACTOR = 0.5
     private const val MAX_LATITUDE = 85.05112878
-    private const val MAX_LONGITUDE = 180.0
 
     /**
      * Approximate shortest distance in kilometers from [from] to [country]'s polygon outline
@@ -53,43 +52,17 @@ object OfflineCountryGeometry {
      * Padded bounding box suitable for framing [country] on the map camera (`1.2x` span padding).
      */
     fun framingBoundingBox(country: OfflineCountry): GeoBoundingBox {
-        val raw = outlineBoundingBox(country) ?: country.bounds.toGeoBoundingBox()
+        val vertices = country.outline.flatMap { ring -> ring.mapNotNull { it.coordinate() } }
+        val raw = GeoBoundingBox.from(vertices) ?: country.bounds.toGeoBoundingBox()
         val latSpan = (raw.northLat - raw.southLat).coerceAtLeast(0.05)
         val lonSpan = (raw.eastLon - raw.westLon).coerceAtLeast(0.05)
         val extraLat = latSpan * (FRAME_PADDING_FACTOR - 1.0) * HALF_FACTOR
         val extraLon = lonSpan * (FRAME_PADDING_FACTOR - 1.0) * HALF_FACTOR
         return GeoBoundingBox(
             southLat = (raw.southLat - extraLat).coerceIn(-MAX_LATITUDE, MAX_LATITUDE),
-            westLon = (raw.westLon - extraLon).coerceIn(-MAX_LONGITUDE, MAX_LONGITUDE),
+            westLon = raw.westLon - extraLon,
             northLat = (raw.northLat + extraLat).coerceIn(-MAX_LATITUDE, MAX_LATITUDE),
-            eastLon = (raw.eastLon + extraLon).coerceIn(-MAX_LONGITUDE, MAX_LONGITUDE)
-        )
-    }
-
-    private fun outlineBoundingBox(country: OfflineCountry): GeoBoundingBox? {
-        var minLat = Double.POSITIVE_INFINITY
-        var maxLat = Double.NEGATIVE_INFINITY
-        var minLon = Double.POSITIVE_INFINITY
-        var maxLon = Double.NEGATIVE_INFINITY
-        var found = false
-        for (ring in country.outline) {
-            for (vertex in ring) {
-                if (vertex.size < 2) continue
-                val lon = vertex[0]
-                val lat = vertex[1]
-                if (lat < minLat) minLat = lat
-                if (lat > maxLat) maxLat = lat
-                if (lon < minLon) minLon = lon
-                if (lon > maxLon) maxLon = lon
-                found = true
-            }
-        }
-        if (!found) return null
-        return GeoBoundingBox(
-            southLat = minLat.coerceIn(-MAX_LATITUDE, MAX_LATITUDE),
-            westLon = minLon.coerceIn(-MAX_LONGITUDE, MAX_LONGITUDE),
-            northLat = maxLat.coerceIn(-MAX_LATITUDE, MAX_LATITUDE),
-            eastLon = maxLon.coerceIn(-MAX_LONGITUDE, MAX_LONGITUDE)
+            eastLon = raw.eastLon + extraLon
         )
     }
 }

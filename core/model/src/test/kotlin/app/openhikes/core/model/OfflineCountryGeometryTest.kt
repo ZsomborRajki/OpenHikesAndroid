@@ -40,6 +40,16 @@ class OfflineCountryGeometryTest {
         assertThat(OfflineCountryGeometry.distanceKm(coast, hiker)).isWithin(0.1).of(111.2)
     }
 
+    @Test
+    fun aCountrySplitAtTheDateLineKeepsBothIslandsAndTheirPadding() {
+        val west = country(178.0, 180.0)
+        val east = country(-180.0, -179.0)
+        val bounds = OfflineCountryGeometry.framingBoundingBox(west.copy(outline = east.outline + west.outline))
+
+        assertThat(bounds.westLon).isWithin(0.001).of(177.7)
+        assertThat(bounds.eastLon).isWithin(0.001).of(181.3)
+    }
+
     private fun country(west: Double, east: Double) = OfflineCountry(
         id = "XX",
         build = "1",
