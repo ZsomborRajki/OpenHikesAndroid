@@ -117,8 +117,16 @@ internal class TrailDraftElevationController(
         }
     }
 
-    private fun isStillActive(expectedGeneration: Long): Boolean =
-        expectedGeneration == generation && canMutateDraft() && isAvailable
+    private fun isStillActive(expectedGeneration: Long): Boolean {
+        if (expectedGeneration != generation) return false
+        val active = canMutateDraft() && isAvailable
+        if (!active) {
+            // A refused close resumes the same route. Forget the interrupted request so refresh retries it.
+            reset()
+            onStateChanged()
+        }
+        return active
+    }
 
     companion object {
         const val SETTLE_MILLIS = 2_000L
