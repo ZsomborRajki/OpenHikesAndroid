@@ -7,7 +7,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 
-/** Only a handler reads the top route, so a change does not recompose the screen it belongs to. */
+// This belongs to each NavEntry subtree, including handlers in nested content. Only the handler
+// reads the current route, so navigating does not recompose the entire screen.
+@Suppress("ComposeCompositionLocalUsage")
 private val LocalIsTopRoute = compositionLocalOf<() -> Boolean> { { true } }
 
 /**
