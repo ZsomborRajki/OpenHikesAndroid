@@ -1,8 +1,5 @@
 package app.openhikes.shell
 
-import androidx.compose.runtime.mutableStateOf
-import androidx.navigation3.runtime.NavBackStack
-import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.WeatherAlertOrigin
@@ -10,7 +7,6 @@ import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
-import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.RouteEditRoute
@@ -29,9 +25,9 @@ class ShellReturnToScreenTest {
 
     @Test
     fun aRequestUnderTheForecastOrMapModesEndsAboveThePeekTheyWereOpenedFrom() {
-        val forecast = controllersOn(MapHomeRoute, RecordingRoute, WeatherDetailRoute, detent = SheetDetent.EXPANDED)
-        forecast.detentBeforeWeather = SheetDetent.PEEK
-        val mapModes = controllersOn(MapHomeRoute, RecordingRoute, MapModesRoute, detent = SheetDetent.HALF)
+        val forecast = shellControllersOn(MapHomeRoute, RecordingRoute, WeatherDetailRoute, detent = SheetDetent.HALF)
+        forecast.detentMemory.onForecastOpened(WeatherDetailRoute, from = SheetDetent.PEEK)
+        val mapModes = shellControllersOn(MapHomeRoute, RecordingRoute, MapModesRoute, detent = SheetDetent.HALF)
         mapModes.detentBeforeMapModes = SheetDetent.PEEK
 
         for (controllers in listOf(forecast, mapModes)) {
@@ -40,38 +36,32 @@ class ShellReturnToScreenTest {
             assertThat(controllers.backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
             assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
             // Nothing is left to lower the sheet again once the shell has drawn the new back stack.
-            assertThat(controllers.detentBeforeWeather).isNull()
+            assertThat(controllers.detentMemory.beforeForecasts).isEmpty()
             assertThat(controllers.detentBeforeMapModes).isNull()
         }
     }
 
     @Test
     fun theCapsuleARecordInsteadAndTheTrailMakerShortcutReturnTheSameWay() {
-        val capsule = controllersOn(MapHomeRoute, trail, WeatherDetailRoute)
+        val capsule = shellControllersOn(MapHomeRoute, trail, WeatherDetailRoute)
         capsule.openActiveActivityRoute(trail, exitSearch = {}, clearFocus = {})
         assertThat(capsule.backStack.toList()).containsExactly(MapHomeRoute, trail).inOrder()
 
-        val recordInstead = controllersOn(MapHomeRoute, RecordingRoute, trail)
-        var started = 0
-        recordInstead.proceedToRecordingRoute(
-            isRecordingActive = false,
-            exitSearch = {},
-            clearFocus = {},
-            carrying = null,
-            onRequestAutoStartRecording = { started += 1 }
-        )
+        val recordInstead = shellControllersOn(MapHomeRoute, RecordingRoute, trail)
+        recordInstead.proceedToRecordingRoute(exitSearch = {}, clearFocus = {})
         assertThat(recordInstead.backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
-        assertThat(started).isEqualTo(1)
 
-        val shortcut = controllersOn(MapHomeRoute, TrailMakerRoute, trail, detent = SheetDetent.EXPANDED)
+        val shortcut = shellControllersOn(MapHomeRoute, TrailMakerRoute, trail, detent = SheetDetent.EXPANDED)
         shortcut.openTrailMaker(exitSearch = {}, clearFocus = {})
         assertThat(shortcut.backStack.toList()).containsExactly(MapHomeRoute, TrailMakerRoute).inOrder()
+        // So a trail finished under the other screen gives way to the new one asked for.
+        assertThat(shortcut.navigator.returnedTo).isEqualTo(TrailMakerRoute)
         assertThat(shortcut.sheetDetent).isEqualTo(SheetDetent.HALF)
     }
 
     @Test
     fun aRequestFromTheHomeScreenEndsAnOpenSearchAndOpensTheScreen() {
-        val controllers = controllersOn(MapHomeRoute, detent = SheetDetent.PEEK)
+        val controllers = shellControllersOn(MapHomeRoute, detent = SheetDetent.PEEK)
         controllers.isSearchActive = true
 
         controllers.returnToOrOpen(trail, exitSearch = { searchExits += 1 })
@@ -82,22 +72,22 @@ class ShellReturnToScreenTest {
     }
 
     @Test
-    fun aTappedWeatherWarningOpensOneFullHeightForecastOverTheRecordingAndGivesItsHeightBack() {
-        val controllers = controllersOn(MapHomeRoute, RecordingRoute, detent = SheetDetent.PEEK)
+    fun aTappedWeatherWarningOpensOneHalfHeightForecastOverTheRecordingAndGivesItsHeightBack() {
+        val controllers = shellControllersOn(MapHomeRoute, RecordingRoute, detent = SheetDetent.PEEK)
 
         repeat(2) { controllers.openForecast(storm, exitSearch = {}, clearFocus = {}) }
 
         assertThat(controllers.backStack.toList())
             .containsExactly(MapHomeRoute, RecordingRoute, stormForecast).inOrder()
-        assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.EXPANDED)
-        // Closing it lowers the sheet to where the hiker had it.
-        assertThat(controllers.detentBeforeWeather).isEqualTo(SheetDetent.PEEK)
+        assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.HALF)
+        controllers.navigator.pop()
+        assertThat(controllers.detentMemory.onForecastsClosed(controllers.backStack)).isEqualTo(SheetDetent.PEEK)
     }
 
     @Test
     fun aRouteEditOverAnOpenForecastIsAskedFirstAndKeepsItsHeight() {
         val edit = RouteEditRoute(HikeId("h-1"))
-        val controllers = controllersOn(MapHomeRoute, stormForecast, trail, edit)
+        val controllers = shellControllersOn(MapHomeRoute, stormForecast, trail, edit)
 
         controllers.openForecast(storm, exitSearch = {}, clearFocus = {})
 
@@ -117,16 +107,4 @@ class ShellReturnToScreenTest {
         longitude = WeatherTestFixtures.THUMSEE_COORDINATE.longitude,
         warning = storm
     )
-
-    private fun controllersOn(vararg routes: NavKey, detent: SheetDetent = SheetDetent.HALF): ShellNavControllers {
-        val backStack = NavBackStack(*routes)
-        return ShellNavControllers(
-            sheetDetentState = mutableStateOf(detent),
-            detentMemory = SheetDetentMemory(mutableStateOf(null), mutableStateOf(null), mutableStateOf(null)),
-            isSearchActiveState = mutableStateOf(false),
-            isCommunitySelectedState = mutableStateOf(false),
-            backStack = backStack,
-            navigator = OpenHikesNavigator(backStack)
-        )
-    }
 }

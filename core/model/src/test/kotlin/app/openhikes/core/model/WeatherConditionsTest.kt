@@ -21,24 +21,13 @@ class WeatherConditionsTest {
     }
 
     @Test
-    fun uvIndexBandsAndScaleFractionClampAtEleven() {
+    fun uvIndexFallsInItsWhoBand() {
         assertThat(WeatherUvCategory.fromIndex(0)).isEqualTo(WeatherUvCategory.LOW)
         assertThat(WeatherUvCategory.fromIndex(2)).isEqualTo(WeatherUvCategory.LOW)
         assertThat(WeatherUvCategory.fromIndex(3)).isEqualTo(WeatherUvCategory.MODERATE)
         assertThat(WeatherUvCategory.fromIndex(6)).isEqualTo(WeatherUvCategory.HIGH)
         assertThat(WeatherUvCategory.fromIndex(8)).isEqualTo(WeatherUvCategory.VERY_HIGH)
         assertThat(WeatherUvCategory.fromIndex(11)).isEqualTo(WeatherUvCategory.EXTREME)
-        assertThat(WeatherUvIndex(-2).scaleFraction).isWithin(1e-6).of(0.0)
-        assertThat(WeatherUvIndex(11).scaleFraction).isWithin(1e-6).of(1.0)
-        assertThat(WeatherUvIndex(15).scaleFraction).isWithin(1e-6).of(1.0)
-    }
-
-    @Test
-    fun weatherFeelUsesOneDegreeCelsiusThreshold() {
-        assertThat(WeatherFeel.from(apparentCelsius = 9.0, actualCelsius = 10.0)).isEqualTo(WeatherFeel.COLDER)
-        assertThat(WeatherFeel.from(apparentCelsius = 9.1, actualCelsius = 10.0)).isEqualTo(WeatherFeel.SIMILAR)
-        assertThat(WeatherFeel.from(apparentCelsius = 10.9, actualCelsius = 10.0)).isEqualTo(WeatherFeel.SIMILAR)
-        assertThat(WeatherFeel.from(apparentCelsius = 11.0, actualCelsius = 10.0)).isEqualTo(WeatherFeel.WARMER)
     }
 
     @Test

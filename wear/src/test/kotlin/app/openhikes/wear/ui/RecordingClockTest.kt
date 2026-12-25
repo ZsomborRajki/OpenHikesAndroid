@@ -21,8 +21,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.wear.compose.foundation.AmbientMode
-import androidx.wear.compose.foundation.AmbientModeManager
 import androidx.wear.compose.foundation.LocalAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.TimeSource
@@ -37,7 +35,6 @@ import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchWalkClock
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
-import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +56,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = WatchRecordingFixtures.active(isPaused = false),
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -120,6 +118,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = WatchRecordingFixtures.active(isPaused = true),
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -160,6 +159,7 @@ class RecordingClockTest {
             WatchHost {
                 PhoneRecordingScreen(
                     state = phoneState(WatchPhoneRecordingState.RECORDING),
+                    distanceUnit = DistanceUnit.METRIC,
                     onPress = { _, _ -> },
                     onAcknowledgeRefusal = {},
                     nowMonotonicMillis = {
@@ -218,6 +218,7 @@ class RecordingClockTest {
             WatchHost {
                 PhoneRecordingScreen(
                     state = phoneState(WatchPhoneRecordingState.PAUSED),
+                    distanceUnit = DistanceUnit.METRIC,
                     onPress = { _, _ -> },
                     onAcknowledgeRefusal = {},
                     nowMonotonicMillis = { nowMonotonicMillis }
@@ -257,6 +258,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = state,
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -322,6 +324,7 @@ class RecordingClockTest {
             WatchHost {
                 WatchRecordingScreen(
                     state = state,
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -369,6 +372,7 @@ class RecordingClockTest {
             WatchHost {
                 PhoneRecordingScreen(
                     state = state,
+                    distanceUnit = DistanceUnit.METRIC,
                     onPress = { _, _ -> },
                     onAcknowledgeRefusal = {},
                     nowMonotonicMillis = {
@@ -416,12 +420,7 @@ class RecordingClockTest {
 
         // A new recording on the phone reads its own clock at once.
         state = state.received(
-            phoneReading(
-                WatchPhoneRecordingState.RECORDING,
-                elapsedSeconds = 60.0,
-                updatedAt = 11L,
-                token = "session-b"
-            ),
+            phoneReading(WatchPhoneRecordingState.RECORDING, 60.0, updatedAt = 11L, token = "session-b"),
             atMonotonicMillis = nowMonotonicMillis
         )
         composeRule.waitForIdle()
@@ -435,6 +434,7 @@ class RecordingClockTest {
             WatchRoot(ambientModeManager = ambientModeManager) {
                 WatchRecordingScreen(
                     state = WatchRecordingFixtures.active(isPaused = false),
+                    distanceUnit = DistanceUnit.METRIC,
                     waiting = WaitingWalks(isLoaded = true),
                     needsPermission = false,
                     actions = WatchRecordingActions(),
@@ -514,39 +514,6 @@ class RecordingClockTest {
         composeRule.onNodeWithTag(tag)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text))))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(spoken)))
-    }
-
-    private class FakeAmbientModeManager(initial: AmbientMode = AmbientMode.Interactive) : AmbientModeManager {
-        private val listeners = mutableListOf<() -> Unit>()
-
-        override var currentAmbientMode: AmbientMode by mutableStateOf(initial)
-
-        val ambientTickListenerCount: Int
-            get() = listeners.size
-
-        override suspend fun withAmbientTick(block: () -> Unit): Nothing {
-            listeners += block
-            try {
-                awaitCancellation()
-            } finally {
-                listeners -= block
-            }
-        }
-
-        fun enterAmbient() {
-            currentAmbientMode = AmbientMode.Ambient(
-                isBurnInProtectionRequired = true,
-                isLowBitAmbientSupported = false
-            )
-        }
-
-        fun enterInteractive() {
-            currentAmbientMode = AmbientMode.Interactive
-        }
-
-        fun dispatchAmbientTick() {
-            listeners.toList().forEach { it() }
-        }
     }
 
     private object FixedTimeSource : TimeSource {

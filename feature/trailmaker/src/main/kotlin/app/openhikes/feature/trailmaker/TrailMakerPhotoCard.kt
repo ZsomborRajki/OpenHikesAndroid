@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -46,6 +45,7 @@ import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -141,7 +141,7 @@ private fun TrailPhotoPicture(bitmap: ImageBitmap?, description: String?, modifi
  */
 @Composable
 private fun TrailPhotoCreditPill(line: String, sourceUrl: String?, modifier: Modifier = Modifier) {
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
     val viewOnCommons = stringResource(R.string.trail_photo_view_on_commons)
     Surface(
         shape = RoundedCornerShape(CreditCornerRadius),
@@ -153,7 +153,7 @@ private fun TrailPhotoCreditPill(line: String, sourceUrl: String?, modifier: Mod
             .then(
                 if (sourceUrl != null) {
                     Modifier.clickable(role = Role.Button, onClickLabel = viewOnCommons) {
-                        uriHandler.openUri(sourceUrl)
+                        openLink(sourceUrl)
                     }
                 } else {
                     Modifier
@@ -179,9 +179,7 @@ private fun TrailPhotoPager(photo: TrailPlaceCardPhoto, onOpenPhoto: (String) ->
         FilledTonalIconButton(
             onClick = { photo.previousPhotoId?.let(onOpenPhoto) },
             enabled = photo.previousPhotoId != null,
-            modifier = Modifier
-                .size(PhotoTouchTarget)
-                .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_PREVIOUS)
+            modifier = Modifier.testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_PREVIOUS)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronLeft),
@@ -200,9 +198,7 @@ private fun TrailPhotoPager(photo: TrailPlaceCardPhoto, onOpenPhoto: (String) ->
         FilledTonalIconButton(
             onClick = { photo.nextPhotoId?.let(onOpenPhoto) },
             enabled = photo.nextPhotoId != null,
-            modifier = Modifier
-                .size(PhotoTouchTarget)
-                .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT)
+            modifier = Modifier.testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronRight),

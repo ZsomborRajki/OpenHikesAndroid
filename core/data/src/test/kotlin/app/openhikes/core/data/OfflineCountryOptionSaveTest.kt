@@ -220,9 +220,10 @@ class OfflineCountryOptionSaveTest {
         )
         val settings = RefusingSettingsRepository(
             OfflineFirstUserSettingsRepository(
-                preferencesDataSource = OpenHikesPreferencesDataSource(dataStore),
+                preferencesDataSource = OpenHikesPreferencesDataSource(dataStore, TestClock()),
                 ioDispatcher = dispatcher,
-                regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits()))
+                regionalUnits = RegionalUnitsSource(flowOf(RegionalUnits())),
+                darkModeAtLaunch = DarkModeAtLaunch { false }
             )
         )
         return Harness(

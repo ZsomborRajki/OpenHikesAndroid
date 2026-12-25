@@ -3,10 +3,16 @@ package app.openhikes.core.data
 import android.util.LruCache
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.syncDirectory
 import app.openhikes.core.model.HikePhoto
 import java.io.File
+import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -59,11 +65,23 @@ interface HikePhotoStore {
 
 /**
  * Atomic disk implementation of [HikePhotoStore].
+ *
+ * Once [writeOriginal] succeeds the original is on the disk, whole and under its name, so its row may
+ * be committed: the bytes are synced before the rename, and the folder after it. Without that, a phone
+ * that loses power soon after can come back with the row and an empty file, or none, and there may be
+ * no other copy of the picture. A sync that fails, as on a full phone, is a failed write.
+ *
+ * Every original is synced by itself, also in an import of many: what it was read from may be deleted
+ * as soon as this returns, and a full phone ends the import at the photo that no longer fits.
+ *
+ * A thumbnail is not synced. One that lost its bytes that way is drawn again from its original.
  */
 internal class DiskHikePhotoStore(
     private val rootDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    private val syncFile: (FileDescriptor) -> Unit = FileDescriptor::sync,
+    private val syncDirectory: (File) -> Unit = ::syncDirectory
 ) : HikePhotoStore {
     private val thumbnailsDir: File = File(rootDir, HikePhotoStore.THUMBNAILS_DIR_NAME)
     private val removedIds: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -76,7 +94,8 @@ internal class DiskHikePhotoStore(
             runCatching {
                 ensureDirectories()
                 val target = File(rootDir, "$photoId.$pathExtension")
-                writeAtomically(target, bytes)
+                writeAtomically(target, bytes, beforeRename = syncFile)
+                syncDirectory(rootDir)
                 removedIds.remove(photoId)
                 target
             }
@@ -163,7 +182,9 @@ internal class DiskHikePhotoStore(
 
     private suspend fun readCachedDiskThumbnail(photo: HikePhoto): ByteArray? = withContext(ioDispatcher) {
         val file = File(thumbnailsDir, photo.thumbnailFileName)
-        val bytes = if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
+        val bytes = file.takeIf(File::isFile)
+            ?.let { runCatching { it.readBytes() }.getOrNull() }
+            ?.takeIf { ImageDataFormat.detectExtension(it) != null }
         if (bytes != null) {
             thumbnailCache.put(photo.id, bytes)
         }
@@ -188,18 +209,24 @@ internal class DiskHikePhotoStore(
     }
 
     private fun ensureDirectories() {
-        if (!rootDir.exists()) rootDir.mkdirs()
-        if (!thumbnailsDir.exists()) thumbnailsDir.mkdirs()
+        if (rootDir.mkdirs()) rootDir.parentFile?.let(syncDirectory)
+        thumbnailsDir.mkdirs()
     }
 
-    private fun writeAtomically(target: File, bytes: ByteArray) {
+    /** Gives [target] its [bytes] whole or not at all, once [beforeRename] is done with the file that holds them. */
+    private fun writeAtomically(target: File, bytes: ByteArray, beforeRename: (FileDescriptor) -> Unit = {}) {
         val temp = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
         try {
-            temp.writeBytes(bytes)
-            if (!temp.renameTo(target)) {
-                target.writeBytes(bytes)
-                temp.delete()
+            FileOutputStream(temp).use { output ->
+                output.write(bytes)
+                beforeRename(output.fd)
             }
+            Files.move(
+                temp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
         } catch (error: IOException) {
             temp.delete()
             throw error

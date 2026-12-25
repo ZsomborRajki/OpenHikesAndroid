@@ -43,6 +43,7 @@ object WatchTestTags {
     const val LOCATION_SETTINGS = "watch_location_settings"
 
     const val RECORD_HIKE = "watch_home_record_hike"
+    const val HOME_STORAGE_NOTE = "watch_home_storage_note"
     const val PHONE_HIKE = "watch_home_phone_hike"
     const val FOLLOWING = "watch_home_following"
     const val TRAILS_EMPTY = "watch_home_trails_empty"
@@ -57,6 +58,13 @@ object WatchTestTags {
     const val NEXT_JUNCTION = "watch_follow_next_junction"
     const val JUNCTION_CUE = "watch_follow_junction_cue"
     const val STOP_FOLLOWING = "watch_follow_stop"
+
+    const val OPEN_MAP = "watch_trail_open_map"
+    const val TRAIL_MAP = "watch_trail_map"
+    const val MAP_ACTION = "watch_trail_map_action"
+    const val MAP_STATUS = "watch_trail_map_status"
+    const val MAP_CREDIT = "watch_trail_map_credit"
+    const val MAP_CREDITS = "watch_trail_map_credits"
 
     fun trailRow(hikeId: String): String = "watch_home_trail_$hikeId"
 }

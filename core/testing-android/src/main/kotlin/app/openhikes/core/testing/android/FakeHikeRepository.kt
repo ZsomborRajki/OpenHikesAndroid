@@ -17,6 +17,7 @@ import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedGpxSave
 import app.openhikes.core.data.PreparedShareFile
+import app.openhikes.core.data.RecordedHike
 import app.openhikes.core.data.mayCommitGpxImport
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
@@ -24,7 +25,6 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -79,6 +79,7 @@ import app.openhikes.core.model.withHeightsOf
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestPhotoCreditWording
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
@@ -94,6 +95,10 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory [HikeRepository] fake for deterministic ViewModel, Compose screen, and shell tests.
+ *
+ * It keeps the rules a screen can see of the app's own library: what is stored with a hike, what a
+ * write asked for again changes, and what is refused. `HikeRepositoryContract` in `:core:data` runs
+ * the same cases against both, so a rule changed there is changed here in the same pull request.
  */
 @Suppress("TooManyFunctions", "LargeClass")
 class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepository {
@@ -123,6 +128,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     /** The Commons photos the last drawn trail save was asked to copy onto its hike. */
     var drawnTrailCommonsPhotos: List<CommonsTrailPhoto> = emptyList()
         private set
+
+    /** Holds a drawn trail's save once its hike is in the library, as while its photos are still copied. */
+    var drawnTrailSaveGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** Whether every one of [drawnTrailCommonsPhotos] still had its staged file when the save was asked. */
     var drawnTrailCommonsPhotoFilesPresent: Boolean = false
@@ -159,6 +167,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** A deletion is done at once, and its reply held until completed, like a busy database. */
+    var deleteReply: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** Holds every GPX file read through a URI until completed, like a slow document provider. */
     var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -182,8 +193,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var lastExportedUri: Pair<String, String>? = null
         private set
     var lastExportedArchiveUri: Pair<String, ByteArray>? = null
-        private set
-    var exportHikeArchiveCalls: Int = 0
         private set
     var exportHikeArchiveToUriCalls: Int = 0
         private set
@@ -211,57 +220,67 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     ) { list, local, walks ->
         val walkCounts = walks.groupingBy { it.hikeId }.eachCount()
         list.filterNot { it.isRecording }
-            .sortedByDescending { it.dateEpochMillis }
+            .sortedWith(NEWEST_FIRST)
             .map { hike ->
-                val state = local[hike.id]
+                val state = local[hike.id] ?: derivedLocalState(hike)
                 hike.toSummary(
-                    climbMeters = state?.climbMeters,
-                    descentMeters = state?.descentMeters,
-                    listOrder = state?.listOrder,
+                    climbMeters = state.climbMeters,
+                    descentMeters = state.descentMeters,
+                    listOrder = state.listOrder,
                     walkCount = walkCounts[hike.id] ?: 0
                 )
             }
     }
 
+    /** What the store works out from the route of a finished hike that has no device-local row. */
+    private fun derivedLocalState(hike: Hike): HikeLocalState {
+        val stats = HikeRouteStatistics.from(hike.distanceMeters, hike.route)
+        return HikeLocalState(
+            hikeId = hike.id,
+            climbMeters = stats.elevationGainMeters,
+            descentMeters = stats.elevationLossMeters,
+            elevationRouteRevision = RouteElevationRevision.of(hike.route)
+        )
+    }
+
+    /** The local state of [hikeId] to change: its own, or what the store would have worked out. */
+    private fun localStateOf(hikeId: HikeId): HikeLocalState = localStateMap.value[hikeId]
+        ?: hikesState.value.firstOrNull { it.id == hikeId && !it.isRecording }?.let(::derivedLocalState)
+        ?: HikeLocalState(hikeId = hikeId)
+
     fun setLocalStateForTest(localState: HikeLocalState) {
         localStateMap.update { it + (localState.hikeId to localState) }
     }
 
-    override val mapRoutes: Flow<List<HikeMapRoute>> = hikesState.map { list ->
-        list.filterNot { it.isRecording }
-            .sortedByDescending { it.dateEpochMillis }
-            .map { hike ->
-                HikeMapRoute(
-                    hikeId = hike.id,
-                    route = hike.route,
-                    tintHex = hike.tintHex,
-                    routeBorderHex = hike.routeBorderHex,
-                    routeWidthDp = hike.routeWidthDp,
-                    linePattern = hike.linePattern
-                )
-            }
-    }
-
     override val libraryLines: Flow<List<LibraryLine>> = hikesState.map { list ->
         list.filterNot { it.isRecording }
-            .sortedByDescending { it.dateEpochMillis }
+            .sortedWith(NEWEST_FIRST)
             .mapNotNull { hike ->
                 val runs = LibraryLineOutline.runs(hike.route)
                 if (runs.isEmpty()) {
                     null
                 } else {
-                    LibraryLine(hikeId = hike.id, tintHex = hike.tintHex, runs = runs)
+                    LibraryLine(
+                        hikeId = hike.id,
+                        tintHex = hike.tintHex,
+                        runs = runs,
+                        routeBorderHex = hike.routeBorderHex,
+                        routeWidthDp = hike.routeWidthDp,
+                        linePattern = hike.linePattern
+                    )
                 }
             }
     }
 
-    override val totalsInvalidation: Flow<Long> = combine(hikesState, walksState) { _, _ ->
-        totalsRevisionCounter.incrementAndGet()
-    }
+    /** As the store's: Totals' records name their hikes, so a name counts here; a color or a flag never does. */
+    override val totalsInvalidation: Flow<Long> =
+        invalidation { hike -> outingKey(hike) + listOf(hike.title, hike.customName) }
 
     /** As the store's: a hike's name, color or flags change no outing, so they emit nothing. */
-    override val libraryOutingsInvalidation: Flow<Long> = combine(
-        hikesState.map { hikes -> hikes.filterNot { it.isRecording }.map(::outingKey) }.distinctUntilChanged(),
+    override val libraryOutingsInvalidation: Flow<Long> = invalidation(::outingKey)
+
+    private fun invalidation(key: (Hike) -> List<Any?>): Flow<Long> = combine(
+        hikesState.map { hikes -> hikes.filterNot { it.isRecording }.map(key) }.distinctUntilChanged(),
         walksState
     ) { _, _ ->
         totalsRevisionCounter.incrementAndGet()
@@ -275,7 +294,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         uriPayloads[uriString] = fileName to bytes
     }
 
-    fun seedWalkForTest(walk: HikeWalk) {
+    fun seedWalkForTest(walk: HikeWalk) = keepWalk(walk)
+
+    /** Keeps [walk] in place of any stored under its id. */
+    private fun keepWalk(walk: HikeWalk) {
         walksState.update { list -> list.filterNot { it.id == walk.id } + walk }
     }
 
@@ -286,7 +308,23 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override fun observeHike(hikeId: HikeId): Flow<Hike?> =
         hikesState.map { list -> list.firstOrNull { it.id == hikeId } }
 
-    override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { map -> map[hikeId] }
+    override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = hikesState.map { list ->
+        list.firstOrNull { it.id == hikeId && !it.isRecording && it.route.isNotEmpty() }?.let { hike ->
+            HikeMapRoute(
+                hikeId = hike.id,
+                route = hike.route,
+                tintHex = hike.tintHex,
+                routeBorderHex = hike.routeBorderHex,
+                routeWidthDp = hike.routeWidthDp,
+                linePattern = hike.linePattern
+            )
+        }
+    }.distinctUntilChanged()
+
+    override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> =
+        combine(localStateMap, hikesState) { states, hikes ->
+            states[hikeId] ?: hikes.firstOrNull { it.id == hikeId && !it.isRecording }?.let(::derivedLocalState)
+        }.distinctUntilChanged()
 
     override fun observeWalks(hikeId: HikeId): Flow<List<HikeWalk>> = walksState.map { list ->
         list.filter { it.hikeId == hikeId }.sortedByDescending { it.startedAtEpochMillis }
@@ -347,12 +385,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val id = HikeId(UUID.randomUUID().toString())
         val title = importedTitle.ifBlank { EnglishHikeTitleWords.importedHike() }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
+        val dateMillis = track.startTimeEpochMillis ?: IMPORT_NOW_EPOCH_MILLIS
         val hike = Hike(
             id = id,
             title = title,
             distanceMeters = track.distanceMeters,
             durationSeconds = stats.durationSeconds,
-            dateEpochMillis = track.startTimeEpochMillis ?: 0L,
+            dateEpochMillis = dateMillis,
             tintHex = RouteTint.forIndex(tintIndex),
             routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
             linePattern = RouteLinePattern.Default,
@@ -370,14 +409,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                     name = wpt.name,
                     symbol = wpt.symbol,
                     note = wpt.note,
-                    osm = wpt.osm
+                    osm = wpt.osm,
+                    createdAtEpochMillis = dateMillis + idx
                 )
             },
             photos = track.photos.mapIndexed { idx, photoWpt ->
                 HikePhoto(
                     id = "${id.value}-photo-$idx",
                     hikeId = id,
-                    capturedAtEpochMillis = photoWpt.capturedAtEpochMillis ?: track.startTimeEpochMillis ?: 0L,
+                    capturedAtEpochMillis = photoWpt.capturedAtEpochMillis ?: dateMillis,
                     coordinate = photoWpt.coordinate,
                     importedAuthorName = photoWpt.authorName,
                     isPlaceOnly = true
@@ -389,7 +429,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 id to HikeLocalState(
                     hikeId = id,
                     climbMeters = stats.elevationGainMeters,
-                    descentMeters = stats.elevationLossMeters
+                    descentMeters = stats.elevationLossMeters,
+                    elevationRouteRevision = RouteElevationRevision.of(track.route)
                 )
                 )
         }
@@ -420,22 +461,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
     }
 
-    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> {
-        val failure = nextExportFailure?.also { nextExportFailure = null }
-        val hike = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null
-        return when {
-            failure != null -> Result.failure(failure)
-            hike != null -> Result.success(GpxExporter.export(hike))
-            else -> Result.failure(NoSuchElementException("Hike not found"))
-        }
-    }
-
-    override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> {
-        val exported = exportHike(hikeId).getOrElse { return Result.failure(it) }
-        lastExportedUri = uriString to exported.xml
-        return Result.success(Unit)
-    }
-
     var gpxExportsExceedImportLimits = false
     val preparedGpxSaves = mutableMapOf<String, ExportedGpx>()
     var preparedGpxSaveCalls = 0
@@ -446,9 +471,21 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
 
     override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> {
         preparedGpxSaveCalls += 1
-        return exportHike(hikeId).map { exported ->
+        return hikeToExport(hikeId).map { hike ->
+            val exported = GpxExporter.export(hike)
             preparedGpxSaves[requestId] = exported
             PreparedGpxSave(exported.fileName, gpxExportsExceedImportLimits)
+        }
+    }
+
+    /** The hike an export writes, or the refusal a test set in [nextExportFailure]. */
+    private fun hikeToExport(hikeId: HikeId): Result<Hike> {
+        val failure = nextExportFailure?.also { nextExportFailure = null }
+        val hike = hikesState.value.firstOrNull { it.id == hikeId }
+        return when {
+            failure != null -> Result.failure(failure)
+            hike != null -> Result.success(hike)
+            else -> Result.failure(NoSuchElementException("Hike not found"))
         }
     }
 
@@ -565,21 +602,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 }
             }
         }
-        val applied = filledRoute
-        if (applied != null) {
-            val stats = HikeRouteStatistics.from(distanceMeters, applied)
-            localStateMap.update { map ->
-                val current = map[hikeId] ?: HikeLocalState(hikeId = hikeId)
-                map + (
-                    hikeId to current.copy(
-                        climbMeters = stats.elevationGainMeters,
-                        descentMeters = stats.elevationLossMeters,
-                        elevationRouteRevision = RouteElevationRevision.of(applied)
-                    )
-                    )
-            }
-        }
-        return Result.success(applied != null)
+        filledRoute?.let { keepClimbOf(hikeId, HikeRouteStatistics.from(distanceMeters, it), it) }
+        return Result.success(filledRoute != null)
+    }
+
+    /** Keeps the climb of [route], just stored as the hike's line, beside the line it was measured on. */
+    private fun keepClimbOf(hikeId: HikeId, stats: HikeRouteStatistics, route: List<RouteCoordinate>) {
+        val measured = localStateOf(hikeId).copy(
+            climbMeters = stats.elevationGainMeters,
+            descentMeters = stats.elevationLossMeters,
+            elevationRouteRevision = RouteElevationRevision.of(route)
+        )
+        localStateMap.update { it + (hikeId to measured) }
     }
 
     private fun canApplyElevationFill(hike: Hike, hikeId: HikeId, samples: RouteHeightSamples): Boolean =
@@ -604,7 +638,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val hike = hikesState.value.firstOrNull { it.id == hikeId } ?: return null
         val edit = routeEditsByHike[hikeId] ?: hike.routeEdit
         val current = hike.route
-        val raw = rawRoutesByHike[hikeId].orEmpty()
+        val raw = if (edit?.assembly != null) rawRoutesByHike[hikeId].orEmpty() else emptyList()
         val unedited = RouteEditSources(current = current, distanceMeters = hike.distanceMeters)
         return when {
             edit == null -> unedited
@@ -632,6 +666,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
         return when {
             forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
+            edited.route.size <= 1 -> RouteEditOutcome.Refused(RouteEditRefusal.NOT_SAVED)
             hike == null || !expectedCurrentRoute.isSameLineAs(hike.route) -> RouteEditOutcome.Refused(
                 RouteEditRefusal.LINE_CHANGED
             )
@@ -691,7 +726,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         nextEdit: RouteEdit
     ) {
         val newDistance = max(0.0, min(edited.lengthMeters, hike.distanceMeters - edited.removedMeters))
-        val newStats = HikeRouteStatistics.from(newDistance, edited.route)
+        val newStats = HikeRouteStatistics.from(edited.lengthMeters, edited.route)
         val updatedDuration = newStats.durationSeconds
             ?: hike.durationSeconds?.let { prior -> max(0.0, prior - edited.removedSeconds).takeIf { it > 0.0 } }
         val newDate = when (val s = edited.start) {
@@ -716,6 +751,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 }
             }
         }
+        keepClimbOf(hikeId, newStats, edited.route)
     }
 
     private fun applyEditedRecordedWalk(recordedWalk: HikeWalk, original: RouteEdit.Original, edited: EditedLine) {
@@ -757,8 +793,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         routeEditGate?.await()
         val forcedRefusal = nextRouteEditRefusal?.also { nextRouteEditRefusal = null }
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
-        val original = routeEditsByHike[hikeId]?.original
-        val originalRoute = originalRoutesByHike[hikeId]
+        val original = routeEditsByHike[hikeId]?.takeIf { hike != null && it.describes(hike.route) }?.original
+        val originalRoute = originalRoutesByHike[hikeId]?.takeIf { it.size > 1 }
         return when {
             forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
             hike == null || !expectedCurrentRoute.isSameLineAs(hike.route) -> RouteEditOutcome.Refused(
@@ -794,6 +830,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
             hike == null || !expectedCurrentRoute.isSameLineAs(hike.route) || stored != expectedEdit ->
                 RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
+            !stored.isOwedALook -> RouteEditOutcome.Saved(hike.route)
             else -> {
                 val looked = stored.looked
                 routeEditsByHike[hikeId] = looked
@@ -827,6 +864,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 }
             }
         }
+        keepClimbOf(hikeId, stats, originalRoute)
         original.recordedWalk?.let { savedWalk ->
             walksState.update { list ->
                 list.map { walk ->
@@ -901,7 +939,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             val hikeExists = hikesState.value.any { it.id == hikeId }
             val created = if (hikeExists && record.coverage.meetsMinimum) {
                 HikeWalk(
-                    id = UUID.randomUUID().toString(),
+                    id = record.durableWalkId,
                     hikeId = hikeId,
                     startedAtEpochMillis = record.startedAtEpochMillis,
                     endedAtEpochMillis = maxOf(record.startedAtEpochMillis, endedAtEpochMillis),
@@ -916,10 +954,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             } else {
                 null
             }
-            if (created != null) {
-                walksState.update { list -> list + created }
+            // Under the walk's own id, so an ending asked for again keeps the walk once.
+            created?.let(::keepWalk)
+            openWalksByHike.update { map ->
+                if (map[hikeId]?.durableWalkId == record.durableWalkId) map - hikeId else map
             }
-            openWalksByHike.update { it - hikeId }
             Result.success(created)
         }
     }
@@ -929,17 +968,25 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             nextDeleteFailure = null
             return Result.failure(it)
         }
-        val before = hikesState.value.size
-        hikesState.update { list -> list.filterNot { it.id == hikeId } }
-        localStateMap.update { map -> map - hikeId }
-        walksState.update { list -> list.filterNot { it.hikeId == hikeId } }
-        openWalksByHike.update { map -> map - hikeId }
-        owedCommunityPhotosByHike.update { map -> map - hikeId }
-        return if (hikesState.value.size < before) {
-            Result.success(Unit)
-        } else {
-            Result.failure(IOException("Hike not found"))
-        }
+        val exists = hikesState.value.any { it.id == hikeId }
+        if (exists) forget(setOf(hikeId))
+        deleteReply?.await()
+        return if (exists) Result.success(Unit) else Result.failure(NoSuchElementException("Hike not found"))
+    }
+
+    /** Lets go of [gone] and of all the library held of them, so nothing of one is there for a later hike. */
+    private fun forget(gone: Set<HikeId>) {
+        hikesState.value.filter { it.id in gone }
+            .flatMap { it.photos }
+            .forEach { photo -> photoBytesById.remove(photo.id) }
+        hikesState.update { list -> list.filterNot { it.id in gone } }
+        localStateMap.update { map -> map - gone }
+        walksState.update { list -> list.filterNot { it.hikeId in gone } }
+        openWalksByHike.update { map -> map - gone }
+        owedCommunityPhotosByHike.update { map -> map - gone }
+        originalRoutesByHike.keys.removeAll(gone)
+        rawRoutesByHike.keys.removeAll(gone)
+        routeEditsByHike.keys.removeAll(gone)
     }
 
     override suspend fun createOrClaimRecordingDraft(
@@ -959,7 +1006,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
         val draft = Hike(
             id = hikeId,
-            title = HikeTitle.bounded(title).orEmpty().ifBlank { "Hike" },
+            title = RecordedHike.boundedTitle(title),
             distanceMeters = 0.0,
             dateEpochMillis = startedAtEpochMillis,
             tintHex = RouteTint.forIndex(hikesState.value.size),
@@ -983,65 +1030,89 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return when {
             injectedFailure != null -> Result.failure(injectedFailure)
             existing != null && !existing.isRecording -> Result.success(existing)
-            else -> Result.success(
-                commitFinalizedDraft(hikeId, title, customName, startedAtEpochMillis, prepared, existing)
-            )
+            else -> {
+                val hike = finalizedHike(hikeId, title, customName, startedAtEpochMillis, prepared, existing)
+                commitFinalizedHike(hike, endedAtEpochMillis, prepared)
+                Result.success(hike)
+            }
         }
     }
 
-    private fun commitFinalizedDraft(
+    private fun finalizedHike(
         hikeId: HikeId,
         title: String,
         customName: String?,
         startedAtEpochMillis: Long,
         prepared: PreparedRecording,
         existing: Hike?
-    ): Hike {
-        val initialEdit = RouteEdit(assembly = prepared.assembly, notOnFoot = prepared.notOnFoot)
-            .takeUnless { it.isEmpty }
+    ): Hike = Hike(
+        id = hikeId,
+        title = RecordedHike.boundedTitle(title),
+        customName = RecordedHike.boundedCustomName(customName),
+        distanceMeters = prepared.distanceMeters,
+        durationSeconds = prepared.recordedSeconds,
+        dateEpochMillis = startedAtEpochMillis,
+        tintHex = existing?.tintHex ?: RouteTint.forIndex(hikesState.value.size),
+        routeWidthDp = existing?.routeWidthDp ?: HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
+        linePattern = existing?.linePattern ?: RouteLinePattern.Default,
+        routeBorderHex = existing?.routeBorderHex ?: RouteBorder.NONE_HEX,
+        isRecording = false,
+        autoFollowEnabled = existing?.autoFollowEnabled ?: true,
+        trackDescription = existing?.trackDescription,
+        author = existing?.author,
+        keywords = existing?.keywords,
+        route = prepared.route,
+        places = existing?.places.orEmpty(),
+        photos = existing?.photos.orEmpty(),
+        routeEdit = RouteEdit(assembly = prepared.assembly, notOnFoot = prepared.notOnFoot).takeUnless { it.isEmpty }
+    )
+
+    /** Writes a finished recording as the store does: the hike, its lines, its climb, and the walk it was. */
+    private fun commitFinalizedHike(hike: Hike, endedAtEpochMillis: Long, prepared: PreparedRecording) {
+        val hikeId = hike.id
+        val initialEdit = hike.routeEdit
         if (initialEdit != null) routeEditsByHike[hikeId] = initialEdit else routeEditsByHike.remove(hikeId)
         if (prepared.rawRoute.isNotEmpty()) {
             rawRoutesByHike[hikeId] = prepared.rawRoute
         } else {
             rawRoutesByHike.remove(hikeId)
         }
-        val finalized = Hike(
-            id = hikeId,
-            title = HikeTitle.bounded(title).orEmpty().ifBlank { "Hike" },
-            customName = HikeTitle.bounded(customName),
-            distanceMeters = prepared.distanceMeters,
-            durationSeconds = prepared.recordedSeconds,
-            dateEpochMillis = startedAtEpochMillis,
-            tintHex = existing?.tintHex ?: RouteTint.forIndex(hikesState.value.size),
-            routeWidthDp = existing?.routeWidthDp ?: HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
-            linePattern = existing?.linePattern ?: RouteLinePattern.Default,
-            routeBorderHex = existing?.routeBorderHex ?: RouteBorder.NONE_HEX,
-            isRecording = false,
-            route = prepared.route,
-            places = existing?.places.orEmpty(),
-            photos = existing?.photos.orEmpty(),
-            routeEdit = initialEdit
-        )
-        hikesState.update { list -> list.filterNot { it.id == hikeId } + finalized }
+        hikesState.update { list -> list.filterNot { it.id == hikeId } + hike }
         localStateMap.update { map ->
             val current = map[hikeId] ?: HikeLocalState(hikeId = hikeId)
             map + (
                 hikeId to current.copy(
                     ownsRecordingDraft = false,
                     climbMeters = prepared.elevationGainMeters,
-                    descentMeters = prepared.elevationLossMeters
+                    descentMeters = prepared.elevationLossMeters,
+                    elevationRouteRevision = RouteElevationRevision.of(prepared.route)
                 )
                 )
         }
-        return finalized
+        keepWalk(recordedWalk(hike, endedAtEpochMillis, prepared))
+    }
+
+    /** The walk a recording writes of itself, over the whole of its line. */
+    private fun recordedWalk(hike: Hike, endedAtEpochMillis: Long, prepared: PreparedRecording): HikeWalk {
+        val lineMeters = prepared.routeLengthMeters.takeIf { it > 0.0 } ?: prepared.distanceMeters
+        return HikeWalk(
+            id = UUID.randomUUID().toString(),
+            hikeId = hike.id,
+            startedAtEpochMillis = hike.dateEpochMillis,
+            endedAtEpochMillis = maxOf(hike.dateEpochMillis, endedAtEpochMillis),
+            distanceMeters = prepared.distanceMeters,
+            durationSeconds = prepared.recordedSeconds,
+            coveredIntervals = if (lineMeters > 0.0) listOf(0.0, lineMeters) else emptyList(),
+            furthestDistanceMeters = lineMeters,
+            routeDistanceMeters = lineMeters,
+            endReason = TrailWalkEndReason.RECORDED,
+            routeRevision = TrailWalkRecord.routeRevision(prepared.route)
+        )
     }
 
     override suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> {
         val existing = hikesState.value.firstOrNull { it.id == hikeId }
-        if (existing != null && existing.isRecording) {
-            hikesState.update { list -> list.filterNot { it.id == hikeId } }
-            localStateMap.update { map -> map - hikeId }
-        }
+        if (existing == null || existing.isRecording) forget(setOf(hikeId))
         return Result.success(Unit)
     }
 
@@ -1051,8 +1122,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             .filter { it.isRecording && it.id != exceptHikeId && owned.contains(it.id) }
             .map { it.id }
             .toSet()
-        hikesState.update { list -> list.filterNot { toRemove.contains(it.id) } }
-        localStateMap.update { map -> map - toRemove }
+        // A claim to a draft that was never added goes too, uncounted.
+        val held = hikesState.value.mapTo(HashSet()) { it.id }
+        forget(toRemove + owned.filter { it != exceptHikeId && it !in held })
         return Result.success(toRemove.size)
     }
 
@@ -1065,14 +1137,32 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         commonsPhotos: List<CommonsTrailPhoto>
     ): Result<Hike> {
         drawnTrailCommonsPhotos = commonsPhotos
-        drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
-            photo.localFilePath?.let { java.io.File(it).isFile } == true
-        }
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
+        }.also { saved ->
+            drawnTrailSaveGate?.await()
+            val copied = commonsPhotos.filter { photo -> photo.localFilePath?.let { java.io.File(it).isFile } == true }
+            drawnTrailCommonsPhotoFilesPresent = copied.size == commonsPhotos.size
+            saved.onSuccess { hike -> keepFakeCommonsPhotos(hike.id, copied.distinctBy { it.id }) }
+        }
+    }
+
+    /**
+     * Puts the staged [photos] on the hike, as the store does once the hike itself is written. Each
+     * copy also writes down that Commons answered for the hike.
+     */
+    private fun keepFakeCommonsPhotos(hikeId: HikeId, photos: List<CommonsTrailPhoto>) {
+        val kept = photos.mapNotNull { photo ->
+            readStagedCommunityPhoto(photo)?.let { bytes -> landCommonsPhoto(hikeId, listingId = null, photo, bytes) }
+        }
+        if (kept.isEmpty()) return
+        hikesState.update { list ->
+            list.map { hike ->
+                if (hike.id == hikeId) hike.copy(photos = hike.photos + kept, commonsPhotosAsked = true) else hike
+            }
         }
     }
 
@@ -1089,9 +1179,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             hikesState.value.any { it.id == hikeId } -> Result.success(null)
             else -> {
                 watchWalkSaveCount += 1
-                Result.success(
-                    commitFinalizedDraft(hikeId, title, null, startedAtEpochMillis, prepared, existing = null)
-                )
+                val hike = finalizedHike(hikeId, title, null, startedAtEpochMillis, prepared, existing = null)
+                commitFinalizedHike(hike, endedAtEpochMillis, prepared)
+                Result.success(hike)
             }
         }
     }
@@ -1110,7 +1200,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val distance = RouteGeometry.routeLengthMeters(route)
         val saved = Hike(
             id = hikeId,
-            title = hike.title,
+            title = hike.title.ifBlank { EnglishHikeTitleWords.importedHike() },
             distanceMeters = distance,
             durationSeconds = HikeRouteStatistics.from(distance, route).durationSeconds
                 ?: hike.figures.durationSeconds,
@@ -1146,8 +1236,16 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         // Each place once, as the store keeps them: by element, or by standing where one kept stands.
         val kept = buildList<TrailPoint> {
             for (place in places) {
-                if (!TrailPlaceHolding.holds(place, this)) add(place.copy(hikeId = id))
+                if (!TrailPlaceHolding.holds(place, this)) add(place)
             }
+        }.map { place ->
+            place.copy(
+                id = placeId(id, place) ?: UUID.randomUUID().toString(),
+                hikeId = id,
+                name = BoundedText.boundedOrEmpty(place.name, TextBound.TITLE),
+                note = BoundedText.boundedOrEmpty(place.note, TextBound.NOTES),
+                createdAtEpochMillis = madeOnEpochMillis
+            )
         }
         val hike = Hike(
             id = id,
@@ -1168,12 +1266,17 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 id to HikeLocalState(
                     hikeId = id,
                     climbMeters = stats.elevationGainMeters,
-                    descentMeters = stats.elevationLossMeters
+                    descentMeters = stats.elevationLossMeters,
+                    elevationRouteRevision = RouteElevationRevision.of(route)
                 )
                 )
         }
         return hike
     }
+
+    /** The id an OpenStreetMap place has on [hikeId], wherever it was added, or `null` for the hiker's own. */
+    private fun placeId(hikeId: HikeId, place: TrailPoint): String? =
+        place.osm?.let { osm -> "${hikeId.value}:osm-${osm.elementType}-${osm.elementId}" }
 
     override suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean> {
         val failure = nextPlaceSaveFailure?.also { nextPlaceSaveFailure = null }
@@ -1183,20 +1286,16 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             target == null -> Result.failure(NoSuchElementException("Hike not found"))
             TrailPlaceHolding.isSameElement(place, target.places) -> Result.success(false)
             else -> {
-                val osm = place.osm
                 val idOwnedByAnotherHike = hikesState.value.any { other ->
                     other.id != hikeId && other.places.any { it.id == place.id }
                 }
-                val scopedId = when {
-                    osm != null -> "${hikeId.value}:osm-${osm.elementType}-${osm.elementId}"
-                    place.id.isBlank() || idOwnedByAnotherHike -> UUID.randomUUID().toString()
-                    else -> place.id
-                }
+                val ownId = place.id.takeUnless { it.isBlank() || idOwnedByAnotherHike }
                 val normalized = place.copy(
-                    id = scopedId,
+                    id = placeId(hikeId, place) ?: ownId ?: UUID.randomUUID().toString(),
                     hikeId = hikeId,
                     name = BoundedText.boundedOrEmpty(place.name, TextBound.TITLE),
-                    note = BoundedText.boundedOrEmpty(place.note, TextBound.NOTES)
+                    note = BoundedText.boundedOrEmpty(place.note, TextBound.NOTES),
+                    createdAtEpochMillis = place.createdAtEpochMillis.takeIf { it > 0L } ?: IMPORT_NOW_EPOCH_MILLIS
                 )
                 hikesState.update { list ->
                     list.map { hike ->
@@ -1284,7 +1383,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         capturedAtEpochMillis: Long?,
         coordinate: GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String
     ): Result<HikePhoto> {
         photoSaveGate?.await()
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
@@ -1295,7 +1395,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             else -> {
                 val resolvedPlaceId = placeId?.takeIf { id -> target.places.any { it.id == id } }
                 val photo = HikePhoto(
-                    id = UUID.randomUUID().toString(),
+                    id = photoId,
                     hikeId = hikeId,
                     capturedAtEpochMillis = capturedAtEpochMillis ?: System.currentTimeMillis(),
                     pathExtension = HikePhoto.DEFAULT_PATH_EXTENSION,
@@ -1303,8 +1403,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                     placeId = resolvedPlaceId
                 )
                 photoBytesById[photo.id] = rawBytes
-                hikesState.update { list ->
-                    list.map { hike -> if (hike.id == hikeId) hike.copy(photos = hike.photos + photo) else hike }
+                // Stored again under its id, it is the photo it was.
+                if (target.photos.none { it.id == photoId }) {
+                    hikesState.update { list ->
+                        list.map { hike -> if (hike.id == hikeId) hike.copy(photos = hike.photos + photo) else hike }
+                    }
                 }
                 if (saveToSystemLibrary) {
                     mirroredCameraPhotoIds.add(photo.id)
@@ -1319,7 +1422,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ): Result<HikePhoto> {
         photoSaveGate?.await()
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
@@ -1335,29 +1439,31 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             target == null -> Result.failure(NoSuchElementException("Hike not found"))
             else -> commitFakePickedPhoto(
                 target = target,
-                bytes = bytes,
                 extension = extension,
                 assetLocalIdentifier = assetLocalIdentifier,
                 fallbackCoordinate = fallbackCoordinate,
-                placeId = placeId
-            )
+                placeId = placeId,
+                photoId = photoId
+            ).onSuccess { stored -> photoBytesById.putIfAbsent(stored.id, bytes) }
         }
     }
 
     private fun commitFakePickedPhoto(
         target: Hike,
-        bytes: ByteArray,
         extension: String,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ): Result<HikePhoto> {
         val existing = assetLocalIdentifier?.let { assetId ->
             target.photos.firstOrNull { it.assetLocalIdentifier == assetId }
-        }
+        } ?: target.photos.firstOrNull { it.id == photoId }
         val resolvedPlaceId = placeId?.takeIf { id -> target.places.any { it.id == id } }
         return if (existing != null) {
-            val resultPhoto = if (resolvedPlaceId != null && existing.placeId != resolvedPlaceId) {
+            val isSameAsset = existing.assetLocalIdentifier != null &&
+                existing.assetLocalIdentifier == assetLocalIdentifier
+            val resultPhoto = if (isSameAsset && resolvedPlaceId != null && existing.placeId != resolvedPlaceId) {
                 val updated = existing.copy(placeId = resolvedPlaceId)
                 hikesState.update { list ->
                     list.map { hike ->
@@ -1387,7 +1493,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 nowEpochMillis = System.currentTimeMillis()
             )
             val photo = HikePhoto(
-                id = UUID.randomUUID().toString(),
+                id = photoId,
                 hikeId = target.id,
                 capturedAtEpochMillis = resolution.capturedAtEpochMillis,
                 pathExtension = extension,
@@ -1396,7 +1502,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 matchEvidence = resolution.matchEvidence,
                 placeId = resolvedPlaceId
             )
-            photoBytesById[photo.id] = bytes
             hikesState.update { list ->
                 list.map { hike -> if (hike.id == target.id) hike.copy(photos = hike.photos + photo) else hike }
             }
@@ -1422,17 +1527,21 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         expectedPlanFingerprint: Long
     ): Result<HikePhoto?> {
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
-        val target = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null
+        val extension = if (failure == null) ImageDataFormat.detectExtension(bytes) else null
+        val target = hikesState.value.firstOrNull { it.id == hikeId }
         return when {
             failure != null -> Result.failure(failure)
-            target == null -> Result.failure(NoSuchElementException("Hike not found"))
-            else -> commitFakeDiscoveredPhoto(target, bytes, match, expectedPlanFingerprint)
+            extension == null -> Result.failure(IOException("Unsupported image format"))
+            // As for a hike whose line changed: nothing is written, and nothing failed.
+            target == null -> Result.success(null)
+            else -> commitFakeDiscoveredPhoto(target, bytes, extension, match, expectedPlanFingerprint)
         }
     }
 
     private fun commitFakeDiscoveredPhoto(
         target: Hike,
         bytes: ByteArray,
+        extension: String,
         match: LibraryPhotoMatch,
         expectedPlanFingerprint: Long
     ): Result<HikePhoto?> {
@@ -1440,10 +1549,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val currentFingerprint = HikePhotoSearchPlan.fingerprint(target.route, walks)
         val existing = target.photos.firstOrNull { it.assetLocalIdentifier == match.asset.localIdentifier }
         return when {
-            currentFingerprint != expectedPlanFingerprint -> Result.success(null)
             existing != null -> Result.success(existing)
+            currentFingerprint != expectedPlanFingerprint -> Result.success(null)
             else -> {
-                val extension = ImageDataFormat.detectExtension(bytes) ?: HikePhoto.DEFAULT_PATH_EXTENSION
                 val photo = HikePhoto(
                     id = UUID.randomUUID().toString(),
                     hikeId = target.id,
@@ -1538,14 +1646,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
     }
 
-    override suspend fun exportHikeArchive(
-        hikeId: HikeId,
-        allowedMissingPhotoIds: Set<String>
-    ): Result<ExportedHikeArchive> {
-        exportHikeArchiveCalls += 1
-        return buildFakeHikeArchive(hikeId, allowedMissingPhotoIds)
-    }
-
     override suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,
@@ -1553,24 +1653,32 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         requiredPhotoIds: Set<String>
     ): Result<Unit> {
         exportHikeArchiveToUriCalls += 1
-        val hike = hikesState.value.firstOrNull { it.id == hikeId }
-        val refusal = if (hike != null && nextExportFailure == null) {
-            runCatching {
-                HikePhotoArchiveBuilder.validate(
-                    hike = hike,
-                    hasPhoto = { photoBytesById.containsKey(it.id) },
-                    photoByteCount = { photoBytesById[it.id]?.size?.toLong() },
-                    allowedMissingPhotoIds = allowedMissingPhotoIds,
-                    requiredPhotoIds = requiredPhotoIds
-                )
-            }.exceptionOrNull()
-        } else {
-            null
+        val hike = hikeToExport(hikeId).getOrElse { return Result.failure(it) }
+        return try {
+            val (_, zipBytes) = writeArchive(hike, allowedMissingPhotoIds, requiredPhotoIds)
+            lastExportedArchiveUri = uriString to zipBytes
+            Result.success(Unit)
+        } catch (error: IOException) {
+            Result.failure(error)
         }
-        return refusal?.let { Result.failure(it) }
-            ?: buildFakeHikeArchive(hikeId, allowedMissingPhotoIds).map { archive ->
-                lastExportedArchiveUri = uriString to archive.zipBytes
-            }
+    }
+
+    /** The name and bytes of [hike]'s archive, refused by the rules the real repository keeps. */
+    private fun writeArchive(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String>,
+        requiredPhotoIds: Set<String> = emptySet()
+    ): Pair<String, ByteArray> {
+        val prepared = HikePhotoArchiveBuilder.prepareArchive(
+            hike = hike,
+            hasPhoto = { photoBytesById.containsKey(it.id) },
+            photoByteCount = { photoBytesById[it.id]?.size?.toLong() },
+            allowedMissingPhotoIds = allowedMissingPhotoIds,
+            requiredPhotoIds = requiredPhotoIds
+        )
+        val zip = ByteArrayOutputStream()
+        prepared.writeTo(zip) { photo -> photoBytesById[photo.id]?.inputStream() }
+        return prepared.fileName to zip.toByteArray()
     }
 
     /**
@@ -1605,13 +1713,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 val fileName = when (format) {
                     HikeExportFormat.GPX -> GpxExporter.fileName(hike)
                     HikeExportFormat.PHOTO_ARCHIVE -> {
-                        val archive = HikePhotoArchiveBuilder.build(
-                            hike = hike,
-                            readPhotoBytes = { photoBytesById[it.id] },
-                            allowedMissingPhotoIds = allowedMissingPhotoIds
-                        )
-                        lastSharedArchiveZipBytes = archive.zipBytes
-                        archive.fileName
+                        val (archiveName, zipBytes) = writeArchive(hike, allowedMissingPhotoIds)
+                        lastSharedArchiveZipBytes = zipBytes
+                        archiveName
                     }
                 }
                 val prepared = PreparedShareFile(
@@ -1652,29 +1756,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return Result.success(prepared)
     }
 
-    private fun buildFakeHikeArchive(
-        hikeId: HikeId,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<ExportedHikeArchive> {
-        val failure = nextExportFailure?.also { nextExportFailure = null }
-        val hike = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null
-        return when {
-            failure != null -> Result.failure(failure)
-            hike != null -> try {
-                Result.success(
-                    HikePhotoArchiveBuilder.build(
-                        hike = hike,
-                        readPhotoBytes = { photoBytesById[it.id] },
-                        allowedMissingPhotoIds = allowedMissingPhotoIds
-                    )
-                )
-            } catch (error: IOException) {
-                Result.failure(error)
-            }
-            else -> Result.failure(NoSuchElementException("Hike not found"))
-        }
-    }
-
     override suspend fun measurePhotoStorageBytes(): Long =
         simulatedPhotoStorageBytes ?: photoBytesById.values.sumOf { it.size.toLong() }
 
@@ -1690,8 +1771,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         localStateMap.update { current ->
             val updated = HashMap(current)
             orderedIds.forEachIndexed { index, hikeId ->
-                val prior = updated[hikeId] ?: HikeLocalState(hikeId = hikeId)
-                updated[hikeId] = prior.copy(listOrder = index)
+                updated[hikeId] = localStateOf(hikeId).copy(listOrder = index)
             }
             updated
         }
@@ -1772,8 +1852,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val finished = hikesState.value.filterNot { it.isRecording }
         val revisions = finished.associate { it.id to TrailWalkRecord.routeRevision(it.route) }
         val routesById = finished.associate { it.id to it.route }
+        // The newest of each, as the last one read into the map.
         val recordedWalks = walksState.value
             .filter { it.endReason == TrailWalkEndReason.RECORDED }
+            .sortedBy { it.startedAtEpochMillis }
             .associateBy { it.hikeId }
         val hikeFacts = finished.map { hike ->
             LibraryHikeFacts.of(
@@ -1873,7 +1955,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val owed = mutableListOf<CommonsTrailPhoto>()
         commonsPhotos.distinctBy { it.id }.forEachIndexed { index, photo ->
             val bytes = if (index in forcedFails) null else readStagedCommunityPhoto(photo)
-            if (bytes == null) owed.add(photo) else imported.add(landCommunityPhoto(hikeId, listing.id, photo, bytes))
+            if (bytes == null) owed.add(photo) else imported.add(landCommonsPhoto(hikeId, listing.id, photo, bytes))
         }
         val hike = Hike(
             id = hikeId,
@@ -1881,10 +1963,12 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             distanceMeters = distanceMeters,
             dateEpochMillis = System.currentTimeMillis(),
             tintHex = listing.tintHex,
+            autoFollowEnabled = false,
             trackDescription = listing.notes,
             route = route,
             photos = imported,
-            importedFromListingId = listing.id
+            importedFromListingId = listing.id,
+            commonsPhotosAsked = commonsPhotos.isNotEmpty()
         )
         hikesState.update { listOf(hike) + it }
         if (owed.isNotEmpty()) seedOwedCommunityPhotos(hikeId, owed)
@@ -1908,13 +1992,17 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return when {
             failure != null -> Result.failure(failure)
             target == null -> Result.failure(NoSuchElementException("Hike not found"))
+            target.isRecording ->
+                Result.failure(IllegalStateException("Cannot attach community photos to a recording"))
             else -> Result.success(
-                settleOwedCommunityPhotos(
-                    hikeId = hikeId,
-                    listingId = target.importedFromListingId.orEmpty(),
-                    stagedPhotos = stagedPhotos,
-                    downloads = true
-                )
+                target.importedFromListingId?.let { listingId ->
+                    settleOwedCommunityPhotos(
+                        hikeId = hikeId,
+                        listingId = listingId,
+                        stagedPhotos = stagedPhotos,
+                        downloads = true
+                    )
+                } ?: CommunityPhotoCopyResult(importedCount = 0)
             )
         }
     }
@@ -1931,7 +2019,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         for (photo in owedCommunityPhotosByHike.value[hikeId].orEmpty()) {
             val bytes = stagedById[photo.id]?.let(::readStagedCommunityPhoto)
                 ?: if (downloads && communityPhotoDownloadsSucceed) CommunityTestFixtures.TINY_JPEG_BYTES else null
-            if (bytes == null) stillOwed.add(photo) else landed.add(landCommunityPhoto(hikeId, listingId, photo, bytes))
+            if (bytes == null) stillOwed.add(photo) else landed.add(landCommonsPhoto(hikeId, listingId, photo, bytes))
         }
         owedCommunityPhotosByHike.update { owed ->
             if (stillOwed.isEmpty()) owed - hikeId else owed + (hikeId to stillOwed)
@@ -1947,9 +2035,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private fun readStagedCommunityPhoto(photo: CommonsTrailPhoto): ByteArray? =
         photo.localFilePath?.let { File(it) }?.takeIf { it.isFile }?.readBytes()
 
-    private fun landCommunityPhoto(
+    private fun landCommonsPhoto(
         hikeId: HikeId,
-        listingId: String,
+        listingId: String?,
         photo: CommonsTrailPhoto,
         bytes: ByteArray
     ): HikePhoto {
@@ -1973,6 +2061,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     private companion object {
+        /** The order the store reads finished hikes in. */
+        val NEWEST_FIRST: Comparator<Hike> =
+            compareByDescending<Hike> { it.dateEpochMillis }.thenBy { it.id.value }
+
         /** 2027-01-01T00:00:00Z, after every bundled fixture was walked, so an import keeps their times. */
         const val IMPORT_NOW_EPOCH_MILLIS = 1_798_761_600_000L
     }

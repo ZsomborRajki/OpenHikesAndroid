@@ -10,6 +10,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStartRefusal
@@ -21,18 +22,23 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchSurfacesSyncTest {
+    private val units = FakeWatchDistanceUnitSource()
+
     private class RecordingOngoingSurface : OngoingRecordingSurface {
         val shown = mutableListOf<WatchPhoneRecordingDisplay.Active>()
+        val units = mutableListOf<DistanceUnit>()
         var hideCount = 0
 
-        override fun show(active: WatchPhoneRecordingDisplay.Active) {
+        override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) {
             shown += active
+            units += distanceUnit
         }
 
         override fun hide() {
@@ -55,7 +61,7 @@ class WatchSurfacesSyncTest {
         val ongoing = RecordingOngoingSurface()
         var tileRefreshes = 0
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
-        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), {
+        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), units, {
             tileRefreshes += 1
         }, backgroundScope)
             .start()
@@ -79,6 +85,34 @@ class WatchSurfacesSyncTest {
     }
 
     @Test
+    fun askingAPhoneThatRecordsNothingAgainDoesNotRedrawTheTile() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val link = FakeWearableMessageLink().apply {
+            setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        }
+        val repository = PhoneRecordingRepository(link, clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
+        var tileRefreshes = 0
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), units, {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
+        repository.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+        val refreshesOnceSettled = tileRefreshes
+
+        repository.requestReading()
+        runCurrent()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+
+        assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(2)
+        assertThat(tileRefreshes).isEqualTo(refreshesOnceSettled)
+    }
+
+    @Test
     fun theWatchsOwnHikeOutranksThePhonesOnTheWatchFace() = runTest {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
@@ -87,7 +121,7 @@ class WatchSurfacesSyncTest {
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
         val ongoing = RecordingOngoingSurface()
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), {
+        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), units, {
             tileRefreshes += 1
         }, backgroundScope)
             .start()
@@ -114,6 +148,38 @@ class WatchSurfacesSyncTest {
     }
 
     @Test
+    fun aNewUnitRedrawsThePhonesHikeOnTheWatchFaceAndTheTile() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
+        val ongoing = RecordingOngoingSurface()
+        var tileRefreshes = 0
+        units.unit.value = null
+        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), units, {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
+        repository.receive(push(WatchPhoneRecordingState.RECORDING, at = 1L))
+        runCurrent()
+        val refreshesWithThePhone = tileRefreshes
+        assertWithMessage("drawn before the unit is known").that(ongoing.shown).isEmpty()
+
+        // What this process kept of the phone's unit is read: the tile waited for it, and is up to date.
+        units.unit.value = DistanceUnit.METRIC
+        runCurrent()
+        assertThat(ongoing.units).containsExactly(DistanceUnit.METRIC)
+        assertThat(tileRefreshes).isEqualTo(refreshesWithThePhone)
+
+        units.unit.value = DistanceUnit.IMPERIAL
+        runCurrent()
+        assertThat(ongoing.units).containsExactly(DistanceUnit.METRIC, DistanceUnit.IMPERIAL).inOrder()
+        assertThat(ongoing.shown.distinct()).hasSize(1)
+        assertThat(tileRefreshes).isEqualTo(refreshesWithThePhone + 1)
+    }
+
+    @Test
     fun aPausedWalkRedrawsTheTileWhenThereIsSpaceToResumeOnAgain() = runTest {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
@@ -121,7 +187,7 @@ class WatchSurfacesSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingFixtures.active())
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), {
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), units, {
             tileRefreshes += 1
         }, backgroundScope)
             .start()
@@ -150,7 +216,7 @@ class WatchSurfacesSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingFixtures.active(isAutoPaused = true))
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), {
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), units, {
             tileRefreshes += 1
         }, backgroundScope)
             .start()
@@ -170,14 +236,14 @@ class WatchSurfacesSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), {
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), units, {
             tileRefreshes += 1
         }, backgroundScope)
             .start()
         runCurrent()
 
         // The process the app died in left a journal; this one reads it.
-        watch.value = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        watch.value = WatchRecordingState.Interrupted(1_000.0, 0L)
         runCurrent()
         assertThat(tileRefreshes).isEqualTo(1)
 
@@ -203,13 +269,13 @@ class WatchSurfacesSyncTest {
     @Test
     fun aWalkThatWaitsOnTheHikerIsInANotificationUntilTheyHaveChosen() = runTest {
         val waiting = listOf(
-            WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L),
+            WatchRecordingState.Interrupted(1_000.0, 0L),
             WatchRecordingState.Unreadable(),
-            WatchRecordingState.Unsaved(1_000.0, DistanceUnit.METRIC)
+            WatchRecordingState.Unsaved(1_000.0)
         )
         val settled = listOf(
             WatchRecordingFixtures.active(),
-            WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 1_000.0, DistanceUnit.METRIC)),
+            WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 1_000.0)),
             WatchRecordingState.Stopped(WatchStopOutcome.TooShort),
             WatchRecordingState.Idle()
         )
@@ -231,7 +297,7 @@ class WatchSurfacesSyncTest {
 
     @Test
     fun aChoiceThatDidNotGoThroughLeavesTheNotificationAsItIs() = runTest {
-        val walk = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        val walk = WatchRecordingState.Interrupted(1_000.0, 0L)
         val watch = MutableStateFlow<WatchRecordingState>(walk)
         val interrupted = interruptedSurfaceKeptWith(watch)
 
@@ -245,7 +311,7 @@ class WatchSurfacesSyncTest {
         assertThat(interrupted.hideCount).isEqualTo(0)
 
         // Save found no room for the hike: it still waits, in other words.
-        val unsaved = WatchRecordingState.Unsaved(1_000.0, DistanceUnit.METRIC)
+        val unsaved = WatchRecordingState.Unsaved(1_000.0)
         watch.value = unsaved
         runCurrent()
         assertThat(interrupted.shown).containsExactly(walk, unsaved).inOrder()
@@ -254,7 +320,7 @@ class WatchSurfacesSyncTest {
 
     @Test
     fun allowingNotificationsPostsTheHikeThatStillWaitsOnce() = runTest {
-        val walk = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        val walk = WatchRecordingState.Interrupted(1_000.0, 0L)
         val watch = MutableStateFlow<WatchRecordingState>(walk)
         val interrupted = FakeInterruptedHikeSurface().apply { isAllowed = false }
         val sync = syncKeeping(interrupted, watch)
@@ -282,7 +348,7 @@ class WatchSurfacesSyncTest {
         runCurrent()
         assertThat(interrupted.hideCount).isEqualTo(0)
 
-        watch.value = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        watch.value = WatchRecordingState.Interrupted(1_000.0, 0L)
         runCurrent()
         interrupted.isAllowed = true
         // The answer and the hiker's choice land together.
@@ -306,7 +372,7 @@ class WatchSurfacesSyncTest {
             }
         }
         val watch = MutableStateFlow<WatchRecordingState>(
-            WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+            WatchRecordingState.Interrupted(1_000.0, 0L)
         )
         syncKeeping(slow, watch)
 
@@ -331,7 +397,8 @@ class WatchSurfacesSyncTest {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
         }
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
-        val sync = WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), interrupted, {}, backgroundScope)
+        val sync =
+            WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), interrupted, units, {}, backgroundScope)
         sync.start()
         runCurrent()
         return sync

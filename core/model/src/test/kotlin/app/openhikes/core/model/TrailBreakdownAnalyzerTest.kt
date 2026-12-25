@@ -98,6 +98,10 @@ class TrailBreakdownAnalyzerTest {
         assertThat(runs[0].category).isEqualTo(TrailDifficulty.HIKING)
         assertThat(runs[1].category).isEqualTo(TrailDifficulty.HIKING)
         assertThat(runs[0].coordinates.last()).isNotEqualTo(runs[1].coordinates.first())
+        assertThat(runs[0].meters.start).isEqualTo(0.0)
+        assertThat(runs[0].meters.endInclusive).isWithin(1.0).of(100.0)
+        assertThat(runs[1].meters.start).isEqualTo(runs[0].meters.endInclusive)
+        assertThat(runs[1].meters.endInclusive).isWithin(1.0).of(200.0)
     }
 
     @Test

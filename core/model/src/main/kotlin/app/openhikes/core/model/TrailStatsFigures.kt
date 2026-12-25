@@ -5,8 +5,9 @@ import kotlin.math.min
 import kotlin.math.roundToLong
 
 /**
- * What the Trail Stats widget reads off the two payloads beyond what the Trail widget reads: the
- * figures of its grid, when a walk arrives, and the shape of the route's climb.
+ * What the Trail Stats widget reads off the two payloads beyond the Trail widget's chips: the figures
+ * of its grid. When a walk arrives and the shape of the route's climb, further down this file, are
+ * read by both widgets.
  *
  * The Trail widget is a map with up to three chips on it. Trail Stats turns that round: the figures
  * lead and the map keeps a narrow panel, so it has room for the ones the chips leave out of a
@@ -146,6 +147,42 @@ val SharedTrailSnapshot.walkLiveUntilEpochMillis: Long?
 /** Whether this payload's figures that run on with the clock are still the walk's own at [nowEpochMillis]. */
 fun SharedTrailSnapshot.isWalkLiveAt(nowEpochMillis: Long): Boolean =
     walkLiveUntilEpochMillis?.let { nowEpochMillis < it } ?: true
+
+/** [arrivalEpochMillis] while a widget drawn at [nowEpochMillis] may still name it: ahead, and of a walk still live. */
+fun SharedTrailSnapshot.arrivalStatedAt(nowEpochMillis: Long): Long? =
+    arrivalEpochMillis?.takeIf { it > nowEpochMillis && isWalkLiveAt(nowEpochMillis) }
+
+/**
+ * The walk's time left as a widget drawn at [nowEpochMillis] may still state it, or `null`.
+ *
+ * Nothing counts the estimate down between two writes, so a walk under way gives it up with the
+ * arrival it gives ([arrivalStatedAt]). A paused walk has no arrival to pass, and keeps its own.
+ */
+fun SharedTrailSnapshot.secondsLeftStatedAt(nowEpochMillis: Long): Double? {
+    val walk = walk ?: return null
+    val isMoving = walk.state == SharedTrailSnapshot.Walk.State.ACTIVE
+    return walk.secondsLeft
+        ?.takeIf { it.isFinite() && it > 0.0 }
+        ?.takeIf { !isMoving || arrivalStatedAt(nowEpochMillis) != null }
+}
+
+/**
+ * The part of the route behind the hiker, as shares of its length, or `null` with no position on it.
+ *
+ * By where they are and not by how much they have covered, which says how much was walked and not
+ * where. A walk back to the stored start has the rest of the route behind it, and a trail followed
+ * with no walk reads as going for the stored end. A walk whose direction is not decided yet has an
+ * empty part behind it: what is left of it may already be told as the way back ([WalkTimeLeft]).
+ */
+val SharedTrailSnapshot.shareBehind: ClosedFloatingPointRange<Double>?
+    get() = fractionComplete?.let { position ->
+        val walk = walk ?: return@let 0.0..position
+        when (walk.direction) {
+            TrailWalkDirection.TOWARDS_END -> 0.0..position
+            TrailWalkDirection.TOWARDS_START -> position..1.0
+            null -> position..position
+        }
+    }
 
 /**
  * The shape of the route's climb, with the hiker on it while there is a live fix, or `null` for a

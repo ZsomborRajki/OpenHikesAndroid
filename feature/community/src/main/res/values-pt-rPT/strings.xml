@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">As minhas caminhadas</string>
-    <string name="community_tab_community">Comunidade</string>
     <string name="community_section_default_title">Caminhadas da comunidade</string>
     <string name="community_section_near_area">Perto de %1$s</string>
     <string name="community_loading_hikes">A procurar caminhadas da comunidade…</string>
@@ -14,11 +12,12 @@
     <string name="community_try_again">Voltar a tentar</string>
     <string name="community_osm_list_credit">Trilhos de colaboradores do OpenStreetMap.</string>
     <string name="community_saved_badge">Guardado</string>
-    <string name="community_active_hike_section">Em curso</string>
     <string name="community_active_recording_badge">A gravar</string>
     <string name="community_active_walking_badge">Em curso</string>
     <string name="community_outage_offline_title">Está offline</string>
     <string name="community_outage_offline_suggestion">Ligue-se à Internet ou descarregue este país em Mapas offline.</string>
+    <string name="community_outage_data_saver_title">A Poupança de dados está ativada</string>
+    <string name="community_outage_data_saver_suggestion">Desative a Poupança de dados ou ligue-se a uma rede Wi-Fi e depois volte a tentar.</string>
     <string name="community_outage_rate_limited_title">O OpenStreetMap está sobrecarregado neste momento</string>
     <string name="community_outage_rate_limited_suggestion">Aguarde um momento e volte a pesquisar nesta zona.</string>
     <string name="community_outage_unavailable_title">Não foi possível carregar as caminhadas da comunidade</string>
@@ -28,8 +27,6 @@
     <string name="community_notice_rate_limited">Trilhos do OpenStreetMap limitados · volte a tentar em breve</string>
     <string name="community_notice_unavailable">Trilhos do OpenStreetMap indisponíveis</string>
     <string name="community_notice_incomplete">Alguns trilhos do OpenStreetMap indisponíveis</string>
-    <string name="community_shape_loop">Circular</string>
-    <string name="community_shape_point_to_point">Ponto a ponto</string>
     <string name="community_waymark_color_black">preta</string>
     <string name="community_waymark_color_blue">azul</string>
     <string name="community_waymark_color_brown">castanha</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">De %1$s a %2$s</string>
     <string name="community_between_from">De %1$s</string>
     <string name="community_between_to">Até %1$s</string>
-    <string name="community_preview_back">Voltar</string>
     <string name="community_preview_credit">De colaboradores do OpenStreetMap</string>
     <string name="community_preview_loading">A carregar percurso…</string>
     <string name="community_preview_failure_title">Não foi possível carregar este trilho</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Maior altitude</string>
     <string name="community_preview_stats_low">Mais baixo</string>
     <string name="community_preview_photos_heading">Fotografias</string>
-    <string name="community_preview_photos_loading">A carregar</string>
     <string name="community_preview_commons_searching">A procurar fotografias ao longo do trilho…</string>
     <string name="community_preview_commons_attribution">Fotografias do Wikimedia Commons, cada uma com a sua própria licença. Abra uma para ver quem a tirou.</string>
     <string name="community_preview_photo_tile_cd">Fotografia %1$d de %2$d</string>

@@ -294,6 +294,8 @@ class CommunityJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
+            // Its graph takes the map's colors once the map has measured the line.
+            composeRule.waitUntil(JOURNEY_WAIT_MILLIS) { GRADE_WORDS.containsMatchIn(spokenChartPosition()) }
             val onSavedHike = scrubOnceAcrossTheChart(renderer)
 
             val profile = runBlocking {
@@ -305,14 +307,19 @@ class CommunityJourneyTest {
             for (reading in onPreview + onSavedHike) {
                 val distance = ElevationScrubReadings.distanceUnder(profile, reading.fraction)
                 assertThat(reading.readout).isEqualTo(ElevationScrubReadings.readout(profile, distance, unit))
-                assertThat(reading.spoken)
-                    .isEqualTo(ElevationScrubReadings.spokenPosition(resources, profile, distance, unit))
+                // Only the saved hike's graph is in the map's colors, and says what they stand for.
+                val spokenPosition = ElevationScrubReadings.spokenPosition(resources, profile, distance, unit)
+                assertThat(reading.spoken.replace(GRADE_WORDS, "")).isEqualTo(spokenPosition)
+                assertThat(GRADE_WORDS.containsMatchIn(reading.spoken)).isEqualTo(reading in onSavedHike)
                 val expectedPin = checkNotNull(profile.coordinateAt(distance))
                 assertThat(reading.pin.latitude).isWithin(DEGREES_TOLERANCE).of(expectedPin.latitude)
                 assertThat(reading.pin.longitude).isWithin(DEGREES_TOLERANCE).of(expectedPin.longitude)
             }
         }
     }
+
+    private fun spokenChartPosition(): String = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+        .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
 
     /**
      * Drags one finger across the chart on screen, reading it at two points along the way, and
@@ -517,5 +524,8 @@ class CommunityJourneyTest {
         const val READOUT_LABEL = "app.openhikes.core.ui.components.ElevationReadoutBadge"
         const val DEGREES_TOLERANCE = 1e-6
         val SCRUB_FRACTIONS = listOf(0.3f, 0.8f)
+
+        /** How the position a graph in the map's colors speaks ends. */
+        val GRADE_WORDS = Regex(", Grade (from \\d+ to \\d+%|of \\d+% or more)$")
     }
 }

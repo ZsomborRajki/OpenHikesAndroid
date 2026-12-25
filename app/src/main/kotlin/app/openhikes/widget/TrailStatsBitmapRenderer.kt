@@ -161,8 +161,11 @@ internal object TrailStatsBitmapRenderer {
             heightPx = heightPx
         )
 
-    /** One of the pictures a part is built from, with the color a mask is tinted with, or `null` for none. */
-    class Layer(val bitmap: Bitmap, @ColorInt val tintArgb: Int? = null)
+    /**
+     * One of the pictures a part is built from, with the color a mask is tinted with, or `null` for
+     * none. It fills the part, or lies [topPx] down it at its own height, as wide as the part.
+     */
+    class Layer(val bitmap: Bitmap, @ColorInt val tintArgb: Int? = null, val topPx: Int? = null)
 
     /**
      * [layers], bottom first, laid over an opaque [groundArgb] as the launcher lays them over the
@@ -178,18 +181,22 @@ internal object TrailStatsBitmapRenderer {
         val out = IntArray(width * height) { opaque(groundArgb) }
         val pixels = IntArray(width * height)
         for (layer in layers) {
-            val source = if (layer.bitmap.width == width && layer.bitmap.height == height) {
+            val top = layer.topPx ?: 0
+            val layerHeight = if (layer.topPx == null) height else layer.bitmap.height
+            val source = if (layer.bitmap.width == width && layer.bitmap.height == layerHeight) {
                 layer.bitmap
             } else {
-                layer.bitmap.scale(width, height, filter = false)
+                layer.bitmap.scale(width, layerHeight, filter = false)
             }
-            source.getPixels(pixels, 0, width, 0, 0, width, height)
+            val rows = minOf(layerHeight, height - top)
+            source.getPixels(pixels, 0, width, 0, 0, width, rows)
             val tint = layer.tintArgb
-            for (index in pixels.indices) {
+            for (index in 0 until rows * width) {
                 val pixel = pixels[index]
+                val at = top * width + index
                 // As an `ImageView`'s color filter tints: the tint, wherever the mask is, as much as it is.
-                out[index] =
-                    blendOver(if (tint == null) pixel else (pixel and OPAQUE_MASK) or (tint and RGB_MASK), out[index])
+                out[at] =
+                    blendOver(if (tint == null) pixel else (pixel and OPAQUE_MASK) or (tint and RGB_MASK), out[at])
             }
         }
         val bitmap = createBitmap(width, height)

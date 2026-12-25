@@ -14,7 +14,60 @@ data class WatchFollowReading(
     val metersLeft: Double,
     val nextJunction: WatchJunctionAhead?,
     val hasReachedEnd: Boolean
-)
+) {
+    /**
+     * What to say of the hiker now, on the follow screen and over the map alike, when the position
+     * this was read from is too old to go by ([isPositionStale], [WatchFollowPosition.isStaleAt]) or
+     * not. The end stays reached: no fix is asked for after it, so its age says nothing.
+     */
+    fun status(isPositionStale: Boolean): WatchFollowStatus = when {
+        hasReachedEnd -> WatchFollowStatus.REACHED_END
+        isPositionStale || isOnTrail == null -> WatchFollowStatus.FINDING_LOCATION
+        isOnTrail -> WatchFollowStatus.ON_TRAIL
+        else -> WatchFollowStatus.OFF_TRAIL
+    }
+}
+
+enum class WatchFollowStatus {
+    /** Before the first position, and again once the last one is too old. */
+    FINDING_LOCATION,
+    ON_TRAIL,
+    OFF_TRAIL,
+    REACHED_END
+}
+
+/**
+ * Where the watch's last good fix put the hiker, for the map. Apart from [WatchFollowReading]
+ * because it changes with every fix, and the figures, the tile and the watch face do not.
+ *
+ * @property courseDegrees the way the hiker was walking, from true north; `null` when standing.
+ * @property takenAtMillis when the fix was taken, by elapsed realtime ([LocationFix.takenAtMillis]):
+ *   nothing holds the hike clock for a follow on the watch, so [fixEpochMillis] cannot say how old it is.
+ * @property nearestOnTrail the matched place on the line, [offTrailMeters] away.
+ */
+data class WatchFollowPosition(
+    val coordinate: GeoCoordinate,
+    val courseDegrees: Double?,
+    val fixEpochMillis: Long,
+    val takenAtMillis: Long,
+    val nearestOnTrail: GeoCoordinate,
+    val offTrailMeters: Double
+) {
+    /** Whether the fix is too old at [elapsedRealtimeMillis] to say where the hiker is. */
+    fun isStaleAt(elapsedRealtimeMillis: Long): Boolean = millisUntilStale(elapsedRealtimeMillis) == 0L
+
+    /**
+     * How long after [elapsedRealtimeMillis] the fix is too old to say where the hiker is, `0` once it
+     * is. It is older then than a fix the follow would still take ([WatchTrailFollower.onFix]), so
+     * with none since, the signal is lost, as in a gorge. The one rule for every screen of the watch.
+     */
+    fun millisUntilStale(elapsedRealtimeMillis: Long): Long =
+        (takenAtMillis + CURRENT_FOR_MILLIS + 1L - elapsedRealtimeMillis).coerceAtLeast(0L)
+
+    private companion object {
+        const val CURRENT_FOR_MILLIS = (LocationFixPolicy.FOREGROUND_MAXIMUM_AGE_SECONDS * 1_000.0).toLong()
+    }
+}
 
 data class WatchJunctionAhead(val maneuver: JunctionManeuver, val metersAhead: Double)
 
@@ -46,6 +99,8 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         routeDistanceMeters = profile.totalDistanceMeters
     )
     private var anchor: FollowAnchor? = null
+
+    /** Follows the way walked with warnings off too: the next junction on screen goes by it. */
     private val announcer = JunctionAnnouncer(trail.junctions)
     private var isJunctionFeedParked = false
 
@@ -58,9 +113,9 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     )
         private set
 
-    /** Where the hiker was last matched along the line the watch holds. */
-    val lastMatchedLineMeters: Double?
-        get() = record.lastFollowedDistanceMeters
+    /** `null` until a fix has been placed against the line. */
+    var position: WatchFollowPosition? = null
+        private set
 
     /**
      * Takes one fix. Returns the junction warning it makes due, its distance on the hike's
@@ -81,6 +136,14 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         }
         anchor = step.anchor
         val projection = step.match ?: return null
+        position = WatchFollowPosition(
+            coordinate = fix.coordinate,
+            courseDegrees = LocationFixPolicy.course(fix),
+            fixEpochMillis = fix.timestampEpochMillis,
+            takenAtMillis = fix.takenAtMillis,
+            nearestOnTrail = projection.projectedCoordinate,
+            offTrailMeters = projection.offRouteMeters
+        )
         val along = projection.distanceAlongRouteMeters
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         val cue = junctionCue(along, projection.offRouteMeters, onTrail, junctionWarningsEnabled)
@@ -109,14 +172,21 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         isJunctionFeedParked = false
     }
 
-    private fun junctionCue(along: Double, offRoute: Double, onTrail: Boolean, enabled: Boolean): JunctionCue? = when {
-        !enabled || isJunctionFeedParked -> null
-        offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS -> {
-            isJunctionFeedParked = true
-            announcer.forgetPosition()
-            null
+    private fun junctionCue(along: Double, offRoute: Double, onTrail: Boolean, enabled: Boolean): JunctionCue? {
+        val isFarOff = offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS
+        if (isFarOff) announcer.forgetPosition()
+        return when {
+            !enabled -> {
+                announcer.track(along, onTrail)
+                null
+            }
+            isJunctionFeedParked -> null
+            isFarOff -> {
+                isJunctionFeedParked = true
+                null
+            }
+            else -> announcer.advance(along, onTrail)
         }
-        else -> announcer.advance(along, onTrail)
     }
 
     private fun readingAt(onTrail: Boolean, reachedEnd: Boolean): WatchFollowReading {

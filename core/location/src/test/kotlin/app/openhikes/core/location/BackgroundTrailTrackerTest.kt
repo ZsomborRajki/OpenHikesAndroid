@@ -757,7 +757,7 @@ class BackgroundTrailTrackerTest {
                 poster = LocalFakeNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge).also { it.recorderIs(recordingController.state) { false } },
             hikeReminderController = reminderController,
             junctionProvider = junctionProvider,
             junctionVoice = SilentJunctionVoice(),

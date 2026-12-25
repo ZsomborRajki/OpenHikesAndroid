@@ -57,11 +57,6 @@ class HikeLibraryScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = uiState,
-                    searchQuery = "",
-                    onSearchQueryChange = {},
-                    onClearSearch = {},
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -102,6 +97,25 @@ class HikeLibraryScreenTest {
     }
 
     @Test
+    fun anImportTheLibraryRefusedSaysTheHikeWasNotAddedRatherThanThatItsFileIsBad() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = HikeLibraryUiState(importError = GpxImportFailure.NOT_SAVED),
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "Couldn’t add this hike. Check that the device has storage available, then try again."
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun aSummaryOfAHundredFailedFilesAtDoubleFontKeepsDismissAndTheListInReach() {
         val failed = (1..100).map { position ->
             GpxImportFileNote(
@@ -118,11 +132,6 @@ class HikeLibraryScreenTest {
                         uiState = HikeLibraryUiState(
                             importSummary = GpxImportBatchSummary(importedHikeCount = 0, notes = failed)
                         ),
-                        searchQuery = "",
-                        onSearchQueryChange = {},
-                        onClearSearch = {},
-                        onSearchFocusChanged = {},
-                        onOpenSettings = {},
                         onOpenHike = {},
                         onRequestDelete = {},
                         onConfirmDelete = {},
@@ -161,7 +170,7 @@ class HikeLibraryScreenTest {
     }
 
     @Test
-    fun rendersEmptyPopulatedSearchErrorAndDeleteDialogStates() {
+    fun rendersEmptyPopulatedErrorAndDeleteDialogStates() {
         val sample = HikeSummary(
             id = HikeId("h1"),
             title = "Thumsee Loop",
@@ -169,7 +178,6 @@ class HikeLibraryScreenTest {
             dateEpochMillis = 1_767_225_600_000L
         )
         var uiState by mutableStateOf(HikeLibraryUiState())
-        var searchQuery by mutableStateOf("")
         var openedId: HikeId? = null
         var confirmedDelete = false
         var importDismissed = false
@@ -178,11 +186,6 @@ class HikeLibraryScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = uiState,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    onClearSearch = { searchQuery = "" },
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenHike = { openedId = it },
                     onRequestDelete = { uiState = uiState.copy(pendingDeleteHike = it) },
                     onConfirmDelete = { confirmedDelete = true },
@@ -207,11 +210,6 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow("h1")).performClick()
         assertThat(openedId).isEqualTo(sample.id)
 
-        searchQuery = "missing"
-        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEARCH_EMPTY_STATE).assertIsDisplayed()
-        searchQuery = "Thumsee"
-        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEARCH_SECTION_HEADER).assertIsDisplayed()
-
         // Delete is not on the row: a long press offers it, and it asks before anything goes.
         openedId = null
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowDelete("h1")).assertDoesNotExist()
@@ -234,11 +232,6 @@ class HikeLibraryScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = uiState,
-                    searchQuery = "",
-                    onSearchQueryChange = {},
-                    onClearSearch = {},
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenHike = {},
                     onRequestDelete = { uiState = uiState.copy(pendingDeleteHike = it) },
                     onConfirmDelete = { confirmedDelete = true },
@@ -281,11 +274,6 @@ class HikeLibraryScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = HikeLibraryUiState(hikes = listOf(restored), importReport = report),
-                    searchQuery = "",
-                    onSearchQueryChange = {},
-                    onClearSearch = {},
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -316,11 +304,6 @@ class HikeLibraryScreenTest {
                 OpenHikesTheme(dynamicColor = false) {
                     HikeLibraryScreen(
                         uiState = HikeLibraryUiState(importReport = report),
-                        searchQuery = "",
-                        onSearchQueryChange = {},
-                        onClearSearch = {},
-                        onSearchFocusChanged = {},
-                        onOpenSettings = {},
                         onOpenHike = {},
                         onRequestDelete = {},
                         onConfirmDelete = {},
@@ -354,11 +337,6 @@ class HikeLibraryScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = uiState,
-                    searchQuery = "",
-                    onSearchQueryChange = {},
-                    onClearSearch = {},
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenTotals = { openedTotals = true },
                     onOpenHike = {},
                     onRequestDelete = {},
@@ -407,11 +385,6 @@ class HikeLibraryScreenTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = uiState,
-                    searchQuery = "",
-                    onSearchQueryChange = {},
-                    onClearSearch = {},
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -468,11 +441,6 @@ class HikeLibraryScreenTest {
                     holder.SaveableStateProvider("home") {
                         HikeLibraryScreen(
                             uiState = uiState,
-                            searchQuery = "",
-                            onSearchQueryChange = {},
-                            onClearSearch = {},
-                            onSearchFocusChanged = {},
-                            onOpenSettings = {},
                             onOpenHike = {},
                             onRequestDelete = {},
                             onConfirmDelete = {},

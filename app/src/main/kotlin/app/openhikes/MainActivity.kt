@@ -10,11 +10,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
@@ -23,6 +27,7 @@ import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderLanding
 import app.openhikes.core.location.HikeWeatherSync
 import app.openhikes.core.location.InterruptedHikeNotice
+import app.openhikes.core.location.LocationsKeptOnPhone
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
@@ -88,6 +93,9 @@ class MainActivity : ComponentActivity() {
     lateinit var hikeWeatherSync: HikeWeatherSync
 
     @Inject
+    lateinit var locationsKeptOnPhone: LocationsKeptOnPhone
+
+    @Inject
     lateinit var hikeReminderController: HikeReminderController
 
     @Inject
@@ -133,11 +141,21 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var screenInFront: ScreenInFront
 
+    @Inject
+    lateinit var darkModeAtLaunch: DarkModeAtLaunch
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
     private var openSharedHikeRequest by mutableStateOf<Pair<Int, SharedHikeLinkId>?>(null)
+
+    /**
+     * Without the extras of the launching intent. Any app can choose those, and every view model with
+     * a `SavedStateHandle`, the screens' too, would take them for the state it had saved.
+     */
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = MutableCreationExtras(super.defaultViewModelCreationExtras).apply { this[DEFAULT_ARGS_KEY] = Bundle() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply debug launch Intent overrides before super.onCreate constructs Hilt ViewModels
@@ -155,7 +173,10 @@ class MainActivity : ComponentActivity() {
             // Nothing is restored, so whatever an earlier activity showed is no screen this one
             // moved away from, and a file this launch opens may still take the map.
             mapFocusGate.startFresh()
+            darkModeAtLaunch.onAppOpened()
             handleLaunchNavigationIntent(intent)
+        } else {
+            darkModeAtLaunch.onScreenRestored()
         }
         observeTrustedQuickSettingsCommands()
         weatherWarningRelay.restoreFrom(savedInstanceState)
@@ -173,8 +194,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) },
-                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
+                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) }
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)
@@ -186,6 +206,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Android keeps the app's screen after Back or Home, so a tap on the icon is most launches.
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            darkModeAtLaunch.onAppOpened()
+        }
         handleLaunchNavigationIntent(intent)
     }
 
@@ -200,6 +224,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        locationsKeptOnPhone.onAppForegrounded()
         trailWalkController.onAppForegrounded()
         hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
@@ -216,6 +241,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            locationsKeptOnPhone.onAppBackgrounded()
             trailWalkController.onAppBackgrounded()
             interruptedHikeNotice.onAppBackgrounded()
         }

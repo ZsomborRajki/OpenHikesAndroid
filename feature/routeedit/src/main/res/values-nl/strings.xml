@@ -3,7 +3,6 @@
     <string name="route_edit_title">Wijzig route</string>
     <string name="route_edit_save">Bewaar</string>
     <string name="route_edit_footnote">Sleep een van beide uiteinden van de route om hem in te korten, of houd de lijn op de kaart vast en trek hem naar een ander pad. Het origineel blijft bewaard.</string>
-    <string name="route_edit_loading">Route meten…</string>
     <string name="route_edit_stat_distance">Afstand</string>
     <string name="route_edit_stat_stretch">Stuk</string>
     <string name="route_edit_stat_duration">Duur</string>

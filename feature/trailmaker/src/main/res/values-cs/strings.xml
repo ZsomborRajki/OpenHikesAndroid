@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Příliš daleko od sebe na vedení po cestě</string>
     <string name="trail_notice_off_network">Ověřte přístup mezi zastávkami a trasou</string>
     <string name="trail_notice_offline">Offline – OpenStreetMap není dostupný</string>
+    <string name="trail_notice_data_saver">Spořič dat je zapnutý. Chcete-li tu najít cestu, vypněte Spořič dat.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap je teď přetížený</string>
     <string name="trail_notice_unavailable">OpenStreetMap teď není dostupný</string>
     <string name="trail_close_dialog_title">Zavřít tuto trasu?</string>
@@ -52,6 +53,10 @@
     <string name="trail_refusal_not_saved_title">Tuto trasu se nepodařilo uložit.</string>
     <string name="trail_refusal_not_saved_message">Vaše kresba se neztratila. Zkontrolujte, zda je v zařízení volné úložiště, a uložte znovu.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Tato trasa ještě není uložená.</string>
+    <string name="trail_path_warning_message">Část trasy nevede po zmapované cestě.</string>
+    <string name="trail_path_warning_save_anyway">Přesto uložit</string>
+    <string name="trail_path_warning_show_on_map">Zobrazit na mapě</string>
     <string name="trail_search_placeholder">Hledat místo</string>
     <string name="trail_search_cancel">Zrušit</string>
     <string name="trail_search_recents_header">Nedávné</string>
@@ -60,7 +65,6 @@
     <string name="trail_search_location_denied">Přístup k poloze je vypnutý</string>
     <string name="trail_search_failed">Toto místo se nepodařilo najít. Zkuste hledat jinak.</string>
     <string name="trail_search_offline">Místa se nepodařilo vyhledat. Zdá se, že jste offline.</string>
-    <string name="trail_search_data_saver">Spořič dat je zapnutý. Chcete-li vyhledat místa, vypněte Spořič dat.</string>
     <string name="trail_search_busy">Místa se nepodařilo vyhledat. Služba hledání na mapě je vytížená. Zkuste to za chvíli znovu.</string>
     <string name="trail_search_unavailable">Místa se nepodařilo vyhledat. Zkuste to za chvíli znovu.</string>
     <string name="trail_search_remove_recent_description">Odebrat nedávné místo</string>
@@ -99,6 +103,7 @@
 
     <string name="trail_photos_chip">Fotky</string>
     <string name="trail_photos_offline">Offline – služba Wikimedia Commons není dostupná</string>
+    <string name="trail_photos_data_saver">Spořič dat je zapnutý. Chcete-li vyhledat fotky, vypněte Spořič dat.</string>
     <string name="trail_photos_rate_limited">Služba Wikimedia Commons je teď přetížená</string>
     <string name="trail_photos_unavailable">Služba Wikimedia Commons teď není dostupná</string>
     <string name="trail_photo_title">Fotka</string>

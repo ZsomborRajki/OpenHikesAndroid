@@ -15,7 +15,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +34,7 @@ import app.openhikes.core.location.KeptRecording
 import app.openhikes.core.location.KeptRecordingSummary
 import app.openhikes.core.location.KeptRecordingWait
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -187,7 +187,6 @@ private fun KeptRecordingButtons(
                 enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = TouchTargetMin)
                     .testTag(OpenHikesTestTags.RECORDING_KEPT_TRY_AGAIN_BUTTON)
             ) {
                 Text(stringResource(R.string.recording_action_try_again))
@@ -199,7 +198,6 @@ private fun KeptRecordingButtons(
                 enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = TouchTargetMin)
                     .testTag(OpenHikesTestTags.RECORDING_KEPT_SHARE_BUTTON)
             ) {
                 Icon(
@@ -211,12 +209,12 @@ private fun KeptRecordingButtons(
                 Text(stringResource(R.string.recording_kept_share_gpx))
             }
         }
-        OutlinedButton(
+        NeutralButton(
             onClick = { onAction(RecordingAction.RequestDiscardKeptRecording) },
             enabled = enabled,
+            ground = MaterialTheme.colorScheme.tertiaryContainer,
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMin)
                 .testTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_BUTTON)
         ) {
             Text(stringResource(R.string.recording_action_discard))

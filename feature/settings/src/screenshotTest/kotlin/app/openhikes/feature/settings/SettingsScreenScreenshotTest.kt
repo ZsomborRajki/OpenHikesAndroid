@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.navigation.SettingsCategory
 import com.android.tools.screenshot.PreviewTest
 
@@ -74,7 +75,7 @@ fun AboutSettingsPreview() {
 @Composable
 private fun SettingsPreviewSurface(darkTheme: Boolean, category: SettingsCategory? = null) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(color = MaterialTheme.colorScheme.mapSheetSurface) {
             val state = SettingsUiState(
                 appVersion = "0.1.0 (1)",
                 offlineInstalledBytes = if (darkTheme) 2_410_000_000L else 0L,

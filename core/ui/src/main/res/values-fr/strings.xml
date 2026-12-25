@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s à %2$s, à %3$d %% du sentier</string>
     <string name="elevation_chart_hiked">Parcouru</string>
     <string name="elevation_chart_not_hiked">Non parcouru</string>
+    <string name="elevation_chart_grade_range">Pente de %1$d à %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Pente de %1$d %% ou plus</string>
     <string name="elevation_placeholder_reading">Lecture de l’altitude…</string>
     <string name="elevation_placeholder_empty">Aucune donnée d’altitude pour cette randonnée</string>
     <string name="hike_segments_section_title">Segments</string>
@@ -267,6 +269,7 @@
     <string name="place_filter_save_failed_single">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
     <string name="place_filter_save_failed_multiple">Impossible d’enregistrer vos modifications. Veuillez réessayer.</string>
     <string name="place_share_failed">Impossible de partager ce lieu.</string>
+    <string name="place_search_data_saver">L’Économiseur de données est activé. Désactivez l’Économiseur de données pour rechercher des lieux.</string>
     <string name="place_filter_save_dismiss">Fermer</string>
     <string name="place_filter_save_try_again">Réessayer</string>
     <string name="community_listing_route_not_loaded">Itinéraire non chargé</string>
@@ -280,4 +283,9 @@
     <string name="location_off_title">La localisation est désactivée</string>
     <string name="location_off_body">Votre randonnée reprend d’elle-même dès que la localisation est réactivée. Tout ce qui précède est conservé.</string>
     <string name="location_off_turn_on">Activer la localisation</string>
+    <string name="community_photos_retry_failed">Certaines photos n’ont pas pu être ajoutées. Réessayez de les ajouter.</string>
+    <string name="route_shape_loop">Boucle</string>
+    <string name="route_shape_out_and_back">Aller-retour</string>
+    <string name="route_shape_point_to_point">D’un point à un autre</string>
+    <string name="library_unavailable_notice">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées. Vos randonnées enregistrées n’ont pas été modifiées.</string>
 </resources>

@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.ElevationFetchResult
@@ -60,7 +61,8 @@ internal class LocalTrailStopGround @Inject constructor(
     private val trailGraphProvider: TrailGraphProvider,
     private val elevationSource: RouteElevationSource,
     private val launchConfigHolder: LaunchConfigHolder,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : TrailStopGround {
     override val isAvailable: Boolean
         get() = readsMapData || elevationSource.isAvailable
@@ -75,8 +77,8 @@ internal class LocalTrailStopGround @Inject constructor(
             return !config.isUiTesting || config.readsDownloadedAreasWithNoSignal
         }
 
-    // Each answer is read whole on the IO dispatcher: the namer asks from the main thread, and the
-    // place squares pick out a square's places, and the graph squares assemble, on the caller's.
+    // Places are read whole on the IO dispatcher: the namer asks from the main thread, and the place
+    // squares pick out a square's places on the caller's.
     override suspend fun placeName(near: GeoCoordinate): String? {
         if (!readsMapData) return null
         return withContext(ioDispatcher) {
@@ -106,10 +108,10 @@ internal class LocalTrailStopGround @Inject constructor(
     override suspend fun trail(at: GeoCoordinate): TrailStopTrail {
         // A launch with no graph at all answers Unnamed: nothing could arrive later to ask again about.
         if (!readsMapData || !trailGraphProvider.isAvailable) return TrailStopTrail.Unnamed
-        return withContext(ioDispatcher) {
-            val graph = trailGraphProvider.cachedGraphOnly(listOf(at))
-            when (val name = graph?.let { TrailStopLandmarks.trailName(it, at) }) {
-                null -> if (graph == null) TrailStopTrail.Unread else TrailStopTrail.Unnamed
+        return when (val graph = trailGraphProvider.cachedGraphOnly(listOf(at))) {
+            null -> TrailStopTrail.Unread
+            else -> when (val name = withContext(defaultDispatcher) { TrailStopLandmarks.trailName(graph, at) }) {
+                null -> TrailStopTrail.Unnamed
                 else -> TrailStopTrail.Named(name)
             }
         }

@@ -67,6 +67,14 @@ class WeatherAlertWatch {
     }
 
     /**
+     * Forgets the issues [ids] of a warning that a check lists only below the grade that interrupts:
+     * announced or opened before, its return to that grade is news.
+     */
+    fun forget(ids: Set<String>) {
+        entries.keys.removeAll(ids)
+    }
+
+    /**
      * Retracts only the announcements recorded by [passId] when posting a notification fails.
      */
     fun retract(passId: String) {

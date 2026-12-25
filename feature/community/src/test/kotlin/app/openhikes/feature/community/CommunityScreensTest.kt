@@ -2,17 +2,22 @@ package app.openhikes.feature.community
 
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.MutableDoubleState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,11 +36,13 @@ import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.android.ElevationCursorPictures
 import app.openhikes.core.testing.android.ElevationScrubReadings
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.components.HikeLineLookup
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.After
@@ -73,7 +80,6 @@ class CommunityScreensTest {
                             areaName = "Berchtesgaden",
                             distanceUnit = DistanceUnit.METRIC
                         ),
-                        searchQuery = "",
                         onSelectListing = { tappedListingId = it.id },
                         onOpenActiveHike = {},
                         onRetry = {}
@@ -104,7 +110,6 @@ class CommunityScreensTest {
                             listings = listOf(listedOnly),
                             distanceUnit = DistanceUnit.METRIC
                         ),
-                        searchQuery = "",
                         onSelectListing = {},
                         onOpenActiveHike = {},
                         onRetry = {}
@@ -135,7 +140,6 @@ class CommunityScreensTest {
                             listings = listOf(gorge, ridge),
                             distanceUnit = DistanceUnit.METRIC
                         ),
-                        searchQuery = "",
                         onSelectListing = {},
                         onOpenActiveHike = {},
                         onRetry = {},
@@ -171,6 +175,7 @@ class CommunityScreensTest {
         val stats = HikeRouteStatistics.from(listing.distanceMeters, elevatedRoute)
         val photos = CommunityTestFixtures.sampleCommonsPhotos()
         var imported = false
+        var weatherAbout: WeatherSubject? = null
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -193,7 +198,11 @@ class CommunityScreensTest {
                         onImport = { imported = true },
                         onRetryFailedPhotos = {},
                         onOpenPhoto = {},
-                        onOpenUrl = {}
+                        onOpenUrl = {},
+                        weatherChip = { about ->
+                            SideEffect { weatherAbout = about }
+                            Text("12°")
+                        }
                     )
                 }
             }
@@ -208,6 +217,11 @@ class CommunityScreensTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_ATTRIBUTION).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
         assertThat(imported).isTrue()
+
+        // The header's weather is about the midpoint the shell asks for while this trail is open.
+        composeRule.onNodeWithText("12°").assertIsDisplayed()
+        assertThat(weatherAbout)
+            .isEqualTo(WeatherSubject.Place(elevatedRoute[elevatedRoute.size / 2].coordinate, listing.title))
     }
 
     @Test
@@ -247,6 +261,54 @@ class CommunityScreensTest {
         words.performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
         assertThat(seenCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aTrailIsNotOfferedToALibraryThatCouldNotBeOpened() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                CommunityPreviewImportSection(
+                    isSaved = false,
+                    isImporting = false,
+                    importError = false,
+                    failedPhotoCount = 0,
+                    isRetryingPhotos = false,
+                    onImport = {},
+                    onRetryFailedPhotos = {},
+                    isLibraryUnavailable = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_BUTTON).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aRetryThatLeavesPhotosMissingIsSaidBesideItsButton() {
+        var hasFailed by mutableStateOf(false)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Surface {
+                    CommunityPreviewImportSection(
+                        isSaved = true,
+                        isImporting = false,
+                        importError = false,
+                        failedPhotoCount = 2,
+                        isRetryingPhotos = false,
+                        onImport = {},
+                        onRetryFailedPhotos = {},
+                        photoRetryFailed = hasFailed
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText(RETRY_FAILED).assertDoesNotExist()
+
+        hasFailed = true
+
+        composeRule.onNodeWithText(RETRY_FAILED).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_RETRY_PHOTOS).assertIsEnabled()
     }
 
     @Test
@@ -379,5 +441,6 @@ class CommunityScreensTest {
         const val APP_PACKAGE = "app.openhikes."
         const val READOUT_LABEL = "app.openhikes.core.ui.components.ElevationReadoutBadge"
         const val METERS_TOLERANCE = 0.5
+        const val RETRY_FAILED = "Some photos couldn’t be added. Try adding them again."
     }
 }

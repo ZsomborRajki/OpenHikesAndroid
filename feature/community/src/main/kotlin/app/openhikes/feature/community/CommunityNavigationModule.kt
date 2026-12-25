@@ -29,7 +29,8 @@ object CommunityNavigationModule {
                 onOpenSavedHike = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) },
                 onOpenPhoto = { ownerKey, photoId ->
                     navigator.navigate(CommunityPhotoViewerRoute(ownerKey = ownerKey, startPhotoId = photoId))
-                }
+                },
+                weatherChip = { trail -> navigator.weatherChip(trail, navigator::openForecast) }
             )
         }
         entry<CommunityPhotoViewerRoute> { route ->

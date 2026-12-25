@@ -67,18 +67,6 @@ private constructor(
     val titleLineCount: Int
         get() = title.lineCount
 
-    /** The name's size as a share of its full size: below 1 where a long one was shrunk to fit. */
-    val titleScale: Float
-        get() = title.paint.textSize / (WalkShareCardMetrics.STATS_TITLE_SIZE * metric)
-
-    /** Whether the name was cut short even at its smallest. */
-    val isTitleCut: Boolean
-        get() = title.lineCount > 0 && title.getEllipsisCount(title.lineCount - 1) > 0
-
-    /** Whether the figures stand in one row rather than two columns. */
-    val figuresInOneRow: Boolean
-        get() = oneRow
-
     /** Draws the box's text with its top left corner at the canvas's origin, in reference units. */
     fun draw(canvas: Canvas) {
         var top = padding

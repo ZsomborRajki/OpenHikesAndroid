@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.ElevationCredit
+import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
@@ -41,6 +42,7 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
@@ -63,6 +65,7 @@ class SettingsScreenTest {
         var category by mutableStateOf(SettingsCategory.HIKING)
         var wentBack = false
         var autoPauseChanged: Boolean? = null
+        var junctionWarningsChanged: Boolean? = null
         var savePhotosChanged: Boolean? = null
         var commonsPhotosChanged: Boolean? = null
 
@@ -77,6 +80,7 @@ class SettingsScreenTest {
                     ),
                     onBack = { wentBack = true },
                     onAutoPauseChange = { autoPauseChanged = it },
+                    onJunctionWarningsChange = { junctionWarningsChanged = it },
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
@@ -93,6 +97,13 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOn().performClick()
         assertThat(autoPauseChanged).isFalse()
+
+        // Off until the hiker turns it on, for the voice on the phone and the taps on the watch alike.
+        composeRule.onNodeWithTag(OpenHikesTestTags.JUNCTION_WARNINGS_TOGGLE)
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        assertThat(junctionWarningsChanged).isTrue()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE).performScrollTo().assertIsOff()
 
@@ -154,6 +165,7 @@ class SettingsScreenTest {
 
         assertThat(offeredSwitches).containsExactly(
             OpenHikesTestTags.AUTO_PAUSE_TOGGLE,
+            OpenHikesTestTags.JUNCTION_WARNINGS_TOGGLE,
             OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
             OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
             OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
@@ -353,7 +365,8 @@ class SettingsScreenTest {
             healthConnectGateway = FakeHealthConnectGateway(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            trailWalkController = FakeTrailWalkController()
         )
 
         composeRule.setContent {
@@ -437,7 +450,9 @@ class SettingsScreenTest {
 
     @Test
     fun backupSectionStartsBothPickersAndLocksThemWhileAnOperationRuns() {
-        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = false))
+        var uiState by mutableStateOf(
+            SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, libraryToBackUp = LibraryToBackUp.EMPTY)
+        )
         var libraryBackup by mutableStateOf<LibraryBackupState>(LibraryBackupState.Idle)
         var backUpClicks = 0
         var restoreClicks = 0
@@ -453,7 +468,7 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsEnabled().performClick()
         assertThat(restoreClicks).isEqualTo(1)
 
-        uiState = uiState.copy(hasHikes = true)
+        uiState = uiState.copy(libraryToBackUp = LibraryToBackUp.HAS_HIKES)
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsEnabled().performClick()
         assertThat(backUpClicks).isEqualTo(1)
 
@@ -463,9 +478,31 @@ class SettingsScreenTest {
             totalHikes = 5
         )
         composeRule.onNodeWithText("Backing up 2 of 5 hikes…").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep OpenHikes open until it’s done.").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_PROGRESS).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsNotEnabled()
+    }
+
+    @Test
+    fun backupSectionSaysThatTheSavedHikesCouldNotBeOpenedRatherThanThatThereAreNone() {
+        var library by mutableStateOf(LibraryToBackUp.READING)
+        setBackupContent(
+            uiState = { SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, libraryToBackUp = library) },
+            libraryBackup = { LibraryBackupState.Idle }
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("No hikes to back up yet.").assertDoesNotExist()
+
+        library = LibraryToBackUp.UNAVAILABLE
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsNotEnabled()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsNotEnabled()
+        composeRule.onNodeWithText("No hikes to back up yet.").assertDoesNotExist()
+        composeRule.onNodeWithText(
+            "OpenHikes couldn’t open its saved hikes, so backing up and restoring are off for now. " +
+                "Your saved hikes were left untouched."
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -490,6 +527,15 @@ class SettingsScreenTest {
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("This file isn’t an OpenHikes library backup.")
+
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("Old.zip", isUntouchedOlderFile = true))
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Your last library backup didn’t finish because OpenHikes was closed. OpenHikes didn’t change " +
+                    "the older file you chose to replace. Back up again, and keep OpenHikes open until it’s done."
+            )
 
         libraryBackup = LibraryBackupState.Finished(
             LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
@@ -645,7 +691,7 @@ class SettingsScreenTest {
     private fun setBackupContent(
         libraryBackup: () -> LibraryBackupState,
         uiState: () -> SettingsUiState = {
-            SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true)
+            SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, libraryToBackUp = LibraryToBackUp.HAS_HIKES)
         },
         onBackUp: () -> Unit = {},
         onRestore: () -> Unit = {},

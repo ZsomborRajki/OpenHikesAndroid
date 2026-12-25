@@ -1,5 +1,6 @@
 package app.openhikes.core.common.photos
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.model.GpxImportFailure
@@ -85,7 +86,7 @@ class HikeArchiveContents(
     fun photoFileFor(href: String): File? = photoPathFor(href)?.let(photoFiles::get)
 
     /** The [photoFiles] key a waypoint's relative `<link href>` names, or `null` if it is not in the archive. */
-    fun photoPathFor(href: String): String? = HikeArchiveReader.relativePath(href)?.takeIf(photoFiles::containsKey)
+    fun photoPathFor(href: String): String? = ArchivePath.insideOrNull(href)?.takeIf(photoFiles::containsKey)
 
     /** What the archive's credits say about each photo file, by its [photoFiles] key. */
     fun photoCredits(maxEntries: Int): Map<String, ArchivedPhotoCredit> =
@@ -105,18 +106,17 @@ class HikeArchiveContents(
  * there must be exactly one. Photos are recognized only in the `Photos/` folder beside it, because
  * that is what the waypoints' relative links resolve against. Entry names are never used as paths on
  * disk: each photo is staged under a generated name in `stagingDir`, which rules out zip-slip.
- * `__MACOSX/` resource forks and hidden files are skipped, as is everything else in the archive.
+ * `__MACOSX/` resource forks and hidden files are skipped ([ArchivePath]), as is everything else in
+ * the archive.
  */
 object HikeArchiveReader {
     const val PHOTO_DIRECTORY_NAME = "Photos"
     private const val GPX_EXTENSION = ".gpx"
-    private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
 
     /** Credits files an archive may hold anywhere; one this app or iOS wrote holds at most two. */
     private const val MAX_CREDITS_FILES = 8
     private const val STREAM_BUFFER_BYTES = 8 * 1024
     private val ZIP_LOCAL_FILE_HEADER = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
-    private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
     /** Whether [input] starts like a zip archive. Reads at most four bytes; the caller owns [input]. */
     fun startsLikeZip(input: InputStream): Boolean =
@@ -125,8 +125,9 @@ object HikeArchiveReader {
     /**
      * Reads the archive in [input], staging its photos into [stagingDir], which the caller creates
      * and deletes whatever the outcome. Fails with [GpxImportFailure.UNREADABLE] for a malformed zip
-     * or one that is not a single-hike archive, and [GpxImportFailure.TOO_LARGE] once any of [limits]
-     * but the one on a single photo is exceeded.
+     * or one that is not a single-hike archive, [GpxImportFailure.TOO_LARGE] once any of [limits]
+     * but the one on a single photo is exceeded, and [GpxImportFailure.NOT_SAVED] when a photo
+     * cannot be staged (a full disk), which says nothing about the archive.
      */
     fun read(
         input: InputStream,
@@ -134,6 +135,8 @@ object HikeArchiveReader {
         limits: HikeArchiveLimits = HikeArchiveLimits()
     ): GpxParseResult<HikeArchiveContents> = try {
         ZipInputStream(input).use { zip -> ArchiveScan(stagingDir, limits).run(zip) }
+    } catch (_: StagingException) {
+        GpxParseResult.Failure(GpxImportFailure.NOT_SAVED)
     } catch (_: IOException) {
         GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
     } catch (_: IllegalArgumentException) {
@@ -141,15 +144,13 @@ object HikeArchiveReader {
         GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
     }
 
-    /**
-     * [path] as clean `/`-separated segments, or `null` for anything that could reach outside the
-     * archive's own tree: a URI, an absolute path, or a `..` segment.
-     */
-    internal fun relativePath(path: String): String? {
-        val trimmed = path.trim().replace('\\', '/')
-        val segments = trimmed.split('/').filter { it.isNotEmpty() && it != "." }
-        val isOutside = URI_SCHEME.containsMatchIn(trimmed) || trimmed.startsWith("/") || segments.contains("..")
-        return if (isOutside || segments.isEmpty()) null else segments.joinToString("/")
+    /** The device would not take a staged photo, as opposed to the archive not giving it. */
+    private class StagingException(cause: IOException) : IOException(cause)
+
+    private inline fun <T> staging(write: () -> T): T = try {
+        write()
+    } catch (refused: IOException) {
+        throw StagingException(refused)
     }
 
     private class ArchiveScan(private val stagingDir: File, private val limits: HikeArchiveLimits) {
@@ -167,7 +168,7 @@ object HikeArchiveReader {
             while (failure == null) {
                 val entry = zip.nextEntry ?: break
                 entryCount += 1
-                val path = if (entry.isDirectory) null else entryPath(entry.name)
+                val path = if (entry.isDirectory) null else ArchivePath.ofEntryOrNull(entry.name)
                 failure = when {
                     entryCount > limits.maxEntries -> GpxImportFailure.TOO_LARGE
                     path != null && path.endsWith(GPX_EXTENSION, ignoreCase = true) -> readGpx(zip, path)
@@ -206,7 +207,7 @@ object HikeArchiveReader {
         /** Whether the photo fits its own limit and is staged; if not, it is named among the too large. */
         private fun stagePhoto(zip: ZipInputStream, path: String): Boolean {
             val target = File(stagingDir, "photo-${stagedPhotos.size}")
-            val isWhole = target.outputStream().use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
+            val isWhole = staging { target.outputStream() }.use { out -> copyBounded(zip, out, limits.maxPhotoBytes) }
             if (isWhole) {
                 stagedPhotos[path] = target
             } else {
@@ -247,7 +248,7 @@ object HikeArchiveReader {
                 copied += read
                 totalBytes += read
                 fits = copied <= maxBytes && totalBytes <= limits.maxTotalBytes
-                if (fits) out.write(buffer, 0, read)
+                if (fits) staging { out.write(buffer, 0, read) }
             }
             return false
         }
@@ -270,13 +271,6 @@ object HikeArchiveReader {
                 creditsData = creditsFiles[photoDirectory + HikeArchiveCredits.DATA_FILE_NAME]
             )
             return GpxParseResult.Success(contents)
-        }
-
-        private fun entryPath(name: String): String? {
-            val path = relativePath(name) ?: return null
-            val segments = path.split('/')
-            val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY || segments.last().startsWith(".")
-            return if (isSkipped) null else path
         }
 
         private fun isCreditsFile(path: String): Boolean = path.substringAfterLast('/').let { name ->

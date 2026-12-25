@@ -47,7 +47,7 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider, lines: Hikin
             minZoom = HikingRoutesRenderPlan.minimumCameraZoom
             maxZoom = SOURCE_MAX_ZOOM
             buffer = HikingRoutesTileFeatures.REACH_DP
-            tolerance = SOURCE_TOLERANCE
+            tolerance = HikingRoutesTileFeatures.TOLERANCE_DP
             clip = true
         },
         provider = provider
@@ -156,4 +156,3 @@ private fun HikingRoutesInvalidationEffect(source: CustomGeometrySource, provide
 }
 
 private const val SOURCE_MAX_ZOOM = 16
-private const val SOURCE_TOLERANCE = 0.375f

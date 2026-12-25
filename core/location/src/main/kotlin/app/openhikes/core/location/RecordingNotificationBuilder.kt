@@ -24,7 +24,9 @@ import javax.inject.Singleton
 
 /**
  * Builds Android 16.0-safe Live Update notifications using [NotificationCompat.ProgressStyle] and
- * [NotificationCompat.Builder.setRequestPromotedOngoing] with Pause/Resume controls only.
+ * [NotificationCompat.Builder.setRequestPromotedOngoing]. The only controls are Pause and Resume,
+ * the way to Android's Location page while Location is off, and *Not Now* while an arrival at a
+ * trail is being confirmed: never a Stop.
  */
 @Singleton
 class RecordingNotificationBuilder @Inject constructor(@ApplicationContext private val context: Context) {
@@ -235,14 +237,12 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
     }
 
     private fun createOpenAppIntent(payload: LiveUpdatePayload): PendingIntent {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setPackage(context.packageName)
+        val launchIntent = context.notificationOpenIntent()
         if (payload.kind == LiveUpdateKind.FOLLOWING && payload.hikeId != null) {
             launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID, payload.hikeId)
         } else {
             launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, true)
         }
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             context,
             REQUEST_CODE_OPEN_APP,

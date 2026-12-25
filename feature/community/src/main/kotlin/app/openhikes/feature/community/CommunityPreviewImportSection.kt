@@ -13,7 +13,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +24,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.R as UiR
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
+import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ImportTouchTarget = 48.dp
@@ -41,7 +44,9 @@ internal fun CommunityPreviewImportSection(
     onImport: () -> Unit,
     onRetryFailedPhotos: () -> Unit,
     modifier: Modifier = Modifier,
-    onSaveResultSeen: () -> Unit = {}
+    photoRetryFailed: Boolean = false,
+    onSaveResultSeen: () -> Unit = {},
+    isLibraryUnavailable: Boolean = false
 ) {
     // This section is the end of a long page: what it says of a save is seen once it is on screen.
     val saysSaveResult = Modifier.onVisibilityChanged { isVisible -> if (isVisible) onSaveResultSeen() }
@@ -52,8 +57,10 @@ internal fun CommunityPreviewImportSection(
         CommunityImportPrimaryButton(
             isSaved = isSaved,
             isImporting = isImporting,
+            enabled = !isLibraryUnavailable,
             onImport = onImport
         )
+        if (isLibraryUnavailable) LibraryUnavailableNotice()
         if (isSaved && failedPhotoCount == 0) {
             Text(
                 text = stringResource(R.string.community_preview_already_in_list),
@@ -73,6 +80,7 @@ internal fun CommunityPreviewImportSection(
             CommunityImportFailedPhotosNotice(
                 failedPhotoCount = failedPhotoCount,
                 isRetryingPhotos = isRetryingPhotos,
+                photoRetryFailed = photoRetryFailed,
                 onRetryFailedPhotos = onRetryFailedPhotos,
                 modifier = saysSaveResult
             )
@@ -81,13 +89,17 @@ internal fun CommunityPreviewImportSection(
 }
 
 @Composable
-private fun CommunityImportPrimaryButton(isSaved: Boolean, isImporting: Boolean, onImport: () -> Unit) {
+private fun CommunityImportPrimaryButton(
+    isSaved: Boolean,
+    isImporting: Boolean,
+    enabled: Boolean,
+    onImport: () -> Unit
+) {
     Button(
         onClick = onImport,
-        enabled = !isImporting,
+        enabled = enabled && !isImporting,
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = ImportTouchTarget)
             .testTag(OpenHikesTestTags.COMMUNITY_IMPORT_BUTTON)
     ) {
         if (isImporting) {
@@ -122,6 +134,7 @@ private fun CommunityImportPrimaryButton(isSaved: Boolean, isImporting: Boolean,
 private fun CommunityImportFailedPhotosNotice(
     failedPhotoCount: Int,
     isRetryingPhotos: Boolean,
+    photoRetryFailed: Boolean,
     onRetryFailedPhotos: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -135,12 +148,18 @@ private fun CommunityImportFailedPhotosNotice(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
-        OutlinedButton(
+        if (photoRetryFailed) {
+            Text(
+                text = stringResource(UiR.string.community_photos_retry_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.announced()
+            )
+        }
+        NeutralButton(
             onClick = onRetryFailedPhotos,
             enabled = !isRetryingPhotos,
-            modifier = Modifier
-                .defaultMinSize(minHeight = ImportTouchTarget)
-                .testTag(OpenHikesTestTags.COMMUNITY_IMPORT_RETRY_PHOTOS)
+            modifier = Modifier.testTag(OpenHikesTestTags.COMMUNITY_IMPORT_RETRY_PHOTOS)
         ) {
             Text(text = stringResource(R.string.community_try_again))
         }

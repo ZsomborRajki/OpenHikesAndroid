@@ -2,7 +2,6 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchWalkSender
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
@@ -58,6 +57,7 @@ class WatchRecorderUnwrittenPauseTest {
 
                 override fun stop() = Unit
             },
+            junctionWarnings = { flowOf(true) },
             clock = hikeClock,
             scope = backgroundScope
         )
@@ -78,7 +78,6 @@ class WatchRecorderUnwrittenPauseTest {
                 io,
                 backgroundScope
             ),
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = disk,

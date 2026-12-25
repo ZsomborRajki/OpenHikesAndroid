@@ -187,9 +187,7 @@ private fun StopSaveDialogActions(onSave: () -> Unit, onDiscard: () -> Unit, onK
         }
         Button(
             onClick = onSave,
-            modifier = Modifier
-                .defaultMinSize(minHeight = DialogButtonMinHeight)
-                .testTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
+            modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
         ) {
             Text(stringResource(R.string.activity_stop_save))
         }
@@ -324,8 +322,8 @@ fun WalkEndRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * Error dialog shown when Start leaves no walk under way, such as when its first checkpoint
- * cannot be saved or the foreground service cannot start.
+ * Error dialog shown when Start leaves no hike under way, such as when a walk's first checkpoint or
+ * a recording's draft cannot be saved, or the foreground service cannot start.
  */
 @Composable
 fun WalkStartRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {

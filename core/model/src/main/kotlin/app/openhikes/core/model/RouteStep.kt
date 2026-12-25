@@ -179,11 +179,6 @@ object RouteSteps {
         return if (result.size > 1 && RouteGeometry.routeLengthMeters(result) > 0.0) result else toLine
     }
 
-    fun walkedStillOn(clocked: List<RouteCoordinate>, kept: List<RouteCoordinate>): List<RouteCoordinate> {
-        val places = kept.mapTo(HashSet(kept.size)) { Place(it.latitude, it.longitude) }
-        return clocked.filter { Place(it.latitude, it.longitude) in places }
-    }
-
     fun endsMeet(line: List<RouteCoordinate>): Boolean =
         line.size >= 2 && endsMeet(line.first().coordinate, line.last().coordinate)
 
@@ -203,6 +198,4 @@ object RouteSteps {
             movedStart to movedEnd
         }
     }
-
-    private data class Place(val latitude: Double, val longitude: Double)
 }

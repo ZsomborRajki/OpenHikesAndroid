@@ -16,8 +16,6 @@ import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
 import com.google.common.truth.Truth.assertThat
-import kotlin.coroutines.ContinuationInterceptor
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -132,19 +130,14 @@ class TrailGraphRouteStretchRouterTest {
     }
 
     @Test
-    fun theLinesGraphIsAssembledOffTheCallersThread() = runTest {
-        val defaultDispatcher = StandardTestDispatcher(testScheduler, name = "default")
-        var assembledOn: ContinuationInterceptor? = null
-        val provider = FakeTrailGraphProvider(
-            assembledOverride = {
-                assembledOn = currentCoroutineContext()[ContinuationInterceptor]
-                AssembledTrailGraph(graph = fork)
-            }
-        )
+    fun forksAreLookedForOnTheDefaultDispatcher() = runTest {
+        val defaultDispatcher = WatchedDispatcher(StandardTestDispatcher(testScheduler))
+        val searchedOnDefault = mutableListOf<Boolean>()
+        val provider = FakeTrailGraphProvider(graph = fork.watched { searchedOnDefault += defaultDispatcher.isRunning })
         val router = TrailGraphRouteStretchRouter(routerSnapping { TrailLegSnap.Snapped }, provider, defaultDispatcher)
 
         assertThat(router.forksAlong(straightNorth)).isNotNull()
-        assertThat(assembledOn).isSameInstanceAs(defaultDispatcher)
+        assertThat(searchedOnDefault.toSet()).containsExactly(true)
     }
 
     @Test

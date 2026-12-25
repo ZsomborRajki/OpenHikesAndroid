@@ -53,19 +53,7 @@ enum class OpenHikesVectorPaletteId {
  */
 enum class MapReliefStyle {
     LIGHT,
-    DARK;
-
-    val shadingLook: ReliefShading.Look
-        get() = when (this) {
-            LIGHT -> ReliefShading.Look.LIGHT
-            DARK -> ReliefShading.Look.DARK
-        }
-
-    val contoursLook: ReliefContours.Look
-        get() = when (this) {
-            LIGHT -> ReliefContours.Look.LIGHT
-            DARK -> ReliefContours.Look.DARK
-        }
+    DARK
 }
 
 /**
@@ -211,6 +199,21 @@ object MapStyleCatalog {
     )
 
     val default: MapStyle = openHikes
+
+    /** The same map drawn light and dark: what a change of the phone's theme switches between. */
+    private val lightAndDark: List<Pair<MapStyle, MapStyle>> = listOf(
+        openHikes to openHikesDark,
+        openHikesTerrain to openHikesTerrainDark
+    )
+
+    /** The map of a hiker who picked none, on a phone whose dark mode is [darkMode]. */
+    fun defaultFor(darkMode: Boolean): MapStyle = counterpartFor(default, darkMode)
+
+    /** [style] as it is drawn for [darkMode], or [style] itself when it is drawn one way only. */
+    fun counterpartFor(style: MapStyle, darkMode: Boolean): MapStyle {
+        val (light, dark) = lightAndDark.firstOrNull { style == it.first || style == it.second } ?: return style
+        return if (darkMode) dark else light
+    }
 
     /**
      * Looks up a style by [id], falling back to [default] when blank or unrecognized.

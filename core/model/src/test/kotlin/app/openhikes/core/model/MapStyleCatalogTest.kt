@@ -40,6 +40,23 @@ class MapStyleCatalogTest {
     }
 
     @Test
+    fun onlyTheOpenHikesMapsHaveALightAndADarkSide() {
+        assertThat(MapStyleCatalog.defaultFor(darkMode = false)).isEqualTo(MapStyleCatalog.openHikes)
+        assertThat(MapStyleCatalog.defaultFor(darkMode = true)).isEqualTo(MapStyleCatalog.openHikesDark)
+
+        for (darkMode in listOf(false, true)) {
+            for (style in MapStyleCatalog.all.filter { it.kind == MapStyleKind.OPENHIKES_VECTOR }) {
+                val counterpart = MapStyleCatalog.counterpartFor(style, darkMode)
+                assertThat(counterpart.chrome).isEqualTo(if (darkMode) MapChrome.DARK else MapChrome.LIGHT)
+                assertThat(counterpart.reliefStyle == null).isEqualTo(style.reliefStyle == null)
+            }
+            for (style in listOf(MapStyleCatalog.openFreeMap, MapStyleCatalog.openStreetMapRaster)) {
+                assertThat(MapStyleCatalog.counterpartFor(style, darkMode)).isEqualTo(style)
+            }
+        }
+    }
+
+    @Test
     fun everyCatalogStyleHasHttpsAttributionsAndValidZoomBounds() {
         assertThat(MapStyleCatalog.all.map { it.id }).containsExactly(
             MapStyleId.OPENHIKES,

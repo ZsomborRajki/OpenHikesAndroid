@@ -214,8 +214,8 @@ object TrailJunctionFinder {
         } else {
             // From the node rather than from where the line passed it: a recording a few meters to
             // one side, read from there, can point its way on at the neighboring arm.
-            val before = coordinateInRun(profile, run, along - ARM_METERS)
-            val after = coordinateInRun(profile, run, along + ARM_METERS)
+            val before = profile.coordinateInRun(run, along - ARM_METERS)
+            val after = profile.coordinateInRun(run, along + ARM_METERS)
             junctionFromWays(
                 along = along,
                 lineIn = RouteGeometry.bearing(from = before, to = node.coordinate),
@@ -265,32 +265,6 @@ object TrailJunctionFinder {
             }
         }
         return best?.takeIf { bestDifference <= WAY_AGREEMENT_DEGREES }
-    }
-
-    private fun coordinateInRun(profile: RouteProfile, run: IntRange, target: Double): GeoCoordinate {
-        val distances = profile.distances
-        val coordinates = profile.coordinates
-        return when {
-            target <= distances[run.first] -> coordinates[run.first]
-            target >= distances[run.last] -> coordinates[run.last]
-            else -> {
-                var low = run.first
-                var high = run.last
-                while (low < high) {
-                    val mid = (low + high) ushr 1
-                    if (distances[mid] < target) low = mid + 1 else high = mid
-                }
-                val upper = low.coerceIn(run.first + 1, run.last)
-                val lower = upper - 1
-                val span = distances[upper] - distances[lower]
-                if (span <= 0.0) {
-                    coordinates[upper]
-                } else {
-                    val fraction = (target - distances[lower]) / span
-                    RouteGeometry.interpolate(coordinates[lower], coordinates[upper], fraction)
-                }
-            }
-        }
     }
 }
 

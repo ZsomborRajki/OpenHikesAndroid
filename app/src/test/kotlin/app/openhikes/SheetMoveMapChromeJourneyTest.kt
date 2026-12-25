@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -149,8 +150,8 @@ class SheetMoveMapChromeJourneyTest {
             scenario.awaitSheet()
 
             val ran = functionsRunWhile {
-                composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
-                composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), WAIT_MILLIS)
+                composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP).performScrollTo().performClick()
+                composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN), WAIT_MILLIS)
             }
 
             // The toolbar moves up into the room the search bar leaves.
@@ -180,13 +181,12 @@ class SheetMoveMapChromeJourneyTest {
 
     private fun functionsRunWhile(action: () -> Unit): Set<String> {
         composeRule.waitForIdle()
-        // The weather badge comes from its own module.
-        watches = listOf(SHELL_PACKAGE, WEATHER_PACKAGE).map { prefix -> ComposableRunWatch.open(prefix) }
+        watches = listOf(ComposableRunWatch.open(SHELL_PACKAGE))
         action()
         composeRule.waitForIdle()
         watches.forEach(ComposableRunWatch::close)
         return watches.flatMap { watch -> watch.runs }
-            .map { run -> run.removePrefix(SHELL_PACKAGE).removePrefix(WEATHER_PACKAGE).substringBefore(" (") }
+            .map { run -> run.removePrefix(SHELL_PACKAGE).substringBefore(" (") }
             .toSet()
     }
 
@@ -257,7 +257,6 @@ class SheetMoveMapChromeJourneyTest {
     private companion object {
         const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val SHELL_PACKAGE = "app.openhikes.shell."
-        const val WEATHER_PACKAGE = "app.openhikes.feature.weather."
         const val KEYBOARD_INSET_PX = 200
         val DRAG_STEP = 70.dp
         val DOCKED_TAGS = listOf(
@@ -267,7 +266,6 @@ class SheetMoveMapChromeJourneyTest {
         )
         val BARE_MAP = GeoCoordinate(latitude = 47.80, longitude = 12.70)
         val MAP_CHROME_LEAVES = setOf(
-            "WeatherBadgeSlot",
             "MapBasemapNoticeSlot",
             "AttributionPill",
             "MapScaleBarSlot",

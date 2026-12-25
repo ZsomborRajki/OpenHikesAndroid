@@ -9,7 +9,12 @@ import java.io.IOException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Optional, bounded waypoint copy. All operations run under [TrackJournal]’s file mutex. */
+/**
+ * Optional, bounded waypoint copy, for the GPX file shared from a journal alone. A copy that is
+ * missing, too large, invalidated by an edit, or unreadable leaves the route shareable without its
+ * places. The journal drops it when its session is saved or discarded. All operations run under
+ * [TrackJournal]'s file mutex.
+ */
 internal class RecordingJournalPlaces(directory: File) {
     private val file = File(directory, FILE_NAME)
     private val temporaryFile = File(directory, "$FILE_NAME.tmp")

@@ -1,5 +1,6 @@
 package app.openhikes.core.common.backup
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.model.LibraryBackupFailure
 import java.io.Closeable
 import java.io.FilterOutputStream
@@ -47,7 +48,10 @@ class LibraryArchiveWriter private constructor(
     private var entryCount = 0
     private var hikeIndex = 0
     private var photoEntryCount = 0
-    private var totalBytes = 0L
+
+    /** Bytes of every entry so far before compression, which a finished file only just passes. */
+    var totalBytes = 0L
+        private set
     private var hasZipEntry = false
     private var manifestWritten = false
     private var completed = false
@@ -320,7 +324,7 @@ private class HikeFolderPhotos(capacity: Int) {
  * [file] as the `photos/<name>` path [LibraryArchiveReader] stages and [StagedArchiveHike]
  * resolves, or `null` for a path the restore would skip, so its photo is omitted instead.
  */
-private fun archivedPhotoPath(file: String): String? = LibraryArchiveReader.relativePath(file)?.takeIf { path ->
+private fun archivedPhotoPath(file: String): String? = ArchivePath.insideOrNull(file)?.takeIf { path ->
     val segments = path.split('/')
     segments.size == PHOTO_PATH_SEGMENTS &&
         segments[0] == LibraryArchiveLayout.PHOTOS_DIRECTORY_NAME &&

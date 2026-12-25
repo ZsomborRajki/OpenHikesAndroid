@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 /**
  * The release build as testers install it, after R8, reading its own servers: the map draws a
  * basemap tile the app asked for through its HTTP client, from the archive a manifest it fetched
- * and decoded names, and the weather badge shows the temperature of a forecast it fetched and
+ * and decoded names, and the weather chip shows the temperature of a forecast it fetched and
  * decoded. What R8 can break here shows up only at run time and only in this build: OkHttp and
  * its TLS, the app's request path, and the kotlinx.serialization models of the manifest and the
  * forecast. A minified build with any of them broken never draws the land or never reads 12°.
@@ -34,6 +34,7 @@ class MinifiedReleaseNetworkJourneyTest {
     private val app = OpenHikesDevice(instrumentation, packageName = APP_PACKAGE) { closedNetwork.log.report() }
     private val gps = WalkingGps(instrumentation.targetContext)
     private val noSignal = NoSignal(instrumentation)
+    private val lightMode = LightMode(instrumentation)
 
     @get:Rule
     val dumpScreenOnFailure = DumpScreenOnFailure(app.device)
@@ -44,6 +45,7 @@ class MinifiedReleaseNetworkJourneyTest {
         val grants = DeviceGrants(instrumentation)
         grants.allowTestPackageToMockLocationAndBindWidgets()
         grants.grantRuntimePermissions(APP_PACKAGE)
+        lightMode.start()
         noSignal.start()
         closedNetwork.start(APP_PACKAGE)
         app.crashLog.clear()
@@ -52,10 +54,13 @@ class MinifiedReleaseNetworkJourneyTest {
 
     @After
     fun tearDown() {
-        // The radios come back on, and the app loses what it read, even when a step before fails.
-        noSignal.use {
-            closedNetwork.use { gps.close() }
-            clearApp()
+        // The phone gets its mode and its radios back, and the app loses what it read, even when a
+        // step before fails.
+        lightMode.use {
+            noSignal.use {
+                closedNetwork.use { gps.close() }
+                clearApp()
+            }
         }
     }
 
@@ -63,7 +68,7 @@ class MinifiedReleaseNetworkJourneyTest {
     fun drawsAServedTileAndShowsAServedForecast() {
         app.launch()
         app.awaitServedLand()
-        app.awaitWeatherReading(ServedForecast.BADGE_READINGS)
+        app.awaitWeatherReading(ServedForecast.CHIP_READINGS)
         // Kept in the device log CI uploads: what the app asked for on a run that passed.
         Log.i(LOG_TAG, "Passed." + closedNetwork.log.report())
 

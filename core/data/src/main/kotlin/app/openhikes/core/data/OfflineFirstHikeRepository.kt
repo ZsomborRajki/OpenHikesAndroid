@@ -1,13 +1,13 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitleEdit
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
@@ -26,7 +26,6 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
@@ -100,7 +99,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     commonsPhotoSource: CommonsPhotoSource,
     communityStagingManager: CommunityStagingManager,
     gpxFileSource: GpxFileSource,
-    private val gpxFileSink: GpxFileSink,
     private val bundledGpxFixtureSource: BundledGpxFixtureSource,
     private val launchConfigHolder: LaunchConfigHolder,
     private val clock: OpenHikesClock,
@@ -115,7 +113,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     recordingDraftPlacesJournal: RecordingDraftPlacesJournal = RecordingDraftPlacesJournal { _, _ ->
         Result.success(false)
     },
-    libraryStorage: LibraryStorage = LibraryStorage.Durable
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher),
+    photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher)
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -160,7 +160,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         gpxFileSource = gpxFileSource,
         gpxImportStore = gpxImportStore,
         archiveImportStore = HikeArchiveImportStore(
-            stagingRoot = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME),
+            stagingManager = photoStagingManager,
             gpxImportStore = gpxImportStore,
             photoStore = photoStore,
             clock = clock,
@@ -241,7 +241,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
         creditWording = ResourcePhotoCreditWording(context),
-        archiveStagingDir = { File(context.cacheDir, ARCHIVE_STAGING_DIR) },
+        stagingManager = photoStagingManager,
         archiveLimits = { singleHikeArchiveLimits },
         buildSearchPlan = { route, walks -> buildPhotoSearchPlan(route, walks) }
     )
@@ -273,13 +273,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }.flowOn(defaultDispatcher)
 
-    override val mapRoutes: Flow<List<HikeMapRoute>> = hikeDao.observeAllMapRouteChunks()
-        .map { rows -> rows.toMapRoutes() }
-        .flowOn(defaultDispatcher)
-
-    override val libraryLines: Flow<List<LibraryLine>> = hikeDao.observeAllMapRouteChunks()
-        .map { rows -> libraryMetricsStore.toLibraryLines(rows) }
-        .flowOn(defaultDispatcher)
+    override val libraryLines: Flow<List<LibraryLine>> = libraryLineStore.lines
 
     private val walkCountChanges: Flow<Int> = hikeWalkDao.observeTotalWalkCount()
 
@@ -318,6 +312,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeWithRoute?.hike?.toDomain(hikeWithRoute.routeChunks, trailPoints, photos)
     }.flowOn(defaultDispatcher)
 
+    override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = hikeDao.observeMapRouteChunks(hikeId.value)
+        .toMapRoute()
+        .flowOn(defaultDispatcher)
+
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> =
         hikeLocalStateDao.observeByHikeId(hikeId.value)
             .map { entity ->
@@ -351,15 +349,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     // The provider's name only: a URI's last segment is often an ID (msf:1234) that means nothing to a hiker.
     override suspend fun documentDisplayName(uriString: String): String? = documentImporter.displayName(uriString)
 
-    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withHike(hikeId) { hike ->
-        withContext(defaultDispatcher) { Result.success(GpxExporter.export(hike)) }
-    }
-
-    override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> {
-        val exported = exportHike(hikeId).getOrElse { return Result.failure(it) }
-        return gpxFileSink.write(uriString, exported.xml)
-    }
-
     override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> = withHike(hikeId) {
         gpxSaveSnapshots.prepare(it, requestId)
     }
@@ -371,13 +360,13 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun deleteEmptyExportDocument(uriString: String) = photoFileIo.deleteUriIfEmpty(uriString)
 
-    override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = withContext(ioDispatcher) {
+    override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = writeResult {
         val failSave = shouldFailFirstSave()
         if (failSave) {
-            return@withContext Result.failure(IOException("Simulated rename failure"))
+            return@writeResult Result.failure(IOException("Simulated rename failure"))
         }
         val existing = hikeDao.getHikeById(hikeId.value)
-            ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            ?: return@writeResult Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         val displayTitle = existing.customName?.takeIf { it.isNotEmpty() } ?: existing.title
         when (val edit = HikeTitleEdit.of(draftTitle, displayTitle)) {
             HikeTitleEdit.Unchanged -> Result.success(Unit)
@@ -388,25 +377,24 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
-    override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> =
-        withContext(ioDispatcher) {
-            val failSave = shouldFailFirstSave()
-            if (failSave) {
-                return@withContext Result.failure(IOException("Simulated style update failure"))
-            }
-            val updated = hikeDao.updateRouteStyle(
-                hikeId = hikeId.value,
-                tintHex = style.tintHex,
-                routeBorderHex = style.routeBorderHex,
-                routeWidthDp = style.clampedWidthDp,
-                routeLinePatternId = style.linePattern.id
-            )
-            if (updated > 0) {
-                Result.success(Unit)
-            } else {
-                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-            }
+    override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> = writeResult {
+        val failSave = shouldFailFirstSave()
+        if (failSave) {
+            return@writeResult Result.failure(IOException("Simulated style update failure"))
         }
+        val updated = hikeDao.updateRouteStyle(
+            hikeId = hikeId.value,
+            tintHex = style.tintHex,
+            routeBorderHex = style.routeBorderHex,
+            routeWidthDp = style.clampedWidthDp,
+            routeLinePatternId = style.linePattern.id
+        )
+        if (updated > 0) {
+            Result.success(Unit)
+        } else {
+            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+        }
+    }
 
     override suspend fun saveTrailBreakdowns(
         hikeId: HikeId,
@@ -560,15 +548,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         expectedEdit: RouteEdit
     ): RouteEditOutcome = routeEditStore.markRouteChecksLooked(hikeId, expectedCurrentRoute, expectedEdit)
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> =
-        withContext(ioDispatcher) {
-            val updated = hikeDao.updateAutoFollowEnabled(hikeId.value, enabled)
-            if (updated > 0) {
-                Result.success(Unit)
-            } else {
-                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-            }
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = writeResult {
+        val updated = hikeDao.updateAutoFollowEnabled(hikeId.value, enabled)
+        if (updated > 0) {
+            Result.success(Unit)
+        } else {
+            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         }
+    }
 
     override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> =
         walkPersistenceStore.saveWalkInProgress(hikeId, record)
@@ -582,18 +569,22 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         reason: TrailWalkEndReason
     ): Result<HikeWalk?> = walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
 
-    override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = withContext(ioDispatcher) {
+    override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = writeResult {
         if (launchConfigHolder.current.value.refusesHikeDeletion) {
-            return@withContext Result.failure(IOException("Hike deletion refused by launch configuration"))
+            return@writeResult Result.failure(IOException("Hike deletion refused by launch configuration"))
         }
         val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
-        val deleted = hikeDao.deleteHikeById(hikeId.value)
-        if (deleted > 0) {
-            localStateRepairer.deleteBestEffort(hikeId.value)
-            photoStore.deleteFiles(photos)
-            Result.success(Unit)
-        } else {
-            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+        // The screen that asked closes with the hike, and what is left of the hike still has to go.
+        withContext(NonCancellable) {
+            val deleted = hikeDao.deleteHikeById(hikeId.value)
+            if (deleted > 0) {
+                localStateRepairer.deleteBestEffort(hikeId.value)
+                libraryLineStore.forget(hikeId)
+                photoStore.deleteFiles(photos)
+                Result.success(Unit)
+            } else {
+                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+            }
         }
     }
 
@@ -709,14 +700,16 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         capturedAtEpochMillis: Long?,
         coordinate: GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String
     ): Result<HikePhoto> = hikePhotoImportStore.addCameraPhoto(
         hikeId = hikeId,
         rawBytes = rawBytes,
         capturedAtEpochMillis = capturedAtEpochMillis,
         coordinate = coordinate,
         placeId = placeId,
-        saveToSystemLibrary = saveToSystemLibrary
+        saveToSystemLibrary = saveToSystemLibrary,
+        photoId = photoId
     )
 
     override suspend fun addPickedPhoto(
@@ -724,13 +717,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ): Result<HikePhoto> = hikePhotoImportStore.addPickedPhoto(
         hikeId = hikeId,
         bytes = bytes,
         assetLocalIdentifier = assetLocalIdentifier,
         fallbackCoordinate = fallbackCoordinate,
-        placeId = placeId
+        placeId = placeId,
+        photoId = photoId
     )
 
     override suspend fun addPickedPhotoUri(
@@ -794,13 +789,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds)
     }
 
-    override suspend fun exportHikeArchive(
-        hikeId: HikeId,
-        allowedMissingPhotoIds: Set<String>
-    ): Result<ExportedHikeArchive> = withHike(hikeId) {
-        hikePhotoImportStore.exportHikeArchive(it, allowedMissingPhotoIds)
-    }
-
     override suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,
@@ -829,13 +817,25 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
         hikePhotoImportStore.prepareGpxShareFile(exported)
 
+    /** What [write] answers, or the database's refusal of it (a full disk), for the screen to say. */
+    private suspend fun <T> writeResult(write: suspend () -> Result<T>): Result<T> = withContext(ioDispatcher) {
+        try {
+            write()
+        } catch (refused: SQLException) {
+            Result.failure(refused)
+        }
+    }
+
     private suspend fun <T> withHike(hikeId: HikeId, block: suspend (Hike) -> Result<T>): Result<T> =
         observeHike(hikeId).first()?.let { block(it) }
             ?: Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
 
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()
 
-    override suspend fun reclaimOrphanedPhotos(): Result<Int> = hikePhotoImportStore.reclaimOrphanedPhotos()
+    override suspend fun reclaimOrphanedPhotos(): Result<Int> {
+        gpxSaveSnapshots.sweepExpired()
+        return hikePhotoImportStore.reclaimOrphanedPhotos()
+    }
 
     override suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> =
         libraryMetricsStore.saveCustomHikeOrder(orderedIds)
@@ -899,6 +899,3 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         return importedId
     }
 }
-
-/** The cache folder a Save to Files stages a hike's photo archive in before writing the file. */
-private const val ARCHIVE_STAGING_DIR = "hike_archive_staging"

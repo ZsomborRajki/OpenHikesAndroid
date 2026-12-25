@@ -31,9 +31,9 @@ internal fun OpenScreensOnRequest(
 }
 
 /**
- * Shows the forecast where a tapped weather [warning] was checked, at the height the badge opens its
- * own at, over the screen already open: Back returns there, a recording or a half-filled form
- * included.
+ * Shows the forecast where a tapped weather [warning] was checked, at half height as every
+ * forecast opens, over the screen already open: Back returns there, a recording or a half-filled
+ * form included.
  */
 internal fun ShellNavControllers.openForecast(
     warning: OpenedWeatherWarning,
@@ -43,10 +43,10 @@ internal fun ShellNavControllers.openForecast(
     val checkedAt = warning.origin.coordinate
     val route = PlaceWeatherRoute(warning.placeName.orEmpty(), checkedAt.latitude, checkedAt.longitude, warning)
     clearFocus()
-    val detentBefore = detentBeforeWeather ?: sheetDetent
+    val detentBefore = sheetDetent
     returnToOrOpen(route, exitSearch)
     // A screen over an open forecast that asks before it closes stays up, at its own height.
     if (navigator.currentRoute != route) return
-    detentBeforeWeather = detentBefore
-    sheetDetent = SheetDetent.EXPANDED
+    if (!detentMemory.remembers(route)) detentMemory.onForecastOpened(route, from = detentBefore)
+    sheetDetent = SheetDetent.HALF
 }

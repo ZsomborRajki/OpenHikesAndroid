@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s v %2$s, %3$d %% trasy</string>
     <string name="elevation_chart_hiked">Projito</string>
     <string name="elevation_chart_not_hiked">Neprojito</string>
+    <string name="elevation_chart_grade_range">Sklon %1$d až %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Sklon %1$d %% a více</string>
     <string name="elevation_placeholder_reading">Načítá se nadmořská výška…</string>
     <string name="elevation_placeholder_empty">Pro tuto túru nejsou výšková data</string>
     <string name="hike_segments_section_title">Segmenty</string>
@@ -271,6 +273,7 @@
     <string name="place_filter_save_failed_single">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="place_filter_save_failed_multiple">Změny se nepodařilo uložit. Zkuste to znovu.</string>
     <string name="place_share_failed">Toto místo se nepodařilo sdílet.</string>
+    <string name="place_search_data_saver">Spořič dat je zapnutý. Chcete-li vyhledat místa, vypněte Spořič dat.</string>
     <string name="place_filter_save_dismiss">Zavřít</string>
     <string name="place_filter_save_try_again">Zkusit znovu</string>
     <string name="community_listing_route_not_loaded">Trasa nebyla načtena</string>
@@ -284,4 +287,9 @@
     <string name="location_off_title">Poloha je vypnutá</string>
     <string name="location_off_body">Túra bude pokračovat sama, jakmile bude poloha zase zapnutá. Vše dosavadní zůstává zachováno.</string>
     <string name="location_off_turn_on">Zapnout polohu</string>
+    <string name="community_photos_retry_failed">Některé fotky se nepodařilo přidat. Zkuste je přidat znovu.</string>
+    <string name="route_shape_loop">Okruh</string>
+    <string name="route_shape_out_and_back">Tam a zpět</string>
+    <string name="route_shape_point_to_point">Z bodu do bodu</string>
+    <string name="library_unavailable_notice">Uložené túry se nepodařilo otevřít. Uložené túry zůstaly nedotčené.</string>
 </resources>

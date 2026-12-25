@@ -2,7 +2,6 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchWalkSender
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
@@ -30,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.takeWhile
@@ -89,6 +89,7 @@ class WatchRecorderAutoPauseTest {
 
                     override fun stop() = Unit
                 },
+                junctionWarnings = { flowOf(true) },
                 clock = hikeClock,
                 scope = scope
             ),
@@ -101,7 +102,6 @@ class WatchRecorderAutoPauseTest {
                 UnconfinedTestDispatcher(test.testScheduler),
                 scope
             ),
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { isSwitchOn },
             clock = hikeClock,
             ioDispatcher = UnconfinedTestDispatcher(test.testScheduler),

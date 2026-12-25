@@ -47,11 +47,14 @@ class AndroidInterruptedHikeNotifierTest {
         assertThat(shown.text(NotificationCompat.EXTRA_BIG_TEXT))
             .isEqualTo("This phone is out of storage. What was already saved is kept.")
         assertThat(shown.flags and Notification.FLAG_AUTO_CANCEL).isNotEqualTo(0)
+        // Two that tell of the same end at once alert the hiker once.
+        assertThat(shown.flags and Notification.FLAG_ONLY_ALERT_ONCE).isNotEqualTo(0)
         assertThat(shown.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR)).isEqualTo(0)
         assertThat(NotificationCompat.getActionCount(shown)).isEqualTo(0)
         val opened = shadowOf(shown.contentIntent).savedIntent
         assertThat(shadowOf(shown.contentIntent).isActivity).isTrue()
         assertThat(opened.component?.className).isEqualTo("app.openhikes.MainActivity")
+        assertThat(opened.hasCategory(Intent.CATEGORY_LAUNCHER)).isFalse()
         assertThat(opened.extras?.keySet()).containsExactly(RecordingForegroundService.EXTRA_OPEN_RECORDING)
     }
 

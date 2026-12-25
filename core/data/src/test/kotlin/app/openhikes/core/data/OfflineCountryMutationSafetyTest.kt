@@ -965,6 +965,7 @@ class OfflineCountryMutationSafetyTest {
             state.update { it.copy(commonsPhotosEnabled = enabled) }
 
         override suspend fun setMapStyleId(styleId: String) = state.update { it.copy(mapStyleId = styleId) }
+        override suspend fun useOpenHikesMap() = Unit
         override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) =
             state.update { it.copy(offlineCountriesExtraDetail = enabled) }
 

@@ -1,8 +1,10 @@
 package app.openhikes.feature.trailmaker
 
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
@@ -386,7 +388,9 @@ private fun foundPlacesState(notice: TrailPlaceSearchNotice?): TrailMakerPlacesS
 private fun TrailMakerPlacesPreviewHost(darkTheme: Boolean, places: TrailMakerPlacesState) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
-            TrailMakerPlacesCard(places = places, enabled = true, onAction = {})
+            LazyColumn {
+                trailMakerPlacesItems(TrailMakerUiState(places = places), endSpacing = 0.dp, onAction = {})
+            }
         }
     }
 }
@@ -408,6 +412,38 @@ fun TrailMakerLightFoundPlacesPreview() {
 @Composable
 fun TrailMakerDarkFoundPlacesOfflineLargeFontPreview() {
     TrailMakerPlacesPreviewHost(darkTheme = true, places = foundPlacesState(notice = TrailPlaceSearchNotice.OFFLINE))
+}
+
+private fun searchedAreaState(places: TrailMakerPlacesState): TrailMakerUiState = TrailMakerUiState(
+    travelMode = TrailTravelMode.HIKING,
+    rows = filledPreviewRows(),
+    distanceMeters = 5_420.0,
+    travelTimeSeconds = 4_878.0,
+    canBeSaved = true,
+    isEmpty = false,
+    canSnapToPaths = true,
+    snapsToPaths = true,
+    showsColoringSection = true,
+    isElevationColoringAvailable = true,
+    places = places
+)
+
+/** The found places' card between its neighbors: tall enough for the whole list. */
+@PreviewTest
+@Preview(name = "Trail Maker Light Found Places In The List", showBackground = true, widthDp = 411, heightDp = 1600)
+@Composable
+fun TrailMakerLightFoundPlacesInTheListPreview() {
+    TrailMakerPreviewHost(darkTheme = false, uiState = searchedAreaState(foundPlacesState(notice = null)))
+}
+
+/** The same card with nothing found, closed under its chips. */
+@PreviewTest
+@Preview(name = "Trail Maker Dark Nothing Found In The List", showBackground = true, widthDp = 411, heightDp = 1300)
+@Composable
+fun TrailMakerDarkNothingFoundInTheListPreview() {
+    val nothingFound = foundPlacesState(notice = TrailPlaceSearchNotice.NOTHING_HERE)
+        .copy(rows = emptyList(), photoRows = emptyList())
+    TrailMakerPreviewHost(darkTheme = true, uiState = searchedAreaState(nothingFound))
 }
 
 /** Noon UTC, so the date reads the same in every time zone a golden is recorded in. */

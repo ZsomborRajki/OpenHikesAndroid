@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Étapes trop éloignées pour suivre un chemin</string>
     <string name="trail_notice_off_network">Vérifiez l’accès entre les étapes et l’itinéraire</string>
     <string name="trail_notice_offline">Hors ligne – OpenStreetMap injoignable</string>
+    <string name="trail_notice_data_saver">L’Économiseur de données est activé. Désactivez l’Économiseur de données pour trouver un chemin ici.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap est saturé pour le moment</string>
     <string name="trail_notice_unavailable">OpenStreetMap est injoignable pour le moment</string>
     <string name="trail_close_dialog_title">Fermer ce sentier ?</string>
@@ -52,6 +53,10 @@
     <string name="trail_refusal_not_saved_title">Impossible d’enregistrer ce sentier.</string>
     <string name="trail_refusal_not_saved_message">Votre tracé n’a pas été perdu. Vérifiez que l’appareil dispose d’espace de stockage, puis enregistrez à nouveau.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Ce sentier n’est pas encore enregistré.</string>
+    <string name="trail_path_warning_message">Une partie du tracé ne suit aucun chemin cartographié.</string>
+    <string name="trail_path_warning_save_anyway">Enregistrer quand même</string>
+    <string name="trail_path_warning_show_on_map">Afficher sur la carte</string>
     <string name="trail_search_placeholder">Rechercher un lieu</string>
     <string name="trail_search_cancel">Annuler</string>
     <string name="trail_search_recents_header">Récents</string>
@@ -60,7 +65,6 @@
     <string name="trail_search_location_denied">L’accès à la position est désactivé</string>
     <string name="trail_search_failed">Ce lieu est introuvable. Essayez une autre recherche.</string>
     <string name="trail_search_offline">Impossible de rechercher des lieux. Vous semblez être hors ligne.</string>
-    <string name="trail_search_data_saver">L’Économiseur de données est activé. Désactivez l’Économiseur de données pour rechercher des lieux.</string>
     <string name="trail_search_busy">Impossible de rechercher des lieux. Le service de recherche de lieux est saturé. Réessayez dans un instant.</string>
     <string name="trail_search_unavailable">Impossible de rechercher des lieux. Réessayez dans un instant.</string>
     <string name="trail_search_remove_recent_description">Retirer le lieu récent</string>
@@ -99,6 +103,7 @@
 
     <string name="trail_photos_chip">Photos</string>
     <string name="trail_photos_offline">Hors ligne – Wikimedia Commons injoignable</string>
+    <string name="trail_photos_data_saver">L’Économiseur de données est activé. Désactivez l’Économiseur de données pour rechercher des photos.</string>
     <string name="trail_photos_rate_limited">Wikimedia Commons est saturé pour le moment</string>
     <string name="trail_photos_unavailable">Wikimedia Commons est injoignable pour le moment</string>
     <string name="trail_photo_title">Photo</string>

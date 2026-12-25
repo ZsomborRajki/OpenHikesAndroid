@@ -3,25 +3,25 @@ package app.openhikes.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.HikeScopedRoute
+import app.openhikes.core.ui.navigation.HoldsBackRoute
 import app.openhikes.core.ui.navigation.LibraryTotalsRoute
-import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
-import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
@@ -71,37 +71,44 @@ internal fun HandleExternalNavigationRequests(
     }
 }
 
-private fun handleActivityEnding(controllers: ShellNavControllers, ending: ActivityEnding, onExitSearch: () -> Unit) {
+/**
+ * Takes the hiker where an activity ended from the map leads. The activity is over by then: only the
+ * screen waits for an open form that may hold Back, as in [returnToOrOpen]. A discarded recording
+ * leaves nothing to save to, so its forms go with it.
+ */
+internal fun handleActivityEnding(controllers: ShellNavControllers, ending: ActivityEnding, onExitSearch: () -> Unit) {
     when (ending) {
-        is ActivityEnding.RecordingSaved -> {
-            if (controllers.isSearchActive) onExitSearch()
-            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-            controllers.navigator.removeRoutesForHike(ending.hikeId)
-            controllers.navigator.removeRoutesMatching { route ->
-                route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
-            }
-            controllers.navigator.navigate(HikeDetailRoute(ending.hikeId))
-        }
+        is ActivityEnding.RecordingSaved -> showSavedRecording(controllers, ending.hikeId, onExitSearch)
         ActivityEnding.RecordingKept -> showKeptRecording(controllers, onExitSearch)
         is ActivityEnding.RecordingDiscarded -> {
             ending.hikeId?.let { controllers.navigator.removeRoutesForHike(it) }
             controllers.navigator.removeRoutesMatching { it == RecordingRoute }
         }
-        is ActivityEnding.WalkKept -> {
-            if (controllers.isSearchActive) onExitSearch()
-            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-            val detailRoute = HikeDetailRoute(ending.hikeId)
-            val existingIndex = controllers.backStack.indexOfLast { it == detailRoute }
-            if (existingIndex >= 1) {
-                while (controllers.backStack.lastIndex > existingIndex) {
-                    controllers.backStack.removeAt(controllers.backStack.lastIndex)
-                }
-            } else if (controllers.backStack.lastOrNull() != detailRoute) {
-                controllers.navigator.navigate(detailRoute)
-            }
-            controllers.navigator.navigate(WalkSummaryRoute(ending.hikeId, ending.walkId))
-        }
+        is ActivityEnding.WalkKept -> controllers.returnToOrOpen(
+            route = HikeDetailRoute(ending.hikeId),
+            exitSearch = onExitSearch,
+            next = WalkSummaryRoute(ending.hikeId, ending.walkId)
+        )
     }
+}
+
+/**
+ * Opens the hike a recording was saved as, and closes the recording's own screens. An open form of it
+ * may still be saving to it, so the hike takes the recording's place under that form, also when Map
+ * Modes, say, covers it. Another hike's form opened over that one is not asked to close for a hike it
+ * has nothing to do with: both stay as they are, under the saved hike.
+ */
+private fun showSavedRecording(controllers: ShellNavControllers, hikeId: HikeId, onExitSearch: () -> Unit) {
+    val navigator = controllers.navigator
+    val savedHike = HikeDetailRoute(hikeId)
+    val isAboutHike = { route: NavKey? -> (route as? HikeScopedRoute)?.hikeId == hikeId }
+    val lastHikeForm = controllers.backStack.lastOrNull { it is HoldsBackRoute && it is HikeScopedRoute }
+    if (isAboutHike(lastHikeForm)) navigator.replace(RecordingRoute, savedHike)
+    navigator.removeRoutesMatching { route ->
+        val isOfRecording = route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
+        isOfRecording || (isAboutHike(route) && route != savedHike && route !is HoldsBackRoute)
+    }
+    controllers.returnToOrOpen(savedHike, onExitSearch)
 }
 
 /** No hike exists yet to open: the recording screen says the stopped recording is kept, and why. */
@@ -155,14 +162,19 @@ private fun handleCommunityNavigationEvent(
  * The one rule for a screen asked for by something that is not on the open one: a notification, a
  * widget, a launcher shortcut, the Quick Settings tile, an `openhikes://` link, and the map's own
  * activity capsule. A screen already open is returned to, never opened again over what covers it,
- * and what covers it closes as Back would close it; see [OpenHikesNavigator.returnTo].
+ * and what covers it closes as Back would close it; see [OpenHikesNavigator.returnTo]. [next] then
+ * opens over it.
  *
  * A peeking sheet is raised last, once closing Map Modes or the forecast has given it back the
  * height it had before them: at its peek the screen asked for would not be seen.
  */
-internal fun ShellNavControllers.returnToOrOpen(route: OpenHikesRoute, exitSearch: () -> Unit) {
+internal fun ShellNavControllers.returnToOrOpen(
+    route: OpenHikesRoute,
+    exitSearch: () -> Unit,
+    next: OpenHikesRoute? = null
+) {
     if (isSearchActive) exitSearch()
-    navigator.returnTo(route)
+    if (next == null) navigator.returnTo(route) else navigator.returnTo(route, next)
     val currentStack = backStack.toList()
     reconcileMapModesDetent(this, currentStack, currentStack.lastOrNull())
     reconcileWeatherDetent(this, currentStack)
@@ -177,12 +189,6 @@ internal fun SyncShellBackStackEffect(controllers: ShellNavControllers, onSyncBa
         val top = currentStack.lastOrNull()
         reconcileMapModesDetent(controllers, currentStack, top)
         reconcileWeatherDetent(controllers, currentStack)
-        if (top == MapHomeRoute) {
-            controllers.detentBeforeSettings?.let { previous ->
-                controllers.sheetDetent = previous
-                controllers.detentBeforeSettings = null
-            }
-        }
     }
 }
 
@@ -196,16 +202,11 @@ private fun reconcileMapModesDetent(controllers: ShellNavControllers, currentSta
 }
 
 private fun reconcileWeatherDetent(controllers: ShellNavControllers, currentStack: List<Any>) {
-    if (currentStack.any { it == WeatherDetailRoute || it is PlaceWeatherRoute }) return
-    val previousDetent = controllers.detentBeforeWeather ?: return
-    controllers.sheetDetent = previousDetent
-    controllers.detentBeforeWeather = null
+    controllers.detentMemory.onForecastsClosed(currentStack)?.let { controllers.sheetDetent = it }
 }
 
 internal fun ShellNavControllers.openSettings(exitSearch: () -> Unit) {
     if (isSearchActive) exitSearch()
-    if (detentBeforeSettings == null) detentBeforeSettings = sheetDetent
-    sheetDetent = SheetDetent.EXPANDED
     navigator.navigate(SettingsRoute)
 }
 
@@ -228,28 +229,15 @@ internal fun ShellNavControllers.toggleMapModesRoute(exitSearch: () -> Unit, cle
     }
 }
 
-internal fun ShellNavControllers.toggleWeatherDetailRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (backStack.lastOrNull() == WeatherDetailRoute) {
-        navigator.pop()
-    } else {
-        if (isSearchActive) exitSearch()
-        clearFocus()
-        if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
-        sheetDetent = SheetDetent.EXPANDED
-        navigator.removeRoutesMatching { it == WeatherDetailRoute }
-        navigator.navigate(WeatherDetailRoute)
-    }
+/** Opens the forecast from the home sheet's weather chip, ending a search first. */
+internal fun ShellNavControllers.openWeatherDetail(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigator.openForecast(WeatherDetailRoute)
 }
 
-internal fun ShellNavControllers.proceedToRecordingRoute(
-    isRecordingActive: Boolean,
-    exitSearch: () -> Unit,
-    clearFocus: () -> Unit,
-    carrying: RecordingSeed?,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit
-) {
+internal fun ShellNavControllers.proceedToRecordingRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
     clearFocus()
-    if (!isRecordingActive) onRequestAutoStartRecording(carrying)
     returnToOrOpen(RecordingRoute, exitSearch)
 }
 

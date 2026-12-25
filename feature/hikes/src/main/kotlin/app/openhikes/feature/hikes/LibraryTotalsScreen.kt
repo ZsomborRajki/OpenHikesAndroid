@@ -44,6 +44,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryDistanceHighlight
 import app.openhikes.core.model.LibraryRecordCandidate
 import app.openhikes.core.model.LibraryTotals
+import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
@@ -116,6 +117,15 @@ fun LibraryTotalsScreen(
                     LibraryTotalsErrorCard(onRetry = onRetry)
                 }
             }
+            LibraryTotalsLoadState.Unavailable -> {
+                LibraryUnavailableBody(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(
+                        horizontal = TotalsHorizontalPadding,
+                        vertical = TotalsSectionSpacing
+                    )
+                )
+            }
             is LibraryTotalsLoadState.Loaded -> {
                 LibraryTotalsContentList(
                     totals = state.totals,
@@ -167,9 +177,7 @@ private fun LibraryTotalsErrorCard(onRetry: () -> Unit) {
             )
             FilledTonalButton(
                 onClick = onRetry,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TotalsTouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.LIBRARY_TOTALS_RETRY)
+                modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_TOTALS_RETRY)
             ) {
                 Text(text = stringResource(R.string.library_totals_retry))
             }

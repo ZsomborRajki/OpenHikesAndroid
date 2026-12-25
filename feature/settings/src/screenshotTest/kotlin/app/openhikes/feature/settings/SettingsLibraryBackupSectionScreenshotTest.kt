@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.InterruptedBackupFile
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
@@ -19,6 +20,17 @@ import com.android.tools.screenshot.PreviewTest
 @Composable
 fun SettingsLibraryBackupIdlePreview() {
     BackupSectionPreviewSurface(darkTheme = false, state = LibraryBackupState.Idle)
+}
+
+@PreviewTest
+@Preview(name = "Backup Library Unavailable Dark", showBackground = true, widthDp = 411)
+@Composable
+fun SettingsLibraryBackupUnavailablePreview() {
+    BackupSectionPreviewSurface(
+        darkTheme = true,
+        state = LibraryBackupState.Idle,
+        library = LibraryToBackUp.UNAVAILABLE
+    )
 }
 
 @PreviewTest
@@ -45,14 +57,30 @@ fun SettingsLibraryBackupFailedLargeFontPreview() {
     )
 }
 
+@PreviewTest
+@Preview(name = "Backup Interrupted Light", showBackground = true, widthDp = 411)
 @Composable
-private fun BackupSectionPreviewSurface(darkTheme: Boolean, state: LibraryBackupState) {
+fun SettingsLibraryBackupInterruptedPreview() {
+    BackupSectionPreviewSurface(
+        darkTheme = false,
+        state = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Interrupted(InterruptedBackupFile("OpenHikes Library 2026-12-14.zip"))
+        )
+    )
+}
+
+@Composable
+private fun BackupSectionPreviewSurface(
+    darkTheme: Boolean,
+    state: LibraryBackupState,
+    library: LibraryToBackUp = LibraryToBackUp.HAS_HIKES
+) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             Box(modifier = Modifier.padding(16.dp)) {
                 SettingsLibraryBackupSection(
                     state = state,
-                    hasHikes = true,
+                    library = library,
                     onBackUpLibrary = {},
                     onRestoreLibrary = {},
                     onDismissOutcome = {}

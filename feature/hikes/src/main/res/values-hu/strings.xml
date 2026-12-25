@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Útvonalak és helyek keresése</string>
-    <string name="hikes_search_clear_description">Keresés törlése</string>
-    <string name="hikes_settings_description">Beállítások</string>
     <string name="hikes_import_gpx">GPX importálása</string>
     <string name="hikes_importing">GPX importálása…</string>
-    <string name="hikes_your_hikes_header">Túrái</string>
     <string name="hikes_sort_content_description">Túrák rendezése</string>
     <string name="hikes_sort_newest">Legújabb elöl</string>
     <string name="hikes_sort_alphabetical">Név</string>
@@ -58,15 +54,13 @@
     </plurals>
     <string name="hikes_empty_title">A túrái ezen a készüléken maradnak</string>
     <string name="hikes_empty_body">Privát, helyi és offline is használható. Importáljon egy GPX-útvonalat, hogy lássa a nyomvonalát, magassági profilját és statisztikáit.</string>
-    <string name="hikes_search_no_results_title">Nincs „%1$s” kifejezésnek megfelelő mentett túra</string>
-    <string name="hikes_search_no_results_body">Próbáljon meg másik nevet, vagy törölje a keresést az összes mentett túra megjelenítéséhez.</string>
-    <string name="hikes_search_clear_button">Keresés törlése</string>
     <string name="hikes_import_error_multiple_tracks">Ez a GPX-fájl több nyomvonalat is tartalmaz.</string>
     <string name="hikes_import_error_no_usable_points">Ebben a fájlban nincs használható nyomvonalpont.</string>
-    <string name="hikes_import_error_too_large">Ez a GPX-fájl túl nagy az importáláshoz.</string>
+    <string name="hikes_import_error_too_large">Ez a fájl túl nagy az importáláshoz.</string>
     <string name="hikes_import_error_too_short">Ehhez a túrához legalább két pont kell egy útvonal kialakításához.</string>
-    <string name="hikes_import_error_unreadable">Nem sikerült beolvasni ezt a fájlt. Ellenőrizze, hogy érvényes .gpx fájl-e.</string>
+    <string name="hikes_import_error_unreadable">Nem sikerült beolvasni ezt a fájlt. Ellenőrizze, hogy .gpx fájl vagy fotókkal együtt megosztott túra-e.</string>
     <string name="hikes_import_error_library_unavailable">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért az importálás egyelőre ki van kapcsolva. Semmi sem lett importálva.</string>
+    <string name="hikes_import_error_no_file_picker">Nem sikerült megnyitni a fájlválasztót. Lehet, hogy ki van kapcsolva ezen a telefonon. Semmi sem lett importálva.</string>
     <string name="hikes_error_dismiss">Bezárás</string>
     <string name="hikes_delete_dialog_title">Törli a túrát?</string>
     <string name="hikes_delete_dialog_body">Eltávolítja a(z) „%1$s” túrát a könyvtárából? Ezzel a mentett útvonala és helyei is törlődnek erről a készülékről.</string>
@@ -112,12 +106,6 @@
     <string name="hike_detail_about_description">Leírás</string>
     <string name="hike_detail_about_author">Szerző</string>
     <string name="hike_detail_about_keywords">Kulcsszavak</string>
-    <string name="hike_detail_section_segments">Szegmensek</string>
-    <string name="hike_detail_segment_label">%1$d. szegmens</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d pont</item>
-        <item quantity="other">%1$s · %2$d pont</item>
-    </plurals>
     <string name="hike_detail_section_on_map">A térképen</string>
     <string name="hike_detail_section_photos">Fotók</string>
     <string name="hike_detail_find_photos">A túra fotóinak keresése</string>
@@ -302,7 +290,7 @@
     <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsból, mindegyik a saját licence alatt. Nyisson meg egyet, hogy lássa, ki készítette.</string>
     <string name="hike_detail_send_to_watch">Küldés az órára</string>
     <string name="hike_detail_send_to_watch_sending">Küldés az órára…</string>
-    <string name="hike_detail_send_to_watch_sent">Elküldve az órájára. Kövesse rajta az útvonalat, akár telefon nélkül is.</string>
+    <string name="hike_detail_send_to_watch_sent">Elküldve az órájára. Kövesse rajta az útvonalat, akár telefon nélkül is. A térkép utána érkezik, amíg a telefonja a közelben van.</string>
     <string name="hike_detail_send_to_watch_unreachable">Nem sikerült elérni az óráját. Nyissa meg rajta az OpenHikes alkalmazást, és próbálja újra.</string>
     <string name="hike_detail_send_to_watch_too_long">Ez az útvonal túl hosszú az órájához.</string>
     <string name="hike_detail_send_to_watch_no_trail">Ennek a túrának nincs követhető útvonala.</string>

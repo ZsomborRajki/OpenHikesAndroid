@@ -8,6 +8,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,9 +33,10 @@ class OfflineFirstUserSettingsRepositoryTest {
         )
         val units = MutableStateFlow(RegionalUnits())
         val repository: UserSettingsRepository = OfflineFirstUserSettingsRepository(
-            preferencesDataSource = OpenHikesPreferencesDataSource(dataStore),
+            preferencesDataSource = OpenHikesPreferencesDataSource(dataStore, TestClock()),
             ioDispatcher = dispatcher,
-            regionalUnits = RegionalUnitsSource(units)
+            regionalUnits = RegionalUnitsSource(units),
+            darkModeAtLaunch = DarkModeAtLaunch { false }
         )
 
         repository.userSettings.test {

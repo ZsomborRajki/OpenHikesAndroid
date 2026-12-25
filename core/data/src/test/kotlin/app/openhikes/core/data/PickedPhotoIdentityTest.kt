@@ -43,8 +43,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Picks read through the real [AndroidPhotoFileIo] from fake content providers into Room, checking
- * that a picture is reused only when its source proves it is the same asset, and that a file Android
- * cannot open is never kept as one.
+ * that a picture is reused only when its source proves it is the same asset or its caller stores it
+ * under the same id again, and that a file Android cannot open is never kept as one.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -153,6 +153,23 @@ class PickedPhotoIdentityTest {
         assertThat(found?.id).isEqualTo(captured.id)
         assertThat(repo.observeHike(hikeId).first()!!.photos.map { it.id to it.placeId })
             .containsExactly(captured.id to LAKES_PLACE)
+    }
+
+    @Test
+    fun aPhotoStoredAgainUnderItsCallersIdStaysOnePhotoWithItsFile() = runTest {
+        val repo = createRepository(StandardTestDispatcher(testScheduler))
+        val hikeId = importFixtureHike(repo)
+        val taken = UUID.randomUUID().toString()
+        val picked = UUID.randomUUID().toString()
+
+        repeat(times = 2) {
+            repo.addCameraPhoto(hikeId, SeededPhotoGenerator.generateJpeg(1), photoId = taken).getOrThrow()
+            repo.addPickedPhoto(hikeId, SeededPhotoGenerator.generateJpeg(2), photoId = picked).getOrThrow()
+
+            val photos = repo.observeHike(hikeId).first()!!.photos
+            assertThat(photos.map { photo -> photo.id }).containsExactly(taken, picked)
+            assertThat(photos.all { photo -> repo.hasPhotoFile(photo) }).isTrue()
+        }
     }
 
     @Test
@@ -425,9 +442,6 @@ class PickedPhotoIdentityTest {
             communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
             },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null

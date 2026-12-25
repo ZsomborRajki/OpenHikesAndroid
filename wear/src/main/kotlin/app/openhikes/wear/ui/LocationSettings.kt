@@ -30,4 +30,5 @@ internal fun Context.openLocationSettings() {
 internal fun WatchLocationSource.isLocationOnIn(scope: CoroutineScope): StateFlow<Boolean> =
     locationOn().stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), isLocationOn())
 
-private const val STOP_TIMEOUT_MILLIS = 5_000L
+/** How long a screen's flow outlives the screen, so that turning the wrist or the activity keeps it. */
+internal const val STOP_TIMEOUT_MILLIS = 5_000L

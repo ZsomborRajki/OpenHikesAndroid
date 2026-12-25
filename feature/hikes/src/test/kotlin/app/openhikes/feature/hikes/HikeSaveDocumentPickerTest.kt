@@ -1,6 +1,7 @@
 package app.openhikes.feature.hikes
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -215,6 +216,36 @@ class HikeSaveDocumentPickerTest {
         restoredActivity.pause().stop().destroy()
     }
 
+    @Test
+    fun aPickerThatDoesNotOpenEndsTheSaveAndTheNextOneStartsAfresh() = runTest {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val viewModel = viewModel(activity.get())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        val registry = PickerRegistry()
+        for (refusal in listOf(ActivityNotFoundException("No picker"), SecurityException("Not exported"))) {
+            registry.refusal = refusal
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
+            advanceUntilIdle()
+            val launcher = registry.registerHikeSave(checkNotNull(viewModel.saveRequest.value), viewModel)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.actionError).isEqualTo(HikeDetailError.EXPORT_FAILED)
+            assertThat(viewModel.saveRequest.value).isNull()
+            assertThat(repo.preparedGpxSaves).isEmpty()
+            launcher.unregister()
+        }
+
+        registry.refusal = null
+        viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
+        advanceUntilIdle()
+        val launcher = registry.registerHikeSave(checkNotNull(viewModel.saveRequest.value), viewModel)
+        registry.deliver(registry.launches.single().code, "content://files/retry.gpx")
+        advanceUntilIdle()
+        assertThat(repo.gpxSaveWrites).isEqualTo(1)
+        launcher.unregister()
+        activity.pause().stop().destroy()
+    }
+
     private fun TestScope.viewModel(activity: ComponentActivity, hikeId: HikeId = hike.id): HikeDetailViewModel {
         val factory = viewModelFactory {
             initializer {
@@ -253,6 +284,7 @@ class HikeSaveDocumentPickerTest {
         data class Launch(val code: Int, val intent: Intent)
 
         val launches = mutableListOf<Launch>()
+        var refusal: RuntimeException? = null
 
         override fun <I, O> onLaunch(
             requestCode: Int,
@@ -260,6 +292,7 @@ class HikeSaveDocumentPickerTest {
             input: I,
             options: ActivityOptionsCompat?
         ) {
+            refusal?.let { throw it }
             launches += Launch(requestCode, contract.createIntent(ApplicationProvider.getApplicationContext(), input))
         }
 

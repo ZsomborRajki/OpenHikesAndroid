@@ -215,6 +215,37 @@ class WalkPersistenceStoreTest {
         assertThat(repo.observeWalks(hikeId).first()).hasSize(1)
     }
 
+    /** As for a start canceled before its write, on a trail whose earlier walk the launch could not read. */
+    @Test
+    fun endingAWalkLeavesTheCheckpointOfAnotherOnItsTrail() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val (hikeId, earlier) = importLoopWithOpenWalk(repo)
+        assertThat(repo.saveWalkInProgress(hikeId, earlier).isSuccess).isTrue()
+        val canceled = TrailWalkRecord(
+            hikeId = hikeId.value,
+            startedAtEpochMillis = 90_000L,
+            routeDistanceMeters = earlier.routeDistanceMeters,
+            walkId = "canceled-start"
+        )
+
+        // Asked again, as after a refusal, it still ends only itself.
+        repeat(2) {
+            val taken = repo.finishWalk(canceled, endedAtEpochMillis = 90_000L, reason = TrailWalkEndReason.ENDED)
+            assertThat(taken.getOrThrow()).isNull()
+            assertThat(repo.getOpenWalksInProgress().getOrThrow()).containsExactly(earlier)
+        }
+
+        // So does a walk worth keeping, which goes into History all the same.
+        val kept = canceled.copy(walkId = "other-walk", coverage = earlier.coverage)
+        assertThat(repo.finishWalk(kept, 95_000L, TrailWalkEndReason.ENDED).getOrThrow()?.id).isEqualTo("other-walk")
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).containsExactly(earlier)
+
+        assertThat(repo.finishWalk(earlier, 70_000L, TrailWalkEndReason.ENDED).isSuccess).isTrue()
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(repo.observeWalks(hikeId).first()).hasSize(2)
+    }
+
     private suspend fun importLoopWithOpenWalk(repo: OfflineFirstHikeRepository): Pair<HikeId, TrailWalkRecord> {
         val importResult = repo.importGpxBytes(
             TestFixtures.thumseeLoopFastGpxBytes(),
@@ -253,9 +284,6 @@ class WalkPersistenceStoreTest {
             communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
             },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? =
@@ -306,6 +334,12 @@ class WalkPersistenceStoreTest {
             if (failUpsert) throw SQLiteException("Simulated local DB refusal")
             runBeforeWrite()
             return delegate.clearWalkInProgress(hikeId)
+        }
+
+        override suspend fun clearWalkInProgressIf(hikeId: String, isTheOne: (String) -> Boolean): Int {
+            if (failUpsert) throw SQLiteException("Simulated local DB refusal")
+            runBeforeWrite()
+            return delegate.clearWalkInProgressIf(hikeId, isTheOne)
         }
 
         override suspend fun upsertAll(entities: List<HikeLocalStateEntity>) {

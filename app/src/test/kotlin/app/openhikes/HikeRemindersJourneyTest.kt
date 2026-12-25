@@ -281,7 +281,7 @@ class HikeRemindersJourneyTest {
     }
 
     private fun openSeededTrailAndWaitForDaylight(): RouteProfile {
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_BADGE), WAIT_TIMEOUT_MILLIS)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_CHIP), WAIT_TIMEOUT_MILLIS)
         composeRule.waitUntilExactlyOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).assertIsDisplayed()
         composeRule.onNode(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE)).performClick()

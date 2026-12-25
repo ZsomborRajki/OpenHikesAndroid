@@ -18,9 +18,9 @@ import kotlinx.coroutines.withContext
  * [submitMutex] is acquired inside the repository's [mutationMutex], never the other way round,
  * so a refused request is failed only after it is released.
  *
- * A lookup that fails is not an absence: the recovered download keeps the phase its network
- * implies, and is asked about again at the next start or catalog refresh until WorkManager
- * answers, or a worker runs for it and so proves the chain alive.
+ * A lookup that fails is not an absence: the recovered download, unless the phone has no room for
+ * the rest of it, keeps the phase its network implies, and is asked about again at the next start or
+ * catalog refresh until WorkManager answers, or a worker runs for it and so proves the chain alive.
  */
 internal class OfflineCountryWorkSubmissions(
     private val scheduler: OfflineCountryDownloadScheduler,

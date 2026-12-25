@@ -2,6 +2,8 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.os.Looper
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Clock
 import androidx.work.Configuration
@@ -19,6 +21,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
+import app.openhikes.core.common.offline.OfflineStoreList
 import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
@@ -57,8 +60,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * The tries a country download makes by itself after a connection error, run by WorkManager's own
- * scheduler on a clock the test moves, one minute at a time.
+ * The tries a country download makes by itself after a connection error, and that it makes none on a
+ * full phone, run by WorkManager's own scheduler on a clock the test moves, one minute at a time.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -76,7 +79,10 @@ class OfflineCountryDownloadRetryTest {
     )
     private val austria = country(build = "20261117", byteCount = payload.size.toLong())
     private val server = ScriptedServer(austria, payload) { time.now / MINUTE }
-    private val store by lazy { OfflineCountryStore(File(tempFolder.root, "OfflineCountries")) }
+    private var freeBytes = Long.MAX_VALUE
+    private val store by lazy {
+        OfflineCountryStore(File(tempFolder.root, "OfflineCountries"), usableBytes = { freeBytes })
+    }
     private val scheduler = WorkManagerOfflineCountryDownloadScheduler(context)
 
     /** The phone's clock: WorkManager's time, and what the hiker has set it forward by. */
@@ -363,6 +369,55 @@ class OfflineCountryDownloadRetryTest {
         assertThat(server.transfers).hasSize(1)
     }
 
+    @Test
+    fun aFullPhoneIsNotTriedAgainByItselfAndTryAgainGoesOnOnceThereIsRoom() = runBlocking<Unit> {
+        server.runOutOfRoom(afterBytes = 40)
+        server.onBreak = { freeBytes = 0L }
+        startDownload()
+        assertThat(download?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+        assertThat(download?.failure).isEqualTo(OfflineDownloadFailure.SPACE)
+        assertThat(download?.writtenBytes).isEqualTo(40L)
+
+        runFor(minutes = 600)
+        repository.retryDownload("AT")
+        letWorkRun()
+        assertThat(download?.failure).isEqualTo(OfflineDownloadFailure.SPACE)
+        assertThat(server.transfers).hasSize(1)
+
+        freeBytes = Long.MAX_VALUE
+        repository.retryDownload("AT")
+        letWorkRun()
+        assertThat(server.transfers).containsExactly(0L to 0L, 600L to 40L).inOrder()
+        assertThat(repository.state.value.installed.keys).containsExactly("AT")
+    }
+
+    @Test
+    fun aPhoneTooFullToWriteDownWhyADownloadFailedStillSaysSoInTheNextProcess() = runBlocking<Unit> {
+        // A folder in the place of the list's next version: it cannot be written.
+        val refusal = File(store.directory, "pending.json.tmp")
+        server.runOutOfRoom(afterBytes = 40)
+        server.onBreak = {
+            freeBytes = 0L
+            assertThat(refusal.mkdirs()).isTrue()
+        }
+        startDownload()
+        assertThat((store.readPending() as OfflineStoreList.Holding).items.single().failure).isNull()
+
+        repository = newRepository()
+        repository.start()
+
+        assertThat(download?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+        assertThat(download?.failure).isEqualTo(OfflineDownloadFailure.SPACE)
+        assertThat(download?.writtenBytes).isEqualTo(40L)
+
+        assertThat(refusal.delete()).isTrue()
+        freeBytes = Long.MAX_VALUE
+        repository.retryDownload("AT")
+        letWorkRun()
+        assertThat(server.transfers).containsExactly(0L to 0L, 0L to 40L).inOrder()
+        assertThat(repository.state.value.installed.keys).containsExactly("AT")
+    }
+
     private suspend fun startDownload() {
         repository.refreshCatalog()
         repository.downloadCountry("AT")
@@ -453,7 +508,7 @@ class OfflineCountryDownloadRetryTest {
         }
     }
 
-    private class Break(val afterBytes: Long, val retryAfter: String?, val isFinal: Boolean)
+    private class Break(val afterBytes: Long, val error: IOException)
 
     /** Serves [payload], except where [breakOff] ends the next transfer early. */
     private class ScriptedServer(
@@ -474,7 +529,17 @@ class OfflineCountryDownloadRetryTest {
 
         /** With a [retryAfter] a busy server's answer, and with [isFinal] one that would be the same again. */
         fun breakOff(afterBytes: Long = 0L, retryAfter: String? = null, isFinal: Boolean = false) {
-            breaks += Break(afterBytes, retryAfter, isFinal)
+            val error = if (isFinal) {
+                IOException("Ignored range")
+            } else {
+                OfflineConnectionException("Broken off", isServerError = retryAfter != null, retryAfter = retryAfter)
+            }
+            breaks += Break(afterBytes, error)
+        }
+
+        /** The phone takes [afterBytes] of the next transfer and has no room for more. */
+        fun runOutOfRoom(afterBytes: Long) {
+            breaks += Break(afterBytes, IOException("write failed", ErrnoException("write", OsConstants.ENOSPC)))
         }
 
         override suspend fun fetchManifest() = OfflineCountryManifest(1, listOf(offered) + others)
@@ -499,12 +564,7 @@ class OfflineCountryDownloadRetryTest {
                 RandomAccessFile(partialFile, "rw").use { it.setLength(start + afterBytes) }
                 onProgress(start + afterBytes)
                 onBreak()
-                if (broken.isFinal) throw IOException("Ignored range")
-                throw OfflineConnectionException(
-                    message = "Broken off",
-                    isServerError = broken.retryAfter != null,
-                    retryAfter = broken.retryAfter
-                )
+                throw broken.error
             }
             partialFile.delete()
             destinationFile.writeBytes(payload)

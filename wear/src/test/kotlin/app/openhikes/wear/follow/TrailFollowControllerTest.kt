@@ -18,16 +18,22 @@ import app.openhikes.wear.trail.METERS_PER_DEGREE
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
 import java.time.Instant
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -41,6 +47,12 @@ class TrailFollowControllerTest {
     private val location = FakeLocation()
     private val taps = mutableListOf<JunctionCue>()
     private val service = FakeService()
+
+    /** Run as the wrist is tapped. */
+    private var onTap: () -> Unit = {}
+
+    /** The phone's Junction Warnings switch, on but where a test turns it. */
+    private val warnings = MutableStateFlow(true)
 
     private class FakeLocation : WatchLocationSource {
         var precise = true
@@ -100,8 +112,18 @@ class TrailFollowControllerTest {
         return repository
     }
 
-    private fun TestScope.controller(trails: WatchTrailRepository) =
-        TrailFollowController(trails, location, { taps += it }, service, HikeClock(clock), backgroundScope)
+    private fun TestScope.controller(trails: WatchTrailRepository) = TrailFollowController(
+        trails = trails,
+        location = location,
+        tapper = {
+            taps += it
+            onTap()
+        },
+        service = service,
+        junctionWarnings = { warnings },
+        clock = HikeClock(clock),
+        scope = backgroundScope
+    )
 
     private fun walkTo(metersNorth: Double, course: Double = NORTH, afterMillis: Long = STEP_MILLIS) {
         clock.set(clock.now().plusMillis(afterMillis))
@@ -141,6 +163,36 @@ class TrailFollowControllerTest {
             checkNotNull(controller.state.value).reading
         }
         return Followed(readings, taps.toList())
+    }
+
+    /** The map moves the hiker by itself: a fix that changes no figure does not redraw the screen's figures. */
+    @Test
+    fun theHikersPositionIsToldApartFromTheFiguresAndEndsWithTheFollow() = runTest {
+        val controller = controller(keptTrails())
+        assertThat(controller.position.value).isNull()
+
+        follow(controller, northward(from = 0, to = 200))
+        val position = checkNotNull(controller.position.value)
+        assertThat(position.coordinate.latitude).isWithin(1e-9).of(46.0 + 200.0 / METERS_PER_DEGREE)
+        assertThat(position.fixEpochMillis).isEqualTo(clock.now().toEpochMilli())
+
+        controller.stop()
+        runCurrent()
+        assertThat(controller.position.value).isNull()
+    }
+
+    /** A new position makes a screen take the figures for current again, so they are there before it. */
+    @Test
+    fun aNewPositionIsNeverToldBeforeWhatWasReadFromIt() = runTest {
+        val controller = controller(keptTrails())
+        val metersLeft = mutableListOf<Double?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.position.filterNotNull().collect { metersLeft += controller.state.value?.reading?.metersLeft }
+        }
+
+        val followed = follow(controller, northward(from = 0, to = 200))
+
+        assertThat(metersLeft).containsExactlyElementsIn(followed.readings.map { it.metersLeft }).inOrder()
     }
 
     @Test
@@ -287,6 +339,199 @@ class TrailFollowControllerTest {
 
         controller.dismissCue(checkNotNull(state.cue).id)
         assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** The trail's screen goes on naming the next junction: only the warning is the switch's. */
+    @Test
+    fun withThePhonesSwitchOffNothingTapsAndTheNextJunctionIsStillShown() = runTest {
+        warnings.value = false
+        val controller = controller(keptTrails())
+
+        val followed = follow(controller, northward(from = 0, to = 1_050))
+
+        assertThat(followed.taps).isEmpty()
+        assertThat(controller.state.value?.cue).isNull()
+        assertThat(followed.readings[90].nextJunction?.metersAhead).isWithin(15.0).of(100.0)
+    }
+
+    @Test
+    fun aSwitchTurnedOnDuringTheFollowWarnsOfTheJunctionAhead() = runTest {
+        warnings.value = false
+        val controller = controller(keptTrails())
+        assertThat(follow(controller, northward(from = 0, to = 900)).taps).isEmpty()
+
+        warnings.value = true
+        runCurrent()
+        walkTo(910.0)
+        runCurrent()
+
+        assertThat(taps.map { it.isImminent }).containsExactly(false)
+        assertThat(controller.state.value?.cue?.cue).isEqualTo(taps.single())
+    }
+
+    @Test
+    fun aSwitchTurnedOffDuringTheFollowTakesTheWarningAwayAndTapsNoMore() = runTest {
+        val controller = controller(keptTrails())
+        warned(controller)
+
+        warnings.value = false
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+
+        taps.clear()
+        for (step in northward(from = 960, to = 1_050)) {
+            walkTo(step.north)
+            runCurrent()
+        }
+        assertThat(taps).isEmpty()
+        assertThat(controller.state.value?.reading?.isOnTrail).isTrue()
+    }
+
+    /** The switch, a stop and the end of the follow wait their turn, so none is overtaken by a tap it rules out. */
+    @Test
+    fun nothingComesBetweenRaisingAWarningAndItsTap() = runTest {
+        val controller = controller(keptTrails())
+        var whileTapping: Thread.State? = null
+        onTap = {
+            // Takes the same turn as the switch does, from another thread.
+            val other = thread { controller.onAppForegrounded() }
+            while (other.state != Thread.State.BLOCKED && other.state != Thread.State.TERMINATED) Thread.onSpinWait()
+            whileTapping = other.state
+        }
+
+        warned(controller)
+
+        assertThat(whileTapping).isEqualTo(Thread.State.BLOCKED)
+    }
+
+    @Test
+    fun theSwitchIsListenedToOnlyWhileFollowing() = runTest {
+        val controller = controller(keptTrails())
+        assertThat(warnings.subscriptionCount.value).isEqualTo(0)
+
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        assertThat(warnings.subscriptionCount.value).isEqualTo(1)
+
+        controller.stop()
+        runCurrent()
+        assertThat(warnings.subscriptionCount.value).isEqualTo(0)
+    }
+
+    /** A warning is over when its time is, whether or not a screen shows it. */
+    @Test
+    fun aJunctionWarningEndsByItself() = runTest {
+        val controller = controller(keptTrails())
+        val raised = warned(controller)
+
+        advanceTimeBy(TrailFollowController.CUE_SHOWN_MILLIS - 1)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isEqualTo(raised)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** The wrist is down and the watch asleep between two fixes, so nothing but the clock counted. */
+    @Test
+    fun aJunctionWarningSleptThroughIsGoneAtTheNextFix() = runTest {
+        val controller = controller(keptTrails())
+        warned(controller)
+
+        clock.advanceMonotonicBy(Duration.ofMillis(TrailFollowController.CUE_SHOWN_MILLIS))
+        walkTo(960.0)
+        runCurrent()
+
+        assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** Read 29 s late, the turn is as far ahead as it said for a second more, however soon the next fix comes. */
+    @Test
+    fun aWarningIsNotKeptByTheNextFixOnceItsOwnIsTooOld() = runTest {
+        val controller = controller(keptTrails())
+        val raised = warnedLate(controller)
+
+        clock.advanceBy(Duration.ofSeconds(1))
+        fixAt(890.0, secondsAgo = 0)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isEqualTo(raised)
+
+        clock.advanceBy(Duration.ofSeconds(1))
+        fixAt(895.0, secondsAgo = 0)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+        assertThat(taps).hasSize(1)
+    }
+
+    @Test
+    fun aWarningEndsByItselfOnceItsFixIsTooOld() = runTest {
+        val controller = controller(keptTrails())
+        val raised = warnedLate(controller)
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isEqualTo(raised)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(controller.state.value?.cue).isNull()
+    }
+
+    /** Fixes are matched against the line the follow began with, so the map has to show that one. */
+    @Test
+    fun aNewerCopyOfTheTrailLeavesTheFollowedOneAsItWas() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        assertThat(controller.trail.value).isNull()
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+
+        val newer = watchTrail().copy(title = "Redrawn", sentAtEpochMillis = watchTrail().sentAtEpochMillis + 1)
+        val payload = checkNotNull(WatchLinkCodec.encodeTrail(newer, isRefresh = true))
+        trails.receive(WearableMessage("phone", WatchLinkPaths.TRAIL, payload))
+        runCurrent()
+
+        assertThat(trails.shelf.value?.trail("hike-1")?.title).isEqualTo("Redrawn")
+        assertThat(controller.trail.value?.title).isEqualTo(watchTrail().title)
+        controller.stop()
+        assertThat(controller.trail.value).isNull()
+    }
+
+    private fun fixAt(metersNorth: Double, secondsAgo: Long) {
+        location.fixes.tryEmit(
+            LocationFix(
+                latitude = 46.0 + metersNorth / METERS_PER_DEGREE,
+                longitude = 8.0,
+                timestampEpochMillis = 0L,
+                horizontalAccuracyMeters = 5.0,
+                courseDegrees = NORTH,
+                speedMps = 1.4,
+                elapsedRealtimeMillis = clock.monotonicMillis() - Duration.ofSeconds(secondsAgo).toMillis()
+            )
+        )
+    }
+
+    /** Warned of the junction by a fix that came 29 s after it was taken. */
+    private fun TestScope.warnedLate(controller: TrailFollowController): ShownJunctionCue {
+        assertThat(follow(controller, northward(from = 0, to = 800)).taps).isEmpty()
+        clock.advanceBy(Duration.ofSeconds(60))
+        fixAt(870.0, secondsAgo = 29)
+        runCurrent()
+        return checkNotNull(controller.state.value?.cue)
+    }
+
+    /** Walks up to the junction until the follow warns of it. */
+    private fun TestScope.warned(controller: TrailFollowController): ShownJunctionCue {
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        var at = 0.0
+        while (controller.state.value?.cue == null && at <= 950.0) {
+            walkTo(at)
+            runCurrent()
+            at += 10.0
+        }
+        return checkNotNull(controller.state.value?.cue)
     }
 
     @Test

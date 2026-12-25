@@ -55,6 +55,12 @@ class OpenHikesBasemapTileProvider @Inject constructor(
 
     /** This provider for one set of the live map's sources, noting in [missingTiles] what it could not answer. */
     internal fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = resolver.notingIn(missingTiles)
+
+    /** This provider for a picture of the map: what it fetches is not offered for keeping near a hike. */
+    internal fun forPictures(): VectorTileProvider = resolver.forPictures()
+
+    /** Whether this device can draw [tile] at its own zoom with no connection. */
+    internal suspend fun holds(tile: TileAddress): Boolean = resolver.holds(tile)
 }
 
 /**
@@ -80,12 +86,19 @@ class OpenHikesExtrasTileProvider @Inject constructor(
 
     /** This provider for one set of the live map's sources, noting in [missingTiles] what it could not answer. */
     internal fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = resolver.notingIn(missingTiles)
+
+    /** This provider for a picture of the map: what it fetches is not offered for keeping near a hike. */
+    internal fun forPictures(): VectorTileProvider = resolver.forPictures()
+
+    /** Whether this device can draw [tile] at its own zoom with no connection. */
+    internal suspend fun holds(tile: TileAddress): Boolean = resolver.holds(tile)
 }
 
 /**
  * A downloaded country answers first, and what it holds is never kept: it is there offline already.
  * Otherwise a tile browsed before or the network answers, and that tile is offered for keeping;
- * when neither can, a tile kept near a hike answers before the tile counts as unavailable.
+ * when neither can, a tile kept near a hike answers before the tile counts as unavailable. A
+ * picture of the map ([forPictures]) offers nothing: only what the map on screen drew is kept.
  *
  * With no connection, a tile that nothing on the device holds is drawn from the nearest ancestor
  * something does hold, up to [MAX_OVERZOOM_LEVELS] zooms up, as MapLibre overzooms past a source's
@@ -114,19 +127,32 @@ private class VectorTileResolver(
         resolve(tile, onMissing = { missingTiles.note(asked) })
     }
 
-    suspend fun resolve(tile: TileCoordinate, onMissing: () -> Unit = {}): ByteArray {
-        val address = TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt())
-        return if (address.isValid) readCountry(address) ?: resolveUndownloaded(address, onMissing) else EMPTY_TILE
+    fun forPictures() = VectorTileProvider { tile -> resolve(tile, offersForKeeping = false) }
+
+    suspend fun holds(address: TileAddress): Boolean =
+        readCountry(address) != null || readBrowsed(address) != null || keptTiles.read(keptKey(address)) != null
+
+    suspend fun resolve(tile: TileCoordinate, offersForKeeping: Boolean = true, onMissing: () -> Unit = {}): ByteArray {
+        val address = tile.toTileAddress()
+        return if (address.isValid) {
+            readCountry(address) ?: resolveUndownloaded(address, offersForKeeping, onMissing)
+        } else {
+            EMPTY_TILE
+        }
     }
 
-    private suspend fun resolveUndownloaded(address: TileAddress, onMissing: () -> Unit): ByteArray {
+    private suspend fun resolveUndownloaded(
+        address: TileAddress,
+        offersForKeeping: Boolean,
+        onMissing: () -> Unit
+    ): ByteArray {
         val fetched = fetch(address)
         val isCurrent = fetched == VectorTileFetchResult.Missing ||
             (fetched is VectorTileFetchResult.Tile && !fetched.isOutdated)
         if (!isCurrent) onMissing()
         return when (fetched) {
             is VectorTileFetchResult.Tile ->
-                fetched.bytes.also { if (isCurrent) keptTiles.offer(keptKey(address), it) }
+                fetched.bytes.also { if (isCurrent && offersForKeeping) keptTiles.offer(keptKey(address), it) }
 
             VectorTileFetchResult.Missing -> EMPTY_TILE
             VectorTileFetchResult.Offline -> keptTiles.read(keptKey(address)) ?: drawnFromAncestor(address)
@@ -145,7 +171,8 @@ private class VectorTileResolver(
         val shallowest = (address.z - MAX_OVERZOOM_LEVELS).coerceAtLeast(0)
         for (z in address.z - 1 downTo shallowest) {
             val ancestor = address.overzoomedTo(z)
-            val bytes = readCountry(ancestor) ?: keptTiles.read(keptKey(ancestor)) ?: readBrowsed(ancestor)
+            val bytes = readCountry(ancestor) ?: keptTiles.read(keptKey(ancestor))
+                ?: readBrowsed(ancestor)?.takeIf { it.isNotEmpty() }
             if (bytes != null) {
                 return try {
                     MvtOverzoom.childOf(bytes, parent = ancestor, child = address)

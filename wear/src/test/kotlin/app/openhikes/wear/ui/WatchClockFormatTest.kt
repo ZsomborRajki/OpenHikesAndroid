@@ -75,9 +75,9 @@ class WatchClockFormatTest {
                         WatchRecordingScreen(
                             state = WatchRecordingState.Interrupted(
                                 distanceMeters = 2_414.0,
-                                distanceUnit = DistanceUnit.METRIC,
                                 stoppedAtEpochMillis = stoppedAt
                             ),
+                            distanceUnit = DistanceUnit.METRIC,
                             waiting = WaitingWalks(isLoaded = true),
                             needsPermission = false,
                             actions = noOpActions,

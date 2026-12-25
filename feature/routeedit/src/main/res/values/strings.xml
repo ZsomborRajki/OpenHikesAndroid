@@ -2,7 +2,6 @@
     <string name="route_edit_title">Edit Route</string>
     <string name="route_edit_save">Save</string>
     <string name="route_edit_footnote">Drag either end of the route to cut it off, or hold the line on the map and pull it onto another path. The original is kept.</string>
-    <string name="route_edit_loading">Measuring route…</string>
 
     <string name="route_edit_stat_distance">Distance</string>
     <string name="route_edit_stat_stretch">Stretch</string>

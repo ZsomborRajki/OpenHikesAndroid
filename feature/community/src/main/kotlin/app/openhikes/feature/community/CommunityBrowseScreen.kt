@@ -1,5 +1,6 @@
 package app.openhikes.feature.community
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -73,19 +74,19 @@ private val GlyphIconSize = 20.dp
 private val CardCornerRadius = 20.dp
 private val BadgeCornerRadius = 12.dp
 private val SpinnerSize = 16.dp
-private val TouchTargetMinHeight = 48.dp
 
 /**
  * Stateful Community browse pane embedded inside the root sheet/side panel when the *Community*
- * segment is active.
+ * segment is active. It comes and goes with the layout and with the search results that take its
+ * place, so it never touches the title search: that is the shell's alone to start and to clear.
  */
 @Composable
 fun CommunityBrowseRoute(
-    searchQuery: String,
     onOpenPreview: (String) -> Unit,
     onOpenSavedHike: (HikeId) -> Unit,
     onOpenRecording: () -> Unit,
     modifier: Modifier = Modifier,
+    headerAction: @Composable () -> Unit = {},
     viewModel: CommunityBrowseViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,13 +96,9 @@ fun CommunityBrowseRoute(
     LaunchedEffect(Unit) {
         viewModel.onStartBrowsing()
     }
-    LaunchedEffect(searchQuery) {
-        viewModel.onSearchQueryChanged(searchQuery)
-    }
 
     CommunityBrowseScreen(
         uiState = uiState,
-        searchQuery = searchQuery,
         onSelectListing = { listing ->
             val savedId = uiState.importedHikesByListingId[listing.id]
             if (savedId != null) {
@@ -122,7 +119,8 @@ fun CommunityBrowseRoute(
         lines = lines,
         onEnterReorderMode = viewModel::onEnterReorderMode,
         onExitReorderMode = viewModel::onExitReorderMode,
-        onMoveListing = viewModel::onMoveListing
+        onMoveListing = viewModel::onMoveListing,
+        headerAction = headerAction
     )
 }
 
@@ -133,15 +131,13 @@ fun CommunityBrowseRoute(
  * The nearby list can be put in the hiker's own order, the way My Hikes can: *Reorder List* in the
  * header or a long press on a row shows Move up and Move down on every row (and as accessibility
  * actions on it), and *Done* or Back puts the controls away. The order is the session store's
- * ([CommunitySessionStore.handOrder]); a typed title search lists its matches as found, so it puts
- * the controls away too. The walk or recording under way stays pinned above the list, out of reach
- * of a move.
+ * ([CommunitySessionStore.handOrder]). The walk or recording under way stays pinned above the rows,
+ * out of reach of a move.
  */
 @Suppress("LongParameterList")
 @Composable
 fun CommunityBrowseScreen(
     uiState: CommunityBrowseUiState,
-    searchQuery: String,
     onSelectListing: (CommunityListing) -> Unit,
     onOpenActiveHike: (ActiveCommunityHikeBanner) -> Unit,
     onRetry: () -> Unit,
@@ -149,14 +145,14 @@ fun CommunityBrowseScreen(
     lines: HikeLineLookup<String> = HikeLineLookup.None,
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
-    onMoveListing: (listingId: String, offset: Int) -> Unit = { _, _ -> }
+    onMoveListing: (listingId: String, offset: Int) -> Unit = { _, _ -> },
+    headerAction: @Composable () -> Unit = {}
 ) {
-    val isFiltering = searchQuery.isNotBlank()
-    val displayedListings = if (isFiltering) uiState.matchingListings else uiState.listings
-    val isReordering = uiState.isReordering && !isFiltering
-    val canReorder = !isFiltering && uiState.listings.size > 1
-    ReorderModeExits(isReordering = uiState.isReordering, isFiltering = isFiltering, onExit = onExitReorderMode)
-    val reorderList = rememberReorderListState(displayedListings, isReordering, onMoveListing)
+    val listings = uiState.listings
+    val isReordering = uiState.isReordering
+    val canReorder = listings.size > 1
+    BackHandler(enabled = isReordering, onBack = onExitReorderMode)
+    val reorderList = rememberReorderListState(listings, isReordering, onMoveListing)
     LazyColumn(
         state = reorderList.listState,
         contentPadding = PaddingValues(
@@ -168,15 +164,7 @@ fun CommunityBrowseScreen(
         verticalArrangement = Arrangement.spacedBy(ContentSpacing),
         modifier = modifier.fillMaxSize()
     ) {
-        uiState.activeHike?.let { active ->
-            item(key = "community-active-hike") {
-                ActiveHikePinnedCard(
-                    banner = active,
-                    distanceUnit = uiState.distanceUnit,
-                    onClick = { onOpenActiveHike(active) }
-                )
-            }
-        }
+        // First, so the title and what it carries are in sight at the sheet's lowest height too.
         item(key = "community-section-header") {
             CommunitySectionHeader(
                 areaName = uiState.areaName,
@@ -184,47 +172,67 @@ fun CommunityBrowseScreen(
                     uiState.phase == CommunityBrowsePhase.REFRESHING,
                 reorderControl = HeaderReorderControl.of(isReordering = isReordering, canReorder = canReorder),
                 onEnterReorderMode = onEnterReorderMode,
-                onExitReorderMode = onExitReorderMode
+                onExitReorderMode = onExitReorderMode,
+                trailingAction = headerAction
             )
         }
-        if (!isFiltering && uiState.phase == CommunityBrowsePhase.FAILED && displayedListings.isNotEmpty()) {
-            item(key = "community-refresh-failure") {
-                RefreshFailureBanner(
-                    outage = uiState.failureOutage ?: CuratedTrailOutage.UNAVAILABLE,
-                    onRetry = onRetry
-                )
-            }
-        }
+        communityBannerItems(
+            uiState = uiState,
+            showsRefreshFailure = uiState.phase == CommunityBrowsePhase.FAILED && listings.isNotEmpty(),
+            onOpenActiveHike = onOpenActiveHike,
+            onRetry = onRetry
+        )
         communityListingItems(
             uiState = uiState,
-            displayedListings = displayedListings,
-            isFiltering = isFiltering,
             reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, reorderList.onMoveRow),
             lines = lines,
             onSelectListing = onSelectListing,
             onRetry = onRetry
         )
         communityFooterItems(
-            showZoomFooter = !isFiltering && uiState.isZoomTooWide && displayedListings.isNotEmpty(),
-            showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
+            showZoomFooter = uiState.isZoomTooWide && listings.isNotEmpty(),
+            showOsmCredit = uiState.hasCuratedListings
         )
     }
 }
 
-@Suppress("LongParameterList")
+/** The walk or recording under way, and why the list could not be refreshed. */
+private fun androidx.compose.foundation.lazy.LazyListScope.communityBannerItems(
+    uiState: CommunityBrowseUiState,
+    showsRefreshFailure: Boolean,
+    onOpenActiveHike: (ActiveCommunityHikeBanner) -> Unit,
+    onRetry: () -> Unit
+) {
+    uiState.activeHike?.let { active ->
+        item(key = "community-active-hike") {
+            ActiveHikePinnedCard(
+                banner = active,
+                distanceUnit = uiState.distanceUnit,
+                onClick = { onOpenActiveHike(active) }
+            )
+        }
+    }
+    if (showsRefreshFailure) {
+        item(key = "community-refresh-failure") {
+            RefreshFailureBanner(
+                outage = uiState.failureOutage ?: CuratedTrailOutage.UNAVAILABLE,
+                onRetry = onRetry
+            )
+        }
+    }
+}
+
 private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems(
     uiState: CommunityBrowseUiState,
-    displayedListings: List<CommunityListing>,
-    isFiltering: Boolean,
     reorder: RowReorder,
     lines: HikeLineLookup<String>,
     onSelectListing: (CommunityListing) -> Unit,
     onRetry: () -> Unit
 ) {
-    if (displayedListings.isEmpty()) {
+    val listings = uiState.listings
+    if (listings.isEmpty()) {
         item(key = "community-empty-state") {
             CommunityEmptyCard(
-                isFiltering = isFiltering,
                 isZoomTooWide = uiState.isZoomTooWide,
                 phase = uiState.phase,
                 failureOutage = uiState.failureOutage,
@@ -234,7 +242,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
     } else {
         // Read here so a row's moves hold it alone, not [reorder], which each run of the list builds.
         val onMoveListing = reorder.onMoveListing
-        itemsIndexed(items = displayedListings, key = { _, listing -> listing.id }) { index, listing ->
+        itemsIndexed(items = listings, key = { _, listing -> listing.id }) { index, listing ->
             CommunityHikeRow(
                 listing = listing,
                 distanceUnit = uiState.distanceUnit,
@@ -243,12 +251,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
                 lines = lines,
                 isReordering = reorder.isReordering,
                 canMoveUp = reorder.isReordering && index > 0,
-                canMoveDown = reorder.isReordering && index < displayedListings.lastIndex,
+                canMoveDown = reorder.isReordering && index < listings.lastIndex,
                 onMoveUp = { onMoveListing(listing.id, -1) },
                 onMoveDown = { onMoveListing(listing.id, 1) },
                 onRequestReorder = if (reorder.canReorder) reorder.onEnterReorderMode else null,
                 reorderPosition = if (reorder.isReordering) {
-                    stringResource(R.string.community_row_position, index + 1, displayedListings.size)
+                    stringResource(R.string.community_row_position, index + 1, listings.size)
                 } else {
                     null
                 }
@@ -365,7 +373,8 @@ private fun CommunitySectionHeader(
     isLoading: Boolean,
     reorderControl: HeaderReorderControl,
     onEnterReorderMode: () -> Unit,
-    onExitReorderMode: () -> Unit
+    onExitReorderMode: () -> Unit,
+    trailingAction: @Composable () -> Unit
 ) {
     val headingText = if (areaName.isNullOrBlank()) {
         stringResource(R.string.community_section_default_title)
@@ -404,14 +413,15 @@ private fun CommunitySectionHeader(
             onEnterReorderMode = onEnterReorderMode,
             onExitReorderMode = onExitReorderMode
         )
+        trailingAction()
     }
 }
 
 /**
- * One nearby or matching listing. While [isReordering], a tap no longer opens the listing: the row
- * carries Move up and Move down buttons at its trailing edge and the same moves as accessibility
- * actions, as a My Hikes row does, and states [reorderPosition] (where it stands in the list) to
- * TalkBack. [onRequestReorder], when given, is offered on a long press.
+ * One nearby listing. While [isReordering], a tap no longer opens the listing: the row carries
+ * Move up and Move down buttons at its trailing edge and the same moves as accessibility actions, as
+ * a My Hikes row does, and states [reorderPosition] (where it stands in the list) to TalkBack.
+ * [onRequestReorder], when given, is offered on a long press.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongParameterList", "LongMethod")
@@ -588,9 +598,7 @@ private fun RefreshFailureBanner(outage: CuratedTrailOutage, onRetry: () -> Unit
             )
             FilledTonalButton(
                 onClick = onRetry,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMinHeight)
-                    .testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
+                modifier = Modifier.testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
             ) {
                 Text(text = stringResource(R.string.community_try_again))
             }
@@ -600,7 +608,6 @@ private fun RefreshFailureBanner(outage: CuratedTrailOutage, onRetry: () -> Unit
 
 @Composable
 private fun CommunityEmptyCard(
-    isFiltering: Boolean,
     isZoomTooWide: Boolean,
     phase: CommunityBrowsePhase,
     failureOutage: CuratedTrailOutage?,
@@ -618,7 +625,7 @@ private fun CommunityEmptyCard(
             modifier = Modifier.padding(16.dp)
         ) {
             when {
-                !isFiltering && isZoomTooWide -> {
+                isZoomTooWide -> {
                     Text(
                         text = stringResource(R.string.community_zoom_in_title),
                         style = MaterialTheme.typography.titleSmall
@@ -629,13 +636,13 @@ private fun CommunityEmptyCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                !isFiltering && phase == CommunityBrowsePhase.FAILED -> {
+                phase == CommunityBrowsePhase.FAILED -> {
                     CommunityEmptyFailureContent(
                         outage = failureOutage ?: CuratedTrailOutage.UNAVAILABLE,
                         onRetry = onRetry
                     )
                 }
-                !isFiltering && (phase == CommunityBrowsePhase.LOADING || phase == CommunityBrowsePhase.REFRESHING) -> {
+                phase == CommunityBrowsePhase.LOADING || phase == CommunityBrowsePhase.REFRESHING -> {
                     Text(
                         text = stringResource(R.string.community_loading_hikes),
                         style = MaterialTheme.typography.bodyMedium,
@@ -671,7 +678,6 @@ private fun CommunityEmptyFailureContent(outage: CuratedTrailOutage, onRetry: ()
             onClick = onRetry,
             modifier = Modifier
                 .padding(top = 4.dp)
-                .defaultMinSize(minHeight = TouchTargetMinHeight)
                 .testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
         ) {
             Text(text = stringResource(R.string.community_try_again))
@@ -682,6 +688,7 @@ private fun CommunityEmptyFailureContent(outage: CuratedTrailOutage, onRetry: ()
 @Composable
 private fun outageTitle(outage: CuratedTrailOutage): String = when (outage) {
     CuratedTrailOutage.OFFLINE -> stringResource(R.string.community_outage_offline_title)
+    CuratedTrailOutage.DATA_SAVER -> stringResource(R.string.community_outage_data_saver_title)
     CuratedTrailOutage.RATE_LIMITED -> stringResource(R.string.community_outage_rate_limited_title)
     CuratedTrailOutage.UNAVAILABLE -> stringResource(R.string.community_outage_unavailable_title)
 }
@@ -689,6 +696,7 @@ private fun outageTitle(outage: CuratedTrailOutage): String = when (outage) {
 @Composable
 private fun outageSuggestion(outage: CuratedTrailOutage): String = when (outage) {
     CuratedTrailOutage.OFFLINE -> stringResource(R.string.community_outage_offline_suggestion)
+    CuratedTrailOutage.DATA_SAVER -> stringResource(R.string.community_outage_data_saver_suggestion)
     CuratedTrailOutage.RATE_LIMITED -> stringResource(R.string.community_outage_rate_limited_suggestion)
     CuratedTrailOutage.UNAVAILABLE -> stringResource(R.string.community_outage_unavailable_suggestion)
 }

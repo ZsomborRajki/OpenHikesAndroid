@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
@@ -85,7 +88,6 @@ internal fun RouteEditTopBar(
             enabled = canSave,
             modifier = Modifier
                 .padding(end = SheetHeaderFilledActionEndPadding)
-                .defaultMinSize(minHeight = TouchTargetMinSize)
                 .testTag(OpenHikesTestTags.ROUTE_TRIM_SAVE)
         ) {
             Text(text = stringResource(R.string.route_edit_save))
@@ -450,6 +452,8 @@ internal fun RouteEditRefusalDialog(refusal: RouteEditRefusal, onDismiss: () -> 
     val (titleRes, messageRes) = when (refusal) {
         RouteEditRefusal.LINE_CHANGED ->
             R.string.route_edit_refusal_not_saved_title to R.string.route_edit_refusal_line_changed_message
+        RouteEditRefusal.LIBRARY_UNAVAILABLE ->
+            R.string.route_edit_refusal_not_here_title to CoreUiR.string.library_unavailable_notice
         RouteEditRefusal.NOT_SAVED ->
             R.string.route_edit_refusal_not_saved_title to R.string.route_edit_refusal_not_saved_message
         RouteEditRefusal.NO_ORIGINAL ->
@@ -464,7 +468,8 @@ internal fun RouteEditRefusalDialog(refusal: RouteEditRefusal, onDismiss: () -> 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(titleRes)) },
-        text = { Text(stringResource(messageRes)) },
+        // Scrolls, so that a low window with large text cuts none of it off.
+        text = { Text(stringResource(messageRes), modifier = Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
             TextButton(
                 onClick = onDismiss,

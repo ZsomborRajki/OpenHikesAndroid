@@ -46,11 +46,14 @@ internal class LibraryArchiveExporter(
     private val defaultDispatcher: CoroutineDispatcher,
     private val limits: () -> LibraryArchiveLimits = { LibraryArchiveLimits() }
 ) {
+    /** The size of the backup to be written, or the [refusal] when it cannot fit within [limits]. */
+    class Measured(val byteCount: Long, val refusal: LibraryBackupOutcome.Failed?)
+
     /**
-     * Why the library cannot be backed up within [limits], or `null` when it fits: the same
+     * Whether the library can be backed up within [limits], and how large that backup is: the same
      * accounting [export] does, sizing originals from disk instead of reading them, writing nothing.
      */
-    suspend fun preflight(): LibraryBackupOutcome.Failed? {
+    suspend fun preflight(): Measured {
         val activeLimits = limits()
         val hikeIds = hikeDao.getAllFinishedHikes().map { it.id }
         val writer = LibraryArchiveWriter.measuring(activeLimits)
@@ -71,7 +74,8 @@ internal class LibraryArchiveExporter(
                 }
             }
         }
-        return failure ?: (writer.writeCompletion() as? LibraryArchiveWriteResult.Failure)?.reason?.let(::failed)
+        failure = failure ?: (writer.writeCompletion() as? LibraryArchiveWriteResult.Failure)?.reason?.let(::failed)
+        return Measured(byteCount = writer.totalBytes, refusal = failure)
     }
 
     /** Streams the library into [output], which must be called on an I/O thread, and closes it. */

@@ -1,5 +1,7 @@
 package app.openhikes.core.common.glyph
 
+import app.openhikes.core.common.binary.writeVarint
+import app.openhikes.core.common.binary.zigZag
 import java.io.ByteArrayOutputStream
 
 /**
@@ -118,17 +120,14 @@ private object GlyphProto {
     private const val WIRE_VARINT = 0
     private const val WIRE_LENGTH_DELIMITED = 2
     private const val FIELD_SHIFT = 3
-    private const val PAYLOAD_MASK = 0x7FL
-    private const val CONTINUATION = 0x80
-    private const val STEP = 7
 
     fun writeUInt(out: ByteArrayOutputStream, field: Int, value: Long) {
-        writeVarint(out, (field.toLong() shl FIELD_SHIFT) or WIRE_VARINT.toLong())
-        writeVarint(out, value)
+        out.writeVarint((field.toLong() shl FIELD_SHIFT) or WIRE_VARINT.toLong())
+        out.writeVarint(value)
     }
 
     fun writeSInt(out: ByteArrayOutputStream, field: Int, value: Int) {
-        writeUInt(out, field, ((value shl 1) xor (value shr Int.SIZE_BITS - 1)).toUInt().toLong())
+        writeUInt(out, field, zigZag(value).toUInt().toLong())
     }
 
     fun writeString(out: ByteArrayOutputStream, field: Int, value: String) {
@@ -136,21 +135,8 @@ private object GlyphProto {
     }
 
     fun writeBytes(out: ByteArrayOutputStream, field: Int, bytes: ByteArray) {
-        writeVarint(out, (field.toLong() shl FIELD_SHIFT) or WIRE_LENGTH_DELIMITED.toLong())
-        writeVarint(out, bytes.size.toLong())
+        out.writeVarint((field.toLong() shl FIELD_SHIFT) or WIRE_LENGTH_DELIMITED.toLong())
+        out.writeVarint(bytes.size.toLong())
         out.write(bytes)
-    }
-
-    private fun writeVarint(out: ByteArrayOutputStream, value: Long) {
-        var remaining = value
-        while (true) {
-            val low = (remaining and PAYLOAD_MASK).toInt()
-            remaining = remaining ushr STEP
-            if (remaining == 0L) {
-                out.write(low)
-                return
-            }
-            out.write(low or CONTINUATION)
-        }
     }
 }

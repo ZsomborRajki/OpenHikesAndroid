@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Pesquisar trilhos e locais</string>
-    <string name="hikes_search_clear_description">Limpar pesquisa</string>
-    <string name="hikes_settings_description">Definições</string>
     <string name="hikes_import_gpx">Importar GPX</string>
     <string name="hikes_importing">A importar GPX…</string>
-    <string name="hikes_your_hikes_header">As suas caminhadas</string>
     <string name="hikes_sort_content_description">Ordenar caminhadas</string>
     <string name="hikes_sort_newest">Mais recentes primeiro</string>
     <string name="hikes_sort_alphabetical">Nome</string>
@@ -59,15 +55,13 @@
     </plurals>
     <string name="hikes_empty_title">As suas caminhadas ficam neste dispositivo</string>
     <string name="hikes_empty_body">Privado, local e pronto a usar offline. Importe um trilho GPX para ver o percurso, o perfil de elevação e as estatísticas.</string>
-    <string name="hikes_search_no_results_title">Nenhuma caminhada guardada corresponde a “%1$s”</string>
-    <string name="hikes_search_no_results_body">Experimente outro nome ou limpe a pesquisa para ver todas as caminhadas guardadas.</string>
-    <string name="hikes_search_clear_button">Limpar pesquisa</string>
     <string name="hikes_import_error_multiple_tracks">Este ficheiro GPX contém mais do que um traçado.</string>
     <string name="hikes_import_error_no_usable_points">Não foram encontrados pontos de traçado utilizáveis neste ficheiro.</string>
-    <string name="hikes_import_error_too_large">Este ficheiro GPX é demasiado grande para importar.</string>
+    <string name="hikes_import_error_too_large">Este ficheiro é demasiado grande para importar.</string>
     <string name="hikes_import_error_too_short">Esta caminhada precisa de pelo menos dois pontos para formar um percurso.</string>
-    <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx válido.</string>
+    <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx ou uma caminhada partilhada com as fotografias.</string>
     <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a importação está desativada por agora. Nada foi importado.</string>
+    <string name="hikes_import_error_no_file_picker">Não foi possível abrir o seletor de ficheiros. Pode estar desativado neste telemóvel. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a caminhada?</string>
     <string name="hikes_delete_dialog_body">Remover “%1$s” da sua biblioteca? O percurso e os locais guardados serão removidos deste dispositivo.</string>
@@ -113,13 +107,6 @@
     <string name="hike_detail_about_description">Descrição</string>
     <string name="hike_detail_about_author">Autoria</string>
     <string name="hike_detail_about_keywords">Palavras-chave</string>
-    <string name="hike_detail_section_segments">Segmentos</string>
-    <string name="hike_detail_segment_label">Segmento %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d ponto</item>
-        <item quantity="many">%1$s · %2$d pontos</item>
-        <item quantity="other">%1$s · %2$d pontos</item>
-    </plurals>
     <string name="hike_detail_section_on_map">No mapa</string>
     <string name="hike_detail_section_photos">Fotografias</string>
     <string name="hike_detail_find_photos">Encontrar fotografias desta caminhada</string>
@@ -325,7 +312,7 @@
     <string name="hike_detail_commons_attribution">Fotos do Wikimedia Commons, cada uma com a sua própria licença. Abra uma para ver quem a tirou.</string>
     <string name="hike_detail_send_to_watch">Enviar para o relógio</string>
     <string name="hike_detail_send_to_watch_sending">A enviar para o relógio…</string>
-    <string name="hike_detail_send_to_watch_sent">Enviado para o seu relógio. Siga-o lá, mesmo sem o seu telemóvel.</string>
+    <string name="hike_detail_send_to_watch_sent">Enviado para o seu relógio. Siga-o lá, mesmo sem o seu telemóvel. O mapa chega a seguir, enquanto o telemóvel estiver por perto.</string>
     <string name="hike_detail_send_to_watch_unreachable">Não foi possível contactar o seu relógio. Abra o OpenHikes nele e tente novamente.</string>
     <string name="hike_detail_send_to_watch_too_long">Este percurso é demasiado longo para o seu relógio.</string>
     <string name="hike_detail_send_to_watch_no_trail">Esta caminhada não tem um percurso para seguir.</string>

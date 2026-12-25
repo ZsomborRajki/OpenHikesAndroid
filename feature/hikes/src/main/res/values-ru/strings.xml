@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Поиск троп и мест</string>
-    <string name="hikes_search_clear_description">Очистить поиск</string>
-    <string name="hikes_settings_description">Настройки</string>
     <string name="hikes_import_gpx">Импорт GPX</string>
     <string name="hikes_importing">Импорт GPX…</string>
-    <string name="hikes_your_hikes_header">Ваши походы</string>
     <string name="hikes_sort_content_description">Сортировать походы</string>
     <string name="hikes_sort_newest">Сначала новые</string>
     <string name="hikes_sort_alphabetical">Название</string>
@@ -60,15 +56,13 @@
     </plurals>
     <string name="hikes_empty_title">Ваши походы остаются на этом устройстве</string>
     <string name="hikes_empty_body">Приватно, локально и готово к работе офлайн. Импортируйте тропу GPX, чтобы увидеть ее маршрут, профиль высот и статистику.</string>
-    <string name="hikes_search_no_results_title">Нет сохраненных походов по запросу «%1$s»</string>
-    <string name="hikes_search_no_results_body">Попробуйте другое название или очистите поиск, чтобы увидеть все сохраненные походы.</string>
-    <string name="hikes_search_clear_button">Очистить поиск</string>
     <string name="hikes_import_error_multiple_tracks">В этом файле GPX больше одного трека.</string>
     <string name="hikes_import_error_no_usable_points">В этом файле не найдено подходящих точек трека.</string>
-    <string name="hikes_import_error_too_large">Этот файл GPX слишком велик для импорта.</string>
+    <string name="hikes_import_error_too_large">Этот файл слишком велик для импорта.</string>
     <string name="hikes_import_error_too_short">Для маршрута в этом походе нужно не меньше двух точек.</string>
-    <string name="hikes_import_error_unreadable">Не удалось прочитать этот файл. Убедитесь, что это корректный файл .gpx.</string>
+    <string name="hikes_import_error_unreadable">Не удалось прочитать этот файл. Убедитесь, что это файл .gpx или поход, отправленный вместе с фото.</string>
     <string name="hikes_import_error_library_unavailable">Не удалось открыть сохраненные походы, поэтому импорт пока отключен. Ничего не импортировано.</string>
+    <string name="hikes_import_error_no_file_picker">Не удалось открыть окно выбора файлов. Возможно, оно отключено на этом телефоне. Ничего не импортировано.</string>
     <string name="hikes_error_dismiss">Закрыть</string>
     <string name="hikes_delete_dialog_title">Удалить поход?</string>
     <string name="hikes_delete_dialog_body">Удалить «%1$s» из библиотеки? Сохраненный маршрут и места этого похода будут удалены с устройства.</string>
@@ -114,14 +108,6 @@
     <string name="hike_detail_about_description">Описание</string>
     <string name="hike_detail_about_author">Автор</string>
     <string name="hike_detail_about_keywords">Ключевые слова</string>
-    <string name="hike_detail_section_segments">Сегменты</string>
-    <string name="hike_detail_segment_label">Сегмент %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d точка</item>
-        <item quantity="few">%1$s · %2$d точки</item>
-        <item quantity="many">%1$s · %2$d точек</item>
-        <item quantity="other">%1$s · %2$d точки</item>
-    </plurals>
     <string name="hike_detail_section_on_map">На карте</string>
     <string name="hike_detail_section_photos">Фото</string>
     <string name="hike_detail_find_photos">Найти фото этого похода</string>
@@ -348,7 +334,7 @@
     <string name="hike_detail_commons_attribution">Фото из Викисклада, у каждого своя лицензия. Откройте снимок, чтобы узнать автора.</string>
     <string name="hike_detail_send_to_watch">Отправить на часы</string>
     <string name="hike_detail_send_to_watch_sending">Отправка на часы…</string>
-    <string name="hike_detail_send_to_watch_sent">Отправлено на часы. Идите по маршруту с часами, даже без телефона.</string>
+    <string name="hike_detail_send_to_watch_sent">Отправлено на часы. Идите по маршруту с часами, даже без телефона. Карта придёт следом, пока телефон рядом.</string>
     <string name="hike_detail_send_to_watch_unreachable">Не удалось связаться с часами. Откройте на них OpenHikes и попробуйте снова.</string>
     <string name="hike_detail_send_to_watch_too_long">Этот маршрут слишком длинный для часов.</string>
     <string name="hike_detail_send_to_watch_no_trail">У этого похода нет маршрута, по которому можно идти.</string>

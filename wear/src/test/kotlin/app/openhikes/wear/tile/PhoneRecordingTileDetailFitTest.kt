@@ -135,17 +135,17 @@ class PhoneRecordingTileDetailFitTest {
                 ),
                 atMonotonicMillis = 0L
             )
-        }.map { PhoneRecordingTileContent.from(resources, it, nowMonotonicMillis = 0L) }
+        }.map { PhoneRecordingTileContent.from(resources, it, DistanceUnit.METRIC, nowMonotonicMillis = 0L) }
         val watch = PhoneRecordingTileContent.fromWatch(
             resources,
             WatchRecordingState.Active(
                 walkId = "walk-1",
                 clock = WatchWalkClock(60_000L, 0L, isRunning = true),
                 distanceMeters = 15_230.0,
-                distanceUnit = DistanceUnit.IMPERIAL,
                 trailName = name,
                 hasFix = true
             ),
+            DistanceUnit.IMPERIAL,
             nowEpochMillis = 0L
         )
         return (phone + watch).map { checkNotNull(it.detail) to checkNotNull(it.trail) }

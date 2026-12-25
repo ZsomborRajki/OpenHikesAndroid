@@ -14,7 +14,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
@@ -32,10 +31,9 @@ class HikeArchiveReaderTest {
 
     @Test
     fun readsBuilderArchiveAndResolvesWaypointLinksBesideTheGpx() {
-        val archive = HikePhotoArchiveBuilder.build(
+        val archive = writeHikeArchive(
             hike = sampleHike(),
-            readPhotoBytes = { photo -> if (photo.id == "anchored") jpeg else png },
-            zoneId = ZoneOffset.UTC
+            readPhotoBytes = { photo -> if (photo.id == "anchored") jpeg else png }
         )
         val staging = temporaryFolder.newFolder("staging")
 
@@ -223,6 +221,13 @@ class HikeArchiveReaderTest {
             png.toList()
         )
         assertThat(contents.tooLargePhotos).containsExactly("Photos/b.dng", "Photos/d.dng").inOrder()
+    }
+
+    @Test
+    fun aPhotoThatCannotBeStagedIsNotTheArchivesFault() {
+        val zip = zipOf("Hike.gpx" to gpx, "Photos/a.png" to png)
+
+        assertThat(readFailure(zip, File(temporaryFolder.root, "no-such-folder"))).isEqualTo(GpxImportFailure.NOT_SAVED)
     }
 
     @Test

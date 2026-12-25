@@ -36,7 +36,6 @@ sealed interface RecordingPreparationResult {
  * [RecordingDistanceAccumulator] so live figures match saved hikes identically.
  */
 object RecordingPreparation {
-    const val MINIMUM_POINT_COUNT = 2
     private const val WIDGET_DUPLICATE_TOLERANCE_MILLIS = 5_000L
 
     fun hasDrawableLeg(points: List<RecordingPoint>): Boolean =
@@ -98,24 +97,6 @@ object RecordingPreparation {
         val distances = RouteTrim.distances(base.route)
         val notOnFoot = RouteEdit.NotOnFoot.from(RouteCarriedEnds.found(base.route, distances))
         return RecordingPreparationResult.Success(base.copy(assembly = assembly, notOnFoot = notOnFoot))
-    }
-
-    fun prepareResolved(
-        points: List<RecordingPoint>,
-        startedAtEpochMillis: Long,
-        matchResult: TrailMatchResult,
-        choices: Map<Int, TrailRouteChoice>
-    ): RecordingPreparationResult {
-        val normalized = normalizedPoints(points)
-        if (!hasDrawableLeg(normalized)) return RecordingPreparationResult.TooShort
-        return RecordingPreparationResult.Success(
-            buildPrepared(
-                normalized = normalized,
-                startedAtEpochMillis = startedAtEpochMillis,
-                match = matchResult,
-                routeChoices = choices
-            )
-        )
     }
 
     private fun verifiedAssembly(
@@ -219,18 +200,9 @@ object RecordingPreparation {
 
     private fun hasNearbyTimestamp(sortedTimestamps: List<Long>, targetMillis: Long): Boolean {
         if (sortedTimestamps.isEmpty()) return false
-        var low = 0
-        var high = sortedTimestamps.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (sortedTimestamps[mid] < targetMillis) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        val atOrAfter = sortedTimestamps.getOrNull(low)
-        val before = sortedTimestamps.getOrNull(low - 1)
+        val next = sortedTimestamps.partitionPoint { it < targetMillis }
+        val atOrAfter = sortedTimestamps.getOrNull(next)
+        val before = sortedTimestamps.getOrNull(next - 1)
         val closeAfter = atOrAfter != null && abs(atOrAfter - targetMillis) <= WIDGET_DUPLICATE_TOLERANCE_MILLIS
         val closeBefore = before != null && abs(before - targetMillis) <= WIDGET_DUPLICATE_TOLERANCE_MILLIS
         return closeAfter || closeBefore

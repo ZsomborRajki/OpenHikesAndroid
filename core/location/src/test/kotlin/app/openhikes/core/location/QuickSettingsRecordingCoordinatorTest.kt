@@ -72,7 +72,7 @@ class QuickSettingsRecordingCoordinatorTest {
 
         val outcome = coordinator.toggleRecording()
 
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsWalkEndConfirmation("Thumsee Loop"))
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsWalkEndConfirmation)
         assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
     }
 
@@ -481,7 +481,7 @@ class QuickSettingsRecordingCoordinatorTest {
         val coordinator = createCoordinator(walk = TileWalkFake(restoredAtLaunch = followingThumsee()))
 
         assertThat(coordinator.toggleRecording())
-            .isEqualTo(QuickSettingsToggleOutcome.NeedsWalkEndConfirmation(walkTitle = "Thumsee Loop"))
+            .isEqualTo(QuickSettingsToggleOutcome.NeedsWalkEndConfirmation)
     }
 
     @Test

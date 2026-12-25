@@ -30,7 +30,7 @@ internal class LibraryRestoreStaging(
         try {
             if (!stagingDir.mkdirs()) throw IOException("Unable to stage the backup")
             val limits = configured.copy(maxTotalBytes = minOf(configured.maxTotalBytes, stagingBudgetBytes()))
-            when (val read = readStaged(uriString, stagingDir, limits)) {
+            when (val read = fileIo.read(uriString) { LibraryArchiveReader.read(it, stagingDir, limits) }) {
                 is LibraryArchiveReadResult.Failure -> failure(read.reason)
                 is LibraryArchiveReadResult.Staged -> useStaged(read, limits)
             }
@@ -39,16 +39,6 @@ internal class LibraryRestoreStaging(
         } finally {
             withContext(NonCancellable) { stagingDir.deleteRecursively() }
         }
-    }
-
-    private suspend fun readStaged(
-        uriString: String,
-        stagingDir: File,
-        limits: LibraryArchiveLimits
-    ): LibraryArchiveReadResult = try {
-        fileIo.read(uriString) { input -> LibraryArchiveReader.read(input, stagingDir, limits) }
-    } catch (_: SecurityException) {
-        LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
     }
 
     /**
@@ -61,7 +51,8 @@ internal class LibraryRestoreStaging(
         return (usable - FREE_SPACE_RESERVE_BYTES).coerceIn(0L, LibraryArchiveLimits.STANDARD_MAX_TOTAL_BYTES)
     }
 
-    private companion object {
+    companion object {
+        /** Kept free on the phone by whatever stages a library in the cache. */
         const val FREE_SPACE_RESERVE_BYTES = 256L * 1024L * 1024L
     }
 }

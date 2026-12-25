@@ -38,18 +38,23 @@ import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.WeatherSubject
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
+import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -81,6 +86,7 @@ fun HikeDetailRoute(
     onOpenPhoto: (HikeId, String) -> Unit = { _, _ -> },
     onOpenPhotoDiscovery: (HikeId) -> Unit = {},
     onOpenWalkShare: (HikeId, String) -> Unit = { _, _ -> },
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {},
     viewModel: HikeDetailViewModel = hiltViewModel<HikeDetailViewModel, HikeDetailViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -127,6 +133,7 @@ fun HikeDetailRoute(
         watchSend = viewModel.watchSendControl,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
+        weatherChip = weatherChip,
         onStartRename = viewModel::onStartRename,
         titleDraft = titleDraft,
         onTitleDraftChange = viewModel::onTitleDraftChange,
@@ -260,6 +267,7 @@ fun HikeDetailScreen(
     titleDraft: () -> String = { uiState.titleDraft },
     mapActions: HikeDetailMapActions? = null,
     onOpenRouteEdit: () -> Unit = {},
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {},
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
@@ -271,7 +279,9 @@ fun HikeDetailScreen(
     onPlaceAction: (HikePlaceAction) -> Unit = {},
     onPhotoAction: (HikePhotoAction) -> Unit = {},
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
-    watchSend: HikeWatchSendControl = HikeWatchSendControl.None
+    watchSend: HikeWatchSendControl = HikeWatchSendControl.None,
+    zoneId: ZoneId = rememberCurrentZone(),
+    is24Hour: Boolean = rememberIs24HourClock()
 ) {
     val hike = uiState.hike
     val listState = rememberLazyListState()
@@ -285,7 +295,8 @@ fun HikeDetailScreen(
             mapActions = mapActions,
             sheetActions = uiState.sheetContextActions(onWalkAction, onPlaceAction, onPhotoAction),
             onBack = onBack,
-            onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) }
+            onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) },
+            weatherChip = weatherChip
         )
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
         if (uiState.failedControlSaves.isNotEmpty()) {
@@ -296,11 +307,20 @@ fun HikeDetailScreen(
             )
         }
         if (hike == null && uiState.isLoaded) {
-            MissingHikeState(modifier = Modifier.weight(1f))
+            if (uiState.isLibraryUnavailable) {
+                LibraryUnavailableBody(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(DetailHorizontalPadding)
+                )
+            } else {
+                MissingHikeState(modifier = Modifier.weight(1f))
+            }
         } else if (hike != null) {
             HikeDetailContentList(
                 uiState = uiState,
                 titleDraft = titleDraft,
+                zoneId = zoneId,
+                is24Hour = is24Hour,
                 listState = listState,
                 callbacks = DetailListCallbacks(
                     scrubDistanceProvider = scrubDistanceProvider,
@@ -428,6 +448,8 @@ private data class DetailListCallbacks(
 private fun HikeDetailContentList(
     uiState: HikeDetailUiState,
     titleDraft: () -> String,
+    zoneId: ZoneId,
+    is24Hour: Boolean,
     listState: LazyListState,
     callbacks: DetailListCallbacks,
     modifier: Modifier = Modifier
@@ -459,7 +481,10 @@ private fun HikeDetailContentList(
         item(key = "header") {
             HikeDetailHeader(
                 hike = hike,
-                lineSketch = uiState.lineSketch,
+                shape = uiState.shape,
+                statistics = uiState.statistics,
+                zoneId = zoneId,
+                is24Hour = is24Hour,
                 isRenaming = uiState.isRenaming,
                 titleDraft = titleDraft,
                 onTitleDraftChange = callbacks.onTitleDraftChange,
@@ -572,7 +597,8 @@ private fun HikeRouteOverview(uiState: HikeDetailUiState, callbacks: DetailListC
             distanceUnit = uiState.distanceUnit,
             tintHex = hike.tintHex,
             scrubDistanceProvider = callbacks.scrubDistanceProvider,
-            onScrubDistance = callbacks.onScrubDistance
+            onScrubDistance = callbacks.onScrubDistance,
+            shading = uiState.chartShading
         )
     } else {
         ElevationPlaceholderCard(
@@ -669,6 +695,8 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
         error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
         error == HikeDetailError.KEPT_TILES_DELETE_FAILED ->
             stringResource(R.string.hike_detail_delete_offline_tiles_failed)
+        error == HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED ->
+            stringResource(CoreUiR.string.community_photos_retry_failed)
         permissionIssue == TrailWalkPermissionIssue.LOCATION_DENIED ->
             stringResource(R.string.walk_error_location_denied)
         permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->

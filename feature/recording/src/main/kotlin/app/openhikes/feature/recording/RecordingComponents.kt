@@ -19,7 +19,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +54,7 @@ import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.LocationOffNotice
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
@@ -83,7 +83,8 @@ internal fun RecordingHeaderBar(
     session: RecordingSessionState,
     statsFlow: StateFlow<RecordingStatsSnapshot>,
     sheetActions: SheetContextActions,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    weatherChip: @Composable () -> Unit = {}
 ) {
     SheetHeader(
         title = stringResource(R.string.recording_screen_title),
@@ -105,6 +106,7 @@ internal fun RecordingHeaderBar(
         // A kept recording's points are in its journal, not in the live count, which starts again at
         // zero: a badge reading "0 points" beside it would say the kept hike is empty.
         if (session.keptRecording == null) {
+            weatherChip()
             RecordingPointBadge(
                 statsFlow = statsFlow,
                 modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
@@ -262,7 +264,10 @@ private fun ResumedRecoveryCard(onDismiss: () -> Unit) {
                 onClick = onDismiss,
                 modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_RECOVERY_DISMISS)
             ) {
-                Text(stringResource(R.string.recording_action_dismiss))
+                Text(
+                    text = stringResource(R.string.recording_action_dismiss),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
             }
         }
     }
@@ -369,7 +374,6 @@ private fun RecordingStartButton(onAction: (RecordingAction) -> Unit) {
         onClick = { onAction(RecordingAction.Start) },
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = TouchTargetMin)
             .testTag(OpenHikesTestTags.RECORDING_START_BUTTON)
     ) {
         Icon(
@@ -386,13 +390,13 @@ private fun RecordingStartButton(onAction: (RecordingAction) -> Unit) {
 private fun RecordingActiveControlsRow(onAction: (RecordingAction) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         FilledTonalButton(
             onClick = { onAction(RecordingAction.Pause) },
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = TouchTargetMin)
                 .testTag(OpenHikesTestTags.RECORDING_PAUSE_BUTTON)
         ) {
             Icon(
@@ -411,7 +415,6 @@ private fun RecordingActiveControlsRow(onAction: (RecordingAction) -> Unit) {
             ),
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = TouchTargetMin)
                 .testTag(OpenHikesTestTags.RECORDING_STOP_BUTTON)
         ) {
             Icon(
@@ -430,13 +433,13 @@ private fun RecordingPausedControlsColumn(onAction: (RecordingAction) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
                 onClick = { onAction(RecordingAction.Resume) },
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = TouchTargetMin)
                     .testTag(OpenHikesTestTags.RECORDING_RESUME_BUTTON)
             ) {
                 Icon(
@@ -451,7 +454,6 @@ private fun RecordingPausedControlsColumn(onAction: (RecordingAction) -> Unit) {
                 onClick = { onAction(RecordingAction.Stop) },
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = TouchTargetMin)
                     .testTag(OpenHikesTestTags.RECORDING_STOP_BUTTON)
             ) {
                 Icon(
@@ -463,11 +465,10 @@ private fun RecordingPausedControlsColumn(onAction: (RecordingAction) -> Unit) {
                 Text(stringResource(R.string.recording_action_stop))
             }
         }
-        OutlinedButton(
+        NeutralButton(
             onClick = { onAction(RecordingAction.RequestDiscard) },
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMin)
                 .testTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON)
         ) {
             Text(stringResource(R.string.recording_action_discard))

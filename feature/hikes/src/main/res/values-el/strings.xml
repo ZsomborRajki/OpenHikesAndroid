@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Αναζήτηση μονοπατιών και μερών</string>
-    <string name="hikes_search_clear_description">Εκκαθάριση αναζήτησης</string>
-    <string name="hikes_settings_description">Ρυθμίσεις</string>
     <string name="hikes_import_gpx">Εισαγωγή GPX</string>
     <string name="hikes_importing">Εισαγωγή GPX…</string>
-    <string name="hikes_your_hikes_header">Οι πεζοπορίες σας</string>
     <string name="hikes_sort_content_description">Ταξινόμηση πεζοποριών</string>
     <string name="hikes_sort_newest">Πρώτα τα νεότερα</string>
     <string name="hikes_sort_alphabetical">Όνομα</string>
@@ -58,15 +54,13 @@
     </plurals>
     <string name="hikes_empty_title">Οι πεζοπορίες σας μένουν σε αυτήν τη συσκευή</string>
     <string name="hikes_empty_body">Ιδιωτικές, τοπικές και έτοιμες εκτός σύνδεσης. Εισαγάγετε ένα μονοπάτι GPX για να δείτε τη διαδρομή, το υψομετρικό προφίλ και τα στατιστικά του.</string>
-    <string name="hikes_search_no_results_title">Καμία αποθηκευμένη πεζοπορία για «%1$s»</string>
-    <string name="hikes_search_no_results_body">Δοκιμάστε άλλο όνομα ή καθαρίστε την αναζήτηση για να δείτε όλες τις αποθηκευμένες πεζοπορίες.</string>
-    <string name="hikes_search_clear_button">Εκκαθάριση αναζήτησης</string>
     <string name="hikes_import_error_multiple_tracks">Αυτό το αρχείο GPX περιέχει περισσότερα από ένα ίχνη.</string>
     <string name="hikes_import_error_no_usable_points">Δεν βρέθηκαν χρησιμοποιήσιμα σημεία ίχνους σε αυτό το αρχείο.</string>
-    <string name="hikes_import_error_too_large">Αυτό το αρχείο GPX είναι πολύ μεγάλο για εισαγωγή.</string>
+    <string name="hikes_import_error_too_large">Αυτό το αρχείο είναι πολύ μεγάλο για εισαγωγή.</string>
     <string name="hikes_import_error_too_short">Αυτή η πεζοπορία χρειάζεται τουλάχιστον δύο σημεία για να σχηματίσει διαδρομή.</string>
-    <string name="hikes_import_error_unreadable">Αδυναμία ανάγνωσης αυτού του αρχείου. Ελέγξτε ότι είναι έγκυρο αρχείο .gpx.</string>
+    <string name="hikes_import_error_unreadable">Αδυναμία ανάγνωσης αυτού του αρχείου. Ελέγξτε ότι είναι αρχείο .gpx ή πεζοπορία που κοινοποιήθηκε με τις φωτογραφίες της.</string>
     <string name="hikes_import_error_library_unavailable">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε η εισαγωγή είναι προς το παρόν απενεργοποιημένη. Δεν εισήχθη τίποτα.</string>
+    <string name="hikes_import_error_no_file_picker">Δεν ήταν δυνατό το άνοιγμα του επιλογέα αρχείων. Μπορεί να είναι απενεργοποιημένος σε αυτό το τηλέφωνο. Δεν εισήχθη τίποτα.</string>
     <string name="hikes_error_dismiss">Παράβλεψη</string>
     <string name="hikes_delete_dialog_title">Διαγραφή πεζοπορίας;</string>
     <string name="hikes_delete_dialog_body">Αφαίρεση του «%1$s» από τη βιβλιοθήκη σας; Η αποθηκευμένη διαδρομή και τα μέρη του θα αφαιρεθούν από αυτήν τη συσκευή.</string>
@@ -112,12 +106,6 @@
     <string name="hike_detail_about_description">Περιγραφή</string>
     <string name="hike_detail_about_author">Δημιουργός</string>
     <string name="hike_detail_about_keywords">Λέξεις-κλειδιά</string>
-    <string name="hike_detail_section_segments">Τμήματα</string>
-    <string name="hike_detail_segment_label">Τμήμα %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d σημείο</item>
-        <item quantity="other">%1$s · %2$d σημεία</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Στον χάρτη</string>
     <string name="hike_detail_section_photos">Φωτογραφίες</string>
     <string name="hike_detail_find_photos">Εύρεση φωτογραφιών αυτής της πεζοπορίας</string>
@@ -302,7 +290,7 @@
     <string name="hike_detail_commons_attribution">Φωτογραφίες από το Wikimedia Commons, καθεμία με τη δική της άδεια. Ανοίξτε μία για να δείτε ποιος την τράβηξε.</string>
     <string name="hike_detail_send_to_watch">Αποστολή στο ρολόι</string>
     <string name="hike_detail_send_to_watch_sending">Αποστολή στο ρολόι…</string>
-    <string name="hike_detail_send_to_watch_sent">Στάλθηκε στο ρολόι σας. Ακολουθήστε τη διαδρομή εκεί, ακόμη και χωρίς το τηλέφωνό σας.</string>
+    <string name="hike_detail_send_to_watch_sent">Στάλθηκε στο ρολόι σας. Ακολουθήστε τη διαδρομή εκεί, ακόμη και χωρίς το τηλέφωνό σας. Ο χάρτης ακολουθεί όσο το τηλέφωνό σας είναι κοντά.</string>
     <string name="hike_detail_send_to_watch_unreachable">Δεν ήταν δυνατή η σύνδεση με το ρολόι σας. Ανοίξτε το OpenHikes σε αυτό και δοκιμάστε ξανά.</string>
     <string name="hike_detail_send_to_watch_too_long">Αυτή η διαδρομή είναι πολύ μεγάλη για το ρολόι σας.</string>
     <string name="hike_detail_send_to_watch_no_trail">Αυτή η πεζοπορία δεν έχει διαδρομή για να ακολουθήσετε.</string>

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -108,9 +110,13 @@ data class CommunityTrailPreviewUiState(
     val importError: Boolean = false,
     val missingPhotoCount: Int = 0,
     val isRetryingPhotos: Boolean = false,
+    /** Whether the last try for the missing photos left some of them missing. */
+    val photoRetryFailed: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingOpenHikeId: HikeId? = null,
-    val pendingOpenPhotoId: String? = null
+    val pendingOpenPhotoId: String? = null,
+    /** This launch could not open the saved hikes: whether this trail is one of them is not known. */
+    val isLibraryUnavailable: Boolean = false
 ) {
     val isSaved: Boolean
         get() = existingHikeId != null
@@ -151,6 +157,7 @@ private data class PreviewPhotosState(
 private data class PreviewImportState(
     val importError: Boolean = false,
     val isRetryingPhotos: Boolean = false,
+    val photoRetryFailed: Boolean = false,
     val pendingOpenHike: SavedHikeToOpen? = null,
     val pendingOpenPhotoId: String? = null
 )
@@ -193,7 +200,8 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     private val trailSaver: CommunityTrailSaver,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -245,9 +253,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         contentState,
         photosState,
         combine(importState, trailSaver.isSaving(listingId), ::Pair),
-        savedHikeFlow,
+        combine(savedHikeFlow, libraryStorage.unavailability(), ::Pair),
         distanceUnitFlow
-    ) { content, photos, (importStatus, isSaving), savedHike, distanceUnit ->
+    ) { content, photos, (importStatus, isSaving), (savedHike, isLibraryUnavailable), distanceUnit ->
         CommunityTrailPreviewUiState(
             listingId = listingId,
             phase = content.phase,
@@ -268,9 +276,11 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             // A save owes every photo until each lands, so the count only means "missing" once it ends.
             missingPhotoCount = if (isSaving) 0 else savedHike.missingPhotoCount,
             isRetryingPhotos = importStatus.isRetryingPhotos,
+            photoRetryFailed = importStatus.photoRetryFailed,
             distanceUnit = distanceUnit,
             pendingOpenHikeId = importStatus.pendingOpenHike?.hikeId,
-            pendingOpenPhotoId = importStatus.pendingOpenPhotoId
+            pendingOpenPhotoId = importStatus.pendingOpenPhotoId,
+            isLibraryUnavailable = isLibraryUnavailable
         )
     }.stateIn(
         scope = viewModelScope,
@@ -283,16 +293,12 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
         override fun onTapPhotoPin(pinId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+            trailPhotosOverlayState.togglePin(routeKey, pinId)
         }
 
         override fun onTapPhotoCallout(photoId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
+            trailPhotosOverlayState.closeCallout(routeKey)
             importState.update { it.copy(pendingOpenPhotoId = photoId) }
-        }
-
-        override fun onDismissPhotoCallout() {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
         }
 
         override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? = readThumbnailBytes(photo)
@@ -356,7 +362,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             )
         } ?: return
         askedSave = save
-        importState.update { it.copy(importError = false) }
+        importState.update { it.copy(importError = false, photoRetryFailed = false) }
         viewModelScope.launch { onSaveEnded(save, save.await()) }
     }
 
@@ -387,10 +393,13 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     /** Offers this visit's staged downloads; the library fetches any photo they do not cover. */
     private fun launchRetryFailedPhotos(hikeId: HikeId, stagedPhotos: List<CommonsTrailPhoto>) {
-        importState.update { it.copy(isRetryingPhotos = true) }
+        importState.update { it.copy(isRetryingPhotos = true, photoRetryFailed = false) }
         viewModelScope.launch {
-            hikeRepository.retryCommunityPhotoImport(hikeId = hikeId, stagedPhotos = stagedPhotos)
-            importState.update { current -> current.copy(isRetryingPhotos = false) }
+            val copied = hikeRepository.retryCommunityPhotoImport(hikeId = hikeId, stagedPhotos = stagedPhotos)
+                .getOrNull()
+            importState.update { current ->
+                current.copy(isRetryingPhotos = false, photoRetryFailed = copied?.missingCount != 0)
+            }
         }
     }
 

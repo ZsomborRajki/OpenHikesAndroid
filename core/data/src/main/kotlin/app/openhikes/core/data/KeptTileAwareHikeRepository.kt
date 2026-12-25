@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.model.EditedLine
@@ -80,12 +81,16 @@ internal class KeptTileAwareHikeRepository(
         library.observeHike(hikeId).first()?.isRecording == true
     } catch (_: IOException) {
         false
+    } catch (_: SQLException) {
+        false
     }
 
     /** Whether the library positively no longer holds [hikeId]; `false` when it cannot tell. */
     private suspend fun isGone(hikeId: HikeId): Boolean = try {
         library.observeHike(hikeId).first() == null
     } catch (_: IOException) {
+        false
+    } catch (_: SQLException) {
         false
     }
 }

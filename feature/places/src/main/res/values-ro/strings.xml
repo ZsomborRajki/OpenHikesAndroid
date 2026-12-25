@@ -38,7 +38,6 @@
     <string name="places_photo_attach_continue_without">OK</string>
     <string name="places_section_details">Detalii</string>
     <string name="places_section_location">Localizare</string>
-    <string name="places_section_note">Notiță</string>
     <string name="places_field_name">Nume</string>
     <string name="places_field_kind">Tip</string>
     <string name="places_field_note">Notiță</string>
@@ -82,6 +81,7 @@
     <string name="places_nearby_footer">Locuri din OpenStreetMap în zona afișată pe hartă. Mențineți apăsat pe hartă pentru a adăuga un loc propriu.</string>
     <string name="places_search_failed_title">Nu s-a putut căuta</string>
     <string name="places_outage_offline">Sunteți offline. Se afișează locurile care sunt deja pe acest dispozitiv.</string>
+    <string name="places_outage_data_saver">Economizorul de date este activat. Se afișează locurile care sunt deja pe acest dispozitiv. Dezactivați Economizorul de date pentru a căuta mai multe locuri.</string>
     <string name="places_outage_rate_limited">OpenStreetMap este ocupat acum. Reîncercați peste câteva momente.</string>
     <string name="places_outage_unavailable">OpenStreetMap nu poate fi accesat acum.</string>
     <string name="places_recording_mapped_here">Locuri cartografiate aici</string>

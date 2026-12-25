@@ -38,7 +38,6 @@
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Randonnée</string>
     <string name="walk_share_editor_title">Partager la randonnée</string>
-    <string name="walk_share_send_label">Partager</string>
     <string name="walk_share_send_description">Partager l’image de la randonnée</string>
     <string name="walk_share_chooser_title">Partager l’image de la randonnée</string>
     <string name="walk_share_wordmark">OpenHikes</string>

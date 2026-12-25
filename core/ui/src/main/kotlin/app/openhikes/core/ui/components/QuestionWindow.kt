@@ -20,14 +20,15 @@ import androidx.compose.ui.window.DialogProperties
 
 /**
  * A question or card the hiker has to answer or close before going on (the name asked for after
- * Stop, the Trail Maker's trail name and stop search), shown in a dialog window of its own over
- * the whole app: the map, its chrome and the sheet or side panel alike.
+ * Stop, the Trail Maker's trail name, stop search and the warning a save stops with), shown in a
+ * dialog window of its own over the whole app: the map, its chrome and the sheet or side panel
+ * alike.
  *
  * Why a window and not a scrim and card drawn in the screen, as these once were (#393): a card
  * drawn in the screen shares the screen's window and its one focus system, so a hardware
  * keyboard, Tab or the arrow keys moved focus out of it to the map chrome behind, and a typed
- * space then pressed whatever it reached (the weather badge, in the sighting). That scrim covered
- * only the sheet or side panel it was drawn in, never the map beside it, and nothing drawn in a
+ * space then pressed whatever it reached (in the sighting, a weather badge the map had then). That
+ * scrim covered only the sheet or side panel it was drawn in, never the map beside it, and nothing drawn in a
  * sheet entry can hide the shell's chrome from TalkBack or Switch Access. A dialog window holds
  * keyboard focus while it is up, so a key it does not use goes nowhere, focus moves only among
  * its own controls, and the platform keeps accessibility services in it.

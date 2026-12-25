@@ -172,7 +172,8 @@ class MapScaleBarTest {
                         onOpenMapModes = {},
                         onOpenAttributionDialog = {},
                         onDismissAttributionDialog = {},
-                        onOpenUrl = {}
+                        onOpenUrl = {},
+                        isOnHome = true
                     )
                 }
             }

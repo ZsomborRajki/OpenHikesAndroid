@@ -233,7 +233,8 @@ interface TrailWalkController {
     /**
      * Restores a walk saved before the process ended. Once per process: a later call (the shell's
      * launch, a cold shortcut, the Quick Settings tile) waits for the first to finish and then
-     * returns, so whoever asks next sees the walk restored.
+     * returns, so whoever asks next sees the walk restored. One left beside a recording that is
+     * already back is ended into its trail's History instead: the recording comes first.
      */
     suspend fun restoreAtLaunch()
 
@@ -258,7 +259,8 @@ interface TrailWalkController {
     /**
      * The hiker said *Not Now* to the arrival waiting for them to set off: it ends at once, as if
      * it had given up, leaving no walk and stopping the service unless something else needs it.
-     * The trail stays armed for an arrival after the hiker has been away again.
+     * The trail stays armed for an arrival after the hiker has been away again. The same goes for one
+     * waiting as they turn *Background Trail Tracking* off, except that nothing stays armed then.
      */
     suspend fun dismissArrival() = Unit
 
@@ -274,6 +276,12 @@ interface TrailWalkController {
 
     fun detachForegroundHike(hikeId: HikeId)
 
+    /**
+     * Starts following [hikeId], once the walk's first checkpoint is stored; whether it did. A caller
+     * canceled before then has taken its start back, and nothing is left of it, on disk either. After
+     * that the start is carried through, as a pause, a resume or an end is as soon as it is begun: the
+     * screen that asked may close, and what the walk is must still be what is stored of it.
+     */
     suspend fun startByHand(hikeId: HikeId): Boolean
 
     suspend fun pause(): Boolean
@@ -341,9 +349,9 @@ interface TrailWalkController {
     /**
      * Stores whether junction warnings are on and, only once the setting is saved, applies it to
      * the walk: a failed write leaves warnings, their spoken prompt and the trail-data note as
-     * they were. Returns whether the setting was saved; cancellation still propagates. A saved
-     * setting outranks any read of the settings the walk hears of later, which may have been read
-     * before it was saved.
+     * they were. Returns whether the setting was saved; cancellation still propagates, but a save
+     * already begun is finished and applied first. A saved setting outranks any read of the settings
+     * the walk hears of later, which may have been read before it was saved.
      */
     suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean
 

@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +37,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.rememberIs24HourClock
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.photo.FullScreenPhotoViewer
 import app.openhikes.core.ui.photo.PhotoCaption
 import app.openhikes.core.ui.photo.PhotoPageNotice
@@ -73,7 +73,7 @@ fun HikePhotoViewerRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.shouldClose) {
         if (uiState.shouldClose) onBack()
@@ -106,7 +106,7 @@ fun HikePhotoViewerRoute(
         loadPageContent = viewModel::loadPageContent,
         onAction = viewModel::onAction,
         onBack = onBack,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier
     )
 }

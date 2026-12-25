@@ -63,7 +63,8 @@ interface OfflineCountryServer {
      * Streams [file] into [destinationFile], resuming from [partialFile] when present, honoring
      * optional [maxBytesToTransfer] slice bounds and [shouldContinue] cooperative stop checks, and
      * reporting cumulative bytes written via [onProgress]. Throws [OfflineConnectionException] where
-     * trying again can help, and any other [IOException] where it cannot.
+     * trying again can help, and any other [IOException] where it cannot. What a write to disk throws
+     * is passed on as it came, because its cause says whether the phone is full.
      */
     suspend fun downloadFile(
         file: OfflineCountryFile,

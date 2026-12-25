@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">My Hikes</string>
-    <string name="community_tab_community">Community</string>
     <string name="community_section_default_title">Community Hikes</string>
     <string name="community_section_near_area">Near %1$s</string>
     <string name="community_loading_hikes">Looking for community hikes…</string>
@@ -14,12 +12,13 @@
     <string name="community_try_again">Try Again</string>
     <string name="community_osm_list_credit">Trail routes from OpenStreetMap contributors.</string>
     <string name="community_saved_badge">Saved</string>
-    <string name="community_active_hike_section">In Progress</string>
     <string name="community_active_recording_badge">Recording</string>
     <string name="community_active_walking_badge">Walking</string>
 
     <string name="community_outage_offline_title">You’re offline</string>
     <string name="community_outage_offline_suggestion">Connect to the internet or download this country in Offline Maps.</string>
+    <string name="community_outage_data_saver_title">Data Saver is on</string>
+    <string name="community_outage_data_saver_suggestion">Turn off Data Saver or connect to Wi-Fi, then try again.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap is busy right now</string>
     <string name="community_outage_rate_limited_suggestion">Wait a moment and try searching this area again.</string>
     <string name="community_outage_unavailable_title">Couldn’t load community hikes</string>
@@ -30,9 +29,8 @@
     <string name="community_notice_rate_limited">OpenStreetMap trails rate-limited · try again shortly</string>
     <string name="community_notice_unavailable">OpenStreetMap trails unavailable</string>
     <string name="community_notice_incomplete">Some OpenStreetMap trails unavailable</string>
+    <string name="community_notice_with_cause" translatable="false">%1$s · %2$s</string>
 
-    <string name="community_shape_loop">Loop</string>
-    <string name="community_shape_point_to_point">Point to point</string>
     <string name="community_waymark_color_black">Black</string>
     <string name="community_waymark_color_blue">Blue</string>
     <string name="community_waymark_color_brown">Brown</string>
@@ -50,7 +48,6 @@
     <string name="community_between_from">From %1$s</string>
     <string name="community_between_to">To %1$s</string>
 
-    <string name="community_preview_back">Back</string>
     <string name="community_preview_credit">From OpenStreetMap contributors</string>
     <string name="community_preview_loading">Loading route…</string>
     <string name="community_preview_failure_title">Couldn’t load this trail</string>
@@ -63,7 +60,6 @@
     <string name="community_preview_stats_high">Highest</string>
     <string name="community_preview_stats_low">Lowest</string>
     <string name="community_preview_photos_heading">Photos</string>
-    <string name="community_preview_photos_loading">Loading</string>
     <string name="community_preview_commons_searching">Looking for photos along the trail…</string>
     <string name="community_preview_commons_attribution">Photos from Wikimedia Commons, each under its own license. Open one to see who took it.</string>
     <string name="community_preview_photo_tile_cd">Photo %1$d of %2$d</string>

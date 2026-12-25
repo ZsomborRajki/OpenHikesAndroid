@@ -33,8 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -57,21 +55,19 @@ import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.trailmaker.TrailRouteRow.NoticeSpacing
+import app.openhikes.feature.trailmaker.TrailRouteRow.RailSpacing
+import app.openhikes.feature.trailmaker.TrailRouteRow.RailStemStroke
+import app.openhikes.feature.trailmaker.TrailRouteRow.RailWidth
+import app.openhikes.feature.trailmaker.TrailRouteRow.RowMinHeight
+import app.openhikes.feature.trailmaker.TrailRouteRow.RowVerticalPadding
+import app.openhikes.feature.trailmaker.TrailRouteRow.SmallIconSize
+import app.openhikes.feature.trailmaker.TrailRouteRow.TouchTarget
 
 private val CardCornerRadius = 20.dp
 private val CardPadding = 16.dp
-private val RailWidth = 24.dp
-private val RailSpacing = 12.dp
-private val RowMinHeight = 52.dp
-private val TouchTarget = 48.dp
-private val SmallIconSize = 18.dp
 private val DotRadiusDp = 5.5.dp
-private val StemStrokeDp = 2.dp
-private val DashOnDp = 3.dp
-private val DashOffDp = 4.dp
-private val RowVerticalPadding = 8.dp
 private val FooterTopPadding = 8.dp
-private val NoticeSpacing = 6.dp
 private val ModeLabelSpacing = 8.dp
 
 /**
@@ -213,7 +209,6 @@ private fun TrailRetryRoutingButton(enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = RowVerticalPadding)
-            .defaultMinSize(minHeight = TouchTarget)
             .testTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY)
     ) {
         Icon(
@@ -477,26 +472,15 @@ private fun StopRailIndicator(drawTopStem: Boolean, drawBottomStem: Boolean, isF
         val centerX = size.width / 2f
         val centerY = size.height / 2f
         val radius = DotRadiusDp.toPx()
-        val dash = PathEffect.dashPathEffect(floatArrayOf(DashOnDp.toPx(), DashOffDp.toPx()), 0f)
-        val strokeWidth = StemStrokeDp.toPx()
+        val strokeWidth = RailStemStroke.toPx()
         if (drawTopStem) {
-            drawLine(
-                color = stemColor,
-                start = Offset(centerX, 0f),
-                end = Offset(centerX, (centerY - radius - strokeWidth).coerceAtLeast(0f)),
-                strokeWidth = strokeWidth,
-                cap = StrokeCap.Round,
-                pathEffect = dash
-            )
+            drawRailStem(stemColor, top = 0f, bottom = (centerY - radius - strokeWidth).coerceAtLeast(0f))
         }
         if (drawBottomStem) {
-            drawLine(
+            drawRailStem(
                 color = stemColor,
-                start = Offset(centerX, (centerY + radius + strokeWidth).coerceAtMost(size.height)),
-                end = Offset(centerX, size.height),
-                strokeWidth = strokeWidth,
-                cap = StrokeCap.Round,
-                pathEffect = dash
+                top = (centerY + radius + strokeWidth).coerceAtMost(size.height),
+                bottom = size.height
             )
         }
         if (isFilledDot) {

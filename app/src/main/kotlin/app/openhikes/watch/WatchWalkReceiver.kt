@@ -13,6 +13,7 @@ import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableLinkReceiver
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyWatch
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
@@ -39,8 +40,8 @@ import kotlinx.coroutines.withContext
  * ([app.openhikes.core.model.WatchWalkTransfer]) and keeps it as an ordinary hike in My Hikes.
  *
  * Play services wakes OpenHikes for the walk's messages even when it is not running (the manifest
- * declares the listener for [WatchLinkPaths.WALK_OFFER] and [WatchLinkPaths.WALK_CHUNK] alone), and
- * hands them here. One message is handled at a time, so two sends of one walk racing each other
+ * declares the listener for [WatchLinkPaths.WALK_OFFER] and [WatchLinkPaths.WALK_CHUNK]), and hands
+ * them here. One message is handled at a time, so two sends of one walk racing each other
  * take turns, and the hike is stored under an id derived from the watch's walk id and the digest
  * of the bytes it sent ([hikeIdOf]), inside the transaction that checks it is not there yet.
  * However often one walk arrives, it is one hike.
@@ -157,13 +158,13 @@ class WatchWalkReceiver(
     /** Answers one offer or chunk; one at a time. */
     suspend fun handle(message: WearableMessage) {
         lock.withLock {
-            if (!isNearby(message.sourceNodeId)) return
+            if (!link.isNearbyWatch(message.sourceNodeId)) return
             val answer = when (message.path) {
                 WatchLinkPaths.WALK_OFFER -> WatchWalkTransferCodec.decodeOffer(message.payload)?.let { answer(it) }
                 WatchLinkPaths.WALK_CHUNK -> WatchWalkTransferCodec.decodeChunk(message.payload)?.let { answer(it) }
                 else -> null
             } ?: return
-            if (isNearby(message.sourceNodeId)) {
+            if (link.isNearbyWatch(message.sourceNodeId)) {
                 link.send(message.sourceNodeId, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
             }
         }
@@ -272,8 +273,6 @@ class WatchWalkReceiver(
             WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)
         }
     }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 
     companion object {
         /** Hex digits of the digest a hike's id carries: 64 bits tell one walk's versions apart. */

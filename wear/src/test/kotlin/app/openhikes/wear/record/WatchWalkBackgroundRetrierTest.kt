@@ -3,13 +3,14 @@ package app.openhikes.wear.record
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandOutcome
+import app.openhikes.core.model.WatchMirrorPublication
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchPhoneRecordingState
@@ -32,9 +33,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -60,6 +65,19 @@ class WatchWalkBackgroundRetrierTest {
     private lateinit var recorder: WatchRecorder
     private var processJob: Job? = null
 
+    /** Runs once, as a check of the sender's has refreshed what it goes by: only its last lookup is left. */
+    private var afterNextRefresh: () -> Unit = {}
+
+    /** The real check, telling [afterNextRefresh]. */
+    private inner class CheckWithHook(private val check: WatchWalkRecordingCheck) : WatchWalkRecordingCheck by check {
+        override suspend fun refreshIfUnknown() {
+            check.refreshIfUnknown()
+            val hook = afterNextRefresh
+            afterNextRefresh = {}
+            hook()
+        }
+    }
+
     /**
      * The phone, in reach unless told otherwise. Its app answers an ask for its reading only while
      * it records, as the real one does, and stores every walk offered to it unless it cannot now.
@@ -69,13 +87,20 @@ class WatchWalkBackgroundRetrierTest {
         var recording: WatchPhoneRecordingState? = null
         var canStore = true
         var afterStore: () -> Unit = {}
+
+        /** Runs once, as the phone is next looked up: what else the watch does meanwhile. */
+        var onNextLookup: suspend () -> Unit = {}
         val sent = mutableListOf<String>()
         val stored = mutableListOf<String>()
 
         override val messages: Flow<WearableMessage> = emptyFlow()
 
-        override suspend fun nearbyPeers(capability: String): List<String> =
-            if (nearby && capability == WatchLinkPaths.PHONE_CAPABILITY) listOf(PHONE) else emptyList()
+        override suspend fun nearbyPeers(capability: String): List<String> {
+            val meanwhile = onNextLookup
+            onNextLookup = {}
+            meanwhile()
+            return if (nearby && capability == WatchLinkPaths.PHONE_CAPABILITY) listOf(PHONE) else emptyList()
+        }
 
         override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
             if (!nearby) return false
@@ -119,7 +144,7 @@ class WatchWalkBackgroundRetrierTest {
         val scope = CoroutineScope(backgroundScope.coroutineContext + job)
         val io = UnconfinedTestDispatcher(testScheduler)
         mirror = PhoneRecordingRepository(phone, clock, scope)
-        val recordingCheck = WatchAndPhoneRecordingCheck({ recorder }, mirror)
+        val recordingCheck = CheckWithHook(WatchAndPhoneRecordingCheck({ recorder }, mirror))
         sender = WatchWalkSender(phone, outbox, FakeWatchWalkRetryScheduler(), recordingCheck, 1L, io, scope)
         receiver = PhoneLinkReceiver(mirror, sender)
         val follow = TrailFollowController(
@@ -131,6 +156,7 @@ class WatchWalkBackgroundRetrierTest {
 
                 override fun stop() = Unit
             },
+            junctionWarnings = { flowOf(true) },
             clock = hikeClock,
             scope = scope
         )
@@ -143,7 +169,6 @@ class WatchWalkBackgroundRetrierTest {
             phone = mirror,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
@@ -204,6 +229,123 @@ class WatchWalkBackgroundRetrierTest {
 
         assertThat(phone.sent).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
         assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun anAttemptWhileThePhoneIsAskedAgainWaitsForItsAnswer() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        mirror.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
+        // The phone began recording since, and the push that said so was lost: the next ask tells.
+        mirror.requestReading()
+        runCurrent()
+
+        val again = async { retrier.attempt() }
+        runCurrent()
+        assertThat(phone.offers()).isEqualTo(0)
+        receiver.receive(reading(WatchPhoneRecordingState.RECORDING))
+
+        assertThat(again.await()).isTrue()
+        assertThat(phone.offers()).isEqualTo(0)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    /** The phone was asked and stayed silent: as far as this process knows, it records nothing. */
+    private fun TestScope.settledAsNotRecording() {
+        mirror.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
+        assertThat(mirror.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+        assertThat(mirror.state.value.isAwaitingAnswer).isFalse()
+    }
+
+    /** The process's own next try comes, and nothing keeps it from delivering. */
+    private fun TestScope.assertDeliveredByTheNextRound() {
+        advanceTimeBy(WatchWalkRetryPolicy.delayMillis(1) + ROUND_MILLIS)
+        assertThat(phone.stored).containsExactly("walk-1")
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aPhoneAskedDuringTheLastLookupIsSentNothingUntilItHasAnswered() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        settledAsNotRecording()
+        // Another surface asks after the round last waited, while it looks the phone up once more.
+        afterNextRefresh = { phone.onNextLookup = { mirror.requestReading() } }
+
+        assertThat(retrier.attempt()).isTrue()
+
+        assertThat(mirror.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+        assertThat(mirror.state.value.isAwaitingAnswer).isTrue()
+        assertThat(phone.offers()).isEqualTo(0)
+
+        receiver.receive(reading(WatchPhoneRecordingState.IDLE))
+        assertDeliveredByTheNextRound()
+    }
+
+    @Test
+    fun aPhoneWhoseAnswerDoesNotComeInTimeIsSentNothingUntilItHasAnswered() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        settledAsNotRecording()
+        mirror.requestReading()
+        val again = async { retrier.attempt() }
+
+        // Asked once more meanwhile, so its silence is counted from later than the round waits.
+        advanceTimeBy(4_000L)
+        mirror.requestReading()
+        advanceTimeBy(3_000L)
+
+        assertThat(again.isCompleted).isTrue()
+        assertThat(again.await()).isTrue()
+        assertThat(mirror.state.value.isAwaitingAnswer).isTrue()
+        assertThat(phone.offers()).isEqualTo(0)
+
+        assertDeliveredByTheNextRound()
+    }
+
+    @Test
+    fun anAppThatAsksEveryMinuteHoldsNoUnaskedRoundForGood() = runTest {
+        val retrier = process()
+        // The phone's screen is open on the watch, and each round begins just as it asks.
+        backgroundScope.launch {
+            while (true) {
+                clock.advanceMonotonicBy(Duration.ofMillis(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS))
+                mirror.requestReading()
+                delay(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS)
+            }
+        }
+        runCurrent()
+
+        repeat(5) { round ->
+            assertThat(mirror.state.value.isAwaitingAnswer).isTrue()
+            outbox.put(WatchRecordingFixtures.walk(id = "walk-$round"))
+            val again = async { retrier.attempt() }
+            advanceTimeBy(ROUND_MILLIS)
+            assertThat(again.await()).isFalse()
+            assertThat(phone.stored).contains("walk-$round")
+            advanceTimeBy(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS - ROUND_MILLIS)
+            runCurrent()
+        }
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun anAskTheLinkNeverFinishesHoldsNoUnaskedRoundForGood() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        settledAsNotRecording()
+        phone.onNextLookup = { awaitCancellation() }
+        mirror.requestReading()
+        runCurrent()
+
+        assertThat(retrier.attempt()).isTrue()
+        assertThat(phone.offers()).isEqualTo(0)
+
+        // Nothing else on the watch asks: the round after a minute asks again itself.
+        clock.advanceMonotonicBy(Duration.ofMillis(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS))
+        assertDeliveredByTheNextRound()
     }
 
     @Test

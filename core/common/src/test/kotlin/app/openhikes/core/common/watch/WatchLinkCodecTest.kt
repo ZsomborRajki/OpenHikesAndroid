@@ -5,6 +5,7 @@ import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchPhoneSettings
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import com.google.common.truth.Truth.assertThat
@@ -72,14 +73,53 @@ class WatchLinkCodecTest {
     }
 
     @Test
-    fun theAutoPauseSwitchRoundTripsAndAMessageThatDoesNotSayItIsIgnored() {
-        assertThat(WatchLinkCodec.decodeAutoPauseSetting(WatchLinkCodec.encodeAutoPauseSetting(true))).isTrue()
-        assertThat(WatchLinkCodec.decodeAutoPauseSetting(WatchLinkCodec.encodeAutoPauseSetting(false))).isFalse()
-        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarnings":true}"""
-        assertThat(WatchLinkCodec.decodeAutoPauseSetting(later.encodeToByteArray())).isFalse()
-        listOf("""{"schemaVersion":1}""", """{"schemaVersion":2,"autoPauseEnabled":false}""", "nope").forEach {
-            assertThat(WatchLinkCodec.decodeAutoPauseSetting(it.encodeToByteArray())).isNull()
+    fun thePhonesSettingsRoundTripAndAMessageThatDoesNotSayTheSwitchesIsIgnored() {
+        for (settings in listOf(
+            WatchPhoneSettings(true, false, DistanceUnit.METRIC),
+            WatchPhoneSettings(false, true, DistanceUnit.IMPERIAL),
+            WatchPhoneSettings(true, null, null)
+        )) {
+            assertThat(WatchLinkCodec.decodeSettings(WatchLinkCodec.encodeSettings(settings))).isEqualTo(settings)
         }
+        val later = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarningsEnabled":true,""" +
+            """"distanceUnit":"imperial","flying":true}"""
+        assertThat(WatchLinkCodec.decodeSettings(later.encodeToByteArray()))
+            .isEqualTo(WatchPhoneSettings(false, true, DistanceUnit.IMPERIAL))
+        listOf("""{"schemaVersion":1}""", """{"schemaVersion":2,"autoPauseEnabled":false}""", "nope").forEach {
+            assertThat(WatchLinkCodec.decodeSettings(it.encodeToByteArray())).isNull()
+        }
+    }
+
+    /** A phone app from before Junction Warnings went to the watch: its Auto-Pause switch still counts. */
+    @Test
+    fun aPhoneThatDoesNotSayWhetherItWarnsOfJunctionsStillSaysTheRest() {
+        val before = """{"schemaVersion":1,"autoPauseEnabled":false}"""
+        assertThat(
+            WatchLinkCodec.decodeSettings(before.encodeToByteArray())
+        ).isEqualTo(WatchPhoneSettings(false, null, null))
+    }
+
+    /** A phone app from before the unit went to the watch, and one after a unit this app does not know. */
+    @Test
+    fun aPhoneWhoseUnitTheWatchCannotTellStillSaysTheRest() {
+        val switches = """{"schemaVersion":1,"autoPauseEnabled":false,"junctionWarningsEnabled":true"""
+        for (message in listOf(
+            "$switches}",
+            "$switches,\"distanceUnit\":null}",
+            "$switches,\"distanceUnit\":\"li\"}"
+        )) {
+            assertThat(WatchLinkCodec.decodeSettings(message.encodeToByteArray()))
+                .isEqualTo(WatchPhoneSettings(false, true, null))
+        }
+    }
+
+    /** A watch app from before the unit reads the switches where they were and drops the field it does not know. */
+    @Test
+    fun aWatchFromBeforeTheUnitStillReadsTheSwitches() {
+        val message = WatchLinkCodec.encodeSettings(WatchPhoneSettings(false, true, DistanceUnit.IMPERIAL))
+
+        assertThat(previousWatchJson.decodeFromString<PreviousSettingsWire>(message.decodeToString()))
+            .isEqualTo(PreviousSettingsWire(1, autoPauseEnabled = false, junctionWarningsEnabled = true))
     }
 
     @Test
@@ -174,6 +214,14 @@ class WatchLinkCodecTest {
         val commandId: String,
         val refusal: String? = null,
         val recording: JsonObject
+    )
+
+    /** The settings as the watch decoded them before the unit: these fields, all others ignored. */
+    @Serializable
+    private data class PreviousSettingsWire(
+        val schemaVersion: Int,
+        val autoPauseEnabled: Boolean,
+        val junctionWarningsEnabled: Boolean? = null
     )
 
     private companion object {

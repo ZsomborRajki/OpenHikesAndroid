@@ -1,6 +1,4 @@
 <resources>
-    <string name="community_tab_my_hikes">マイハイキング</string>
-    <string name="community_tab_community">コミュニティ</string>
     <string name="community_section_default_title">コミュニティのハイキング</string>
     <string name="community_section_near_area">%1$s付近</string>
     <string name="community_loading_hikes">コミュニティのハイキングを検索しています…</string>
@@ -13,11 +11,12 @@
     <string name="community_try_again">やり直す</string>
     <string name="community_osm_list_credit">OpenStreetMapの寄稿者によるトレイルのルート。</string>
     <string name="community_saved_badge">保存済み</string>
-    <string name="community_active_hike_section">進行中</string>
     <string name="community_active_recording_badge">記録中</string>
     <string name="community_active_walking_badge">歩行中</string>
     <string name="community_outage_offline_title">オフラインです</string>
     <string name="community_outage_offline_suggestion">インターネットに接続するか、「オフラインマップ」でこの国の地図をダウンロードしてください。</string>
+    <string name="community_outage_data_saver_title">データセーバーがオンです</string>
+    <string name="community_outage_data_saver_suggestion">データセーバーをオフにするか、Wi-Fiに接続してから、もう一度お試しください。</string>
     <string name="community_outage_rate_limited_title">OpenStreetMapが混み合っています</string>
     <string name="community_outage_rate_limited_suggestion">少し待ってから、このエリアをもう一度検索してください。</string>
     <string name="community_outage_unavailable_title">コミュニティのハイキングを読み込めませんでした</string>
@@ -27,8 +26,6 @@
     <string name="community_notice_rate_limited">OpenStreetMapのトレイルへのアクセスが制限されています。少し待ってから、もう一度お試しください</string>
     <string name="community_notice_unavailable">OpenStreetMapのトレイルを利用できません</string>
     <string name="community_notice_incomplete">一部のOpenStreetMapのトレイルを利用できません</string>
-    <string name="community_shape_loop">周回</string>
-    <string name="community_shape_point_to_point">片道</string>
     <string name="community_waymark_color_black">黒</string>
     <string name="community_waymark_color_blue">青</string>
     <string name="community_waymark_color_brown">茶</string>
@@ -45,7 +42,6 @@
     <string name="community_between_both">%1$sから%2$sまで</string>
     <string name="community_between_from">%1$sから</string>
     <string name="community_between_to">%1$sまで</string>
-    <string name="community_preview_back">戻る</string>
     <string name="community_preview_credit">OpenStreetMapの寄稿者から</string>
     <string name="community_preview_loading">ルートを読み込み中…</string>
     <string name="community_preview_failure_title">このトレイルを読み込めませんでした</string>
@@ -58,7 +54,6 @@
     <string name="community_preview_stats_high">最高地点</string>
     <string name="community_preview_stats_low">最低標高</string>
     <string name="community_preview_photos_heading">写真</string>
-    <string name="community_preview_photos_loading">読み込み中</string>
     <string name="community_preview_commons_searching">トレイル沿いの写真を検索しています…</string>
     <string name="community_preview_commons_attribution">Wikimedia Commonsの写真で、それぞれに独自のライセンスがあります。撮影者を確認するには写真を開いてください。</string>
     <string name="community_preview_photo_tile_cd">写真%1$d/%2$d</string>

@@ -16,6 +16,7 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.SettingsCategory
 import com.google.common.truth.Truth.assertThat
@@ -133,7 +134,7 @@ class SettingsStorageViewModelTest {
             assertThat(cache.measureCalls).isEqualTo(0)
 
             viewModel.onResume(SettingsCategory.BACKUP)
-            val backup = awaitState { it.hasHikes }
+            val backup = awaitState { it.libraryToBackUp == LibraryToBackUp.HAS_HIKES }
             assertThat(backup.photoStorageBytes).isNull()
             assertThat(cache.measureCalls).isEqualTo(0)
 
@@ -142,7 +143,7 @@ class SettingsStorageViewModelTest {
             viewModel.onResume(SettingsCategory.STORAGE)
             hikes.simulatedPhotoStorageBytes = 0L
             hikes.deleteHike(HikeId("ridge")).getOrThrow()
-            awaitState { !it.hasHikes && it.photoStorageBytes == 0L }
+            awaitState { it.libraryToBackUp == LibraryToBackUp.EMPTY && it.photoStorageBytes == 0L }
             assertThat(cache.measureCalls).isEqualTo(1)
             cancelAndIgnoreRemainingEvents()
         }
@@ -207,7 +208,8 @@ class SettingsStorageViewModelTest {
         healthConnectGateway = FakeHealthConnectGateway(),
         motionSensorAccess = FakeMotionSensorAccess(),
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = keptTiles
+        keptTileStore = keptTiles,
+        trailWalkController = FakeTrailWalkController()
     )
 
     private suspend fun ReceiveTurbine<SettingsUiState>.awaitState(

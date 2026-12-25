@@ -19,19 +19,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
@@ -62,6 +71,7 @@ internal fun TrailMakerDialogs(
         TrailRestoreFailureDialog(
             failure = failure,
             startFreshFailed = uiState.startFreshFailed,
+            canLeave = !uiState.holdsBack,
             onTryAgain = { onAction(TrailMakerAction.RetryRestore) },
             onStartFresh = { onAction(TrailMakerAction.StartFreshAfterRestoreFailure) },
             onClose = onBack
@@ -75,12 +85,14 @@ internal fun TrailMakerDialogs(
             onDismiss = { onAction(TrailMakerAction.DismissCloseDialog) }
         )
     }
+    var nameSaveStart by remember { mutableStateOf(0.dp) }
     if (uiState.showNameDialog) {
         NameTrailOverlay(
             nameDraft = nameDraft,
             placeholder = drawnTrailPlaceholder(uiState.namingStartedAtEpochMillis),
             onValueChange = { onAction(TrailMakerAction.UpdateNameDraft(it)) },
             onSave = onConfirmSave,
+            onSavePlaced = { nameSaveStart = it },
             onDismiss = { onAction(TrailMakerAction.DismissNameDialog) }
         )
     }
@@ -89,6 +101,13 @@ internal fun TrailMakerDialogs(
             refusal = reason,
             onDismiss = { onAction(TrailMakerAction.DismissRefusal) }
         )
+    }
+    // Not while a Back still held shows this screen under the one opened over it.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    if (lifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
+        uiState.savePathWarning?.let { snap ->
+            TrailPathWarningDialog(snap = snap, nameSaveStart = nameSaveStart, onAction = onAction)
+        }
     }
     uiState.closeFailure?.let { failure ->
         TrailCloseFailureDialog(
@@ -104,6 +123,7 @@ internal fun TrailMakerDialogs(
 private fun TrailRestoreFailureDialog(
     failure: TrailDraftRestoreFailure,
     startFreshFailed: Boolean,
+    canLeave: Boolean,
     onTryAgain: () -> Unit,
     onStartFresh: () -> Unit,
     onClose: () -> Unit
@@ -123,15 +143,7 @@ private fun TrailRestoreFailureDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)) {
                 Text(text = stringResource(messageRes))
-                if (startFreshFailed) {
-                    Text(
-                        text = stringResource(R.string.trail_restore_failure_start_fresh_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR)
-                    )
-                }
+                if (startFreshFailed) StartFreshFailedText()
                 if (failure == TrailDraftRestoreFailure.READ_FAILED) {
                     TextButton(
                         onClick = onTryAgain,
@@ -158,6 +170,7 @@ private fun TrailRestoreFailureDialog(
         confirmButton = {
             TextButton(
                 onClick = onClose,
+                enabled = canLeave,
                 modifier = Modifier
                     .defaultMinSize(minHeight = DialogTouchTarget)
                     .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_CLOSE)
@@ -165,6 +178,17 @@ private fun TrailRestoreFailureDialog(
                 Text(text = stringResource(R.string.trail_restore_failure_close))
             }
         }
+    )
+}
+
+@Composable
+private fun StartFreshFailedText() {
+    Text(
+        text = stringResource(R.string.trail_restore_failure_start_fresh_failed),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR)
     )
 }
 
@@ -242,6 +266,8 @@ private fun CloseTrailConfirmDialog(
 /**
  * The name asked for a drawn trail, in a [QuestionWindow] of its own so that keys and focus stay
  * in it and its field takes typed text as it opens (#393). Back and a tap outside it dismiss it.
+ * [onSavePlaced] is told where its Save starts, from the middle of the window, for the warning a
+ * save can stop with a moment later; see [TrailPathWarningDialog].
  */
 @Composable
 private fun NameTrailOverlay(
@@ -249,6 +275,7 @@ private fun NameTrailOverlay(
     placeholder: String,
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
+    onSavePlaced: (Dp) -> Unit,
     onDismiss: () -> Unit
 ) {
     val nameFocus = remember { FocusRequester() }
@@ -271,6 +298,7 @@ private fun NameTrailOverlay(
                 nameFocus = nameFocus,
                 onValueChange = onValueChange,
                 onSave = onSave,
+                onSavePlaced = onSavePlaced,
                 onDismiss = onDismiss
             )
         }
@@ -284,9 +312,11 @@ private fun NameTrailOverlayContent(
     nameFocus: FocusRequester,
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
+    onSavePlaced: (Dp) -> Unit,
     onDismiss: () -> Unit
 ) {
     val typedName = rememberTypedText(ownerText = nameDraft, onTextChange = onValueChange)
+    val density = LocalDensity.current
     Column(
         modifier = Modifier.padding(OverlayPadding),
         verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)
@@ -325,7 +355,11 @@ private fun NameTrailOverlayContent(
             Button(
                 onClick = onSave,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = DialogTouchTarget)
+                    // It ends the row, and the row stands in the middle of the window.
+                    .onGloballyPositioned { save ->
+                        val rowWidth = save.parentLayoutCoordinates?.size?.width ?: return@onGloballyPositioned
+                        onSavePlaced(with(density) { (rowWidth / 2f - save.size.width).toDp() })
+                    }
                     .testTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE)
             ) {
                 Text(text = stringResource(R.string.trail_name_dialog_save))

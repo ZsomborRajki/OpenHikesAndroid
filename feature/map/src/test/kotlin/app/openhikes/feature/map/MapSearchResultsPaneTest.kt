@@ -22,6 +22,7 @@ import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.ui.components.HikeLineLookup
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -35,6 +36,31 @@ import org.robolectric.annotation.Config
 class MapSearchResultsPaneTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun aSearchOfHikesThatCouldNotBeOpenedSaysSoOnceSomethingIsTyped() {
+        var state by mutableStateOf(MapSearchUiState(isLibraryUnavailable = true))
+        showResults { state }
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertDoesNotExist()
+
+        state = state.copy(query = "Thumsee")
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_FALLBACK).assertIsDisplayed()
+    }
+
+    private fun showResults(state: () -> MapSearchUiState) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapSearchResultsPane(
+                    uiState = state(),
+                    onSelectHike = {},
+                    onSelectCommunityListing = {},
+                    onSelectPlace = {},
+                    onSubmitQuery = {}
+                )
+            }
+        }
+    }
 
     @Test
     fun rendersAllUnifiedSectionsAndDispatchesSelectionCallbacks() {

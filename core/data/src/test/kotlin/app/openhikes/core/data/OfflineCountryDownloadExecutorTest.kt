@@ -1,5 +1,7 @@
 package app.openhikes.core.data
 
+import android.system.ErrnoException
+import android.system.OsConstants
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.model.OfflineBounds
@@ -15,14 +17,18 @@ import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
+import app.openhikes.core.network.OfflineConnectionException
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -33,8 +39,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class OfflineCountryDownloadExecutorTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -138,6 +147,117 @@ class OfflineCountryDownloadExecutorTest {
         assertThat(callbacks.failures).isEmpty()
     }
 
+    @Test
+    fun aWriteThatFindsNoRoomFailsForSpaceAndEveryOtherErrorAsBefore() = runTest {
+        val full = OfflineDownloadExecutionResult.FAILED to OfflineDownloadFailure.SPACE
+        val failed = OfflineDownloadExecutionResult.FAILED to OfflineDownloadFailure.CONNECTION
+        val outcomes = mapOf(
+            writeError(OsConstants.ENOSPC) to full,
+            writeError(OsConstants.EDQUOT) to full,
+            writeError(OsConstants.EIO) to failed,
+            writeError(OsConstants.EACCES) to failed,
+            IOException("Unexpected status 404") to failed,
+            OfflineConnectionException("Broken off", IOException("Connection reset")) to
+                (OfflineDownloadExecutionResult.RETRY_CONNECTION to null)
+        )
+        for ((error, outcome) in outcomes) {
+            val phone = Phone(StandardTestDispatcher(testScheduler))
+            phone.server.error = error
+
+            val result = phone.executor.execute("AT", phone.callbacks)
+
+            assertWithMessage("$error").that(result to phone.callbacks.failures.singleOrNull()).isEqualTo(outcome)
+            assertThat(phone.callbacks.download.writtenBytes).isEqualTo(CHUNK_BYTES)
+            assertThat(phone.partial.length()).isEqualTo(CHUNK_BYTES)
+        }
+    }
+
+    @Test
+    fun aPhoneThatIsFullAsItLosesWifiIsStillFull() = runTest {
+        val phone = Phone(StandardTestDispatcher(testScheduler))
+        phone.server.error = writeError(OsConstants.ENOSPC)
+        phone.server.onError = { phone.policy.update(TileNetworkConditions(isOnline = false)) }
+
+        assertThat(phone.executor.execute("AT", phone.callbacks)).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(phone.callbacks.failures).containsExactly(OfflineDownloadFailure.SPACE)
+    }
+
+    @Test
+    fun aRunTransfersNothingOnceTheRestNoLongerFits() = runTest {
+        val phone = Phone(StandardTestDispatcher(testScheduler))
+        assertThat(phone.executor.execute("AT", phone.callbacks))
+            .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+        val leastFree = 128L - CHUNK_BYTES + OfflineCountryStore.SPARE_BYTES_UNDER_WAY
+
+        phone.freeBytes = leastFree - 1L
+        assertThat(phone.executor.execute("AT", phone.callbacks)).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(phone.callbacks.failures).containsExactly(OfflineDownloadFailure.SPACE)
+        assertThat(phone.callbacks.download.writtenBytes).isEqualTo(CHUNK_BYTES)
+        assertThat(phone.partial.length()).isEqualTo(CHUNK_BYTES)
+        assertThat(phone.server.transferCount).isEqualTo(1)
+
+        phone.freeBytes = leastFree
+        assertThat(phone.executor.execute("AT", phone.callbacks))
+            .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+        assertThat(phone.partial.length()).isEqualTo(2 * CHUNK_BYTES)
+    }
+
+    @Test
+    fun aDownloadThatIsAllOnTheDiskNeedsNoMoreRoom() = runTest {
+        val phone = Phone(StandardTestDispatcher(testScheduler))
+        phone.store.prepare()
+        phone.partial.writeBytes(ByteArray(128))
+        phone.freeBytes = 0L
+
+        phone.executor.execute("AT", phone.callbacks)
+
+        assertThat(phone.server.transferCount).isEqualTo(1)
+        assertThat(phone.callbacks.failures).doesNotContain(OfflineDownloadFailure.SPACE)
+    }
+
+    /** What Android's file streams throw: the errno is in the cause. */
+    private fun writeError(errno: Int) = IOException("write failed", ErrnoException("write", errno))
+
+    /** A phone downloading [country], whose [server] sends one chunk and then ends as the test says. */
+    private inner class Phone(dispatcher: CoroutineDispatcher) {
+        val country = sampleCountry(ByteArray(128) { it.toByte() })
+        var freeBytes = Long.MAX_VALUE
+        val store = OfflineCountryStore(tempFolder.newFolder(), usableBytes = { freeBytes })
+        val policy = MutablePolicy(TileNetworkConditions(isOnline = true, isMetered = false))
+        val server = OneChunkServer()
+        val callbacks = RecordingCallbacks(initialDownload(country))
+        val executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher)
+        val partial = store.partialFileFor(country.files.single())
+    }
+
+    private class OneChunkServer : OfflineCountryServer {
+        var error: IOException? = null
+        var onError: () -> Unit = {}
+        var transferCount = 0
+            private set
+
+        override suspend fun fetchManifest(): OfflineCountryManifest = throw IOException("Not asked for")
+        override fun fileUrl(file: OfflineCountryFile): String = throw IOException("Not asked for")
+        override suspend fun downloadFile(
+            file: OfflineCountryFile,
+            partialFile: File,
+            destinationFile: File,
+            maxBytesToTransfer: Long?,
+            shouldContinue: () -> Boolean,
+            onProgress: (Long) -> Unit
+        ): OfflineFileTransferStatus {
+            transferCount++
+            partialFile.parentFile?.mkdirs()
+            partialFile.appendBytes(ByteArray(CHUNK_BYTES.toInt()))
+            onProgress(partialFile.length())
+            error?.let {
+                onError()
+                throw it
+            }
+            return OfflineFileTransferStatus.PARTIAL_SLICE
+        }
+    }
+
     private fun sampleCountry(payload: ByteArray): OfflineCountry = OfflineCountry(
         id = "AT",
         build = "20261117",
@@ -200,6 +320,7 @@ class OfflineCountryDownloadExecutorTest {
             stagedRoles: Set<OfflineFileRole>?
         ): Boolean {
             failures += failure
+            download = download.copy(writtenBytes = writtenBytes ?: download.writtenBytes)
             return true
         }
 
@@ -232,5 +353,9 @@ class OfflineCountryDownloadExecutorTest {
             files: List<OfflineCountryFile>,
             installedAtEpochMillis: Long
         ): OfflineDownloadExecutionResult = OfflineDownloadExecutionResult.COMPLETED
+    }
+
+    private companion object {
+        const val CHUNK_BYTES = 32L
     }
 }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +39,7 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
 import app.openhikes.core.ui.components.HikeRowOuting
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.util.Locale
 
@@ -52,7 +52,6 @@ private val HistoryCardPadding = 20.dp
 private val HistoryCardGap = 10.dp
 private val HistoryCardIconSize = 28.dp
 private val HistoryLoadingPadding = 24.dp
-private val HistoryTouchTargetMinSize = 48.dp
 
 /**
  * What is happening now, above the History's months: the hike being recorded or walked, pinned
@@ -137,6 +136,9 @@ internal fun LibraryHistoryList(
             }
             LibraryHistoryContent.Failed -> item(key = HISTORY_FAILED_ITEM_KEY, contentType = "notice") {
                 HistoryFailedCard(onRetry = onRetry)
+            }
+            LibraryHistoryContent.Unavailable -> item(key = HISTORY_UNAVAILABLE_ITEM_KEY, contentType = "notice") {
+                LibraryUnavailableNotice()
             }
             is LibraryHistoryContent.Read -> if (content.months.isEmpty()) {
                 item(key = HISTORY_EMPTY_ITEM_KEY, contentType = "notice") { HistoryEmptyCard() }
@@ -267,9 +269,7 @@ private fun HistoryFailedCard(onRetry: () -> Unit) {
     ) {
         FilledTonalButton(
             onClick = onRetry,
-            modifier = Modifier
-                .defaultMinSize(minHeight = HistoryTouchTargetMinSize)
-                .testTag(OpenHikesTestTags.LIBRARY_HISTORY_RETRY)
+            modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_HISTORY_RETRY)
         ) {
             Text(text = stringResource(R.string.library_totals_retry))
         }
@@ -321,6 +321,7 @@ private const val PERCENT_SCALE = 100.0
 
 private const val HISTORY_LOADING_ITEM_KEY = "loading"
 private const val HISTORY_FAILED_ITEM_KEY = "failed"
+private const val HISTORY_UNAVAILABLE_ITEM_KEY = "unavailable"
 
 /** The list's key for the notice of a library with nothing hiked yet. */
 internal const val HISTORY_EMPTY_ITEM_KEY = "empty"

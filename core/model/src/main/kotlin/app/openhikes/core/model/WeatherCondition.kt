@@ -18,26 +18,6 @@ enum class WeatherIcon(val storageKey: String) {
     STORM("storm"),
     WIND("wind");
 
-    fun toSkyCover(): WeatherSkyCover = when (this) {
-        CLEAR_DAY, CLEAR_NIGHT -> WeatherSkyCover.CLEAR
-        PARTLY_CLOUDY_DAY, PARTLY_CLOUDY_NIGHT -> WeatherSkyCover.PARTLY_CLOUDY
-        OVERCAST, WIND -> WeatherSkyCover.OVERCAST
-        FOG -> WeatherSkyCover.FOG
-        DRIZZLE, RAIN, HEAVY_RAIN -> WeatherSkyCover.RAIN
-        SLEET, SNOW -> WeatherSkyCover.SNOW
-        STORM -> WeatherSkyCover.STORM
-    }
-
-    /**
-     * Explicit day/night signal carried by sun- or moon-specific icons, or `null` when cloud cover
-     * hides both and daylight must be determined from sunrise/sunset instants.
-     */
-    fun explicitDaylightOrNull(): Boolean? = when (this) {
-        CLEAR_DAY, PARTLY_CLOUDY_DAY -> true
-        CLEAR_NIGHT, PARTLY_CLOUDY_NIGHT -> false
-        else -> null
-    }
-
     companion object {
         fun fromStorageKey(key: String?): WeatherIcon? =
             if (key == null) null else entries.firstOrNull { it.storageKey == key }

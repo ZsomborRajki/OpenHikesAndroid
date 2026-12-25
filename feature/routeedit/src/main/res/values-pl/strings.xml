@@ -3,7 +3,6 @@
     <string name="route_edit_title">Edytuj trasę</string>
     <string name="route_edit_save">Zapisz</string>
     <string name="route_edit_footnote">Przeciągnij dowolny koniec trasy, aby go odciąć, albo przytrzymaj linię na mapie i przeciągnij ją na inną ścieżkę. Oryginał zostaje zachowany.</string>
-    <string name="route_edit_loading">Mierzenie trasy…</string>
     <string name="route_edit_stat_distance">Dystans</string>
     <string name="route_edit_stat_stretch">Fragment</string>
     <string name="route_edit_stat_duration">Czas trwania</string>

@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,13 +47,17 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HealthConnectLinks
 import app.openhikes.core.model.LegalLinks
+import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.legalPages
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.SettingsCategory
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -81,7 +84,7 @@ internal fun SettingsCategoryRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val libraryBackup = viewModel.libraryBackup.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
     val pickers = if (category == SettingsCategory.BACKUP) rememberBackupPickers(viewModel) else null
     if (category == SettingsCategory.HEALTH_PHOTOS) {
         HealthConnectPrompts(
@@ -115,6 +118,7 @@ internal fun SettingsCategoryRoute(
         uiState = uiState,
         onBack = onBack,
         onAutoPauseChange = viewModel::onAutoPauseChange,
+        onJunctionWarningsChange = viewModel::onJunctionWarningsChange,
         onHikeRemindersChange = viewModel::onHikeRemindersChange,
         onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
         onKeepScreenAwakeChange = viewModel::onKeepScreenAwakeChange,
@@ -123,7 +127,7 @@ internal fun SettingsCategoryRoute(
         onRetrySave = viewModel::onRetrySave,
         onDismissSaveError = viewModel::onDismissSaveError,
         onOpenOfflineMaps = onOpenOfflineMaps,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onBackUpLibrary = pickers?.backUp ?: {},
         onRestoreLibrary = pickers?.restore ?: {},
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
@@ -150,7 +154,7 @@ private fun HealthConnectPrompts(
     onAnswered: (Boolean) -> Unit,
     onHandled: (Long) -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
     val healthConnectPermissions = rememberLauncherForActivityResult(contract, onAnswered)
     LaunchedEffect(prompt) {
         if (prompt == null) return@LaunchedEffect
@@ -161,7 +165,7 @@ private fun HealthConnectPrompts(
                 onAnswered(false)
             }
             HealthConnectPrompt.Kind.UPDATE_PROVIDER ->
-                runCatching { uriHandler.openUri(HealthConnectLinks.PROVIDER_UPDATE_URL) }
+                openLink(HealthConnectLinks.PROVIDER_UPDATE_URL)
         }
         onHandled(prompt.id)
     }
@@ -178,8 +182,16 @@ private fun rememberBackupPickers(viewModel: SettingsViewModel): BackupPickers {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
     return BackupPickers(
-        backUp = { backupLauncher.launch(viewModel.backupFileName()) },
-        restore = { restoreLauncher.launch(LibraryBackupRepository.pickerTypes()) }
+        backUp = {
+            backupLauncher.launchPicker(viewModel.backupFileName()) {
+                viewModel.onBackupPickerUnavailable(LibraryBackupOperation.BACK_UP)
+            }
+        },
+        restore = {
+            restoreLauncher.launchPicker(LibraryBackupRepository.pickerTypes()) {
+                viewModel.onBackupPickerUnavailable(LibraryBackupOperation.RESTORE)
+            }
+        }
     )
 }
 
@@ -198,6 +210,7 @@ fun SettingsCategoryScreen(
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onJunctionWarningsChange: (Boolean) -> Unit = {},
     onOpenOfflineMaps: () -> Unit = {},
     onRetrySave: () -> Unit = {},
     onDismissSaveError: () -> Unit = {},
@@ -227,6 +240,7 @@ fun SettingsCategoryScreen(
                 uiState = uiState,
                 onAutoPauseChange = onAutoPauseChange,
                 onMotionSensorsClick = onMotionSensorsClick,
+                onJunctionWarningsChange = onJunctionWarningsChange,
                 onKeepScreenAwakeChange = onKeepScreenAwakeChange
             )
             SettingsCategory.NOTIFICATIONS -> SettingsNotificationsSection(
@@ -256,10 +270,11 @@ fun SettingsCategoryScreen(
             )
             SettingsCategory.BACKUP -> SettingsLibraryBackupSection(
                 state = libraryBackup(),
-                hasHikes = uiState.hasHikes,
+                library = uiState.libraryToBackUp,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome,
+                pickerFailure = uiState.backupPickerFailure,
                 retainedLibrary = uiState.retainedLibrary,
                 onDeleteRetainedLibrary = onDeleteRetainedLibrary
             )
@@ -311,6 +326,7 @@ private fun SettingsHikingSection(
     uiState: SettingsUiState,
     onAutoPauseChange: (Boolean) -> Unit,
     onMotionSensorsClick: () -> Unit,
+    onJunctionWarningsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit
 ) {
     val settings = uiState.settings
@@ -332,6 +348,14 @@ private fun SettingsHikingSection(
                 opensSystemSettings = tap == MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS
             )
         }
+        SectionDivider()
+        SettingsSwitchRow(
+            title = stringResource(CoreUiR.string.sheet_action_junction_warnings),
+            summary = stringResource(R.string.settings_junction_warnings_summary),
+            checked = settings.junctionWarningsEnabled,
+            onCheckedChange = onJunctionWarningsChange,
+            testTag = OpenHikesTestTags.JUNCTION_WARNINGS_TOGGLE
+        )
         SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_keep_screen_awake_title),

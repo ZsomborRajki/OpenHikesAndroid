@@ -9,20 +9,6 @@ The sibling iOS repository (`/Users/zsomborrajki/Documents/OpenHikes`) is the
 hiking domain, local-first privacy posture, data formats, and user-facing use
 cases as a genuinely native Android app.
 
-Supporting reference docs:
-- [docs/architecture.md](docs/architecture.md) — full module tree, storage and
-  backup layout, shared iOS archive formats, MapLibre/network rules, Live
-  Updates details, and Material 3 Expressive component mapping.
-- [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — 3-tier test
-  pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
-  the closed Phase 0–24 bootstrap roadmap.
-
-> **Repository status:** The bootstrap roadmap (Phases 0–24) is complete and
-> closed, and kept as a record in
-> [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#architectural-bootstrap-roadmap).
-> Work since then lands as tested vertical slices tracked in GitHub issues.
-> What has shipped is in the closed issues and the git log, never listed here.
-
 ---
 
 ## Product north star
@@ -45,16 +31,6 @@ Supporting reference docs:
 
 ---
 
-## Reference baselines
-
-| Reference repository | What we adopt |
-|---|---|
-| [`android/nowinandroid`](https://github.com/android/nowinandroid) | Multi-module `:app` + `:core:*` + `:feature:*` graph, `build-logic` convention plugins, offline-first Repositories, UDF, Hilt DI, fakes-over-mocks testing. |
-| [`android/androidify`](https://github.com/android/androidify) | **Material 3 Expressive** theming/motion and **Jetpack Navigation 3 (`Nav3`)** in a modern greenfield app. |
-| [`android/nav3-recipes`](https://github.com/android/nav3-recipes) | App-owned `SnapshotStateList` back stack, DI-multibound multi-module entry providers, per-entry ViewModel scoping, adaptive scenes. |
-
----
-
 ## House rules
 
 - **Stay inside the module graph.** `:feature:*` modules never depend on each
@@ -63,26 +39,25 @@ Supporting reference docs:
   and `:wear` the watch's.
 - **No legacy Android baggage.** Target modern Android only. Never add XML
   layouts, Fragments, `Navigation 2` (`NavController`/`NavHost`),
-  `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims.
+  `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims. The one
+  layout there is, `widget_recording_clock.xml`, holds the Trail widget’s
+  running clock: `RemoteViews` takes a `Chronometer` from nowhere else.
 - **No glassmorphism chrome.** Use Material 3 Expressive tonal surface
   containers, dynamic color, and spring motion (`MotionScheme.expressive()`).
-- **Secrets & distributed APK hygiene.** The upload key that signs both Play
-  bundles is the build's only secret: `release` in `:app` and `:wear` is signed
-  only when the `OPENHIKES_UPLOAD_*` environment variables name it
-  (build-logic's `UploadSigning`), never from a file in the checkout or a
-  Gradle property, and builds unsigned without them; `benchmarkRelease` keeps
-  the debug key. Only `.github/workflows/release.yml` signs and uploads to
-  Google Play ([docs/releasing.md](docs/releasing.md)): each app's
-  `bundleRelease` runs on its own in its own step, without a daemon or the
-  build cache, and the upload key reaches those two steps alone, never verify,
-  instrumented, or benchmark jobs. Because the upload key signs the bundles,
-  the upload to Google Play is a separate, later step that holds no key. The
-  build never prints the upload key, its passwords, or its keystore's path
-  (`UploadSigningTest`). Never commit secrets, and never embed a
-  private or unrestricted provider credential into a distributed APK —
-  distributed builds may include only credentials the provider supports for
-  public mobile clients with appropriate restrictions. A clean checkout with no
-  secrets must compile, run, and render every map the app offers.
+- **Secrets & distributed APK hygiene.** Never commit secrets. The build's only
+  one is the upload key that signs both Play bundles. It is read from the
+  `OPENHIKES_UPLOAD_*` environment variables (`UploadSigning`), never from a
+  file in the checkout or a Gradle property, and no build prints it, its
+  passwords, or its keystore's path. Without it `release` builds unsigned;
+  `benchmarkRelease` always keeps the debug key. Only
+  `.github/workflows/release.yml` signs and uploads to Google Play
+  ([docs/releasing.md](docs/releasing.md)): the key reaches its two
+  `bundleRelease` steps alone, one for each app, without a daemon or the build
+  cache, and never the later upload step or another job. A distributed APK may
+  hold only provider credentials that the provider supports for public mobile
+  clients, with appropriate restrictions, never a private or unrestricted one. A
+  clean checkout with no secrets must compile, run, and render every map the app
+  offers.
 - **Recomposition isolation on hot paths.** High-frequency state (GPS fixes,
   recording timer ticks, chart scrub position, camera bounds) must be read only
   in leaf composables or deferred to layout/draw phases — never hoisted into
@@ -108,8 +83,9 @@ Supporting reference docs:
   instrumented suites.
 - **Port use cases, not iOS mechanics.** Preserve user goals and domain
   invariants from `OpenHikesUITests`, never SwiftUI/UIKit workarounds.
-- **Each fact lives in one place.** Follow *Documentation ownership* below; open
-  work lives in GitHub issues, never checked-in TODO lists.
+- **Each fact lives in one place.** Follow *Documentation ownership* below. Open
+  work lives in GitHub issues, never in checked-in TODO lists. What has shipped
+  is in the closed issues and the git log, never listed here.
 
 ---
 
@@ -122,13 +98,10 @@ beta/experimental Jetpack APIs directly.
   - `compileSdk = 37` (Android 17)
   - `targetSdk = 37` (Android 17 — enforces adaptive resizability at `sw >= 600dp`
     with no opt-out)
-  - `minSdk = 35` (Android 15 — edge-to-edge, predictive back via
-    `android:enableOnBackInvokedCallback="true"`, modern Photo Picker). Lowered
-    from 36 so Android 15 physical test devices can install the app. Android
-    16-only APIs stay behind a single wrapper: Live Updates promotion goes
-    through `NotificationCompat` / `NotificationManagerCompat`, so Android 15
-    shows the regular ongoing foreground-service notification. Never drop below
-    35.
+  - `minSdk = 35` (Android 15, so that the Android 15 test phones can install
+    the app; predictive back via `android:enableOnBackInvokedCallback="true"`).
+    Never drop below 35. Android 16-only APIs stay behind a single wrapper (for
+    Live Updates, see *Foreground Service & Live Updates*).
 - **Build system & runtime:**
   - **Gradle 9.6+** + **Android Gradle Plugin (AGP) 9.5+** (AGP 9.5.0 requires
     Gradle 9.6.0+; uses built-in Kotlin — **never** apply the legacy
@@ -190,8 +163,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    `:core:model` / `:core:common`; shared JVM fakes (`TestClock`,
    `TestDispatchers`, bundled fixtures) belong in `:core:testing` so pure JVM
    modules can consume them as plain JARs.
-2. `:core:testing-android` is an Android library depending on `:core:testing`
-   and `:core:map` for Android/Compose test fakes (`TrailMapHost` fake,
+2. `:core:testing-android` is an Android library depending on `:core:testing`,
+   `:core:ui`, `:core:data`, `:core:location`, `:core:map`, and `:core:network`
+   for Android/Compose test fakes (`TrailMapHost` fake,
    Robolectric/Compose helpers). Shared `OpenHikesTestTags` live in `:core:ui`.
 3. `:core:data` depends on `:core:database`, `:core:datastore`, `:core:network`,
    `:core:model`, `:core:common`, exposing main-safe repository interfaces
@@ -222,18 +196,15 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    uses the Play review library (`com.google.android.play.core.review`): that
    library answers through Play services tasks (`com.google.android.gms.tasks`),
    which they touch and nothing else of `com.google.android.gms.*`.
-8. `:releasetest` (`openhikes.android.test`) drives `:app`'s minified
-   `benchmarkRelease` build from its own process through UiAutomator, with no
-   test hooks in the app, on Gradle Managed Devices only (its connected-device
-   runs are refused unless `-Popenhikes.releasetest.connectedDevices=true`).
-   It depends on no project module: it keeps its own copies of the test tags
-   and map colors it reads (`releasetest/src/appContract`), which `:core:map`'s
-   unit tests compile and check against the app's. `benchmarkRelease` alone
-   trusts the journey's test anchor, made for each build and never committed,
-   and only for the hosts the journey serves; `release` and the Play bundles
-   carry no network security config and allow no cleartext traffic, which
-   `:app`'s `GooglePlayRecordTest` and the release workflow's bundle check
-   enforce.
+8. `:releasetest` drives `:app`'s minified `benchmarkRelease` build from its own
+   process through UiAutomator, on Gradle Managed Devices only: connected
+   devices are refused without `-Popenhikes.releasetest.connectedDevices=true`.
+   The app has no test hooks for it. It depends on no project module, and keeps
+   its own copies of what it needs from the app (`releasetest/src/appContract`),
+   which `:core:map`'s unit tests check. The journey's test anchor is made by
+   the build, never committed, and trusted by `benchmarkRelease` alone, for the
+   hosts the journey serves. `release` and the Play bundles carry no network
+   security config and allow no cleartext traffic.
 
 ### Storage & backup policy
 
@@ -246,8 +217,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
 - Exclude device-bound state (`TrackJournal` drafts, `HikeLocalState`, offline
   country PMTiles archives, atomic country index) from `<device-transfer>` as
   well, storing non-transferable caches/archives in `noBackupFilesDir` or
-  explicitly excluded paths — and keep device-local Room tables in a separate
-  excluded DB file if portable data is ever opted into local device transfer.
+  explicitly excluded paths. Device-local Room tables have a DB file of their own,
+  which stays excluded if portable data is ever opted into local device transfer.
 
 ### Unidirectional Data Flow (UDF)
 
@@ -272,8 +243,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   screen already on the back stack is returned to, never stacked again; what
   covers it closes as Back would close it. A screen that may hold Back
   (`HoldsBackRoute`: it asks first, or a save under way would end with it) is
-  handed Back instead, and the request waits for its answer. A shared hike’s
-  `openhikes.app` link opens over whatever is open instead.
+  handed Back instead, and the request waits for its answer. So does the saved
+  hike or walk summary an activity ended from the map leads to; ending the
+  activity itself never waits. A shared hike’s `openhikes.app` link opens over
+  whatever is open instead.
 - **Window-size-driven chrome:** Choose bottom sheet vs. docked side panel from
   the **current app window’s `WindowSizeClass`** (including split-screen and
   resizes), not a static `sw >= 600dp` cutoff:
@@ -286,7 +259,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     unfolding, or resizing preserves routes, ViewModels, and open dialogs.
 - **Google Maps chrome conventions:** Hikers should find controls where Google
   Maps taught them to look, drawn in OpenHikes’s own Material 3 Expressive
-  theme (never Google’s branding, colors, or icons):
+  theme (never Google’s branding or icons; the button color, shape, and size
+  are Google Maps’s, see *Design system*):
   - **Search** is a pill floating over the top of the map on the compact home
     screen that opens the Material 3 full-screen search; on side-panel layouts
     it docks at the top of the panel. Pushed routes hide search.
@@ -295,8 +269,11 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     that switches the home sheet and the map between My Hikes and community
     trails; the sheet itself has no tab picker.
   - **My Location** and the primary **Record** button sit at the bottom
-    trailing edge, docked just above the sheet. My Location cycles free →
-    follow → heading-up; any hand gesture on the map releases the camera.
+    trailing edge, docked just above the sheet. Record is on the home map
+    only: a screen opened over it has its own main action (a hike’s *Start
+    Hike*), and never a second way to begin beside it. My Location stays on
+    every screen the map shows beside, and cycles free → follow → heading-up;
+    any hand gesture on the map releases the camera.
   - A short **secondary toolbar** at the top trailing edge holds Map Modes, the
     compass only while the map is turned or tilted, and zoom buttons only on
     side-panel layouts (phones expose zoom as accessibility actions on the
@@ -305,10 +282,24 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     hand-rolled one: a trailing Close button on sheets that show something (a
     hike, a place, a list, settings), and a leading Back arrow on steps inside
     a task with its own outcome (editing a route, drawing a trail, recording).
-  - **Contextual actions** live in a chip row under the sheet screen’s title.
+  - **Settings is not a sheet.** Settings, its pages, and *Offline Maps* opened
+    from it fill the window on the compact bottom-sheet layout. On side-panel
+    layouts they stay in the panel, which takes the window’s full height at its
+    edge; the map beside it is dimmed, holds no floating buttons, and takes no
+    touches, and the credits and the activity under way that stay on it can be
+    read but not used, by TalkBack or a keyboard either. *Offline Maps* opened
+    over the map stays in the sheet, because countries are tapped there.
+  - **Contextual actions** live in a scrolling row under the sheet screen’s title.
     Only hike details on the compact bottom-sheet layout move the photo,
     Add Place, and junction warning chips to the top of the map. Side panels
     keep the row under the title. Share, Edit, and Delete stay in the sheet.
+  - The **weather** is a small chip (icon and temperature) at the trailing end
+    of the sheet’s title: on the home sheet in both lists, on a hike, on a
+    community trail, and on the recording. Nothing about the weather floats over
+    the map. The chip never shows another place’s temperature: while the app’s
+    one reading is about somewhere else, as during a recording, it is an icon
+    that opens the forecast for what the sheet shows. Every forecast opens at
+    half height, and closing it gives the sheet its height back.
   - A **tap on bare map** on the compact home screen lowers a raised sheet to
     its peek, then hides the sheet and floating chrome until the next tap or
     Back. The map credits and an activity under way stay, and the camera never
@@ -320,12 +311,11 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   - Location permission is requested when the hiker first taps My Location or
     starts an activity, never at launch.
   - Notifications are asked for while a hike runs without them and the app is on
-    screen, whatever started it (`HikeNotificationsViewModel`), never before
-    Android took the hike’s location request (`isRunning`): a start that fails
-    asks nothing. A refusal is remembered and not asked about again; Settings →
-    Notifications & Tracking says why no notification shows and opens Android’s
-    page for them.
-    The *Background Trail Tracking* switch, which needs them, asks on its own.
+    screen, whatever started it, never before Android took the hike’s location
+    request (`HikeNotificationsViewModel`). A refusal is remembered and not
+    asked about again; Settings → Notifications & Tracking says why none shows
+    and opens Android’s page for them. The *Background Trail Tracking* switch,
+    which needs them, asks on its own.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay
   ownership to the top active back-stack entry, never “last composable entered”.
 - **Predictive back & atomic delete:** Every pushed route, dialog, search bar,
@@ -334,8 +324,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
 
 ### Core domain, map & recording invariants
 
-Details live in [docs/architecture.md](docs/architecture.md). Enforce these
-contracts across every slice:
+Details live in [docs/architecture.md](docs/architecture.md) and in the KDoc of
+the types named here. Enforce these contracts across every slice:
 
 - **Pause / segment boundaries (`RouteBoundary`):** Recording pauses and GPX
   `<trkseg>` breaks are never distance or trail; length, elevation, projection,
@@ -348,26 +338,26 @@ contracts across every slice:
   recording or timed GPX file once, each walk along a saved trail once, never
   a recording's own walk. A recording whose line lost its times keeps the clock
   of the walk it wrote of itself. The switch starts off at every launch.
-- **Bounded titles (grapheme-cluster safe):** Cap hike titles at **128 extended
-  grapheme clusters** and **512 UTF-8 bytes**, truncating only on whole extended
-  grapheme cluster boundaries (never UTF-16 `String.take(128)`, which cuts 4-byte
-  emoji in half and can split flags or ZWJ sequences). Apply the exact same rule
-  to typed titles and GPX track names, including filename fallbacks.
-- **A library that could not be opened is never treated as empty:** on a
-  launch whose databases could not be opened (`LibraryStorage` answers
-  `TEMPORARY`) the files stay untouched, and nothing that reconciles disk, a
-  system surface, a backup, Health Connect, or another device against the
-  library deletes, overwrites, or reports as gone what the empty stand-in lacks.
-  Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
-  the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
-  that would look saved and be gone at the next launch: imports and saves are
-  refused. A hike can still be recorded, one at a time: Stop keeps it on the
-  device rather than saving it, no new recording starts until it is saved or
-  the hiker discards it, and the first launch that opens the library saves it
-  once, as the Stop that kept it would have, before anything can start a
-  recording and without the rating prompt.
+- **Bounded titles:** Every hike title, typed or taken from a GPX track or file
+  name, goes through `HikeTitle`: at most **128 extended grapheme clusters** and
+  **512 UTF-8 bytes**, cut only between whole clusters, never with
+  `String.take(128)`.
+- **A library that could not be opened is never treated as empty:** on a launch
+  where `LibraryStorage` answers `TEMPORARY`, the files stay untouched, and
+  nothing that reconciles disk, a system surface, a backup, Health Connect, or
+  another device against the library deletes, overwrites, or reports as gone
+  what the empty stand-in lacks. Each such consumer asks
+  `LibraryStorage.isDurable()` first, and a new one joins the list in its KDoc.
+  Imports and saves are refused: nothing may look saved and be gone at the next
+  launch. A hike can still be recorded, one at a time: Stop keeps it on the
+  device, no new recording starts until it is saved or the hiker discards it,
+  and the first launch that opens the library saves it once, as that Stop would
+  have, before anything can start a recording and without the rating prompt.
 - **Recording outranks trail following** on notifications, Live Updates,
-  widgets, and launcher shortcuts.
+  widgets, and launcher shortcuts, and the two are never under way together.
+  `OutingOwner` (`:core:location`) alone decides which may begin and starts and
+  stops the foreground service they share: a walk asks it, the recorder never
+  waits for a walk, and neither engine takes the service or GPS from the other.
 - **Health Connect is opt-in and write-only:** nothing is written until the
   hiker turns *Save Hikes to Health Connect* on, permission is asked for only
   then, and the manifest declares write permissions alone. Only hikes recorded
@@ -375,55 +365,51 @@ contracts across every slice:
   replaces the session and a deletion removes it; the privacy policy lists
   exactly what a session carries.
 - **Google Play's rating prompt is asked for at two moments only**, by the
-  owner's decision and the same as iOS (`AppReviewPolicy` in `:core:model`): the
-  hiker's Save in the app's name question, whatever put it up (the recording
-  screen's or the map controls' Stop, the tile's prompt, or an exported
-  `ask-stop` link; the link only shows the question, the Save asks), and a walk
-  that finished its trail (it reached the end, or *End and Save Hike* once it
-  covered as much). Never from a button or at launch, never after a Stop that
-  saves without the question (the tile's or a shortcut's direct stop, the
-  watch), never after *Retry Save*, never for a walk left
-  partway, abandoned, redrawn, or handed to a recording, never under a UI-test
-  launch, and never behind a question of the app's own. Play's quota is the
-  only pacing, and nothing branches on the outcome, which Play never tells.
-  Callers ask through the `AppReviewPrompt` seam (`:core:common`); only `:app`'s
+  owner's decision and the same as iOS (`AppReviewPolicy`): the hiker's Save in
+  the app's name question, whatever put it up, and a walk that finished its
+  trail (it reached the end, or *End and Save Hike* once it covered as much).
+  Never from a button or at launch, never after a Stop that saves without the
+  question (a direct stop from the tile, a shortcut, or the watch) or after
+  *Retry Save*, never for a walk that ended any other way, such as one handed to
+  a recording, never under a UI-test launch, and never behind a question of the
+  app's own, so not from the map while an open form may still put one up. Play's
+  quota is the only pacing, and nothing branches on the outcome, which Play never
+  tells. Callers ask through `AppReviewPrompt` (`:core:common`); only `:app`'s
   `PlayAppReviewPrompt` reaches Play, and test graphs bind `FakeAppReviewPrompt`.
 - **Background location is opt-in and for one feature:** only *Background
   Trail Tracking* uses location while OpenHikes is closed. Its switch is off by
-  default, the in-app disclosure comes before Android's grant is asked for, and
+  default, its in-app disclosure comes before Android's grant is asked for, and
   `ACCESS_BACKGROUND_LOCATION` is requested only from that switch. It watches
   through the platform `LocationManager`, never Play services, keeps its armed
-  trail in no-backup storage, and starts nothing while a recording is under
-  way; the privacy policy says what it keeps and when it is cleared. Nothing
-  runs without notifications allowed. A delivery at the trail is never a walk
-  by itself: it only begins a bounded confirmation (`ArrivalConfirmation`) under
-  a notification that says so, the walk starts on the same evidence as the
-  in-app auto-start, and a walk started with the app closed reads nothing over
-  the network.
-  A recording or a follow on the phone or the watch, in its `location`
-  foreground service started from a tap with the app on screen, is
-  while-in-use location, not background location, and asks for no more.
-- **One recording, one owner:** the device that started a recording owns it.
-  The watch mirrors and drives a phone recording only through the paths the
-  Quick Settings tile uses (`RecordingController` pause/resume against the
-  session, `QuickSettingsRecordingCoordinator.stopActiveRecording`), with no
-  exported phone component; a phone recording outranks the watch's. Community,
-  photos, weather, and offline maps stay off the watch; a trail sent to it
-  carries only its simplified line, pause breaks, and junction turns, and
-  following it there records nothing. The watch's own recording pauses and
-  resumes itself by the phone's rule (`AutoPauseWatch`) and the phone's
-  Auto-Pause switch; any other pause ends only with the hiker's Resume. A hike
-  the watch records alone stays on the watch until the phone answers that it
-  stored it, and reaches the library only through `WatchWalkReceiver`, keyed by
-  the watch's walk id and
-  the digest of the version sent, so a resend is never a second hike and a
-  different version is never lost, changing no recording on the phone. An
-  automatic send, including the bounded background retry
-  (`WatchWalkBackgroundRetry`), transfers nothing while either device records.
-  The end of a recording on either device gives waiting hikes an immediate
-  chance to go, even if they have spent their background attempts. Opening the
-  watch app, saving a stopped hike, Try again, and the phone app starting are
-  explicit asks and can send during a recording.
+  trail in no-backup storage, and starts nothing while a recording is under way.
+  Nothing runs without notifications allowed. A delivery at the trail is never a
+  walk by itself: it only begins a bounded confirmation (`ArrivalConfirmation`)
+  under a notification that says so, and the walk starts on the same evidence as
+  the in-app auto-start. A walk started with the app closed reads nothing over
+  the network. A recording or a follow on the phone or the watch, in its
+  `location` foreground service started from a tap with the app on screen, is
+  while-in-use location and asks for no more.
+- **One recording, one owner:** the device that started a recording owns it, and
+  a phone recording outranks the watch's. The watch mirrors and drives a phone
+  recording only through the paths the Quick Settings tile uses
+  (`WatchRecordingMirror`), with no exported phone component. The watch's own
+  recording pauses and resumes itself by the phone's rule (`AutoPauseWatch`) and
+  Auto-Pause switch; any other pause ends only with the hiker's Resume.
+- **What reaches the watch:** never community, photos, weather, or offline
+  countries. A trail sent to it carries only its simplified line, pause breaks,
+  and junction turns, and then map pictures along that line, which the phone
+  draws at the watch's ask: the watch never fetches or renders a map. Following
+  a trail there records nothing, and taps before junctions only with the phone's
+  Junction Warnings switch on, off until the phone has said so.
+- **A hike the watch records alone** stays there until the phone answers that it
+  stored it. It reaches the library only through `WatchWalkReceiver`, keyed by
+  walk id and digest, so a resend is never a second hike and a different version
+  is never lost, and it changes no recording on the phone. No automatic send,
+  the bounded `WatchWalkBackgroundRetry` included, transfers anything while
+  either device records; the end of either recording starts one at once, even
+  with the background attempts spent. Only an explicit ask can send during a
+  recording: opening the watch app, saving a stopped hike, Try again, or the
+  phone app starting.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive
@@ -434,17 +420,14 @@ contracts across every slice:
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider
   attributions.
-- **Foreground Service & Android 16.0-safe Live Updates:** Active recording and
-  background following run in a `location` `ForegroundService` with an atomic
-  crash-safe `TrackJournal`. Keep the standard ongoing foreground-service
-  notification working on Android 16.0 (`36.0`): `Notification.ProgressStyle` is
-  available at API `36.0`, whereas platform
-  `Notification.Builder.setRequestPromotedOngoing()` was added in API `36.1`.
-  Request Live Update promotion through
-  `NotificationCompat.Builder.setRequestPromotedOngoing(true)` (or
-  `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` / an explicit
-  `Build.VERSION.SDK_INT_FULL` guard for 36.1+), never an unguarded platform
-  call, and never custom `RemoteViews` or one-tap lock-screen Stop.
+- **Foreground Service & Live Updates:** Active recording and background
+  following run in a `location` `ForegroundService` with an atomic crash-safe
+  `TrackJournal`. The standard ongoing notification must keep working on Android
+  15 and 16.0. Promotion goes through `NotificationManagerCompat` and
+  `NotificationCompat.Builder.setRequestPromotedOngoing(true)`, or an
+  alternative [docs/architecture.md](docs/architecture.md) names, never through
+  an unguarded platform call. Never use custom `RemoteViews` or a one-tap
+  lock-screen Stop.
 
 ---
 
@@ -452,13 +435,26 @@ contracts across every slice:
 
 - Wrap the app in `MaterialExpressiveTheme` (`material3` `1.5+`) with
   `MotionScheme.expressive()`, supporting light and dark themes from day one.
-- Enable Dynamic Color with a high-contrast, outdoor-legible OpenHikes fallback
-  palette (pinned in screenshot tests for determinism).
+- Enable Dynamic Color for dark surfaces, with a high-contrast, outdoor-legible
+  OpenHikes fallback palette (pinned in screenshot tests for determinism). The
+  accent roles (`primary`, `secondary`, and their containers) and the light
+  theme’s cards are Google Maps’s teal and near-white on every phone, whatever
+  its wallpaper. Teal text reads on a sheet or a card only: on a colored banner,
+  an action takes the banner’s own `on…Container` color.
+- **Buttons look like Google Maps’s:** a filled `Button` for a screen’s main
+  action, `FilledTonalButton` for the others, and `NeutralButton` (`:core:ui`)
+  where Material would draw an outline. Take their colors from the theme, and
+  give a `NeutralButton` on a card or in a dialog that surface’s color as its
+  `ground`, so that it stands out there too. In a sheet, panel, or dialog
+  they are 40dp pills inside Material’s own 48dp touch target: never force one
+  taller with a `48dp` minimum size. One that floats straight over the map is
+  painted at the full 48dp instead, or is a `MapControlButton`, because the map
+  wins every tap beside the painted shape.
 - Call `enableEdgeToEdge()` in `MainActivity`; draw the map behind system bars
   and consume `WindowInsets` (`safeDrawing` / `navigationBars` / `ime`) in
   chrome and sheets.
-- Prefer expressive M3 components (`FloatingToolbar`, `SplitButton`,
-  `ButtonGroup`, `SearchBar`, wavy progress indicators) and Material Symbols
+- Prefer expressive M3 components (`FloatingToolbar`, `ButtonGroup`,
+  `SearchBar`, wavy progress indicators) and Material Symbols
   over bespoke widgets. Verify typography up to `200%` font scale; use crisp
   American English copy in `values/strings.xml`, typographic apostrophes (`’`),
   `<plurals>`, and locale-aware unit/number formatting.
@@ -559,15 +555,13 @@ decision:
 - **Fakes over mocks in tests.** Keep clean `:core:testing` (pure JVM) and
   `:core:testing-android` (Android/Compose) modules with reusable fakes.
 - **Frozen Room schemas with tested migrations.** Both databases export their
-  schemas (`exportSchema = true`) to `core/database/schemas/`, checked in and
-  frozen at portable version 9 and device-local version 4 before the first
-  tester build. Every version bump ships its exported schema, a migration from
-  the version before, and a `MigrationTestHelper` test carrying rows written at
-  the frozen version across it, and the build's compiled schema identity must
-  match the checked-in schema of its version. Only debug builds fall back to
-  destructive migration; a release build that cannot open either file (a
-  version it cannot migrate, a schema mismatch, a file SQLite reports corrupt)
-  keeps both files untouched, runs that launch on temporary storage, and tells
+  schemas to `core/database/schemas/`, checked in and frozen at portable version
+  9 and device-local version 4. Every version bump ships its exported schema, a
+  migration from the version before, and a `MigrationTestHelper` test carrying
+  rows written at the frozen version across it, and the build's compiled schema
+  identity must match the checked-in schema of its version. Only debug builds
+  fall back to destructive migration; a release build that cannot open either
+  file keeps both untouched, runs that launch on temporary storage, and tells
   the hiker.
 
 ---

@@ -28,6 +28,7 @@ import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -56,8 +57,6 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.ui.components.FirstRunTipCard
-import app.openhikes.feature.hikes.HikeLibraryScreen
-import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.MapCommunityChromeState
 import app.openhikes.shell.MapTipChromeState
@@ -153,7 +152,7 @@ fun FirstRunInlineTipsSheetLightPreview() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(MaterialTheme.colorScheme.mapSheetSurface)
                 .padding(16.dp)
         ) {
             FirstRunTipCard(tip = FirstRunTip.COMMUNITY_TAB, onDismiss = {})
@@ -215,21 +214,7 @@ private fun FirstRunTipShellPreviewHost(
                 onSyncBackStack = {},
                 onSearchQueryChange = {},
                 onClearSearch = {},
-                homeContent = { scope ->
-                    HikeLibraryScreen(
-                        uiState = HikeLibraryUiState(),
-                        searchQuery = scope.searchQueryState.value,
-                        showSearchHeader = scope.showsInlineSearch,
-                        onSearchQueryChange = scope.onSearchQueryChange,
-                        onClearSearch = scope.onClearSearch,
-                        onSearchFocusChanged = scope.onSearchFocusChanged,
-                        onOpenSettings = scope.onOpenSettings,
-                        onOpenHike = scope.onOpenHike,
-                        onRequestDelete = {},
-                        onConfirmDelete = {},
-                        onCancelDelete = {}
-                    )
-                }
+                homeContent = { scope -> PreviewHomeContent(scope) }
             )
         }
     }

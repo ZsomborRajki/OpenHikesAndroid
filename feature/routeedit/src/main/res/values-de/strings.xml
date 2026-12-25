@@ -3,7 +3,6 @@
     <string name="route_edit_title">Route bearbeiten</string>
     <string name="route_edit_save">Speichern</string>
     <string name="route_edit_footnote">Ziehe ein Ende der Route, um es abzuschneiden, oder halte die Linie auf der Karte und ziehe sie auf einen anderen Weg. Das Original bleibt erhalten.</string>
-    <string name="route_edit_loading">Route wird vermessen …</string>
     <string name="route_edit_stat_distance">Distanz</string>
     <string name="route_edit_stat_stretch">Teilstück</string>
     <string name="route_edit_stat_duration">Dauer</string>

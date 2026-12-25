@@ -40,6 +40,7 @@ const val OPENHIKES_KEPT_MAX_ZOOM = 15
  * The OpenHikes maps share two sources, the basemap and its extras, whatever palette draws them.
  * They are kept up to [maximumKeptZoom], the deepest zoom the OpenHikes server serves: deeper zooms
  * are drawn from those tiles, online and offline alike, so no kept tile is one the map never reads.
+ * The squares of Hiking Routes and the terrain relief are not kept.
  */
 enum class KeptTileSource(val storageName: String, val maximumKeptZoom: Int) {
     OPENHIKES_BASEMAP(storageName = "openhikes-basemap", maximumKeptZoom = OPENHIKES_KEPT_MAX_ZOOM),

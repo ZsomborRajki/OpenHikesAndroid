@@ -184,7 +184,8 @@ class HikeCommonsPhotoConsentRecoveryTest {
             context = context,
             ioDispatcher = dispatcher,
             applicationScope = CoroutineScope(dispatcher + job),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = TestClock()
         )
         return createPipeline(dispatcher, store)
     }
@@ -194,9 +195,10 @@ class HikeCommonsPhotoConsentRecoveryTest {
         dataStore: DataStore<UserPreferences>
     ): Pair<UserSettingsRepository, HikeCommonsPhotoSearch> {
         val repo = OfflineFirstUserSettingsRepository(
-            OpenHikesPreferencesDataSource(dataStore),
+            OpenHikesPreferencesDataSource(dataStore, TestClock()),
             dispatcher,
-            RegionalUnitsSource(flowOf(RegionalUnits()))
+            RegionalUnitsSource(flowOf(RegionalUnits())),
+            DarkModeAtLaunch { false }
         )
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
         if (::photosDir.isInitialized) photosDir.deleteRecursively()

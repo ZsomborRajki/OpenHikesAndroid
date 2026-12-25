@@ -27,11 +27,9 @@
     <string name="recording_stat_duration">Duração</string>
     <string name="recording_stat_moving_time">Tempo em Movimento</string>
     <string name="recording_stat_climb">Ganho de Elevação</string>
-    <string name="recording_stat_descent">Perda de Elevação</string>
     <string name="recording_stat_avg_speed">Vel. Média</string>
     <string name="recording_stat_current_speed">Velocidade Atual</string>
     <string name="recording_stat_accuracy">Precisão do GPS</string>
-    <string name="recording_stat_points">Pontos</string>
     <string name="recording_recovery_resumed_title">Gravação retomada após reiniciar</string>
     <string name="recording_recovery_resumed_body">O diário da sua trilha em andamento foi restaurado automaticamente.</string>
     <string name="recording_recovery_decision_title">Gravação inacabada encontrada</string>

@@ -11,6 +11,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * Coordinates one-shot entry actions when entering the recording screen from map controls,
  * home screen widgets, launcher shortcuts, Assistant links, or the Quick Settings tile.
  *
+ * A Start waits here for the recording screen, which takes it once ([consumeAutoStartRequest]). The
+ * map's own buttons leave one only when Android has to be asked about location first, which that
+ * screen does; otherwise they start the recorder themselves. Whoever leaves one whose screen may never
+ * come takes it back ([withdrawAutoStart]), or a link that opens the screen later would start it.
+ *
  * Two kinds of Stop arrive here. [requestStopPrompt] comes from a trusted surface (the Quick
  * Settings tile) and behaves exactly like the screen's own Stop button, ending a recording with
  * nothing in it at once. [requestStopQuestion] comes from an exported `openhikes://` link that any
@@ -28,20 +33,26 @@ class RecordingEntryCoordinator @Inject constructor() {
     val pendingStopQuestion: StateFlow<Boolean> = pendingStopQuestionState.asStateFlow()
 
     @Volatile
-    private var pendingAutoStartSeed: RecordingSeed? = null
+    private var pendingAutoStartRequest: RecordingAutoStart? = null
 
-    fun requestAutoStart(carrying: RecordingSeed? = null) {
-        pendingAutoStartSeed = carrying
+    /** Takes the place of one still pending. The answer names this one, for [withdrawAutoStart]. */
+    fun requestAutoStart(carrying: RecordingSeed? = null): RecordingAutoStart {
+        val request = RecordingAutoStart(seed = carrying)
+        pendingAutoStartRequest = request
         pendingAutoStartState.value = true
+        return request
     }
-
-    fun consumeAutoStart(): Boolean = consumeAutoStartRequest() != null
 
     /** Takes the pending auto-start, with the seed it carries, or `null` when none is pending. */
     fun consumeAutoStartRequest(): RecordingAutoStart? {
         if (!pendingAutoStartState.value) return null
         pendingAutoStartState.value = false
-        return RecordingAutoStart(seed = pendingAutoStartSeed).also { pendingAutoStartSeed = null }
+        return pendingAutoStartRequest.also { pendingAutoStartRequest = null }
+    }
+
+    /** Takes [request] back. One already taken, or replaced by another surface's, changes nothing. */
+    fun withdrawAutoStart(request: RecordingAutoStart) {
+        if (pendingAutoStartRequest === request) consumeAutoStartRequest()
     }
 
     fun requestStopPrompt() {
@@ -69,5 +80,5 @@ class RecordingEntryCoordinator @Inject constructor() {
     }
 }
 
-/** One auto-start request, with what it begins with ([seed] is `null` for an ordinary start). */
-data class RecordingAutoStart(val seed: RecordingSeed?)
+/** One auto-start request, equal to no other, with what it begins with ([seed] is `null` for an ordinary start). */
+class RecordingAutoStart internal constructor(val seed: RecordingSeed?)

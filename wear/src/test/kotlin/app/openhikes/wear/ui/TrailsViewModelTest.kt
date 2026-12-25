@@ -24,6 +24,7 @@ import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.FakeRecordingServiceStarter
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.FakeWatchLocationSource
 import app.openhikes.wear.record.InMemoryWatchJournalStore
 import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
@@ -32,8 +33,10 @@ import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.surfaces.FakeInterruptedHikeSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.WatchSurfacesSync
+import app.openhikes.wear.trail.InMemoryWatchMapPictureStore
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.METERS_PER_DEGREE
+import app.openhikes.wear.trail.WatchTrailMapRepository
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
@@ -117,6 +120,7 @@ class TrailsViewModelTest {
 
                 override fun stop() = Unit
             },
+            junctionWarnings = { flowOf(true) },
             clock = hikeClock,
             scope = backgroundScope
         )
@@ -129,23 +133,37 @@ class TrailsViewModelTest {
             phone = mirror,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
             scope = backgroundScope
         )
         val ongoing = object : OngoingRecordingSurface {
-            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
 
             override fun hide() = Unit
         }
-        val surfaces = WatchSurfacesSync(mirror, recorder.state, ongoing, interrupted, {}, backgroundScope)
+        val units = FakeWatchDistanceUnitSource()
+        val surfaces = WatchSurfacesSync(mirror, recorder.state, ongoing, interrupted, units, {}, backgroundScope)
         surfaces.start()
         // What the app's start does with a walk kept for the phone: it reads the journal, no more.
         recorder.load()
         runCurrent()
-        return TrailsViewModel(trails, follow, location, mirror, recorder, sender, surfaces)
+        val maps = WatchTrailMapRepository(phone, InMemoryWatchMapPictureStore(), trails, { false }, backgroundScope)
+        return TrailsViewModel(trails, maps, follow, location, mirror, recorder, sender, surfaces)
+    }
+
+    /** Opening the app is an ask for the pictures a kept trail still lacks. */
+    @Test
+    fun openingTheAppAsksThePhoneForTheMapOfAKeptTrail() = runTest {
+        trailStore.stored = WatchTrailShelf().accept(watchTrail(), nowEpochMillis = 1L).first
+        val viewModel = process()
+        assertThat(phone.sent).doesNotContain(WatchLinkPaths.TRAIL_MAP_REQUEST)
+
+        viewModel.onShown()
+        runCurrent()
+
+        assertThat(phone.sent).contains(WatchLinkPaths.TRAIL_MAP_REQUEST)
     }
 
     @Test

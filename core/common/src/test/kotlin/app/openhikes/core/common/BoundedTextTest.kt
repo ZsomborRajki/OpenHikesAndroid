@@ -43,4 +43,18 @@ class BoundedTextTest {
         assertThat(bounded.endsWith("\uD83C")).isFalse()
         assertThat(bounded.endsWith("\uDDE9")).isFalse()
     }
+
+    @Test
+    fun textFitsByItsClustersAndBytesAndNotByItsUnits() {
+        val boot = "\uD83E\uDD7E"
+        assertThat(BoundedText.fits("", TextBound.TITLE)).isTrue()
+        assertThat(BoundedText.fits("a".repeat(127) + " ", TextBound.TITLE)).isTrue()
+        assertThat(BoundedText.fits(boot.repeat(127) + "\n", TextBound.TITLE)).isTrue()
+
+        // One cluster too many, whitespace counted in.
+        assertThat(BoundedText.fits("a".repeat(128) + " ", TextBound.TITLE)).isFalse()
+        assertThat(BoundedText.fits(" ".repeat(129), TextBound.TITLE)).isFalse()
+        // Few enough clusters, but of 8 bytes each.
+        assertThat(BoundedText.fits("\uD83C\uDDE9\uD83C\uDDEA".repeat(65), TextBound.TITLE)).isFalse()
+    }
 }

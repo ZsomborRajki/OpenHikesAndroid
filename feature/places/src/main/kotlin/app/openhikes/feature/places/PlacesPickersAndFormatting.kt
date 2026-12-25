@@ -2,6 +2,7 @@ package app.openhikes.feature.places
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,20 +11,34 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +61,7 @@ import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun TrailPlaceKindPickerRow(
@@ -53,7 +69,9 @@ internal fun TrailPlaceKindPickerRow(
     onSelect: (TrailPlaceSymbol?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showPickerDialog by remember { mutableStateOf(false) }
+    // Retained, not saved: the kinds stay open as the phone is turned, but an edit ends with the process,
+    // and a saved value would open them unasked in the next one.
+    var showPickerDialog by retain { mutableStateOf(false) }
     val selectedLabel = if (selected != null) {
         stringResource(selected.labelRes())
     } else {
@@ -116,19 +134,26 @@ private fun TrailPlaceKindPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.places_field_kind)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                KindOptionRow(
-                    label = stringResource(app.openhikes.core.ui.R.string.place_kind_none),
-                    symbol = null,
-                    isSelected = selected == null,
-                    onClick = { onSelect(null) }
-                )
-                TrailPlaceSymbol.entries.forEach { kind ->
+            val scrollState = rememberScrollState()
+            val selectedRow = remember { BringIntoViewRequester() }
+            LaunchedEffect(selectedRow) {
+                // There is nowhere to scroll to until the kinds are laid out.
+                snapshotFlow { scrollState.viewportSize }.first { it > 0 }
+                selectedRow.bringIntoView()
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .scrollingDialogBody(scrollState, edgeColor = DividerDefaults.color)
+                    .selectableGroup()
+            ) {
+                (listOf(null) + TrailPlaceSymbol.entries).forEach { kind ->
+                    val isSelected = kind == selected
                     KindOptionRow(
-                        label = stringResource(kind.labelRes()),
                         symbol = kind,
-                        isSelected = selected == kind,
-                        onClick = { onSelect(kind) }
+                        isSelected = isSelected,
+                        onClick = { onSelect(kind) },
+                        modifier = if (isSelected) Modifier.bringIntoViewRequester(selectedRow) else Modifier
                     )
                 }
             }
@@ -145,16 +170,20 @@ private fun TrailPlaceKindPickerDialog(
 }
 
 @Composable
-private fun KindOptionRow(label: String, symbol: TrailPlaceSymbol?, isSelected: Boolean, onClick: () -> Unit) {
+private fun KindOptionRow(
+    symbol: TrailPlaceSymbol?,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = PlaceRowMinHeight)
-            .clickable(role = Role.Button, onClick = onClick)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 8.dp)
-            .semantics(mergeDescendants = true) {}
     ) {
         Icon(
             painter = painterResource(symbol.iconRes()),
@@ -163,7 +192,7 @@ private fun KindOptionRow(label: String, symbol: TrailPlaceSymbol?, isSelected: 
             modifier = Modifier.size(20.dp)
         )
         Text(
-            text = label,
+            text = stringResource(symbol?.labelRes() ?: CoreUiR.string.place_kind_none),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
@@ -178,6 +207,21 @@ private fun KindOptionRow(label: String, symbol: TrailPlaceSymbol?, isSelected: 
         }
     }
 }
+
+/**
+ * Scrolls the body of a dialog that may not all fit, in a short window or with large text, while its title
+ * and buttons stay put. A line in [edgeColor] shows at an edge with more beyond it, as in Material's
+ * scrolling dialogs, so that rows cut exactly at that edge still read as more to scroll to. It is only
+ * drawn, so it takes no room and never widens a dialog narrower than its window.
+ */
+internal fun Modifier.scrollingDialogBody(scrollState: ScrollState, edgeColor: Color): Modifier = drawWithContent {
+    drawContent()
+    val line = Size(size.width, DividerDefaults.Thickness.toPx())
+    if (scrollState.canScrollBackward) drawRect(color = edgeColor, size = line)
+    if (scrollState.canScrollForward) {
+        drawRect(color = edgeColor, topLeft = Offset(0f, size.height - line.height), size = line)
+    }
+}.verticalScroll(scrollState)
 
 @Composable
 internal fun PlaceSaveRefusalDialog(onDismiss: () -> Unit) {
@@ -217,6 +261,7 @@ internal fun PlaceShareFailureDialog(onDismiss: () -> Unit) {
 @Composable
 internal fun outageMessage(outage: PlaceSearchOutage): String = when (outage) {
     PlaceSearchOutage.OFFLINE -> stringResource(R.string.places_outage_offline)
+    PlaceSearchOutage.DATA_SAVER -> stringResource(R.string.places_outage_data_saver)
     PlaceSearchOutage.RATE_LIMITED -> stringResource(R.string.places_outage_rate_limited)
     PlaceSearchOutage.UNAVAILABLE -> stringResource(R.string.places_outage_unavailable)
 }

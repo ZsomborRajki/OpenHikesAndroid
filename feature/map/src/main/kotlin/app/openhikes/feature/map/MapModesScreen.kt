@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -19,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.format.mapStyleDisplayName
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SectionSpacing = 14.dp
@@ -41,7 +41,7 @@ fun MapModesRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val previews by viewModel.previews.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     if (!uiState.isLoaded) {
         // Takes the room the screen will, so the sheet around it keeps its size when it comes.
@@ -58,7 +58,7 @@ fun MapModesRoute(
             viewModel.onOfflineMapsOpened()
             onOpenOfflineMaps()
         },
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onDismissSaveError = viewModel::onDismissSaveError,
         onDismissOfflineMapsTip = viewModel::onDismissOfflineMapsTip,
         modifier = modifier

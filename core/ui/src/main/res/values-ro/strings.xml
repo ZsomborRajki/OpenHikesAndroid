@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s la %2$s, la %3$d %% din traseu</string>
     <string name="elevation_chart_hiked">Parcurs</string>
     <string name="elevation_chart_not_hiked">Neparcurs</string>
+    <string name="elevation_chart_grade_range">Pantă între %1$d și %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Pantă de %1$d %% sau mai mult</string>
     <string name="elevation_placeholder_reading">Se citește altitudinea…</string>
     <string name="elevation_placeholder_empty">Nu există date de altitudine pentru această drumeție</string>
     <string name="hike_segments_section_title">Segmente</string>
@@ -267,6 +269,7 @@
     <string name="place_filter_save_failed_single">„%1$s” nu a putut fi salvat. Verificați spațiul disponibil și reîncercați.</string>
     <string name="place_filter_save_failed_multiple">Modificările nu au putut fi salvate. Reîncercați.</string>
     <string name="place_share_failed">Acest loc nu a putut fi trimis.</string>
+    <string name="place_search_data_saver">Economizorul de date este activat. Dezactivați Economizorul de date pentru a căuta locuri.</string>
     <string name="place_filter_save_dismiss">Închideți</string>
     <string name="place_filter_save_try_again">Reîncercați</string>
     <string name="community_listing_route_not_loaded">Rută neîncărcată</string>
@@ -280,4 +283,9 @@
     <string name="location_off_title">Locația este dezactivată</string>
     <string name="location_off_body">Drumeția continuă automat imediat ce locația este activată din nou. Tot ce s-a înregistrat până acum se păstrează.</string>
     <string name="location_off_turn_on">Activați locația</string>
+    <string name="community_photos_retry_failed">Unele poze nu au putut fi adăugate. Încercați să le adăugați din nou.</string>
+    <string name="route_shape_loop">Circuit</string>
+    <string name="route_shape_out_and_back">Dus-întors</string>
+    <string name="route_shape_point_to_point">Între două puncte</string>
+    <string name="library_unavailable_notice">OpenHikes nu a putut deschide drumețiile salvate. Drumețiile salvate au rămas neatinse.</string>
 </resources>

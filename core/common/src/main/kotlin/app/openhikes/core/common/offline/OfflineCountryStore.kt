@@ -1,13 +1,14 @@
 package app.openhikes.core.common.offline
 
+import app.openhikes.core.common.storage.syncDirectory
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineCountryManifest
 import app.openhikes.core.model.PendingCountryDownload
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -26,8 +27,20 @@ sealed interface OfflineStoreList<out T> {
  * Atomic file store managing downloaded country PMTiles archives, staging files, and the device's
  * atomic ownership index (`index.json`), pending transfer log (`pending.json`), and cached catalog
  * (`manifest.json`) under `noBackupFilesDir/OfflineCountries`.
+ *
+ * An archive is on the disk before the index names it, and the index before what it no longer names is
+ * deleted: each archive is synced where it is staged ([syncStaged]), and the folder once the archives
+ * are in place ([install]) and once the index is ([writeInstalled]). Otherwise a phone that loses power
+ * soon after an update can come back with the new build listed, its files empty, and the earlier build
+ * gone. The other two lists may come back as they were before their last write, which loses no map.
  */
-class OfflineCountryStore(val directory: File) {
+@Suppress("TooManyFunctions") // A reader and a writer for each list, and one per step of an archive.
+class OfflineCountryStore(
+    val directory: File,
+    private val syncFile: (File) -> Unit = ::syncToDisk,
+    private val syncDirectory: (File) -> Unit = ::syncDirectory,
+    private val usableBytes: (File) -> Long = File::getUsableSpace
+) {
     val stagingDirectory: File = File(directory, STAGING_DIR_NAME)
     val indexFile: File = File(directory, INDEX_FILE_NAME)
     val pendingFile: File = File(directory, PENDING_FILE_NAME)
@@ -49,6 +62,7 @@ class OfflineCountryStore(val directory: File) {
         prepare()
         val sorted = records.sortedBy { it.country.id }
         writeAtomically(indexFile, OfflineCountryManifestParser.encodeRecords(sorted))
+        syncDirectory(directory)
     }
 
     fun readPending(): OfflineStoreList<PendingCountryDownload> {
@@ -101,8 +115,24 @@ class OfflineCountryStore(val directory: File) {
     }
 
     /**
-     * Moves verified staged [files] into place all-or-nothing. If any move fails, every file moved
-     * earlier in the batch is moved back to [stagingDirectory] before rethrowing.
+     * Puts the verified staged [file] on the disk, so that it may be installed. Returns `false` where the
+     * disk refuses, as when it is full. The file is deleted then: the disk tells of bytes it lost only
+     * once, so a second sync could pass, and a digest check can read them from memory.
+     */
+    fun syncStaged(file: OfflineCountryFile): Boolean {
+        val staged = stagedFileFor(file)
+        return try {
+            syncFile(staged)
+            true
+        } catch (_: IOException) {
+            staged.delete()
+            false
+        }
+    }
+
+    /**
+     * Moves verified and synced ([syncStaged]) staged [files] into place all-or-nothing. If any move
+     * fails, every file moved earlier in the batch is moved back to [stagingDirectory] before rethrowing.
      */
     fun install(files: List<OfflineCountryFile>) {
         prepare()
@@ -121,6 +151,7 @@ class OfflineCountryStore(val directory: File) {
             unstage(moved)
             throw ex
         }
+        syncDirectory(directory)
     }
 
     /**
@@ -170,17 +201,33 @@ class OfflineCountryStore(val directory: File) {
         sweepFolder(stagingDirectory, keptStaged)
     }
 
-    fun availableBytes(): Long? {
-        if (!directory.exists()) {
-            runCatching { ensureDirectory(directory) }
-        }
-        val usable = directory.usableSpace
-        return usable.takeIf { it > 0L }
+    /** Whether a download that has [byteCount] bytes to write may start. */
+    fun hasRoomToStart(byteCount: Long): Boolean = hasRoomFor(byteCount, SPARE_BYTES)
+
+    /** Whether a download of [files] under way may go on: what they still lack fits, if they lack anything. */
+    fun hasRoomToGoOn(files: List<OfflineCountryFile>): Boolean {
+        val bytesToWrite = files.filterNot { stagedFileFor(it).length() == it.byteCount }
+            .sumOf { (it.byteCount - partialFileFor(it).length()).coerceAtLeast(0L) }
+        return bytesToWrite == 0L || hasRoomFor(bytesToWrite, SPARE_BYTES_UNDER_WAY)
+    }
+
+    /** Where the folder cannot be made there is nothing to ask, and the write itself has to tell. */
+    private fun hasRoomFor(byteCount: Long, spareBytes: Long): Boolean {
+        runCatching { ensureDirectory(directory) }
+        return !directory.isDirectory || usableBytes(directory) >= byteCount + spareBytes
     }
 
     companion object {
         const val DIRECTORY_NAME = "OfflineCountries"
+
+        /** What a download leaves free on the phone, or it does not start. */
         const val SPARE_BYTES = 500L * 1024L * 1024L
+
+        /**
+         * What a download under way leaves free, or it goes no further. Less than [SPARE_BYTES], so one
+         * that just fit when it started is not stopped by the little the phone wrote meanwhile.
+         */
+        const val SPARE_BYTES_UNDER_WAY = SPARE_BYTES / 2
         private const val STAGING_DIR_NAME = "Staging"
         private const val INDEX_FILE_NAME = "index.json"
         private const val PENDING_FILE_NAME = "pending.json"
@@ -215,18 +262,17 @@ private fun writeAtomically(target: File, content: String) {
     moveReplacing(tmp, target)
 }
 
+/** Only ever renames, both being in the store's own folder: a copy would not be synced. */
 private fun moveReplacing(source: File, target: File) {
-    try {
-        Files.move(
-            source.toPath(),
-            target.toPath(),
-            StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE
-        )
-    } catch (_: AtomicMoveNotSupportedException) {
-        Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-    }
+    Files.move(
+        source.toPath(),
+        target.toPath(),
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.ATOMIC_MOVE
+    )
 }
+
+private fun syncToDisk(file: File) = FileInputStream(file).use { it.fd.sync() }
 
 private fun ensureDirectory(dir: File) {
     if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {

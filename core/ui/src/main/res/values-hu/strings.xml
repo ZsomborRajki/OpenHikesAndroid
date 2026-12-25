@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s itt: %2$s, az útvonal %3$d%%-ánál</string>
     <string name="elevation_chart_hiked">Bejárva</string>
     <string name="elevation_chart_not_hiked">Nincs bejárva</string>
+    <string name="elevation_chart_grade_range">Meredekség %1$d és %2$d%% között</string>
+    <string name="elevation_chart_grade_or_more">Meredekség legalább %1$d%%</string>
     <string name="elevation_placeholder_reading">Magasság beolvasása…</string>
     <string name="elevation_placeholder_empty">Ehhez a túrához nincsenek magassági adatok</string>
     <string name="hike_segments_section_title">Szegmensek</string>
@@ -263,6 +265,7 @@
     <string name="place_filter_save_failed_single">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="place_filter_save_failed_multiple">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
     <string name="place_share_failed">Nem sikerült megosztani ezt a helyet.</string>
+    <string name="place_search_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. Kapcsolja ki az Adatforgalom-csökkentőt a helyek kereséséhez.</string>
     <string name="place_filter_save_dismiss">Bezárás</string>
     <string name="place_filter_save_try_again">Újrapróbálkozás</string>
     <string name="community_listing_route_not_loaded">Útvonal nincs betöltve</string>
@@ -276,4 +279,9 @@
     <string name="location_off_title">A Tartózkodási hely ki van kapcsolva</string>
     <string name="location_off_body">A túra magától folytatódik, amint a Tartózkodási hely újra be van kapcsolva. Minden eddigi megmarad.</string>
     <string name="location_off_turn_on">Tartózkodási hely bekapcsolása</string>
+    <string name="community_photos_retry_failed">Néhány fotót nem sikerült hozzáadni. Próbálja újra hozzáadni őket.</string>
+    <string name="route_shape_loop">Körtúra</string>
+    <string name="route_shape_out_and_back">Oda-vissza</string>
+    <string name="route_shape_point_to_point">Pontból pontba</string>
+    <string name="library_unavailable_notice">Az OpenHikes nem tudta megnyitni a mentett túráit. A mentett túrák érintetlenek maradtak.</string>
 </resources>

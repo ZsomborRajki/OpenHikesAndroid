@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceAroundEntry
@@ -66,7 +67,7 @@ internal fun PlaceAroundCardOverlay(
     val subtitle = placeAroundCardSubtitle(row = row, isOnHike = isOnHike, distanceUnit = distanceUnit)
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.mapSheetSurface,
         modifier = modifier
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PLACES_AROUND_CARD)
@@ -177,13 +178,16 @@ private fun PlaceAroundCardCloseButton(onClose: () -> Unit) {
 
 @Composable
 private fun PlaceAroundCardActionsRow(isOnHike: Boolean, onAdd: () -> Unit, onShare: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         if (!isOnHike) {
             Button(
                 onClick = onAdd,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = PlaceRowMinHeight)
                     .testTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD)
             ) {
                 Icon(
@@ -200,7 +204,6 @@ private fun PlaceAroundCardActionsRow(isOnHike: Boolean, onAdd: () -> Unit, onSh
             onClick = onShare,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE)
         ) {
             Icon(
@@ -217,20 +220,21 @@ private fun PlaceAroundCardActionsRow(isOnHike: Boolean, onAdd: () -> Unit, onSh
 
 /**
  * Shared selectable list row with immediate `+` Add action or added checkmark used by both
- * *Places Around Trail* and *Places Nearby*.
+ * *Places Around Trail* and *Places Nearby*. The row a place was opened from is found again through
+ * [listReturn] once its card closes.
  */
 @Composable
 internal fun TrailPlaceAroundListRow(
     entry: TrailPlaceAroundEntry,
     distanceUnit: DistanceUnit,
+    listReturn: PlaceListReturn,
     onOpen: () -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     overrideDistanceMeters: Double? = entry.row.anchor?.distanceAlongRouteMeters
 ) {
-    val displayName = entry.row.place.rememberDisplayName()
-    val addDescription = stringResource(R.string.places_action_add_named, displayName)
     val addedDescription = stringResource(R.string.places_on_this_hike)
+    val rowReturn = rememberPlaceRowReturn(entry.rowKey, listReturn)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -241,10 +245,14 @@ internal fun TrailPlaceAroundListRow(
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
     ) {
         Surface(
-            onClick = onOpen,
+            onClick = {
+                rowReturn.opening()
+                onOpen()
+            },
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .weight(1f)
+                .then(rowReturn.modifier)
                 .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .semantics(mergeDescendants = true) {}
                 .testTag(OpenHikesTestTags.TRAIL_PLACE_ROW)
@@ -268,22 +276,28 @@ internal fun TrailPlaceAroundListRow(
                     .testTag(OpenHikesTestTags.PLACES_AROUND_ADDED)
             )
         } else {
-            IconButton(
-                onClick = onAdd,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = PlaceRowMinHeight, minHeight = PlaceRowMinHeight)
-                    .semantics {
-                        contentDescription = addDescription
-                        role = Role.Button
-                    }
-                    .testTag(OpenHikesTestTags.PLACES_AROUND_ADD)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.AddCircle),
-                    contentDescription = addDescription,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
+            PlaceAddButton(displayName = entry.row.place.rememberDisplayName(), onAdd = onAdd)
         }
+    }
+}
+
+@Composable
+private fun PlaceAddButton(displayName: String, onAdd: () -> Unit) {
+    val addDescription = stringResource(R.string.places_action_add_named, displayName)
+    IconButton(
+        onClick = onAdd,
+        modifier = Modifier
+            .defaultMinSize(minWidth = PlaceRowMinHeight, minHeight = PlaceRowMinHeight)
+            .semantics {
+                contentDescription = addDescription
+                role = Role.Button
+            }
+            .testTag(OpenHikesTestTags.PLACES_AROUND_ADD)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.AddCircle),
+            contentDescription = addDescription,
+            tint = MaterialTheme.colorScheme.primary
+        )
     }
 }

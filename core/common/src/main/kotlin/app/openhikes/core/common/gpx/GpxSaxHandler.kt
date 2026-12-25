@@ -1,5 +1,6 @@
 package app.openhikes.core.common.gpx
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.model.PlausibleTimestamp
 import app.openhikes.core.model.TrailPlaceOsm
 import java.time.Instant
@@ -18,14 +19,31 @@ internal data class ContainerWords(
     var comment: String? = null
 )
 
+/** What a file says of itself, rather than of a track in it. */
+internal data class FileWords(
+    var name: String? = null,
+    var description: String? = null,
+    var author: String? = null,
+    var keywords: String? = null,
+    var timeEpochMillis: Long? = null
+)
+
 internal data class ParsedSegment(val containerIndex: Int, val points: MutableList<RawGpxPoint> = mutableListOf())
 
 internal class ParsedGpxDocument {
-    var metadataName: String? = null
-    var metadataDescription: String? = null
-    var metadataAuthor: String? = null
-    var metadataKeywords: String? = null
-    var metadataTimeEpochMillis: Long? = null
+    /** The words under `<metadata>`, where GPX 1.1 has them, or `null` in a file without one. */
+    var metadataWords: FileWords? = null
+
+    /** The words directly under `<gpx>`, where GPX 1.0, which has no `<metadata>`, has them. */
+    val rootWords = FileWords()
+
+    /**
+     * The file's own words. A file with a `<metadata>` is read from it alone, as on iOS, whichever of
+     * the two comes first and whatever it leaves out, even all of them: GPX 1.1 has no place for words
+     * under the root, so they never fill in for the file's own.
+     */
+    val fileWords: FileWords get() = metadataWords ?: rootWords
+
     val trackWords = HashMap<Int, ContainerWords>()
     val routeWords = HashMap<Int, ContainerWords>()
     val trackSegments = ArrayList<ParsedSegment>()
@@ -131,6 +149,9 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
 
     private fun dispatchStartElement(element: String, attributes: Attributes?) {
         when (element) {
+            ELEM_METADATA -> if (isPath(ELEM_GPX, ELEM_METADATA)) {
+                document.metadataWords = document.metadataWords ?: FileWords()
+            }
             ELEM_TRACK -> if (isPath(ELEM_GPX, ELEM_TRACK)) {
                 currentTrackIndex += 1
                 hasOpenTrackSegment = false
@@ -164,7 +185,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
                 if (point.firstHttpsLinkHref == null && trimmed.startsWith("https://")) {
                     point.firstHttpsLinkHref = trimmed
                 }
-                if (point.firstRelativeLinkHref == null && !URI_SCHEME.containsMatchIn(trimmed)) {
+                if (point.firstRelativeLinkHref == null && !ArchivePath.isUri(trimmed)) {
                     point.firstRelativeLinkHref = trimmed
                 }
             }
@@ -213,16 +234,26 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
 
     private fun applyElementValue(element: String, value: String) {
         when {
-            isPath(ELEM_GPX, ELEM_METADATA, ELEM_NAME) -> document.metadataName = value
-            isPath(ELEM_GPX, ELEM_METADATA, ELEM_DESCRIPTION) -> document.metadataDescription = value
-            isPath(ELEM_GPX, ELEM_METADATA, ELEM_AUTHOR, ELEM_NAME) -> document.metadataAuthor = value
-            isPath(ELEM_GPX, ELEM_METADATA, ELEM_KEYWORDS) -> document.metadataKeywords = value
-            isPath(ELEM_GPX, ELEM_METADATA, ELEM_TIME) ->
-                document.metadataTimeEpochMillis =
-                    PlausibleTimestamp.validated(parseIsoTimestamp(value), nowEpochMillis)
             element == ELEM_TRACK_POINT || element == ELEM_ROUTE_POINT || element == ELEM_WAYPOINT ->
                 finishPoint(element)
+            isPath(ELEM_GPX, ELEM_METADATA, element) ->
+                document.metadataWords?.let { words -> applyFileWord(words, element, value) }
+            isPath(ELEM_GPX, ELEM_METADATA, ELEM_AUTHOR, ELEM_NAME) -> document.metadataWords?.author = value
+            // GPX 1.0's `<author>` is the name itself; 1.1's only holds elements.
+            isPath(ELEM_GPX, ELEM_AUTHOR) -> document.rootWords.author = value
+            isPath(ELEM_GPX, element) -> applyFileWord(document.rootWords, element, value)
             else -> applyContainerWord(element, value)
+        }
+    }
+
+    /** Every word but `<author>`, which the two versions of GPX write differently. */
+    private fun applyFileWord(words: FileWords, element: String, value: String) {
+        when (element) {
+            ELEM_NAME -> words.name = value
+            ELEM_DESCRIPTION -> words.description = value
+            ELEM_KEYWORDS -> words.keywords = value
+            ELEM_TIME ->
+                words.timeEpochMillis = PlausibleTimestamp.validated(parseIsoTimestamp(value), nowEpochMillis)
         }
     }
 
@@ -338,7 +369,6 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
         private const val ELEM_ELEVATION = "ele"
         private const val ELEM_TIME = "time"
         private const val ELEM_SYMBOL = "sym"
-        private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
         internal fun parseIsoTimestamp(raw: String): Long? {
             val trimmed = raw.trim()

@@ -71,25 +71,4 @@ class HikeSearch {
         }
 
     private data class InputKey(val id: HikeId, val displayTitle: String)
-
-    companion object {
-        /**
-         * Pure ranking of [hikes] matching [query] by [HikeSummary.displayTitle] using
-         * [HikeNameMatch].
-         */
-        fun rankHikes(
-            hikes: List<HikeSummary>,
-            query: String,
-            locale: Locale = Locale.getDefault()
-        ): List<HikeSummary> {
-            val trimmed = query.trim()
-            if (trimmed.isEmpty() || hikes.isEmpty()) return emptyList()
-            val indices = HikeNameMatch.rankedIndices(
-                names = hikes.map { it.displayTitle },
-                query = trimmed,
-                locale = locale
-            )
-            return indices.map { hikes[it] }
-        }
-    }
 }

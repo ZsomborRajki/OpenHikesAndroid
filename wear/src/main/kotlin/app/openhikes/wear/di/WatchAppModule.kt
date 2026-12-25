@@ -21,12 +21,17 @@ import app.openhikes.wear.complication.ComplicationRefresher
 import app.openhikes.wear.complication.ElapsedTimer
 import app.openhikes.wear.complication.SystemComplicationRefresher
 import app.openhikes.wear.follow.FollowServiceStarter
+import app.openhikes.wear.follow.PhoneJunctionWarningsSwitch
 import app.openhikes.wear.follow.PlatformWatchLocationSource
+import app.openhikes.wear.follow.SensorWatchCompass
 import app.openhikes.wear.follow.SystemFollowServiceStarter
 import app.openhikes.wear.follow.VibratorWristTapper
+import app.openhikes.wear.follow.WatchCompass
+import app.openhikes.wear.follow.WatchJunctionWarningsSwitch
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
+import app.openhikes.wear.record.DiskWatchStorage
 import app.openhikes.wear.record.FileWatchJournalStore
 import app.openhikes.wear.record.FileWatchWalkOutbox
 import app.openhikes.wear.record.PhoneAutoPauseSwitch
@@ -39,6 +44,7 @@ import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
 import app.openhikes.wear.record.WatchAutoPauseSwitch
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchJournalStore
+import app.openhikes.wear.record.WatchStorage
 import app.openhikes.wear.record.WatchWalkBackgroundRetrier
 import app.openhikes.wear.record.WatchWalkRetryAttempt
 import app.openhikes.wear.record.WorkManagerWatchWalkRetryScheduler
@@ -48,8 +54,10 @@ import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher
 import app.openhikes.wear.tile.SystemTileRefresher
+import app.openhikes.wear.trail.FileWatchMapPictureStore
 import app.openhikes.wear.trail.FileWatchTrailStore
 import app.openhikes.wear.trail.TrailLinkReceiver
+import app.openhikes.wear.trail.WatchMapPictureStore
 import app.openhikes.wear.trail.WatchTrailStore
 import dagger.Binds
 import dagger.Module
@@ -153,11 +161,19 @@ interface WatchSurfacesModule {
     @Binds
     @IntoSet
     fun bindAutoPauseSwitchReceiver(impl: PhoneAutoPauseSwitch): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindJunctionWarningsSwitchReceiver(impl: PhoneJunctionWarningsSwitch): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindDistanceUnitReceiver(impl: PhoneDistanceUnitSource): WearableLinkReceiver
 }
 
 /**
- * Following a trail on the watch: where its trails are kept, its location, the wrist taps, and
- * the foreground service.
+ * Following a trail on the watch: where its trails and their map pictures are kept, its location and
+ * compass, the wrist taps and whether there are any, and the foreground service.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -166,10 +182,19 @@ interface WatchFollowModule {
     fun bindTrailStore(impl: FileWatchTrailStore): WatchTrailStore
 
     @Binds
+    fun bindMapPictureStore(impl: FileWatchMapPictureStore): WatchMapPictureStore
+
+    @Binds
+    fun bindCompass(impl: SensorWatchCompass): WatchCompass
+
+    @Binds
     fun bindLocationSource(impl: PlatformWatchLocationSource): WatchLocationSource
 
     @Binds
     fun bindWristTapper(impl: VibratorWristTapper): WristTapper
+
+    @Binds
+    fun bindJunctionWarningsSwitch(impl: PhoneJunctionWarningsSwitch): WatchJunctionWarningsSwitch
 
     @Binds
     fun bindFollowServiceStarter(impl: SystemFollowServiceStarter): FollowServiceStarter
@@ -177,7 +202,7 @@ interface WatchFollowModule {
 
 /**
  * Recording a hike on the watch alone: its journal, the walks kept for the phone, their background
- * retry and the recording check their unasked sends wait on, the unit its figures are shown in,
+ * retry and the recording check their unasked sends wait on, the unit every figure is shown in,
  * whether it pauses by itself, the wrist taps that confirm it, and the foreground service.
  */
 @Module
@@ -185,6 +210,9 @@ interface WatchFollowModule {
 interface WatchRecordModule {
     @Binds
     fun bindJournalStore(impl: FileWatchJournalStore): WatchJournalStore
+
+    @Binds
+    fun bindStorage(impl: DiskWatchStorage): WatchStorage
 
     @Binds
     fun bindWalkOutbox(impl: FileWatchWalkOutbox): WatchWalkOutbox

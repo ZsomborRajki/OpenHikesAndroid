@@ -40,7 +40,6 @@
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Vandring</string>
     <string name="walk_share_editor_title">Dela vandring</string>
-    <string name="walk_share_send_label">Dela</string>
     <string name="walk_share_send_description">Dela vandringskort</string>
     <string name="walk_share_chooser_title">Dela vandringskort</string>
     <string name="walk_share_wordmark">OpenHikes</string>

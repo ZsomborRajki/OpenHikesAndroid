@@ -12,6 +12,7 @@ import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.WatchWalkFixtures
 import java.util.Random
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -105,14 +106,15 @@ internal class WatchWalkSenderFixture {
     fun started(
         testScope: TestScope,
         watchVersion: Long = WATCH_VERSION,
-        scope: CoroutineScope = testScope.backgroundScope
+        scope: CoroutineScope = testScope.backgroundScope,
+        ioDispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
     ): WatchWalkSender = WatchWalkSender(
         link = phone,
         outbox = outbox,
         retryScheduler = retryScheduler(testScope),
         recordingCheck = recordingCheck,
         appVersion = watchVersion,
-        ioDispatcher = UnconfinedTestDispatcher(testScope.testScheduler),
+        ioDispatcher = ioDispatcher,
         scope = scope
     ).also {
         sender = it

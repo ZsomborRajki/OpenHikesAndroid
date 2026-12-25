@@ -1,34 +1,27 @@
 package app.openhikes.feature.weather
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.WeatherRefreshStatus
@@ -52,7 +45,6 @@ internal fun WeatherRefreshNoticeCard(
     snapshot: WeatherSnapshot,
     nowEpochMillis: Long,
     refreshStatus: WeatherRefreshStatus,
-    palette: WeatherSkyPalette,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -71,43 +63,24 @@ internal fun WeatherRefreshNoticeCard(
         isFailed -> stringResource(R.string.weather_retry_button)
         else -> stringResource(R.string.weather_refresh_button)
     }
-    val shape = RoundedCornerShape(WeatherCardCornerRadius)
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(palette.panelSurface, shape)
-            .padding(WeatherCardPadding)
-    ) {
-        WeatherBeside(
-            leading = {
-                WeatherRefreshNoticeStatus(
-                    iconRes = if (isFailed) OpenHikesIcons.CloudOff else OpenHikesIcons.Schedule,
-                    headline = headline,
-                    subtitle = subtitle,
-                    palette = palette
-                )
-            },
-            trailing = {
-                WeatherRefreshActionButton(
-                    label = buttonLabel,
-                    isRefreshing = isRefreshing,
-                    palette = palette,
-                    onClick = onRetry
-                )
-            }
+    WeatherCard(modifier = modifier) {
+        WeatherRefreshNoticeStatus(
+            iconRes = if (isFailed) OpenHikesIcons.CloudOff else OpenHikesIcons.Schedule,
+            headline = headline,
+            subtitle = subtitle
+        )
+        WeatherRefreshActionButton(
+            label = buttonLabel,
+            isRefreshing = isRefreshing,
+            onClick = onRetry,
+            modifier = Modifier.align(Alignment.End)
         )
     }
 }
 
 @Composable
-private fun WeatherRefreshNoticeStatus(
-    @DrawableRes iconRes: Int,
-    headline: String,
-    subtitle: String,
-    palette: WeatherSkyPalette
-) {
+private fun WeatherRefreshNoticeStatus(@DrawableRes iconRes: Int, headline: String, subtitle: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NoticeIconSpacing),
@@ -119,7 +92,7 @@ private fun WeatherRefreshNoticeStatus(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = palette.primaryText,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(NoticeIconSize)
         )
         Column(
@@ -129,13 +102,12 @@ private fun WeatherRefreshNoticeStatus(
             Text(
                 text = headline,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.primaryText
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = palette.quietText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -145,26 +117,18 @@ private fun WeatherRefreshNoticeStatus(
 private fun WeatherRefreshActionButton(
     label: String,
     isRefreshing: Boolean,
-    palette: WeatherSkyPalette,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     FilledTonalButton(
         onClick = onClick,
         enabled = !isRefreshing,
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = palette.panelSurface,
-            contentColor = palette.primaryText,
-            disabledContainerColor = palette.panelSurface,
-            disabledContentColor = palette.primaryText
-        ),
-        modifier = Modifier
-            .defaultMinSize(minWidth = WeatherTouchTarget, minHeight = WeatherTouchTarget)
-            .testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
+        modifier = modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
     ) {
         if (isRefreshing) {
             CircularProgressIndicator(
                 strokeWidth = ButtonProgressStroke,
-                color = palette.primaryText,
+                color = LocalContentColor.current,
                 modifier = Modifier.size(ButtonIconSize)
             )
         } else {

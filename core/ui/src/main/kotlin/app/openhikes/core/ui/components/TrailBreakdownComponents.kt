@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -319,6 +320,20 @@ fun trailSurfacePresentation(surface: TrailSurface): TrailCategoryPresentation =
     )
 }
 
+/** What the grade is called, wherever it is named. */
+@get:StringRes
+internal val TrailDifficulty.nameRes: Int
+    get() = when (this) {
+        TrailDifficulty.HIKING -> R.string.trail_difficulty_hiking
+        TrailDifficulty.MOUNTAIN_HIKING -> R.string.trail_difficulty_mountain_hiking
+        TrailDifficulty.DEMANDING_MOUNTAIN_HIKING -> R.string.trail_difficulty_demanding_mountain_hiking
+        TrailDifficulty.ALPINE_HIKING -> R.string.trail_difficulty_alpine_hiking
+        TrailDifficulty.DEMANDING_ALPINE_HIKING -> R.string.trail_difficulty_demanding_alpine_hiking
+        TrailDifficulty.DIFFICULT_ALPINE_HIKING -> R.string.trail_difficulty_difficult_alpine_hiking
+        TrailDifficulty.UNKNOWN -> R.string.trail_difficulty_unknown
+        TrailDifficulty.UNMAPPED -> R.string.trail_difficulty_unmapped
+    }
+
 @Composable
 fun trailDifficultyPresentation(difficulty: TrailDifficulty): TrailCategoryPresentation {
     val color = difficulty.shade?.let { routeShadeColor(it) } ?: if (difficulty == TrailDifficulty.UNMAPPED) {
@@ -328,42 +343,42 @@ fun trailDifficultyPresentation(difficulty: TrailDifficulty): TrailCategoryPrese
     }
     return when (difficulty) {
         TrailDifficulty.HIKING -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_hiking),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_hiking_summary),
             color = color
         )
         TrailDifficulty.MOUNTAIN_HIKING -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_mountain_hiking),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_mountain_hiking_summary),
             color = color
         )
         TrailDifficulty.DEMANDING_MOUNTAIN_HIKING -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_demanding_mountain_hiking),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_demanding_mountain_hiking_summary),
             color = color
         )
         TrailDifficulty.ALPINE_HIKING -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_alpine_hiking),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_alpine_hiking_summary),
             color = color
         )
         TrailDifficulty.DEMANDING_ALPINE_HIKING -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_demanding_alpine_hiking),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_demanding_alpine_hiking_summary),
             color = color
         )
         TrailDifficulty.DIFFICULT_ALPINE_HIKING -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_difficult_alpine_hiking),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_difficult_alpine_hiking_summary),
             color = color
         )
         TrailDifficulty.UNKNOWN -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_unknown),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_unknown_summary),
             color = color
         )
         TrailDifficulty.UNMAPPED -> TrailCategoryPresentation(
-            displayName = stringResource(R.string.trail_difficulty_unmapped),
+            displayName = stringResource(difficulty.nameRes),
             summary = stringResource(R.string.trail_difficulty_unmapped_summary),
             color = color
         )

@@ -46,6 +46,7 @@ import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.File
 
@@ -79,7 +80,8 @@ fun AddHikePlaceRoute(
         onSetBusy = viewModel::onSetStagingPhoto,
         onStageCameraPhoto = viewModel::onStageCameraPhoto,
         onCameraCaptureFailed = viewModel::onStageCameraCaptureFailed,
-        onStageLibraryPhotos = viewModel::onStageLibraryPhotos
+        onStageLibraryPhotos = viewModel::onStageLibraryPhotos,
+        onLibraryPickerUnavailable = viewModel::onLibraryPickerUnavailable
     )
 
     LaunchedEffect(uiState.addedPlaceId) {
@@ -132,7 +134,8 @@ private fun rememberPlacePhotoStagingLaunchers(
     onSetBusy: (Boolean) -> Unit,
     onStageCameraPhoto: (ByteArray, Long?) -> Unit,
     onCameraCaptureFailed: () -> Unit,
-    onStageLibraryPhotos: (List<String>) -> Unit
+    onStageLibraryPhotos: (List<String>) -> Unit,
+    onLibraryPickerUnavailable: () -> Unit
 ): PlacePhotoStagingLaunchers {
     val onTakePhoto = rememberPlaceCameraStagingAction(
         onSetBusy = onSetBusy,
@@ -141,7 +144,11 @@ private fun rememberPlacePhotoStagingLaunchers(
         ownerKey = ownerKey,
         tempStore = tempStore
     )
-    val onAddPhotos = rememberPlaceLibraryStagingAction(onSetBusy, onStageLibraryPhotos)
+    val onAddPhotos = rememberPlaceLibraryStagingAction(
+        onSetBusy = onSetBusy,
+        onStageLibraryPhotos = onStageLibraryPhotos,
+        onPickerUnavailable = onLibraryPickerUnavailable
+    )
     return PlacePhotoStagingLaunchers(onTakePhoto = onTakePhoto, onAddPhotos = onAddPhotos)
 }
 
@@ -181,7 +188,8 @@ internal fun rememberPlaceCameraStagingAction(
 @Composable
 private fun rememberPlaceLibraryStagingAction(
     onSetBusy: (Boolean) -> Unit,
-    onStageLibraryPhotos: (List<String>) -> Unit
+    onStageLibraryPhotos: (List<String>) -> Unit,
+    onPickerUnavailable: () -> Unit
 ): () -> Unit {
     val libraryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_STAGED_LIBRARY_PICK)
@@ -191,11 +199,10 @@ private fun rememberPlaceLibraryStagingAction(
 
     return {
         onSetBusy(true)
-        runCatching {
-            libraryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }.onFailure {
-            onSetBusy(false)
-        }
+        libraryLauncher.launchPicker(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            onPickerUnavailable
+        )
     }
 }
 
@@ -393,7 +400,6 @@ private fun AddPlaceTopBar(canAdd: Boolean, isSaving: Boolean, onCancel: () -> U
             enabled = canAdd,
             modifier = Modifier
                 .padding(end = SheetHeaderFilledActionEndPadding)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD)
         ) {
             Text(text = stringResource(R.string.places_action_add))

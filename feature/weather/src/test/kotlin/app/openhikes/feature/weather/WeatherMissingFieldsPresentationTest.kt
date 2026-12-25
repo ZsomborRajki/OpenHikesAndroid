@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -60,11 +59,12 @@ class WeatherMissingFieldsPresentationTest {
         composeRule.onNodeWithText("12°").assertIsDisplayed()
         composeRule.onNodeWithText("Conditions unavailable").assertIsDisplayed()
 
-        listOf(
-            "Clear", "Overcast", "Feels like", "UV index", "Humidity", "Dew point",
-            "Visibility", "Cloud cover", "Pressure", "Precipitation", "Wind",
-            "Next hours", "Next days", "Daylight"
-        ).forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
+        listOf("Clear", "Overcast", "Feels like", "Wind", "UV index", "Visibility", "Daylight").forEach {
+            composeRule.onNodeWithText(it, substring = true, ignoreCase = true).assertDoesNotExist()
+        }
+        composeRule.onNodeWithText("Light remaining").assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY).assertDoesNotExist()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE)
             .performScrollTo()
@@ -109,17 +109,12 @@ class WeatherMissingFieldsPresentationTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("14°").assertIsDisplayed()
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY).assertCountEquals(2)
-        assertMetricTileState("Humidity", "72%")
-        assertMetricTileState("Dew point", "7 degrees Celsius")
-        assertMetricTileState("Pressure", "1,012 hPa")
-        listOf("Feels like", "UV index", "Visibility", "Cloud cover", "Precipitation").forEach {
-            composeRule.onNodeWithContentDescription(it).assertDoesNotExist()
-        }
+        composeRule.onNodeWithText("Feels like", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WIND).assertDoesNotExist()
     }
 
     @Test
-    fun genuineClearCalmReadingDisplaysMeasuredZeroMeasurements() {
+    fun genuineClearCalmReadingDisplaysAMeasuredCalm() {
         val currentSec = 1_750_000_000L
         val payload = """
             {
@@ -142,16 +137,11 @@ class WeatherMissingFieldsPresentationTest {
             WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
         )
 
-        composeRule.onNodeWithText("Clear").assertIsDisplayed()
-        assertMetricTileState("UV index", "0 Low")
+        composeRule.onNodeWithText("Clear · Feels like 18°").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WIND)
             .performScrollTo()
             .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "0 km/h N"))
-        composeRule.onNodeWithText("0 km/h").assertIsDisplayed()
-        composeRule.onNodeWithText("0° N").assertIsDisplayed()
-        assertMetricTileState("Cloud cover", "0%")
-        assertMetricTileState("Precipitation", "0 mm/h")
+            .assertTextContains("0 km/h N")
     }
 
     @Test
@@ -223,12 +213,5 @@ class WeatherMissingFieldsPresentationTest {
                 )
             }
         }
-    }
-
-    private fun assertMetricTileState(contentDescription: String, expectedState: String) {
-        composeRule.onNodeWithContentDescription(contentDescription)
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedState))
     }
 }

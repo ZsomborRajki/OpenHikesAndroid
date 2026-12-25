@@ -13,16 +13,20 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class CountryOutlineLookTest {
+    /** The button teal is too pale over the light map's woods, so its darker neighbor is drawn there. */
+    private val lightMapAccent = OpenHikesLightColorScheme.onSecondaryContainer
+
     @Test
-    fun lightMapOnDarkPhoneTakesTheLightPaletteNotThePhonesPaleGreen() {
+    fun lightMapOnDarkPhoneTakesTheLightPaletteNotThePhonesPaleAccent() {
         val backdrop = mapBackdropFor(MapStyleCatalog.openHikes)
         val forest = OpenHikesCartoLightPalette.forest
 
         // The issue's case: the dark theme's primary over the light map's forest.
-        assertThat(strokeContrast(OpenHikesDarkColorScheme.primary, 1f, forest)).isLessThan(1.1)
+        assertThat(strokeContrast(OpenHikesDarkColorScheme.primary, 1f, forest))
+            .isLessThan(COUNTRY_OUTLINE_MIN_CONTRAST)
 
         val colors = resolveCountryOutlineColors(OpenHikesLightColorScheme, mapIsDark = false, ground = backdrop.ground)
-        assertThat(colors.accent).isEqualTo(OpenHikesLightColorScheme.primary)
+        assertThat(colors.accent).isEqualTo(lightMapAccent)
         assertThat(strokeContrast(colors.accent, 1f, forest)).isAtLeast(COUNTRY_OUTLINE_MIN_CONTRAST)
     }
 
@@ -57,7 +61,7 @@ class CountryOutlineLookTest {
             val mapIsDark = backdrop.chrome == MapChrome.DARK
             val pinned = if (mapIsDark) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
             val colors = resolveCountryOutlineColors(pinned, mapIsDark, backdrop.ground)
-            assertWithMessage(style.id).that(colors.accent).isEqualTo(pinned.primary)
+            assertWithMessage(style.id).that(colors.accent).isIn(listOf(pinned.primary, pinned.onSecondaryContainer))
             assertWithMessage(style.id).that(colors.casing).isEqualTo(pinned.surface)
         }
         assertThat(mapBackdropFor(MapStyleCatalog.openHikesDark).chrome).isEqualTo(MapChrome.DARK)
@@ -75,7 +79,7 @@ class CountryOutlineLookTest {
 
         val faint = lightColorScheme(primary = Color(0xFF9CCB8A), onSurfaceVariant = Color(0xFFB0B8A8))
         val replaced = resolveCountryOutlineColors(faint, mapIsDark = false, ground = ground)
-        assertThat(replaced.accent).isEqualTo(OpenHikesLightColorScheme.primary)
+        assertThat(replaced.accent).isEqualTo(lightMapAccent)
         assertThat(replaced.plain).isEqualTo(OpenHikesLightColorScheme.onSurfaceVariant)
 
         val darkGround = mapBackdropFor(MapStyleCatalog.openHikesDark).ground

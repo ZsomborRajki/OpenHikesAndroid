@@ -14,6 +14,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
@@ -33,8 +34,10 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -66,6 +69,7 @@ class WatchRecorderRecoveryTest {
 
                 override fun stop() = Unit
             },
+            junctionWarnings = { flowOf(true) },
             clock = hikeClock,
             scope = backgroundScope
         )
@@ -78,7 +82,6 @@ class WatchRecorderRecoveryTest {
             phone = phone,
             follow = follow,
             sender = sender,
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,
@@ -171,6 +174,42 @@ class WatchRecorderRecoveryTest {
         assertThat(journal.bytes).isNull()
         assertThat(phone.stored).containsExactly("walk-1")
         assertThat(phone.storedWalks["walk-1"]?.points).hasSize(3)
+    }
+
+    @Test
+    fun theRefusalOfACopyThatASaveReplacedIsNeverToldOfTheNewVersion() = runTest {
+        val phone = StoringPhone()
+        val recorder = interruptedOverARefusedCopy(phone)
+        val refused = refusedAfterTheStop(recorder)
+
+        recorder.saveInterrupted()
+        runCurrent()
+
+        assertThat(refused.distinct()).containsExactly(false)
+        assertThat(phone.storedWalks["walk-1"]?.points).hasSize(3)
+        assertThat(sender.waiting.value.storedIds).containsExactly("walk-1")
+    }
+
+    /** The disk fails just after it took the new version: the list is still the one read before the Save. */
+    @Test
+    fun theRefusalOfAReplacedCopyIsNotToldWhileTheListOfWaitingHikesCannotBeRead() = runTest {
+        val phone = StoringPhone()
+        val recorder = interruptedOverARefusedCopy(phone)
+        val refused = refusedAfterTheStop(recorder)
+        journal.beforeRemove = { outbox.failListing = true }
+
+        recorder.saveInterrupted()
+        runCurrent()
+
+        assertThat(refused.distinct()).containsExactly(false)
+        assertThat(phone.offered).isEmpty()
+
+        outbox.failListing = false
+        sender.send()
+        runCurrent()
+        assertThat(refused.distinct()).containsExactly(false)
+        assertThat(phone.storedWalks["walk-1"]?.points).hasSize(3)
+        assertThat(sender.waiting.value.storedIds).containsExactly("walk-1")
     }
 
     @Test
@@ -506,12 +545,20 @@ class WatchRecorderRecoveryTest {
     ): WatchRecorder {
         val recorder = recorder(load = false, walkLink = walkLink)
         val ongoing = object : OngoingRecordingSurface {
-            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
 
             override fun hide() = Unit
         }
         val phone = PhoneRecordingRepository(link, clock, backgroundScope)
-        WatchSurfacesSync(phone, recorder.state, ongoing, notification, {}, backgroundScope).start()
+        WatchSurfacesSync(
+            phone,
+            recorder.state,
+            ongoing,
+            notification,
+            FakeWatchDistanceUnitSource(),
+            {},
+            backgroundScope
+        ).start()
         recorder.load()
         runCurrent()
         return recorder
@@ -556,6 +603,36 @@ class WatchRecorderRecoveryTest {
                 WearableMessage("phone", WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
             )
         }
+    }
+
+    /** An interrupted walk-1, whose shorter copy in the outbox [phone] refused, as the screens know. */
+    private suspend fun TestScope.interruptedOverARefusedCopy(phone: WearableMessageLink): WatchRecorder {
+        interruptedJournal()
+        val full = checkNotNull(WatchRecordingSession.replay(journal.entries)).finish(START_MILLIS + 15_000L)
+        val shorter = full.copy(
+            endedAtEpochMillis = full.points[1].timestampEpochMillis,
+            points = full.points.take(2)
+        )
+        outbox.put(shorter)
+        val digest = WatchWalkCodec.digest(WatchWalkCodec.encode(shorter))
+        outbox.markRejected(shorter.id, WatchWalkRejection(digest, phoneVersion = 1L, watchVersion = 1L))
+        val recorder = recorder(walkLink = phone)
+        sender.reload()
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+        return recorder
+    }
+
+    /** At each change from the Stop on: whether the hike it kept is called refused. */
+    private fun TestScope.refusedAfterTheStop(recorder: WatchRecorder): List<Boolean> {
+        val refused = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            combine(recorder.state, sender.waiting, ::Pair).collect { (state, waiting) ->
+                val kept = (state as? WatchRecordingState.Stopped)?.outcome as? WatchStopOutcome.Kept
+                if (kept != null) refused += kept.walkId in waiting.rejectedIds
+            }
+        }
+        return refused
     }
 
     private fun interruptedJournal() {

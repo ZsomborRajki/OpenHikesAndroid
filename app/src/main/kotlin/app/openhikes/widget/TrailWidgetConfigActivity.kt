@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.openhikes.R
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -58,6 +60,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -90,6 +93,9 @@ class TrailWidgetConfigActivity : ComponentActivity() {
     @Inject
     lateinit var snapshotCoordinator: TrailWidgetSnapshotCoordinator
 
+    @Inject
+    lateinit var libraryStorage: LibraryStorage
+
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var currentPinnedHikeId by mutableStateOf<HikeId?>(null)
     private var isSaving by mutableStateOf(false)
@@ -113,6 +119,8 @@ class TrailWidgetConfigActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val hikes by hikeRepository.hikes.collectAsStateWithLifecycle(initialValue = emptyList())
+            val unavailability = remember(libraryStorage) { libraryStorage.unavailability() }
+            val isLibraryUnavailable by unavailability.collectAsStateWithLifecycle(initialValue = false)
             val settingsFlow = remember(userSettingsRepository) {
                 userSettingsRepository.userSettings.catch { error ->
                     if (error is IOException) emit(UserSettings()) else throw error
@@ -131,7 +139,8 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                         isSaving = isSaving,
                         saveFailed = saveFailed,
                         saveFailureCount = saveFailureCount,
-                        titleRes = titleRes
+                        titleRes = titleRes,
+                        isLibraryUnavailable = isLibraryUnavailable
                     ),
                     onSelectFollowSelected = { applySelection(null) },
                     onSelectHike = { hikeId -> applySelection(hikeId) },
@@ -201,7 +210,9 @@ internal data class TrailWidgetConfigUiState(
     val saveFailed: Boolean = false,
     /** How many choices could not be applied: tells the same error twice apart. */
     val saveFailureCount: Int = 0,
-    @StringRes val titleRes: Int = R.string.trail_widget_config_title
+    @StringRes val titleRes: Int = R.string.trail_widget_config_title,
+    /** This launch could not open the saved hikes, so there is none to pin for now. */
+    val isLibraryUnavailable: Boolean = false
 )
 
 @Composable
@@ -247,17 +258,11 @@ internal fun TrailWidgetConfigScreen(
                     )
                 }
             }
+            if (state.isLibraryUnavailable) {
+                item(key = "library_unavailable") { LibraryUnavailableNotice() }
+            }
             if (state.hikes.isNotEmpty()) {
-                item(key = "pin_heading") {
-                    Text(
-                        text = stringResource(R.string.trail_widget_config_pin_heading),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(start = ROW_HORIZONTAL_PADDING_DP.dp)
-                            .semantics { heading() }
-                    )
-                }
+                item(key = "pin_heading") { WidgetConfigPinHeading() }
                 item(key = "hikes_card") {
                     WidgetConfigHikeListCard(
                         hikes = state.hikes,
@@ -270,6 +275,18 @@ internal fun TrailWidgetConfigScreen(
             }
         }
     }
+}
+
+@Composable
+private fun WidgetConfigPinHeading() {
+    Text(
+        text = stringResource(R.string.trail_widget_config_pin_heading),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .padding(start = ROW_HORIZONTAL_PADDING_DP.dp)
+            .semantics { heading() }
+    )
 }
 
 @Composable

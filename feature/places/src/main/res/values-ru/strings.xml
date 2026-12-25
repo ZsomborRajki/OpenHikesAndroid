@@ -39,7 +39,6 @@
     <string name="places_photo_attach_continue_without">Готово</string>
     <string name="places_section_details">Подробности</string>
     <string name="places_section_location">Местоположение</string>
-    <string name="places_section_note">Заметка</string>
     <string name="places_field_name">Название</string>
     <string name="places_field_kind">Тип</string>
     <string name="places_field_note">Заметка</string>
@@ -83,6 +82,7 @@
     <string name="places_nearby_footer">Места из OpenStreetMap в области на карте. Нажмите и удерживайте карту, чтобы добавить свое.</string>
     <string name="places_search_failed_title">Не удалось выполнить поиск</string>
     <string name="places_outage_offline">Вы не в сети. Показаны места, которые уже есть на этом устройстве.</string>
+    <string name="places_outage_data_saver">Включена экономия трафика. Показаны места, которые уже есть на этом устройстве. Отключите экономию трафика, чтобы искать другие места.</string>
     <string name="places_outage_rate_limited">OpenStreetMap сейчас перегружен. Повторите попытку чуть позже.</string>
     <string name="places_outage_unavailable">Сейчас не удается связаться с OpenStreetMap.</string>
     <string name="places_recording_mapped_here">Здесь на карте</string>

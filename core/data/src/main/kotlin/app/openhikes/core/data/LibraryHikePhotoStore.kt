@@ -18,8 +18,12 @@ import kotlinx.coroutines.withContext
  * a Wikimedia Commons photo's is derived from its hike's, which for a hike added from a shared link
  * is the link's own. A hike the stand-in holds can then carry the ID of a photo the kept library
  * holds, and the stand-in's writes, a failed save's clean-up, and a deletion would land on the kept
- * library's file. In a folder of its own nothing the stand-in does can reach one. That folder is
- * emptied as a temporary launch opens it, since the hikes its files belonged to are gone.
+ * library's file. In a folder of its own nothing the stand-in does can reach one.
+ *
+ * Whichever way the library opened, a launch empties that folder before it uses a store: the hikes
+ * its files belonged to went with the launch that held them. A recording such a launch keeps for a
+ * later one to save has no photo in there. Its journal names none, and until it is saved there is no
+ * hike to add one to; the photos it was given while the library was open are in the kept folder.
  */
 internal class LibraryHikePhotoStore(
     private val libraryStorage: LibraryStorage,
@@ -35,12 +39,8 @@ internal class LibraryHikePhotoStore(
 
     private suspend fun store(): HikePhotoStore = chosen ?: choosing.withLock {
         chosen ?: run {
-            val directory = if (libraryStorage.isDurable()) {
-                durableDirectory
-            } else {
-                withContext(ioDispatcher) { temporaryDirectory.deleteRecursively() }
-                temporaryDirectory
-            }
+            val directory = if (libraryStorage.isDurable()) durableDirectory else temporaryDirectory
+            withContext(ioDispatcher) { temporaryDirectory.deleteRecursively() }
             DiskHikePhotoStore(directory, ioDispatcher, defaultDispatcher).also { chosen = it }
         }
     }
@@ -64,7 +64,18 @@ internal class LibraryHikePhotoStore(
 
     override suspend fun deleteFiles(photos: List<HikePhoto>) = store().deleteFiles(photos)
 
-    override suspend fun totalStorageBytes(): Long = store().totalStorageBytes()
+    /**
+     * The kept library's photos on a temporary launch too: they still take the space, and Settings
+     * would otherwise say they take none.
+     */
+    override suspend fun totalStorageBytes(): Long {
+        val shown = store().totalStorageBytes()
+        return if (libraryStorage.isDurable()) {
+            shown
+        } else {
+            shown + DiskHikePhotoStore(durableDirectory, ioDispatcher, defaultDispatcher).totalStorageBytes()
+        }
+    }
 
     override suspend fun reclaimOrphans(
         claimedFileNames: Set<String>,

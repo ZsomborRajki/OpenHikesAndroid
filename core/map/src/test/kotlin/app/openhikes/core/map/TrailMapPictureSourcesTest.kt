@@ -13,6 +13,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlin.math.floor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class TrailMapPictureSourcesTest {
@@ -89,6 +90,19 @@ class TrailMapPictureSourcesTest {
     fun onAnAllowedConnectionTheMapIsDrawnWithOrWithoutDownloads() {
         assertThat(trailMapPictureSourceSpec(view, allowsNetwork = true, active = null, offline = Downloads()))
             .isNotNull()
+    }
+
+    /** The ground was looked at before: it is drawn from that, at the zoom the picture needs. */
+    @Test
+    fun withNoDownloadTheSquaresTheDeviceHoldsDrawTheMapOnlyWhenItHasThemAll() = runTest {
+        val asked = mutableListOf<TileAddress>()
+
+        val spec = heldMapPictureSourceSpec(view, active = null, archiveRevision = 3L) { asked.add(it) }
+        val oneShort = heldMapPictureSourceSpec(view, active = null, archiveRevision = 3L) { it != asked.last() }
+
+        assertThat(spec?.archiveRevision).isEqualTo(3L)
+        assertThat(asked).containsExactlyElementsIn(view.squares(floor(view.zoom).toInt().coerceAtMost(15)))
+        assertThat(oneShort).isNull()
     }
 
     private class Downloads(private val held: Set<TileAddress> = emptySet()) : OfflineTileArchiveSource {

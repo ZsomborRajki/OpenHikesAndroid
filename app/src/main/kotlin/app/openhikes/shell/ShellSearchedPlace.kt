@@ -18,22 +18,22 @@ import kotlinx.coroutines.flow.filter
 
 /**
  * What a looked-up place's sheet offers. *Weather* opens the forecast for this place itself, not
- * whatever the map's weather badge is about. *Trails nearby* searches for community trails around
+ * whatever the home sheet's weather chip is about. *Trails nearby* searches for community trails around
  * the place, closes it, and lists them; it is left out where community trails are not.
  */
 internal fun searchedPlaceActions(
     route: SearchedPlaceRoute,
     navigator: OpenHikesNavigator,
     chips: HomeChipsState,
-    callbacks: SearchedPlaceCallbacks
+    onBrowseTrailsAround: (GeoCoordinate) -> Unit
 ): SearchedPlaceActions = SearchedPlaceActions(
     onClose = { navigator.pop() },
     onOpenWeather = {
-        callbacks.onOpenWeather(PlaceWeatherRoute(route.title, route.latitude, route.longitude))
+        navigator.openForecast(PlaceWeatherRoute(route.title, route.latitude, route.longitude))
     },
     onShowTrailsNearby = if (chips.showsCommunityChip) {
         {
-            callbacks.onBrowseTrailsAround(GeoCoordinate(latitude = route.latitude, longitude = route.longitude))
+            onBrowseTrailsAround(GeoCoordinate(latitude = route.latitude, longitude = route.longitude))
             navigator.pop()
             if (!chips.isCommunitySelected) chips.onToggleCommunity()
         }
@@ -58,20 +58,6 @@ internal fun ClearSearchWhenPlaceCloses(controllers: ShellNavControllers, onClea
             .collect { currentOnClearSearch() }
     }
 }
-
-/**
- * Opens a place's forecast full height, like the weather badge's forecast, remembering the sheet's
- * height so leaving the forecast restores it.
- */
-private fun ShellNavControllers.openPlaceWeather(route: PlaceWeatherRoute) {
-    if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
-    sheetDetent = SheetDetent.EXPANDED
-    if (backStack.lastOrNull() != route) navigator.navigate(route)
-}
-
-/** The place sheet's reach outside the navigator, from the shell's controllers and chip hooks. */
-internal fun ShellNavControllers.searchedPlaceCallbacks(hooks: ShellHomeChipHooks): SearchedPlaceCallbacks =
-    SearchedPlaceCallbacks(onOpenWeather = ::openPlaceWeather, onBrowseTrailsAround = hooks.onBrowseTrailsAround)
 
 internal fun MapPlaceSuggestion.toRoute(): SearchedPlaceRoute = SearchedPlaceRoute(
     title = title,

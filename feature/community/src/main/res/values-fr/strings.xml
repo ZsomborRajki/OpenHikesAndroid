@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Mes randonnées</string>
-    <string name="community_tab_community">Communauté</string>
     <string name="community_section_default_title">Randonnées de la communauté</string>
     <string name="community_section_near_area">Près de %1$s</string>
     <string name="community_loading_hikes">Recherche de randonnées de la communauté…</string>
@@ -14,11 +12,12 @@
     <string name="community_try_again">Réessayer</string>
     <string name="community_osm_list_credit">Itinéraires de randonnée tracés par les contributeurs d’OpenStreetMap.</string>
     <string name="community_saved_badge">Enregistré</string>
-    <string name="community_active_hike_section">En cours</string>
     <string name="community_active_recording_badge">Enregistrement</string>
     <string name="community_active_walking_badge">En cours</string>
     <string name="community_outage_offline_title">Vous êtes hors ligne</string>
     <string name="community_outage_offline_suggestion">Connectez-vous à Internet ou téléchargez ce pays dans Cartes hors ligne.</string>
+    <string name="community_outage_data_saver_title">L’Économiseur de données est activé</string>
+    <string name="community_outage_data_saver_suggestion">Désactivez l’Économiseur de données ou connectez-vous au Wi-Fi, puis réessayez.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap est saturé pour le moment</string>
     <string name="community_outage_rate_limited_suggestion">Patientez un instant, puis relancez la recherche dans cette zone.</string>
     <string name="community_outage_unavailable_title">Impossible de charger les randonnées de la communauté</string>
@@ -28,8 +27,6 @@
     <string name="community_notice_rate_limited">Sentiers OpenStreetMap limités · réessayez sous peu</string>
     <string name="community_notice_unavailable">Sentiers OpenStreetMap indisponibles</string>
     <string name="community_notice_incomplete">Certains sentiers OpenStreetMap indisponibles</string>
-    <string name="community_shape_loop">Boucle</string>
-    <string name="community_shape_point_to_point">D’un point à un autre</string>
     <string name="community_waymark_color_black">noir</string>
     <string name="community_waymark_color_blue">bleu</string>
     <string name="community_waymark_color_brown">marron</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">De %1$s à %2$s</string>
     <string name="community_between_from">Depuis %1$s</string>
     <string name="community_between_to">Vers %1$s</string>
-    <string name="community_preview_back">Retour</string>
     <string name="community_preview_credit">Par les contributeurs d’OpenStreetMap</string>
     <string name="community_preview_loading">Chargement de l’itinéraire…</string>
     <string name="community_preview_failure_title">Impossible de charger ce sentier</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">La plus haute</string>
     <string name="community_preview_stats_low">Point bas</string>
     <string name="community_preview_photos_heading">Photos</string>
-    <string name="community_preview_photos_loading">Chargement</string>
     <string name="community_preview_commons_searching">Recherche de photos le long du sentier…</string>
     <string name="community_preview_commons_attribution">Photos de Wikimedia Commons, chacune sous sa propre licence. Ouvrez-en une pour voir qui l’a prise.</string>
     <string name="community_preview_photo_tile_cd">Photo %1$d sur %2$d</string>

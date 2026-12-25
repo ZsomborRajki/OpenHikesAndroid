@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.LocationOffNotice
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.TrailCoverageRing
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
@@ -79,7 +79,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 private val WalkCardCornerRadius = 24.dp
 private val WalkCardPadding = 16.dp
-private val WalkTouchTargetMin = 48.dp
 private val WalkToggleIconSpacing = 6.dp
 private val WalkRowMinHeight = 64.dp
 private val PhaseDotSize = 10.dp
@@ -111,9 +110,7 @@ internal fun WalkToggleTopBarButton(
         onClick = onClick,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = modifier
-            .defaultMinSize(minHeight = WalkTouchTargetMin)
-            .testTag(OpenHikesTestTags.WALK_TOGGLE)
+        modifier = modifier.testTag(OpenHikesTestTags.WALK_TOGGLE)
     ) {
         val labels = listOf(
             stringResource(R.string.walk_action_start),
@@ -186,7 +183,6 @@ internal fun HikeDetailSegmentRow(
                     modifier = Modifier
                         .weight(1f)
                         .animateWidth(detailsInteraction)
-                        .defaultMinSize(minHeight = WalkTouchTargetMin)
                         .testTag(OpenHikesTestTags.WALK_SEGMENT_DETAILS)
                 ) {
                     Text(text = stringResource(R.string.walk_tab_details), maxLines = 1)
@@ -204,7 +200,6 @@ internal fun HikeDetailSegmentRow(
                     modifier = Modifier
                         .weight(1f)
                         .animateWidth(historyInteraction)
-                        .defaultMinSize(minHeight = WalkTouchTargetMin)
                         .testTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY)
                 ) {
                     Text(text = stringResource(R.string.walk_tab_history), maxLines = 1)
@@ -267,11 +262,11 @@ internal fun HikeActiveWalkCard(
                 accentColor = accent,
                 distanceUnit = distanceUnit
             )
-            OutlinedButton(
+            NeutralButton(
                 onClick = onRequestEndWalk,
+                ground = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = WalkTouchTargetMin)
                     .testTag(OpenHikesTestTags.WALK_CONTROLS)
             ) {
                 Icon(

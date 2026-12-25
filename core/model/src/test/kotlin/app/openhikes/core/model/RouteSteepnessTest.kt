@@ -38,6 +38,12 @@ class RouteSteepnessTest {
         assertThat(uphillRuns[0].shade).isEqualTo(RouteShade.EASIEST)
         assertThat(uphillRuns[1].shade).isEqualTo(RouteShade.HARD)
         assertThat(uphillRuns[0].coordinates.last()).isEqualTo(uphillRuns[1].coordinates.first())
+        // A graph of the route draws the same stretches, so they carry where along it they run.
+        assertThat(uphillRuns[0].meters.start).isEqualTo(0.0)
+        assertThat(uphillRuns[1].meters.start).isEqualTo(uphillRuns[0].meters.endInclusive)
+        assertThat(uphillRuns[1].meters.start).isWithin(110.0).of(500.0)
+        assertThat(uphillRuns[1].meters.endInclusive).isWithin(0.01)
+            .of(RouteProfile.from(uphill).totalDistanceMeters)
 
         val downhill = routeBySegments(
             listOf(
@@ -83,6 +89,8 @@ class RouteSteepnessTest {
         assertThat(pausedRuns).hasSize(2)
         assertThat(pausedRuns.map { it.shade }).containsExactly(RouteShade.EASIEST, RouteShade.EASIEST)
         assertThat(pausedRuns[0].coordinates.last()).isNotEqualTo(pausedRuns[1].coordinates.first())
+        // The paused leg is no distance: the second stretch goes on where the first ended.
+        assertThat(pausedRuns[1].meters.start).isEqualTo(pausedRuns[0].meters.endInclusive)
     }
 
     @Test

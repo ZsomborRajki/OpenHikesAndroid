@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.onSubscription
  * the clock makes the fix look older than it is to whatever judges its age when it handles it.
  */
 @Singleton
+@Suppress("TooManyFunctions")
 class FakeLocationFeed @Inject constructor() : LocationFeed {
     private val permissionFlow = MutableStateFlow(LocationPermissionStatus.GRANTED_FINE)
     private val fixesFlow = MutableSharedFlow<NumberedFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
@@ -87,28 +88,41 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     var stopCount: Int = 0
         private set
 
+    /** The last place known, which like every position is told only while the app may read location. */
     var lastKnownCoordinateOverride: GeoCoordinate? = null
 
     /** Whether [lastKnownCoordinateOverride] still counts as where the hiker is now. */
     var lastKnownIsFresh: Boolean = true
+
+    /** Whether [lastKnownCoordinateOverride] has to stay on the phone, as one the arrival check got does. */
+    var lastKnownIsKeptOnPhone: Boolean = false
+
+    /** Whether [fixes] have to stay on the phone, as those of an arrival being confirmed do. */
+    var fixesAreKeptOnPhone: Boolean = false
 
     var currentCoordinateProvider: (suspend () -> GeoCoordinate?)? = null
 
     var currentCoordinateRequestCount: Int = 0
         private set
 
-    override fun lastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinateOverride
+    private val mayRead: Boolean
+        get() = permissionFlow.value != LocationPermissionStatus.DENIED
+
+    override fun mayLeavePhone(fix: LocationFix): Boolean = !fixesAreKeptOnPhone
+
+    override fun lastKnownCoordinate(staysOnPhone: Boolean): GeoCoordinate? =
+        lastKnownCoordinateOverride?.takeIf { mayRead && (staysOnPhone || !lastKnownIsKeptOnPhone) }
 
     override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
         currentCoordinateRequestCount += 1
-        return currentCoordinateProvider?.invoke() ?: lastKnownCoordinateOverride
+        return lastKnownCoordinate() ?: currentCoordinateProvider?.takeIf { mayRead }?.invoke()
     }
 
-    override fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinateOverride?.takeIf { lastKnownIsFresh }
+    override suspend fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinate()?.takeIf { lastKnownIsFresh }
 
     override suspend fun requestFreshCoordinate(): GeoCoordinate? {
         currentCoordinateRequestCount += 1
-        return currentCoordinateProvider?.invoke() ?: freshLastKnownCoordinate()
+        return freshLastKnownCoordinate() ?: currentCoordinateProvider?.takeIf { mayRead }?.invoke()
     }
 
     fun setPermission(status: LocationPermissionStatus) {

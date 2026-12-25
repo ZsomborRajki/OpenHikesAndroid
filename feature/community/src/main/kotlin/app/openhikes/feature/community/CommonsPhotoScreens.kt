@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +30,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -70,10 +67,12 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberFocusReturn
 import app.openhikes.core.ui.format.coordinateText
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.assisted.Assisted
@@ -92,7 +91,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-private val DetailTouchTarget = 48.dp
 private val DetailCardCorner = 24.dp
 private val HeroPhotoHeight = 240.dp
 private val GridTileCorner = 14.dp
@@ -244,7 +242,7 @@ fun CommonsPhotoDetailRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val shareState by viewModel.shareState.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     CommunityPhotoShareEffects(
         state = shareState,
@@ -258,7 +256,7 @@ fun CommonsPhotoDetailRoute(
         onPlanTrailHere = { viewModel.onPlanTrailHere(onNavigateToTrailMaker) },
         onShowOnMap = { viewModel.onShowOnMap(onCollapseSheet) },
         onShare = viewModel::onShare,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier
     )
 }
@@ -375,9 +373,7 @@ private fun CommonsPhotoActionButtons(onPlanTrailHere: () -> Unit, onShowOnMap: 
     ) {
         FilledTonalButton(
             onClick = onPlanTrailHere,
-            modifier = Modifier
-                .defaultMinSize(minHeight = DetailTouchTarget)
-                .testTag(OpenHikesTestTags.COMMONS_PHOTO_PLAN_TRAIL)
+            modifier = Modifier.testTag(OpenHikesTestTags.COMMONS_PHOTO_PLAN_TRAIL)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Route),
@@ -387,11 +383,9 @@ private fun CommonsPhotoActionButtons(onPlanTrailHere: () -> Unit, onShowOnMap: 
             Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
             Text(text = stringResource(R.string.commons_photo_plan_trail))
         }
-        OutlinedButton(
+        NeutralButton(
             onClick = onShowOnMap,
-            modifier = Modifier
-                .defaultMinSize(minHeight = DetailTouchTarget)
-                .testTag(OpenHikesTestTags.COMMONS_PHOTO_SHOW_ON_MAP)
+            modifier = Modifier.testTag(OpenHikesTestTags.COMMONS_PHOTO_SHOW_ON_MAP)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Map),
@@ -401,11 +395,9 @@ private fun CommonsPhotoActionButtons(onPlanTrailHere: () -> Unit, onShowOnMap: 
             Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
             Text(text = stringResource(R.string.community_photo_show_on_map))
         }
-        OutlinedButton(
+        NeutralButton(
             onClick = onShare,
-            modifier = Modifier
-                .defaultMinSize(minHeight = DetailTouchTarget)
-                .testTag(OpenHikesTestTags.COMMONS_PHOTO_SHARE)
+            modifier = Modifier.testTag(OpenHikesTestTags.COMMONS_PHOTO_SHARE)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Share),

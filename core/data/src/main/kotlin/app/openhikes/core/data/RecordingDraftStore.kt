@@ -85,10 +85,16 @@ internal class RecordingDraftStore(
                     routePointCount = 0,
                     rawRoutePointCount = 0
                 )
-                database.withTransaction {
-                    hikeDao.insertHike(entity)
-                }
+                // Claimed first: a draft this device does not own is one no sweep ever deletes.
                 claimLocalDraft(hikeId.value)
+                try {
+                    database.withTransaction {
+                        hikeDao.insertHike(entity)
+                    }
+                } catch (refused: SQLException) {
+                    localStateRepairer.deleteBestEffort(hikeId.value)
+                    throw refused
+                }
                 Result.success(entity.toDomain(emptyList(), emptyList()))
             }
         }
@@ -304,6 +310,12 @@ internal class RecordingDraftStore(
                     localStateRepairer.deleteBestEffort(draftId)
                 }
             }
+            // A start claims its draft before adding it, so a refused one can leave a claim to nothing.
+            for (claimedId in ownedDraftIds - recordingIds.toSet()) {
+                if (claimedId != exceptHikeId?.value && hikeDao.getHikeById(claimedId) == null) {
+                    localStateRepairer.deleteBestEffort(claimedId)
+                }
+            }
             Result.success(deletedCount)
         }
     }
@@ -320,8 +332,13 @@ internal class RecordingDraftStore(
         Result.failure(error)
     }
 
+    /**
+     * Notes that this device owns the draft. One it owns already takes no write, which a phone with no
+     * storage left would refuse: an interrupted recording then comes back there as it does anywhere.
+     */
     private suspend fun claimLocalDraft(hikeId: String) {
         val existing = hikeLocalStateDao.getByHikeId(hikeId)
+        if (existing?.ownsRecordingDraft == true) return
         val updated = existing?.copy(ownsRecordingDraft = true) ?: HikeLocalStateEntity(
             hikeId = hikeId,
             listOrder = null,

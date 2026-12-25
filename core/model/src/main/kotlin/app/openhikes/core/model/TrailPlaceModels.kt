@@ -20,9 +20,10 @@ enum class TrailPlaceSymbol(val rawValue: String) {
     WATER("Water");
 
     companion object {
+        /** In any case: an import used to store a file's `<sym>water</sym>` as written (#727). */
         fun fromStoredId(id: String?): TrailPlaceSymbol? {
             if (id.isNullOrBlank()) return null
-            return entries.firstOrNull { it.rawValue == id }
+            return entries.firstOrNull { it.rawValue.equals(id, ignoreCase = true) }
         }
     }
 }
@@ -32,6 +33,14 @@ enum class TrailPlaceSymbol(val rawValue: String) {
  */
 @Serializable
 data class TrailPlaceFact(val kind: Kind, val value: String) {
+    /** Where a tap on this fact leads ([OsmContactLinks]), or `null` for one that is only read. */
+    val link: String?
+        get() = when (kind) {
+            Kind.PHONE -> OsmContactLinks.dialLink(value)
+            Kind.WEBSITE -> OsmContactLinks.webPage(value)
+            else -> null
+        }
+
     @Serializable
     enum class Kind(val rawKey: String, val tagKeys: List<String> = listOf(rawKey)) {
         ELEVATION("ele"),
@@ -43,11 +52,7 @@ data class TrailPlaceFact(val kind: Kind, val value: String) {
         CAPACITY("capacity"),
         OPERATOR_NAME("operator"),
         PHONE("phone", listOf("phone", "contact:phone")),
-        WEBSITE("website", listOf("website", "contact:website", "url"));
-
-        companion object {
-            val allTagKeys: Set<String> = entries.flatMap { it.tagKeys }.toSet()
-        }
+        WEBSITE("website", listOf("website", "contact:website", "url"))
     }
 
     companion object {
@@ -172,13 +177,22 @@ data class TrailPlaceRow(
  * across pause or `<trkseg>` boundaries.
  */
 object TrailPlaceOrder {
-    fun anchors(places: List<TrailPoint>, route: List<RouteCoordinate>): Map<String, TrailPlaceAnchor> {
+    /**
+     * Where each place stands along [route], by its id. Every place is projected onto every leg, so
+     * [checkActive] is called before each leg and can end the work by throwing.
+     */
+    fun anchors(
+        places: List<TrailPoint>,
+        route: List<RouteCoordinate>,
+        checkActive: () -> Unit = {}
+    ): Map<String, TrailPlaceAnchor> {
         if (route.size <= 1 || places.isEmpty()) return emptyMap()
         val best = HashMap<String, TrailPlaceAnchor>(places.size)
         val runs = route.toTrailRuns()
         var traveled = 0.0
         for (run in runs.walkedRuns) {
             for (leg in run.first until run.last) {
+                checkActive()
                 val start = route[leg].coordinate
                 val end = route[leg + 1].coordinate
                 val length = RouteGeometry.distanceMeters(start, end)
@@ -199,13 +213,11 @@ object TrailPlaceOrder {
         return best
     }
 
-    fun touched(places: List<TrailPoint>, route: List<RouteCoordinate>): List<TrailPoint> {
-        val anchorMap = anchors(places, route)
-        return places.filter { place ->
-            val anchor = anchorMap[place.id]
+    fun touched(places: List<TrailPoint>, anchors: Map<String, TrailPlaceAnchor>): List<TrailPoint> =
+        places.filter { place ->
+            val anchor = anchors[place.id]
             anchor != null && anchor.offRouteMeters <= TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS
         }
-    }
 
     fun ordered(places: List<TrailPoint>, route: List<RouteCoordinate>): List<TrailPlaceRow> =
         ordered(places, anchors(places, route))
@@ -229,15 +241,6 @@ object TrailPlaceOrder {
                     { it.offRouteMeters ?: Double.POSITIVE_INFINITY }
                 )
             )
-    }
-
-    fun rowFor(place: TrailPoint, route: List<RouteCoordinate>): TrailPlaceRow {
-        val anchor = anchors(listOf(place), route)[place.id]
-        return TrailPlaceRow(
-            place = place,
-            anchor = anchor?.takeIf { it.describesTheRoute },
-            offRouteMeters = anchor?.offRouteMeters
-        )
     }
 }
 
@@ -285,10 +288,31 @@ enum class TrailPlaceReach(val meters: Double) {
 
 /**
  * Entry in *Places Around Trail* / *Places Nearby* indicating whether the hike already holds the place.
+ *
+ * [rowKey] is what its row in the list goes by. A place added to the hike is another [id] from then
+ * on, and only its OpenStreetMap element stays, so [listed] keys a row by that: the row stays the
+ * same one as its place is added, and so does the hiker's place in the list.
  */
-data class TrailPlaceAroundEntry(val row: TrailPlaceRow, val isAdded: Boolean) {
+data class TrailPlaceAroundEntry(val row: TrailPlaceRow, val isAdded: Boolean, val rowKey: String = row.id) {
     val id: String
         get() = row.id
+
+    companion object {
+        /**
+         * The places the hike holds and those a search found, for one list, no two under one
+         * [rowKey]: a place with no element, as the hiker's own, goes by its id, and so does every
+         * place but the first of one element, those the hike holds coming first.
+         */
+        fun listed(held: List<TrailPlaceRow>, candidates: List<TrailPlaceRow>): List<TrailPlaceAroundEntry> {
+            val elements = HashSet<String>()
+            fun entry(row: TrailPlaceRow, isAdded: Boolean) = TrailPlaceAroundEntry(
+                row = row,
+                isAdded = isAdded,
+                rowKey = row.place.osm?.elementKey?.takeIf(elements::add) ?: row.id
+            )
+            return held.map { entry(it, isAdded = true) } + candidates.map { entry(it, isAdded = false) }
+        }
+    }
 }
 
 /**
@@ -303,9 +327,7 @@ data class TrailPlaceAroundListing(
 
     companion object {
         fun from(held: List<TrailPlaceRow>, candidates: List<TrailPlaceRow>): TrailPlaceAroundListing {
-            val entries = held.map { TrailPlaceAroundEntry(row = it, isAdded = true) } +
-                candidates.map { TrailPlaceAroundEntry(row = it, isAdded = false) }
-            val sorted = entries.sortedWith(
+            val sorted = TrailPlaceAroundEntry.listed(held, candidates).sortedWith(
                 compareBy<TrailPlaceAroundEntry>(
                     { it.row.anchor?.distanceAlongRouteMeters ?: Double.POSITIVE_INFINITY },
                     { it.row.offRouteMeters ?: Double.POSITIVE_INFINITY }

@@ -217,6 +217,10 @@ class FakeWeatherAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlert
         }
     }
 
+    override fun update(warning: OpenedWeatherWarning) {
+        if (showing != null) showing = warning
+    }
+
     override fun withdraw() {
         showing = null
     }

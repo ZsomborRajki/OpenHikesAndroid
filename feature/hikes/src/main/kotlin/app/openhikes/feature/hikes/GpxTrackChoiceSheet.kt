@@ -161,9 +161,7 @@ private fun GpxTrackChoiceActions(chosenCount: Int, onConfirm: () -> Unit, onCan
         Button(
             onClick = onConfirm,
             enabled = chosenCount > 0,
-            modifier = Modifier
-                .defaultMinSize(minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT)
+            modifier = Modifier.testTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT)
         ) {
             Text(text = pluralStringResource(R.plurals.hikes_track_choice_import, chosenCount, chosenCount))
         }

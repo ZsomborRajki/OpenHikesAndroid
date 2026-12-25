@@ -436,6 +436,11 @@ class DefaultRecordingControllerTest {
 
             harness.clock.advanceBy(Duration.ofSeconds(6))
             harness.locationFeed.emitFix(fixAt(0L, 47.71881, clock = harness.clock))
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(harness.controller.state.value.isAutoPaused).isTrue()
+
+            // The retries that follow find the metadata blocked too.
+            testScheduler.advanceTimeBy(60_000L)
             assertThat(uncaughtError).isNull()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
             assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
@@ -470,6 +475,11 @@ class DefaultRecordingControllerTest {
             blockingTmp.mkdirs()
             harness.clock.advanceBy(Duration.ofSeconds(10))
             harness.locationFeed.emitFix(fixAt(0L, 47.71950, clock = harness.clock))
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            // The retries that follow find the metadata blocked too.
+            testScheduler.advanceTimeBy(60_000L)
             assertThat(uncaughtError).isNull()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
             assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
@@ -686,7 +696,7 @@ class DefaultRecordingControllerTest {
             hikeRepository = hikeRepository,
             journal = journal,
             notificationController = notificationController,
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             titleWords = EnglishRecordingTitleWords,

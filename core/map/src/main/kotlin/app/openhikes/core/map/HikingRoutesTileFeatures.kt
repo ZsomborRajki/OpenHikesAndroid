@@ -7,14 +7,16 @@ import app.openhikes.core.model.RouteSquare
 import app.openhikes.core.model.RouteSquareGrid
 import app.openhikes.core.model.RouteSquareLevel
 import app.openhikes.core.model.TileAddress
+import java.util.TreeMap
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.Geometry
-import org.maplibre.spatialk.geojson.LineString
+import org.maplibre.spatialk.geojson.MultiLineString
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
 
@@ -29,6 +31,13 @@ import org.maplibre.spatialk.geojson.Position
  * **Only what the tile can show.** A line is cut to the stretches whose steps reach the tile, and
  * a vertex closer than half a pixel to the one kept before it is left out: zoomed out, most of a
  * line's vertices are inside one pixel, and every one of them would be written out and parsed again.
+ * So is a stretch no longer than [TOLERANCE_DP], which MapLibre never draws: it drops every line that
+ * short from a tile as it reads it.
+ *
+ * **One feature for all the lines that look the same** ([MultiLineString]): a line's layers know it by
+ * its networks alone. MapLibre Compose hands a tile over as GeoJSON text, held whole more than once as
+ * it is written, and the tile over western Germany at zoom 6 was 7.2 million characters for 50,000
+ * lines, two thirds of them the words around each line rather than its points. It is 1.6 million now.
  *
  * **Signs stand where their square placed them** ([DrawnRouteSquare.waymarks]), one point feature a
  * sign: placed once for a square and a zoom, so every tile shows the same signs, and MapLibre draws
@@ -39,6 +48,9 @@ internal object HikingRoutesTileFeatures {
     const val REACH_DP = 64
     private const val TILE_SIZE_DP = 512.0
     private const val MINIMUM_STEP_DP = 0.5
+
+    /** The source's simplification tolerance, in dp: MapLibre drops a line no longer than it from a tile. */
+    const val TOLERANCE_DP = 0.375f
     private const val FULL_TURN_DEGREES = 360.0
     private val WORLD_SHIFTS = doubleArrayOf(0.0, -FULL_TURN_DEGREES, FULL_TURN_DEGREES)
 
@@ -62,21 +74,19 @@ internal object HikingRoutesTileFeatures {
     ): FeatureCollection<Geometry, JsonObject> {
         val reach = Reach(tile)
         val features = ArrayList<Feature<Geometry, JsonObject>>()
+        val piecesByNetworks = TreeMap<Int, MutableList<List<Position>>>()
         for (square in squares) {
-            val properties = HashMap<Int, JsonObject>()
             for (line in square.lines) {
                 for (shift in WORLD_SHIFTS) {
                     if (!reach.overlaps(line, shift)) continue
-                    val props = properties.getOrPut(line.networks.bits) {
-                        buildJsonObject {
-                            put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(line.networks.bits))
-                        }
-                    }
-                    for (piece in reach.pieces(line, shift)) {
-                        features.add(Feature(geometry = LineString(piece), properties = props))
-                    }
+                    val pieces = reach.pieces(line, shift)
+                    if (pieces.isNotEmpty()) piecesByNetworks.getOrPut(line.networks.bits) { ArrayList() } += pieces
                 }
             }
+        }
+        for ((networks, pieces) in piecesByNetworks) {
+            val props = buildJsonObject { put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(networks)) }
+            features.add(Feature(geometry = MultiLineString(pieces), properties = props))
         }
         for (square in squares) addSigns(features, square, reach, HikingRoutesRenderPlan.slippyZoom(tile.z), measure)
         return FeatureCollection(features)
@@ -113,6 +123,7 @@ internal object HikingRoutesTileFeatures {
         private val tilesAcross = (1L shl tile.z).toDouble()
         private val margin = REACH_DP / (TILE_SIZE_DP * tilesAcross)
         private val step = MINIMUM_STEP_DP / (TILE_SIZE_DP * tilesAcross)
+        private val tolerance = TOLERANCE_DP / (TILE_SIZE_DP * tilesAcross)
         private val tileLeft = tile.x / tilesAcross
         private val tileRight = (tile.x + 1) / tilesAcross
         private val tileTop = tile.y / tilesAcross
@@ -174,7 +185,7 @@ internal object HikingRoutesTileFeatures {
 
         /**
          * The piece ending at [lastIndex], which it always reaches so joined lines still meet, or
-         * `null` for none; this list is emptied for the next piece.
+         * `null` for none or one MapLibre would not draw; this list is emptied for the next piece.
          */
         private fun MutableList<Position>.close(
             line: DrawnRouteSquare.Line,
@@ -184,9 +195,24 @@ internal object HikingRoutesTileFeatures {
             if (isEmpty()) return null
             val last = position(line, lastIndex, shift)
             if (last() != last) add(last)
-            val closed = if (size > 1) toList() else null
+            val closed = if (isDrawn(this)) toList() else null
             clear()
             return closed
+        }
+
+        /** Whether [piece] is longer than the source's tolerance, as MapLibre measures it. */
+        private fun isDrawn(piece: List<Position>): Boolean {
+            var length = 0.0
+            for (index in 1 until piece.size) {
+                val from = piece[index - 1]
+                val to = piece[index]
+                length += hypot(
+                    Mercator.unitX(to.longitude) - Mercator.unitX(from.longitude),
+                    Mercator.unitY(to.latitude) - Mercator.unitY(from.latitude)
+                )
+                if (length > tolerance) return true
+            }
+            return false
         }
 
         private fun unitX(line: DrawnRouteSquare.Line, index: Int, shift: Double): Double =

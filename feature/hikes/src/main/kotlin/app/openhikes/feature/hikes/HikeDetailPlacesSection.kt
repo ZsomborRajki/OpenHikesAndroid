@@ -38,7 +38,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val PlacesCardCornerRadius = 24.dp
 private val PlacesRowMinHeight = 52.dp
-private val PlacesTouchTarget = 48.dp
 private val PlacesHorizontalPadding = 16.dp
 private val PlacesVerticalPadding = 12.dp
 
@@ -98,7 +97,6 @@ internal fun HikeDetailPlacesSection(
                 onClick = { onPlaceAction(HikePlaceAction.OpenPlacesAround) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = PlacesTouchTarget)
                     .testTag(OpenHikesTestTags.HIKE_PLACE_SEARCH)
             ) {
                 Icon(

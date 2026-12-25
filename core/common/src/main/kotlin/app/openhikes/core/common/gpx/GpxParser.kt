@@ -16,7 +16,7 @@ import org.xml.sax.EntityResolver
 import org.xml.sax.InputSource
 
 /**
- * Outcome of parsing a GPX 1.1 document into domain tracks.
+ * Outcome of parsing a GPX document into domain tracks.
  */
 sealed interface GpxParseResult<out T> {
     data class Success<T>(val value: T) : GpxParseResult<T>
@@ -25,7 +25,7 @@ sealed interface GpxParseResult<out T> {
 }
 
 /**
- * Pure-JVM SAX-based GPX 1.1 parser matching OpenHikes's iOS import guarantees:
+ * Pure-JVM SAX-based parser of GPX 1.1 and 1.0 matching OpenHikes's iOS import guarantees:
  * bounded file/point/track/place limits, `<trkseg>` pause boundaries, placeholder filtering,
  * and grapheme-safe metadata bounding.
  *
@@ -200,7 +200,7 @@ object GpxParser {
 
     /**
      * Leaves out a container of a single point beside one with a line, which some devices write:
-     * the file is then a lone track, keeping its `<metadata>` words and every place, rather than
+     * the file is then a lone track, keeping the file's own words and every place, rather than
      * a split that asks about a track that could never become a hike.
      */
     private fun withoutStrayPoints(

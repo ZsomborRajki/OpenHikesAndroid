@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Wege und Orte suchen</string>
-    <string name="hikes_search_clear_description">Suche löschen</string>
-    <string name="hikes_settings_description">Einstellungen</string>
     <string name="hikes_import_gpx">GPX importieren</string>
     <string name="hikes_importing">GPX wird importiert …</string>
-    <string name="hikes_your_hikes_header">Deine Wanderungen</string>
     <string name="hikes_sort_content_description">Wanderungen sortieren</string>
     <string name="hikes_sort_newest">Neueste zuerst</string>
     <string name="hikes_sort_alphabetical">Name</string>
@@ -58,15 +54,13 @@
     </plurals>
     <string name="hikes_empty_title">Deine Wanderungen bleiben auf diesem Gerät</string>
     <string name="hikes_empty_body">Privat, lokal und offline bereit. Importiere einen GPX-Weg, um Route, Höhenprofil und Statistiken zu sehen.</string>
-    <string name="hikes_search_no_results_title">Keine gespeicherten Wanderungen zu „%1$s“</string>
-    <string name="hikes_search_no_results_body">Versuche einen anderen Namen oder lösche die Suche, um alle gespeicherten Wanderungen zu sehen.</string>
-    <string name="hikes_search_clear_button">Suche löschen</string>
     <string name="hikes_import_error_multiple_tracks">Diese GPX-Datei enthält mehr als einen Track.</string>
     <string name="hikes_import_error_no_usable_points">In dieser Datei wurden keine verwendbaren Trackpunkte gefunden.</string>
-    <string name="hikes_import_error_too_large">Diese GPX-Datei ist zu groß zum Importieren.</string>
+    <string name="hikes_import_error_too_large">Diese Datei ist zu groß zum Importieren.</string>
     <string name="hikes_import_error_too_short">Diese Wanderung braucht mindestens zwei Punkte für eine Route.</string>
-    <string name="hikes_import_error_unreadable">Diese Datei konnte nicht gelesen werden. Prüfe, ob es eine gültige GPX-Datei ist.</string>
+    <string name="hikes_import_error_unreadable">Diese Datei konnte nicht gelesen werden. Prüfe, ob es eine GPX-Datei oder eine mit ihren Fotos geteilte Wanderung ist.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen, daher ist das Importieren vorerst aus. Es wurde nichts importiert.</string>
+    <string name="hikes_import_error_no_file_picker">Die Dateiauswahl konnte nicht geöffnet werden. Sie ist auf diesem Telefon möglicherweise deaktiviert. Es wurde nichts importiert.</string>
     <string name="hikes_error_dismiss">Schließen</string>
     <string name="hikes_delete_dialog_title">Wanderung löschen?</string>
     <string name="hikes_delete_dialog_body">„%1$s“ aus deiner Bibliothek entfernen? Dadurch werden die gespeicherte Route und die Orte von diesem Gerät entfernt.</string>
@@ -112,12 +106,6 @@
     <string name="hike_detail_about_description">Beschreibung</string>
     <string name="hike_detail_about_author">Autor</string>
     <string name="hike_detail_about_keywords">Schlüsselwörter</string>
-    <string name="hike_detail_section_segments">Segmente</string>
-    <string name="hike_detail_segment_label">Segment %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d Punkt</item>
-        <item quantity="other">%1$s · %2$d Punkte</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Auf der Karte</string>
     <string name="hike_detail_section_photos">Fotos</string>
     <string name="hike_detail_find_photos">Fotos dieser Wanderung finden</string>
@@ -302,7 +290,7 @@
     <string name="hike_detail_commons_attribution">Fotos aus Wikimedia Commons, jedes unter seiner eigenen Lizenz. Öffne eines, um zu sehen, wer es aufgenommen hat.</string>
     <string name="hike_detail_send_to_watch">An die Uhr senden</string>
     <string name="hike_detail_send_to_watch_sending">Wird an die Uhr gesendet …</string>
-    <string name="hike_detail_send_to_watch_sent">An deine Uhr gesendet. Folge der Route dort, auch ohne dein Smartphone.</string>
+    <string name="hike_detail_send_to_watch_sent">An deine Uhr gesendet. Folge der Route dort, auch ohne dein Smartphone. Die Karte folgt, solange dein Smartphone in der Nähe ist.</string>
     <string name="hike_detail_send_to_watch_unreachable">Deine Uhr ist nicht erreichbar. Öffne OpenHikes darauf und versuche es erneut.</string>
     <string name="hike_detail_send_to_watch_too_long">Diese Route ist zu lang für deine Uhr.</string>
     <string name="hike_detail_send_to_watch_no_trail">Diese Wanderung hat keine Route zum Folgen.</string>

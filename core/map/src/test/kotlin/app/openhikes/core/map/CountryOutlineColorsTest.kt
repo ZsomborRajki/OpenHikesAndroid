@@ -20,6 +20,9 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class CountryOutlineColorsTest {
+    /** The button teal is too pale over the light map's woods, so its darker neighbor is drawn there. */
+    private val lightMapAccent = OpenHikesLightColorScheme.onSecondaryContainer
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -47,7 +50,8 @@ class CountryOutlineColorsTest {
             phoneIsDark = phone
             composeRule.waitForIdle()
             val colors = checkNotNull(drawn)
-            assertThat(colors.accent).isEqualTo(expected.primary)
+            assertThat(colors.accent)
+                .isEqualTo(if (expected == OpenHikesLightColorScheme) lightMapAccent else expected.primary)
             assertThat(colors.plain).isEqualTo(expected.onSurfaceVariant)
             assertThat(colors.casing).isEqualTo(expected.surface)
         }
@@ -63,7 +67,7 @@ class CountryOutlineColorsTest {
                 drawn = rememberCountryOutlineColors(backdrop)
             }
         }
-        assertThat(checkNotNull(drawn).accent).isEqualTo(OpenHikesLightColorScheme.primary)
+        assertThat(checkNotNull(drawn).accent).isEqualTo(lightMapAccent)
 
         backdrop = darkMap
         composeRule.waitForIdle()
@@ -73,6 +77,7 @@ class CountryOutlineColorsTest {
         composeRule.waitForIdle()
         assertThat(checkNotNull(drawn).accent).isEqualTo(OpenHikesDarkColorScheme.primary)
 
+        // The terrain map's woods are paler, so the button teal itself is legible there.
         backdrop = mapBackdropFor(MapStyleCatalog.openHikesTerrain)
         composeRule.waitForIdle()
         assertThat(checkNotNull(drawn).accent).isEqualTo(OpenHikesLightColorScheme.primary)

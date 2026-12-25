@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s a %2$s, al %3$d %% del sendero</string>
     <string name="elevation_chart_hiked">Recorrido</string>
     <string name="elevation_chart_not_hiked">Sin recorrer</string>
+    <string name="elevation_chart_grade_range">Pendiente del %1$d al %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Pendiente del %1$d %% o más</string>
     <string name="elevation_placeholder_reading">Leyendo la altitud…</string>
     <string name="elevation_placeholder_empty">No hay datos de altitud para esta excursión</string>
     <string name="hike_segments_section_title">Segmentos</string>
@@ -267,6 +269,7 @@
     <string name="place_filter_save_failed_single">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="place_filter_save_failed_multiple">No se han podido guardar los cambios. Vuelve a intentarlo.</string>
     <string name="place_share_failed">No se ha podido compartir este lugar.</string>
+    <string name="place_search_data_saver">El Ahorro de datos está activado. Desactiva el Ahorro de datos para buscar lugares.</string>
     <string name="place_filter_save_dismiss">Cerrar</string>
     <string name="place_filter_save_try_again">Reintentar</string>
     <string name="community_listing_route_not_loaded">Ruta no cargada</string>
@@ -280,4 +283,9 @@
     <string name="location_off_title">La ubicación está desactivada</string>
     <string name="location_off_body">Tu excursión se reanuda sola en cuanto la ubicación vuelve a estar activada. Se conserva todo lo anterior.</string>
     <string name="location_off_turn_on">Activar ubicación</string>
+    <string name="community_photos_retry_failed">No se han podido añadir algunas fotos. Intenta añadirlas de nuevo.</string>
+    <string name="route_shape_loop">Circular</string>
+    <string name="route_shape_out_and_back">Ida y vuelta</string>
+    <string name="route_shape_point_to_point">Lineal</string>
+    <string name="library_unavailable_notice">OpenHikes no ha podido abrir sus excursiones guardadas. Tus excursiones guardadas no se han modificado.</string>
 </resources>

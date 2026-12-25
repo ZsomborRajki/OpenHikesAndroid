@@ -229,6 +229,70 @@ class ForwardPlaceLookupTest {
     }
 
     @Test
+    fun anAddressIsTitledByItsStreetAndNotByItsHouseNumberAlone() = runTest {
+        geocoder.addresses = listOf(berchtesgadenAddress(), budapestAddress(), newYorkAddress())
+
+        val places = (lookup().find("Museum", region = null, maxResults = 3) as ForwardPlaceAnswer.Places).places
+
+        assertThat(places.map { it.title })
+            .containsExactly("Hanielstraße 7", "Múzeum körút 14-16", "1071 5th Avenue")
+            .inOrder()
+        assertThat(places.first().subtitle).isEqualTo("Hanielstraße 7, 83471 Berchtesgaden, Germany")
+    }
+
+    @Test
+    fun aPlaceWithANameOfItsOwnKeepsItAsItsTitleAndAPostcodeSearchedForStays() = runTest {
+        val museum = budapestAddress().apply {
+            featureName = "Arany János szobor"
+            setAddressLine(0, "Budapest, Arany János szobor, Múzeum krt. 14-16, 1088 Hungary")
+        }
+        val postcode = thumseeAddress().apply {
+            featureName = "83471"
+            postalCode = "83471"
+            setAddressLine(0, "83471 Schönau am Königssee, Germany")
+        }
+        geocoder.addresses = listOf(thumseeAddress(), museum, postcode)
+
+        val answer = lookup().find("Museum", region = null, maxResults = 3) as ForwardPlaceAnswer.Places
+
+        assertThat(answer.places.map { it.title }).containsExactly("Thumsee", "Arany János szobor", "83471").inOrder()
+    }
+
+    @Test
+    fun aBlankFieldSaysAsLittleAsAMissingOne() = runTest {
+        geocoder.addresses = listOf(
+            berchtesgadenAddress().apply {
+                featureName = " "
+                subThoroughfare = ""
+            },
+            berchtesgadenAddress().apply {
+                featureName = ""
+                thoroughfare = " "
+                subThoroughfare = ""
+            }
+        )
+
+        val answer = lookup().find("Museum", region = null, maxResults = 3) as ForwardPlaceAnswer.Places
+
+        assertThat(answer.places.map { it.title }).containsExactly("Hanielstraße", "Berchtesgaden").inOrder()
+    }
+
+    @Test
+    fun aHouseNumberTheGeocoderGivesNoStreetForLeavesTheTownAsTheTitle() = runTest {
+        geocoder.addresses = listOf(
+            thumseeAddress().apply {
+                featureName = "213"
+                locality = "Harrachov"
+                setAddressLine(0, null)
+            }
+        )
+
+        val answer = lookup().find("Harrachov 213", region = null, maxResults = 3) as ForwardPlaceAnswer.Places
+
+        assertThat(answer.places.single().title).isEqualTo("Harrachov")
+    }
+
+    @Test
     fun aPlaceWithoutAnAddressLineIsDescribedByItsPartsRegionIncluded() {
         val address = Address(Locale.US).apply {
             thoroughfare = "Seestraße"

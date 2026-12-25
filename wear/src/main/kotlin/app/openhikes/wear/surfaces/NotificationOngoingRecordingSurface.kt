@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.R
@@ -35,7 +36,7 @@ class NotificationOngoingRecordingSurface @Inject constructor(@ApplicationContex
     OngoingRecordingSurface {
     private val notifications = NotificationManagerCompat.from(context)
 
-    override fun show(active: WatchPhoneRecordingDisplay.Active) {
+    override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -45,11 +46,10 @@ class NotificationOngoingRecordingSurface @Inject constructor(@ApplicationContex
         val title = context.getString(
             if (active.isPaused) R.string.ongoing_paused_title else R.string.ongoing_recording_title
         )
-        val recording = active.recording
         val distance = WatchFigureFormatter.distance(
             context.resources,
-            recording.distanceMeters,
-            recording.distanceUnit
+            active.recording.distanceMeters,
+            distanceUnit
         )
         val openApp = PendingIntent.getActivity(
             context,

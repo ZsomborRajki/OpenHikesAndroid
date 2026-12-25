@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.Room
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -8,6 +9,8 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -19,8 +22,11 @@ import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 
 /** Asserts a fresh install restored [hikeId]'s portable rows exactly as the source phone holds them. */
 internal suspend fun assertSamePortableRows(source: BackupTestPhone, fresh: BackupTestPhone, hikeId: String) {
@@ -51,7 +57,8 @@ internal class BackupTestPhone(
     dispatcher: CoroutineDispatcher,
     fileIo: LibraryArchiveFileIo,
     applicationScope: CoroutineScope,
-    libraryStorage: LibraryStorage
+    libraryStorage: LibraryStorage,
+    clock: TestClock = TestClock(1_780_000_000_000L)
 ) {
     val db: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
         .allowMainThreadQueries()
@@ -61,7 +68,6 @@ internal class BackupTestPhone(
         .build()
     val photosDir: File
     val photoStore: HikePhotoStore
-    private val clock = TestClock(1_780_000_000_000L)
 
     init {
         val (dir, store) = createTestPhotoStore(dispatcher, context)
@@ -84,9 +90,6 @@ internal class BackupTestPhone(
         communityStagingManager = createTestStagingManager(dispatcher),
         gpxFileSource = object : GpxFileSource {
             override suspend fun read(uriString: String): GpxFilePayload? = null
-        },
-        gpxFileSink = object : GpxFileSink {
-            override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
         },
         bundledGpxFixtureSource = object : BundledGpxFixtureSource {
             override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
@@ -121,6 +124,10 @@ internal class BackupTestPhone(
     }
 }
 
+/** The outcome of the operation just started, once it has one. */
+internal suspend fun LibraryBackupRepository.finishedOutcome(): LibraryBackupOutcome =
+    (state.first { it is LibraryBackupState.Finished } as LibraryBackupState.Finished).outcome
+
 /** Documents picked in the system file picker, held in memory; a write persists what it wrote so far. */
 internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     val documents = LinkedHashMap<String, ByteArray>()
@@ -129,8 +136,21 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     var failWritesAfterBytes: Int? = null
     var onWriteOpen: (suspend () -> Unit)? = null
 
+    /** While set, Android ends the process there. */
+    var processEnd: ProcessEnd? = null
+
+    /** Documents their provider does not show. */
+    val unreadable = mutableSetOf<String>()
+
     override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
         opened.add(uriString)
+        endAt(ProcessEnd.Moment.OPENING)
+        if (processEnd?.moment == ProcessEnd.Moment.OPENED) documents[uriString] = ByteArray(0)
+        endAt(ProcessEnd.Moment.OPENED)
+        processEnd?.let { end ->
+            documents[uriString] = end.write(block)
+            endAt(end.moment)
+        }
         onWriteOpen?.invoke()
         val sink = ByteArrayOutputStream()
         try {
@@ -141,8 +161,19 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     }
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T {
+        endAt(ProcessEnd.Moment.READING)
         val bytes = documents[uriString] ?: throw FileNotFoundException(uriString)
         return block(ByteArrayInputStream(bytes))
+    }
+
+    override suspend fun describe(uriString: String): PickedArchiveDocument {
+        endAt(ProcessEnd.Moment.ASKING)
+        if (uriString in unreadable) return PickedArchiveDocument(name = null, holdsSomething = null)
+        return PickedArchiveDocument(
+            name = Uri.decode(uriString).substringAfterLast('/'),
+            // One not here yet counts as empty: the save dialog makes the document it hands over.
+            holdsSomething = documents[uriString]?.isNotEmpty() == true
+        )
     }
 
     override suspend fun delete(uriString: String) {
@@ -152,6 +183,40 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
 
     override suspend fun deleteIfEmpty(uriString: String) {
         if (documents[uriString]?.isEmpty() == true) delete(uriString)
+    }
+
+    private suspend fun endAt(moment: ProcessEnd.Moment) {
+        processEnd?.takeIf { it.moment == moment }?.let { end ->
+            end.reached.complete(Unit)
+            awaitCancellation()
+        }
+    }
+}
+
+/**
+ * Android ending the process at [moment], after which nothing of it runs: for a write, once the
+ * document holds [bytes] bytes.
+ */
+internal class ProcessEnd(val moment: Moment, private val bytes: Int = 0) {
+    enum class Moment {
+        /** Its provider has not said yet what the picked document holds. */
+        ASKING,
+
+        /** The document is about to be opened for writing. */
+        OPENING,
+
+        /** The document has been opened, which emptied it. */
+        OPENED,
+        WRITING,
+        READING
+    }
+
+    val reached = CompletableDeferred<Unit>()
+
+    suspend fun write(block: suspend (OutputStream) -> Any?): ByteArray {
+        val sink = ByteArrayOutputStream()
+        block(sink)
+        return sink.toByteArray().copyOf(bytes)
     }
 }
 

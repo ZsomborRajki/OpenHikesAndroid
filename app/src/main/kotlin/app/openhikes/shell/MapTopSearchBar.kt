@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
@@ -29,6 +30,7 @@ import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +81,10 @@ internal val MapTopSearchBarDefaultExtent = SearchBarTopMargin + SearchBarTouchT
  * Stateful pieces the top search bar needs from the app: what happens when it opens or closes,
  * what the IME search action does, and the results to list. Supplied from outside so the shell
  * stays previewable without Hilt; the default lists nothing.
+ *
+ * [onExpandedChange] runs before the shell is told, so [ShellHomeScope.isSearchActiveState] still
+ * says whether the search that opens here was open already, in the side panel or before the
+ * activity was recreated.
  */
 @Immutable
 data class ShellTopSearchContent(
@@ -171,12 +177,17 @@ internal fun MapTopSearchBar(
             .onSizeChanged { size -> onExtentChanged(with(density) { size.height.toDp() }) }
             .padding(start = SearchBarHorizontalMargin, top = SearchBarTopMargin, end = SearchBarHorizontalMargin)
     )
-    ExpandedFullScreenSearchBar(
-        state = searchBarState,
-        colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
-        inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
-    ) {
-        content.results(this, expandedScope)
+    // The full-screen search is a window of its own, and Material picks its status and navigation bar
+    // icons from the content color around this call. Nothing over the bare map sets one, and the
+    // default is black: dark icons on the dark search.
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        ExpandedFullScreenSearchBar(
+            state = searchBarState,
+            colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
+            inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
+        ) {
+            content.results(this, expandedScope)
+        }
     }
 }
 
@@ -254,8 +265,8 @@ private fun ReportTopSearchExpansion(
     val isClosing = isExpanded && searchBarState.targetValue == SearchBarValue.Collapsed
     LaunchedEffect(isExpanded) {
         if (isExpanded) session.keepsQueryOnClose = false
-        latestScope.onTopSearchExpandedChange(isExpanded)
         latestContent.onExpandedChange(isExpanded, latestScope)
+        latestScope.onTopSearchExpandedChange(isExpanded)
     }
     LaunchedEffect(isClosing) {
         if (isClosing && !session.keepsQueryOnClose) latestContent.onClear(latestScope)

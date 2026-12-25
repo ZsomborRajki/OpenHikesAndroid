@@ -288,6 +288,24 @@ class TrailStatsBitmapRendererTest {
     }
 
     @Test
+    fun flatteningLaysALayerWithATopAtItsOwnHeightThatFarDown() {
+        fun solid(color: Int, height: Int) =
+            Bitmap.createBitmap(4, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+
+        val flat = TrailStatsBitmapRenderer.flatten(
+            ground,
+            listOf(
+                TrailStatsBitmapRenderer.Layer(solid(Color.TRANSPARENT, height = 10)),
+                TrailStatsBitmapRenderer.Layer(solid(Color.WHITE, height = 3), tintArgb = panel, topPx = 7)
+            )
+        )
+
+        assertThat(flat.height).isEqualTo(10)
+        assertThat((0 until 10).filter { flat.getPixel(2, it) == panel }).containsExactly(7, 8, 9)
+        assertThat(flat.getPixel(2, 6)).isEqualTo(ground)
+    }
+
+    @Test
     fun flatteningBlendsASeeThroughPixelToTheNearestWholeStepOnEveryMachine() {
         val mask = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.argb(TRACK_ALPHA, 255, 255, 255))

@@ -54,7 +54,6 @@ class CommunityBrowseReorderTest {
 
     private var order by mutableStateOf(CommunityHandOrder.None)
     private var isReordering by mutableStateOf(false)
-    private var query by mutableStateOf("")
     private val opened = mutableListOf<String>()
 
     private fun showList(activeHike: ActiveCommunityHikeBanner? = null, height: Dp? = null) {
@@ -65,13 +64,11 @@ class CommunityBrowseReorderTest {
                         uiState = CommunityBrowseUiState(
                             phase = CommunityBrowsePhase.LOADED,
                             listings = order.arranged(found),
-                            matchingListings = found.take(1),
                             areaName = "Berchtesgaden",
                             distanceUnit = DistanceUnit.METRIC,
                             activeHike = activeHike,
                             isReordering = isReordering
                         ),
-                        searchQuery = query,
                         onSelectListing = { opened += it.id },
                         onOpenActiveHike = {},
                         onRetry = {},
@@ -144,20 +141,6 @@ class CommunityBrowseReorderTest {
     }
 
     @Test
-    fun aTitleSearchPutsTheControlsAwayAndOffersNoReordering() {
-        isReordering = true
-        showList()
-        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowMoveUp(found[1].id)).assertExists()
-
-        query = "Gorge"
-        composeRule.waitForIdle()
-
-        assertThat(isReordering).isFalse()
-        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_REORDER_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowMoveUp(found[0].id)).assertDoesNotExist()
-    }
-
-    @Test
     fun theWalkUnderWayStaysPinnedAboveTheRowsAndCannotBeMoved() {
         isReordering = true
         showList(
@@ -178,6 +161,10 @@ class CommunityBrowseReorderTest {
         val firstRowTop = composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(found[2].id))
             .fetchSemanticsNode().boundsInRoot.top
         assertThat(activeTop).isLessThan(firstRowTop)
+        // Under the title, which stays in sight with its weather at the sheet's lowest height.
+        val headerTop = composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_REORDER_DONE_BUTTON)
+            .fetchSemanticsNode().boundsInRoot.top
+        assertThat(headerTop).isLessThan(activeTop)
         val activeActions = composeRule.onNodeWithText("Morning Loop")
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
         assertThat(activeActions).isNull()

@@ -54,12 +54,12 @@ data class WatchWalkRetryOutcome(val situation: WatchWalkRetrySituation, val att
  *
  * A walk crosses in a round of sending. A round runs when the hiker or the phone asks for one (the
  * watch's app on screen, a Stop, the phone's app starting, or the hiker's Try again), when the
- * phone comes back in reach, and, within one process, again after [WatchWalkRetryPolicy]'s wait
- * when a round left a walk unsent. A watch freezes or ends an app's process soon after it leaves
- * the screen, though. A phone that stayed in reach and could not take the walk then (an answer
- * lost, a message the link refused, a library it could not open, a save that failed, or the
- * watch's own process ended mid-send) sends nothing afterwards that would wake the watch, so the
- * walk waited for the hiker to open the app.
+ * phone comes back in reach, when a recording ends on either device, and, within one process, again
+ * after [WatchWalkRetryPolicy]'s wait when a round left a walk unsent. A watch freezes or ends an
+ * app's process soon after it leaves the screen, though. A phone that stayed in reach and could not
+ * take the walk then (an answer lost, a message the link refused, a library it could not open, a
+ * save that failed, or the watch's own process ended mid-send) sends nothing afterwards that would
+ * wake the watch, so the walk waited for the hiker to open the app.
  *
  * ## The bound: four attempts for each version of a walk
  *
@@ -100,8 +100,8 @@ data class WatchWalkRetryOutcome(val situation: WatchWalkRetrySituation, val att
  * checks before each of its messages whether a recording is under way on the watch or the phone,
  * and sends nothing more once one is: the round ends as one that left the walk unsent. An attempt
  * that found one ([WatchWalkRetrySituation.RECORDING]) is spent, and the retry tries again while
- * the walk has attempts left, so the walk goes after the recording ends if an attempt (or the
- * process's own retry) remains, and otherwise at the next ask; the watch's own Stop is one.
+ * the walk has attempts left. The end of the recording, on either device, starts a round as well,
+ * so a walk past its bound can go then too.
  *
  * ## The battery
  *

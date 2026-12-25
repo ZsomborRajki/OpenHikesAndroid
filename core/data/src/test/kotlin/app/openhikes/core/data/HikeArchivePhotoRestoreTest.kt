@@ -7,6 +7,7 @@ import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.LeftOutPhotos
@@ -16,6 +17,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
@@ -137,6 +139,39 @@ class HikeArchivePhotoRestoreTest {
                 assertThat(portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
             }
         }
+    }
+
+    @Test
+    fun aRestoreTheLibraryRefusesSaysItWasNotSavedAndLeavesNoOriginalBehind() = runTest {
+        val source = archive(UNSET_CLOCK_MARKER, SeededPhotoGenerator.generateJpeg(1))
+        val store = store()
+        refuseWrites(portableDb)
+
+        val refused = store.restore(source, ARCHIVE_URI)
+
+        assertThat(refused).isEqualTo(GpxImportResult.Failure(GpxImportFailure.NOT_SAVED))
+        assertThat(originals()).isEmpty()
+
+        allowWrites(portableDb)
+        assertThat(restored(source, store).second).hasSize(1)
+        assertThat(originals()).hasSize(1)
+    }
+
+    /** On a full disk the photo files are what fails first, and the archive itself read fine. */
+    @Test
+    fun aPhotoTheDeviceWillNotStoreIsNotSaidAsAFileThatCannotBeRead() = runTest {
+        val source = archive(UNSET_CLOCK_MARKER, SeededPhotoGenerator.generateJpeg(1))
+        val full = store { disk ->
+            object : HikePhotoStore by disk {
+                override suspend fun writeOriginal(photoId: String, bytes: ByteArray, pathExtension: String) =
+                    Result.failure<File>(IOException("No space left on device"))
+            }
+        }
+
+        val refused = full.restore(source, ARCHIVE_URI)
+
+        assertThat(refused).isEqualTo(GpxImportResult.Failure(GpxImportFailure.NOT_SAVED))
+        assertThat(portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
     }
 
     @Test
@@ -295,7 +330,7 @@ class HikeArchivePhotoRestoreTest {
         val (directory, disk) = createTestPhotoStore(dispatcher)
         photosDir = directory
         return HikeArchiveImportStore(
-            stagingRoot = temporaryFolder.newFolder(),
+            stagingManager = PhotoStagingManager(ApplicationProvider.getApplicationContext(), dispatcher),
             gpxImportStore = GpxImportStore(
                 titleWords = EnglishHikeTitleWords,
                 database = portableDb,

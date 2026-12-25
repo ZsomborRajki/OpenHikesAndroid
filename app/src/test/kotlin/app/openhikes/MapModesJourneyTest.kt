@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -253,10 +255,10 @@ class MapModesJourneyTest {
     }
 
     @Test
-    fun openingRecordFromMapModesAtPeekKeepsRecordingControlsVisible() {
+    fun aRecordingAskedForOverMapModesAtPeekKeepsItsControlsVisible() {
         val intent = baseIntent(expandedSheet = false)
 
-        ActivityScenario.launch<MainActivity>(intent).use { _ ->
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             val rootBounds = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot()
             val peekSheetTop = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot().top
             assertThat(peekSheetTop).isGreaterThan(rootBounds.height * 0.75f)
@@ -264,8 +266,11 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
 
-            // Pushing Recording over Map Modes must keep the sheet at HALF rather than restoring PEEK.
-            composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+            // Pushing Recording over Map Modes, as a widget's link does, must keep the sheet at HALF
+            // rather than restoring PEEK.
+            scenario.deliverNewIntentKeepingLaunchIntent(
+                Intent(Intent.ACTION_VIEW, Uri.parse(TrailWidgetDeepLink.recordingUri()))
+            )
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN))
             composeRule.waitForIdle()
             val recordingSheetTop = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET)

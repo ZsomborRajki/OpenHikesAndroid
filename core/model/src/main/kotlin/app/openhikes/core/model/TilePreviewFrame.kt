@@ -52,13 +52,23 @@ data class TilePreviewFrame(val z: Int, val x: Int, val y: Int) {
             )
         }
 
+    /** The coordinate in the middle of the block, where a map's camera points to draw it. */
+    val center: GeoCoordinate
+        get() {
+            val rect = unitRect
+            return GeoCoordinate(
+                latitude = Mercator.latitude(rect.originY + rect.side * HALF),
+                longitude = Mercator.longitude(Mercator.wrappedUnitX(rect.originX + rect.side * HALF))
+            )
+        }
+
     companion object {
         const val DEFAULT_ZOOM = 14
         const val TILES_PER_SIDE = 2
 
         private const val FALLBACK_LATITUDE = 47.5536
         private const val FALLBACK_LONGITUDE = 12.9752
-        private const val HALF_TILE = 0.5
+        private const val HALF = 0.5
         private const val MIN_ZOOM = 1
         private const val MAX_ZOOM = 20
 
@@ -81,8 +91,8 @@ data class TilePreviewFrame(val z: Int, val x: Int, val y: Int) {
             val unitY = Mercator.unitY(resolvedCoordinate.latitude)
             val column = unitX * count.toDouble()
             val row = unitY * count.toDouble()
-            val westward = column - floor(column) < HALF_TILE
-            val northward = row - floor(row) < HALF_TILE
+            val westward = column - floor(column) < HALF
+            val northward = row - floor(row) < HALF
             val westX = wrapTileIndex(floor(column).toInt() - if (westward) 1 else 0, count)
             val northY = (floor(row).toInt() - if (northward) 1 else 0)
                 .coerceIn(0, (count - TILES_PER_SIDE).coerceAtLeast(0))
@@ -100,8 +110,8 @@ data class TilePreviewFrame(val z: Int, val x: Int, val y: Int) {
  * Preview tile resolution strategy for a [MapStyle].
  */
 sealed interface TilePreviewSource {
-    /** Vector style rendered cleanly via stylized swatch without raster tile requests. */
-    data class VectorSwatch(val styleId: String) : TilePreviewSource
+    /** Vector style with no picture to fetch: its preview is the map itself, drawn over the block. */
+    data class VectorMap(val styleId: String) : TilePreviewSource
 
     /** Raster tile style whose 2×2 preview block can be fetched and composited when online. */
     data class RasterTiles(val styleId: String, val urlTemplate: String) : TilePreviewSource {
@@ -116,7 +126,7 @@ sealed interface TilePreviewSource {
     companion object {
         fun from(style: MapStyle): TilePreviewSource = when (style.kind) {
             MapStyleKind.OPENHIKES_VECTOR,
-            MapStyleKind.REMOTE_VECTOR_STYLE -> VectorSwatch(style.id)
+            MapStyleKind.REMOTE_VECTOR_STYLE -> VectorMap(style.id)
 
             MapStyleKind.RASTER_TILES -> RasterTiles(
                 styleId = style.id,

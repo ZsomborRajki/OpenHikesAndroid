@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Moje túry</string>
-    <string name="community_tab_community">Komunita</string>
     <string name="community_section_default_title">Túry komunity</string>
     <string name="community_section_near_area">Okolí: %1$s</string>
     <string name="community_loading_hikes">Hledají se túry komunity…</string>
@@ -14,11 +12,12 @@
     <string name="community_try_again">Zkusit znovu</string>
     <string name="community_osm_list_credit">Turistické trasy od přispěvatelů OpenStreetMap.</string>
     <string name="community_saved_badge">Uloženo</string>
-    <string name="community_active_hike_section">Probíhá</string>
     <string name="community_active_recording_badge">Probíhá záznam</string>
     <string name="community_active_walking_badge">Na cestě</string>
     <string name="community_outage_offline_title">Jste offline</string>
     <string name="community_outage_offline_suggestion">Připojte se k internetu nebo si tuto zemi stáhněte v Offline mapách.</string>
+    <string name="community_outage_data_saver_title">Spořič dat je zapnutý</string>
+    <string name="community_outage_data_saver_suggestion">Vypněte Spořič dat nebo se připojte k Wi-Fi a pak to zkuste znovu.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap je teď přetížený</string>
     <string name="community_outage_rate_limited_suggestion">Chvíli počkejte a pak v této oblasti hledejte znovu.</string>
     <string name="community_outage_unavailable_title">Túry komunity se nepodařilo načíst</string>
@@ -28,8 +27,6 @@
     <string name="community_notice_rate_limited">Trasy z OpenStreetMap omezeny · zkuste to brzy znovu</string>
     <string name="community_notice_unavailable">Trasy OpenStreetMap nejsou k dispozici</string>
     <string name="community_notice_incomplete">Některé trasy z OpenStreetMap nejsou k dispozici</string>
-    <string name="community_shape_loop">Okruh</string>
-    <string name="community_shape_point_to_point">Z bodu do bodu</string>
     <string name="community_waymark_color_black">Černá</string>
     <string name="community_waymark_color_blue">Modrá</string>
     <string name="community_waymark_color_brown">Hnědá</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s – %2$s</string>
     <string name="community_between_from">Odkud: %1$s</string>
     <string name="community_between_to">Kam: %1$s</string>
-    <string name="community_preview_back">Zpět</string>
     <string name="community_preview_credit">Od přispěvatelů OpenStreetMap</string>
     <string name="community_preview_loading">Načítání trasy…</string>
     <string name="community_preview_failure_title">Tuto trasu se nepodařilo načíst</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Nejvýše</string>
     <string name="community_preview_stats_low">Nejnižší</string>
     <string name="community_preview_photos_heading">Fotky</string>
-    <string name="community_preview_photos_loading">Načítání</string>
     <string name="community_preview_commons_searching">Hledají se fotky podél trasy…</string>
     <string name="community_preview_commons_attribution">Fotky z Wikimedia Commons, každá pod vlastní licencí. Otevřením kterékoli zjistíte, kdo ji pořídil.</string>
     <string name="community_preview_photo_tile_cd">Fotka %1$d z %2$d</string>

@@ -28,6 +28,8 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -143,7 +145,8 @@ class HikeTrailAnalysisTest {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            offlineArchives = OfflineCountryArchives()
+            offlineArchives = OfflineCountryArchives(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
         )
 
         val cached = provider.cachedGraphOnly(listOf(GeoCoordinate(47.718, 12.831), GeoCoordinate(47.719, 12.831)))
@@ -298,7 +301,7 @@ class HikeTrailAnalysisTest {
         assertThat(blended).hasSize(2)
     }
 
-    private fun archiveProvider(
+    private fun TestScope.archiveProvider(
         graphsByTile: Map<TrailGraphRegion, TrailGraph>,
         networkRequested: MutableList<TrailGraphRegion>,
         cacheRequested: MutableList<TrailGraphRegion>
@@ -322,7 +325,8 @@ class HikeTrailAnalysisTest {
             override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
         },
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        offlineArchives = OfflineCountryArchives()
+        offlineArchives = OfflineCountryArchives(),
+        defaultDispatcher = StandardTestDispatcher(testScheduler)
     )
 
     private fun singleWayGraph(

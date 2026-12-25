@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s na %2$s, %3$d %% staze</string>
     <string name="elevation_chart_hiked">Prijeđeno</string>
     <string name="elevation_chart_not_hiked">Nije prijeđeno</string>
+    <string name="elevation_chart_grade_range">Nagib od %1$d do %2$d %%</string>
+    <string name="elevation_chart_grade_or_more">Nagib od %1$d %% ili više</string>
     <string name="elevation_placeholder_reading">Čitanje visine…</string>
     <string name="elevation_placeholder_empty">Nema podataka o visini za ovu turu</string>
     <string name="hike_segments_section_title">Dionice</string>
@@ -267,6 +269,7 @@
     <string name="place_filter_save_failed_single">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <string name="place_filter_save_failed_multiple">Promjene nije moguće spremiti. Pokušajte ponovno.</string>
     <string name="place_share_failed">Ovo mjesto nije moguće podijeliti.</string>
+    <string name="place_search_data_saver">Štednja podatkovnog prometa je uključena. Isključite je kako biste pretražili mjesta.</string>
     <string name="place_filter_save_dismiss">Odbaci</string>
     <string name="place_filter_save_try_again">Pokušaj ponovno</string>
     <string name="community_listing_route_not_loaded">Ruta nije učitana</string>
@@ -280,4 +283,9 @@
     <string name="location_off_title">Lokacija je isključena</string>
     <string name="location_off_body">Tura se sama nastavlja čim se lokacija ponovno uključi. Sve dosad ostaje sačuvano.</string>
     <string name="location_off_turn_on">Uključi lokaciju</string>
+    <string name="community_photos_retry_failed">Neke fotografije nisu se mogle dodati. Pokušajte ih ponovno dodati.</string>
+    <string name="route_shape_loop">Kružna</string>
+    <string name="route_shape_out_and_back">Tamo i natrag</string>
+    <string name="route_shape_point_to_point">Od točke do točke</string>
+    <string name="library_unavailable_notice">OpenHikes nije mogao otvoriti spremljene ture. Vaše spremljene ture ostale su netaknute.</string>
 </resources>

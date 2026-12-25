@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s bij %2$s, %3$d%% van het pad</string>
     <string name="elevation_chart_hiked">Gewandeld</string>
     <string name="elevation_chart_not_hiked">Niet gewandeld</string>
+    <string name="elevation_chart_grade_range">Helling van %1$d tot %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Helling van %1$d%% of meer</string>
     <string name="elevation_placeholder_reading">Hoogte lezen…</string>
     <string name="elevation_placeholder_empty">Geen hoogtegegevens voor deze wandeling</string>
     <string name="hike_segments_section_title">Segmenten</string>
@@ -263,6 +265,7 @@
     <string name="place_filter_save_failed_single">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="place_filter_save_failed_multiple">Kon je wijzigingen niet bewaren. Probeer het opnieuw.</string>
     <string name="place_share_failed">Kon deze plaats niet delen.</string>
+    <string name="place_search_data_saver">Databesparing staat aan. Zet Databesparing uit om naar plaatsen te zoeken.</string>
     <string name="place_filter_save_dismiss">Sluit</string>
     <string name="place_filter_save_try_again">Probeer opnieuw</string>
     <string name="community_listing_route_not_loaded">Route niet geladen</string>
@@ -276,4 +279,9 @@
     <string name="location_off_title">Locatie staat uit</string>
     <string name="location_off_body">Je wandeling gaat vanzelf verder zodra Locatie weer aanstaat. Alles tot nu toe blijft bewaard.</string>
     <string name="location_off_turn_on">Schakel Locatie in</string>
+    <string name="community_photos_retry_failed">Sommige foto’s konden niet worden toegevoegd. Probeer ze opnieuw toe te voegen.</string>
+    <string name="route_shape_loop">Rondwandeling</string>
+    <string name="route_shape_out_and_back">Heen en terug</string>
+    <string name="route_shape_point_to_point">Van punt naar punt</string>
+    <string name="library_unavailable_notice">OpenHikes kon zijn bewaarde wandelingen niet openen. Je bewaarde wandelingen zijn niet aangeraakt.</string>
 </resources>

@@ -1,5 +1,6 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.common.binary.zigZag
 import app.openhikes.core.model.TileAddress
 
 private const val WIRE_POLYGON = 3
@@ -180,15 +181,15 @@ object MvtGeometryCodec {
     internal fun appendMoveAndLine(out: MutableList<Int>, points: List<MvtPoint>, cursor: IntArray) {
         out.add(command(CMD_MOVE_TO, 1))
         val first = points.first()
-        out.add(zigZagEncode(first.x - cursor[0]))
-        out.add(zigZagEncode(first.y - cursor[1]))
+        out.add(zigZag(first.x - cursor[0]))
+        out.add(zigZag(first.y - cursor[1]))
         cursor[0] = first.x
         cursor[1] = first.y
         out.add(command(CMD_LINE_TO, points.size - 1))
         for (i in 1 until points.size) {
             val pt = points[i]
-            out.add(zigZagEncode(pt.x - cursor[0]))
-            out.add(zigZagEncode(pt.y - cursor[1]))
+            out.add(zigZag(pt.x - cursor[0]))
+            out.add(zigZag(pt.y - cursor[1]))
             cursor[0] = pt.x
             cursor[1] = pt.y
         }
@@ -221,8 +222,6 @@ object MvtGeometryCodec {
     }
 
     internal fun command(id: Int, count: Int): Int = (id and COMMAND_MASK) or (count shl COUNT_SHIFT)
-
-    private fun zigZagEncode(value: Int): Int = (value shl 1) xor (value shr Int.SIZE_BITS - 1)
 }
 
 private object MvtPolygonGeometryHelper {

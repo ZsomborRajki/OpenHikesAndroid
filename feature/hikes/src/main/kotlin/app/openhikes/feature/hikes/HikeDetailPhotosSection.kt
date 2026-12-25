@@ -13,7 +13,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.ui.components.HikePhotoStrip
+import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SearchingSpinnerStroke = 2.dp
@@ -36,7 +36,6 @@ private val PhotoRowMinHeight = 52.dp
 private val PhotoSectionHorizontalPadding = 16.dp
 private val PhotoRowVerticalPadding = 12.dp
 private val PhotoRowIconSize = 20.dp
-private val RetryTouchTarget = 48.dp
 
 /**
  * Always-visible Photos section on [HikeDetailScreen] displaying chronological photo tiles,
@@ -136,12 +135,11 @@ private fun MissingCommunityPhotosNotice(missingCount: Int, isRetrying: Boolean,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
-        OutlinedButton(
+        NeutralButton(
             onClick = onRetry,
             enabled = !isRetrying,
-            modifier = Modifier
-                .defaultMinSize(minHeight = RetryTouchTarget)
-                .testTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON)
+            ground = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.testTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON)
         ) {
             Text(text = stringResource(R.string.hike_detail_community_photos_try_again))
         }

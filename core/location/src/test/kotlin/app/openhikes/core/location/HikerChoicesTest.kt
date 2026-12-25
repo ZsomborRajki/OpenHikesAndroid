@@ -262,6 +262,27 @@ class HikerChoicesTest {
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
     }
 
+    /** Settings closed at once: the walk must not go on warning by the choice before the one stored. */
+    @Test
+    fun aJunctionWarningsSaveWhoseScreenClosesOnceItIsStoredStillReachesTheWalk() = runTest {
+        val settings = LocalFakeUserSettingsRepository()
+        val controller = createController(userSettings = settings)
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
+        val reply = CompletableDeferred<Unit>()
+        settings.nextJunctionWarningsReply = reply
+
+        val saving = launch(UnconfinedTestDispatcher(testScheduler)) { controller.setJunctionWarningsEnabled(false) }
+        saving.cancel()
+        reply.complete(Unit)
+        runCurrent()
+
+        assertThat(saving.isCancelled).isTrue()
+        assertThat(settings.userSettings.first().junctionWarningsEnabled).isFalse()
+        assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isFalse()
+    }
+
     /** The trail's first four points, two seconds apart: enough to start a walk on its own. */
     private suspend fun walkOntoTheTrail(afterEachFix: () -> Unit = {}) {
         for (coordinate in TestFixtures.TRAIL_POINTS.take(4)) {
@@ -298,7 +319,7 @@ class HikerChoicesTest {
                 poster = LocalFakeNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(

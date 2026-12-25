@@ -186,14 +186,6 @@ data class RecordingStopPromptState(
         askedSessionId = sessionId
     )
 
-    fun openExplicitDiscard(sessionId: String?): RecordingStopPromptState = RecordingStopPromptState(
-        step = null,
-        offeredTitle = "",
-        nameDraft = "",
-        isConfirmingDiscard = true,
-        askedSessionId = sessionId
-    )
-
     /**
      * Transitions from the name dialog’s *Discard* action to the explicit discard confirmation
      * dialog while keeping [askedSessionId] anchored to the original recording.

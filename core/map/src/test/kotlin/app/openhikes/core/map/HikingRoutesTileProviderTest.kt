@@ -13,7 +13,9 @@ import app.openhikes.core.network.HikingRouteSquareDataSource
 import app.openhikes.core.network.HikingRouteSquaresAnswer
 import app.openhikes.core.network.TileNetworkPolicy
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,6 +125,73 @@ class HikingRoutesTileProviderTest {
         assertThat(invalidated).isEmpty()
     }
 
+    /**
+     * MapLibre Compose writes a tile as text in the coroutine it asked for it in, after it is handed
+     * over, so the turn lasts until that ends. A tile that waits has not asked for its squares, which
+     * it would keep in memory after the source has let them go.
+     */
+    @Test
+    fun aThirdTileAsksForItsSquaresOnlyOnceOneOfTwoBeforeItIsWritten() = runTest {
+        val source = FakeSquares { HikingRouteSquaresAnswer.Squares(it.map { DrawnRouteSquare.EMPTY }) }
+        val provider = provider(source)
+        val written = List(3) { CompletableDeferred<Unit>() }
+
+        for (index in written.indices) {
+            backgroundScope.launch {
+                provider.loadTile(tile.copy(x = tile.x + index))
+                written[index].await()
+            }
+        }
+        runCurrent()
+        assertThat(source.asked).hasSize(2)
+
+        written.first().complete(Unit)
+        runCurrent()
+        assertThat(source.asked).hasSize(3)
+    }
+
+    @Test
+    fun aTileNoLongerWantedGivesUpItsTurnAndOneThatWaitedForATurnTakesNone() = runTest {
+        val source = FakeSquares { HikingRouteSquaresAnswer.Squares(it.map { DrawnRouteSquare.EMPTY }) }
+        val never = CompletableDeferred<Unit>()
+        source.onAsked = { never.await() }
+        val provider = provider(source)
+        val tiles = List(4) { index ->
+            backgroundScope.launch { provider.loadTile(tile.copy(x = tile.x + index)) }.also { runCurrent() }
+        }
+        assertThat(source.asked).hasSize(2)
+
+        tiles[2].cancel()
+        runCurrent()
+        assertThat(source.asked).hasSize(2)
+        tiles[0].cancel()
+        runCurrent()
+
+        assertThat(source.asked.map { it.first }.last())
+            .isEqualTo(HikingRoutesTileFeatures.neededSquares(tile.copy(x = tile.x + 3)))
+        assertThat(source.asked).hasSize(3)
+    }
+
+    @Test
+    fun tilesWaitingForTheNetworkHoldUpNoneWhoseSquaresAreOnThePhone() = runTest {
+        val source = FakeSquares { HikingRouteSquaresAnswer.Squares(it.map { DrawnRouteSquare.EMPTY }) }
+        val network = CompletableDeferred<Unit>()
+        source.onFetch = { network.await() }
+        val provider = provider(source)
+        repeat(3) { index -> backgroundScope.launch { provider.loadTile(tile.copy(x = tile.x + index)) } }
+        runCurrent()
+        assertThat(source.asked).isEmpty()
+
+        source.onFetch = {}
+        val onThePhone = backgroundScope.async { provider.loadTile(tile) }
+        runCurrent()
+        assertThat(onThePhone.isCompleted).isTrue()
+
+        network.complete(Unit)
+        runCurrent()
+        assertThat(source.asked).hasSize(4)
+    }
+
     private fun TestScope.provider(
         source: FakeSquares,
         networkAllowed: MutableStateFlow<Boolean> = MutableStateFlow(true)
@@ -143,11 +212,16 @@ class HikingRoutesTileProviderTest {
         HikingRouteSquareDataSource {
         val asked = ArrayList<Pair<List<RouteSquare>, Boolean>>()
         val arrivalEvents = MutableSharedFlow<Set<RouteSquare>>()
+        var onFetch: suspend () -> Unit = {}
+        var onAsked: suspend () -> Unit = {}
 
         override val arrivals: Flow<Set<RouteSquare>> = arrivalEvents
 
+        override suspend fun fetchMissing(squares: List<RouteSquare>, allowNetwork: Boolean) = onFetch()
+
         override suspend fun squares(squares: List<RouteSquare>, allowNetwork: Boolean): HikingRouteSquaresAnswer {
             asked.add(squares to allowNetwork)
+            onAsked()
             return answer(squares)
         }
     }

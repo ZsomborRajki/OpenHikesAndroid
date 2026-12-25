@@ -3,7 +3,6 @@ package app.openhikes.core.model
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.serialization.Serializable
 
 /**
@@ -58,38 +57,9 @@ enum class WeatherUvCategory(val storageKey: String) {
 }
 
 /**
- * Ultraviolet index reading paired with its WHO band and normalized scale position.
+ * Ultraviolet index reading paired with its WHO band.
  */
-data class WeatherUvIndex(val value: Int, val category: WeatherUvCategory = WeatherUvCategory.fromIndex(value)) {
-    val scaleFraction: Double
-        get() = min(max(value, 0), SCALE_TOP).toDouble() / SCALE_TOP.toDouble()
-
-    companion object {
-        const val SCALE_TOP = 11
-    }
-}
-
-/**
- * How apparent temperature compares to actual temperature within a 1 °C rounding band.
- */
-enum class WeatherFeel {
-    COLDER,
-    SIMILAR,
-    WARMER;
-
-    companion object {
-        const val THRESHOLD_CELSIUS = 1.0
-
-        fun from(apparentCelsius: Double, actualCelsius: Double): WeatherFeel {
-            val delta = apparentCelsius - actualCelsius
-            return when {
-                delta <= -THRESHOLD_CELSIUS -> COLDER
-                delta >= THRESHOLD_CELSIUS -> WARMER
-                else -> SIMILAR
-            }
-        }
-    }
-}
+data class WeatherUvIndex(val value: Int, val category: WeatherUvCategory = WeatherUvCategory.fromIndex(value))
 
 /**
  * Current meteorological measurements carried inside a [WeatherSnapshot].
@@ -142,7 +112,7 @@ data class WeatherDaylight(
 
 /**
  * Cached daylight reading for a walked trail paired with that snapshot's own IANA time zone ID,
- * keeping dusk alerts in the trail's local clock even when the weather badge shows another place.
+ * keeping dusk alerts in the trail's local clock even when the weather chip shows another place.
  */
 data class WalkDaylight(val daylight: WeatherDaylight, val timeZoneId: String? = null)
 
@@ -243,31 +213,10 @@ data class WeatherDaySummary(
                 }
                 .map { week[it] }
         }
-    }
-}
 
-/**
- * The forecast day currently in progress and whether the current reading was captured during it.
- */
-data class WeatherToday(val day: WeatherDaySummary, val holdsReading: Boolean) {
-    val daylight: WeatherDaylight
-        get() = day.daylight
-
-    companion object {
-        fun resolve(
-            week: List<WeatherDaySummary>,
-            asOfEpochMillis: Long,
-            readingTakenAtEpochMillis: Long,
-            zoneId: ZoneId
-        ): WeatherToday? {
-            val starts = week.map { it.epochMillis }
-            val index = WeatherForecastDay.indexContaining(asOfEpochMillis, starts, zoneId) ?: return null
-            val readingIndex = WeatherForecastDay.indexContaining(readingTakenAtEpochMillis, starts, zoneId)
-            return WeatherToday(
-                day = week[index],
-                holdsReading = readingIndex == index
-            )
-        }
+        /** The day of [week] under way at [asOfEpochMillis], or `null` when it holds none. */
+        fun today(week: List<WeatherDaySummary>, asOfEpochMillis: Long, zoneId: ZoneId): WeatherDaySummary? =
+            WeatherForecastDay.indexContaining(asOfEpochMillis, week.map { it.epochMillis }, zoneId)?.let { week[it] }
     }
 }
 
@@ -337,9 +286,6 @@ sealed interface WeatherAlerts {
             is Active -> alerts
             Clear, Unavailable -> emptyList()
         }
-
-    val mostSevere: WeatherAlertSummary?
-        get() = summaries.maxByOrNull { it.severity.rank }
 
     /**
      * The alerts still standing at [asOfEpochMillis], for a reading captured at
@@ -440,9 +386,17 @@ data class WeatherSnapshot(
      * Whether [warning], or an update of it, still stands in this reading at [asOfEpochMillis].
      */
     fun holdsWarning(warning: OpenedWeatherWarning, asOfEpochMillis: Long): Boolean =
-        standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty().any { alert ->
-            alert.id == warning.id || warning.id in alert.replacesIds
-        }
+        standingIssuesOf(warning, asOfEpochMillis).isNotEmpty()
+
+    /**
+     * [warning] and the updates of it that still stand in this reading at [asOfEpochMillis]. An issue
+     * that replaced the same one as [warning] did counts too: the authority split that one in two.
+     */
+    fun standingIssuesOf(warning: OpenedWeatherWarning, asOfEpochMillis: Long): List<WeatherAlertSummary> {
+        val issueIds = warning.issueIds
+        return standingAlertsAt(asOfEpochMillis)?.summaries.orEmpty()
+            .filter { alert -> alert.id == warning.id || alert.replacesIds.any(issueIds::contains) }
+    }
 
     /**
      * This reading with any warning data cleared to "not checked".

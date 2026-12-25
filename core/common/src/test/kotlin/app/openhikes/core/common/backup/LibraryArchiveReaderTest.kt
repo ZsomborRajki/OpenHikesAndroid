@@ -166,9 +166,6 @@ class LibraryArchiveReaderTest {
         assertThat((result as LibraryArchiveReadResult.Staged).hikes).isEmpty()
         assertThat(parent.listFiles()!!.map { it.name }).containsExactly("staging")
         assertThat(staging.listFiles()).isEmpty()
-        assertThat(LibraryArchiveReader.relativePath("photos/./1.jpeg")).isEqualTo("photos/1.jpeg")
-        assertThat(LibraryArchiveReader.relativePath("photos/../../x")).isNull()
-        assertThat(LibraryArchiveReader.relativePath("file:///etc/passwd")).isNull()
     }
 
     @Test

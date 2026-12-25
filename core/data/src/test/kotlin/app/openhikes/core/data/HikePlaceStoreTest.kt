@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
@@ -19,8 +20,12 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -185,6 +190,57 @@ class HikePlaceStoreTest {
         assertThat(repo.observeHike(hikeId).first()!!.places.single { it.id == bench.id }.name).isEqualTo("Bench")
     }
 
+    /** The recording's copy of its places, for a share, is set aside while one is written. */
+    @Test
+    fun aRefusedPlaceDuringARecordingPutsTheRecordingsCopyOfItsPlacesBack() = runTest {
+        var journaled: List<String>? = null
+        val store = createDraftPlaceStore { places -> journaled = places }
+        store.addPlace(DRAFT, DRAFT_BENCH).getOrThrow()
+        refuseWrites(portableDb)
+
+        assertThat(store.addPlace(DRAFT, DRAFT_BENCH.copy(id = "hut", name = "Hut")).isFailure).isTrue()
+
+        assertThat(journaled).containsExactly("Bench")
+    }
+
+    @Test
+    fun leavingTheScreenWhileAPlaceIsWrittenCostsTheRecordingNoneOfItsPlaces() = runTest {
+        var journaled: List<String>? = null
+        lateinit var adding: Job
+        val store = createDraftPlaceStore { places ->
+            journaled = places
+            if (places == null) adding.cancel()
+        }
+        adding = launch(start = CoroutineStart.LAZY) { store.addPlace(DRAFT, DRAFT_BENCH) }
+
+        adding.start()
+        adding.join()
+
+        assertThat(adding.isCancelled).isTrue()
+        assertThat(portableDb.trailPointDao().getByHikeId(DRAFT.value).map { it.name }).containsExactly("Bench")
+        assertThat(journaled).containsExactly("Bench")
+    }
+
+    /** The places of the recording draft [DRAFT], whose copy for a share [onJournaled] hears by name. */
+    private suspend fun TestScope.createDraftPlaceStore(onJournaled: (List<String>?) -> Unit): HikePlaceStore {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        createRepository(dispatcher).createOrClaimRecordingDraft(DRAFT, 0L, "Morning hike").getOrThrow()
+        return HikePlaceStore(
+            database = portableDb,
+            hikeDao = portableDb.hikeDao(),
+            trailPointDao = portableDb.trailPointDao(),
+            hikePhotoDao = portableDb.hikePhotoDao(),
+            clock = TestClock(),
+            shouldFailFirstSave = { false },
+            ioDispatcher = dispatcher,
+            recordingJournal = { _, places ->
+                onJournaled(places?.map { it.name })
+                Result.success(true)
+            },
+            libraryStorage = LibraryStorage.Durable
+        )
+    }
+
     private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {
         val imported = repo.importGpxBytes(
             bytes = TestFixtures.thumseeLoopPlacesGpxBytes(),
@@ -286,9 +342,6 @@ class HikePlaceStoreTest {
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
             },
@@ -296,6 +349,17 @@ class HikePlaceStoreTest {
             clock = TestClock(1_780_000_000_000L),
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher
+        )
+    }
+
+    private companion object {
+        val DRAFT = HikeId("draft")
+        val DRAFT_BENCH = TrailPoint(
+            id = "bench-3",
+            hikeId = DRAFT,
+            coordinate = GeoCoordinate(47.7190, 12.8310),
+            name = "Bench",
+            symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
         )
     }
 }

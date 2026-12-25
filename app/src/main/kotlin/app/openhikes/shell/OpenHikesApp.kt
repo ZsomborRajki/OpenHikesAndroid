@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
@@ -48,9 +47,9 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +71,6 @@ internal data class ShellFloatingChromeBundle(
     val walkChrome: MapWalkChromeState,
     val searchAreaPill: MapSearchAreaPillState?,
     val communityChrome: MapCommunityChromeState,
-    val weatherChrome: MapWeatherChromeState,
     val basemapChrome: MapBasemapChromeState,
     val activityChrome: MapActivityChromeState,
     val tipChrome: MapTipChromeState,
@@ -164,6 +162,7 @@ data class ShellHomeScope(
     val onOpenPlace: (MapPlaceSuggestion) -> Unit = {},
     val onOpenCommunityPreview: (String) -> Unit = {},
     val onOpenRecording: () -> Unit = {},
+    val weatherChip: @Composable () -> Unit = {},
     val onHikeDeleted: (HikeId) -> Unit,
     val currentSearchQuery: () -> String = { searchQueryState.value }
 )
@@ -185,7 +184,6 @@ fun OpenHikesApp(
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     openWarningRequest: OpenWarningRequest? = null,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
@@ -203,7 +201,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
-    TemporaryLibraryNoticeHost(shellViewModel.temporaryLibraryChrome)
+    LibraryNoticeHosts(shellViewModel.libraryNoticeChrome, state.activityCapsuleDialogs.isStartLost)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
@@ -220,10 +218,10 @@ fun OpenHikesApp(
         mapOverlays = shellViewModel.mapOverlays,
         placesRuntime = shellViewModel.createPlacesRuntime(state.searchAreaPill, state.activeRecordingHikeId),
         communityChrome = rememberCommunityChrome(shellViewModel, state.communitySearchPill),
-        weatherChrome = shellViewModel.createWeatherChrome(state.chromeUiState.temperatureUnit),
         basemapChrome = shellViewModel.createBasemapChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
         tipChrome = tipChrome,
+        weather = shellViewModel.createWeatherState(state.chromeUiState.temperatureUnit),
         myLocationChrome = shellViewModel.createMyLocationChrome(),
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
@@ -241,7 +239,6 @@ fun OpenHikesApp(
             openSharedHikeRequest,
             openWarningRequest
         ).withShellRequests(state, shellViewModel),
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
         mapFocusGate = shellViewModel.mapFocusGate,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
@@ -267,8 +264,8 @@ private fun rememberCommunityChrome(
 
 @Composable
 private fun rememberAttributionActions(shellViewModel: MapShellViewModel): ShellAttributionActions {
-    val uriHandler = LocalUriHandler.current
-    return remember(shellViewModel, uriHandler) { shellViewModel.createAttributionActions(uriHandler::openUri) }
+    val openLink = rememberLinkOpener()
+    return remember(shellViewModel, openLink) { shellViewModel.createAttributionActions(openLink) }
 }
 
 /**
@@ -325,6 +322,7 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
         recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsStateWithLifecycle().value,
         walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
         walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
+        isStartLost = shellViewModel.isStartLost.collectAsStateWithLifecycle().value,
         recordingNameDraft = recordingNameDraft(shellViewModel)
     ),
     endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
@@ -367,10 +365,10 @@ internal fun OpenHikesShellContent(
     mapOverlays: ShellMapOverlays = ShellMapOverlays(),
     placesRuntime: ShellPlacesRuntime = ShellPlacesRuntime(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-    weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     basemapChrome: MapBasemapChromeState = MapBasemapChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
+    weather: ShellWeatherState = ShellWeatherState(),
     myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
     activityCapsuleDialogs: ShellActivityCapsuleDialogsState = ShellActivityCapsuleDialogsState(),
     activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks = ShellActivityCapsuleDialogCallbacks(),
@@ -378,7 +376,6 @@ internal fun OpenHikesShellContent(
     walkDialogs: ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(),
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     mapFocusGate: MapFocusGate = remember { MapFocusGate() },
     homeContent: @Composable (ShellHomeScope) -> Unit
 ) {
@@ -395,7 +392,6 @@ internal fun OpenHikesShellContent(
         externalRequests = externalRequests,
         defaultAddPlaceCoordinateProvider = placesRuntime.defaultAddPlaceCoordinateProvider,
         latestRecordingCoordinateProvider = placesRuntime.latestRecordingCoordinateProvider,
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         walkDialogs = walkDialogs,
         onSyncBackStack = onSyncBackStack,
         mapFocusGate = mapFocusGate,
@@ -404,6 +400,7 @@ internal fun OpenHikesShellContent(
         onClearSearch = onClearSearch,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         homeChipHooks = shellHomeChipHooks(launchConfig, communityChrome, tipChrome),
+        weather = weather,
         homeContent = homeContent
     )
     OpenHikesShellStage(
@@ -423,7 +420,6 @@ internal fun OpenHikesShellContent(
             onOpenMapModes = rememberOpenMapModes(navHostState),
             searchAreaPill = placesRuntime.searchAreaPill,
             communityChrome = communityChrome,
-            weatherChrome = weatherChrome,
             basemapChrome = basemapChrome,
             activityChrome = activityChrome,
             tipChrome = tipChrome,
@@ -452,7 +448,7 @@ private fun HandleProceedToRecordingRequest(
     LaunchedEffect(requests.proceedToRecordingRequest) {
         val request = requests.proceedToRecordingRequest ?: return@LaunchedEffect
         latestRequests.onConsumeProceedToRecordingRequest(request.token)
-        latestNavHostState.onProceedToRecording(request.seed)
+        latestNavHostState.onProceedToRecording()
     }
 }
 
@@ -498,7 +494,6 @@ private fun buildFloatingChromeBundle(
     onOpenMapModes: () -> Unit,
     searchAreaPill: MapSearchAreaPillState?,
     communityChrome: MapCommunityChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     activityChrome: MapActivityChromeState,
     tipChrome: MapTipChromeState,
@@ -512,7 +507,6 @@ private fun buildFloatingChromeBundle(
     ),
     searchAreaPill = searchAreaPill,
     communityChrome = communityChrome,
-    weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
     basemapChrome = basemapChrome.copy(
         onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
         onOpenMapModes = onOpenMapModes

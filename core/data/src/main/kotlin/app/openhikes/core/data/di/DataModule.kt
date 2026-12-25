@@ -7,7 +7,6 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.storage.LibraryStorage
-import app.openhikes.core.data.AndroidGpxFileSink
 import app.openhikes.core.data.AndroidGpxFileSource
 import app.openhikes.core.data.AndroidPhotoFileIo
 import app.openhikes.core.data.AndroidStopPlaceSearchSource
@@ -38,13 +37,13 @@ import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.FileWeatherReadingStore
 import app.openhikes.core.data.FileWidgetSnapshotStore
 import app.openhikes.core.data.FirstRunTipsRepository
-import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
 import app.openhikes.core.data.HealthConnectHikeExport
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptLibraryLines
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
@@ -155,10 +154,6 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindGpxFileSink(impl: AndroidGpxFileSink): GpxFileSink
-
-    @Binds
-    @Singleton
     internal abstract fun bindBundledGpxFixtureSource(impl: AssetBundledGpxFixtureSource): BundledGpxFixtureSource
 
     @Binds
@@ -188,10 +183,6 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindDownloadedPlaceSquares(impl: OfflineCountryPlaceSquares): DownloadedPlaceSquares
-
-    @Binds
-    @Singleton
-    internal abstract fun bindCuratedTrailSource(impl: LaunchAwareCuratedTrailSource): CuratedTrailSource
 
     @Binds
     @Singleton
@@ -254,6 +245,15 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindTrailGraphCoverage(impl: OfflineTrailGraphCoverage): TrailGraphCoverage
+}
+
+/** On its own, so a journey can put community trails it answers for itself in this one's place. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class CuratedTrailSourceModule {
+    @Binds
+    @Singleton
+    internal abstract fun bindCuratedTrailSource(impl: LaunchAwareCuratedTrailSource): CuratedTrailSource
 }
 
 /** On its own, so a journey can put Wikimedia Commons photos it lets arrive itself in this one's place. */
@@ -358,6 +358,24 @@ object OfflineStoreProvidesModule {
             File(context.noBackupFilesDir, FileKeptTileStore.DIRECTORY_NAME)
         }
         return FileKeptTileStore(root = directory, ioDispatcher = ioDispatcher)
+    }
+
+    /** A UI test with an in-memory library gets a folder of its own, as its kept tiles do. */
+    @Provides
+    @Singleton
+    internal fun provideKeptLibraryLines(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        libraryStorage: LibraryStorage,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): KeptLibraryLines {
+        val config = launchConfigHolder.current.value
+        val directory = if (config.isUiTesting && config.useInMemoryDatabase) {
+            File(context.cacheDir, "ui_test_library_lines_${UUID.randomUUID()}")
+        } else {
+            File(context.noBackupFilesDir, KeptLibraryLines.DIRECTORY_NAME)
+        }
+        return KeptLibraryLines(directory, libraryStorage, ioDispatcher)
     }
 
     @Provides

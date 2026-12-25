@@ -69,12 +69,12 @@ internal suspend fun recordTestHike(
     return route
 }
 
-internal fun trimmedEdit(route: List<RouteCoordinate>): EditedLine {
+internal fun trimmedEdit(route: List<RouteCoordinate>, endIndex: Int = 3): EditedLine {
     val distances = RouteTrim.distances(route)
     return EditedLine.build(
         whole = route,
         distances = distances,
-        cuts = EditedLine.Cuts(range = 0.0..distances[3]),
+        cuts = EditedLine.Cuts(range = 0.0..distances[endIndex]),
         replacing = route
     )!!
 }
@@ -102,9 +102,6 @@ internal fun createTestLibrary(
         communityStagingManager = createTestStagingManager(dispatcher),
         gpxFileSource = object : GpxFileSource {
             override suspend fun read(uriString: String): GpxFilePayload? = null
-        },
-        gpxFileSink = object : GpxFileSink {
-            override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
         },
         bundledGpxFixtureSource = object : BundledGpxFixtureSource {
             override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null

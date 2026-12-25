@@ -4,6 +4,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchFollowReading
 import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.model.WatchPhoneLinkState
@@ -30,6 +31,8 @@ object WatchScreenshotFixtures {
     const val NOW_EPOCH_MILLIS = 1_781_518_200_000L
 
     val zone: ZoneId = ZoneOffset.UTC
+
+    private const val NOW_ELAPSED_MILLIS = 5_000_000L
 
     fun phoneHike(state: WatchPhoneRecordingState, isAutoPaused: Boolean = false): WatchPhoneLinkState =
         WatchPhoneLinkState().received(
@@ -58,7 +61,6 @@ object WatchScreenshotFixtures {
             isRunning = !isPaused
         ),
         distanceMeters = 5_230.0,
-        distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
         hasFix = true,
         climbMeters = 342.0,
@@ -81,7 +83,6 @@ object WatchScreenshotFixtures {
     fun following(trail: WatchTrail = loopTrail, cue: ShownJunctionCue? = null): TrailFollowState = TrailFollowState(
         hikeId = trail.hikeId,
         title = trail.title,
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = true,
             coveredFraction = 0.25,
@@ -90,6 +91,24 @@ object WatchScreenshotFixtures {
             hasReachedEnd = false
         ),
         cue = cue
+    )
+
+    /** The clock the age of a position is told by, in every golden. */
+    fun elapsedRealtimeMillis(): Long = NOW_ELAPSED_MILLIS
+
+    /** Where the hiker was [secondsAgo], which past half a minute is no longer where they are. */
+    fun hiker(
+        at: GeoCoordinate,
+        secondsAgo: Int,
+        nearestOnTrail: GeoCoordinate = at,
+        offTrailMeters: Double = 0.0
+    ): WatchFollowPosition = WatchFollowPosition(
+        coordinate = at,
+        courseDegrees = null,
+        fixEpochMillis = NOW_EPOCH_MILLIS,
+        takenAtMillis = NOW_ELAPSED_MILLIS - secondsAgo * 1_000L,
+        nearestOnTrail = nearestOnTrail,
+        offTrailMeters = offTrailMeters
     )
 
     private fun trail(hikeId: String, title: String, lengthMeters: Double) = WatchTrail(

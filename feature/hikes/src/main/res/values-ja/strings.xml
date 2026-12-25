@@ -1,10 +1,6 @@
 <resources>
-    <string name="hikes_search_placeholder">トレイルや場所を検索</string>
-    <string name="hikes_search_clear_description">検索を消去</string>
-    <string name="hikes_settings_description">設定</string>
     <string name="hikes_import_gpx">GPXを読み込む</string>
     <string name="hikes_importing">GPXを読み込み中…</string>
-    <string name="hikes_your_hikes_header">マイハイキング</string>
     <string name="hikes_sort_content_description">ハイキングを並べ替え</string>
     <string name="hikes_sort_newest">新しい順</string>
     <string name="hikes_sort_alphabetical">名前</string>
@@ -56,15 +52,13 @@
     </plurals>
     <string name="hikes_empty_title">ハイキングはこのデバイスに保存されます</string>
     <string name="hikes_empty_body">ハイキングはデバイス内で管理され、オフラインでも利用できます。GPXのトレイルを読み込むと、ルート、標高プロファイル、統計を確認できます。</string>
-    <string name="hikes_search_no_results_title">「%1$s」に一致するハイキングはありません</string>
-    <string name="hikes_search_no_results_body">別の名前を試すか、検索欄を消去して保存済みのハイキングをすべて表示してください。</string>
-    <string name="hikes_search_clear_button">検索を消去</string>
     <string name="hikes_import_error_multiple_tracks">このGPXファイルには複数のトラックが含まれています。</string>
     <string name="hikes_import_error_no_usable_points">このファイルに利用できるトラックポイントが見つかりませんでした。</string>
     <string name="hikes_import_error_too_large">このファイルはサイズが大きすぎるため、読み込めません。</string>
     <string name="hikes_import_error_too_short">ルートを作るには少なくとも2点が必要です。</string>
     <string name="hikes_import_error_unreadable">このファイルを読み込めませんでした。.gpxファイルか、写真付きで共有されたハイキングであることを確認してください。</string>
     <string name="hikes_import_error_library_unavailable">保存済みのハイキングを開けなかったため、現在は読み込めません。ファイルは読み込まれていません。</string>
+    <string name="hikes_import_error_no_file_picker">ファイルの選択画面を開けませんでした。このスマートフォンでオフになっている可能性があります。ファイルは読み込まれていません。</string>
     <string name="hikes_error_dismiss">閉じる</string>
     <string name="hikes_open_gpx_failed_title">GPXファイルを読み込めませんでした</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
@@ -196,11 +190,6 @@
     <string name="hike_detail_about_description">説明</string>
     <string name="hike_detail_about_author">作成者</string>
     <string name="hike_detail_about_keywords">キーワード</string>
-    <string name="hike_detail_section_segments">セグメント</string>
-    <string name="hike_detail_segment_label">セグメント%1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="other">%1$s · %2$d点</item>
-    </plurals>
     <string name="hike_detail_section_on_map">マップ上</string>
     <string name="hike_detail_section_photos">写真</string>
     <string name="hike_detail_find_photos">このハイキングの写真を探す</string>
@@ -278,7 +267,7 @@
     <string name="walk_error_location_unavailable">このデバイスでは現在GPSの位置情報を取得できません。位置情報をオンにして、もう一度お試しください。</string>
     <string name="hike_detail_send_to_watch">ウォッチに送信</string>
     <string name="hike_detail_send_to_watch_sending">ウォッチに送信中…</string>
-    <string name="hike_detail_send_to_watch_sent">ウォッチに送信しました。スマートフォンがなくてもウォッチでトレイルをたどれます。</string>
+    <string name="hike_detail_send_to_watch_sent">ウォッチに送信しました。スマートフォンがなくてもウォッチでトレイルをたどれます。マップは、スマートフォンが近くにある間に送信されます。</string>
     <string name="hike_detail_send_to_watch_unreachable">ウォッチに接続できませんでした。ウォッチでOpenHikesを開いて、もう一度お試しください。</string>
     <string name="hike_detail_send_to_watch_too_long">このトレイルは長すぎるため、ウォッチに送信できません。</string>
     <string name="hike_detail_send_to_watch_no_trail">このハイキングにはたどれるトレイルがありません。</string>

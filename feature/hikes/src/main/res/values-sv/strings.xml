@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Sök efter leder och platser</string>
-    <string name="hikes_search_clear_description">Rensa sökning</string>
-    <string name="hikes_settings_description">Inställningar</string>
     <string name="hikes_import_gpx">Importera GPX</string>
     <string name="hikes_importing">Importerar GPX…</string>
-    <string name="hikes_your_hikes_header">Dina vandringar</string>
     <string name="hikes_sort_content_description">Sortera vandringar</string>
     <string name="hikes_sort_newest">Nyaste först</string>
     <string name="hikes_sort_alphabetical">Namn</string>
@@ -58,15 +54,13 @@
     </plurals>
     <string name="hikes_empty_title">Dina vandringar stannar på enheten</string>
     <string name="hikes_empty_body">Vandringarna sparas privat på enheten och är alltid tillgängliga offline. Importera en led i GPX-format för att se rutten, höjdprofilen och statistiken.</string>
-    <string name="hikes_search_no_results_title">Inga sparade vandringar matchar ”%1$s”</string>
-    <string name="hikes_search_no_results_body">Prova ett annat namn eller rensa sökningen för att se alla sparade vandringar.</string>
-    <string name="hikes_search_clear_button">Rensa sökning</string>
     <string name="hikes_import_error_multiple_tracks">Den här GPX-filen innehåller mer än ett spår.</string>
     <string name="hikes_import_error_no_usable_points">Inga användbara spårpunkter hittades i filen.</string>
     <string name="hikes_import_error_too_large">Filen är för stor för att importera.</string>
     <string name="hikes_import_error_too_short">Vandringen behöver minst två punkter för att bilda en rutt.</string>
     <string name="hikes_import_error_unreadable">Det gick inte att läsa filen. Kontrollera att det är en GPX-fil eller en vandring som delats med sina bilder.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes kunde inte öppna dina sparade vandringar. Importen är därför tillfälligt avstängd. Inget importerades.</string>
+    <string name="hikes_import_error_no_file_picker">Det gick inte att öppna filväljaren. Den kan vara avstängd på telefonen. Inget importerades.</string>
     <string name="hikes_error_dismiss">Stäng</string>
     <string name="hikes_open_gpx_failed_title">Det gick inte att importera GPX-filen</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
@@ -216,12 +210,6 @@
     <string name="hike_detail_about_description">Beskrivning</string>
     <string name="hike_detail_about_author">Skapare</string>
     <string name="hike_detail_about_keywords">Nyckelord</string>
-    <string name="hike_detail_section_segments">Segment</string>
-    <string name="hike_detail_segment_label">Segment %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punkt</item>
-        <item quantity="other">%1$s · %2$d punkter</item>
-    </plurals>
     <string name="hike_detail_section_on_map">På kartan</string>
     <string name="hike_detail_section_photos">Bilder</string>
     <string name="hike_detail_find_photos">Hitta bilder från den här vandringen</string>
@@ -302,7 +290,7 @@
     <string name="walk_error_location_unavailable">GPS-positionen är inte tillgänglig på enheten just nu. Aktivera Plats och försök igen.</string>
     <string name="hike_detail_send_to_watch">Skicka till klockan</string>
     <string name="hike_detail_send_to_watch_sending">Skickar till klockan…</string>
-    <string name="hike_detail_send_to_watch_sent">Skickad till klockan. Du kan följa leden där även utan telefonen.</string>
+    <string name="hike_detail_send_to_watch_sent">Skickad till klockan. Du kan följa leden där även utan telefonen. Kartan följer efter så länge telefonen är i närheten.</string>
     <string name="hike_detail_send_to_watch_unreachable">Det gick inte att nå klockan. Öppna OpenHikes på klockan och försök igen.</string>
     <string name="hike_detail_send_to_watch_too_long">Leden är för lång för att skicka till klockan.</string>
     <string name="hike_detail_send_to_watch_no_trail">Vandringen har ingen led att följa.</string>

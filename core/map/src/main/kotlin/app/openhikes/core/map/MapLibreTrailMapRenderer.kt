@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -32,12 +33,14 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -161,6 +164,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val basemapCoordinator: MapBasemapCoordinator,
     private val missingReliefTiles: MissingReliefTiles,
     private val tileRetries: LiveMapTileRetries,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -245,6 +249,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = liveSources.spec,
             tileRetries = tileRetries,
+            libraryLineDispatcher = defaultDispatcher,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
             walkCoverageOverlayState = walkCoverageOverlayState,
@@ -346,6 +351,7 @@ private fun TrailMapCanvas(
 ) {
     val mapContentDescription = stringResource(R.string.trail_map_content_description)
     val drawing = trailDraftOverlayState.isDrawing()
+    val tapOrder = remember { MapTapOrder() }
     MaplibreMap(
         uiOptions = if (drawing) DrawingMapOptions else MapUiOptions.Standard,
         modifier = modifier
@@ -357,6 +363,7 @@ private fun TrailMapCanvas(
         viewportInsets = viewportPadding,
         interactions = createMapInteractions(
             isPanEnabled = !isPanLocked,
+            tapOrder = tapOrder,
             onMapTap = { interactions().onMapTap(it) },
             onMapLongPress = { interactions().onMapLongPress(it) }
         ),
@@ -388,6 +395,7 @@ private fun TrailMapCanvas(
             TrailPhotosInteractiveOverlay(
                 trailPhotosOverlayState = trailPhotosOverlayState,
                 interactionHandlerProvider = trailPhotosHandlerProvider,
+                tapOrder = tapOrder,
                 viewportPadding = viewportPadding,
                 cameraFocusPadding = cameraFocusPadding,
                 sheetTopProvider = sheetTopProvider
@@ -479,6 +487,7 @@ private fun rememberTrailMapState(
     hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     tileRetries: LiveMapTileRetries,
+    libraryLineDispatcher: CoroutineDispatcher,
     highlightState: StateFlow<MapRouteHighlight?>,
     liveRecordingOverlayState: StateFlow<MapRouteOverlay?>,
     walkCoverageOverlayState: StateFlow<MapWalkCoverageOverlay?>,
@@ -538,7 +547,7 @@ private fun rememberTrailMapState(
     // (see `MapLineOutline.kt`), so choosing another map restyles them all.
     val lineOutline = stylePlan.backdrop.lineOutline()
     CommunityFadedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
-    LibraryLineOverlayLayers(libraryLines = overlayState.libraryLines, outline = lineOutline)
+    LibraryLineOverlayLayers(overlayState.libraryLines, lineOutline, libraryLineDispatcher)
     CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
     RouteOverlayLayers(routes = overlayState.routes, outline = lineOutline)
     RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState, outline = lineOutline)
@@ -686,7 +695,7 @@ private fun BindTrailMapEffects(
 
     LaunchedEffect(cameraCommand?.id) {
         val command = cameraCommand ?: return@LaunchedEffect
-        executeCameraCommand(mapState, command, focusPadding.value)
+        moveUnlessTakenOver { executeCameraCommand(mapState, command, focusPadding.value) }
         onCameraCommandHandled(command.id)
     }
 }
@@ -719,14 +728,12 @@ private const val RASTER_TILE_SIZE = 256
 private const val RASTER_MIN_ZOOM = 0
 private const val DEFAULT_RASTER_MAX_ZOOM = 19
 
-private const val FULL_CIRCLE_DEGREES = 360.0
 private const val MIN_LATITUDE = -90.0
 private const val MAX_LATITUDE = 90.0
-private const val MIN_LONGITUDE = -180.0
-private const val MAX_LONGITUDE = 180.0
 
 private fun createMapInteractions(
     isPanEnabled: Boolean,
+    tapOrder: MapTapOrder,
     onMapTap: (GeoCoordinate) -> Unit,
     onMapLongPress: (GeoCoordinate) -> Unit
 ): MapInteractions = MapInteractions {
@@ -738,7 +745,7 @@ private fun createMapInteractions(
     callbacks {
         click {
             onEvent { event ->
-                event.position?.toGeoCoordinateOrNull()?.let(onMapTap)
+                if (!tapOrder.isOvertaken(event.uptimeMillis)) event.position?.toGeoCoordinateOrNull()?.let(onMapTap)
                 ClickResult.Pass
             }
         }
@@ -768,13 +775,6 @@ private fun CameraPosition.toMapCameraState(): MapCameraState = MapCameraState(
 internal fun Position.toGeoCoordinateOrNull(): GeoCoordinate? {
     if (!latitude.isFinite() || !longitude.isFinite()) return null
     val clampedLat = latitude.coerceIn(MIN_LATITUDE, MAX_LATITUDE)
-    val wrappedLon = normalizeLongitude(longitude)
+    val wrappedLon = RouteGeometry.normalizedLongitude(longitude)
     return GeoCoordinate(latitude = clampedLat, longitude = wrappedLon)
-}
-
-private fun normalizeLongitude(longitude: Double): Double {
-    var lon = ((longitude - MIN_LONGITUDE) % FULL_CIRCLE_DEGREES)
-    if (lon < 0.0) lon += FULL_CIRCLE_DEGREES
-    lon += MIN_LONGITUDE
-    return lon.coerceIn(MIN_LONGITUDE, MAX_LONGITUDE)
 }

@@ -1,12 +1,15 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.HikePhotoDao
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
@@ -334,6 +337,109 @@ class CommunityImportStoreTest {
         assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
     }
 
+    /**
+     * A photo that is on the hike and still owed (its row landed by other means) only needs its debt
+     * cleared, a write of its own that a full disk can refuse.
+     */
+    @Test
+    fun aRefusedWriteWhileCopyingPhotosIsAnsweredAndThePhotosStayOwed() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val photos = CommunityTestFixtures.sampleCommonsPhotos(
+            localFilePath = File(stagingDir, "never-landed.jpg").absolutePath
+        )
+        val hikeId = repo.importCommunityTrail(trail.toListing(), trail.route, photos).getOrThrow().hikeId
+        for (photo in photos) {
+            portableDb.hikePhotoDao().insert(
+                CommonsPhotoCopy.entity(
+                    photo = photo,
+                    photoId = CommonsPhotoCopy.stablePhotoId(hikeId, photo.id),
+                    hikeId = hikeId,
+                    extension = "jpg",
+                    listingId = trail.listingId,
+                    nowEpochMillis = 0L
+                )
+            )
+        }
+        refuseWrites(portableDb)
+
+        assertThat(repo.retryCommunityPhotoImport(hikeId).exceptionOrNull()).isInstanceOf(SQLException::class.java)
+        // The hike itself is in the library, so saving it again is no failure: its photos are owed.
+        val savedAgain = repo.importCommunityTrail(trail.toListing(), trail.route, photos).getOrThrow()
+
+        assertThat(savedAgain.hikeId).isEqualTo(hikeId)
+        assertThat(savedAgain.missingPhotoCount).isEqualTo(2)
+        assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(2)
+
+        allowWrites(portableDb)
+        assertThat(repo.retryCommunityPhotoImport(hikeId).getOrThrow().missingCount).isEqualTo(0)
+        assertThat(repo.observeHike(hikeId).first()!!.photos).hasSize(2)
+    }
+
+    @Test
+    fun aRefusedPhotoFailsTheRetryAndStaysOwedWithNoFileLeftBehind() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val staged = File(stagingDir, "gorge.jpg")
+        val photos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = staged.absolutePath)
+        val hikeId = repo.importCommunityTrail(trail.toListing(), trail.route, photos).getOrThrow().hikeId
+        staged.writeBytes(SeededPhotoGenerator.generateJpeg(1))
+        refuseWrites(portableDb, tables = listOf("hike_photos"))
+
+        val refused = repo.retryCommunityPhotoImport(hikeId, photos)
+
+        assertThat(refused.exceptionOrNull()).isInstanceOf(SQLException::class.java)
+        assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(2)
+        assertThat(photoFiles()).isEmpty()
+
+        allowWrites(portableDb)
+        assertThat(repo.retryCommunityPhotoImport(hikeId, photos).getOrThrow().importedCount).isEqualTo(2)
+        assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
+    }
+
+    @Test
+    fun aSaveRefusedAfterItsFirstPhotoSaysWhatItKeptAndWhatItIsOwed() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        portableDb.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse_the_second BEFORE INSERT ON hike_photos " +
+                "WHEN (SELECT COUNT(*) FROM hike_photos) > 0 BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+        )
+
+        val saved = repo.importCommunityTrail(trail.toListing(), trail.route, stagedPhotos()).getOrThrow()
+
+        assertThat(saved.importedPhotoCount).isEqualTo(1)
+        assertThat(saved.missingPhotoCount).isEqualTo(1)
+        assertThat(repo.observeMissingCommunityPhotoCount(saved.hikeId).first()).isEqualTo(1)
+        assertThat(photoFiles()).hasSize(1)
+    }
+
+    /** Else the preview would keep a hike with every photo from opening, as one still owed some. */
+    @Test
+    fun aSaveWhosePhotosAllLandedIsWholeThoughWhatIsOwedCannotBeCounted() = runTest {
+        val dao = portableDb.hikePhotoDao()
+        val repo = createRepository(
+            UnconfinedTestDispatcher(testScheduler),
+            hikePhotoDao = object : HikePhotoDao by dao {
+                override suspend fun countPendingCommonsPhotos(hikeId: String): Int =
+                    throw SQLException("disk I/O error")
+            }
+        )
+        val trail = CommunityTestFixtures.almbachklammTrail()
+
+        val saved = repo.importCommunityTrail(trail.toListing(), trail.route, stagedPhotos()).getOrThrow()
+
+        assertThat(saved.importedPhotoCount).isEqualTo(2)
+        assertThat(saved.hasPartialPhotoFailures).isFalse()
+    }
+
+    private fun stagedPhotos(): List<CommonsTrailPhoto> {
+        val staged = File(stagingDir, "gorge.jpg").apply { writeBytes(SeededPhotoGenerator.generateJpeg(1)) }
+        return CommunityTestFixtures.sampleCommonsPhotos(localFilePath = staged.absolutePath)
+    }
+
+    private fun photoFiles(): List<File> = photoDirs.flatMap { it.walkTopDown().filter(File::isFile) }
+
     private fun repairStagingDirectories(): List<File> {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val root = File(context.cacheDir, CommunityStagingManager.STAGING_DIR_NAME)
@@ -342,7 +448,8 @@ class CommunityImportStoreTest {
 
     private fun createRepository(
         dispatcher: CoroutineDispatcher,
-        mirror: TestPhotoLibraryMirror = TestPhotoLibraryMirror()
+        mirror: TestPhotoLibraryMirror = TestPhotoLibraryMirror(),
+        hikePhotoDao: HikePhotoDao = portableDb.hikePhotoDao()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -352,7 +459,7 @@ class CommunityImportStoreTest {
             database = portableDb,
             hikeDao = portableDb.hikeDao(),
             trailPointDao = portableDb.trailPointDao(),
-            hikePhotoDao = portableDb.hikePhotoDao(),
+            hikePhotoDao = hikePhotoDao,
             hikeWalkDao = portableDb.hikeWalkDao(),
             hikeLocalStateDao = localDb.hikeLocalStateDao(),
             photoStore = photoStore,
@@ -362,9 +469,6 @@ class CommunityImportStoreTest {
             communityStagingManager = createTestStagingManager(dispatcher, context),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
             },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null

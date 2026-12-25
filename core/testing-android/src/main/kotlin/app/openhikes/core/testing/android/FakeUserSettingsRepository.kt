@@ -2,6 +2,7 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -98,6 +99,8 @@ class FakeUserSettingsRepository(
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(mapStyleId = styleId) }
     }
+
+    override suspend fun useOpenHikesMap() = setMapStyleId(MapStyleId.OPENHIKES)
 
     override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) {
         consumeWriteFailureIfPresent()

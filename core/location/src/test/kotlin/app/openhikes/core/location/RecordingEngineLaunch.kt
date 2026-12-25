@@ -38,26 +38,28 @@ internal fun launchRecordingEngine(
     hikeRepository: LocalFakeHikeRepository = LocalFakeHikeRepository(),
     town: FakeRecordingStartTownSource = FakeRecordingStartTownSource(),
     deleteJournalFile: (File) -> Boolean = File::delete,
-    journalHandles: TrackJournalHandleFactory = TrackJournalHandleFactory(::FileTrackJournalHandle)
+    journalHandles: TrackJournalHandleFactory = TrackJournalHandleFactory(::FileTrackJournalHandle),
+    launchConfig: LaunchConfig = LaunchConfig.Production,
+    /** What the journal writes on, for a test that needs a write to take its time. */
+    journalDispatcher: CoroutineDispatcher = dispatcher,
+    autoPauseAlarm: AutoPauseReminderAlarm = AutoPauseReminderAlarm.None
 ): RecordingEngineLaunch {
     val hikeClock = HikeClock(clock)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val userSettingsRepository = LocalFakeUserSettingsRepository()
     val serviceBridge = LocalFakeServiceBridge()
+    val outings = OutingOwner(serviceBridge)
     val locationFeed = LocalFakeLocationFeed(clock)
     val notificationPoster = LocalFakeNotificationPoster()
+    val notificationController = notificationController(notificationPoster, clock)
     val powerMonitor = LocalFakeDevicePowerMonitor()
     val reminderNotifier = LocalFakeHikeReminderNotifier()
-    val reminderController = DefaultHikeReminderController(
-        notifier = reminderNotifier,
-        userSettingsRepository = userSettingsRepository,
-        clock = hikeClock,
-        applicationScope = scope
-    )
+    val reminderController =
+        DefaultHikeReminderController(reminderNotifier, userSettingsRepository, hikeClock, scope, autoPauseAlarm)
     val journal = TrackJournal(
         directory = journalDir,
         clock = hikeClock,
-        ioDispatcher = dispatcher,
+        ioDispatcher = journalDispatcher,
         handleFactory = journalHandles,
         flushScope = scope,
         deleteFile = deleteJournalFile
@@ -73,10 +75,10 @@ internal fun launchRecordingEngine(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
         journal = journal,
-        notificationController = notificationController(notificationPoster, clock),
-        serviceBridge = serviceBridge,
+        notificationController = notificationController,
+        outings = outings,
         hikeReminderController = reminderController,
-        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        launchConfigHolder = LaunchConfigHolder(launchConfig),
         titleWords = EnglishRecordingTitleWords,
         startTownSource = town,
         defaultDispatcher = dispatcher,
@@ -90,7 +92,9 @@ internal fun launchRecordingEngine(
         journal = journal,
         hikeRepository = hikeRepository,
         serviceBridge = serviceBridge,
+        outings = outings,
         notificationPoster = notificationPoster,
+        notificationController = notificationController,
         locationFeed = locationFeed,
         powerMonitor = powerMonitor,
         reminderNotifier = reminderNotifier,
@@ -113,7 +117,10 @@ internal class RecordingEngineLaunch(
     val journal: TrackJournal,
     val hikeRepository: LocalFakeHikeRepository,
     val serviceBridge: LocalFakeServiceBridge,
+    /** For a second engine of the same process. */
+    val outings: OutingOwner,
     val notificationPoster: LocalFakeNotificationPoster,
+    val notificationController: LiveUpdateNotificationController,
     val locationFeed: LocalFakeLocationFeed,
     val powerMonitor: LocalFakeDevicePowerMonitor,
     val reminderNotifier: LocalFakeHikeReminderNotifier,

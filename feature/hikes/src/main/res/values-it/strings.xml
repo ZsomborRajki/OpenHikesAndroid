@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Cerca sentieri e luoghi</string>
-    <string name="hikes_search_clear_description">Cancella la ricerca</string>
-    <string name="hikes_settings_description">Impostazioni</string>
     <string name="hikes_import_gpx">Importa GPX</string>
     <string name="hikes_importing">Importazione del GPX…</string>
-    <string name="hikes_your_hikes_header">Le tue escursioni</string>
     <string name="hikes_sort_content_description">Ordina escursioni</string>
     <string name="hikes_sort_newest">Prima le più recenti</string>
     <string name="hikes_sort_alphabetical">Nome</string>
@@ -59,15 +55,13 @@
     </plurals>
     <string name="hikes_empty_title">Le tue escursioni restano su questo dispositivo</string>
     <string name="hikes_empty_body">Private, locali e pronte offline. Importa un sentiero GPX per vederne il percorso, il profilo altimetrico e le statistiche.</string>
-    <string name="hikes_search_no_results_title">Nessuna escursione salvata corrisponde a «%1$s»</string>
-    <string name="hikes_search_no_results_body">Prova con un altro nome o cancella la ricerca per vedere tutte le escursioni salvate.</string>
-    <string name="hikes_search_clear_button">Cancella la ricerca</string>
     <string name="hikes_import_error_multiple_tracks">Questo file GPX contiene più di una traccia.</string>
     <string name="hikes_import_error_no_usable_points">In questo file non sono stati trovati punti traccia utilizzabili.</string>
-    <string name="hikes_import_error_too_large">Questo file GPX è troppo grande per essere importato.</string>
+    <string name="hikes_import_error_too_large">Questo file è troppo grande per essere importato.</string>
     <string name="hikes_import_error_too_short">Questa escursione ha bisogno di almeno due punti per formare un percorso.</string>
-    <string name="hikes_import_error_unreadable">Impossibile leggere questo file. Verifica che sia un file .gpx valido.</string>
+    <string name="hikes_import_error_unreadable">Impossibile leggere questo file. Verifica che sia un file .gpx o un’escursione condivisa con le sue foto.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes non ha potuto aprire le escursioni salvate, quindi l’importazione è disattivata per ora. Non è stato importato nulla.</string>
+    <string name="hikes_import_error_no_file_picker">Impossibile aprire il selettore di file. Potrebbe essere disattivato su questo telefono. Non è stato importato nulla.</string>
     <string name="hikes_error_dismiss">Chiudi</string>
     <string name="hikes_delete_dialog_title">Eliminare l’escursione?</string>
     <string name="hikes_delete_dialog_body">Rimuovere «%1$s» dalla tua libreria? Il percorso e i luoghi salvati verranno rimossi da questo dispositivo.</string>
@@ -113,13 +107,6 @@
     <string name="hike_detail_about_description">Descrizione</string>
     <string name="hike_detail_about_author">Creato da</string>
     <string name="hike_detail_about_keywords">Parole chiave</string>
-    <string name="hike_detail_section_segments">Segmenti</string>
-    <string name="hike_detail_segment_label">Segmento %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punto</item>
-        <item quantity="many">%1$s · %2$d punti</item>
-        <item quantity="other">%1$s · %2$d punti</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Sulla mappa</string>
     <string name="hike_detail_section_photos">Foto</string>
     <string name="hike_detail_find_photos">Trova le foto di questa escursione</string>
@@ -325,7 +312,7 @@
     <string name="hike_detail_commons_attribution">Foto da Wikimedia Commons, ognuna con la propria licenza. Aprine una per vedere chi l’ha scattata.</string>
     <string name="hike_detail_send_to_watch">Invia all’orologio</string>
     <string name="hike_detail_send_to_watch_sending">Invio all’orologio…</string>
-    <string name="hike_detail_send_to_watch_sent">Inviata all’orologio. Seguila lì, anche senza telefono.</string>
+    <string name="hike_detail_send_to_watch_sent">Inviata all’orologio. Seguila lì, anche senza telefono. La mappa arriva subito dopo, finché il telefono è vicino.</string>
     <string name="hike_detail_send_to_watch_unreachable">Impossibile raggiungere l’orologio. Apri OpenHikes sull’orologio e riprova.</string>
     <string name="hike_detail_send_to_watch_too_long">Questo percorso è troppo lungo per l’orologio.</string>
     <string name="hike_detail_send_to_watch_no_trail">Questa escursione non ha un percorso da seguire.</string>

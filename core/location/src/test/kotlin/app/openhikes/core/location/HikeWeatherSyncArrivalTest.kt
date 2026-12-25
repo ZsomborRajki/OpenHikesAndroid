@@ -124,6 +124,38 @@ class HikeWeatherSyncArrivalTest {
         assertThat(weather.sessions).containsExactly(WeatherAlertSession.Walking(hike.id))
     }
 
+    /** A fix the check asked for with the app closed can arrive once the app is open: opening takes a moment. */
+    @Test
+    fun aFixTheArrivalWasConfirmedWithStaysOnThePhoneAlsoWhenItComesAsTheAppOpens() = runTest {
+        val controller = launchProcess()
+        controller.confirmArrival(hike)
+        controller.onAppForegrounded()
+
+        locationFeed.fixesAreKeptOnPhone = true
+        walkTo(300.0)
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(weather.isUntouched).isTrue()
+
+        locationFeed.fixesAreKeptOnPhone = false
+        walkTo(320.0)
+        assertThat(weather.moves).hasSize(1)
+    }
+
+    /** What a hike the hiker started finds out is never the check's, wherever the app is. */
+    @Test
+    fun aWalkTheHikerStartedKeepsItsWeatherWithTheAppClosed() = runTest {
+        val controller = launchProcess()
+        controller.onAppForegrounded()
+        controller.startByHand(hike.id)
+        controller.onAppBackgrounded()
+
+        locationFeed.fixesAreKeptOnPhone = true
+        walkTo(300.0)
+
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+        assertThat(weather.moves).hasSize(1)
+    }
+
     /** The screen goes while a slow read holds the trail engine, which cannot say so until it is done. */
     @Test
     fun noPositionLeavesOnceTheScreenIsGoneEvenWhileTheEngineIsBusy() = runTest {
@@ -177,7 +209,7 @@ class HikeWeatherSyncArrivalTest {
                 poster = LocalFakeNotificationPoster(),
                 clock = clock
             ),
-            serviceBridge = LocalFakeServiceBridge(),
+            outings = OutingOwner(LocalFakeServiceBridge()),
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settings,

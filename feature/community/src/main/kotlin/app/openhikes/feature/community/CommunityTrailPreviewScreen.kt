@@ -3,7 +3,6 @@ package app.openhikes.feature.community
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,15 +35,16 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
 private val SectionSpacing = 16.dp
 private val StateCardCorner = 24.dp
-private val MinButtonHeight = 48.dp
 
 /**
  * Stateful Navigation 3 entry composable for [CommunityTrailPreviewRoute].
@@ -57,6 +56,7 @@ fun CommunityTrailPreviewRoute(
     onOpenSavedHike: (HikeId) -> Unit,
     onOpenPhoto: (ownerKey: String, photoId: String) -> Unit,
     modifier: Modifier = Modifier,
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {},
     viewModel: CommunityTrailPreviewViewModel =
         hiltViewModel<CommunityTrailPreviewViewModel, CommunityTrailPreviewViewModel.Factory>(
             key = "community-preview-$listingId"
@@ -64,7 +64,7 @@ fun CommunityTrailPreviewRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
         val hikeId = uiState.pendingOpenHikeId ?: return@LaunchedEffect
@@ -85,9 +85,10 @@ fun CommunityTrailPreviewRoute(
         onImport = viewModel::onImport,
         onRetryFailedPhotos = viewModel::onRetryFailedPhotos,
         onOpenPhoto = { photo -> onOpenPhoto(listingId, photo.id) },
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier,
-        onSaveResultSeen = viewModel::onSaveResultSeen
+        onSaveResultSeen = viewModel::onSaveResultSeen,
+        weatherChip = weatherChip
     )
 }
 
@@ -106,7 +107,8 @@ fun CommunityTrailPreviewScreen(
     onOpenPhoto: (CommonsTrailPhoto) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onSaveResultSeen: () -> Unit = {}
+    onSaveResultSeen: () -> Unit = {},
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {}
 ) {
     val listing = uiState.listing
     Column(
@@ -114,15 +116,14 @@ fun CommunityTrailPreviewScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN)
     ) {
-        val showImportAction =
-            uiState.phase == CommunityPreviewPhase.LOADED && listing != null && uiState.route.size >= 2
         CommunityPreviewTopBar(
             title = listing?.title ?: stringResource(R.string.community_section_default_title),
-            showImportAction = showImportAction,
+            showImportAction = uiState.offersImport(),
             isSaved = uiState.isSaved,
             isImporting = uiState.isImporting,
             onBack = onBack,
-            onImport = onImport
+            onImport = onImport,
+            weatherChip = { uiState.weatherPlace()?.let { weatherChip(it) } }
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),
@@ -164,6 +165,16 @@ fun CommunityTrailPreviewScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+/** Whether there is a trail to save, and a library this launch could open to save it in. */
+private fun CommunityTrailPreviewUiState.offersImport(): Boolean =
+    phase == CommunityPreviewPhase.LOADED && listing != null && route.size >= 2 && !isLibraryUnavailable
+
+/** The midpoint of the trail's route, which the shell asks the weather for while the trail is previewed. */
+private fun CommunityTrailPreviewUiState.weatherPlace(): WeatherSubject.Place? {
+    val title = listing?.title ?: return null
+    return route.getOrNull(route.size / 2)?.let { WeatherSubject.Place(it.coordinate, title) }
 }
 
 @Composable
@@ -239,9 +250,11 @@ private fun CommunityPreviewLoadedSections(
         importError = uiState.importError,
         failedPhotoCount = uiState.missingPhotoCount,
         isRetryingPhotos = uiState.isRetryingPhotos,
+        photoRetryFailed = uiState.photoRetryFailed,
         onImport = onImport,
         onRetryFailedPhotos = onRetryFailedPhotos,
-        onSaveResultSeen = onSaveResultSeen
+        onSaveResultSeen = onSaveResultSeen,
+        isLibraryUnavailable = uiState.isLibraryUnavailable
     )
     CommunityOsmAttributionFooter(
         osmRelationUrl = listing.osmRelationUrl,
@@ -336,6 +349,7 @@ private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: ()
                 text = stringResource(
                     when (outage) {
                         CuratedTrailOutage.OFFLINE -> R.string.community_outage_offline_title
+                        CuratedTrailOutage.DATA_SAVER -> R.string.community_outage_data_saver_title
                         CuratedTrailOutage.RATE_LIMITED -> R.string.community_outage_rate_limited_title
                         CuratedTrailOutage.UNAVAILABLE, null -> R.string.community_preview_failure_title
                     }
@@ -347,6 +361,7 @@ private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: ()
                 text = stringResource(
                     when (outage) {
                         CuratedTrailOutage.OFFLINE -> R.string.community_outage_offline_suggestion
+                        CuratedTrailOutage.DATA_SAVER -> R.string.community_outage_data_saver_suggestion
                         CuratedTrailOutage.RATE_LIMITED -> R.string.community_preview_rate_limited_body
                         CuratedTrailOutage.UNAVAILABLE, null -> R.string.community_preview_failure_body
                     }
@@ -359,7 +374,6 @@ private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: ()
                 onClick = onRetry,
                 modifier = Modifier
                     .padding(top = 4.dp)
-                    .defaultMinSize(minHeight = MinButtonHeight)
                     .testTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN)
             ) {
                 Text(text = stringResource(R.string.community_try_again))

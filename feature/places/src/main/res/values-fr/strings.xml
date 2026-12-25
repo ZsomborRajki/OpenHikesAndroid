@@ -38,7 +38,6 @@
     <string name="places_photo_attach_continue_without">OK</string>
     <string name="places_section_details">Détails</string>
     <string name="places_section_location">Position</string>
-    <string name="places_section_note">Note</string>
     <string name="places_field_name">Nom</string>
     <string name="places_field_kind">Type</string>
     <string name="places_field_note">Note</string>
@@ -82,6 +81,7 @@
     <string name="places_nearby_footer">Lieux d’OpenStreetMap dans la zone affichée sur la carte. Maintenez le doigt sur la carte pour ajouter les vôtres.</string>
     <string name="places_search_failed_title">Recherche impossible</string>
     <string name="places_outage_offline">Vous êtes hors ligne. Affichage des lieux déjà présents sur cet appareil.</string>
+    <string name="places_outage_data_saver">L’Économiseur de données est activé. Affichage des lieux déjà présents sur cet appareil. Désactivez l’Économiseur de données pour rechercher d’autres lieux.</string>
     <string name="places_outage_rate_limited">OpenStreetMap est saturé pour le moment. Réessayez dans un instant.</string>
     <string name="places_outage_unavailable">OpenStreetMap est injoignable pour le moment.</string>
     <string name="places_recording_mapped_here">Lieux cartographiés ici</string>

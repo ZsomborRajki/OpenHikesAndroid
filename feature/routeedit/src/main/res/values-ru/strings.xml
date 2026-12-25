@@ -3,7 +3,6 @@
     <string name="route_edit_title">Изменить маршрут</string>
     <string name="route_edit_save">Сохранить</string>
     <string name="route_edit_footnote">Перетяните любой конец маршрута, чтобы отрезать его, или удерживайте линию на карте и перетяните ее на другую тропу. Оригинал сохраняется.</string>
-    <string name="route_edit_loading">Измерение маршрута…</string>
     <string name="route_edit_stat_distance">Расстояние</string>
     <string name="route_edit_stat_stretch">Отрезок</string>
     <string name="route_edit_stat_duration">Длительность</string>

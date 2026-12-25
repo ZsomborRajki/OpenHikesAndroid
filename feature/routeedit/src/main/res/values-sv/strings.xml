@@ -3,7 +3,6 @@
     <string name="route_edit_title">Redigera rutt</string>
     <string name="route_edit_save">Spara</string>
     <string name="route_edit_footnote">Dra i någon av ruttens ändar för att klippa bort den, eller håll på linjen på kartan och dra den till en annan stig. Originalet behålls.</string>
-    <string name="route_edit_loading">Mäter rutten…</string>
     <string name="route_edit_stat_distance">Distans</string>
     <string name="route_edit_stat_stretch">Sträcka</string>
     <string name="route_edit_stat_duration">Tidslängd</string>

@@ -17,6 +17,8 @@
     <string name="elevation_chart_state_description">%1$s на позначці %2$s, %3$d%% шляху</string>
     <string name="elevation_chart_hiked">Пройдено</string>
     <string name="elevation_chart_not_hiked">Не пройдено</string>
+    <string name="elevation_chart_grade_range">Ухил від %1$d до %2$d%%</string>
+    <string name="elevation_chart_grade_or_more">Ухил від %1$d%%</string>
     <string name="elevation_placeholder_reading">Зчитування висоти…</string>
     <string name="elevation_placeholder_empty">Немає даних про висоту для цього походу</string>
     <string name="hike_segments_section_title">Сегменти</string>
@@ -271,6 +273,7 @@
     <string name="place_filter_save_failed_single">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="place_filter_save_failed_multiple">Не вдалося зберегти зміни. Спробуйте ще раз.</string>
     <string name="place_share_failed">Не вдалося поділитися цим місцем.</string>
+    <string name="place_search_data_saver">Увімкнено заощадження трафіку. Вимкніть заощадження трафіку, щоб шукати місця.</string>
     <string name="place_filter_save_dismiss">Закрити</string>
     <string name="place_filter_save_try_again">Ще раз</string>
     <string name="community_listing_route_not_loaded">Маршрут не завантажено</string>
@@ -284,4 +287,9 @@
     <string name="location_off_title">Геодані вимкнено</string>
     <string name="location_off_body">Похід продовжиться сам, щойно геодані знову буде ввімкнено. Усе, що вже записано, зберігається.</string>
     <string name="location_off_turn_on">Увімкнути геодані</string>
+    <string name="community_photos_retry_failed">Деякі фото не вдалося додати. Спробуйте додати їх ще раз.</string>
+    <string name="route_shape_loop">Кільцевий</string>
+    <string name="route_shape_out_and_back">Туди й назад</string>
+    <string name="route_shape_point_to_point">Лінійний</string>
+    <string name="library_unavailable_notice">Не вдалося відкрити збережені походи. Збережені походи не змінено.</string>
 </resources>

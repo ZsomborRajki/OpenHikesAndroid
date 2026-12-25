@@ -32,6 +32,7 @@ import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailShelf
@@ -41,8 +42,8 @@ import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * The watch app's single activity, holding a small stack of screens: home, the hike this watch
- * records, the phone's hike, a kept trail, and the trail being followed. Back (the swipe from the
- * edge) pops one.
+ * records, the phone's hike, a kept trail, the trail being followed, and a trail's map. Back (the
+ * swipe from the edge) pops one.
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -91,6 +92,7 @@ private const val PHONE = "phone"
 private const val RECORD = "record"
 private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
+private const val MAP_PREFIX = "map:"
 private const val NO_SCREEN = "none"
 
 /**
@@ -120,7 +122,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
-    val removeFailedHikeId by viewModel.removeFailedHikeId.collectAsStateWithLifecycle()
+    val distanceUnit = watchDistanceUnit()
     OnEachShowing(viewModel::onShown)
     NotificationPermissionRequest(onAnswered = viewModel::onNotificationsAnswered)
     LaunchedEffect(openRequest) {
@@ -132,41 +134,53 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val pop: () -> Unit = { stack = stack.dropLast(1) }
     BackHandler(enabled = stack.size > 1, onBack = pop)
     val push: (String) -> Unit = { screen -> stack = stack + screen }
+    val leave: (String) -> Unit = { screen -> if (stack.last() == screen) pop() }
     val screen: @Composable (String) -> Unit = { key ->
-        when (key) {
-            HOME -> HomeRoute(recording, waiting, phone.display, shelf?.trails, following, onOpen = push)
-            PHONE -> PhoneRecordingRoute()
-            RECORD -> WatchRecordingRoute()
-            FOLLOW -> FollowRoute(
+        when {
+            key == HOME ->
+                HomeRoute(recording, waiting, phone.display, shelf?.trails, following, distanceUnit, onOpen = push)
+            key == PHONE -> PhoneRecordingRoute(distanceUnit)
+            key == RECORD -> WatchRecordingRoute(distanceUnit)
+            key == FOLLOW -> FollowRoute(
                 state = following,
+                distanceUnit = distanceUnit,
+                onOpenMap = { push(MAP_PREFIX + it) },
                 onStop = viewModel::stopFollowing,
                 onDismissCue = viewModel::dismissCue,
                 onGone = {
                     stack = stackAfterFollowGone(stack, followServiceRefusedHikeId ?: followLocationLostHikeId, shelf)
                 }
             )
-            else -> {
-                val hikeId = key.removePrefix(TRAIL_PREFIX)
-                TrailRoute(
-                    trail = shelf?.trail(hikeId),
-                    isShelfLoaded = shelf != null,
-                    isFollowing = following?.hikeId == hikeId,
-                    removeFailed = removeFailedHikeId == hikeId,
-                    serviceRefused = followServiceRefusedHikeId == hikeId,
-                    hasPreciseLocation = viewModel::hasPreciseLocation,
-                    onFollow = { viewModel.follow(hikeId) },
-                    onRemove = { viewModel.remove(hikeId) },
-                    onFollowing = { stack = stack.dropLast(1) + FOLLOW },
-                    onGone = { if (stack.last() == key) pop() },
-                    locationOff = followLocationLostHikeId == hikeId && !isLocationOn
-                )
-            }
+            key.startsWith(MAP_PREFIX) -> TrailMapRoute(
+                hikeId = key.removePrefix(MAP_PREFIX),
+                shelf = shelf,
+                following = following,
+                distanceUnit = distanceUnit,
+                onDismissCue = viewModel::dismissCue,
+                onGone = { leave(key) }
+            )
+            else -> KeptTrailRoute(
+                hikeId = key.removePrefix(TRAIL_PREFIX),
+                shelf = shelf,
+                distanceUnit = distanceUnit,
+                isLocationOn = isLocationOn,
+                onOpenMap = { push(MAP_PREFIX + it) },
+                onFollowing = { stack = stack.dropLast(1) + FOLLOW },
+                onGone = { leave(key) }
+            )
         }
     }
     ScreenStack(stack = stack, onPop = pop, screen = screen)
 }
 
-/** The home list, whose rows open the screens of their own keys. */
+/** The unit every screen shows its figures in, collected once for the whole app. */
+@Composable
+private fun watchDistanceUnit(viewModel: DistanceUnitViewModel = hiltViewModel()): DistanceUnit {
+    val distanceUnit by viewModel.distanceUnit.collectAsStateWithLifecycle()
+    return distanceUnit
+}
+
+/** The home list, whose rows open the screens of their own keys, and whether the watch is full. */
 @Composable
 private fun HomeRoute(
     watch: WatchRecordingState,
@@ -174,18 +188,24 @@ private fun HomeRoute(
     phone: WatchPhoneRecordingDisplay,
     trails: List<WatchTrail>?,
     following: TrailFollowState?,
-    onOpen: (String) -> Unit
+    distanceUnit: DistanceUnit,
+    onOpen: (String) -> Unit,
+    storage: WatchStorageViewModel = hiltViewModel()
 ) {
+    val isStorageFull by storage.isFull.collectAsStateWithLifecycle()
+    OnEachShowing(storage::onShown)
     WatchHomeScreen(
         watch = watch,
         waitingCount = waiting.waitingIds.size,
         phone = phone,
         trails = trails,
         following = following,
+        distanceUnit = distanceUnit,
         onOpenRecord = { onOpen(RECORD) },
         onOpenPhone = { onOpen(PHONE) },
         onOpenFollow = { onOpen(FOLLOW) },
-        onOpenTrail = { onOpen(TRAIL_PREFIX + it) }
+        onOpenTrail = { onOpen(TRAIL_PREFIX + it) },
+        isStorageFull = isStorageFull
     )
 }
 
@@ -204,11 +224,29 @@ private fun stackAfterFollowGone(stack: List<String>, endedHikeId: String?, shel
 
 /** The trail being followed, until the follow is over and [onGone] takes the screen away. */
 @Composable
-private fun FollowRoute(state: TrailFollowState?, onStop: () -> Unit, onDismissCue: (Int) -> Unit, onGone: () -> Unit) {
+internal fun FollowRoute(
+    state: TrailFollowState?,
+    distanceUnit: DistanceUnit,
+    onOpenMap: (String) -> Unit,
+    onStop: () -> Unit,
+    onDismissCue: (Int) -> Unit,
+    onGone: () -> Unit,
+    viewModel: FollowPositionViewModel = hiltViewModel()
+) {
+    // Kept a state and read only for its age: it changes with every fix, which the screen's words do not.
+    val position = viewModel.position.collectAsStateWithLifecycle()
     if (state == null) {
         LaunchedEffect(Unit) { onGone() }
     } else {
-        TrailFollowScreen(state = state, onStop = onStop, onDismissCue = onDismissCue)
+        TrailFollowScreen(
+            state = state,
+            position = position,
+            elapsedRealtimeMillis = viewModel::elapsedRealtimeMillis,
+            distanceUnit = distanceUnit,
+            onOpenMap = { onOpenMap(state.hikeId) },
+            onStop = onStop,
+            onDismissCue = onDismissCue
+        )
     }
 }
 
@@ -235,6 +273,39 @@ private fun ScreenStack(stack: List<String>, onPop: () -> Unit, screen: @Composa
     }
 }
 
+/** The kept trail [hikeId] for [TrailRoute], with what following and removing it came to. */
+@Composable
+private fun KeptTrailRoute(
+    hikeId: String,
+    shelf: WatchTrailShelf?,
+    distanceUnit: DistanceUnit,
+    isLocationOn: Boolean,
+    onOpenMap: (String) -> Unit,
+    onFollowing: () -> Unit,
+    onGone: () -> Unit,
+    viewModel: TrailsViewModel = hiltViewModel()
+) {
+    val following by viewModel.following.collectAsStateWithLifecycle()
+    val serviceRefusedHikeId by viewModel.followServiceRefusedHikeId.collectAsStateWithLifecycle()
+    val locationLostHikeId by viewModel.followLocationLostHikeId.collectAsStateWithLifecycle()
+    val removeFailedHikeId by viewModel.removeFailedHikeId.collectAsStateWithLifecycle()
+    TrailRoute(
+        trail = shelf?.trail(hikeId),
+        distanceUnit = distanceUnit,
+        isShelfLoaded = shelf != null,
+        isFollowing = following?.hikeId == hikeId,
+        removeFailed = removeFailedHikeId == hikeId,
+        serviceRefused = serviceRefusedHikeId == hikeId,
+        hasPreciseLocation = viewModel::hasPreciseLocation,
+        onFollow = { viewModel.follow(hikeId) },
+        onOpenMap = { onOpenMap(hikeId) },
+        onRemove = { viewModel.remove(hikeId) },
+        onFollowing = onFollowing,
+        onGone = onGone,
+        locationOff = locationLostHikeId == hikeId && !isLocationOn
+    )
+}
+
 /**
  * A kept trail. Following asks for precise location the first time, as the phone does when
  * following starts, never at launch. Remove closes the screen only once the shelf no longer has
@@ -245,12 +316,14 @@ private fun ScreenStack(stack: List<String>, onPop: () -> Unit, screen: @Composa
 @Composable
 internal fun TrailRoute(
     trail: WatchTrail?,
+    distanceUnit: DistanceUnit,
     isShelfLoaded: Boolean,
     isFollowing: Boolean,
     removeFailed: Boolean,
     serviceRefused: Boolean,
     hasPreciseLocation: () -> Boolean,
     onFollow: () -> Boolean,
+    onOpenMap: () -> Unit,
     onRemove: () -> Unit,
     onFollowing: () -> Unit,
     onGone: () -> Unit,
@@ -270,6 +343,7 @@ internal fun TrailRoute(
     }
     TrailDetailScreen(
         trail = trail,
+        distanceUnit = distanceUnit,
         isFollowing = isFollowing,
         needsPermission = needsPermission,
         serviceRefused = serviceRefused,
@@ -284,6 +358,7 @@ internal fun TrailRoute(
             }
         },
         onOpenFollow = onFollowing,
+        onOpenMap = onOpenMap,
         onRemove = onRemove,
         modifier = modifier,
         removeFailed = removeFailed,
@@ -304,7 +379,11 @@ private val LOCATION_PERMISSIONS = arrayOf(
  * comes back from the settings to its button.
  */
 @Composable
-internal fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchRecordingViewModel = hiltViewModel()) {
+internal fun WatchRecordingRoute(
+    distanceUnit: DistanceUnit,
+    modifier: Modifier = Modifier,
+    viewModel: WatchRecordingViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
     val isLocationOn by viewModel.isLocationOn.collectAsStateWithLifecycle()
@@ -353,6 +432,7 @@ internal fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: Watch
     }
     WatchRecordingScreen(
         state = state,
+        distanceUnit = distanceUnit,
         waiting = waiting,
         needsPermission = needsPermission,
         actions = actions,
@@ -371,7 +451,11 @@ private const val AFTER_PERMISSION_RESUME = "resume"
  * while the screen is started.
  */
 @Composable
-fun PhoneRecordingRoute(modifier: Modifier = Modifier, viewModel: PhoneRecordingViewModel = hiltViewModel()) {
+fun PhoneRecordingRoute(
+    distanceUnit: DistanceUnit,
+    modifier: Modifier = Modifier,
+    viewModel: PhoneRecordingViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, viewModel) {
@@ -379,6 +463,7 @@ fun PhoneRecordingRoute(modifier: Modifier = Modifier, viewModel: PhoneRecording
     }
     PhoneRecordingScreen(
         state = state,
+        distanceUnit = distanceUnit,
         onPress = viewModel::press,
         onAcknowledgeRefusal = viewModel::acknowledgeRefusal,
         modifier = modifier

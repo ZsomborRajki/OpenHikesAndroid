@@ -1,5 +1,7 @@
 package app.openhikes.core.common.routing
 
+import app.openhikes.core.common.binary.writeVarint
+import app.openhikes.core.common.binary.zigZag
 import java.io.ByteArrayOutputStream
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -39,7 +41,7 @@ object PackedEnvelope {
         out.write(magic)
         out.write(version and BYTE_MASK)
         out.write(method and BYTE_MASK)
-        out.write(PackedVarint.encode(body.size.toLong()))
+        out.writeVarint(body.size.toLong())
         out.write(payload)
         return out.toByteArray()
     }
@@ -122,17 +124,6 @@ internal object PackedVarint {
     const val PAYLOAD_MASK = 0x7FL
     const val CONTINUATION_BIT = 0x80
     const val MAX_BYTES = 10
-
-    fun encode(value: Long): ByteArray {
-        val out = ByteArrayOutputStream(MAX_BYTES)
-        var remaining = value
-        while ((remaining ushr PAYLOAD_BITS) != 0L) {
-            out.write(((remaining and PAYLOAD_MASK).toInt() or CONTINUATION_BIT))
-            remaining = remaining ushr PAYLOAD_BITS
-        }
-        out.write((remaining and PAYLOAD_MASK).toInt())
-        return out.toByteArray()
-    }
 }
 
 internal class PackedStringTable {
@@ -153,11 +144,11 @@ internal class PackedWriter {
     private val out = ByteArrayOutputStream()
 
     fun writeVarint(value: Long) {
-        out.write(PackedVarint.encode(value))
+        out.writeVarint(value)
     }
 
     fun writeStep(step: Long) {
-        writeVarint((step shl 1) xor (step shr SIGN_SHIFT))
+        writeVarint(zigZag(step))
     }
 
     fun writeStrings(table: PackedStringTable) {
@@ -174,10 +165,6 @@ internal class PackedWriter {
     }
 
     fun toByteArray(): ByteArray = out.toByteArray()
-
-    private companion object {
-        const val SIGN_SHIFT = 63
-    }
 }
 
 internal class PackedReader(private val bytes: ByteArray) {

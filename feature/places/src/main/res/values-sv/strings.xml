@@ -37,7 +37,6 @@
     <string name="places_photo_attach_continue_without">Klar</string>
     <string name="places_section_details">Detaljer</string>
     <string name="places_section_location">Plats</string>
-    <string name="places_section_note">Anteckning</string>
     <string name="places_field_name">Namn</string>
     <string name="places_field_kind">Typ</string>
     <string name="places_field_note">Anteckning</string>
@@ -81,6 +80,7 @@
     <string name="places_nearby_footer">Platser från OpenStreetMap i området på kartan. Tryck och håll på kartan för att lägga till egna.</string>
     <string name="places_search_failed_title">Det gick inte att söka</string>
     <string name="places_outage_offline">Du är offline. Platser som redan finns på enheten visas.</string>
+    <string name="places_outage_data_saver">Databesparing är på. Platser som redan finns på enheten visas. Stäng av Databesparing för att söka efter fler platser.</string>
     <string name="places_outage_rate_limited">OpenStreetMap är överbelastat just nu. Försök igen om en stund.</string>
     <string name="places_outage_unavailable">Det gick inte att nå OpenStreetMap just nu.</string>
     <string name="places_recording_mapped_here">Kartlagt här</string>

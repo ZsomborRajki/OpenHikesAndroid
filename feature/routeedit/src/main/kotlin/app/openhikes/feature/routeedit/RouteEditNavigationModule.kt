@@ -21,9 +21,10 @@ object RouteEditNavigationModule {
             RouteEditRoute(
                 hikeId = route.hikeId,
                 onBack = { navigator.pop() },
-                onDone = { navigator.pop() },
+                // A screen asked for from outside may cover this one by the time it is done.
+                onDone = { navigator.removeRoutesMatching { it == route } },
                 isBackRequested = navigator.backRequestedOn == route,
-                onBackRequestTaken = navigator::onBackRequestTaken
+                onBackRequestTaken = { navigator.onBackRequestTaken(route) }
             )
         }
     }

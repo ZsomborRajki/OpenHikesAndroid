@@ -9,8 +9,6 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class RouteIndexRange(val start: Int, val endInclusive: Int) {
-    fun toIntRange(): IntRange = start..endInclusive
-
     fun isValidFor(size: Int): Boolean = start >= 0 && endInclusive >= start && endInclusive < size
 }
 
@@ -84,9 +82,6 @@ data class RouteCheck(
             Kind.AMBIGUOUS -> listOf(Choice.Gps) + alternatives.map { Choice.Alternative(it.id) }
             Kind.GAP -> if (isBridged) listOf(Choice.Matched, Choice.Gps) else listOf(Choice.Gps)
         }
-
-    val isQuestion: Boolean
-        get() = availableChoices.size > 1
 }
 
 /**

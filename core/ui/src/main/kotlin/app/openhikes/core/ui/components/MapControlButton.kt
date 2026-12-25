@@ -31,6 +31,7 @@ import app.openhikes.core.designsystem.theme.mapControlSurface
 fun MapControlButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.mapControlSurface,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     shadowElevation: Dp = 2.dp,
@@ -49,6 +50,7 @@ fun MapControlButton(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
             )

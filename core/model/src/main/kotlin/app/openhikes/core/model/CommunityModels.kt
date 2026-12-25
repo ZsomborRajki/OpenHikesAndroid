@@ -291,6 +291,9 @@ data class CommunityListing(
  */
 enum class CuratedTrailOutage {
     OFFLINE,
+
+    /** Nothing was asked, because Data Saver is on and the network is metered. */
+    DATA_SAVER,
     RATE_LIMITED,
     UNAVAILABLE
 }
@@ -303,6 +306,8 @@ sealed interface CuratedTrailNotice {
     data object NoTrails : CuratedTrailNotice
 
     data object Offline : CuratedTrailNotice
+
+    data object DataSaver : CuratedTrailNotice
 
     data object RateLimited : CuratedTrailNotice
 
@@ -319,6 +324,7 @@ sealed interface CuratedTrailNotice {
         } else {
             when (outage) {
                 CuratedTrailOutage.OFFLINE -> Offline
+                CuratedTrailOutage.DATA_SAVER -> DataSaver
                 CuratedTrailOutage.RATE_LIMITED -> RateLimited
                 CuratedTrailOutage.UNAVAILABLE -> Unavailable
             }
@@ -354,15 +360,6 @@ sealed interface CuratedTrailLookup {
     val trailOrNull: CuratedTrail?
         get() = (this as? Found)?.trail
 }
-
-/**
- * Combined Community tab answer pairing listings with an optional partial/outage notice.
- */
-data class CommunityNearbyAnswer(
-    val listings: List<CommunityListing>,
-    val notice: CuratedTrailNotice? = null,
-    val failureOutage: CuratedTrailOutage? = null
-)
 
 /**
  * Lightweight Overpass `out tags bb` candidate fetched before geometry resolution on wider searches.

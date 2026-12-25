@@ -90,7 +90,6 @@ class CommunityBrowseRowRunsTest {
             OpenHikesTheme(dynamicColor = false) {
                 CommunityBrowseScreen(
                     uiState = uiState,
-                    searchQuery = "",
                     onSelectListing = {},
                     onOpenActiveHike = {},
                     onRetry = {},

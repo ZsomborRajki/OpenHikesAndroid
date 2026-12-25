@@ -6,7 +6,6 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
-import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.LeftOutPhotos
 import app.openhikes.core.model.TrailWalkPhase
@@ -28,13 +27,27 @@ data class HikeLibraryUiState(
     val walkedPhase: TrailWalkPhase? = null,
     val isImporting: Boolean = false,
     val importError: GpxImportFailure? = null,
+    /** How often *Import GPX* has opened no file picker since one last did or this was dismissed. */
+    val importPickerFailures: Int = 0,
     val importReport: GpxImportReport? = null,
     val importProgress: GpxImportProgress? = null,
     val importSummary: GpxImportBatchSummary? = null,
     val trackChoice: GpxTrackChoiceState? = null,
     val actionError: String? = null,
-    val pendingDeleteHike: HikeSummary? = null
-)
+    val pendingDeleteHike: HikeSummary? = null,
+    /** Whether the library has been read. Until then, that no hike is here says nothing about it. */
+    val isLoaded: Boolean = true,
+    /** This launch could not open the saved hikes, so what is not here is not gone. */
+    val isLibraryUnavailable: Boolean = false
+) {
+    /** How many hikes are saved, or null while that is not known or cannot be known. */
+    val savedHikeCount: Int?
+        get() = hikes.size.takeIf { isLoaded && !isLibraryUnavailable }
+
+    /** Whether the page has only that the saved hikes could not be opened to show under its header. */
+    val showsLibraryNotice: Boolean
+        get() = isLibraryUnavailable && hikes.isEmpty()
+}
 
 /**
  * What a finished import has to say: how many hikes it made of how many tracks, and what it left
@@ -86,6 +99,3 @@ data class GpxImportReport(
         private fun LeftOutPhotos.fitToShow() = copy(fileNames = fileNames.mapNotNull(::displayableFileName))
     }
 }
-
-internal fun filterHikes(hikes: List<HikeSummary>, searchQuery: String): List<HikeSummary> =
-    if (searchQuery.isBlank()) hikes else HikeSearch.rankHikes(hikes = hikes, query = searchQuery)

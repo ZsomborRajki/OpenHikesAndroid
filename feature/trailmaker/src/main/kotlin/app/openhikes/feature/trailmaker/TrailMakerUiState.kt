@@ -5,6 +5,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
@@ -250,11 +251,26 @@ data class TrailMakerUiState(
     val isSaving: Boolean = false,
     val isClosing: Boolean = false,
     val closeFailure: TrailDraftCloseFailure? = null,
+    /** The trail is saved as this hike, for the screen to open and then say so. */
+    val savedHikeId: HikeId? = null,
+    /** Trail Maker is done without a hike to open: the screen closes and then says so. */
+    val closeCompleted: Boolean = false,
+    /**
+     * A save or a close stopped with the drawing still here, and the screen has yet to show why: a
+     * request that waited for it stays to see that. One made later leaves as Back does.
+     */
+    val hasUnseenStop: Boolean = false,
     val showCloseDialog: Boolean = false,
     val showNameDialog: Boolean = false,
     /** When the hiker began naming the trail: the time an unnamed one is saved under. */
     val namingStartedAtEpochMillis: Long? = null,
     val refusal: TrailDraftRefusal? = null,
+    /**
+     * A save stopped because part of the line follows no mapped path, which the hiker had not been
+     * told: the worst of those legs as it was then. An offline area that lands meanwhile can give
+     * the leg a path, which does not answer the question.
+     */
+    val savePathWarning: TrailLegSnap? = null,
     val placeCard: TrailPlaceCardState? = null,
     val pendingPlaceShare: PendingTrailPlaceShare? = null,
     val showPlaceShareFailure: Boolean = false,
@@ -263,6 +279,13 @@ data class TrailMakerUiState(
     val followsPathsFromOfflineMaps: Boolean = false,
     val places: TrailMakerPlacesState = TrailMakerPlacesState()
 ) {
+    /**
+     * A save or a close is under way, or done with the screen still to go. A save waiting for paths
+     * would end with the screen, and a refusal would have nowhere to show, so Back waits for it.
+     */
+    val holdsBack: Boolean
+        get() = isSaving || isClosing
+
     val isEditingEnabled: Boolean
         get() = !isRestoring && restoreFailure == null && !isSaving && !isClosing
 }
@@ -348,6 +371,20 @@ sealed interface TrailMakerAction {
     data object DismissNameDialog : TrailMakerAction
 
     data object DismissRefusal : TrailMakerAction
+
+    /** An answer to [TrailMakerUiState.savePathWarning]. */
+    sealed interface PathWarning : TrailMakerAction
+
+    /** *Save Anyway*: the save goes on with the line as it is drawn. */
+    data object SaveWithoutPath : PathWarning
+
+    /** *Try Again*: the refused legs are asked for once more, and the save goes on from there. */
+    data object RetryPathsAndSave : PathWarning
+
+    /** *Show on Map*: back to the drawing, with the legs that follow no path framed. */
+    data object ShowLegsWithoutPath : PathWarning
+
+    data object DismissPathWarning : PathWarning
 
     data object DismissCloseFailure : TrailMakerAction
 

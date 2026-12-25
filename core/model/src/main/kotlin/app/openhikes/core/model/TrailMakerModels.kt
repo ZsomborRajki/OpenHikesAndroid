@@ -154,15 +154,6 @@ sealed interface TrailStopSlot {
                 else -> points
             }
         }
-
-        fun rearranged(ids: List<String>, moving: List<String>, before: String?): List<String> {
-            val movingSet = moving.toHashSet()
-            val staying = ids.filterNot { movingSet.contains(it) }.toMutableList()
-            val moved = ids.filter { movingSet.contains(it) }
-            val targetIdx = before?.let { staying.indexOf(it).takeIf { idx -> idx >= 0 } } ?: staying.size
-            staying.addAll(targetIdx, moved)
-            return staying
-        }
     }
 }
 
@@ -197,6 +188,9 @@ enum class TrailLegGap {
  */
 enum class TrailLegOutage {
     OFFLINE,
+
+    /** Nothing was asked, because Data Saver is on and the network is metered. */
+    DATA_SAVER,
     RATE_LIMITED,
     UNAVAILABLE
 }
@@ -285,6 +279,15 @@ data class TrailLeg(
 ) {
     val path: TrailLegPath
         get() = TrailLegPath(coordinates, distanceMeters, travelTimeSeconds)
+
+    /** The leg as the router answered it. */
+    internal fun along(route: TrailLegRoute): TrailLeg = copy(
+        coordinates = route.coordinates,
+        distanceMeters = route.distanceMeters,
+        snap = route.snap,
+        travelTimeSeconds = route.travelTimeSeconds,
+        alternatives = route.alternatives
+    )
 
     fun choosing(alternativeIndex: Int): TrailLeg? {
         if (alternativeIndex !in alternatives.indices) return null
@@ -518,10 +521,7 @@ data class NearestTrailLeg(val index: Int, val offRouteMeters: Double)
 /**
  * Live coordinate of a stop pin currently dragged on the map.
  */
-data class TrailWaypointDrag(val index: Int, val coordinate: GeoCoordinate) {
-    val adjacentLegIndices: List<Int>
-        get() = listOf(index - 1, index)
-}
+data class TrailWaypointDrag(val index: Int, val coordinate: GeoCoordinate)
 
 /**
  * Place recently picked in Trail Maker stop search.

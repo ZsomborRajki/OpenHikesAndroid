@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
@@ -79,7 +80,7 @@ internal class GpxImportStore(
             is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
             is GpxParseResult.Success -> {
                 val pick = picked.value
-                pick.result(if (pick.tracks.isEmpty()) emptyList() else persistTracks(pick.tracks))
+                savedOrRefused { pick.result(if (pick.tracks.isEmpty()) emptyList() else persistTracks(pick.tracks)) }
             }
         }
     }
@@ -124,13 +125,14 @@ internal class GpxImportStore(
         fileName: String?,
         photos: List<RestoredPhoto>,
         onCommitted: () -> Unit
-    ): GpxImportResult = GpxImportResult.Success(
-        persistPrepared(onCommitted) { baseCount ->
+    ): GpxImportResult = savedOrRefused {
+        val hikes = persistPrepared(onCommitted) { baseCount ->
             val record = prepareRecord(track, HikeTitle.imported(track.name, fileName), baseCount)
             val restored = photos.map { photo -> photo.toEntity(record.hike.id, record.hike.dateEpochMillis) }
             listOf(record.copy(photos = restored + record.photos))
         }
-    )
+        GpxImportResult.Success(hikes)
+    }
 
     /**
      * Commits the prepared rows and calls [onCommitted] once they are durable. The commit runs
@@ -441,4 +443,11 @@ internal class GpxImportStore(
     private companion object {
         const val MINIMUM_ROUTE_POINTS = 2
     }
+}
+
+/** What [save] answers, or [GpxImportFailure.NOT_SAVED] when the database refuses its one transaction. */
+private suspend fun savedOrRefused(save: suspend () -> GpxImportResult): GpxImportResult = try {
+    save()
+} catch (_: SQLException) {
+    GpxImportResult.Failure(GpxImportFailure.NOT_SAVED)
 }

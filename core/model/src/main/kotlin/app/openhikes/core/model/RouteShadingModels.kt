@@ -46,8 +46,6 @@ enum class RouteShade(val hexColor: String) {
 
     companion object {
         val scale: List<RouteShade> = listOf(EASIEST, EASY, MODERATE, HARD, HARDER, HARDEST)
-
-        fun fromStep(step: Int): RouteShade = scale[step.coerceIn(0, scale.lastIndex)]
     }
 }
 
@@ -56,11 +54,16 @@ enum class RouteShade(val hexColor: String) {
  *
  * [joinsPrevious] records whether this stretch continues directly from the preceding stretch within
  * the same walked segment so [RouteShadeBlend] never blends across a same-coordinate pause break.
+ *
+ * [meters] is where along the route it runs, from the start and with paused legs left out, as
+ * [RouteProfile.distances] counts them, so a graph of the route can draw the same stretch
+ * ([ElevationChartShade]). A stretch made without them has no width there.
  */
 data class RouteShadeStretch(
     val shade: RouteShade,
     val coordinates: List<GeoCoordinate>,
-    val joinsPrevious: Boolean = true
+    val joinsPrevious: Boolean = true,
+    val meters: ClosedFloatingPointRange<Double> = 0.0..0.0
 )
 
 /**
@@ -215,12 +218,24 @@ private class SteepnessRunBuilder(private val route: List<RouteCoordinate>, priv
         }
     }
 
-    fun build(): List<RouteShadeStretch> = SteepnessAbsorption.absorbingShort(pieces).map { piece ->
-        RouteShadeStretch(
-            shade = piece.shade,
-            coordinates = route.subList(piece.start, piece.end + 1).map { it.coordinate },
-            joinsPrevious = piece.joinsPrevious
-        )
+    fun build(): List<RouteShadeStretch> {
+        val along = metersAlongRoute()
+        return SteepnessAbsorption.absorbingShort(pieces).map { piece ->
+            RouteShadeStretch(
+                shade = piece.shade,
+                coordinates = route.subList(piece.start, piece.end + 1).map { it.coordinate },
+                joinsPrevious = piece.joinsPrevious,
+                meters = along[piece.start]..along[piece.end]
+            )
+        }
+    }
+
+    private fun metersAlongRoute(): DoubleArray {
+        val along = DoubleArray(route.size)
+        for (index in 1 until route.size) {
+            along[index] = along[index - 1] + RouteGeometry.legMeters(route[index - 1], route[index])
+        }
+        return along
     }
 
     private fun append(shade: RouteShade, start: Int, end: Int, length: Double) {
@@ -273,7 +288,7 @@ private object SteepnessSmoothing {
     }
 
     private fun areaUpTo(distance: Double, along: DoubleArray, heights: DoubleArray, areas: DoubleArray): Double {
-        val next = upperBound(along, distance)
+        val next = along.partitionPoint { it <= distance }
         return when {
             next >= along.size -> areas[areas.lastIndex]
             next <= 0 -> 0.0
@@ -289,16 +304,6 @@ private object SteepnessSmoothing {
                 }
             }
         }
-    }
-
-    private fun upperBound(values: DoubleArray, target: Double): Int {
-        var low = 0
-        var high = values.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (values[mid] <= target) low = mid + 1 else high = mid
-        }
-        return low
     }
 }
 

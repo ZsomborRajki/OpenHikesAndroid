@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Zoek paden en plaatsen</string>
-    <string name="hikes_search_clear_description">Wis zoekopdracht</string>
-    <string name="hikes_settings_description">Instellingen</string>
     <string name="hikes_import_gpx">Importeer GPX</string>
     <string name="hikes_importing">GPX importeren…</string>
-    <string name="hikes_your_hikes_header">Je wandelingen</string>
     <string name="hikes_sort_content_description">Sorteer wandelingen</string>
     <string name="hikes_sort_newest">Nieuwste eerst</string>
     <string name="hikes_sort_alphabetical">Naam</string>
@@ -58,15 +54,13 @@
     </plurals>
     <string name="hikes_empty_title">Je wandelingen blijven op dit apparaat</string>
     <string name="hikes_empty_body">Privé, lokaal en klaar voor offline gebruik. Importeer een GPX-pad om de route, het hoogteprofiel en de statistieken te zien.</string>
-    <string name="hikes_search_no_results_title">Geen bewaarde wandelingen voor ‘%1$s’</string>
-    <string name="hikes_search_no_results_body">Probeer een andere naam of wis je zoekopdracht om alle bewaarde wandelingen te zien.</string>
-    <string name="hikes_search_clear_button">Wis zoekopdracht</string>
     <string name="hikes_import_error_multiple_tracks">Dit GPX-bestand bevat meer dan één track.</string>
     <string name="hikes_import_error_no_usable_points">Er zijn geen bruikbare trackpunten in dit bestand gevonden.</string>
-    <string name="hikes_import_error_too_large">Dit GPX-bestand is te groot om te importeren.</string>
+    <string name="hikes_import_error_too_large">Dit bestand is te groot om te importeren.</string>
     <string name="hikes_import_error_too_short">Deze wandeling heeft minstens twee punten nodig om een route te vormen.</string>
-    <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een geldig .gpx-bestand is.</string>
+    <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een .gpx-bestand is of een wandeling die met foto’s is gedeeld.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes kon zijn bewaarde wandelingen niet openen, dus importeren staat voorlopig uit. Er is niets geïmporteerd.</string>
+    <string name="hikes_import_error_no_file_picker">De bestandskiezer kon niet worden geopend. Hij staat mogelijk uit op deze telefoon. Er is niets geïmporteerd.</string>
     <string name="hikes_error_dismiss">Sluit</string>
     <string name="hikes_delete_dialog_title">Wandeling verwijderen?</string>
     <string name="hikes_delete_dialog_body">‘%1$s’ uit je bibliotheek verwijderen? De bewaarde route en plaatsen worden van dit apparaat verwijderd.</string>
@@ -112,12 +106,6 @@
     <string name="hike_detail_about_description">Beschrijving</string>
     <string name="hike_detail_about_author">Auteur</string>
     <string name="hike_detail_about_keywords">Trefwoorden</string>
-    <string name="hike_detail_section_segments">Segmenten</string>
-    <string name="hike_detail_segment_label">Segment %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punt</item>
-        <item quantity="other">%1$s · %2$d punten</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Op de kaart</string>
     <string name="hike_detail_section_photos">Foto’s</string>
     <string name="hike_detail_find_photos">Zoek foto’s van deze wandeling</string>
@@ -302,7 +290,7 @@
     <string name="hike_detail_commons_attribution">Foto’s van Wikimedia Commons, elk onder een eigen licentie. Open er een om te zien wie hem heeft gemaakt.</string>
     <string name="hike_detail_send_to_watch">Stuur naar horloge</string>
     <string name="hike_detail_send_to_watch_sending">Wordt naar horloge gestuurd…</string>
-    <string name="hike_detail_send_to_watch_sent">Naar je horloge gestuurd. Volg de route daar, ook zonder je telefoon.</string>
+    <string name="hike_detail_send_to_watch_sent">Naar je horloge gestuurd. Volg de route daar, ook zonder je telefoon. De kaart volgt zolang je telefoon in de buurt is.</string>
     <string name="hike_detail_send_to_watch_unreachable">Je horloge is niet bereikbaar. Open OpenHikes erop en probeer het opnieuw.</string>
     <string name="hike_detail_send_to_watch_too_long">Deze route is te lang voor je horloge.</string>
     <string name="hike_detail_send_to_watch_no_trail">Deze wandeling heeft geen route om te volgen.</string>

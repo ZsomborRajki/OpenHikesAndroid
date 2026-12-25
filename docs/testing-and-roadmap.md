@@ -54,10 +54,11 @@ OpenHikes’s `OpenHikesUITests`:
    - Focused journeys requiring a real Android OS runtime: MapLibre rendering,
      Foreground Service + location + Live Update notification lifecycle
      (including Android 16.0 compatibility), predictive back & configuration/
-     fold/split-screen resizes, document picker intents, and automated
+     split-screen resizes, document picker intents, and automated
      Accessibility Test Framework checks (`composeTestRule.enableAccessibilityChecks()`).
-   - Executed reproducibly on **Gradle Managed Devices** (Pixel Phone + Pixel
-     Tablet/Foldable virtual devices defined in `build-logic`), with each test
+   - Executed reproducibly on **Gradle Managed Devices** (a Pixel phone and a
+     Pixel Tablet, defined in `build-logic`; no foldable, so no journey covers a
+     fold), with each test
      in its own process and cleared app data through the AndroidX Test
      Orchestrator, so memory never carries over and one crash cannot abort
      the journeys after it.
@@ -184,19 +185,20 @@ time, and only in that build. Two journeys therefore launch it.
   (verifying its title, rotation/resize, and Back), hosts the app's trail
   widget (`TrailGlanceWidgetReceiver`, found by its manifest name among the
   app's widgets) in an `AppWidgetHost` of its own, picks the hike on the
-  widget's setup screen, and waits until the widget shows its title. Any crash
-  the app logged on the way fails the journey, even one the next screen hid.
+  widget's setup screen, and waits until the widget's spoken description, the
+  only place it gives a title, names it. Any crash the app logged on the way
+  fails the journey, even one the next screen hid.
 - **What `MinifiedReleaseNetworkJourneyTest` does:** clears the app's data,
   grants its permissions, takes the device out of signal, brings up the closed
   network (below), starts the walking GPS, and launches the app. It waits
   until the middle of the map shows the default style's land
   (`OpenHikesMapLand.Light`), which only a basemap tile from the server draws,
-  then until the weather badge reads the served forecast's 12 °C (`12°`, or
+  then until the weather chip reads the served forecast's 12 °C (`12°`, or
   `54°` on a device set to Fahrenheit). The land proves the app fetched the
   tile server's manifest through its manifest client, decoded it
   (`VectorTileArchiveManifest`), adopted the archive it names, asked for tiles
   of that archive through its tile client, and handed them to MapLibre; the
-  badge proves the forecast came through the tile client, gzip-encoded as
+  chip proves the forecast came through the tile client, gzip-encoded as
   Open-Meteo sends it, was inflated by OkHttp's transparent gzip, and decoded
   (`OpenMeteoResponsePayload`). It clears the app again at the end, so the
   manifest it adopted never reaches the other journey. It takes about 10
@@ -267,9 +269,11 @@ time, and only in that build. Two journeys therefore launch it.
 - **Steps live in `OpenHikesDevice`** (in `releasetest/src/device`, which
   `:baselineprofile` compiles too) and find leaves by test tags, which
   Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
-  shell, and the widget's setup activity). No class of the app's is on the test
+  shell, the widget's setup activity, and `QuestionWindow`). No class of the
+  app's is on the test
   APK's classpath, so the journeys keep their own copies of the tags and map
-  colors they read, and of the hosts and payloads the closed network serves, in
+  colors they read (the light map’s, so both journeys hold the device in light
+  mode, `LightMode`), and of the hosts and payloads the closed network serves, in
   `releasetest/src/appContract` (`AppTestTags`, `AppMapLook`, `ServedHosts`,
   `ServedManifest`, `ServedForecast`); `:core:map`'s unit tests compile that
   folder, and `ReleaseJourneyContractTest` fails when a copy no longer matches
@@ -301,7 +305,9 @@ time, and only in that build. Two journeys therefore launch it.
   asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
   anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
   passed. `verify` checks both by dry run
-  (`.github/scripts/check-release-journey-device-guard.sh`). Android Studio's
+  (`.github/scripts/check-release-journey-device-guard.sh`), which fails too
+  when the dry run does not list `:app`'s connected run and `:releasetest`'s own
+  anchors, since a list without them shows nothing. Android Studio's
   run button on the test class asks for that connected-device run, so it
   fails the same way; run the managed-device task above instead.
 - **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
@@ -444,7 +450,7 @@ added to a build, and tests run as they always do.
   Android architecture and UI until green. Do not pre-write failing tests for
   unbuilt slices.
 - **Shared fixtures (`:core:testing`):** Reuse the exact bundled fixtures from
-  iOS (`ThumseeLoopFast.gpx`, `ThumseeWalkWithStop.gpx`, `ThumseeRidgePath`,
+  iOS (`ThumseeLoopFast.gpx`, `ThumseeRidgePath`,
   `ThumseeTwinPaths`, `ThumseeLoopTrails`, seeded offline country catalog) in
   pure-JVM `:core:testing` so both pure JVM tests and Android/Compose tests
   assert identical coordinates, distances, elevation profiles, and route-matching
@@ -455,8 +461,10 @@ added to a build, and tests run as they always do.
   `settings-button`, `settings-screen`, `import-gpx-button`, `hike-title-field`,
   `recording-phase`, `recording-point-count`, `offline-country-AT`,
   `offline-maps-search`, etc.) inside a central `OpenHikesTestTags` object in
-  `:core:ui`. Enable `Modifier.semantics { testTagsAsResourceId = true }` once
-  at the app root so UiAutomator and Macrobenchmark share the same tags.
+  `:core:ui`. Enable `Modifier.semantics { testTagsAsResourceId = true }` at
+  every Compose root whose tags UiAutomator reads
+  ([which do](#the-minified-release-journey-releasetest)): it does not reach into
+  another root, such as a dialog’s window.
 - **Debug-only launch harness (`LaunchConfig`):** Mirror iOS’s
   `AppLaunchEnvironment` for instrumented runs (in-memory DB, isolated
   DataStore, pre-imported GPX fixture, seeded offline countries, forced
@@ -504,11 +512,23 @@ added to a build, and tests run as they always do.
 - **Android Lint + `com.slack.lint.compose:compose-lint-checks`:** Enforces
   Compose state hoisting, modifier forwarding/reuse, slot rules, missing content
   descriptions, and Android API safety with `warningsAsErrors = true`.
+  `:app`'s lint checks its dependencies too (`checkDependencies`), so a string or
+  other resource that no module uses fails it (`UnusedResources`); a library's
+  own lint cannot see who uses its resources.
 - **No silent skips:** CI must verify test tasks actually executed tests
   (including both `test` and `testDebugUnitTest`) and never silently matched
   zero classes. Screenshot tests are checked module by module: every module
   with a `src/screenshotTest` source set, the watch's included, must have run
   some of its own.
+- **A hung test run explains itself:** `verify` runs its two test steps under
+  `.github/scripts/run-with-hang-dump.sh`, which past a limit prints every test
+  JVM's threads twice, ends those JVMs, and so fails the build with its reports.
+  The limits and the durations they were chosen from are in the comments of
+  `.github/workflows/ci.yml`: a limit has to stay well above a healthy run, and
+  the job's own timeout above every limit with the time the dumps take. The
+  script and the connected-device guard have tests of their own, which `verify`
+  runs before the gate and which need only a JDK:
+  `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`.
 
 ---
 

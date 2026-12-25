@@ -1,7 +1,7 @@
 package app.openhikes.core.location
 
-import android.system.ErrnoException
-import android.system.OsConstants
+import app.openhikes.core.data.isOutOfStorage
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
@@ -15,29 +15,53 @@ import kotlin.math.roundToLong
  * Failure raised when reading or mutating [TrackJournal] files.
  */
 sealed class TrackJournalException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** The recording may go on: the journal holds what it could not write, for a scheduled retry ([TrackJournal]). */
+    open val isKeptForRetry: Boolean get() = false
+
     class InvalidHeader(message: String) : TrackJournalException(message)
 
     class UnsupportedVersion(val version: Int) : TrackJournalException("Unsupported journal version: $version")
 
-    class Io(message: String, cause: Throwable? = null) : TrackJournalException(message, cause)
+    class Io(message: String, cause: Throwable? = null, override val isKeptForRetry: Boolean = false) :
+        TrackJournalException(message, cause)
 }
 
 /** This error as the recording's failure, which says whether the phone ran out of storage. */
 internal fun Throwable.toStorageFailure(fallbackDetail: String): RecordingFailure.Storage = RecordingFailure.Storage(
     detail = message ?: fallbackDetail,
-    isPhoneFull = generateSequence(this) { it.cause }.any { it is ErrnoException && it.errno in NO_ROOM_ERRORS }
+    isPhoneFull = isOutOfStorage()
 )
-
-/** Not a byte left on the phone, or none left of what it gives OpenHikes. */
-private val NO_ROOM_ERRORS = setOf(OsConstants.ENOSPC, OsConstants.EDQUOT)
 
 internal data class DecodedJournalHeader(val sessionUuid: UUID, val startedAtEpochMillis: Long)
 
 internal data class DecodedJournalRecord(val physicalIndex: Int, val point: RecordingPoint)
 
+/** The slot a journal is cut at, and the points from behind it that follow in its place. */
+internal data class JournalCut(val physicalIndex: Int, val retained: List<RecordingPoint>)
+
+/** How to take every point after [cutoffEpochMillis] out of these records, or `null` with none to take out. */
+internal fun List<DecodedJournalRecord>.cutAfter(cutoffEpochMillis: Long): JournalCut? {
+    val firstDiscardedPosition = indexOfFirst { it.point.timestampEpochMillis > cutoffEpochMillis }
+    if (firstDiscardedPosition < 0) return null
+    // A discarded record may hold the only break the decoder found after an unreadable slot,
+    // which is discarded too; the next retained record takes that break over.
+    val retained = ArrayList<RecordingPoint>()
+    var carriedBreak = false
+    for (position in firstDiscardedPosition until size) {
+        val point = this[position].point
+        if (point.timestampEpochMillis <= cutoffEpochMillis) {
+            retained += if (carriedBreak) point.copy(flags = point.flags or RecordingPointFlags.RESUMED) else point
+            carriedBreak = false
+        } else if (point.hasFlag(RecordingPointFlags.RESUMED)) {
+            carriedBreak = true
+        }
+    }
+    return JournalCut(physicalIndex = this[firstDiscardedPosition].physicalIndex, retained = retained)
+}
+
 /**
  * Little-endian binary codec for the `recording.otrk` fixed-width record journal (64-byte header
- * followed by 44-byte track point records).
+ * followed by 44-byte track point records). The header's unused bytes hold a [TrackHoldMark].
  */
 internal object TrackJournalCodec {
     const val HEADER_BYTE_COUNT = 64
@@ -51,10 +75,6 @@ internal object TrackJournalCodec {
     private const val UUID_OFFSET = 8
     private const val STARTED_AT_OFFSET = 24
     private const val UNSIGNED_SHORT_MASK = 0xFFFF
-    private const val MIN_LATITUDE = -90.0
-    private const val MAX_LATITUDE = 90.0
-    private const val MIN_LONGITUDE = -180.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun sessionUuid(sessionId: String): UUID = runCatching { UUID.fromString(sessionId) }.getOrElse {
         UUID.nameUUIDFromBytes(sessionId.toByteArray(Charsets.UTF_8))
@@ -161,10 +181,7 @@ internal object TrackJournalCodec {
             val speed = buffer.getFloat().takeIf { it.isFinite() }?.toDouble()
             val flags = buffer.getInt()
             val timestampMillisDouble = timestampSeconds * MILLIS_PER_SECOND
-            val isValid = lat.isFinite() &&
-                lon.isFinite() &&
-                lat in MIN_LATITUDE..MAX_LATITUDE &&
-                lon in MIN_LONGITUDE..MAX_LONGITUDE &&
+            val isValid = GeoCoordinate.isOnGlobe(lat, lon) &&
                 timestampMillisDouble > Long.MIN_VALUE.toDouble() &&
                 timestampMillisDouble < Long.MAX_VALUE.toDouble()
             if (!isValid) {

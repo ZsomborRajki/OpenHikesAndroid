@@ -3,6 +3,7 @@ package app.openhikes.wear.record
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.model.WatchPhoneSettings
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +30,7 @@ class PhoneAutoPauseSwitchTest {
         PhoneAutoPauseSwitch(offMarker, UnconfinedTestDispatcher(testScheduler), backgroundScope)
 
     private fun TestScope.told(switch: PhoneAutoPauseSwitch, isOn: Boolean) {
-        val payload = WatchLinkCodec.encodeAutoPauseSetting(isOn)
+        val payload = WatchLinkCodec.encodeSettings(WatchPhoneSettings(isOn, junctionWarningsEnabled = !isOn, null))
         switch.receive(WearableMessage("phone", WatchLinkPaths.SETTINGS, payload))
         runCurrent()
     }
@@ -81,9 +82,8 @@ class PhoneAutoPauseSwitchTest {
         told(switch, isOn = false)
 
         switch.receive(WearableMessage("phone", WatchLinkPaths.SETTINGS, "nope".encodeToByteArray()))
-        switch.receive(
-            WearableMessage("phone", WatchLinkPaths.RECORDING, WatchLinkCodec.encodeAutoPauseSetting(true))
-        )
+        val on = WatchLinkCodec.encodeSettings(WatchPhoneSettings(true, junctionWarningsEnabled = true, null))
+        switch.receive(WearableMessage("phone", WatchLinkPaths.RECORDING, on))
         runCurrent()
 
         assertThat(switch.isOn().first()).isFalse()

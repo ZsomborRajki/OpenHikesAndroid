@@ -70,6 +70,7 @@ fun RecordingRoute(
     modifier: Modifier = Modifier,
     onOpenPlace: (HikeId, String) -> Unit = { _, _ -> },
     onOpenPhoto: (HikeId, String) -> Unit = { _, _ -> },
+    weatherChip: @Composable () -> Unit = {},
     viewModel: RecordingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -111,6 +112,7 @@ fun RecordingRoute(
         onOpenPhoto = { photoId ->
             uiState.activeHikeId?.let { hikeId -> onOpenPhoto(hikeId, photoId) }
         },
+        weatherChip = weatherChip,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
         modifier = modifier,
         stopNameDraft = { dialogs().stopNameDraft }
@@ -247,6 +249,7 @@ fun RecordingScreen(
     modifier: Modifier = Modifier,
     onOpenPlace: (String) -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
+    weatherChip: @Composable () -> Unit = {},
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
     stopNameDraft: () -> String = { uiState.stopNameDraft }
 ) {
@@ -265,7 +268,8 @@ fun RecordingScreen(
                 session = uiState.session,
                 statsFlow = statsFlow,
                 sheetActions = sheetActions,
-                onBack = onBack
+                onBack = onBack,
+                weatherChip = weatherChip
             )
             RecordingSheetList(
                 session = uiState.session,

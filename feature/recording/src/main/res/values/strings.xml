@@ -29,11 +29,9 @@
     <string name="recording_stat_duration">Duration</string>
     <string name="recording_stat_moving_time">Moving time</string>
     <string name="recording_stat_climb">Elevation gain</string>
-    <string name="recording_stat_descent">Elevation loss</string>
     <string name="recording_stat_avg_speed">Avg speed</string>
     <string name="recording_stat_current_speed">Current speed</string>
     <string name="recording_stat_accuracy">GPS accuracy</string>
-    <string name="recording_stat_points">Points</string>
     <string name="recording_stat_unavailable" translatable="false">—</string>
 
     <string name="recording_recovery_resumed_title">Recording resumed after restart</string>

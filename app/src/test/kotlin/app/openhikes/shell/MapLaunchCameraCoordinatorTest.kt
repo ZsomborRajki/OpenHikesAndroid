@@ -10,6 +10,7 @@ import app.openhikes.core.model.MapLaunchCamera
 import app.openhikes.core.model.MapViewpoint
 import app.openhikes.core.testing.android.FakeMapViewpointRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -36,6 +37,20 @@ class MapLaunchCameraCoordinatorTest {
 
         launched?.onHikerLocated(KOENIGSSEE)
         runCurrent()
+        assertThat(claimCoordinator.pendingCameraCommand.value).isNull()
+    }
+
+    @Test
+    fun theMapWaitsUntilItIsKnownWhetherThePositionMayBeUsed() = runTest {
+        val position = CompletableDeferred<GeoCoordinate?>()
+        coordinator(FakeMapViewpointRepository(stored = SAVED), findHiker = position::await)
+        runCurrent()
+        assertThat(initialCamera).isNull()
+
+        position.complete(THUMSEE)
+        runCurrent()
+
+        assertThat(initialCamera).isEqualTo(MapCameraState(center = THUMSEE, zoom = MapLaunchCamera.HIKER_ZOOM))
         assertThat(claimCoordinator.pendingCameraCommand.value).isNull()
     }
 
@@ -175,10 +190,11 @@ class MapLaunchCameraCoordinatorTest {
     private fun TestScope.coordinator(
         repository: FakeMapViewpointRepository,
         knownHiker: GeoCoordinate? = null,
-        config: LaunchConfig = LaunchConfig.Production
+        config: LaunchConfig = LaunchConfig.Production,
+        findHiker: suspend () -> GeoCoordinate? = { knownHiker }
     ): MapLaunchCameraCoordinator = MapLaunchCameraCoordinator(
         launchConfig = config,
-        knownHikerCoordinate = knownHiker,
+        knownHikerCoordinate = findHiker,
         mapViewpointRepository = repository,
         mapClaimCoordinator = claimCoordinator,
         isFollowingHiker = { isFollowing },

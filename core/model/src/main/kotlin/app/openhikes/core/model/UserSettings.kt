@@ -7,6 +7,11 @@ import kotlinx.serialization.Serializable
  *
  * @property units Derived from the device’s region and measurement preferences, never stored.
  *
+ * @property mapStyleId The map style in use, worked out from [mapStyleChoice] and the phone’s dark
+ *   mode at launch, never stored.
+ *
+ * @property mapStyleChoice What the hiker picked in Map Modes, `null` while they never did.
+ *
  * @property autoSaveTilesEnabled *Auto-Save Tiles*: keep the map tiles fetched within reach of the
  *   selected hike, so its map draws with no signal (`BrowsedTileKeeper` in `:core:map`). Off by
  *   default, as on iPhone; turning it off keeps what is already kept.
@@ -24,7 +29,13 @@ data class UserSettings(
     val savesHikesToHealthConnect: Boolean = DEFAULT_SAVES_HIKES_TO_HEALTH_CONNECT,
     /** *Background Trail Tracking*: see [TrailArming]. */
     val backgroundTrailTrackingEnabled: Boolean = DEFAULT_BACKGROUND_TRAIL_TRACKING_ENABLED,
+    /**
+     * When the hiker last turned *Background Trail Tracking* off; `null` while it is on or never
+     * was. Locations measured before it may be ones the feature checked, which stay on the phone.
+     */
+    val backgroundTrailTrackingOffAt: DeviceMoment? = null,
     val mapStyleId: String = MapStyleId.OPENHIKES,
+    val mapStyleChoice: MapStyleChoice? = null,
     val offlineCountriesExtraDetail: Boolean = DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL,
     val offlineCountriesElevationData: Boolean = DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA,
     val junctionWarningsEnabled: Boolean = DEFAULT_JUNCTION_WARNINGS_ENABLED,

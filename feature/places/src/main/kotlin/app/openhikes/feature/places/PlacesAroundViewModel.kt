@@ -12,9 +12,7 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapSearchAreaPillState
-import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.TrailPlacesClaim
@@ -26,7 +24,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
-import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceAroundListing
@@ -73,14 +70,6 @@ enum class PlacesAroundPhase {
     FOUND,
     FAILED
 }
-
-@Immutable
-data class SelectedAroundCard(
-    val row: TrailPlaceRow,
-    val isOnHike: Boolean,
-    val wikidataPlace: WikidataPlace? = null,
-    val photos: List<HikePhoto> = emptyList()
-)
 
 @Immutable
 data class PlacesAroundUiState(
@@ -209,7 +198,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             held = heldSnapshot.places
         )
         val listing = TrailPlaceAroundListing.from(held = heldRows, candidates = candidates)
-        val selectedCard = resolveSelectedCard(
+        val selectedCard = SelectedAroundCard.of(
             selectedId = sel.selectedId,
             heldRows = heldRows,
             foundRows = search.found,
@@ -567,38 +556,6 @@ class PlacesAroundViewModel @AssistedInject constructor(
         return within.filter { it.id in unheldIds }
     }
 
-    private fun resolveSelectedCard(
-        selectedId: String?,
-        heldRows: List<TrailPlaceRow>,
-        foundRows: List<TrailPlaceRow>,
-        wikidata: WikidataPlace?,
-        hikePhotos: List<HikePhoto>
-    ): SelectedAroundCard? {
-        val pair = selectedId?.let { id ->
-            heldRows.firstOrNull { it.id == id }?.let { it to true }
-                ?: foundRows.firstOrNull { it.id == id }?.let { candidate ->
-                    val heldMatch = heldRows.firstOrNull { held ->
-                        TrailPlaceHolding.holds(candidate.place, listOf(held.place))
-                    }
-                    if (heldMatch != null) heldMatch to true else candidate to false
-                }
-        }
-        return pair?.let { (row, isOnHike) ->
-            val item = row.place.osm?.wikidata
-            val cardPhotos = if (isOnHike) {
-                OrderedHikePhotos.from(hikePhotos.filter { it.placeId == row.id }).photos
-            } else {
-                emptyList()
-            }
-            SelectedAroundCard(
-                row = row,
-                isOnHike = isOnHike,
-                wikidataPlace = item?.let { wikidata?.takeIf { loaded -> loaded.item == it } },
-                photos = cardPhotos
-            )
-        }
-    }
-
     private fun publishMapClaim(
         heldRows: List<TrailPlaceRow>,
         candidates: List<TrailPlaceRow>,
@@ -606,31 +563,10 @@ class PlacesAroundViewModel @AssistedInject constructor(
         shownSymbols: Set<TrailPlaceSymbol>,
         canSearchArea: Boolean
     ) {
-        val pins = heldRows.map { row ->
-            MapPlacePin(
-                id = row.id,
-                coordinate = row.place.coordinate,
-                symbol = row.place.symbolKind,
-                name = row.place.name
-            )
-        }
-        val candidatePins = candidates.map { row ->
-            MapPlacePin(
-                id = row.id,
-                coordinate = row.place.coordinate,
-                symbol = row.place.symbolKind,
-                name = row.place.name,
-                isCandidate = true
-            )
-        }
         trailPlacesOverlayState.setClaim(
             TrailPlacesClaim(
                 routeKey = routeKey,
-                overlay = MapTrailPlacesOverlay(
-                    pins = pins,
-                    candidates = candidatePins,
-                    allowLongPressDrop = true
-                ),
+                overlay = placeSearchOverlay(heldRows = heldRows, candidates = candidates),
                 handler = placesInteractionHandler,
                 searchAreaPill = MapSearchAreaPillState(
                     isVisible = trailPointSource.isAvailable && shownSymbols.isNotEmpty(),

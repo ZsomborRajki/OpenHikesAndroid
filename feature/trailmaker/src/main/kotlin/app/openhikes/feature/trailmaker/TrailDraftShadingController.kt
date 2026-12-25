@@ -42,9 +42,6 @@ internal class TrailDraftShadingController(
 
     private val offeredSet = LinkedHashSet<RouteColoring>()
 
-    val offeredColorings: Set<RouteColoring>
-        get() = offeredSet.toSet()
-
     val hasOffered: Boolean
         get() = offeredSet.isNotEmpty()
 
@@ -152,7 +149,8 @@ internal class TrailDraftShadingController(
                         RouteShadeStretch(
                             shade = shade,
                             coordinates = run.coordinates,
-                            joinsPrevious = run.joinsPrevious
+                            joinsPrevious = run.joinsPrevious,
+                            meters = run.meters
                         )
                     }
                 }

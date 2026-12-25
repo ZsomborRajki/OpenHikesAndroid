@@ -37,7 +37,6 @@
     <string name="places_photo_attach_continue_without">Kész</string>
     <string name="places_section_details">Részletek</string>
     <string name="places_section_location">Helyzet</string>
-    <string name="places_section_note">Jegyzet</string>
     <string name="places_field_name">Név</string>
     <string name="places_field_kind">Típus</string>
     <string name="places_field_note">Jegyzet</string>
@@ -81,6 +80,7 @@
     <string name="places_nearby_footer">Helyek az OpenStreetMapből a térképen látható területen. Sajátot a térkép nyomva tartásával adhat hozzá.</string>
     <string name="places_search_failed_title">Nem sikerült keresni</string>
     <string name="places_outage_offline">Offline van. A már ezen a készüléken lévő helyek láthatók.</string>
+    <string name="places_outage_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. A már ezen a készüléken lévő helyek láthatók. Kapcsolja ki az Adatforgalom-csökkentőt további helyek kereséséhez.</string>
     <string name="places_outage_rate_limited">Az OpenStreetMap most túlterhelt. Próbálja újra egy pillanat múlva.</string>
     <string name="places_outage_unavailable">Az OpenStreetMap most nem érhető el.</string>
     <string name="places_recording_mapped_here">Itt feltérképezve</string>

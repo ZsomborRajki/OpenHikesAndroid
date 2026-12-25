@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Te ver uit elkaar om een pad te volgen</string>
     <string name="trail_notice_off_network">Controleer de toegang tussen de stops en de route</string>
     <string name="trail_notice_offline">Offline – kon OpenStreetMap niet bereiken</string>
+    <string name="trail_notice_data_saver">Databesparing staat aan. Zet Databesparing uit om hier een pad te vinden.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap is nu druk</string>
     <string name="trail_notice_unavailable">OpenStreetMap is nu niet bereikbaar</string>
     <string name="trail_close_dialog_title">Dit pad sluiten?</string>
@@ -52,6 +53,10 @@
     <string name="trail_refusal_not_saved_title">Dit pad kon niet worden bewaard.</string>
     <string name="trail_refusal_not_saved_message">Je tekening is niet verloren. Controleer of er opslagruimte beschikbaar is op het apparaat en bewaar opnieuw.</string>
     <string name="trail_refusal_ok">OK</string>
+    <string name="trail_path_warning_title">Dit pad is nog niet bewaard.</string>
+    <string name="trail_path_warning_message">Een deel ervan volgt geen pad dat in kaart is gebracht.</string>
+    <string name="trail_path_warning_save_anyway">Bewaar toch</string>
+    <string name="trail_path_warning_show_on_map">Toon op kaart</string>
     <string name="trail_search_placeholder">Zoek een plaats</string>
     <string name="trail_search_cancel">Annuleer</string>
     <string name="trail_search_recents_header">Recent</string>
@@ -60,7 +65,6 @@
     <string name="trail_search_location_denied">Locatietoegang staat uit</string>
     <string name="trail_search_failed">Die plaats kon niet worden gevonden. Probeer een andere zoekopdracht.</string>
     <string name="trail_search_offline">Kon niet naar plaatsen zoeken. Je lijkt offline te zijn.</string>
-    <string name="trail_search_data_saver">Databesparing staat aan. Zet Databesparing uit om naar plaatsen te zoeken.</string>
     <string name="trail_search_busy">Kon niet naar plaatsen zoeken. De kaartzoekdienst is bezet. Probeer het zo opnieuw.</string>
     <string name="trail_search_unavailable">Kon niet naar plaatsen zoeken. Probeer het zo opnieuw.</string>
     <string name="trail_search_remove_recent_description">Recente plaats verwijderen</string>
@@ -99,6 +103,7 @@
 
     <string name="trail_photos_chip">Foto’s</string>
     <string name="trail_photos_offline">Offline – kon Wikimedia Commons niet bereiken</string>
+    <string name="trail_photos_data_saver">Databesparing staat aan. Zet Databesparing uit om naar foto’s te zoeken.</string>
     <string name="trail_photos_rate_limited">Wikimedia Commons is nu druk</string>
     <string name="trail_photos_unavailable">Wikimedia Commons is nu niet bereikbaar</string>
     <string name="trail_photo_title">Foto</string>

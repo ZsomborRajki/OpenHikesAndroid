@@ -51,6 +51,7 @@ class WatchAutoPause(policy: AutoPausePolicy = AutoPausePolicy.Standard) {
     /**
      * Holds a fix of a walk paused by itself, and answers with the [departure] once the rule calls it.
      * Answers again with every later fix until [reset], for a resume the disk would not take yet.
+     * Only the last [AutoPauseWatch.MAXIMUM_HELD_FIXES] fixes are held.
      */
     fun hold(fix: LocationFix, receivedAtEpochMillis: Long): Departure? {
         if (!isCurrent(fix, receivedAtEpochMillis)) return null

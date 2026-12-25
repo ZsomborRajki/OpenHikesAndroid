@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Yürüyüşlerim</string>
-    <string name="community_tab_community">Topluluk</string>
     <string name="community_section_default_title">Topluluk Yürüyüşleri</string>
     <string name="community_section_near_area">%1$s yakınında</string>
     <string name="community_loading_hikes">Topluluk yürüyüşleri aranıyor…</string>
@@ -14,11 +12,12 @@
     <string name="community_try_again">Yeniden Dene</string>
     <string name="community_osm_list_credit">OpenStreetMap katkıda bulunanlarından parkur rotaları.</string>
     <string name="community_saved_badge">Kaydedildi</string>
-    <string name="community_active_hike_section">Devam Ediyor</string>
     <string name="community_active_recording_badge">Kayıt</string>
     <string name="community_active_walking_badge">Yolda</string>
     <string name="community_outage_offline_title">Çevrimdışısınız</string>
     <string name="community_outage_offline_suggestion">İnternete bağlanın veya bu ülkeyi Çevrimdışı Haritalar’dan indirin.</string>
+    <string name="community_outage_data_saver_title">Veri Tasarrufu açık</string>
+    <string name="community_outage_data_saver_suggestion">Veri Tasarrufu’nu kapatarak veya bir Wi-Fi ağına bağlanarak yeniden deneyin.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap şu anda yoğun</string>
     <string name="community_outage_rate_limited_suggestion">Biraz bekleyip bu bölgede yeniden arayın.</string>
     <string name="community_outage_unavailable_title">Topluluk yürüyüşleri yüklenemedi</string>
@@ -28,8 +27,6 @@
     <string name="community_notice_rate_limited">OpenStreetMap parkurları sınırlandı · kısa süre sonra yeniden deneyin</string>
     <string name="community_notice_unavailable">OpenStreetMap parkurları kullanılamıyor</string>
     <string name="community_notice_incomplete">Bazı OpenStreetMap parkurları kullanılamıyor</string>
-    <string name="community_shape_loop">Döngü</string>
-    <string name="community_shape_point_to_point">Noktadan noktaya</string>
     <string name="community_waymark_color_black">Siyah</string>
     <string name="community_waymark_color_blue">Mavi</string>
     <string name="community_waymark_color_brown">Kahverengi</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s – %2$s</string>
     <string name="community_between_from">Başlangıç: %1$s</string>
     <string name="community_between_to">Varış: %1$s</string>
-    <string name="community_preview_back">Geri</string>
     <string name="community_preview_credit">OpenStreetMap katkıda bulunanlarından</string>
     <string name="community_preview_loading">Rota yükleniyor…</string>
     <string name="community_preview_failure_title">Bu parkur yüklenemedi</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">En Yüksek</string>
     <string name="community_preview_stats_low">En Alçak</string>
     <string name="community_preview_photos_heading">Fotoğraflar</string>
-    <string name="community_preview_photos_loading">Yükleniyor</string>
     <string name="community_preview_commons_searching">Parkur boyunca fotoğraf aranıyor…</string>
     <string name="community_preview_commons_attribution">Wikimedia Commons’tan, her biri kendi lisansıyla sunulan fotoğraflar. Kimin çektiğini görmek için birini açın.</string>
     <string name="community_preview_photo_tile_cd">Fotoğraf %1$d / %2$d</string>

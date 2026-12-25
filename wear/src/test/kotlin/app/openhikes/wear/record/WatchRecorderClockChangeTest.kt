@@ -3,7 +3,6 @@ package app.openhikes.wear.record
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchWalkSender
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
@@ -237,11 +236,11 @@ class WatchRecorderClockChangeTest {
 
                     override fun stop() = Unit
                 },
+                junctionWarnings = { flowOf(true) },
                 clock = hikeClock,
                 scope = scope
             ),
             sender = WatchWalkSender(link, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, io, scope),
-            units = { DistanceUnit.METRIC },
             autoPauseSwitch = { flowOf(true) },
             clock = hikeClock,
             ioDispatcher = io,

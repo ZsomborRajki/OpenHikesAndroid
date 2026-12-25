@@ -87,6 +87,22 @@ class HttpPlaceSquareDataSourceTest {
     }
 
     @Test
+    fun namesDataSaverWhenItHoldsBackASquareNotKept() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
+        val harness = createDataSource(
+            allowsNetwork = false,
+            conditions = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val result = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+
+        assertThat(result).isEqualTo(PlaceSquaresAnswer.Unreachable(PlaceSearchOutage.DATA_SAVER))
+        assertThat(server.requestCount).isEqualTo(0)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun downloadedSquaresAnswerTheSearchWithTheNetworkRefused() = runTest {
         val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
         val thumsee = PlaceSquareGrid.squaresCovering(box).single()
@@ -421,15 +437,15 @@ class HttpPlaceSquareDataSourceTest {
     private fun createDataSource(
         allowsNetwork: Boolean,
         downloaded: Map<PlaceSquare, ByteArray> = emptyMap(),
+        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
         ioDispatcher: CoroutineDispatcher
     ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
-        val conditions = TileNetworkConditions(isOnline = allowsNetwork)
         val policy = object : TileNetworkPolicy {
             override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(conditions)
             override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(allowsNetwork)
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
+                TileNetworkPolicyEvaluator.evaluate(purpose, conditions)
         }
         val clock = TestClock(1_780_000_000_000L)
         val manifest = VectorTileArchiveManifest(
@@ -440,6 +456,7 @@ class HttpPlaceSquareDataSourceTest {
             ),
             places = listOf(VectorTileArchiveManifest.SquareArchive("places-20261122-00", generation = 1, zoom = 9))
         )
+        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val manager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
                 override suspend fun fetchManifest(): VectorTileArchiveManifest = manifest
@@ -448,9 +465,9 @@ class HttpPlaceSquareDataSourceTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempDir, "archives.json"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            applicationScope = scope
         )
-        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val dataSource = HttpPlaceSquareDataSource(
             httpClient = OkHttpClient(),
             archivesManager = manager,

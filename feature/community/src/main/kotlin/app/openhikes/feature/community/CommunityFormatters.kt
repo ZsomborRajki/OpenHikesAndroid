@@ -1,16 +1,19 @@
 package app.openhikes.feature.community
 
 import android.content.Context
+import androidx.annotation.StringRes
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.label
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -49,8 +52,8 @@ object CommunityFormatters {
     }
 
     fun formatShape(context: Context, shape: TrailShape): String = when (shape) {
-        TrailShape.LOOP -> context.getString(R.string.community_shape_loop)
-        TrailShape.POINT_TO_POINT -> context.getString(R.string.community_shape_point_to_point)
+        TrailShape.LOOP -> context.getString(RouteShape.LOOP.label)
+        TrailShape.POINT_TO_POINT -> context.getString(RouteShape.POINT_TO_POINT.label)
     }
 
     fun formatBetween(context: Context, facts: CuratedTrailFacts): String? {
@@ -88,14 +91,23 @@ object CommunityFormatters {
     fun formatNotice(context: Context, notice: CuratedTrailNotice): String = when (notice) {
         CuratedTrailNotice.NoTrails -> context.getString(R.string.community_notice_no_trails)
         CuratedTrailNotice.Offline -> context.getString(R.string.community_notice_offline)
+        CuratedTrailNotice.DataSaver -> underDataSaver(context, R.string.community_notice_unavailable)
         CuratedTrailNotice.RateLimited -> context.getString(R.string.community_notice_rate_limited)
         CuratedTrailNotice.Unavailable -> context.getString(R.string.community_notice_unavailable)
         is CuratedTrailNotice.Incomplete -> when (notice.outage) {
             CuratedTrailOutage.RATE_LIMITED -> context.getString(R.string.community_notice_rate_limited)
+            CuratedTrailOutage.DATA_SAVER -> underDataSaver(context, R.string.community_notice_incomplete)
             CuratedTrailOutage.OFFLINE,
             CuratedTrailOutage.UNAVAILABLE -> context.getString(R.string.community_notice_incomplete)
         }
     }
+
+    /** What is missing, then that Data Saver is why. */
+    private fun underDataSaver(context: Context, @StringRes missingRes: Int): String = context.getString(
+        R.string.community_notice_with_cause,
+        context.getString(missingRes),
+        context.getString(R.string.community_outage_data_saver_title)
+    )
 
     fun formatDate(
         epochMillis: Long,

@@ -1,5 +1,6 @@
 package app.openhikes.core.common.photos
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.common.places.CommonsLicense
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
@@ -213,7 +214,7 @@ object HikeArchiveCredits {
 
         fun add(path: String, credit: ArchivedPhotoCredit) {
             count += 1
-            val key = HikeArchiveReader.relativePath(path) ?: return
+            val key = ArchivePath.insideOrNull(path) ?: return
             credits[key] = if (key in credits) ArchivedPhotoCredit.Unusable else credit
         }
     }

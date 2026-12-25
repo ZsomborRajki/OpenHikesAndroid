@@ -1,11 +1,11 @@
 package app.openhikes.feature.places
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,10 +26,10 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,7 +52,10 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+
+private const val ITEMS_ABOVE_SECTIONS = 2
 
 @Suppress("LongParameterList")
 @Composable
@@ -62,6 +65,7 @@ fun PlacesAroundRoute(
     onAddOwnPlace: (GeoCoordinate) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhoto: (String) -> Unit = {},
+    isOnTop: Boolean = true,
     viewModel: PlacesAroundViewModel = hiltViewModel<PlacesAroundViewModel, PlacesAroundViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -71,7 +75,7 @@ fun PlacesAroundRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.pendingLongPressCoordinate) {
         val coord = uiState.pendingLongPressCoordinate ?: return@LaunchedEffect
@@ -97,7 +101,7 @@ fun PlacesAroundRoute(
         onAddPlace = viewModel::onAddPlace,
         onCloseCard = viewModel::onCloseCard,
         onShareCard = viewModel::onRequestShareCard,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
         onDismissShareFailure = viewModel::onDismissShareFailure,
         onTakeCardPhoto = {
@@ -110,6 +114,7 @@ fun PlacesAroundRoute(
         },
         onOpenPhoto = onOpenPhoto,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
+        isOnTop = isOnTop,
         modifier = modifier
     )
 }
@@ -135,7 +140,8 @@ fun PlacesAroundScreen(
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    isOnTop: Boolean = true
 ) {
     Box(
         modifier = modifier
@@ -143,7 +149,10 @@ fun PlacesAroundScreen(
             .testTag(OpenHikesTestTags.PLACES_AROUND_SCREEN)
     ) {
         val selected = uiState.selectedCard
+        val listReturn = rememberPlaceListReturn()
         if (selected != null) {
+            // While another screen fades in over this one, Back is for that screen already.
+            BackHandler(enabled = isOnTop, onBack = onCloseCard)
             PlaceAroundCardOverlay(
                 row = selected.row,
                 isOnHike = selected.isOnHike,
@@ -160,17 +169,20 @@ fun PlacesAroundScreen(
                 onOpenPhoto = onOpenPhoto
             )
         } else {
-            PlacesAroundListContent(
-                uiState = uiState,
-                onBack = onBack,
-                onSelectReach = onSelectReach,
-                onToggleSymbol = onToggleSymbol,
-                onRetryFilterSave = onRetryFilterSave,
-                onDismissFilterSaveError = onDismissFilterSaveError,
-                onRetrySearch = onRetrySearch,
-                onOpenPlace = onOpenPlace,
-                onAddPlace = onAddPlace
-            )
+            ReturningPlaceList(listReturn, itemOf = uiState::listItemOf) {
+                PlacesAroundListContent(
+                    uiState = uiState,
+                    listReturn = listReturn,
+                    onBack = onBack,
+                    onSelectReach = onSelectReach,
+                    onToggleSymbol = onToggleSymbol,
+                    onRetryFilterSave = onRetryFilterSave,
+                    onDismissFilterSaveError = onDismissFilterSaveError,
+                    onRetrySearch = onRetrySearch,
+                    onOpenPlace = onOpenPlace,
+                    onAddPlace = onAddPlace
+                )
+            }
         }
     }
 
@@ -186,6 +198,7 @@ fun PlacesAroundScreen(
 @Composable
 private fun PlacesAroundListContent(
     uiState: PlacesAroundUiState,
+    listReturn: PlaceListReturn,
     onBack: () -> Unit,
     onSelectReach: (TrailPlaceReach) -> Unit,
     onToggleSymbol: (TrailPlaceSymbol, Boolean) -> Unit,
@@ -203,11 +216,13 @@ private fun PlacesAroundListContent(
             navigationTestTag = OpenHikesTestTags.PLACES_AROUND_BACK
         )
         LazyColumn(
+            state = listReturn.listState,
             contentPadding = PaddingValues(PlaceScreenPadding),
             verticalArrangement = Arrangement.spacedBy(PlaceSectionSpacing),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .then(listReturn.modifier)
         ) {
             item(key = "filters") {
                 PlacesAroundFiltersHeader(
@@ -230,6 +245,7 @@ private fun PlacesAroundListContent(
             item(key = "status") { PlacesAroundStatusBlock(uiState = uiState, onRetry = onRetrySearch) }
             placesAroundListingSections(
                 uiState = uiState,
+                listReturn = listReturn,
                 onOpenPlace = onOpenPlace,
                 onAddPlace = onAddPlace
             )
@@ -238,8 +254,22 @@ private fun PlacesAroundListContent(
     }
 }
 
+/**
+ * The item of the list that holds the row of [rowKey], in the order [PlacesAroundListContent] draws
+ * them: the filters, a filter that could not be saved, the status, and the sections.
+ */
+private fun PlacesAroundUiState.listItemOf(rowKey: String): Int? {
+    val onTrailItem = if (failedFilterSymbols.isEmpty()) ITEMS_ABOVE_SECTIONS else ITEMS_ABOVE_SECTIONS + 1
+    return when {
+        listing.onTrail.any { it.rowKey == rowKey } -> onTrailItem
+        listing.nearby.any { it.rowKey == rowKey } -> if (listing.onTrail.isEmpty()) onTrailItem else onTrailItem + 1
+        else -> null
+    }
+}
+
 private fun LazyListScope.placesAroundListingSections(
     uiState: PlacesAroundUiState,
+    listReturn: PlaceListReturn,
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
 ) {
@@ -249,6 +279,7 @@ private fun LazyListScope.placesAroundListingSections(
                 title = stringResource(R.string.places_around_section_on_trail),
                 entries = uiState.listing.onTrail,
                 distanceUnit = uiState.distanceUnit,
+                listReturn = listReturn,
                 sectionTag = OpenHikesTestTags.PLACES_AROUND_ON_TRAIL,
                 onOpenPlace = onOpenPlace,
                 onAddPlace = onAddPlace
@@ -261,6 +292,7 @@ private fun LazyListScope.placesAroundListingSections(
                 title = stringResource(R.string.places_around_section_nearby),
                 entries = uiState.listing.nearby,
                 distanceUnit = uiState.distanceUnit,
+                listReturn = listReturn,
                 sectionTag = OpenHikesTestTags.PLACES_AROUND_NEARBY,
                 onOpenPlace = onOpenPlace,
                 onAddPlace = onAddPlace
@@ -323,7 +355,6 @@ private fun PlacesReachSelector(
                 shapes = shape,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = PlaceRowMinHeight)
                     .testTag(OpenHikesTestTags.placesAroundReachOption(reach.name.lowercase()))
             ) {
                 Text(text = label, maxLines = 1)
@@ -391,7 +422,7 @@ private fun PlacesAroundFailedCard(outage: app.openhikes.core.model.PlaceSearchO
                     textAlign = TextAlign.Center
                 )
             }
-            Button(onClick = onRetry, modifier = Modifier.defaultMinSize(minHeight = PlaceRowMinHeight)) {
+            Button(onClick = onRetry) {
                 Text(text = stringResource(R.string.places_action_try_again))
             }
         }
@@ -441,6 +472,7 @@ private fun PlacesAroundSectionCard(
     title: String,
     entries: List<TrailPlaceAroundEntry>,
     distanceUnit: DistanceUnit,
+    listReturn: PlaceListReturn,
     sectionTag: String,
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
@@ -461,15 +493,18 @@ private fun PlacesAroundSectionCard(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 entries.forEachIndexed { index, entry ->
-                    if (index > 0) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    key(entry.rowKey) {
+                        if (index > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                        TrailPlaceAroundListRow(
+                            entry = entry,
+                            distanceUnit = distanceUnit,
+                            listReturn = listReturn,
+                            onOpen = { onOpenPlace(entry.id) },
+                            onAdd = { onAddPlace(entry.id) }
+                        )
                     }
-                    TrailPlaceAroundListRow(
-                        entry = entry,
-                        distanceUnit = distanceUnit,
-                        onOpen = { onOpenPlace(entry.id) },
-                        onAdd = { onAddPlace(entry.id) }
-                    )
                 }
             }
         }

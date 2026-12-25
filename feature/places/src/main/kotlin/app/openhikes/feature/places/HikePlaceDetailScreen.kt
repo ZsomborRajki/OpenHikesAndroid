@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -32,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +44,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
@@ -53,6 +54,7 @@ import app.openhikes.core.ui.components.rememberDisplayName
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Suppress("LongParameterList")
@@ -77,10 +79,10 @@ fun HikePlaceDetailRoute(
     val editNote = viewModel.editNote.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.isLoaded, uiState.row) {
-        if (uiState.isLoaded && uiState.row == null) {
+        if (uiState.isLoaded && uiState.row == null && !uiState.isLibraryUnavailable) {
             onBack()
         }
     }
@@ -124,7 +126,7 @@ fun HikePlaceDetailRoute(
         onCancelRemove = viewModel::onCancelRemove,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
         onDismissShareFailure = viewModel::onDismissShareFailure,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onTakePhoto = viewModel::onTakePhoto,
         onAddPhotos = viewModel::onAddPhotos,
         onOpenPhoto = onOpenPhoto,
@@ -183,7 +185,12 @@ fun HikePlaceDetailScreen(
             PlaceDetailTopBar(canEdit = row?.place?.isHikersOwn == true, onBack = onBack, onStartEdit = onStartEdit)
             if (row == null) {
                 // Until the hike is read, an empty body: "Place not found" would flash before every place.
-                if (uiState.isLoaded) {
+                if (uiState.isLibraryUnavailable) {
+                    LibraryUnavailableBody(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(PlaceScreenPadding)
+                    )
+                } else if (uiState.isLoaded) {
                     PlaceDetailMissingState(modifier = Modifier.weight(1f))
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
@@ -325,12 +332,15 @@ private fun HikePlaceDetailBody(
 
 @Composable
 private fun PlaceDetailActionsRow(onShowOnMap: () -> Unit, onShare: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         FilledTonalButton(
             onClick = onShowOnMap,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SHOW_ON_MAP)
         ) {
             Icon(
@@ -346,7 +356,6 @@ private fun PlaceDetailActionsRow(onShowOnMap: () -> Unit, onShare: () -> Unit) 
             onClick = onShare,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SHARE)
         ) {
             Icon(
@@ -536,7 +545,6 @@ private fun HikePlaceEditTopBar(onCancel: () -> Unit, onSave: () -> Unit) {
             onClick = onSave,
             modifier = Modifier
                 .padding(end = SheetHeaderFilledActionEndPadding)
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SAVE)
         ) {
             Text(text = stringResource(R.string.places_action_save))

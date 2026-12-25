@@ -93,12 +93,6 @@ class OpenHikesLiveResizeTest {
                     homeContent = { scope ->
                         HikeLibraryScreen(
                             uiState = HikeLibraryUiState(),
-                            searchQuery = scope.searchQueryState.value,
-                            showSearchHeader = scope.showsInlineSearch,
-                            onSearchQueryChange = scope.onSearchQueryChange,
-                            onClearSearch = scope.onClearSearch,
-                            onSearchFocusChanged = scope.onSearchFocusChanged,
-                            onOpenSettings = scope.onOpenSettings,
                             onOpenHike = scope.onOpenHike,
                             onRequestDelete = {},
                             onConfirmDelete = {},
@@ -123,8 +117,8 @@ class OpenHikesLiveResizeTest {
         assertSidePanelPreservesSettingsAndFitsViewport(fakeRenderer)
 
         windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(411f, 891f)
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
     }
@@ -209,7 +203,8 @@ class OpenHikesLiveResizeTest {
             healthConnectGateway = FakeHealthConnectGateway(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            trailWalkController = FakeTrailWalkController()
         )
         return { navigator ->
             entry<SettingsRoute> {

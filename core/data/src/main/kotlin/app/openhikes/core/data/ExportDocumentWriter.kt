@@ -3,33 +3,78 @@ package app.openhikes.core.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.net.toUri
+import app.openhikes.core.common.IoDispatcher
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.Closeable
 import java.io.File
+import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Writes a document picked with CreateDocument, replacing its contents on a successful open. */
-internal class ExportDocumentWriter(private val context: Context, private val ioDispatcher: CoroutineDispatcher) {
+/**
+ * A document that a write still holds open: this one, whose provider has not said in time that it is
+ * stored, or an earlier one. It may be whole, or come to be, so whoever is told this leaves it alone
+ * and deletes nothing, even if that write has ended since.
+ */
+internal class DocumentStillOpenException(message: String) : IOException(message)
+
+/**
+ * Writes a document picked with CreateDocument, replacing its contents on a successful open. The one
+ * place that opens, closes, and deletes such a document: an export goes through [write], and a
+ * library backup, which decides on its own what to clean up, through [replace].
+ *
+ * One for the whole app, so that no two writes hold the same document open: many providers store a
+ * document once it is closed, and the older of the two could replace the newer.
+ */
+@Singleton
+internal class ExportDocumentWriter(
+    private val context: Context,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val storing: Executor = ioDispatcher.asExecutor(),
+    private val fsync: (FileDescriptor) -> Unit = Os::fsync
+) {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(context, ioDispatcher, storing = ioDispatcher.asExecutor())
+
+    /** Each document from just before it is opened until it is closed, however late that is. */
+    private val held: MutableSet<Uri> = ConcurrentHashMap.newKeySet()
+
     suspend fun write(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> = withContext(ioDispatcher) {
         val uri = uriString.toUri()
         var opened = false
-        var complete = false
+        var isKept = false
         try {
-            // A provider may implement plain "w" without truncating the old contents.
-            val stream = context.contentResolver.openOutputStream(uri, "wt")
-                ?: throw IOException("Unable to open the export for writing")
-            opened = true
-            stream.use { output ->
+            replace(uriString) { output ->
+                opened = true
                 writer(output)
-                output.flush()
             }
-            complete = true
+            isKept = true
             Result.success(Unit)
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (stillOpen: DocumentStillOpenException) {
+            isKept = true
+            Result.failure(stillOpen)
         } catch (error: IOException) {
             Result.failure(error)
         } catch (error: IllegalStateException) {
@@ -41,17 +86,104 @@ internal class ExportDocumentWriter(private val context: Context, private val io
         } catch (error: UnsupportedOperationException) {
             Result.failure(error)
         } finally {
-            if (!complete) {
+            if (!isKept) {
                 if (opened) delete(uri) else deleteEmptyDocument(uri)
             }
         }
     }
 
+    /**
+     * Opens the document, hands it to [block], and stores and closes it once [block] is done, whether
+     * or not that closed its stream. A provider that fails throws an [IOException]; what [block]
+     * throws of its own comes through as it is, and the document is closed without storing it. Nothing
+     * is deleted. Throws [DocumentStillOpenException] before it asks the provider for anything while an
+     * earlier write holds the document, and once this one's provider takes too long.
+     *
+     * A provider may implement plain "w" without truncating the old contents, so that mode is tried
+     * only when [orWithoutTruncating] allows it, after the provider refused the other.
+     */
+    suspend fun <T> replace(
+        uriString: String,
+        orWithoutTruncating: Boolean = false,
+        block: suspend (OutputStream) -> T
+    ): T = withContext(ioDispatcher) {
+        val uri = uriString.toUri()
+        if (!held.add(uri)) throw DocumentStillOpenException("An earlier write still holds the document")
+        val document = try {
+            openToReplace(uri, orWithoutTruncating)
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            held -= uri
+            throw failure
+        }
+        val result = try {
+            val output = ProviderOutputStream(document)
+            block(output).also { output.flush() }
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            closing(uri, document).use { throw failure }
+        }
+        storeAndClose(uri, document)
+        result
+    }
+
+    /**
+     * Waits until what was written to [document] is stored, as far as its provider lets the app find
+     * out, and closes it. Android takes what is written to a file before it has found room for it, and
+     * tells only an app that asks for a sync that there was none.
+     *
+     * A provider may never answer, and nothing ends a thread that waits for it. So the sync has one
+     * of its own, which also closes the document, since closing waits for a sync under way. After
+     * [SYNC_LIMIT] the document counts as failed, and that thread is left to come back on its own.
+     * Whoever cancels waits too, as for a write: the document is closed before it is deleted.
+     */
+    private suspend fun storeAndClose(uri: Uri, document: OutputStream): Unit = withContext(NonCancellable) {
+        withTimeoutOrNull(SYNC_LIMIT) {
+            suspendCancellableCoroutine<Unit> { waiting ->
+                storing.execute {
+                    waiting.resumeWith(runCatching { closing(uri, document).use { sync(document) } })
+                }
+            }
+        } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
+    }
+
+    private fun closing(uri: Uri, document: OutputStream) = Closeable {
+        try {
+            askProvider { document.close() }
+        } finally {
+            held -= uri
+        }
+    }
+
+    /** `Os.fsync` and not `FileDescriptor.sync`, whose exception does not say what went wrong. */
+    private fun sync(document: OutputStream) {
+        // On a device the resolver always wraps a descriptor.
+        val descriptor = (document as? FileOutputStream)?.fd ?: return
+        try {
+            fsync(descriptor)
+        } catch (failure: ErrnoException) {
+            if (failure.errno !in CANNOT_BE_SYNCED) throw IOException(failure)
+        }
+    }
+
+    /** Deletes the document, best effort. Never for one that failed with [DocumentStillOpenException]. */
+    suspend fun delete(uriString: String) = withContext(ioDispatcher) { delete(uriString.toUri()) }
+
+    /** Deletes the document if it holds nothing. One a write still holds may only look empty, and stays. */
     suspend fun deleteIfEmpty(uriString: String) = withContext(ioDispatcher) {
         deleteEmptyDocument(uriString.toUri())
     }
 
+    private fun openToReplace(uri: Uri, orWithoutTruncating: Boolean): OutputStream = try {
+        open(uri, "wt")
+    } catch (refused: IOException) {
+        if (orWithoutTruncating) open(uri, "w") else throw refused
+    }
+
+    private fun open(uri: Uri, mode: String): OutputStream =
+        askProvider { context.contentResolver.openOutputStream(uri, mode) }
+            ?: throw IOException("Unable to open the document for writing")
+
     private fun deleteEmptyDocument(uri: Uri) {
+        if (uri in held) return
         val empty = runCatching {
             context.contentResolver.openInputStream(uri)?.use { it.read() == -1 }
         }.getOrNull() == true
@@ -66,5 +198,25 @@ internal class ExportDocumentWriter(private val context: Context, private val io
             val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
             if (!deleted) runCatching { resolver.delete(uri, null, null) }
         }
+    }
+
+    internal companion object {
+        /** Long, as a provider may send the whole document to another device when asked to store it. */
+        val SYNC_LIMIT = 10.minutes
+
+        /**
+         * What a sync fails with when the document cannot be synced at all, which says nothing against
+         * what was written:
+         * - `EINVAL`: Linux for a pipe or a socket, and Android for a provider that serves the file
+         *   itself (`ProxyFileDescriptorCallback`) and does not handle syncs.
+         * - `ENOTSUP`: such a provider, or a file system, that says it does not support them.
+         *
+         * Every other error means that the document may not be stored. `ENOSPC`, `EDQUOT`, and `EIO`
+         * say so. Two are easily taken for the kind above:
+         * - `EROFS`: this document has taken writes, so its file system failed since and allows no more.
+         * - `EBADF`: Android's answer for a provider that serves the file itself and failed with
+         *   anything but an errno, as with an `IOException` for an upload that broke off.
+         */
+        private val CANNOT_BE_SYNCED = setOf(OsConstants.EINVAL, OsConstants.ENOTSUP)
     }
 }

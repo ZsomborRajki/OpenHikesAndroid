@@ -24,7 +24,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.MapTipPlacement
-import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.FirstRunTipEndPointerHalfBase
 import app.openhikes.core.ui.components.FirstRunTipStyle
@@ -34,12 +33,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val MapTipMaxWidth = 360.dp
-private val MapTipSearchPillClearance = 56.dp
-private val MapTipWeatherClearance = 56.dp
 private val MapTipNoticeClearance = 60.dp
 private val MapTipChromeVerticalGap = 4.dp
 
-/** Clearance for the weather badge or a walk notice in the frame before it is first measured. */
+/** Clearance for a walk notice in the frame before it is first measured. */
 private val MapTipLeadingChromeFallbackHeight = 48.dp
 private val EmptyFirstRunTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(FirstRunTipsState.Disabled)
 
@@ -55,8 +52,8 @@ data class MapTipChromeState(
 )
 
 /**
- * Measured extent of the leading map badges (weather, walk notices), used to keep map tips clear
- * of them without hoisting recompositions into the map shell.
+ * Measured extent of the notices at the map's top leading edge (a walk that began, a basemap that
+ * is missing), used to keep map tips clear of them without hoisting recompositions into the map shell.
  */
 @Immutable
 internal data class MapTipAnchorMetrics(val leadingChromeHeight: Dp = 0.dp)
@@ -156,7 +153,6 @@ internal fun BoxScope.MapTipOverlaySlot(
     slot: MapTipSlotState,
     anchorsState: State<MapTipAnchorMetrics>,
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     topStartPadding: Dp,
     topPadding: Dp
 ) {
@@ -165,22 +161,18 @@ internal fun BoxScope.MapTipOverlaySlot(
     val tipChrome = slot.tipChrome
     val pill = slot.communityChrome.searchPill
 
-    val weatherBadge by weatherChrome.badgeStateFlow.collectAsStateWithLifecycle()
-    val hasVisibleWeatherBadge = weatherBadge !is WeatherBadgeState.Idle
-    val hasLeadingChrome = hasVisibleWeatherBadge ||
-        walkChrome.session.startNotice != null ||
-        walkChrome.session.isWalkActive
     val minBubbleWidth = MapTipPlacement.minReadableBubbleWidthDp(LocalDensity.current.fontScale).dp
 
     BoxWithConstraints(modifier = Modifier.matchParentSize()) {
+        val leadingClearance = leadingChromeClearance(
+            hasWalkNotice = walkChrome.session.startNotice != null,
+            measuredHeight = anchorsState.value.leadingChromeHeight
+        )
         when (placement) {
             MapTipPlacement.BesideRecordButton -> Unit
             is MapTipPlacement.UnderHomeChips -> HomeChipMapTipOverlay(
                 tip = placement.tip,
-                leadingChromeHeight = leadingChromeClearance(
-                    hasLeadingChrome = hasLeadingChrome,
-                    measuredHeight = anchorsState.value.leadingChromeHeight
-                ),
+                leadingClearance = leadingClearance,
                 containerWidth = maxWidth,
                 minBubbleWidth = minBubbleWidth,
                 topStartPadding = topStartPadding,
@@ -189,7 +181,7 @@ internal fun BoxScope.MapTipOverlaySlot(
             )
             MapTipPlacement.UnderAreaSearch -> AreaSearchMapTipOverlay(
                 hasNotice = pill?.notice != null,
-                hasVisibleWeatherBadge = hasVisibleWeatherBadge,
+                leadingClearance = leadingClearance,
                 containerWidth = maxWidth,
                 minBubbleWidth = minBubbleWidth,
                 topStartPadding = topStartPadding,
@@ -201,25 +193,25 @@ internal fun BoxScope.MapTipOverlaySlot(
 }
 
 /**
- * How far a tip under the home chips must drop to clear the weather badge and walk notices: their
- * measured height, or a typical badge height in the frame after they appear and before they are
- * first measured, so the tip never lands on top of them even briefly.
+ * How far a tip at the top of the map must drop to clear the notices there: their measured height
+ * and a gap, or a typical height in the frame after a walk notice appears and before it is first
+ * measured, so the tip never lands on top of it even briefly.
  */
-internal fun leadingChromeClearance(hasLeadingChrome: Boolean, measuredHeight: Dp): Dp = when {
-    !hasLeadingChrome -> 0.dp
-    measuredHeight > 0.dp -> measuredHeight
-    else -> MapTipLeadingChromeFallbackHeight
+internal fun leadingChromeClearance(hasWalkNotice: Boolean, measuredHeight: Dp): Dp = when {
+    measuredHeight > 0.dp -> measuredHeight + MapTipChromeVerticalGap
+    hasWalkNotice -> MapTipLeadingChromeFallbackHeight + MapTipChromeVerticalGap
+    else -> 0.dp
 }
 
 /**
  * The tip explaining a home chip, directly beneath the chip row at the top leading edge. It names
- * and shows the icon of the chip it is about, and drops below the weather badge and walk notices
- * rather than covering them. Kept clear of the secondary toolbar at the trailing edge.
+ * and shows the icon of the chip it is about, and drops below the notices there rather than
+ * covering them. Kept clear of the secondary toolbar at the trailing edge.
  */
 @Composable
 private fun BoxScope.HomeChipMapTipOverlay(
     tip: FirstRunTip,
-    leadingChromeHeight: Dp,
+    leadingClearance: Dp,
     containerWidth: Dp,
     minBubbleWidth: Dp,
     topStartPadding: Dp,
@@ -227,7 +219,6 @@ private fun BoxScope.HomeChipMapTipOverlay(
     onDismiss: () -> Unit
 ) {
     if (containerWidth - topStartPadding - MapTrailingControlsClearance < minBubbleWidth) return
-    val leadingClearance = if (leadingChromeHeight > 0.dp) leadingChromeHeight + MapTipChromeVerticalGap else 0.dp
     Box(
         contentAlignment = Alignment.TopStart,
         modifier = Modifier
@@ -252,7 +243,7 @@ private fun BoxScope.HomeChipMapTipOverlay(
 @Composable
 private fun BoxScope.AreaSearchMapTipOverlay(
     hasNotice: Boolean,
-    hasVisibleWeatherBadge: Boolean,
+    leadingClearance: Dp,
     containerWidth: Dp,
     minBubbleWidth: Dp,
     topStartPadding: Dp,
@@ -260,12 +251,8 @@ private fun BoxScope.AreaSearchMapTipOverlay(
     onDismiss: () -> Unit
 ) {
     if (containerWidth - topStartPadding - MapTrailingControlsClearance < minBubbleWidth) return
-    val baseUnderPill = topPadding + MapTipSearchPillClearance
-    val extraTop = when {
-        hasNotice -> MapTipNoticeClearance
-        hasVisibleWeatherBadge -> MapTipWeatherClearance
-        else -> 0.dp
-    }
+    val baseUnderPill = topPadding + SearchThisAreaPillClearance
+    val extraTop = maxOf(if (hasNotice) MapTipNoticeClearance else 0.dp, leadingClearance)
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier

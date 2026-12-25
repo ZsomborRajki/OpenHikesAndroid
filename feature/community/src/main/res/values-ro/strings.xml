@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Drumețiile mele</string>
-    <string name="community_tab_community">Comunitate</string>
     <string name="community_section_default_title">Drumeții din comunitate</string>
     <string name="community_section_near_area">Lângă %1$s</string>
     <string name="community_loading_hikes">Se caută drumeții din comunitate…</string>
@@ -14,11 +12,12 @@
     <string name="community_try_again">Reîncercați</string>
     <string name="community_osm_list_credit">Trasee furnizate de contribuitorii OpenStreetMap.</string>
     <string name="community_saved_badge">Salvat</string>
-    <string name="community_active_hike_section">În desfășurare</string>
     <string name="community_active_recording_badge">Înregistrare</string>
     <string name="community_active_walking_badge">Pe traseu</string>
     <string name="community_outage_offline_title">Sunteți offline</string>
     <string name="community_outage_offline_suggestion">Conectați-vă la internet sau descărcați această țară în Hărți offline.</string>
+    <string name="community_outage_data_saver_title">Economizorul de date este activat</string>
+    <string name="community_outage_data_saver_suggestion">Dezactivați Economizorul de date sau conectați-vă la Wi‑Fi, apoi reîncercați.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap este ocupat acum</string>
     <string name="community_outage_rate_limited_suggestion">Așteptați puțin și căutați din nou în această zonă.</string>
     <string name="community_outage_unavailable_title">Nu s-au putut încărca drumețiile din comunitate</string>
@@ -28,8 +27,6 @@
     <string name="community_notice_rate_limited">Traseele OpenStreetMap sunt limitate · reîncercați în curând</string>
     <string name="community_notice_unavailable">Trasee OpenStreetMap indisponibile</string>
     <string name="community_notice_incomplete">Unele trasee OpenStreetMap indisponibile</string>
-    <string name="community_shape_loop">Circuit</string>
-    <string name="community_shape_point_to_point">Între două puncte</string>
     <string name="community_waymark_color_black">negru</string>
     <string name="community_waymark_color_blue">albastru</string>
     <string name="community_waymark_color_brown">maro</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s – %2$s</string>
     <string name="community_between_from">De la %1$s</string>
     <string name="community_between_to">Spre %1$s</string>
-    <string name="community_preview_back">Înapoi</string>
     <string name="community_preview_credit">De la contribuitorii OpenStreetMap</string>
     <string name="community_preview_loading">Se încarcă ruta…</string>
     <string name="community_preview_failure_title">Acest traseu nu a putut fi încărcat</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Cea mai înaltă</string>
     <string name="community_preview_stats_low">Cel mai jos</string>
     <string name="community_preview_photos_heading">Poze</string>
-    <string name="community_preview_photos_loading">Se încarcă</string>
     <string name="community_preview_commons_searching">Se caută poze de-a lungul traseului…</string>
     <string name="community_preview_commons_attribution">Poze de pe Wikimedia Commons, fiecare cu propria licență. Deschideți una pentru a vedea cine a făcut-o.</string>
     <string name="community_preview_photo_tile_cd">Poza %1$d din %2$d</string>

@@ -38,7 +38,6 @@
     <string name="places_photo_attach_continue_without">OK</string>
     <string name="places_section_details">Detalhes</string>
     <string name="places_section_location">Localização</string>
-    <string name="places_section_note">Nota</string>
     <string name="places_field_name">Nome</string>
     <string name="places_field_kind">Tipo</string>
     <string name="places_field_note">Nota</string>
@@ -82,6 +81,7 @@
     <string name="places_nearby_footer">Locais do OpenStreetMap na zona do mapa. Mantenha premido o mapa para adicionar os seus.</string>
     <string name="places_search_failed_title">Não foi possível pesquisar</string>
     <string name="places_outage_offline">Está offline. A mostrar os locais que já estão neste dispositivo.</string>
+    <string name="places_outage_data_saver">A Poupança de dados está ativada. A mostrar os locais que já estão neste dispositivo. Desative a Poupança de dados para pesquisar mais locais.</string>
     <string name="places_outage_rate_limited">O OpenStreetMap está sobrecarregado neste momento. Volte a tentar daqui a pouco.</string>
     <string name="places_outage_unavailable">Não foi possível aceder ao OpenStreetMap neste momento.</string>
     <string name="places_recording_mapped_here">Mapeados aqui</string>

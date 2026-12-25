@@ -1,5 +1,8 @@
 package app.openhikes.core.common.storage
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
 /**
  * Where this launch keeps the hike library: in its databases on this device, or, when they could
  * not be opened, in a temporary stand-in that lasts only as long as the process.
@@ -30,7 +33,8 @@ package app.openhikes.core.common.storage
  *   acknowledgment lets the watch delete its only copy, so it keeps each and offers it again;
  * - library backup and restore: a backup of the stand-in could replace a real one, and a restore
  *   keeps the archive's photo IDs, which are the kept library's own photo files. Recovery from
- *   confirmed corruption imports into its own files and keeps the original library and photos;
+ *   confirmed corruption imports into its own files and keeps the original library and photos. A
+ *   backup an earlier launch left unfinished is not reported until the library opens;
  * - *Background Trail Tracking*, which neither forgets its armed trail because the hike reads as
  *   gone, nor arms another, nor confirms an arrival at the line, so it starts no walk on a hike the
  *   stand-in lacks;
@@ -41,6 +45,9 @@ package app.openhikes.core.common.storage
  * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
  *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
  *   page or Settings still works, since the tiles are outside the databases.
+ * - the thinned map lines kept from one launch to the next, which are neither read, replaced, nor
+ *   deleted: they are the kept hikes', and the stand-in has none of those hikes. Only a hiker who has
+ *   the original files of a recovered library removed takes them along: they can be made again.
  * - Trail Maker's stored draft and recent stops: on a temporary launch the draft repository neither
  *   reads from nor writes or clears the stand-in, leaving any real draft on disk untouched and
  *   refusing Keep for Later so the hiker is never led to believe a drawing was stored.
@@ -56,6 +63,23 @@ package app.openhikes.core.common.storage
  * durable saves it as that launch would have. Settings, offline maps, and other state kept outside
  * the library's databases are real and stay.
  *
+ * ## Nothing is called gone, or the library empty
+ *
+ * A screen that would say a hike is gone, or that there is none, because the stand-in lacks it says
+ * instead that the saved hikes could not be opened (`LibraryUnavailableNotice` in `:core:ui`, one
+ * wording for all of them). It combines [unavailability] with what it reads, so it says neither
+ * before the databases were tried. Today that is:
+ *
+ * - hike details, which a widget, a launcher shortcut or a restored back stack still opens;
+ * - My Hikes: its list and how many hikes it counts, its *History*, and *Totals*;
+ * - Settings' *Back Up* and *Restore*, which are off and say so in the words a refused backup does,
+ *   and *Storage*, which still counts the photos kept on disk;
+ * - a place's page, a walk's summary and *Edit Route*, which a restored back stack opens;
+ * - the home map's search, which cannot say whether a saved hike matches;
+ * - a shared hike's page and a community trail's preview, which cannot say whether the hike is saved
+ *   already, and offer no adding, which would be refused;
+ * - the setup screen of a Trail widget, which has no hike to pin.
+ *
  * ## Adding a consumer
  *
  * Anything that deletes, clears, unpins, replaces, or tells another process or device to forget
@@ -63,8 +87,9 @@ package app.openhikes.core.common.storage
  * and on a temporary launch does nothing (or refuses and says why), joins this list, and has a test
  * on a temporary launch that fails without the check. Typical cases: forgetting an armed or
  * followed trail whose hike is missing, pruning a widget's snapshots, releasing offline map tiles
- * kept for a hike, and answering a watch about trails it keeps. A test of such a consumer passes a
- * [LibraryStorage] answering [LibraryStorageState.TEMPORARY].
+ * kept for a hike, and answering a watch about trails it keeps. So does a screen that says a hike is
+ * not there. A test of such a consumer passes a [LibraryStorage] answering
+ * [LibraryStorageState.TEMPORARY].
  */
 fun interface LibraryStorage {
     /**
@@ -75,6 +100,13 @@ fun interface LibraryStorage {
 
     /** Whether SQLite reported corruption and recovery from a verified backup is available. */
     suspend fun canRecoverCorruption(): Boolean = false
+
+    /**
+     * Whether the phone has no storage left to speak of. That alone can keep the databases from
+     * opening, and on a launch that did open them nothing can be saved, so the hiker is told of it
+     * on either. Space comes and goes while the app runs: each call looks again.
+     */
+    suspend fun isPhoneFull(): Boolean = false
 
     companion object {
         const val PHOTO_DIRECTORY_NAME = "hike_photos"
@@ -89,6 +121,13 @@ fun interface LibraryStorage {
  * empty stand-in says nothing about the hikes kept on disk. See [LibraryStorage].
  */
 suspend fun LibraryStorage.isDurable(): Boolean = open() == LibraryStorageState.DURABLE
+
+/**
+ * Whether the hikes on this device could not be opened, for a screen to say so where it would
+ * otherwise call one gone, or the library empty. Emits once, when that is known: combined with what
+ * the screen reads from the library, it keeps it from saying either before then.
+ */
+fun LibraryStorage.unavailability(): Flow<Boolean> = flow { emit(!isDurable()) }
 
 /** The answer [LibraryStorage.open] gives for the rest of the process. */
 enum class LibraryStorageState {

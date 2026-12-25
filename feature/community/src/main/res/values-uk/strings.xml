@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="community_tab_my_hikes">Мої походи</string>
-    <string name="community_tab_community">Спільнота</string>
     <string name="community_section_default_title">Походи спільноти</string>
     <string name="community_section_near_area">Поблизу: %1$s</string>
     <string name="community_loading_hikes">Пошук походів спільноти…</string>
@@ -14,11 +12,12 @@
     <string name="community_try_again">Ще раз</string>
     <string name="community_osm_list_credit">Піші маршрути від учасників OpenStreetMap.</string>
     <string name="community_saved_badge">Збережено</string>
-    <string name="community_active_hike_section">Зараз</string>
     <string name="community_active_recording_badge">Триває запис</string>
     <string name="community_active_walking_badge">У дорозі</string>
     <string name="community_outage_offline_title">Ви не в мережі</string>
     <string name="community_outage_offline_suggestion">Підключіться до інтернету або викачайте цю країну в розділі «Офлайн-карти».</string>
+    <string name="community_outage_data_saver_title">Увімкнено заощадження трафіку</string>
+    <string name="community_outage_data_saver_suggestion">Вимкніть заощадження трафіку або підключіться до Wi-Fi, а потім спробуйте ще раз.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap зараз перевантажений</string>
     <string name="community_outage_rate_limited_suggestion">Зачекайте трохи й повторіть пошук у цій області.</string>
     <string name="community_outage_unavailable_title">Не вдалося завантажити походи спільноти</string>
@@ -28,8 +27,6 @@
     <string name="community_notice_rate_limited">Стежки OpenStreetMap обмежено · спробуйте ще раз трохи згодом</string>
     <string name="community_notice_unavailable">Стежки OpenStreetMap недоступні</string>
     <string name="community_notice_incomplete">Деякі стежки OpenStreetMap недоступні</string>
-    <string name="community_shape_loop">Кільцевий</string>
-    <string name="community_shape_point_to_point">Лінійний</string>
     <string name="community_waymark_color_black">Чорне</string>
     <string name="community_waymark_color_blue">Синє</string>
     <string name="community_waymark_color_brown">Коричневе</string>
@@ -46,7 +43,6 @@
     <string name="community_between_both">%1$s — %2$s</string>
     <string name="community_between_from">Звідки: %1$s</string>
     <string name="community_between_to">Куди: %1$s</string>
-    <string name="community_preview_back">Назад</string>
     <string name="community_preview_credit">Від учасників OpenStreetMap</string>
     <string name="community_preview_loading">Завантаження маршруту…</string>
     <string name="community_preview_failure_title">Не вдалося завантажити цю стежку</string>
@@ -59,7 +55,6 @@
     <string name="community_preview_stats_high">Найвищий</string>
     <string name="community_preview_stats_low">Найнижча</string>
     <string name="community_preview_photos_heading">Фото</string>
-    <string name="community_preview_photos_loading">Завантаження</string>
     <string name="community_preview_commons_searching">Пошук фото вздовж стежки…</string>
     <string name="community_preview_commons_attribution">Фото з Wikimedia Commons, кожне під власною ліцензією. Відкрийте будь-яке, щоб побачити, хто його зняв.</string>
     <string name="community_preview_photo_tile_cd">Фото %1$d з %2$d</string>

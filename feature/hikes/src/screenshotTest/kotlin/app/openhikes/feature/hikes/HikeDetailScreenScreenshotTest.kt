@@ -17,17 +17,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.ElevationChartShade
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
+import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.RouteShade
+import app.openhikes.core.model.RouteShape
 import app.openhikes.core.ui.components.SheetContextActionRow
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import com.android.tools.screenshot.PreviewTest
+import java.time.ZoneId
 
 @PreviewTest
 @Preview(name = "Hike Detail Light", showBackground = true, widthDp = 411, heightDp = 891)
@@ -115,10 +121,34 @@ fun HikeDetailCompactRussianPreview() {
     HikeDetailPreviewSurface(darkTheme = false)
 }
 
+// *Color By* on: the chart is in the colors the map draws the line in, which run from a pale yellow to
+// near-black, and in the hike's own along the stretch the map could not measure.
+@PreviewTest
+@Preview(name = "Hike Detail Colored Chart Light", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun HikeDetailColoredChartLightPreview() {
+    HikeDetailPreviewSurface(darkTheme = false, chartShadeShares = EveryShadeThenAGap)
+}
+
+@PreviewTest
+@Preview(name = "Hike Detail Colored Chart Dark", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun HikeDetailColoredChartDarkPreview() {
+    HikeDetailPreviewSurface(darkTheme = true, chartShadeShares = EveryShadeThenAGap)
+}
+
+private val EveryShadeThenAGap: List<Pair<ClosedFloatingPointRange<Double>, RouteShade>> =
+    RouteShade.entries.mapIndexed { index, shade -> index * 0.14..(index + 1) * 0.14 to shade }
+
 private const val LONG_HIKE_NAME = "Thumsee, Listsee and Höllenbachalm Loop from Bad Reichenhall"
 
 @Composable
-private fun HikeDetailPreviewSurface(darkTheme: Boolean, title: String = "Thumsee Loop", inSidePanel: Boolean = false) {
+private fun HikeDetailPreviewSurface(
+    darkTheme: Boolean,
+    title: String = "Thumsee Loop",
+    inSidePanel: Boolean = false,
+    chartShadeShares: List<Pair<ClosedFloatingPointRange<Double>, RouteShade>> = emptyList()
+) {
     val route = sampleDetailRoute()
     val distance = RouteGeometry.routeLengthMeters(route)
     val hike = Hike(
@@ -139,8 +169,17 @@ private fun HikeDetailPreviewSurface(darkTheme: Boolean, title: String = "Thumse
                 uiState = HikeDetailUiState(
                     hikeId = hike.id,
                     hike = hike,
-                    lineSketch = HikeLineSketch.fitRoute(route),
+                    shape = RouteShape.of(route),
                     profile = RouteProfile.from(route),
+                    chartShading = ElevationChartShading(
+                        coloring = RouteColoring.ELEVATION,
+                        shades = chartShadeShares.map { (share, shade) ->
+                            ElevationChartShade(
+                                meters = share.start * distance..share.endInclusive * distance,
+                                shade = shade
+                            )
+                        }
+                    ),
                     statistics = HikeRouteStatistics.from(distance, route),
                     distanceUnit = DistanceUnit.METRIC,
                     isLoaded = true
@@ -157,7 +196,9 @@ private fun HikeDetailPreviewSurface(darkTheme: Boolean, title: String = "Thumse
                 onCancelRename = {},
                 onRequestDelete = {},
                 onConfirmDelete = {},
-                onCancelDelete = {}
+                onCancelDelete = {},
+                zoneId = ZoneId.of("UTC"),
+                is24Hour = false
             )
         }
     }
@@ -194,7 +235,7 @@ internal fun PreviewSheetSurface(
             .padding(12.dp)
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.mapSheetSurface,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier
                 .width(326.dp)

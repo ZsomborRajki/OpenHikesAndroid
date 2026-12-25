@@ -29,6 +29,46 @@ class WatchWalkSenderTest {
         assertThat(fixture.phone.stored[walk.id]).isEqualTo(walk)
         assertThat(fixture.outbox.walkIds).isEmpty()
         assertThat(sender.waiting.value.waitingIds).isEmpty()
+        assertThat(sender.waiting.value.storedIds).containsExactly(walk.id)
+    }
+
+    @Test
+    fun aWalkIsCalledStoredFromThePhonesAnswerThoughTheListCannotBeReadAfterIt() = runTest {
+        fixture.outbox.put(WatchWalkFixtures.walk())
+        fixture.phone.afterStored = { fixture.outbox.failListing = true }
+        val sender = fixture.started(this)
+
+        sender.send()
+        runCurrent()
+
+        assertThat(sender.waiting.value.storedIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun aStoredWalkTheWatchCannotDeleteYetIsStillCalledStored() = runTest {
+        fixture.outbox.put(WatchWalkFixtures.walk())
+        fixture.outbox.failRemovals = true
+        val sender = fixture.started(this)
+
+        sender.send()
+        runCurrent()
+
+        assertThat(sender.waiting.value.waitingIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.storedIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun onlyTheWalkThePhoneStoredIsCalledStoredWhileTheNextOneWaits() = runTest {
+        fixture.outbox.put(WatchWalkFixtures.walk(id = "first"))
+        fixture.outbox.put(WatchWalkFixtures.walk(id = "second", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L))
+        fixture.phone.verdict = { walk -> if (walk.id == "second") fixture.unavailable(walk) else null }
+        val sender = fixture.started(this)
+
+        sender.send()
+        runCurrent()
+
+        assertThat(sender.waiting.value.waitingIds).containsExactly("second")
+        assertThat(sender.waiting.value.storedIds).containsExactly("first")
     }
 
     @Test
@@ -74,6 +114,7 @@ class WatchWalkSenderTest {
         sender.send()
         advanceTimeBy(30_000L)
         assertThat(fixture.outbox.walkIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.storedIds).isEmpty()
 
         fixture.phone.answers = true
         advanceTimeBy(60_000L)
@@ -125,25 +166,13 @@ class WatchWalkSenderTest {
         runCurrent()
 
         // The same phone app asks for walks: nothing changed, nothing is sent.
-        sender.receive(
-            WearableMessage(
-                WatchWalkSenderFixture.PHONE,
-                WatchLinkPaths.WALK_REQUEST,
-                WatchWalkTransferCodec.encodeWalkRequest(7L)
-            )
-        )
+        sender.receive(walkRequest(phoneVersion = 7L))
         runCurrent()
         assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
 
         // An updated phone app asks: the walk is offered, and this phone takes it.
         fixture.phone.verdict = null
-        sender.receive(
-            WearableMessage(
-                WatchWalkSenderFixture.PHONE,
-                WatchLinkPaths.WALK_REQUEST,
-                WatchWalkTransferCodec.encodeWalkRequest(8L)
-            )
-        )
+        sender.receive(walkRequest(phoneVersion = 8L))
         runCurrent()
         assertThat(fixture.outbox.walkIds).isEmpty()
 
@@ -159,6 +188,49 @@ class WatchWalkSenderTest {
     }
 
     @Test
+    fun aRejectionThatCouldNotBeWrittenDownStandsUntilThePhonesAppChanged() = runTest {
+        fixture.outbox.put(WatchWalkFixtures.walk())
+        fixture.outbox.failWrites = true
+        fixture.phone.verdict = { fixture.rejected(it, 7L) }
+        val sender = fixture.started(this)
+        sender.send()
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+        val offers = fixture.phone.paths.count { it == WatchLinkPaths.WALK_OFFER }
+
+        // The same phone app is opened again, and would not answer an offer this time.
+        fixture.phone.answers = false
+        sender.receive(walkRequest(phoneVersion = 7L))
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+        assertThat(fixture.phone.paths.count { it == WatchLinkPaths.WALK_OFFER }).isEqualTo(offers)
+
+        fixture.phone.answers = true
+        fixture.phone.verdict = null
+        sender.receive(walkRequest(phoneVersion = 8L))
+        runCurrent()
+        assertThat(fixture.phone.stored.keys).containsExactly("walk-1")
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+    }
+
+    @Test
+    fun tryAgainLetsGoOfARejectionThatCouldNotBeWrittenDown() = runTest {
+        fixture.outbox.put(WatchWalkFixtures.walk())
+        fixture.outbox.failWrites = true
+        fixture.phone.verdict = { fixture.rejected(it, 7L) }
+        val sender = fixture.started(this)
+        sender.send()
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+
+        fixture.phone.verdict = null
+        sender.retryRejected()
+        runCurrent()
+
+        assertThat(fixture.phone.stored.keys).containsExactly("walk-1")
+    }
+
+    @Test
     fun theHikerCanTryARejectedWalkAgainOrDiscardIt() = runTest {
         fixture.outbox.put(WatchWalkFixtures.walk(id = "first"))
         fixture.outbox.put(WatchWalkFixtures.walk(id = "second", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L))
@@ -171,11 +243,13 @@ class WatchWalkSenderTest {
         sender.discardRejected("first")
         runCurrent()
         assertThat(fixture.outbox.walkIds).containsExactly("second")
+        assertThat(sender.waiting.value.storedIds).isEmpty()
 
         fixture.phone.verdict = null
         sender.retryRejected()
         runCurrent()
         assertThat(fixture.outbox.walkIds).isEmpty()
+        assertThat(sender.waiting.value.storedIds).containsExactly("second")
         assertThat(fixture.phone.stored.keys).containsExactly("second")
     }
 
@@ -221,11 +295,13 @@ class WatchWalkSenderTest {
         fixture.phone.stored[walk.id] = walk
         fixture.outbox.put(walk)
 
-        fixture.started(this).send()
+        val sender = fixture.started(this)
+        sender.send()
         runCurrent()
 
         assertThat(fixture.phone.paths).containsExactly(WatchLinkPaths.WALK_OFFER)
         assertThat(fixture.outbox.walkIds).isEmpty()
+        assertThat(sender.waiting.value.storedIds).containsExactly(walk.id)
     }
 
     @Test
@@ -338,6 +414,7 @@ class WatchWalkSenderTest {
         assertThat(fixture.phone.stored["walk-b"]).isEqualTo(shorter)
         assertThat(fixture.outbox.walk("walk-b")).isEqualTo(longer)
         assertThat(sender.waiting.value.waitingIds).containsExactly("walk-b")
+        assertThat(sender.waiting.value.storedIds).isEmpty()
     }
 
     @Test
@@ -360,4 +437,11 @@ class WatchWalkSenderTest {
         assertThat(fixture.phone.stored).containsExactly(walk.id, walk)
         assertThat(fixture.outbox.walkIds).isEmpty()
     }
+
+    /** The phone's app, at [phoneVersion], asks for the waiting walks as it starts. */
+    private fun walkRequest(phoneVersion: Long) = WearableMessage(
+        WatchWalkSenderFixture.PHONE,
+        WatchLinkPaths.WALK_REQUEST,
+        WatchWalkTransferCodec.encodeWalkRequest(phoneVersion)
+    )
 }

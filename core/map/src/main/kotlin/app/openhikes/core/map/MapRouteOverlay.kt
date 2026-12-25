@@ -28,6 +28,9 @@ data class MapLiveRouteGeometry(
 
 /**
  * Rendered polyline state for a single hike route on [TrailMapHost].
+ *
+ * [isStandIn] is true for a thinned line drawn in place of the hike's full route until that has been
+ * read. It is drawn like any other, but a point of the full route may lie beside it.
  */
 @Immutable
 class MapRouteOverlay(
@@ -40,7 +43,8 @@ class MapRouteOverlay(
     val linePattern: RouteLinePattern,
     val isSelected: Boolean,
     val shadedStretches: List<RouteShadeStretch> = emptyList(),
-    val liveGeometry: MapLiveRouteGeometry? = null
+    val liveGeometry: MapLiveRouteGeometry? = null,
+    val isStandIn: Boolean = false
 ) {
     private val explicitWalkedSegments: List<List<GeoCoordinate>>? =
         if (liveGeometry == null) walkedSegments else null
@@ -66,7 +70,8 @@ class MapRouteOverlay(
         linePattern: RouteLinePattern = this.linePattern,
         isSelected: Boolean = this.isSelected,
         shadedStretches: List<RouteShadeStretch> = this.shadedStretches,
-        liveGeometry: MapLiveRouteGeometry? = this.liveGeometry
+        liveGeometry: MapLiveRouteGeometry? = this.liveGeometry,
+        isStandIn: Boolean = this.isStandIn
     ): MapRouteOverlay = MapRouteOverlay(
         hikeId = hikeId,
         walkedSegments = walkedSegments,
@@ -77,7 +82,8 @@ class MapRouteOverlay(
         linePattern = linePattern,
         isSelected = isSelected,
         shadedStretches = shadedStretches,
-        liveGeometry = liveGeometry
+        liveGeometry = liveGeometry,
+        isStandIn = isStandIn
     )
 
     override fun equals(other: Any?): Boolean {
@@ -92,6 +98,7 @@ class MapRouteOverlay(
         widthDp == other.widthDp &&
         linePattern == other.linePattern &&
         isSelected == other.isSelected &&
+        isStandIn == other.isStandIn &&
         shadedStretches == other.shadedStretches
 
     private fun matchesGeometry(other: MapRouteOverlay): Boolean {
@@ -112,6 +119,7 @@ class MapRouteOverlay(
         result = 31 * result + widthDp.hashCode()
         result = 31 * result + linePattern.hashCode()
         result = 31 * result + isSelected.hashCode()
+        result = 31 * result + isStandIn.hashCode()
         result = 31 * result + shadedStretches.hashCode()
         val live = liveGeometry
         if (live != null) {
@@ -204,6 +212,22 @@ fun HikeMapRoute.toMapRouteOverlay(
 }
 
 /**
+ * This hike's thinned line in the look of the selected route, for as long as its full route is
+ * still being read. A pause is a gap here; the line across it comes with the full route.
+ */
+fun LibraryLine.toSelectedRouteOverlay(): MapRouteOverlay = MapRouteOverlay(
+    hikeId = hikeId,
+    walkedSegments = runs,
+    pausedSegments = emptyList(),
+    tintHex = tintHex,
+    borderHex = routeBorderHex,
+    widthDp = routeWidthDp.toFloat(),
+    linePattern = linePattern,
+    isSelected = true,
+    isStandIn = true
+)
+
+/**
  * Thinned background polyline state for an unselected hike in the user's library, drawn faded
  * underneath the selected route on [TrailMapHost].
  */
@@ -216,13 +240,6 @@ data class MapLibraryLineOverlay(
 )
 
 fun LibraryLine.toMapLibraryLineOverlay(): MapLibraryLineOverlay = MapLibraryLineOverlay(
-    hikeId = hikeId,
-    tintHex = tintHex,
-    runs = runs,
-    bounds = bounds
-)
-
-fun MapLibraryLineOverlay.toLibraryLine(): LibraryLine = LibraryLine(
     hikeId = hikeId,
     tintHex = tintHex,
     runs = runs,

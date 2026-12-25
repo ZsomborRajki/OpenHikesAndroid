@@ -45,10 +45,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
-import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.MapChrome
-import app.openhikes.core.ui.components.HikeLineTile
+import app.openhikes.core.model.RouteShape
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.components.JunctionWarningsNotice
 import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActions
@@ -57,12 +57,12 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.components.routeSwatchGround
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.label
 import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.isDrawnDark
-import app.openhikes.core.ui.theme.parseHexColorOrDefault
-import app.openhikes.core.ui.theme.toOpaque
+import java.time.ZoneId
 
 private val SectionPaddingHorizontal = 16.dp
 private val CardCornerRadius = 24.dp
@@ -71,12 +71,13 @@ private val TouchTargetMinSize = 48.dp
 private val CardSpacing = 12.dp
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
+private val HeaderLineSpacing = 4.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 private val RouteSwatchWidth = 44.dp
 private val RouteSwatchHeight = 24.dp
 private val RouteSwatchGroundShape = RoundedCornerShape(6.dp)
 
-/** The walk toggle and Close stay pinned. Only the compact shell takes the chips onto the map. */
+/** The weather, the walk toggle and Close stay pinned. Only the compact shell takes the chips onto the map. */
 @Composable
 internal fun HikeDetailTopBar(
     uiState: HikeDetailUiState,
@@ -84,7 +85,8 @@ internal fun HikeDetailTopBar(
     onBack: () -> Unit,
     onToggleWalk: () -> Unit,
     modifier: Modifier = Modifier,
-    mapActions: HikeDetailMapActions? = null
+    mapActions: HikeDetailMapActions? = null,
+    weatherChip: @Composable (about: WeatherSubject) -> Unit = {}
 ) {
     mapActions?.Publish(uiState.hikeId, sheetActions)
     SheetHeader(
@@ -97,6 +99,7 @@ internal fun HikeDetailTopBar(
         contextActions = if (mapActions == null) sheetActions else SheetContextActions()
     ) {
         if (uiState.hike != null) {
+            WeatherSubject.trail(uiState.hike)?.let { weatherChip(it) }
             WalkToggleTopBarButton(
                 phase = if (uiState.isWalkingThisHike) uiState.walkSession.controlPhase else null,
                 enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
@@ -112,38 +115,24 @@ internal fun HikeDetailTopBar(
 @Composable
 internal fun HikeDetailHeader(
     hike: Hike,
-    lineSketch: HikeLineSketch?,
+    shape: RouteShape?,
+    statistics: HikeRouteStatistics?,
+    zoneId: ZoneId,
+    is24Hour: Boolean,
     isRenaming: Boolean,
     titleDraft: () -> String,
     onTitleDraftChange: (String) -> Unit,
     onCommitRename: () -> Unit,
     onCancelRename: () -> Unit
 ) {
-    val routeTint = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     Column(verticalArrangement = Arrangement.spacedBy(CardSpacing)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CardSpacing),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            HikeLineTile(
-                sketch = lineSketch,
-                tint = routeTint,
-                standInIcon = OpenHikesIcons.Hiking,
-                lineTestTag = OpenHikesTestTags.HIKE_DETAIL_LINE
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HeaderLineSpacing)) {
+            Text(
+                text = hike.displayTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = hike.displayTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = HikeMetricsFormatter.formatDate(hike.dateEpochMillis),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            HikeHeaderSubtitle(hike, shape, statistics, zoneId, is24Hour)
         }
         if (isRenaming) {
             RenameTitleEditor(
@@ -199,9 +188,7 @@ private fun RenameTitleEditor(
                 Spacer(modifier = Modifier.width(8.dp))
                 FilledTonalButton(
                     onClick = onCommit,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = TouchTargetMinSize)
-                        .testTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON)
+                    modifier = Modifier.testTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON)
                 ) {
                     Text(stringResource(R.string.hike_detail_rename_save))
                 }
@@ -228,13 +215,13 @@ internal fun HikeDetailActionsRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalButton(
                 onClick = onZoomToRoute,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
                     .testTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON)
             ) {
                 Icon(

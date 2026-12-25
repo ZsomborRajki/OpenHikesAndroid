@@ -4,7 +4,6 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegGap
@@ -35,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -266,11 +266,11 @@ class TrailMakerLoopViewModelTest {
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
         viewModel.onAction(TrailMakerAction.UpdateNameDraft("Thumsee Round"))
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
-        val hike = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val hike = requireNotNull(hikeRepository.observeHike(savedId).first())
         assertThat(hike.route.first().coordinate).isEqualTo(hike.route.last().coordinate)
         assertThat(hike.route.first().coordinate).isEqualTo(south.coordinate)
         assertThat(closed.currentStoredDraft.isEmpty).isTrue()
@@ -300,17 +300,17 @@ class TrailMakerLoopViewModelTest {
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
         viewModel.onAction(TrailMakerAction.UpdateNameDraft("Thumsee Round"))
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
-        advanceUntilIdle()
+        viewModel.onConfirmSave()
+        runCurrent()
         // The way back is still being asked: nothing is saved, and the draft takes no edits.
-        assertThat(savedId).isNull()
+        assertThat(viewModel.uiState.value.savedHikeId).isNull()
         assertThat(viewModel.uiState.value.isEditingEnabled).isFalse()
 
         answer.complete(Unit)
         advanceUntilIdle()
 
-        val hike = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val hike = requireNotNull(hikeRepository.observeHike(savedId).first())
         assertThat(hike.route.map { it.coordinate }).contains(detour)
         assertThat(hike.route.last().coordinate).isEqualTo(south.coordinate)
     }
@@ -332,29 +332,28 @@ class TrailMakerLoopViewModelTest {
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         advanceUntilIdle()
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         answer.complete(Unit)
         advanceUntilIdle()
 
         // The straight way back is flagged and the draft is the hiker's again, unsaved.
-        assertThat(savedId).isNull()
+        assertThat(viewModel.uiState.value.savedHikeId).isNull()
         assertThat(viewModel.uiState.value.returnRow?.wayBackSnap)
             .isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
         assertThat(viewModel.uiState.value.isEditingEnabled).isTrue()
 
         // Saving again, the line known to be straight, keeps it.
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
-        assertThat(savedId).isNotNull()
+        assertThat(viewModel.uiState.value.savedHikeId).isNotNull()
     }
 
     @Test
     fun theLoopIsNotTouchedWhileTheTrailIsSaving() = runTest(testDispatcher) {
         val viewModel = openMaker()
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
+        viewModel.onConfirmSave()
         // Saving has begun: the draft no longer takes edits.
         assertThat(viewModel.uiState.value.isEditingEnabled).isFalse()
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))

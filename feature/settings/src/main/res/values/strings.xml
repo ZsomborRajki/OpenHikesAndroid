@@ -39,6 +39,7 @@
     <string name="settings_background_tracking_disclosure_steps">To turn it on, allow location and notifications when Android asks, then choose “%1$s” in the settings it opens.</string>
     <string name="settings_background_tracking_disclosure_continue">Continue</string>
     <string name="settings_background_tracking_disclosure_not_now">Not Now</string>
+    <string name="settings_junction_warnings_summary">Says which way to go before each junction while you follow a trail. On your watch, you feel a tap on your wrist.</string>
     <string name="settings_keep_screen_awake_title">Keep the Screen On</string>
     <string name="settings_keep_screen_awake_summary">Keeps the display awake while a hike is active in the foreground. Uses more battery.</string>
 
@@ -124,11 +125,21 @@
     <string name="settings_backup_error_write">Couldn’t save the backup. Make sure the place you picked has room, then try again.</string>
     <string name="settings_backup_error_too_large">Your library is too large to back up in one file. Save individual hikes from their pages or remove hikes you don’t need, then try again.</string>
     <string name="settings_backup_error_unreadable_route">Couldn’t back up your library because one of your saved hikes, “%1$s”, has a damaged route. Your saved hikes were left untouched. Save working hikes from their pages or remove the damaged hike, then try again.</string>
+    <string name="settings_backup_error_no_file_picker">Couldn’t open the file picker. It may be turned off on this phone. Nothing was backed up.</string>
     <string name="settings_restore_error_not_backup">This file isn’t an OpenHikes library backup.</string>
     <string name="settings_restore_error_newer">This backup comes from a newer version of OpenHikes. Update the app, then try again.</string>
     <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>
     <string name="settings_restore_error_unreadable">Couldn’t read this backup. It may be damaged or incomplete.</string>
     <string name="settings_restore_error_save">Couldn’t save every restored hike. Check available storage, then restore again to add the rest.</string>
+    <string name="settings_restore_error_no_file_picker">Couldn’t open the file picker. It may be turned off on this phone. Nothing was restored.</string>
+    <string name="settings_backup_keep_open">Keep OpenHikes open until it’s done.</string>
+    <string name="settings_backup_interrupted_title">Backup Didn’t Finish</string>
+    <string name="settings_restore_interrupted_title">Restore Didn’t Finish</string>
+    <string name="settings_backup_interrupted">Your last library backup didn’t finish because OpenHikes was closed.</string>
+    <string name="settings_backup_interrupted_older_unchanged">OpenHikes didn’t change the older file you chose to replace.</string>
+    <string name="settings_backup_may_be_incomplete">If “%1$s” is still there, it may be incomplete. Don’t rely on it.</string>
+    <string name="settings_backup_interrupted_again">Back up again, and keep OpenHikes open until it’s done.</string>
+    <string name="settings_restore_interrupted">Your last library restore didn’t finish because OpenHikes was closed. Restore the same backup again to add any missing hikes, and keep OpenHikes open until it’s done.</string>
     <string name="settings_remove_recovery_files">Remove Original Library Files</string>
     <string name="settings_recovery_files_summary">These files were kept when you recovered your library from a backup.</string>
     <string name="settings_remove_recovery_confirm">Permanently remove the original databases and photos set aside during recovery?</string>

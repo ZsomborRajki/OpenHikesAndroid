@@ -64,7 +64,7 @@ private fun VectorTileSource.requestFor(address: TileAddress, isExtras: Boolean)
 }
 
 private fun VectorTileFetchResult?.bytesOrNull(): ByteArray? =
-    (this as? VectorTileFetchResult.Tile)?.bytes?.takeIf { it.isNotEmpty() }
+    if (this == VectorTileFetchResult.Missing) ByteArray(0) else (this as? VectorTileFetchResult.Tile)?.bytes
 
 private fun VectorTileSource.uses(archiveUrl: String): Boolean =
     archiveUrl == basemapUrl || archiveUrl == extras?.archiveUrl
@@ -104,10 +104,13 @@ class VectorTileNetworkClient @Inject constructor(
     suspend fun fetchExtrasTile(address: TileAddress): VectorTileFetchResult =
         fetchTile(address = address, isExtras = true)
 
-    /** The basemap tile at [address] as last browsed, asking the server nothing; `null` without one. */
+    /**
+     * The basemap tile at [address] as last browsed, asking the server nothing: empty where the server had
+     * none, `null` when it was not browsed.
+     */
     suspend fun heldBasemapTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = false).bytesOrNull()
 
-    /** The extras tile at [address] as last browsed, asking the server nothing; `null` without one. */
+    /** The extras tile at [address] as last browsed, as [heldBasemapTile] answers. */
     suspend fun heldExtrasTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = true).bytesOrNull()
 
     /** How long the archive is still left alone after a failure; 0 when it may be asked. */

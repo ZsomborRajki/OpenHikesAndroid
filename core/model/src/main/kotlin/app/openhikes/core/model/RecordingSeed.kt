@@ -335,17 +335,7 @@ private object CarriedHeights {
     }
 
     private fun interpolated(samples: List<ElevationSample>, distanceMeters: Double): Double {
-        var low = 0
-        var high = samples.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (samples[mid].distanceMeters < distanceMeters) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        val upper = low.coerceIn(1, samples.lastIndex)
+        val upper = samples.partitionPoint { it.distanceMeters < distanceMeters }.coerceIn(1, samples.lastIndex)
         val below = samples[upper - 1]
         val above = samples[upper]
         val span = above.distanceMeters - below.distanceMeters

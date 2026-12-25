@@ -1,10 +1,15 @@
 package app.openhikes
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.robolectric.shadows.ShadowLooper
@@ -28,6 +33,20 @@ internal fun ComposeTestRule.waitUntilMainLooperShows(
         ShadowLooper.idleMainLooper()
         condition()
     }
+}
+
+/**
+ * Scrolls Trail Maker's list to the row of a found place or photo, [rowTag]. A row is listed once
+ * its place has been measured along the line, a moment after its pin is on the map, and is there to
+ * find only while it is on screen, so this looks down the list until it is.
+ */
+internal fun ComposeTestRule.scrollTrailMakerToFoundRow(rowTag: String) {
+    waitUntilMainLooperShows {
+        runCatching {
+            onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToNode(hasTestTag(rowTag))
+        }.isSuccess
+    }
+    onNodeWithTag(rowTag).assertIsDisplayed()
 }
 
 /**

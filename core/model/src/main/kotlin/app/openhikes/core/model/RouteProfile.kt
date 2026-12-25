@@ -111,19 +111,37 @@ class RouteProfile private constructor(
         } else {
             when {
                 distanceMeters <= firstDistance -> coordinates.firstOrNull()
-                distanceMeters >= lastDistance -> coordinates[lowerBound(distances, lastDistance)]
-                else -> {
-                    val upper = lowerBound(distances, distanceMeters).coerceIn(1, distances.lastIndex)
-                    val lower = upper - 1
-                    val span = distances[upper] - distances[lower]
-                    if (span <= 0.0) {
-                        coordinates[upper]
-                    } else {
-                        val fraction = (distanceMeters - distances[lower]) / span
-                        RouteGeometry.interpolate(coordinates[lower], coordinates[upper], fraction)
-                    }
-                }
+                distanceMeters >= lastDistance -> coordinates[distances.partitionPoint { it < lastDistance }]
+                else -> coordinateOnLeg(
+                    arrivingAtIndex = distances.partitionPoint { it < distanceMeters }.coerceIn(1, distances.lastIndex),
+                    distanceMeters = distanceMeters
+                )
             }
+        }
+    }
+
+    /**
+     * The coordinate [distanceMeters] along the route, kept to the points of [run]: a distance before
+     * or past them gives the run's own end, so nothing is read across the pauses around it.
+     */
+    internal fun coordinateInRun(run: IntRange, distanceMeters: Double): GeoCoordinate = when {
+        distanceMeters <= distances[run.first] -> coordinates[run.first]
+        distanceMeters >= distances[run.last] -> coordinates[run.last]
+        else -> coordinateOnLeg(
+            arrivingAtIndex = distances.partitionPoint(run.first + 1, run.last) { it < distanceMeters },
+            distanceMeters = distanceMeters
+        )
+    }
+
+    /** The coordinate [distanceMeters] along the route on the leg that ends at [arrivingAtIndex]. */
+    private fun coordinateOnLeg(arrivingAtIndex: Int, distanceMeters: Double): GeoCoordinate {
+        val lower = arrivingAtIndex - 1
+        val span = distances[arrivingAtIndex] - distances[lower]
+        return if (span <= 0.0) {
+            coordinates[arrivingAtIndex]
+        } else {
+            val fraction = (distanceMeters - distances[lower]) / span
+            RouteGeometry.interpolate(coordinates[lower], coordinates[arrivingAtIndex], fraction)
         }
     }
 
@@ -141,8 +159,8 @@ class RouteProfile private constructor(
         val lower = max(0.0, covering.start)
         val upper = min(covering.endInclusive, totalDistanceMeters)
         val end = if (lower.isFinite() && upper.isFinite() && upper > lower) coordinateAt(upper) else null
-        val first = upperBound(distances, lower)
-        val last = lowerBound(distances, upper)
+        val first = distances.partitionPoint { it <= lower }
+        val last = distances.partitionPoint { it < upper }
         val start = if (end != null) startAt(lower, arrivingAtIndex = first) else null
         if (end == null || start == null) return emptyList()
 
@@ -162,15 +180,12 @@ class RouteProfile private constructor(
         return pieces.filter { it.size > 1 }
     }
 
-    private fun startAt(distanceMeters: Double, arrivingAtIndex: Int): GeoCoordinate? = when {
-        arrivingAtIndex <= 0 || arrivingAtIndex >= coordinates.size -> coordinateAt(distanceMeters)
-        distances[arrivingAtIndex] - distances[arrivingAtIndex - 1] <= 0.0 -> coordinates[arrivingAtIndex]
-        else -> {
-            val length = distances[arrivingAtIndex] - distances[arrivingAtIndex - 1]
-            val fraction = (distanceMeters - distances[arrivingAtIndex - 1]) / length
-            RouteGeometry.interpolate(coordinates[arrivingAtIndex - 1], coordinates[arrivingAtIndex], fraction)
+    private fun startAt(distanceMeters: Double, arrivingAtIndex: Int): GeoCoordinate? =
+        if (arrivingAtIndex <= 0 || arrivingAtIndex >= coordinates.size) {
+            coordinateAt(distanceMeters)
+        } else {
+            coordinateOnLeg(arrivingAtIndex, distanceMeters)
         }
-    }
 
     /**
      * Projects [coordinate] onto the walked legs of the route: the closest point, or, among the
@@ -261,8 +276,8 @@ class RouteProfile private constructor(
     private fun candidateSegmentRange(referenceDistance: Double): IntRange {
         val lowDist = (referenceDistance - CONTINUITY_WINDOW_METERS).coerceAtLeast(0.0)
         val highDist = (referenceDistance + CONTINUITY_WINDOW_METERS).coerceAtMost(totalDistanceMeters)
-        val startIdx = (lowerBound(distances, lowDist) - 1).coerceIn(0, coordinates.lastIndex - 1)
-        val endIdx = lowerBound(distances, highDist).coerceIn(startIdx, coordinates.lastIndex - 1)
+        val startIdx = (distances.partitionPoint { it < lowDist } - 1).coerceIn(0, coordinates.lastIndex - 1)
+        val endIdx = distances.partitionPoint { it < highDist }.coerceIn(startIdx, coordinates.lastIndex - 1)
         return startIdx..endIdx
     }
 
@@ -338,36 +353,8 @@ class RouteProfile private constructor(
             get() = (kotlin.math.atan2(dx, dy) * RAD_TO_DEG + FULL_TURN_DEGREES) % FULL_TURN_DEGREES
     }
 
-    private fun lowerBound(list: List<Double>, target: Double): Int {
-        var low = 0
-        var high = list.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (list[mid] < target) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return low
-    }
-
-    private fun upperBound(list: List<Double>, target: Double): Int {
-        var low = 0
-        var high = list.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (list[mid] <= target) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return low
-    }
-
     private fun nearestIndex(sorted: List<Double>, target: Double): Int {
-        val pos = lowerBound(sorted, target)
+        val pos = sorted.partitionPoint { it < target }
         return when {
             pos == 0 -> 0
             pos >= sorted.size -> sorted.lastIndex

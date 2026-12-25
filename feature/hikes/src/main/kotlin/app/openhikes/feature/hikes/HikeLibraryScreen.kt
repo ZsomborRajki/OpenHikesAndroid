@@ -21,25 +21,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,15 +40,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,11 +59,15 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
+import app.openhikes.core.ui.components.LibraryUnavailableNotice
+import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
-private val SearchChromeGap = 10.dp
+private val InnerSpacing = 10.dp
 private val ContentSpacing = 12.dp
 private val CardCornerRadius = 24.dp
 private val CardPadding = 20.dp
@@ -91,17 +85,12 @@ private val NoMove: () -> Unit = {}
  */
 @Composable
 fun HikeLibraryRoute(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onSearchFocusChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenHike: (HikeId) -> Unit,
     onHikeDeleted: (HikeId) -> Unit,
     modifier: Modifier = Modifier,
-    showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
     onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
+    headerAction: @Composable () -> Unit = {},
     importRequested: Boolean = false,
     onImportRequestConsumed: () -> Unit = {},
     viewModel: HikeLibraryViewModel = hiltViewModel(),
@@ -118,24 +107,22 @@ fun HikeLibraryRoute(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        if (uris.isNotEmpty()) viewModel.onImportGpxUris(uris.map { it.toString() })
+        viewModel.onImportGpxUris(uris.map { it.toString() })
     }
 
     LaunchedEffect(importRequested) {
         if (importRequested) {
             onImportRequestConsumed()
-            if (!viewModel.isImporting) importLauncher.launch(arrayOf("*/*"))
+            if (!viewModel.isImporting) {
+                importLauncher.launchPicker(arrayOf("*/*"), viewModel::onImportPickerUnavailable)
+            }
         }
     }
 
     HikeLibraryScreen(
         uiState = uiState,
-        searchQuery = searchQuery,
-        onSearchQueryChange = onSearchQueryChange,
-        onClearSearch = onClearSearch,
-        onSearchFocusChanged = onSearchFocusChanged,
-        onOpenSettings = onOpenSettings,
         onOpenTotals = onOpenTotals,
+        headerAction = headerAction,
         onOpenHike = onOpenHike,
         onRequestDelete = viewModel::onRequestDelete,
         onConfirmDelete = { viewModel.onConfirmDelete(onHikeDeleted) },
@@ -152,7 +139,6 @@ fun HikeLibraryRoute(
         onEnterReorderMode = viewModel::onEnterReorderMode,
         onExitReorderMode = viewModel::onExitReorderMode,
         onMoveHike = viewModel::onMoveHike,
-        showSearchHeader = showSearchHeader,
         history = history,
         onToggleHistory = historyViewModel::onToggle,
         onOpenWalk = onOpenWalk,
@@ -165,24 +151,19 @@ fun HikeLibraryRoute(
 /**
  * Stateless hike library screen shared across runtime, Compose tests, and screenshots.
  *
- * While [history] is shown, and no search is typed, the list is the hiker's activities rather than
- * the hikes ([LibraryHistoryList]), under the hike under way.
+ * While [history] is shown, the list is the hiker's activities rather than the hikes
+ * ([LibraryHistoryList]), under the hike under way.
  */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 fun HikeLibraryScreen(
     uiState: HikeLibraryUiState,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onSearchFocusChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    showSearchHeader: Boolean = true,
+    headerAction: @Composable () -> Unit = {},
     onOpenTotals: () -> Unit = {},
     onDismissImportError: () -> Unit = {},
     onDismissImportReport: () -> Unit = {},
@@ -202,73 +183,56 @@ fun HikeLibraryScreen(
     onRetryHistory: () -> Unit = {},
     lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
-    val filteredHikes = remember(uiState.hikes, searchQuery) {
-        filterHikes(uiState.hikes, searchQuery)
-    }
     val canReorder = remember(uiState.hikes, uiState.activeHikeId) {
         val activePresent = uiState.activeHikeId != null && uiState.hikes.any { it.id == uiState.activeHikeId }
         val movable = if (activePresent) uiState.hikes.size - 1 else uiState.hikes.size
         movable > 1
     }
 
-    BackHandler(enabled = uiState.isReordering && searchQuery.isBlank(), onBack = onExitReorderMode)
-    LaunchedEffect(searchQuery.isNotBlank()) {
-        if (searchQuery.isNotBlank() && uiState.isReordering) {
-            onExitReorderMode()
-        }
-    }
+    BackHandler(enabled = uiState.isReordering, onBack = onExitReorderMode)
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            // In a low side panel with large text what stands above the notice leaves it less than a
+            // line, so the whole page scrolls while the notice is all that it has to show.
+            .then(if (uiState.showsLibraryNotice) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = HorizontalPadding)
     ) {
-        if (showSearchHeader) {
-            SearchAndSettingsRow(
-                searchQuery = searchQuery,
-                onSearchQueryChange = onSearchQueryChange,
-                onClearSearch = onClearSearch,
-                onSearchFocusChanged = onSearchFocusChanged,
-                onOpenSettings = onOpenSettings
-            )
-            Spacer(modifier = Modifier.height(ContentSpacing))
-        }
         LibraryActionsHeader(
-            totalCount = uiState.hikes.size,
+            totalCount = uiState.savedHikeCount,
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
-            onStopImport = onStopImport
+            onStopImport = onStopImport,
+            trailingAction = headerAction
         )
-        if (searchQuery.isBlank()) {
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            HikeLibrarySortBar(
-                sort = uiState.sort,
-                isCustomOrder = uiState.isCustomOrder,
-                isReordering = uiState.isReordering,
-                canReorder = canReorder,
-                onSelectSort = onSelectSort,
-                onEnterReorderMode = onEnterReorderMode,
-                onExitReorderMode = onExitReorderMode,
-                onOpenTotals = onOpenTotals,
-                isHistoryShown = history.isShown,
-                onToggleHistory = onToggleHistory
-            )
-        }
+        Spacer(modifier = Modifier.height(ContentSpacing))
+        HikeLibrarySortBar(
+            sort = uiState.sort,
+            isCustomOrder = uiState.isCustomOrder,
+            isReordering = uiState.isReordering,
+            canReorder = canReorder,
+            onSelectSort = onSelectSort,
+            onEnterReorderMode = onEnterReorderMode,
+            onExitReorderMode = onExitReorderMode,
+            onOpenTotals = onOpenTotals,
+            isHistoryShown = history.isShown,
+            onToggleHistory = onToggleHistory
+        )
         LibraryErrorBanners(
             uiState = uiState,
             onDismissImportError = onDismissImportError,
             onDismissActionError = onDismissActionError
         )
-        uiState.importReport?.let { report ->
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            ImportReportBanner(report = report, onDismiss = onDismissImportReport)
-        }
-        uiState.importSummary?.let { summary ->
-            Spacer(modifier = Modifier.height(ContentSpacing))
-            ImportSummaryBanner(summary = summary, onDismiss = onDismissImportSummary)
-        }
+        LibraryImportBanners(
+            uiState = uiState,
+            onDismissImportReport = onDismissImportReport,
+            onDismissImportSummary = onDismissImportSummary
+        )
         Spacer(modifier = Modifier.height(ContentSpacing))
-        if (history.isShown && searchQuery.isBlank() && !uiState.isReordering) {
+        if (uiState.showsLibraryNotice) {
+            LibraryUnavailableNotice(modifier = Modifier.padding(bottom = ListBottomPadding))
+        } else if (history.isShown && !uiState.isReordering) {
             val pinned = remember(uiState) { LibraryHistoryPinnedHike.of(uiState) }
             LibraryHistoryList(
                 content = history.content,
@@ -283,10 +247,7 @@ fun HikeLibraryScreen(
         } else {
             HikeLibraryBody(
                 uiState = uiState,
-                searchQuery = searchQuery,
-                filteredHikes = filteredHikes,
                 canReorder = canReorder,
-                onClearSearch = onClearSearch,
                 onOpenHike = onOpenHike,
                 onRequestDelete = onRequestDelete,
                 onEnterReorderMode = onEnterReorderMode,
@@ -321,13 +282,21 @@ private fun LibraryErrorBanners(
     onDismissImportError: () -> Unit,
     onDismissActionError: () -> Unit
 ) {
-    uiState.importError?.let { error ->
+    val importError = when {
+        uiState.importPickerFailures > 0 -> stringResource(R.string.hikes_import_error_no_file_picker)
+        else -> uiState.importError?.let { importErrorText(it) }
+    }
+    if (importError != null) {
         Spacer(modifier = Modifier.height(ContentSpacing))
-        LibraryErrorBanner(
-            message = importErrorText(error),
-            onDismiss = onDismissImportError,
-            tag = OpenHikesTestTags.HIKE_IMPORT_ERROR
-        )
+        // Its own message, not new words in the last one, which TalkBack would read twice.
+        key(uiState.importPickerFailures > 0) {
+            LibraryErrorBanner(
+                message = importError,
+                onDismiss = onDismissImportError,
+                tag = OpenHikesTestTags.HIKE_IMPORT_ERROR,
+                occurrence = uiState.importPickerFailures
+            )
+        }
     }
     if (uiState.actionError != null) {
         Spacer(modifier = Modifier.height(ContentSpacing))
@@ -348,10 +317,7 @@ private fun LibraryErrorBanners(
 @Composable
 private fun HikeLibraryBody(
     uiState: HikeLibraryUiState,
-    searchQuery: String,
-    filteredHikes: List<HikeSummary>,
     canReorder: Boolean,
-    onClearSearch: () -> Unit,
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
@@ -360,12 +326,8 @@ private fun HikeLibraryBody(
     modifier: Modifier = Modifier
 ) {
     when {
-        searchQuery.isNotBlank() && filteredHikes.isEmpty() -> {
-            Column(modifier = modifier.fillMaxWidth()) {
-                SearchEmptyResultsCard(query = searchQuery, onClearSearch = onClearSearch)
-            }
-        }
-        filteredHikes.isEmpty() -> {
+        !uiState.isLoaded -> Spacer(modifier = modifier)
+        uiState.hikes.isEmpty() -> {
             Column(modifier = modifier.fillMaxWidth()) {
                 EmptyLibraryCard()
             }
@@ -373,8 +335,6 @@ private fun HikeLibraryBody(
         else -> {
             HikeLibraryRowsList(
                 uiState = uiState,
-                isSearching = searchQuery.isNotBlank(),
-                filteredHikes = filteredHikes,
                 canReorder = canReorder,
                 onOpenHike = onOpenHike,
                 onRequestDelete = onRequestDelete,
@@ -391,8 +351,6 @@ private fun HikeLibraryBody(
 @Composable
 private fun HikeLibraryRowsList(
     uiState: HikeLibraryUiState,
-    isSearching: Boolean,
-    filteredHikes: List<HikeSummary>,
     canReorder: Boolean,
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
@@ -401,15 +359,14 @@ private fun HikeLibraryRowsList(
     lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
-    val firstHikeId = filteredHikes.firstOrNull()?.id
+    val hikes = uiState.hikes
+    val firstHikeId = hikes.firstOrNull()?.id
     val listState = rememberLibraryListState(
         sort = uiState.sort,
-        isSearching = isSearching,
         isReordering = uiState.isReordering,
         firstHikeId = firstHikeId,
-        itemCount = filteredHikes.size
+        itemCount = hikes.size
     )
-    val isReorderingRows = !isSearching && uiState.isReordering
     val hasActiveAtTop = uiState.activeHikeId != null && firstHikeId == uiState.activeHikeId
     val minMovableIndex = if (hasActiveAtTop) 1 else 0
     LazyColumn(
@@ -420,41 +377,28 @@ private fun HikeLibraryRowsList(
         contentPadding = PaddingValues(bottom = ListBottomPadding),
         verticalArrangement = Arrangement.spacedBy(ContentSpacing)
     ) {
-        if (isSearching) {
-            item(key = "your_hikes_header") {
-                Text(
-                    text = stringResource(R.string.hikes_your_hikes_header),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .semantics { heading() }
-                        .testTag(OpenHikesTestTags.HIKE_SEARCH_SECTION_HEADER)
-                )
-            }
-        }
         itemsIndexed(
-            items = filteredHikes,
+            items = hikes,
             key = { _, hike -> hike.id.value }
         ) { index, hike ->
             val isPinned = hike.id == uiState.activeHikeId
-            val rowReorderTrigger = if (!isSearching && canReorder && !isPinned) onEnterReorderMode else null
+            val rowReorderTrigger = if (canReorder && !isPinned) onEnterReorderMode else null
             HikeRow(
                 hike = hike,
                 distanceUnit = uiState.distanceUnit,
                 isSelected = hike.id == uiState.selectedHikeId,
                 walkPhase = if (hike.id == uiState.walkedHikeId) uiState.walkedPhase else null,
                 isRecording = hike.id == uiState.recordingHikeId,
-                isReordering = isReorderingRows,
+                isReordering = uiState.isReordering,
                 isPinned = isPinned,
-                canMoveUp = isReorderingRows && !isPinned && index > minMovableIndex,
-                canMoveDown = isReorderingRows && !isPinned && index < filteredHikes.lastIndex,
+                canMoveUp = uiState.isReordering && !isPinned && index > minMovableIndex,
+                canMoveDown = uiState.isReordering && !isPinned && index < hikes.lastIndex,
                 onClick = { onOpenHike(hike.id) },
                 onDeleteClick = { onRequestDelete(hike) },
                 // Only while reordering: they hold the row's index, and would run every row a landing
                 // hike or a new sort shifts, though the row shows the same.
-                onMoveUp = if (isReorderingRows) ({ onMoveHike(index, index - 1) }) else NoMove,
-                onMoveDown = if (isReorderingRows) ({ onMoveHike(index, index + 1) }) else NoMove,
+                onMoveUp = if (uiState.isReordering) ({ onMoveHike(index, index - 1) }) else NoMove,
+                onMoveDown = if (uiState.isReordering) ({ onMoveHike(index, index + 1) }) else NoMove,
                 onRequestReorder = rowReorderTrigger,
                 lines = lines
             )
@@ -465,7 +409,6 @@ private fun HikeLibraryRowsList(
 @Composable
 private fun rememberLibraryListState(
     sort: HikeListSort,
-    isSearching: Boolean,
     isReordering: Boolean,
     firstHikeId: HikeId?,
     itemCount: Int
@@ -475,14 +418,12 @@ private fun rememberLibraryListState(
     // away (a recording started from a screen opened over it) still brings the list to the top.
     var previousFirstId by rememberSaveable { mutableStateOf(firstHikeId?.value) }
     var previousCount by rememberSaveable { mutableIntStateOf(itemCount) }
-    // Coming back from a hike opened from the list is no new order and no new search: the list
-    // stays where the hiker left it rather than starting again at the top.
+    // Coming back from a hike opened from the list is no new order: the list stays where the hiker
+    // left it rather than starting again at the top.
     var listedSort by rememberSaveable { mutableStateOf(sort.rawValue) }
-    var listedWhileSearching by rememberSaveable { mutableStateOf(isSearching) }
-    LaunchedEffect(sort, isSearching) {
-        if (sort.rawValue != listedSort || isSearching != listedWhileSearching) {
+    LaunchedEffect(sort) {
+        if (sort.rawValue != listedSort) {
             listedSort = sort.rawValue
-            listedWhileSearching = isSearching
             listState.scrollToItem(0)
         }
     }
@@ -500,14 +441,16 @@ private fun rememberLibraryListState(
 
 /**
  * Title of the home sheet: what the sheet holds and how much of it, so the peeking sheet reads as
- * *My Hikes* the way a Google Maps sheet names what it lists.
+ * *My Hikes* the way a Google Maps sheet names what it lists. [totalCount] is null while how many
+ * there are is not known, which keeps the line empty.
  */
 @Composable
 private fun LibraryActionsHeader(
-    totalCount: Int,
+    totalCount: Int?,
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
-    onStopImport: () -> Unit
+    onStopImport: () -> Unit,
+    trailingAction: @Composable () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -531,123 +474,24 @@ private fun LibraryActionsHeader(
                 } else if (isImporting) {
                     stringResource(R.string.hikes_importing)
                 } else {
-                    pluralStringResource(R.plurals.hikes_library_count, totalCount, totalCount)
+                    totalCount?.let { pluralStringResource(R.plurals.hikes_library_count, it, it) }.orEmpty()
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (isImporting) {
-            Spacer(modifier = Modifier.width(SearchChromeGap))
+            Spacer(modifier = Modifier.width(InnerSpacing))
             // A slow cloud file, or a long batch, can be stopped; what is already imported stays.
-            OutlinedButton(
+            NeutralButton(
                 onClick = onStopImport,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON)
+                modifier = Modifier.testTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON)
             ) {
                 Text(text = stringResource(R.string.hikes_import_stop))
             }
+        } else {
+            trailingAction()
         }
-    }
-}
-
-@Composable
-private fun SearchAndSettingsRow(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onSearchFocusChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SearchChromeGap)
-    ) {
-        SearchPillField(
-            searchQuery = searchQuery,
-            onSearchQueryChange = onSearchQueryChange,
-            onClearSearch = onClearSearch,
-            onSearchFocusChanged = onSearchFocusChanged,
-            modifier = Modifier.weight(1f)
-        )
-        FilledTonalIconButton(
-            onClick = onOpenSettings,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.SETTINGS_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Settings),
-                contentDescription = stringResource(R.string.hikes_settings_description)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchPillField(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onSearchFocusChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = CircleShape,
-        modifier = modifier
-    ) {
-        TextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            singleLine = true,
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.hikes_search_placeholder),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Search),
-                    contentDescription = null
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = onClearSearch,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                            .testTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON)
-                    ) {
-                        Icon(
-                            painter = painterResource(OpenHikesIcons.Close),
-                            contentDescription = stringResource(R.string.hikes_search_clear_description)
-                        )
-                    }
-                }
-            },
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focusState ->
-                    onSearchFocusChanged(focusState.isFocused)
-                }
-                .testTag(OpenHikesTestTags.MAP_SEARCH)
-        )
     }
 }
 
@@ -662,7 +506,7 @@ private fun EmptyLibraryCard() {
     ) {
         Column(
             modifier = Modifier.padding(CardPadding),
-            verticalArrangement = Arrangement.spacedBy(SearchChromeGap)
+            verticalArrangement = Arrangement.spacedBy(InnerSpacing)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Landscape),
@@ -685,49 +529,18 @@ private fun EmptyLibraryCard() {
 }
 
 @Composable
-private fun SearchEmptyResultsCard(query: String, onClearSearch: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(CardCornerRadius),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(OpenHikesTestTags.HIKE_SEARCH_EMPTY_STATE)
-    ) {
-        Column(
-            modifier = Modifier.padding(CardPadding),
-            verticalArrangement = Arrangement.spacedBy(SearchChromeGap)
-        ) {
-            Text(
-                text = stringResource(R.string.hikes_search_no_results_title, query.trim()),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.hikes_search_no_results_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            FilledTonalButton(
-                onClick = onClearSearch,
-                modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)
-            ) {
-                Text(text = stringResource(R.string.hikes_search_clear_button))
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: String) {
+private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: String, occurrence: Int = 0) {
     LibraryBanner(
         message = message,
         onDismiss = onDismiss,
         tag = tag,
         containerColor = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        occurrence = occurrence
     )
 }
 
+/** Says [message], which TalkBack reads out as it appears and again with each new [occurrence]. */
 @Composable
 internal fun LibraryBanner(
     message: String,
@@ -735,7 +548,8 @@ internal fun LibraryBanner(
     tag: String,
     containerColor: Color,
     contentColor: Color,
-    maxMessageHeight: Dp = Dp.Unspecified
+    maxMessageHeight: Dp = Dp.Unspecified,
+    occurrence: Int = 0
 ) {
     // A long message scrolls inside the banner, so it never pushes the list, or Dismiss, away.
     val messageBound = if (maxMessageHeight == Dp.Unspecified) {
@@ -767,7 +581,7 @@ internal fun LibraryBanner(
                 modifier = Modifier
                     .weight(1f)
                     .then(messageBound)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .announced(occurrence)
             )
             TextButton(
                 onClick = onDismiss,
@@ -822,5 +636,6 @@ internal fun importErrorText(failure: GpxImportFailure): String = when (failure)
     GpxImportFailure.TOO_LARGE -> stringResource(R.string.hikes_import_error_too_large)
     GpxImportFailure.TOO_SHORT -> stringResource(R.string.hikes_import_error_too_short)
     GpxImportFailure.UNREADABLE -> stringResource(R.string.hikes_import_error_unreadable)
+    GpxImportFailure.NOT_SAVED -> stringResource(R.string.shared_hike_add_failed)
     GpxImportFailure.LIBRARY_UNAVAILABLE -> stringResource(R.string.hikes_import_error_library_unavailable)
 }

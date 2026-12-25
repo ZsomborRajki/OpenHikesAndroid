@@ -69,8 +69,8 @@ class OfflineFirstHikeRepositoryTest {
         val launchConfigHolder = LaunchConfigHolder(
             LaunchConfig(importedGpxFixtureName = TestFixtures.THUMSEE_LOOP_FAST_NAME)
         )
-        val writtenUris = LinkedHashMap<String, String>()
-        val repo = createRepository(launchConfigHolder, writtenUris, dispatcher)
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(launchConfigHolder, dispatcher, photoFileIo = fileIo)
 
         val seededId = repo.seedFixtureIfConfigured()!!
         assertThat(repo.seedFixtureIfConfigured()).isNull() // idempotent once seeded
@@ -86,13 +86,11 @@ class OfflineFirstHikeRepositoryTest {
             seededId,
             RouteStyleUpdate("#D85A17", RouteBorder.WHITE_HEX, 5.5, RouteLinePattern.DASHED)
         )
-        val updatedMapRoute = repo.mapRoutes.first().single()
+        val updatedMapRoute = checkNotNull(repo.observeMapRoute(seededId).first())
         assertThat(updatedMapRoute.tintHex).isEqualTo("#D85A17")
         assertThat(updatedMapRoute.linePattern).isEqualTo(RouteLinePattern.DASHED)
 
-        val exportResult = repo.exportHikeToUri(seededId, "content://exports/thumsee.gpx")
-        assertThat(exportResult.isSuccess).isTrue()
-        assertThat(writtenUris["content://exports/thumsee.gpx"]).contains("Morning Thumsee")
+        assertThat(repo.saveGpx(seededId, fileIo, "content://exports/thumsee.gpx")).contains("Morning Thumsee")
 
         launchConfigHolder.mergeWith { it.copy(refusesHikeDeletion = true) }
         assertThat(repo.deleteHike(seededId).isFailure).isTrue()
@@ -112,7 +110,6 @@ class OfflineFirstHikeRepositoryTest {
         val downloadsPdf = "content://com.android.providers.downloads.documents/document/msf%3A5678"
         val repo = createRepository(
             LaunchConfigHolder(LaunchConfig.Production),
-            LinkedHashMap(),
             dispatcher,
             documents = mapOf(
                 downloadsGpx to GpxFilePayload(fileName = "weekend.GPX", bytes = gpx),
@@ -133,7 +130,7 @@ class OfflineFirstHikeRepositoryTest {
     fun simulatesFirstSaveFailureOnceAndHandlesUriImportErrors() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val launchConfigHolder = LaunchConfigHolder(LaunchConfig(failsFirstSave = true))
-        val repo = createRepository(launchConfigHolder, LinkedHashMap(), dispatcher)
+        val repo = createRepository(launchConfigHolder, dispatcher)
 
         val imported = (repo.importGpxUri("content://missing") as GpxImportResult.Failure)
         assertThat(imported.reason).isEqualTo(GpxImportFailure.UNREADABLE)
@@ -157,7 +154,6 @@ class OfflineFirstHikeRepositoryTest {
         }
         val repo = createRepository(
             LaunchConfigHolder(LaunchConfig.Production),
-            LinkedHashMap(),
             dispatcher,
             hikeDao = hikeDao
         )
@@ -173,7 +169,7 @@ class OfflineFirstHikeRepositoryTest {
         val launchConfigHolder = LaunchConfigHolder(
             LaunchConfig(importedGpxFixtureName = TestFixtures.THUMSEE_LOOP_FAST_NAME)
         )
-        val repo = createRepository(launchConfigHolder, LinkedHashMap(), dispatcher)
+        val repo = createRepository(launchConfigHolder, dispatcher)
         val hikeId = repo.seedFixtureIfConfigured()!!
         repo.renameHike(hikeId, "Thumsee & Back").getOrThrow()
         val hike = repo.observeHike(hikeId).first()!!
@@ -192,16 +188,16 @@ class OfflineFirstHikeRepositoryTest {
     }
 
     @Test
-    fun importsLarge80000PointGpxAndReadsMapRoutesAndDetailWithoutCursorWindowFailure() = runTest {
+    fun importsLarge80000PointGpxAndReadsMapRouteAndDetailWithoutCursorWindowFailure() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val repo = createRepository(LaunchConfigHolder(LaunchConfig()), LinkedHashMap(), dispatcher)
+        val repo = createRepository(LaunchConfigHolder(LaunchConfig()), dispatcher)
         val gpxBytes = buildLargeGpxBytes(pointCount = 80_000)
 
         val result = repo.importGpxBytes(gpxBytes, "long-alpine.gpx") as GpxImportResult.Success
         val importedSummary = result.importedHikes.single()
         assertThat(importedSummary.routePointCount).isEqualTo(80_000)
 
-        val mapRoute = repo.mapRoutes.first().single()
+        val mapRoute = checkNotNull(repo.observeMapRoute(importedSummary.id).first())
         assertThat(mapRoute.hikeId).isEqualTo(importedSummary.id)
         assertThat(mapRoute.route).hasSize(80_000)
 
@@ -217,7 +213,6 @@ class OfflineFirstHikeRepositoryTest {
         val failingLocalDao = FailingUpsertLocalStateDao(localDb.hikeLocalStateDao())
         val repo = createRepository(
             launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
-            writtenUris = LinkedHashMap(),
             dispatcher = dispatcher,
             localStateDao = failingLocalDao
         )
@@ -256,7 +251,7 @@ class OfflineFirstHikeRepositoryTest {
     fun managesRecordingDraftsEnforcesPositiveOwnershipAndPreservesDraftOnFailedFinalize() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val launchConfigHolder = LaunchConfigHolder(LaunchConfig(failsFirstSave = true))
-        val repo = createRepository(launchConfigHolder, LinkedHashMap(), dispatcher)
+        val repo = createRepository(launchConfigHolder, dispatcher)
 
         val ownedDraftId = HikeId("draft-owned")
         val foreignDraftId = HikeId("draft-foreign")
@@ -266,9 +261,9 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(repo.createOrClaimRecordingDraft(foreignDraftId, 11_000L, "Foreign Draft").isSuccess).isTrue()
         localDb.hikeLocalStateDao().deleteByHikeId(foreignDraftId.value)
 
-        // Drafts remain hidden from library listing and map route overlays
+        // Drafts remain hidden from library listing and have no route for the map
         assertThat(repo.hikes.first()).isEmpty()
-        assertThat(repo.mapRoutes.first()).isEmpty()
+        assertThat(repo.observeMapRoute(ownedDraftId).first()).isNull()
 
         // Sweep deletes only owned orphan and leaves foreign unowned draft untouched
         val activeId = HikeId("draft-active")
@@ -309,7 +304,7 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(finalized.isRecording).isFalse()
         assertThat(finalized.displayTitle).isEqualTo("Summit Day")
         assertThat(repo.hikes.first().map { it.id }).containsExactly(activeId)
-        assertThat(repo.mapRoutes.first().map { it.hikeId }).containsExactly(activeId)
+        assertThat(repo.observeMapRoute(activeId).first()?.route).isEqualTo(prepared.route)
         assertThat(repo.observeLocalState(activeId).first()?.ownsRecordingDraft).isFalse()
         assertThat(portableDb.hikeWalkDao().getByHikeId(activeId.value)).hasSize(1)
     }
@@ -317,7 +312,7 @@ class OfflineFirstHikeRepositoryTest {
     @Test
     fun roomConstraintFailureOnWalkInsertReturnsFailureAndLeavesDraftRetryable() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val repo = createRepository(LaunchConfigHolder(LaunchConfig.Production), LinkedHashMap(), dispatcher)
+        val repo = createRepository(LaunchConfigHolder(LaunchConfig.Production), dispatcher)
         val activeId = HikeId("draft-walk-constraint")
         assertThat(repo.createOrClaimRecordingDraft(activeId, 12_000L, "Ridge Trial").isSuccess).isTrue()
 
@@ -353,11 +348,11 @@ class OfflineFirstHikeRepositoryTest {
 
     private fun createRepository(
         launchConfigHolder: LaunchConfigHolder,
-        writtenUris: MutableMap<String, String>,
         dispatcher: CoroutineDispatcher,
         localStateDao: HikeLocalStateDao = localDb.hikeLocalStateDao(),
         documents: Map<String, GpxFilePayload> = emptyMap(),
-        hikeDao: HikeDao = portableDb.hikeDao()
+        hikeDao: HikeDao = portableDb.hikeDao(),
+        photoFileIo: PhotoFileIo = TestPhotoFileIo()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -371,17 +366,11 @@ class OfflineFirstHikeRepositoryTest {
             hikeLocalStateDao = localStateDao,
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
-            photoFileIo = TestPhotoFileIo(),
+            photoFileIo = photoFileIo,
             commonsPhotoSource = FakeCommonsPhotoSource(),
             communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = documents[uriString]
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> {
-                    writtenUris[uriString] = xml
-                    return Result.success(Unit)
-                }
             },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? =

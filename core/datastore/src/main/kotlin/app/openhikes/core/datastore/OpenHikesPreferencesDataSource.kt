@@ -1,8 +1,10 @@
 package app.openhikes.core.datastore
 
 import androidx.datastore.core.DataStore
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.HikeListSort
-import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.MapStyleChoice
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
@@ -17,13 +19,16 @@ import kotlinx.coroutines.flow.map
  * Typed Proto DataStore backing for OpenHikes user settings.
  */
 @Suppress("TooManyFunctions")
-class OpenHikesPreferencesDataSource @Inject constructor(private val userPreferences: DataStore<UserPreferences>) {
+class OpenHikesPreferencesDataSource @Inject constructor(
+    private val userPreferences: DataStore<UserPreferences>,
+    private val clock: OpenHikesClock
+) {
     val userSettings: Flow<UserSettings> = userPreferences.data
         .catch { exception ->
             if (exception is IOException) {
                 // Defaults stand in for what could not be read, except a consent that sends the
                 // hiker's line away: an unreadable store never grants what it cannot confirm.
-                emit(UserPreferencesSerializer.unreadableRecoveryValue)
+                emit(UserPreferencesSerializer.unreadableRecoveryValue(clock))
             } else {
                 throw exception
             }
@@ -78,9 +83,19 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    /** Turned off, it keeps when, in the same write, so neither is ever stored without the other. */
     suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
         userPreferences.updateData { prefs ->
-            prefs.copy { backgroundTrailTrackingEnabled = enabled }
+            prefs.copy {
+                if (enabled) {
+                    clearBackgroundTrailTrackingOffElapsedMillis()
+                    clearBackgroundTrailTrackingOffBootCount()
+                } else if (backgroundTrailTrackingEnabled) {
+                    backgroundTrailTrackingOffElapsedMillis = clock.monotonicMillis()
+                    backgroundTrailTrackingOffBootCount = clock.bootCount()
+                }
+                backgroundTrailTrackingEnabled = enabled
+            }
         }
     }
 
@@ -114,9 +129,17 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
-    suspend fun setMapStyleId(styleId: String) {
+    suspend fun setMapStyleChoice(choice: MapStyleChoice) {
         userPreferences.updateData { prefs ->
-            prefs.copy { mapStyleId = styleId }
+            prefs.copy {
+                mapStyleId = choice.styleId
+                val pickedInDarkMode = choice.pickedInDarkMode
+                if (pickedInDarkMode == null) {
+                    clearMapStylePickedInDarkMode()
+                } else {
+                    mapStylePickedInDarkMode = pickedInDarkMode
+                }
+            }
         }
     }
 
@@ -181,6 +204,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
     }
 }
 
+private fun UserPreferences.trackingOffAt(): DeviceMoment? = if (hasBackgroundTrailTrackingOffElapsedMillis()) {
+    DeviceMoment(backgroundTrailTrackingOffElapsedMillis, backgroundTrailTrackingOffBootCount)
+} else {
+    null
+}
+
 private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     showsHikingRoutes = if (hasShowsHikingRoutes()) {
         showsHikingRoutes
@@ -207,7 +236,13 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     savePhotosToLibrary = savePhotosToLibrary,
     savesHikesToHealthConnect = savesHikesToHealthConnect,
     backgroundTrailTrackingEnabled = backgroundTrailTrackingEnabled,
-    mapStyleId = mapStyleId.ifBlank { MapStyleId.OPENHIKES },
+    backgroundTrailTrackingOffAt = trackingOffAt(),
+    mapStyleChoice = mapStyleId.takeIf { it.isNotBlank() }?.let { styleId ->
+        MapStyleChoice(
+            styleId = styleId,
+            pickedInDarkMode = mapStylePickedInDarkMode.takeIf { hasMapStylePickedInDarkMode() }
+        )
+    },
     offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
         offlineCountriesExtraDetail
     } else {

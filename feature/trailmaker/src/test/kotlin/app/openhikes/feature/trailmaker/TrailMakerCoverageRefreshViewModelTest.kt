@@ -4,11 +4,11 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegGap
+import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailWaypoint
@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -322,13 +323,13 @@ class TrailMakerCoverageRefreshViewModelTest {
         coverage.install(outward)
         advanceUntilIdle()
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
+        viewModel.onAction(TrailMakerAction.SaveWithoutPath)
         answer.complete(Unit)
         advanceUntilIdle()
 
         val saved = hikeRepository.hikes.first().single()
-        assertThat(saved.id).isEqualTo(savedId)
+        assertThat(saved.id).isEqualTo(viewModel.uiState.value.savedHikeId)
         assertThat(saved.distanceMeters).isWithin(0.01).of(shownDistance)
         assertThat(viewModel.uiState.value.followsPathsFromOfflineMaps).isFalse()
     }
@@ -337,23 +338,20 @@ class TrailMakerCoverageRefreshViewModelTest {
     fun aDownloadEndingWhileTheDrawingIsSavedIsCaughtUpWhenTheSaveFails() = runTest(testDispatcher) {
         val viewModel = openMaker()
         hikeRepository.nextDrawnTrailSaveFailure = IllegalStateException("disk full")
-        val wayBack = TrailLegEnds.between(north, south)
         val saving = CompletableDeferred<Unit>()
-        gates[wayBack] = saving
-        mapped += wayBack
+        hikeRepository.drawnTrailSaveGate = saving
 
-        // A leg still being asked makes the save wait, and the area lands meanwhile.
-        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        // The area lands while the hike is being written.
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
-        advanceUntilIdle()
+        viewModel.onConfirmSave()
+        viewModel.onAction(TrailMakerAction.SaveWithoutPath)
+        runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
         coverage.install(outward)
-        advanceUntilIdle()
+        runCurrent()
         assertThat(asked(outward)).isEqualTo(1)
 
-        gates.remove(wayBack)
         saving.complete(Unit)
         advanceUntilIdle()
 
@@ -372,12 +370,12 @@ class TrailMakerCoverageRefreshViewModelTest {
         // The save waits for the way back, and the area lands meanwhile.
         viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        viewModel.onConfirmSave { }
-        advanceUntilIdle()
+        viewModel.onConfirmSave()
+        runCurrent()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
         mapped += outward
         coverage.install(outward)
-        advanceUntilIdle()
+        runCurrent()
         assertThat(asked(outward)).isEqualTo(1)
 
         // The way back has no mapped path either, so the save stops to show it.
@@ -390,5 +388,34 @@ class TrailMakerCoverageRefreshViewModelTest {
         assertThat(viewModel.uiState.value.returnRow?.wayBackSnap).isEqualTo(noPath)
         assertThat(viewModel.snapArrivingAt("b")).isEqualTo(TrailLegSnap.Snapped)
         assertThat(viewModel.uiState.value.followsPathsFromOfflineMaps).isTrue()
+    }
+
+    @Test
+    fun aLegWithNoAnswerBeforeTheSaveStoppedIsAskedAgainOnlyForAnAreaThatCameAfterIt() = runTest(testDispatcher) {
+        mapped += setOf(outward, onward)
+        val viewModel = openMaker()
+        val wayBack = TrailLegEnds.between(north, south)
+        gates[wayBack] = CompletableDeferred()
+        // An area finishes downloading while Trail Maker is open, and the leg is asked over it.
+        coverage.install(wayBack)
+        advanceUntilIdle()
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave()
+
+        advanceUntilIdle()
+
+        val refused = TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE)
+        assertThat(viewModel.uiState.value.isSaving).isFalse()
+        assertThat(viewModel.uiState.value.returnRow?.wayBackSnap).isEqualTo(refused)
+        assertThat(asked(wayBack)).isEqualTo(1)
+
+        gates.remove(wayBack)
+        mapped += wayBack
+        coverage.install(wayBack)
+        advanceUntilIdle()
+
+        assertThat(asked(wayBack)).isEqualTo(2)
+        assertThat(viewModel.uiState.value.returnRow?.wayBackSnap).isEqualTo(TrailLegSnap.Snapped)
     }
 }

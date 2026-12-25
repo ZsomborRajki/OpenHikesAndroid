@@ -5,11 +5,11 @@ import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
@@ -19,6 +19,7 @@ import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineRouteSaving
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteSegment
+import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailDifficultyBreakdown
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailSurfaceBreakdown
@@ -71,7 +72,10 @@ data class HikeDetailUiState(
     val hikeId: HikeId,
     val hike: Hike? = null,
     val profile: RouteProfile? = null,
-    val lineSketch: HikeLineSketch? = null,
+    /** The colours the map draws the line in under *Color By*, which the chart repeats. */
+    val chartShading: ElevationChartShading? = null,
+    /** What kind of line it is, or `null` for one with no shape to name and until it has been read. */
+    val shape: RouteShape? = null,
     val statistics: HikeRouteStatistics? = null,
     val routeSegments: List<RouteSegment> = emptyList(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
@@ -85,6 +89,8 @@ data class HikeDetailUiState(
     val showEndWalkRefusedDialog: Boolean = false,
     val showStartWalkRefusedDialog: Boolean = false,
     val isLoaded: Boolean = false,
+    /** This launch could not open the saved hikes, so what is not here is not gone. */
+    val isLibraryUnavailable: Boolean = false,
     val isRenaming: Boolean = false,
     val titleDraft: String = "",
     val showDeleteDialog: Boolean = false,
@@ -148,7 +154,8 @@ enum class HikeDetailError {
     EXPORT_EXPIRED,
     SHARE_FAILED,
     ARCHIVE_TOO_LARGE,
-    KEPT_TILES_DELETE_FAILED
+    KEPT_TILES_DELETE_FAILED,
+    COMMUNITY_PHOTOS_RETRY_FAILED
 }
 
 /**

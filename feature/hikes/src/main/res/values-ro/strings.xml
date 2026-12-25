@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Căutați trasee și locuri</string>
-    <string name="hikes_search_clear_description">Ștergeți căutarea</string>
-    <string name="hikes_settings_description">Setări</string>
     <string name="hikes_import_gpx">Importați GPX</string>
     <string name="hikes_importing">Se importă GPX…</string>
-    <string name="hikes_your_hikes_header">Drumețiile dvs.</string>
     <string name="hikes_sort_content_description">Sortați drumețiile</string>
     <string name="hikes_sort_newest">Cele mai noi întâi</string>
     <string name="hikes_sort_alphabetical">Nume</string>
@@ -59,15 +55,13 @@
     </plurals>
     <string name="hikes_empty_title">Drumețiile dvs. rămân pe acest dispozitiv</string>
     <string name="hikes_empty_body">Private, locale și gata de folosit offline. Importați un traseu GPX pentru a-i vedea ruta, profilul de altitudine și statisticile.</string>
-    <string name="hikes_search_no_results_title">Nicio drumeție salvată care să corespundă cu „%1$s”</string>
-    <string name="hikes_search_no_results_body">Încercați alt nume sau ștergeți căutarea pentru a vedea toate drumețiile salvate.</string>
-    <string name="hikes_search_clear_button">Ștergeți căutarea</string>
     <string name="hikes_import_error_multiple_tracks">Acest fișier GPX conține mai multe trasee.</string>
     <string name="hikes_import_error_no_usable_points">În acest fișier nu s-au găsit puncte de traseu utilizabile.</string>
-    <string name="hikes_import_error_too_large">Acest fișier GPX este prea mare pentru a fi importat.</string>
+    <string name="hikes_import_error_too_large">Acest fișier este prea mare pentru a fi importat.</string>
     <string name="hikes_import_error_too_short">Această drumeție are nevoie de cel puțin două puncte pentru a forma o rută.</string>
-    <string name="hikes_import_error_unreadable">Acest fișier nu a putut fi citit. Verificați dacă este un fișier .gpx valid.</string>
+    <string name="hikes_import_error_unreadable">Acest fișier nu a putut fi citit. Verificați dacă este un fișier .gpx sau o drumeție partajată cu poze.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes nu a putut deschide drumețiile salvate, deci importul este oprit deocamdată. Nu s-a importat nimic.</string>
+    <string name="hikes_import_error_no_file_picker">Selectorul de fișiere nu a putut fi deschis. Este posibil să fie dezactivat pe acest telefon. Nu s-a importat nimic.</string>
     <string name="hikes_error_dismiss">Închideți</string>
     <string name="hikes_delete_dialog_title">Ștergeți drumeția?</string>
     <string name="hikes_delete_dialog_body">Eliminați „%1$s” din bibliotecă? Ruta și locurile salvate vor fi eliminate de pe acest dispozitiv.</string>
@@ -113,13 +107,6 @@
     <string name="hike_detail_about_description">Descriere</string>
     <string name="hike_detail_about_author">Autor</string>
     <string name="hike_detail_about_keywords">Cuvinte cheie</string>
-    <string name="hike_detail_section_segments">Segmente</string>
-    <string name="hike_detail_segment_label">Segmentul %1$d</string>
-    <plurals name="hike_detail_segment_points">
-        <item quantity="one">%1$s · %2$d punct</item>
-        <item quantity="few">%1$s · %2$d puncte</item>
-        <item quantity="other">%1$s · %2$d de puncte</item>
-    </plurals>
     <string name="hike_detail_section_on_map">Pe hartă</string>
     <string name="hike_detail_section_photos">Poze</string>
     <string name="hike_detail_find_photos">Găsiți pozele acestei drumeții</string>
@@ -325,7 +312,7 @@
     <string name="hike_detail_commons_attribution">Fotografii din Wikimedia Commons, fiecare sub propria licență. Deschide una ca să vezi cine a făcut-o.</string>
     <string name="hike_detail_send_to_watch">Trimiteți pe ceas</string>
     <string name="hike_detail_send_to_watch_sending">Se trimite pe ceas…</string>
-    <string name="hike_detail_send_to_watch_sent">Trimisă pe ceas. Urmați-o acolo, chiar și fără telefon.</string>
+    <string name="hike_detail_send_to_watch_sent">Trimisă pe ceas. Urmați-o acolo, chiar și fără telefon. Harta urmează cât timp telefonul este în apropiere.</string>
     <string name="hike_detail_send_to_watch_unreachable">Ceasul nu a putut fi contactat. Deschideți OpenHikes pe el și încercați din nou.</string>
     <string name="hike_detail_send_to_watch_too_long">Acest traseu este prea lung pentru ceas.</string>
     <string name="hike_detail_send_to_watch_no_trail">Această drumeție nu are un traseu de urmat.</string>

@@ -302,7 +302,7 @@ class SquareArchiveServerTest {
         }
 
         assertThat(readBatch(archives(archivesManager(refreshed = NEXT_ARCHIVE)), HERE, THERE).values.toSet())
-            .containsExactly(OFFLINE)
+            .containsExactly(DATA_SAVER)
         assertThat(requested).hasSize(2)
     }
 
@@ -340,15 +340,19 @@ class SquareArchiveServerTest {
     }
 
     @Test
-    fun nothingIsAskedForAgainstTheNetworkPolicyOrWithNoArchiveListed() = runTest {
+    fun nothingIsAskedForAgainstTheNetworkPolicyWhichIsNamedOrWithNoArchiveListed() = runTest {
         val unlisted = archives(archivesManager(archive = null))
         assertThat(unlisted.read(HERE)).isEqualTo(SquareAnswer.Uncovered)
 
         val archives = archives()
-        conditions.value = TileNetworkConditions(isOnline = true, isMetered = true)
-        assertThat(archives.read(HERE, TileNetworkPurpose.SPECULATIVE)).isEqualTo(OFFLINE)
-        conditions.value = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
+        conditions.value = TileNetworkConditions(isOnline = false)
         assertThat(archives.read(HERE)).isEqualTo(OFFLINE)
+        conditions.value = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
+        assertThat(archives.read(HERE)).isEqualTo(DATA_SAVER)
+        assertThat(archives.read(HERE, TileNetworkPurpose.SPECULATIVE)).isEqualTo(DATA_SAVER)
+        // The phone is online and Data Saver is off, so what holds a prefetch back is neither.
+        conditions.value = TileNetworkConditions(isOnline = true, isMetered = true)
+        assertThat(archives.read(HERE, TileNetworkPurpose.SPECULATIVE)).isEqualTo(UNAVAILABLE)
 
         assertThat(server.requestCount).isEqualTo(0)
     }
@@ -385,7 +389,7 @@ class SquareArchiveServerTest {
         return requested
     }
 
-    private suspend fun archives(
+    private suspend fun TestScope.archives(
         manager: VectorTileArchivesManager? = null,
         leavesEveryFailure: Boolean = false
     ): SquareArchiveServer = SquareArchiveServer(
@@ -403,7 +407,7 @@ class SquareArchiveServerTest {
         leavesEveryFailure = leavesEveryFailure
     )
 
-    private suspend fun archivesManager(
+    private suspend fun TestScope.archivesManager(
         archive: String? = ARCHIVE,
         refreshed: String? = archive
     ): VectorTileArchivesManager = VectorTileArchivesManager(
@@ -418,7 +422,8 @@ class SquareArchiveServerTest {
         clock = clock,
         serverBaseUrl = server.url("/").toString().trimEnd('/'),
         stateFile = File(Files.createTempDirectory(tempDir.toPath(), "archives").toFile(), "archives.json"),
-        ioDispatcher = UnconfinedTestDispatcher()
+        ioDispatcher = UnconfinedTestDispatcher(),
+        applicationScope = backgroundScope
     ).also { it.adopt(manifest(archive, revision = 100)) }
 
     private val policy = object : TileNetworkPolicy {
@@ -444,6 +449,7 @@ class SquareArchiveServerTest {
         const val EMPTY_SQUARE = "nothing here"
         const val UNREADABLE = "?"
         val OFFLINE = SquareOutage.OFFLINE
+        val DATA_SAVER = SquareOutage.DATA_SAVER
         val RATE_LIMITED = SquareOutage.RATE_LIMITED
         val UNAVAILABLE = SquareOutage.UNAVAILABLE
 

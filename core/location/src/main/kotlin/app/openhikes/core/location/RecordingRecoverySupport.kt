@@ -62,6 +62,8 @@ internal class RecordingRecoverySupport(
         val current = runtime.stateFlow.value
         val canRecover = current.phase == RecordingPhase.IDLE || current.phase == RecordingPhase.RECOVERING
         if (!canRecover) return
+        // Whatever the recording comes back as, it is not auto-paused, so the alarm set for that is done with.
+        hikeReminderController.recordingAutoPauseDidEnd()
         runtime.stateFlow.value = current.copy(phase = RecordingPhase.RECOVERING)
         val loadedSession = try {
             journal.loadSession()
@@ -200,6 +202,8 @@ internal class RecordingRecoverySupport(
         normalized: List<RecordingPoint>,
         automaticallyResume: Boolean
     ) {
+        // One without points may never have run: it does from now on if Android takes its request for fixes.
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(hasRun = normalized.isNotEmpty())
         locationFeed.refreshPermissionStatus()
         val canAutoResume = automaticallyResume &&
             session.metadata.goesOnByItself(clock.now().toEpochMilli()) &&
@@ -320,9 +324,7 @@ internal class RecordingRecoverySupport(
  * Whether a recording whose process ended goes on without asking the hiker: it was running, not
  * paused, and what it last wrote is no older than a break they would not have noticed.
  */
-internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean {
-    val wasPaused = pausedIntervals.lastOrNull()?.isOpen == true
-    return !wasPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
-}
+internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean =
+    !isPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
 
 private const val RECENT_RECOVERY_WINDOW_MILLIS = 300_000L

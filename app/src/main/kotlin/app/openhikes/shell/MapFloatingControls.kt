@@ -13,16 +13,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,15 +30,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.openhikes.R
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
@@ -55,10 +42,7 @@ import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.TemperatureUnit
-import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import app.openhikes.feature.weather.WeatherBadgeSlot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,33 +51,18 @@ private val ControlsEdgePadding = 12.dp
 private val ToolbarEdgePadding = 10.dp
 private val TopControlsGap = 8.dp
 private val BottomActionInset = 16.dp
-private val TouchTargetMinSize = 48.dp
 private val BottomDockSheetGap = 16.dp
 private val BottomStartStackSpacing = 8.dp
 private val BottomEndStackSpacing = 16.dp
 private val BottomDockMinTopClearance = 88.dp
-private val PillIconSize = 18.dp
 private val WalkStackSpacing = 8.dp
 
 /** Keep leading chrome at least 8dp away from the trailing buttons. */
 internal val MapTrailingControlsClearance = BottomActionInset + MapActionSize + 8.dp
-private val TopSearchPillClearance = 56.dp
-private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
 private val NorthUpBearingFlow: StateFlow<Double> = MutableStateFlow(0.0)
 private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
     MapScaleBarPolicy.reading(latitude = MapCameraState.DEFAULT_CENTER.latitude, zoom = MapCameraState.DEFAULT_ZOOM)
-)
-
-/**
- * Isolated floating weather badge state and tap action hosted inside [MapFloatingControls].
- */
-@Immutable
-data class MapWeatherChromeState(
-    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
-    val badgeStateFlow: StateFlow<WeatherBadgeState> = EmptyWeatherBadgeFlow,
-    val onOpenWeather: () -> Unit = {},
-    val nowEpochMillisProvider: () -> Long = { System.currentTimeMillis() }
 )
 
 /**
@@ -120,11 +89,14 @@ data class MapCameraChromeState(
  * leading edge.
  *
  * [topChromeInset] leaves room for home search and chips or the hike detail chips. [isOnHome]
- * and [showsCommunityChip] say whether the home chips are on screen, which decides where the tips
- * explaining them may go.
+ * keeps the Record button to the home map: a screen opened over it has a main action of its own,
+ * such as a hike's *Start Hike*, and a second way to begin beside it would be confusing. With
+ * [showsCommunityChip] it also says whether the home chips are on screen, which decides where the
+ * tips explaining them may go.
  *
  * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
- * way, for the hiker who tapped the map to see it bare.
+ * way, for the hiker who tapped the map to see it bare. [isDimmed], beside Settings, does the same,
+ * and what stays can then be read but not used, by touch, TalkBack, or keyboard.
  */
 @Composable
 fun MapFloatingControls(
@@ -149,12 +121,12 @@ fun MapFloatingControls(
     walkChrome: MapWalkChromeState = MapWalkChromeState(),
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-    weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     basemapChrome: MapBasemapChromeState = MapBasemapChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
     myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
-    isChromeHidden: Boolean = false
+    isChromeHidden: Boolean = false,
+    isDimmed: Boolean = false
 ) {
     val chromeDarkTheme = MapStyleCatalog.style(overlayState.mapStyleId)
         .chrome
@@ -169,12 +141,12 @@ fun MapFloatingControls(
             overlayState = overlayState,
             isMapModesOpen = isMapModesOpen,
             isRecordingActive = isRecordingActive,
+            isOnHome = isOnHome,
             topChromeInset = topChromeInset,
             cameraChrome = cameraChrome,
             walkChrome = walkChrome,
             placesChrome = placesChrome,
             communityChrome = communityChrome,
-            weatherChrome = weatherChrome,
             basemapChrome = basemapChrome,
             activityChrome = activityChrome,
             tipSlot = MapTipSlotState(
@@ -188,7 +160,8 @@ fun MapFloatingControls(
                 communityChrome = communityChrome
             ),
             myLocationChrome = myLocationChrome,
-            isChromeHidden = isChromeHidden,
+            isChromeHidden = isChromeHidden || isDimmed,
+            isDimmed = isDimmed,
             onOpenRecording = onOpenRecording,
             onOpenMapModes = onOpenMapModes,
             onOpenAttributionDialog = onOpenAttributionDialog,
@@ -214,17 +187,18 @@ private fun MapChromeLayers(
     overlayState: MapOverlayState,
     isMapModesOpen: Boolean,
     isRecordingActive: Boolean,
+    isOnHome: Boolean,
     topChromeInset: Dp,
     cameraChrome: MapCameraChromeState,
     walkChrome: MapWalkChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     activityChrome: MapActivityChromeState,
     tipSlot: MapTipSlotState,
     myLocationChrome: MapMyLocationChromeState,
     isChromeHidden: Boolean,
+    isDimmed: Boolean,
     onOpenRecording: () -> Unit,
     onOpenMapModes: () -> Unit,
     onOpenAttributionDialog: () -> Unit,
@@ -243,7 +217,6 @@ private fun MapChromeLayers(
         MapTopChromeLayer(
             isVisible = !isChromeHidden,
             walkChrome = walkChrome,
-            weatherChrome = weatherChrome,
             basemapChrome = basemapChrome,
             placesChrome = placesChrome,
             communityChrome = communityChrome,
@@ -260,8 +233,7 @@ private fun MapChromeLayers(
                     onToolbarBottomChanged = { toolbarBottomPx.floatValue = it },
                     tipSlot = tipSlot,
                     tipAnchors = tipAnchors,
-                    walkChrome = walkChrome,
-                    weatherChrome = weatherChrome
+                    walkChrome = walkChrome
                 )
             }
         )
@@ -276,11 +248,13 @@ private fun MapChromeLayers(
             ),
             overlayState = overlayState,
             isRecordingActive = isRecordingActive,
+            isOnHome = isOnHome,
             activityChrome = activityChrome,
             myLocationChrome = myLocationChrome,
             scaleFlow = cameraChrome.scaleFlow,
             tipSlot = tipSlot,
             isChromeHidden = isChromeHidden,
+            isDimmed = isDimmed,
             onOpenRecording = onOpenRecording,
             onOpenAttributionDialog = onOpenAttributionDialog
         )
@@ -296,7 +270,6 @@ private fun MapChromeLayers(
 private fun BoxScope.MapTopChromeLayer(
     isVisible: Boolean,
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
@@ -314,7 +287,6 @@ private fun BoxScope.MapTopChromeLayer(
         Box(modifier = Modifier.fillMaxSize()) {
             MapTopLeadingOverlays(
                 walkChrome = walkChrome,
-                weatherChrome = weatherChrome,
                 basemapChrome = basemapChrome,
                 placesChrome = placesChrome,
                 communityChrome = communityChrome,
@@ -341,8 +313,7 @@ private fun BoxScope.MapToolbarAndTips(
     onToolbarBottomChanged: (Float) -> Unit,
     tipSlot: MapTipSlotState,
     tipAnchors: MapTipAnchorCollector,
-    walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState
+    walkChrome: MapWalkChromeState
 ) {
     MapSecondaryToolbar(
         isMapModesOpen = isMapModesOpen,
@@ -359,7 +330,6 @@ private fun BoxScope.MapToolbarAndTips(
         slot = tipSlot,
         anchorsState = tipAnchors.metricsState,
         walkChrome = walkChrome,
-        weatherChrome = weatherChrome,
         topStartPadding = insets.start,
         topPadding = insets.top
     )
@@ -384,7 +354,6 @@ private fun leadingChromePadding(
 @Composable
 private fun BoxScope.MapTopLeadingOverlays(
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
@@ -394,10 +363,9 @@ private fun BoxScope.MapTopLeadingOverlays(
 ) {
     val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
         communityChrome.searchPill?.isVisible == true
-    val topStartStackPadding = if (hasTopSearchPill) topPadding + TopSearchPillClearance else topPadding
+    val topStartStackPadding = if (hasTopSearchPill) topPadding + SearchThisAreaPillClearance else topPadding
     WalkChromeStack(
         walkChrome = walkChrome,
-        weatherChrome = weatherChrome,
         basemapChrome = basemapChrome,
         topStartPadding = topStartPadding,
         topPadding = topStartStackPadding,
@@ -448,8 +416,8 @@ private data class MapBottomDock(
 /**
  * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
  * pill, and the Record tip, with the scale bar floating just above the stack while zooming; the
- * trailing stack holds My Location above the primary Record button, where the thumb rests and
- * where hikers coming from Google Maps look for them.
+ * trailing stack holds My Location above the primary Record button (on the home map alone), where
+ * the thumb rests and where hikers coming from Google Maps look for them.
  *
  * Both stacks rest on the same baseline, so the Record tip at the bottom of the leading stack
  * lines up with the Record button without measuring either of them.
@@ -459,11 +427,13 @@ private fun BoxScope.MapBottomChrome(
     dock: MapBottomDock,
     overlayState: MapOverlayState,
     isRecordingActive: Boolean,
+    isOnHome: Boolean,
     activityChrome: MapActivityChromeState,
     myLocationChrome: MapMyLocationChromeState,
     scaleFlow: StateFlow<MapScaleReading>,
     tipSlot: MapTipSlotState,
     isChromeHidden: Boolean,
+    isDimmed: Boolean,
     onOpenRecording: () -> Unit,
     onOpenAttributionDialog: () -> Unit
 ) {
@@ -484,19 +454,13 @@ private fun BoxScope.MapBottomChrome(
         modifier = Modifier.matchParentSize()
     ) {
         Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset)) {
-            Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
-                if (mayShowCapsule) {
-                    MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
-                }
-                if (overlayState.attribution.credits.isNotEmpty()) {
-                    AttributionPill(
-                        compactText = overlayState.attribution.compactText,
-                        onClick = onOpenAttributionDialog,
-                        modifier = Modifier.mapMarkerObstruction()
-                    )
-                }
-                if (!isChromeHidden) RecordTipSlot(slot = tipSlot)
-            }
+            MapBottomLeadingStack(
+                overlayState = overlayState,
+                activityChrome = activityChrome.takeIf { mayShowCapsule },
+                tipSlot = tipSlot.takeIf { !isChromeHidden },
+                isDimmed = isDimmed,
+                onOpenAttributionDialog = onOpenAttributionDialog
+            )
             MapScaleBarSlot(
                 readingFlow = scaleFlow,
                 distanceUnit = overlayState.distanceUnit,
@@ -517,7 +481,7 @@ private fun BoxScope.MapBottomChrome(
     ) {
         MapTrailingActions(
             dock = dock,
-            showRecordButton = !isRecordingActive,
+            showRecordButton = isOnHome && !isRecordingActive,
             isRecordWaitingFlow = activityChrome.isRecordWaitingFlow,
             myLocationChrome = myLocationChrome,
             onOpenRecording = onOpenRecording,
@@ -525,6 +489,35 @@ private fun BoxScope.MapBottomChrome(
                 .fillMaxSize()
                 .padding(end = endPadding, bottom = trailingBottomPadding)
         )
+    }
+}
+
+/** The bottom leading stack: the capsule of [activityChrome] and the tip of [tipSlot], where given, and the credits. */
+@Composable
+private fun MapBottomLeadingStack(
+    overlayState: MapOverlayState,
+    activityChrome: MapActivityChromeState?,
+    tipSlot: MapTipSlotState?,
+    isDimmed: Boolean,
+    onOpenAttributionDialog: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
+        if (activityChrome != null) {
+            MapActivityCapsuleSlot(
+                activityChrome = activityChrome,
+                distanceUnit = overlayState.distanceUnit,
+                isEnabled = !isDimmed
+            )
+        }
+        if (overlayState.attribution.credits.isNotEmpty()) {
+            AttributionPill(
+                compactText = overlayState.attribution.compactText,
+                onClick = onOpenAttributionDialog,
+                isEnabled = !isDimmed,
+                modifier = Modifier.mapMarkerObstruction()
+            )
+        }
+        if (tipSlot != null) RecordTipSlot(slot = tipSlot)
     }
 }
 
@@ -551,7 +544,7 @@ private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpaci
  *
  * When the sheet climbs so high, or the window is so short, that both buttons no longer fit
  * between the toolbar and that edge, only the one hikers came for stays: Record, or My Location
- * while a recording is under way. When not even that fits, the buttons step aside entirely, as
+ * where there is no Record. When not even that fits, the buttons step aside entirely, as
  * they do for the fully expanded sheet, rather than covering the toolbar or sliding under the
  * sheet. The decision is made while placing, so dragging the sheet never recomposes map chrome.
  */
@@ -679,7 +672,6 @@ private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float): Modifi
 @Composable
 private fun WalkChromeStack(
     walkChrome: MapWalkChromeState,
-    weatherChrome: MapWeatherChromeState,
     basemapChrome: MapBasemapChromeState,
     topStartPadding: Dp,
     topPadding: Dp,
@@ -696,12 +688,6 @@ private fun WalkChromeStack(
             )
             .onGloballyPositioned(onContentPositioned)
     ) {
-        WeatherBadgeSlot(
-            badgeStateFlow = weatherChrome.badgeStateFlow,
-            temperatureUnit = weatherChrome.temperatureUnit,
-            onClick = weatherChrome.onOpenWeather,
-            nowEpochMillisProvider = weatherChrome.nowEpochMillisProvider
-        )
         walkChrome.session.startNotice?.let { notice ->
             WalkStartedPill(
                 notice = notice,
@@ -717,36 +703,12 @@ private fun WalkChromeStack(
 /** The *Search This Area* pill a places search (Places Around Trail, Places Nearby) puts over the map. */
 @Composable
 internal fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding: Dp, topPadding: Dp) {
-    Box(
-        contentAlignment = Alignment.TopCenter,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = topStartPadding, top = topPadding, end = MapTrailingControlsClearance)
-    ) {
-        FilledTonalButton(
-            onClick = pill.onSearchArea,
-            enabled = pill.isEnabled && !pill.isSearching,
-            shape = CircleShape,
-            modifier = Modifier
-                .defaultMinSize(minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Search),
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(PillIconSize)
-            )
-            Text(
-                text = if (pill.isSearching) {
-                    stringResource(R.string.map_search_area_searching)
-                } else {
-                    stringResource(R.string.map_search_area_label)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    SearchThisAreaPill(
+        isSearching = pill.isSearching,
+        isEnabled = pill.isEnabled,
+        testTag = OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON,
+        topStartPadding = topStartPadding,
+        topPadding = topPadding,
+        onSearch = pill.onSearchArea
+    )
 }

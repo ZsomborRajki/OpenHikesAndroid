@@ -68,6 +68,7 @@ import app.openhikes.core.ui.components.WalkEndRefusedDialog
 import app.openhikes.core.ui.components.WalkLocationUnavailableDialog
 import app.openhikes.core.ui.components.WalkPermissionIssueDialog
 import app.openhikes.core.ui.components.WalkPhaseRefusedDialog
+import app.openhikes.core.ui.components.WalkStartRefusedDialog
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToLong
@@ -117,12 +118,14 @@ data class MapActivityChromeState(
 /**
  * Dialog state owned by the shell for Stop/End confirmations raised from the Map Activity Capsule.
  * [recordingNameDraft] reads the name question's text at that moment, ahead of [recordingPrompt].
+ * [isStartLost]: a recording never began, so there is no capsule to say so.
  */
 @Immutable
 internal data class ShellActivityCapsuleDialogsState(
     val recordingPrompt: RecordingStopPromptState = RecordingStopPromptState(),
     val walkPrompt: WalkEndPromptState = WalkEndPromptState(),
     val walkPermissionIssue: TrailWalkPermissionIssue? = null,
+    val isStartLost: Boolean = false,
     val recordingNameDraft: () -> String = { recordingPrompt.nameDraft }
 )
 
@@ -140,18 +143,23 @@ internal data class ShellActivityCapsuleDialogCallbacks(
     val onDismissWalkEndAsk: () -> Unit = {},
     val onDismissWalkEndRefused: () -> Unit = {},
     val onDismissWalkPhaseRefused: () -> Unit = {},
-    val onDismissWalkPermissionIssue: () -> Unit = {}
+    val onDismissWalkPermissionIssue: () -> Unit = {},
+    val onDismissLostStart: () -> Unit = {}
 )
 
 /**
  * Isolated observer slot for [MapActivityCapsule] so recording session phase transitions only
  * recompose the bottom-start chrome leaf while the capsule is eligible to show.
+ *
+ * Not [isEnabled], beside Settings, it still says what is under way, but none of its buttons acts. They
+ * keep their colours: the scrim over the map already dims them.
  */
 @Composable
 internal fun MapActivityCapsuleSlot(
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isEnabled: Boolean = true
 ) {
     val recordingSession by activityChrome.recordingSessionFlow.collectAsStateWithLifecycle()
     val walk = activityChrome.walkSession
@@ -172,7 +180,8 @@ internal fun MapActivityCapsuleSlot(
         recordingSession = recordingSession,
         activityChrome = activityChrome,
         distanceUnit = distanceUnit,
-        modifier = modifier
+        modifier = modifier,
+        isEnabled = isEnabled
     )
 }
 
@@ -189,7 +198,8 @@ internal fun MapActivityCapsule(
     recordingSession: RecordingSessionState,
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isEnabled: Boolean = true
 ) {
     val actionButtonCount = (if (controls.offersStop) 1 else 0) + (if (controls.pause != null) 1 else 0)
     val singleRowMinWidth = CapsulePadding * 2 +
@@ -213,6 +223,7 @@ internal fun MapActivityCapsule(
                     if (controls.offersStop) {
                         CapsuleStopButton(
                             isWalk = controls.activity is MapActivity.Walk,
+                            isEnabled = isEnabled,
                             onClick = { activityChrome.onStop(controls) }
                         )
                     }
@@ -220,6 +231,7 @@ internal fun MapActivityCapsule(
                         CapsulePauseButton(
                             pauseControl = pauseControl,
                             isWalk = controls.activity is MapActivity.Walk,
+                            isEnabled = isEnabled,
                             onClick = { activityChrome.onTogglePause(controls) }
                         )
                     }
@@ -228,6 +240,7 @@ internal fun MapActivityCapsule(
                         recordingSession = recordingSession,
                         activityChrome = activityChrome,
                         distanceUnit = distanceUnit,
+                        isEnabled = isEnabled,
                         onClick = { activityChrome.onOpenActivity(controls.activity) },
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -238,6 +251,7 @@ internal fun MapActivityCapsule(
                     recordingSession = recordingSession,
                     activityChrome = activityChrome,
                     distanceUnit = distanceUnit,
+                    isEnabled = isEnabled,
                     hasActionButtons = actionButtonCount > 0
                 )
             }
@@ -251,6 +265,7 @@ private fun CapsuleCompactStackedContent(
     recordingSession: RecordingSessionState,
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
+    isEnabled: Boolean,
     hasActionButtons: Boolean
 ) {
     Column(
@@ -262,6 +277,7 @@ private fun CapsuleCompactStackedContent(
             recordingSession = recordingSession,
             activityChrome = activityChrome,
             distanceUnit = distanceUnit,
+            isEnabled = isEnabled,
             onClick = { activityChrome.onOpenActivity(controls.activity) },
             horizontalPadding = CapsuleCompactStatusHorizontalPadding
         )
@@ -273,6 +289,7 @@ private fun CapsuleCompactStackedContent(
                 if (controls.offersStop) {
                     CapsuleStopButton(
                         isWalk = controls.activity is MapActivity.Walk,
+                        isEnabled = isEnabled,
                         onClick = { activityChrome.onStop(controls) }
                     )
                 }
@@ -280,6 +297,7 @@ private fun CapsuleCompactStackedContent(
                     CapsulePauseButton(
                         pauseControl = pauseControl,
                         isWalk = controls.activity is MapActivity.Walk,
+                        isEnabled = isEnabled,
                         onClick = { activityChrome.onTogglePause(controls) }
                     )
                 }
@@ -289,16 +307,19 @@ private fun CapsuleCompactStackedContent(
 }
 
 @Composable
-private fun CapsuleStopButton(isWalk: Boolean, onClick: () -> Unit) {
+private fun CapsuleStopButton(isWalk: Boolean, isEnabled: Boolean, onClick: () -> Unit) {
     val label = stringResource(
         if (isWalk) R.string.activity_capsule_end_walk else R.string.activity_capsule_stop_recording
     )
     FilledIconButton(
         onClick = onClick,
+        enabled = isEnabled,
         shape = CircleShape,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.error,
-            contentColor = MaterialTheme.colorScheme.onError
+            contentColor = MaterialTheme.colorScheme.onError,
+            disabledContainerColor = MaterialTheme.colorScheme.error,
+            disabledContentColor = MaterialTheme.colorScheme.onError
         ),
         modifier = Modifier
             .defaultMinSize(minWidth = CapsuleTouchTarget, minHeight = CapsuleTouchTarget)
@@ -312,7 +333,12 @@ private fun CapsuleStopButton(isWalk: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CapsulePauseButton(pauseControl: CapsulePauseControl, isWalk: Boolean, onClick: () -> Unit) {
+private fun CapsulePauseButton(
+    pauseControl: CapsulePauseControl,
+    isWalk: Boolean,
+    isEnabled: Boolean,
+    onClick: () -> Unit
+) {
     val iconRes = when (pauseControl) {
         CapsulePauseControl.PAUSE -> OpenHikesIcons.Pause
         CapsulePauseControl.RESUME -> OpenHikesIcons.PlayArrow
@@ -327,10 +353,13 @@ private fun CapsulePauseButton(pauseControl: CapsulePauseControl, isWalk: Boolea
     )
     FilledTonalIconButton(
         onClick = onClick,
+        enabled = isEnabled,
         shape = CircleShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer
         ),
         modifier = Modifier
             .defaultMinSize(minWidth = CapsuleTouchTarget, minHeight = CapsuleTouchTarget)
@@ -349,6 +378,7 @@ private fun CapsuleStatusButton(
     recordingSession: RecordingSessionState,
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
+    isEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = CapsuleStatusHorizontalPadding
@@ -359,7 +389,7 @@ private fun CapsuleStatusButton(
         modifier = modifier
             .clip(RoundedCornerShape(CapsuleCornerRadius))
             .defaultMinSize(minWidth = CapsuleTouchTarget, minHeight = CapsuleTouchTarget)
-            .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onClick)
+            .clickable(enabled = isEnabled, role = Role.Button, onClickLabel = openLabel, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = horizontalPadding, vertical = CapsuleStatusVerticalPadding)
             .testTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS)
@@ -566,8 +596,10 @@ private fun recordingPhaseTitle(phase: RecordingPhase, isAutoPaused: Boolean): S
 @Composable
 internal fun ShellActivityCapsuleDialogs(
     state: ShellActivityCapsuleDialogsState,
-    callbacks: ShellActivityCapsuleDialogCallbacks
+    callbacks: ShellActivityCapsuleDialogCallbacks,
+    navHostState: ShellNavigationHostState
 ) {
+    LostStartDialogHost(state.isStartLost, navHostState.isRecordingOnTop, callbacks.onDismissLostStart)
     when (state.recordingPrompt.step) {
         RecordingStopStep.ASK_NAME -> RecordingStopSaveDialog(
             nameDraft = state.recordingNameDraft,
@@ -614,4 +646,13 @@ internal fun ShellActivityCapsuleDialogs(
             )
         }
     }
+}
+
+/**
+ * Says over the map that the recording the hiker asked for never began. Not over the recording
+ * screen, which says it itself, with why and a way to try again.
+ */
+@Composable
+internal fun LostStartDialogHost(isStartLost: Boolean, isRecordingOnTop: Boolean, onDismiss: () -> Unit) {
+    if (isStartLost && !isRecordingOnTop) WalkStartRefusedDialog(onDismiss = onDismiss)
 }

@@ -194,6 +194,7 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
 
     private fun SquareOutage.toPlaceSearchOutage(): PlaceSearchOutage = when (this) {
         SquareOutage.OFFLINE -> PlaceSearchOutage.OFFLINE
+        SquareOutage.DATA_SAVER -> PlaceSearchOutage.DATA_SAVER
         SquareOutage.RATE_LIMITED -> PlaceSearchOutage.RATE_LIMITED
         SquareOutage.UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
     }

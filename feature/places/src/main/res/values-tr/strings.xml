@@ -37,7 +37,6 @@
     <string name="places_photo_attach_continue_without">Bitti</string>
     <string name="places_section_details">Ayrıntılar</string>
     <string name="places_section_location">Konum</string>
-    <string name="places_section_note">Not</string>
     <string name="places_field_name">Ad</string>
     <string name="places_field_kind">Tür</string>
     <string name="places_field_note">Not</string>
@@ -81,6 +80,7 @@
     <string name="places_nearby_footer">Haritadaki bölgede OpenStreetMap’ten yerler. Kendi yerinizi eklemek için haritayı basılı tutun.</string>
     <string name="places_search_failed_title">Aranamadı</string>
     <string name="places_outage_offline">Çevrimdışısınız. Bu aygıtta zaten bulunan yerler gösteriliyor.</string>
+    <string name="places_outage_data_saver">Veri Tasarrufu açık. Bu aygıtta zaten bulunan yerler gösteriliyor. Daha fazla yer aramak için Veri Tasarrufu’nu kapatın.</string>
     <string name="places_outage_rate_limited">OpenStreetMap şu anda yoğun. Biraz sonra yeniden deneyin.</string>
     <string name="places_outage_unavailable">Şu anda OpenStreetMap’e ulaşılamıyor.</string>
     <string name="places_recording_mapped_here">Burada Haritalanmış</string>

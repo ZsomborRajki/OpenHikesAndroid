@@ -51,8 +51,9 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
 - **Wear OS companion:** See the hike your phone is recording on a paired
   watch, in the watch app, a tile, a watch face complication, and an ongoing
   activity, and pause, resume, or stop it from your wrist. Send a hike’s trail
-  to the watch and follow it there with the watch’s own location and a tap
-  before each junction. Or record a hike on the watch alone, with or without the
+  to the watch and follow it there on its map, even without the phone, with the
+  watch’s own location and, with **Junction Warnings** on in the phone’s
+  settings, a tap before each junction. Or record a hike on the watch alone, with or without the
   phone: it reaches your phone’s library once the phone is back in reach.
 - **Adaptive layout:** Map-first shell with a persistent bottom sheet on phones
   and a docked side panel on landscape windows, foldables, and tablets.
@@ -71,10 +72,9 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
   file.
 - **Android 15 (API 35) or newer** physical device or emulator to install and
   run the app.
-- **Gradle Wrapper (`./gradlew`):** Bundled with the repository (Gradle `9.9.2`,
-  AGP `9.5.2`, Kotlin `2.4.21` — see
-  [`gradle/libs.versions.toml`](gradle/libs.versions.toml)); no separate Gradle
-  installation is needed.
+- **Gradle Wrapper (`./gradlew`):** Bundled with the repository; no separate
+  Gradle installation is needed. The AGP, Kotlin, and library versions are in
+  [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 ## Build and install
 
@@ -131,7 +131,8 @@ To check the link:
    the phone, then tap resume and confirm it’s recording again.
 4. Open a saved hike on the phone and tap **Send to Watch**. The phone says
    it was sent once the watch confirms; the trail appears under **Trails from
-   your phone** on the watch, where **Follow** shows what’s left and taps
+   your phone** on the watch, where **Follow** shows what’s left. With
+   **Junction Warnings** on in the phone’s Settings → Hiking, it also taps
    your wrist before each junction.
 5. With nothing recording on the phone, tap **Record a hike** on the watch,
    then **Start hike**, walk a little, and stop it. The watch says the hike
@@ -151,11 +152,11 @@ the link works.
 | `wear/` | Wear OS companion composition root (watch app, tile, watch face complication, ongoing activity). |
 | `core/` | Shared pure-JVM domain/codecs (`:core:model`, `:core:common`), storage/network/data, location, MapLibre seam, Wearable Data Layer link (`:core:wearable`), design system, UI components, and test fakes. |
 | `feature/` | Independent vertical feature slices (maps, hikes, recording, walks, trail maker, route editing, offline maps, places, photos, community, weather, settings). |
-| `releasetest/` | A journey that launches the minified release build on a managed emulator. |
+| `releasetest/` | Journeys that launch the minified release build on a managed emulator. |
 | `baselineprofile/` | Records the Baseline Profile the release build ships, on request, and measures what it gains. |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
-| `docs/` | Architecture, testing/roadmap, releasing to Google Play, and the Android record of the privacy policy and terms. |
+| `docs/` | Architecture, testing/roadmap, releasing to Google Play, what the Play Console is told, and the Android record of the privacy policy and terms. |
 
 See [`docs/architecture.md`](docs/architecture.md#module-layout) for the full
 module layout and subsystem details.
@@ -172,6 +173,8 @@ module layout and subsystem details.
   bootstrap roadmap.
 - [docs/releasing.md](docs/releasing.md) — how a tagged release is signed and
   uploaded to Google Play's internal testing, and the one-time setup it needs.
+- [docs/google-play.md](docs/google-play.md) — what the Play Console is told: the
+  store listing, the declarations, and the release checklist.
 - [Privacy policy](https://openhikes.app/privacy/) ·
   [terms](https://openhikes.app/terms/) ·
   [support](https://openhikes.app/support/) — the pages the app gives hikers,

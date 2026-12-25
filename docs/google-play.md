@@ -8,9 +8,8 @@
 > anywhere. The store listing in [section 9](#9-store-listing-proposal) is a **proposal** until the
 > owner approves it.
 
-*Written for `main` as of December 19, 2026, with #350’s recording on the watch, #338’s kept map
-tiles, and #398’s removal of OpenHikes Pro and the Stadia Maps and Thunderforest maps. Google’s pages, and the map providers’ data processing terms, were read on that date
-(section 12).*
+*This record describes `main`. Google’s pages, and the terms of the data sources, were read on the
+day [section 11](#11-google-pages-read) gives.*
 
 ## Contents
 
@@ -24,8 +23,7 @@ tiles, and #398’s removal of OpenHikes Pro and the Stadia Maps and Thunderfore
 8. [Wear OS](#8-wear-os)
 9. [Store listing (proposal)](#9-store-listing-proposal)
 10. [Screenshot plan](#10-screenshot-plan)
-11. [Changes waiting in open pull requests](#11-changes-waiting-in-open-pull-requests)
-12. [Google pages read](#12-google-pages-read)
+11. [Google pages read](#11-google-pages-read)
 
 ## 1. How this record is kept
 
@@ -51,7 +49,7 @@ tiles, and #398’s removal of OpenHikes Pro and the Stadia Maps and Thunderfore
   section that says the same thing. If they ever disagree, fix whichever one is wrong, and say which
   in the pull request. In this file, “§N” is section N of `docs/privacy-policy.md`, which runs from
   §1 to §18: §12 is the Wear OS link, §17 recording a hike on the watch, and §18 Contact.
-- **Policy pages change.** Section 12 lists each Google page these answers rest on and the day it
+- **Policy pages change.** Section 11 lists each Google page these answers rest on and the day it
   was read. Before each submission, check the forms again against the current pages.
 
 ## 2. Checklist before the first release
@@ -91,36 +89,33 @@ sensitive-permission declarations are missing.
 
 7. **Data safety readings** (section 5.7). Google exempts internal testing from the Data safety
    section, so the form first matters for closed testing. Recommendation: the answers as written:
-   - Health Connect writes **shared** (judgment 6). This is the safe answer: one switch turned on
+   - Health Connect writes **shared** (judgment 4). This is the safe answer: one switch turned on
      in Settings is a weak fit for the “specific user-initiated action” Google exempts. The
      favorable answer, not shared, removes health and fitness from the listing’s *data shared*;
    - search text for the device’s geocoder **not declared**, on the user-initiated exemption, since
-     the hiker types it into a search box that shows its results (judgment 7);
-   - precise location **shared**, because of the automatic forecast and the Commons search along a
-     hike’s line; section 4 names what the app would have to change for that to become not shared;
+     the hiker types it into a search box that shows its results (judgment 5);
+   - precise and approximate location **shared**, because of the automatic forecast, the Commons
+     search along a hike’s line, and the OpenFreeMap and OpenStreetMap cards of Map Modes, drawn
+     around the hiker; section 4 names what the app would have to change for that to become not
+     shared;
    - deletion, decided by how long the OpenHikes servers keep request logs (section 5.7, *Security
      practices*): both answers are written out.
 8. **Content rating and audience** (sections 5.4 and 5.5). Recommendation: *Users interact* **Yes**,
    and ages 13–15, 16–17 and 18+.
-9. **Settled: no subscription and no ads** (section 6). By the owner’s decision in #398 the app is
-   free and sells nothing, so there is no price to set. Open-Meteo stays: its terms count “apps
-   that have subscriptions or display advertisements” as commercial, and the app has neither, so
-   the question #368 raised about Pro is gone. The Stadia Maps and Thunderforest maps, with their
-   plan and caching questions, left the app with Pro.
-10. **Settled: reviewers need no way in** (section 5.2). Nothing is behind a purchase or a login.
-11. **Listing name, texts, category and screenshots** (sections 9 and 10). Recommendation: as
-    proposed, in Maps & Navigation.
+9. **Listing name, texts, category and screenshots** (sections 9 and 10). Recommendation: as
+   proposed, in Maps & Navigation.
 
 **Before production.**
 
-12. **Listing translation** (section 9). Recommendation: English (United States) only for testing,
+10. **Listing translation** (section 9). Recommendation: English (United States) only for testing,
     and every language the app ships before production.
 
 ### 2.2 Steps
 
 The steps are in the order they come up in the Play Console. **Owner** marks a step that only the
 account owner can take. None of what those steps produce belongs in this repository: no account
-IDs, keys, tester addresses, or personal contact details.
+IDs, keys, tester addresses, or personal contact details. Nothing is sold, so no step sets up a
+payments profile or anything under *Monetize* (section 6).
 
 1. **Owner — developer account.** Create the account and complete Google’s identity verification.
    A personal account created after November 13, 2023 has an extra step before production: a closed
@@ -156,26 +151,24 @@ IDs, keys, tester addresses, or personal contact details.
    app update blocks and removal from the Play Store globally”, and misrepresenting the status (for
    example, declaring non-trader to bypass verification or self-certification) “may result in
    account suspension or termination globally”.
-3. **No payments profile.** Nothing is sold, so none is needed.
-4. **Owner — create the app, the upload key, and the first internal-testing releases of both
+3. **Owner — create the app, the upload key, and the first internal-testing releases of both
    bundles,** as [`docs/releasing.md`](releasing.md#one-time-setup) (*One-time setup*) says; it
    owns signing, version codes, the Wear OS form factor and every upload. What this record adds:
    choose English (United States) as the default language and *App* as the type, and remember that
    an internal test takes up to 100 testers.
-5. **Monetize — nothing to set up.** The app has no subscriptions or in-app products (section 6).
-6. **App content — the forms in section 5**, in the order the Console lists them. **Owner:** record
+4. **App content — the forms in section 5**, in the order the Console lists them. **Owner:** record
    the declaration videos (sections 5.12.2 and 5.12.4) and put them on YouTube, unlisted.
-7. **Store presence — main store listing and store settings** (sections 9 and 10). **Owner:** the
+5. **Store presence — main store listing and store settings** (sections 9 and 10). **Owner:** the
    contact email, and the screenshots captured on devices.
-8. **Wear OS** (section 8): the form factor and its track are set up in step 4; Google asks for a
+6. **Wear OS** (section 8): the form factor and its track are set up in step 3; Google asks for a
    closed-testing release of the watch before its review.
-9. **Closed testing.** Before opening the beta, run
+7. **Closed testing.** Before opening the beta, run
    `gh workflow run release-boundary-check.yml` (API 35, 36, and 37 minified
    release journeys) and a `release.yml` dry run (16 KB ELF and `arm64-v8a` APK
    split alignment checks), as [`docs/releasing.md`](releasing.md#cutting-a-release)
    describes. **Owner:** the tester list (12 or more for a new personal account,
    for 14 days).
-10. **Production.** Countries, then a staged rollout.
+8. **Production.** Countries, then a staged rollout.
 
 ## 3. Manifest inventory
 
@@ -218,7 +211,7 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 | Exported | `androidx.work.impl.background.systemjob.SystemJobService` | WorkManager. Only the system binds it (`BIND_JOB_SERVICE`). |
 | Exported | `androidx.work.impl.diagnostics.DiagnosticsReceiver` | WorkManager diagnostics, reachable only through `adb` (`DUMP`). |
 | Exported | `androidx.profileinstaller.ProfileInstallReceiver` | Installs the Baseline Profile, reachable only through `adb` (`DUMP`). |
-| Exported | `app.openhikes.core.wearable.DataLayerListenerService` | Hikes the watch recorded on its own, offered to the phone over the Wearable Data Layer (`/openhikes/watch/v1/walk/offer` and `/walk/chunk` only). Only Google Play services can deliver to it. Data safety (section 5.7, judgment 5). |
+| Exported | `app.openhikes.core.wearable.DataLayerListenerService` | Hikes the watch recorded on its own, and its asks for map pictures of a trail sent to it, over the Wearable Data Layer (`/openhikes/watch/v1/walk/offer`, `/walk/chunk`, and `/trail/map/request` only). Only Google Play services can deliver to it. Data safety (section 5.7, judgment 3). |
 
 <!-- /inventory:phone -->
 
@@ -270,27 +263,30 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
-| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
+| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, the map tiles and elevation squares **around the hiker** for the cards of Map Modes, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. The map’s tiles along a trail sent to the watch are fetched when the watch asks for its map. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
 | `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
-| `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
+| `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates of the area shown, and **of the tiles around the hiker** for the cards of Map Modes | The map: only after the hiker picks the Liberty or OpenStreetMap style. The cards: **automatically**, when the hiker opens Map Modes with location allowed and the phone knows a position, whichever style is picked. OpenFreeMap is also asked for that style’s own files (style, symbols, lettering), which name no place. Without location or a position, OpenStreetMap’s card shows a fixed valley and OpenFreeMap is asked for nothing | The map is user-initiated: the hiker chose a style named for its provider. The cards: **shared**: opening Map Modes does not ask for the hiker’s area to be sent to a provider they have not picked | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed, and during a recording or a followed trail also with the app closed, and beside the forecast of a place looked up while following (not for following that Background Trail Tracking started, or that Android’s restart of the service brought back, until the app is opened); a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
 | `api.weather.gov` | U.S. National Weather Service | The same positions, in and near the United States | With each of those forecasts | **Shared**, for the same reason; a public government service is not the developer’s processor | §3 |
 | `overpass-api.de` | The public Overpass API | The searched map area; a saved trail’s corridor; the area around the hiker’s recording position (*Places Nearby*, and 150 m for *Add Place*) | Only where the device and `tiles.openhikes.app` cannot answer: when the hiker browses community trails, taps *Search This Area* or *Trails nearby*, opens a trail preview, or opens *Places Around Trail*, *Places Nearby* or *Add Place* | User-initiated. Not shared | §5 |
 | `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org` | Wikimedia Foundation | An area the hiker browses; **stretches of a saved hike’s line** | Area photos when the hiker browses community trails, opens a preview, or taps *Search This Area* in Trail Maker; one saved photo’s file name when the hiker taps *Try Again* on it; the hike’s line **automatically**, the first time a hike without photos is opened, while a setting that starts on is on | Area photos and *Try Again* user-initiated. The line: **shared**, conservatively: opening a hike does not ask for its line to be sent | §6, §10 |
 | `www.wikidata.org`, `<lang>.wikipedia.org` (and Commons for the place’s image) | Wikimedia Foundation | Nothing: Wikidata ids, article titles and Commons file titles | When a place’s description is shown | Not location | §6 |
 
-**So precise location is shared** because of two automatic flows: the forecast for the hiker’s own
-position (Open-Meteo, and the National Weather Service in the United States) and Commons searched
-along a saved hike’s line. Every other host is the developer, its processor, or reached on the
-hiker’s own action. If the owner wanted the answer to become **not shared**, the app would have to
-change, not the form:
+**So location is shared**, precise and approximate, because of three automatic flows: the forecast
+for the hiker’s own position (Open-Meteo, and the National Weather Service in the United States),
+Commons searched along a saved hike’s line, and the tiles around the hiker that OpenFreeMap and
+OpenStreetMap serve for their cards in Map Modes. Every other host is the developer, its processor,
+or reached on the hiker’s own action. If the owner wanted the answer to become **not shared**, the
+app would have to change, not the form:
 
 - fetch the forecast and warnings for the hiker’s own position only when the hiker asks for weather
   (opens the weather sheet), or after a prominent in-app disclosure the hiker accepts, as the User
   Data policy describes it. Taking forecasts from a provider bound by data processing terms to act
   on the developer’s instructions would also do for the forecast, but not for the National Weather
   Service’s warnings;
-- search Commons along a hike’s line only when the hiker asks, or after such a disclosure.
+- search Commons along a hike’s line only when the hiker asks, or after such a disclosure;
+- draw the OpenFreeMap and OpenStreetMap cards of Map Modes over a fixed place, or only once the
+  hiker has picked that map. This alone would make *approximate* location not shared.
 
 Rounding the position sent would not do it: rounded to an area of 3 km² or more, it becomes
 *approximate* location, still shared. These are options for the owner, not changes this record
@@ -300,7 +296,7 @@ Other data goes out through Android or Google services, not through OpenHikes’
 
 - **The device’s geocoder** (`android.location.Geocoder`) gets search text, with the bounds of the map on
   screen, and coordinates. It is a platform service, provided by Google Play services on phones that
-  have them, and it passes them to its own provider (§4). Each lookup follows an action of the hiker (section 5.7, judgment 7).
+  have them, and it passes them to its own provider (§4). Each lookup follows an action of the hiker (section 5.7, judgment 5).
 - **The Play In-App Review library** asks the Play Store app (§14).
 - **The Wearable Data Layer** carries messages between the phone and a nearby watch only, through
   Google Play services (§12, §17).
@@ -363,7 +359,7 @@ listing or the screenshots is aimed at children.
 
 ### 5.7 Data safety
 
-Google’s definitions decide each answer (section 12, *Data safety section*):
+Google’s definitions decide each answer (section 11, *Data safety section*):
 
 - “‘Collect’ means transmitting data from your app off a user’s device.”
 - Data “only processed locally on the user’s device and not sent off device does not need to be
@@ -381,13 +377,13 @@ Google’s definitions decide each answer (section 12, *Data safety section*):
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
-| Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §17 |
-| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §9, §12, §17 |
-| App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §12, §14, §17 |
+| Location → Approximate location | Yes | Yes | No | Optional | App functionality | Shared: the map tiles around the hiker, asked of OpenFreeMap and OpenStreetMap for their cards when Map Modes opens (section 4). Collected, not shared: map tile and grid-square coordinates sent to the developer, its processors, and the map providers the hiker picked. They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, Commons searched along a saved hike’s line, and Map Modes’ card tiles where one covers less than 3 km² (section 4, judgment 1). Also shared: the route of each hike written to Health Connect (judgment 4). Collected, not shared: positions sent on the hiker’s own action, the route of a trail sent to the watch, a hike the watch recorded and sent to the phone (judgment 3), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §12, §17 |
+| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 3). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 4), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §9, §12, §17 |
+| App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 6). | §12, §14, §17 |
 
 On the listing this reads: **data shared** — location, and health and fitness; **data collected**
-— location, health and fitness, and app activity. With the favorable Health Connect answer (judgment 6), health and fitness
+— location, health and fitness, and app activity. With the favorable Health Connect answer (judgment 4), health and fitness
 leaves *data shared*.
 
 **Security practices**
@@ -406,7 +402,7 @@ leaves *data shared*.
   they are what the app downloaded, kept on the phone, where the hiker deletes them in Settings or,
   for Auto-Save Tiles, with the hike.
   Google’s help pages do not quote what the listing shows for each answer; Google Play’s own data
-  safety pages for published apps, read on the same date, show “You can request that data be
+  safety pages for published apps (section 11) show “You can request that data be
   deleted” for Yes and “Data can’t be deleted” for No.
   - **If the logs go within 90 days, answer Yes.** The listing then shows “You can request that
     data be deleted”. Add the retention to the privacy policy in the same pull request, for
@@ -422,15 +418,18 @@ leaves *data shared*.
 
 **Judgments behind the table**
 
-1. **Precise location is shared; approximate location is not.** Section 4 sorts every host. The
-   developer’s own server is the first party. OpenFreeMap, OpenStreetMap, Overpass, Wikimedia’s area photos and every geocoder lookup follow
-   an action of the hiker. What is left is automatic and precise: the forecast for the hiker’s own
-   position (Open-Meteo, and the National Weather Service) and Commons searched along a saved
-   hike’s line. That makes precise location shared. Tile coordinates alone never reach a third
-   party without the hiker’s choice, so approximate location is not. (A tile at the zoom of a
-   trail map covers less than Google’s 3 km², so a map following the hiker also tells the tile
-   hosts a precise position. That changes no answer: precise location is already collected and
-   shared, and every tile host is the developer or the hiker’s choice.) The path squares fetched
+1. **Precise and approximate location are both shared.** Section 4 sorts every host. The
+   developer’s own server is the first party. The OpenFreeMap and OpenStreetMap maps, Overpass,
+   Wikimedia’s area photos and every geocoder lookup follow an action of the hiker. What is left is
+   automatic. The forecast for the hiker’s own position
+   (Open-Meteo, and the National Weather Service) and Commons searched along a saved hike’s line are
+   precise. The third flow is Map Modes’ cards: opening Map Modes with location allowed and a
+   position known asks OpenFreeMap for zoom 13 tiles and OpenStreetMap for zoom 14 tiles around the
+   hiker, whichever map is picked. Google draws the line at 3 km². A zoom 13 tile covers more below about 69° latitude,
+   which is approximate location; a zoom 14 tile covers more only below about 45°, and is precise
+   location beyond. (A tile at the zoom of a trail map covers less than 3 km², so a map following the
+   hiker also tells the tile hosts a precise position. That changes no answer: precise location is
+   already collected and shared.) The path squares fetched
    around the hiker while recording are zoom 12 tiles. At 45° latitude a square covers about 48 km²
    and is approximate location under Google’s definition. Near the poles, beyond about 80°
    latitude, a square can cover less than 3 km² and count as precise location. Each request names
@@ -448,22 +447,29 @@ leaves *data shared*.
    have no switch of their own. An installed offline download that covers the area can supply those
    squares without a request. Google calls data optional
    “where a user has control over its collection and can use the app without providing it”.
-3. **No purchase history.** The app sells nothing and asks Google Play about no purchase (#398).
-4. **No billing library.** The Play Billing Library, and the logs it uploaded, left the app with
-   OpenHikes Pro (#398).
-5. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
-   in both directions: the phone sends a recording’s figures and state (including when it ends),
-   trails, and whether its Auto-Pause switch is on, to the watch (§12), and the watch sends a hike
-   it recorded on its own, with every kept position, its times and its pause marks, to the phone
-   (§17). They go only to the hiker’s own nearby device, never to the developer
-   or a server. Google defines collection as transmitting data off the device, and its only
-   exemption for data that leaves it is end-to-end encryption, where “the encrypted data must not be
-   readable by any intermediary entity”, which a link relayed by Google Play services is not. So
-   the conservative answer counts it as collected. It is not shared: it reaches only another
-   install of OpenHikes, on the hiker’s own device. Counting it is what puts health and fitness
-   among the data collected on the listing; location and app activity are collected anyway. Not
-   counting it would rest on no sentence in Google’s pages.
-6. **Health Connect is shared (the safe answer).** Google counts an “on-device transfer to another
+3. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
+   in both directions. The phone sends the watch (§12):
+   - a recording’s figures and state, including when it ends, and the name of the trail it is on;
+   - trails: each one’s title, simplified route, pause breaks, length and junction turns;
+   - pictures of the map along a trail it sent, which show the map alone;
+   - whether its Auto-Pause and Junction Warnings switches are on, and the hiker’s distance unit.
+
+   The watch sends the phone:
+   - its asks for the phone’s reading, and presses of **Pause**, **Resume** and **Stop** (§12);
+   - which trails it keeps, and which map squares along them it still lacks (§12);
+   - a hike it recorded on its own, with every kept position, its times, its pause marks and the
+     name of the trail followed (§17).
+
+   The rest are receipts, requests and answers with identifiers, fingerprints and the phone app’s
+   version number, and nothing more of the hiker’s. All of it goes only to the hiker’s own nearby
+   device, never to the developer or a server. Google defines collection as transmitting data off
+   the device, and its only exemption for data that leaves it is end-to-end encryption, where “the
+   encrypted data must not be readable by any intermediary entity”, which a link relayed by Google
+   Play services is not. So the conservative answer counts it as collected. It is not shared: it
+   reaches only another install of OpenHikes, on the hiker’s own device. Counting it is what puts
+   health and fitness among the data collected on the listing; location and app activity are
+   collected anyway. Not counting it would rest on no sentence in Google’s pages.
+4. **Health Connect is shared (the safe answer).** Google counts an “on-device transfer to another
    app” as sharing “even if your app does not transmit the data off the user’s device”, unless it
    is made “based on a specific user-initiated action, where the user reasonably expects the data
    to be shared, or based on a prominent in-app disclosure and consent that meets the requirements
@@ -486,11 +492,11 @@ leaves *data shared*.
    - *The safe reading*, shared, costs one more category, health and fitness, in the listing’s
      *data shared* (location is there anyway, so the route adds nothing). Declaring a sharing that
      a reviewer might call exempt breaks no rule; leaving out one a reviewer calls sharing does.
-   - **Recommendation: shared.** Google’s Health Connect pages (section 12) say nothing on how a
+   - **Recommendation: shared.** Google’s Health Connect pages (section 11) say nothing on how a
      write is declared in Data safety. Asking the hiker in the app at the end of each recording, or
      a disclosure shown in normal use before the first write, would support not shared; neither
      exists today. Hikes recorded on the watch alone are never written (§9, §17).
-7. **Search text for the geocoder is not declared.** OpenHikes itself sends typed text nowhere: it
+5. **Search text for the geocoder is not declared.** OpenHikes itself sends typed text nowhere: it
    hands it to Android’s geocoder, a platform service that passes it to its provider (§4). Search
    Maps and Trail Maker’s stop search hand it over as the hiker types, after a pause of a fifth or a
    quarter of a second (`HomeSearchViewModel`, `TrailMakerViewModel`), to show the places found, and
@@ -506,7 +512,7 @@ leaves *data shared*.
    that moment. The safe answer, if the owner reads “specific user-initiated action” strictly as
    the press of the search key, is In-app search history, shared; sending text only on submit
    would remove the doubt.
-8. **The review card is declared.** Google’s Play Core data safety note says the In-App Review
+6. **The review card is declared.** Google’s Play Core data safety note says the In-App Review
    library collects the rating and review the user enters, and Google publishes the review. Under
    Other user-generated content, that costs nothing more on the label.
 
@@ -528,7 +534,8 @@ leaves *data shared*.
   A recording's crash-recovery file never leaves the phone: it sits in no-backup storage, excluded
   from cloud backup and device transfer, and is deleted once the hike is saved or the hiker
   discards it (§1).
-- **Search text** handed to the device’s geocoder (judgment 7).
+- **Search text** handed to the device’s geocoder (judgment 5).
+- **Purchase history.** The app sells nothing and has no billing library (section 6).
 - **Personal info, contacts, messages, calendar, audio, web browsing, device or other ids, crash
   logs.** Nothing of these is sent. OpenHikes has no crash reporting.
 - **IP address.** It reaches each host as part of any request, and OpenHikes does not use it to
@@ -538,11 +545,6 @@ leaves *data shared*.
   such as “Keep left at the fork in 50 m” and carry no user data.
 - **Widgets, launcher shortcuts and notifications** stay on the device (§13).
 - **The shared-link id** names a hike someone else shared, not data of the person opening it.
-
-**Agreement with the privacy policy.** Each row above matches the privacy policy sections it names,
-and the policy names every host in section 4 with what it is sent and when. Checking it for this
-record found no sentence that contradicts these answers, so the policy is unchanged. Answering Yes
-to the deletion question adds one sentence to it (above).
 
 ### 5.8 Government apps
 
@@ -608,11 +610,12 @@ first upload.
   accurate to a few meters, which gives its distance, elevation and pauses. A hike recorded on the
   watch goes to the phone app when the phone is in reach.
 - **Navigation.** Following a saved trail, on the phone or on a Wear OS watch: progress along it,
-  the warning when the hiker is about 150 m off it, and the spoken cue or wrist tap before each
-  junction. Also My Location, which follows the hiker and turns the map to their heading.
+  the phone’s warning when the hiker is about 150 m off it, and, with Junction Warnings on, the
+  spoken cue or wrist tap before the trail’s known junctions. Also My Location, which follows the
+  hiker and turns the map to their heading.
 - **Area specific actions** (Google’s “triggering an action when a user enters or leaves a
   specific area (geofencing)”). Background Trail Tracking: noticing the hiker is within about
-  150 m of the trail they last opened.
+  150 m of the trail they last opened with *Follow This Trail* on.
 
 Do not tick *Search nearby* or *Location tagging by user*. Google names both among the one-time
 uses for which an app targeting Android 17, as OpenHikes does, must use the location button
@@ -638,14 +641,20 @@ that asks for “Allow all the time” (§16).
 
 **Description:**
 
-> When the user turns on Background Trail Tracking in Settings (it is off by default), OpenHikes collects location data to notice when the user reaches the hiking trail they last opened, and to start following it once they set off along it, even when the app is closed or not in use. OpenHikes asks Android for occasional low-power location updates, and compares each one with that trail’s line on the device. If the user arrives within about 150 m of the trail after being seen well away from it, OpenHikes shows an ongoing “Near the trail” notification. It then uses GPS in a location foreground service for at most 15 minutes, and starts following the trail only if the user sets off along it on foot in that time. It stops at once if GPS places the user well away from the trail, or if the user taps Not Now on the notification. Following gives the user their progress, an alert when they leave the trail, a warning when they may finish after dark, and spoken directions before each junction. The locations used for this are not stored, not added to any hike, and never leave the device. There is no account or analytics, and no server receives these locations. The user can turn the feature off in Settings, or take back the permission, at any time. It needs notifications allowed, and does nothing without them.
+> When the user turns on Background Trail Tracking in Settings (off by default), OpenHikes collects location data to notice when they reach the hiking trail they last opened with Follow This Trail on, and to start following it once they set off along it, even when the app is closed or not in use. Android sends occasional low-power location updates. When one is within about 150 m of the trail, after the user was well away, a location foreground service shows “Near the trail” and uses GPS for up to 15 minutes to see whether they set off on foot. It stops if they are well away again or tap Not Now. The check compares these locations with the trail on the device, and does not store them or add them to a hike. Following uses GPS in the same service, shows progress in its notification, and alerts the user after two minutes about 150 m off the trail. With Junction Warnings turned on (off by default), it speaks directions before junctions the phone has trail data for. No location leaves the device until the user opens the app. From then on, even if they close it again during the walk, OpenHikes requests the forecast for the phone’s latest location and keeps the last one, with that location, on the device. Following also warns the user when they may finish after dark, by a time of dusk the phone can work out itself. Both alerts work with the app closed and are on by default. The user can turn this off in Settings or take back the permission at any time. It needs notifications allowed.
+
+**The app’s main purpose**, if the form asks: OpenHikes records hikes and guides hikers along the
+trails they saved, with maps that work offline.
 
 **Why it cannot wait until the app is open:** the feature exists to start trail guidance when the
 hiker reaches the trailhead, without their having to open the app or remember to start it.
 
 **The benefit to declare:** Google counts physical safety, perceived safety and health or fitness
-as significant benefits, and convenience as minimal. Following gives the hiker the off-trail and
-after-dark alerts and the junction cues from the first step, so the description names them.
+as significant benefits, and convenience as minimal. The benefit here is physical safety, and it
+rests on the off-trail and after-dark alerts, which *Hike Reminders* sends and which are on by
+default. Both work with the app closed, from the moment following starts, and need no forecast:
+without one, the phone works out dusk from the date and the position on the trail. The benefit does
+not rest on the spoken junction directions, because *Junction Warnings* is off by default.
 **Approval risk:** a reviewer may still read the feature as convenience. If Play refuses it, the
 fallback is a Play build without `ACCESS_BACKGROUND_LOCATION`, which the owner would decide.
 
@@ -696,7 +705,7 @@ One type covers both apps. Fill in one entry for each task:
 |---|---|---|---|
 | Recording a hike (phone) | Background Location Updates: Navigation (Google’s text is “active navigation or ride tracking”) | The user starts a recording. The service records the GPS track with the screen off until the user pauses or stops it, and shows elapsed time and distance in its notification. If Android ends the app’s process meanwhile and starts the service again shortly after, a recording that was running goes on under the same notification, and one that cannot go on is told of in a notification. | The hike’s track, distance and elevation would have gaps or be lost. A hike happens in real time, so it cannot be recorded later. |
 | Recording a hike (watch) | Background Location Updates: Navigation | The user taps **Start hike** on the Wear OS watch, with or without the phone nearby. The service records the watch’s GPS track with the screen off, under an ongoing activity and its notification, until the user pauses or stops it, or switches off Location on the watch, which pauses it. With Auto-Pause on in the phone app’s settings, as it is by default, the hike pauses itself when the user stands still for five minutes, and the service goes on reading the position under the same notification, which says so, to resume the hike when they walk on. A pause by the user ends the service’s use of location until they resume. The hike is kept on the watch and handed to the phone app when the phone is in reach. | The hike’s track, distance and elevation would have gaps or be lost, as on the phone. |
-| Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. The service shows progress, warns when the user leaves the trail or may finish after dark, and gives a cue before each junction. On the phone, if Android ends the app’s process and starts the service again, following goes on under the same notification, or a notification says that it stopped. | The user would lose their progress and the off-trail and junction guidance mid-hike. |
+| Following a trail (phone and watch) | Background Location Updates: Navigation | The user starts following a saved trail, on the phone or on a Wear OS watch. On the phone, Background Trail Tracking can also start it, as the user sets off along the trail they arrived at. The service shows progress and, on the phone, warns when the user leaves the trail or may finish after dark. With Junction Warnings on in the phone app’s settings (it is off by default), it gives a cue before the trail’s known junctions, spoken on the phone and a tap on the wrist on the watch. On the phone, if Android ends the app’s process and starts the service again, following goes on under the same notification, or a notification says that it stopped. | The user would lose live progress, the phone’s off-trail warning and, with Junction Warnings on, the junction cues mid-hike. |
 | Background Trail Tracking’s arrival check (phone) | Geofencing | After the user turned on Background Trail Tracking and arrived at their trail, GPS runs for at most 15 minutes, under a “Near the trail” notification with Not Now, to see whether they set off along it. | Following would not start, and the user would have to start it themselves. |
 
 **Approval risk:** Google allows a location foreground service as the continuation of a
@@ -718,17 +727,12 @@ it on, and that a notification with Not Now shows for the whole time it runs.
 ## 6. Price, monetization and the data sources’ terms
 
 OpenHikes for Android is free: no subscription, no in-app purchase, no paid feature, and no ads,
-by the owner’s decision in #398 (the issue: “remove Stadia and thunderforest both from the app
-and the paid gate Open-Meteo should be fine the free app part uses that api only no paid gate”;
-its comment: “yeah lets remove the paid gate entirely”). The Console needs no product, no
-payments profile and no subscription, and the release manifest holds no billing permission.
+by the owner’s decision in #398, and its terms say so (`docs/terms.md` §3). The Console needs no
+product and no payments profile, and the release manifest holds no billing permission.
 
-- **Open-Meteo** stays the forecast source. Its terms allow the free API only “for
-  non-commercial purposes” and list “Websites or apps that have subscriptions or display
-  advertisements” as commercial (section 12); the app has neither.
-- **Stadia Maps and Thunderforest** are no longer used: their styles were sold only in Pro, and
-  their keys, plans and caching questions went with it.
-- **Terms** (`docs/terms.md` §3) say the app is free.
+Open-Meteo’s terms allow its free API only “for non-commercial purposes”, and list “Websites or
+apps that have subscriptions or display advertisements” as commercial (section 11). The app has
+neither; adding one would make its use commercial.
 
 ## 7. Find Photos of This Hike and the photo permissions policy
 
@@ -750,7 +754,8 @@ and [Google Play’s photo and video permissions policy](https://support.google.
 - **Review:** Google asks for a closed-testing release of the watch before it reviews it.
 - **Listing (WO-G2):**
   - list the watch’s main features (recording a hike by itself, showing and controlling the
-    phone’s recording, following a trail) and mention the tile;
+    phone’s recording, following a trail on its map) and mention the tile and the watch face
+    complication;
   - do not say “Android Wear”;
   - Google’s packaging page still lists not mentioning “Wear OS” as a common rejection, so the
     description names it.
@@ -764,8 +769,8 @@ and [Google Play’s photo and video permissions policy](https://support.google.
   - The watch app has no paid features, so WO-G8 does not apply.
 - **What is declared:** the watch’s location permissions and its two `location` foreground
   services, recording and following, are in sections 5.12.1 and 5.12.4; its recording in the
-  Health apps form (section 5.10); and its link with the phone, including the hikes it hands over,
-  in Data safety (section 5.7, judgment 5).
+  Health apps form (section 5.10); and its link with the phone, including the hikes it hands over
+  (judgment 3), and what its complication hands a watch face, in Data safety (section 5.7).
 
 ## 9. Store listing (proposal)
 
@@ -800,7 +805,7 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (2,804 of 4,000 characters, leaving room for languages that run longer
+**Full description** (2,956 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
@@ -813,7 +818,7 @@ Offline maps
 
 Record and follow
 • Record with the screen off, with Auto-Pause and crash recovery, and see it in a notification, a Live Update on Android 16 and later, and your widgets.
-• Follow any saved hike with your progress, the time left, and a reminder when you leave the trail or may finish after dark. Spoken junction warnings say which way to go.
+• Follow any saved hike with your progress, the time left, and a reminder when you leave the trail or may finish after dark. Turn on Junction Warnings to hear which way to go.
 • Background Trail Tracking, off until you turn it on in Settings: OpenHikes collects location data to notice when you reach the trail you last opened and to start following it once you set off, even when the app is closed or not in use. The locations it checks stay on your phone and are never sent anywhere.
 
 Plan and edit
@@ -832,7 +837,8 @@ Maps
 
 Wear OS
 • Record a hike on your watch, with or without your phone; it goes to your phone when it’s in reach.
-• See and control your phone’s recording from a tile, and follow a trail with a tap on your wrist before each junction.
+• See and control your phone’s recording from a tile, and add the OpenHikes complication to your watch face to see how far you’ve hiked.
+• Send a trail to your watch and follow it on its map, with a tap on the wrist before junctions if you turn on Junction Warnings.
 
 And more
 • Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.
@@ -896,12 +902,7 @@ large round Wear OS emulator, with no device mask:
 | 4 | The phone’s recording, on the watch | `PhoneRecordingScreenScreenshotTestKt` |
 | 5 | The tile | `PhoneRecordingTileScreenshotTestKt` |
 
-## 11. Changes waiting in open pull requests
-
-This record describes `main`. No sentence in it waits on an open pull request; a pull request that
-changes what it states updates it.
-
-## 12. Google pages read
+## 11. Google pages read
 
 All pages were read on **December 19, 2026**.
 
@@ -917,7 +918,7 @@ All pages were read on **December 19, 2026**.
 | [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) | Section 7 |
 | [Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291), [health-related permissions](https://support.google.com/googleplay/android-developer/answer/13996367), [Health Connect uses](https://support.google.com/googleplay/android-developer/answer/12991134) | Section 5.10 |
 | [Declare Health Connect access](https://developer.android.com/health-and-fitness/guides/health-connect/publish/declare-access) | Section 5.10 |
-| [In-App Review: data safety](https://developer.android.com/guide/playcore/in-app-review) | Data safety judgment 8 |
+| [In-App Review: data safety](https://developer.android.com/guide/playcore/in-app-review) | Data safety judgment 6 |
 | [Content ratings](https://support.google.com/googleplay/android-developer/answer/9898843), [rating questionnaire](https://support.google.com/googleplay/android-developer/answer/188189), [ESRB ratings guide](https://www.esrb.org/ratings-guide/) | Section 5.4 |
 | [Target audience and content](https://support.google.com/googleplay/android-developer/answer/9867159) | Section 5.5 |
 | [Prepare your app for review](https://support.google.com/googleplay/android-developer/answer/9859455) | The App content forms and their order |
@@ -928,11 +929,9 @@ All pages were read on **December 19, 2026**.
 | [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality), [packaging Wear OS apps](https://developer.android.com/training/wearables/packaging) | Section 8 |
 
 The providers’ terms, read on the same day: whether the map providers are the developer’s service
-providers (sections 4 and 5.7), and what their free services allow (sections 2.1 and 6):
+providers (sections 4 and 5.7), and what their free services allow (section 6):
 
 | Page | What it says |
 |---|---|
 | [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) | “Do not use a library default User-Agent”; “Traffic that uses these defaults will be blocked because we cannot identify or contact the actual application” (section 4). |
 | [Open-Meteo terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing) | “You may only use the free API services for non-commercial purposes”, and “Websites or apps that have subscriptions or display advertisements” are listed as commercial use. The app calls only the free forecast endpoint (`HttpOpenMeteoWeatherDataSource`, `api.open-meteo.com/v1/forecast`), and has no subscription or advertising (section 6). |
-
-With nothing sold, #368’s question about the other free sources’ terms no longer turns on Pro.
