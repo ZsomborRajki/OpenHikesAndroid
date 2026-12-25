@@ -1,6 +1,7 @@
 package app.openhikes.wear.complication
 
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchGlance
 import app.openhikes.core.model.WatchGlanceOrder
 import app.openhikes.core.model.WatchGlancePhase
@@ -8,6 +9,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.tile.PhoneRecordingTileContent.Companion.needsHiker
@@ -19,13 +21,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The [WatchGlance] of what goes on right now, read from the same three states the watch's app and
- * its tile draw: the watch's own recording, the phone's, and the trail followed on the watch.
+ * The [WatchGlance] of what goes on right now, read from the same three states the watch's app
+ * draws, in the unit it draws them in: the watch's own recording, the phone's, and the trail followed
+ * on the watch, which the tile leaves out.
  */
 class WatchGlances(
     private val repository: PhoneRecordingRepository,
     private val watchRecording: StateFlow<WatchRecordingState>,
     private val following: StateFlow<TrailFollowState?>,
+    private val units: WatchDistanceUnitSource,
     private val clock: HikeClock
 ) {
     @Inject
@@ -33,22 +37,24 @@ class WatchGlances(
         repository: PhoneRecordingRepository,
         recorder: WatchRecorder,
         follow: TrailFollowController,
+        units: WatchDistanceUnitSource,
         clock: HikeClock
-    ) : this(repository, recorder.state, follow.state, clock)
+    ) : this(repository, recorder.state, follow.state, units, clock)
 
     /** Something [current] is made of changed, or might have. */
-    val changes: Flow<Unit> = combine(repository.state, watchRecording, following) { _, _, _ -> }
+    val changes: Flow<Unit> = combine(repository.state, watchRecording, following, units.unit) { _, _, _, _ -> }
 
-    /** `null` until this process has read the journal: a hike may be in it. */
+    /** `null` until this process has read the journal, which a hike may be in, and the unit it kept. */
     fun current(): WatchGlance? {
         val watch = watchRecording.value
-        if (watch == WatchRecordingState.Loading) return null
+        val unit = units.unit.value
+        if (watch == WatchRecordingState.Loading || unit == null) return null
         return WatchGlanceOrder.first(
-            watchRecording = (watch as? WatchRecordingState.Active)?.let(::glance),
-            phoneRecording = phoneGlance(),
+            watchRecording = (watch as? WatchRecordingState.Active)?.let { glance(it, unit) },
+            phoneRecording = phoneGlance(unit),
             // The end of the trail ends the follow, though its screen stays until the hiker closes it.
-            watchFollow = following.value?.takeUnless { it.reading.hasReachedEnd }?.let(::glance),
-            waitingHike = watch.takeIf { it.needsHiker }?.let(::waitingGlance)
+            watchFollow = following.value?.takeUnless { it.reading.hasReachedEnd }?.let { glance(it, unit) },
+            waitingHike = watch.takeIf { it.needsHiker }?.let { waitingGlance(it, unit) }
         ) ?: WatchGlance.Idle
     }
 
@@ -64,6 +70,7 @@ class WatchGlances(
      */
     suspend fun settled(): WatchGlance {
         withTimeoutOrNull(ANSWER_MILLIS) {
+            units.settled()
             val watch = watchRecording.first { it != WatchRecordingState.Loading }
             val isPhoneUnknown = repository.state.value.display == WatchPhoneRecordingDisplay.Checking
             if (isPhoneUnknown && watch !is WatchRecordingState.Active) {
@@ -76,7 +83,7 @@ class WatchGlances(
         return current() ?: WatchGlance.Idle
     }
 
-    private fun glance(active: WatchRecordingState.Active): WatchGlance {
+    private fun glance(active: WatchRecordingState.Active, unit: DistanceUnit): WatchGlance {
         val phase = when {
             active.isAutoPaused -> WatchGlancePhase.AUTO_PAUSED
             active.isPaused -> WatchGlancePhase.PAUSED
@@ -87,13 +94,13 @@ class WatchGlances(
             phase = phase,
             elapsedMillis = active.clock.activeMillisAt(clock.nowEpochMillis()),
             distanceMeters = active.distanceMeters,
-            distanceUnit = active.distanceUnit,
+            distanceUnit = unit,
             validForMillis = WatchGlance.ownValidForMillis(phase)
         )
     }
 
     /** The phone's hike, for as long as its last reading is believed. Paused is paused, as on the tile. */
-    private fun phoneGlance(): WatchGlance? {
+    private fun phoneGlance(unit: DistanceUnit): WatchGlance? {
         val now = clock.monotonicMillis()
         val phone = repository.state.value.expiredAt(now).display as? WatchPhoneRecordingDisplay.Active ?: return null
         return WatchGlance.Recording(
@@ -101,23 +108,21 @@ class WatchGlances(
             phase = if (phone.isPaused) WatchGlancePhase.PAUSED else WatchGlancePhase.RECORDING,
             elapsedMillis = (phone.held.elapsedSecondsAt(now) * MILLIS_PER_SECOND).toLong(),
             distanceMeters = phone.recording.distanceMeters,
-            distanceUnit = phone.recording.distanceUnit,
+            distanceUnit = unit,
             validForMillis = phone.held.millisUntilExpiryAt(now)
         )
     }
 
-    private fun glance(follow: TrailFollowState): WatchGlance = WatchGlance.Following(
+    private fun glance(follow: TrailFollowState, unit: DistanceUnit): WatchGlance = WatchGlance.Following(
         hikeId = follow.hikeId,
         metersLeft = follow.reading.metersLeft,
         coveredFraction = follow.reading.coveredFraction,
-        distanceUnit = follow.distanceUnit
+        distanceUnit = unit
     )
 
-    private fun waitingGlance(watch: WatchRecordingState): WatchGlance = when (watch) {
-        is WatchRecordingState.Interrupted ->
-            WatchGlance.Waiting(isUnsaved = false, watch.distanceMeters, watch.distanceUnit)
-        is WatchRecordingState.Unsaved ->
-            WatchGlance.Waiting(isUnsaved = true, watch.distanceMeters, watch.distanceUnit)
+    private fun waitingGlance(watch: WatchRecordingState, unit: DistanceUnit): WatchGlance = when (watch) {
+        is WatchRecordingState.Interrupted -> WatchGlance.Waiting(isUnsaved = false, watch.distanceMeters, unit)
+        is WatchRecordingState.Unsaved -> WatchGlance.Waiting(isUnsaved = true, watch.distanceMeters, unit)
         else -> WatchGlance.Waiting(isUnsaved = false)
     }
 

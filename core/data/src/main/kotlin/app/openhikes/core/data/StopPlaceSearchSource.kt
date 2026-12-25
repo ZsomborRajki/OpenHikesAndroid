@@ -2,7 +2,7 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.location.Address
-import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.common.GeocodedAddress
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.CommunityMapRegion
@@ -29,6 +29,10 @@ interface StopPlaceSearchSource {
      */
     suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer
 
+    /**
+     * What stands at [coordinate], with its town, or `null` when the geocoder knows only the area or
+     * answers about somewhere else; see [GeocodedAddress.nameWithTown].
+     */
     suspend fun reverseName(coordinate: GeoCoordinate): String?
 
     suspend fun reverseAddress(coordinate: GeoCoordinate): String?
@@ -121,22 +125,8 @@ internal class AndroidStopPlaceSearchSource internal constructor(
                 return null
             }
         }
-        val street = address.thoroughfare?.takeIf { it.isNotBlank() }
-        val feature = address.featureName?.takeIf { it.isNotBlank() && it != address.postalCode }
-        val locality = address.locality?.takeIf { it.isNotBlank() }
-        val raw = when {
-            feature != null && street != null && feature != street ->
-                joinWithLocality("$feature $street", locality)
-            street != null -> joinWithLocality(street, locality)
-            feature != null && feature != locality && feature != address.adminArea ->
-                joinWithLocality(feature, locality)
-            else -> null
-        }
-        return HikeTitle.bounded(raw)
+        return address.toGeocodedAddress().nameWithTown()
     }
-
-    private fun joinWithLocality(place: String, locality: String?): String =
-        if (!locality.isNullOrBlank() && locality != place) "$place, $locality" else place
 
     private companion object {
         const val MAX_SEARCH_RESULTS = 8

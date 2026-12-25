@@ -16,17 +16,20 @@ import app.openhikes.watch.WatchSettingsLink
 import app.openhikes.watch.WatchTrailLink
 import app.openhikes.watch.WatchWalkReceiver
 import app.openhikes.widget.TrailStatsWidgetPreviews
+import app.openhikes.widget.TrailWidgetLostRedraws
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
 /**
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
- * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
+ * Hilt-backed WorkManager, which a phone with no storage left refuses without ending the app
+ * ([keepRunningOnFullStorage]), the paired watch's recording mirror, the hikes recorded on the watch,
  * *Background Trail Tracking*, which a process started by a background location delivery or a
  * reboot needs running first, the weather's view of the hike under way, which outlives the screens
- * ([HikeWeatherSync]), the notice of a hike that stopped by itself ([InterruptedHikeNotice]), and the
- * deletion of stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait
+ * ([HikeWeatherSync]), the notice of a hike that stopped by itself ([InterruptedHikeNotice]), the
+ * drawing of widgets whose queued redraw was lost ([TrailWidgetLostRedraws]), and the deletion of
+ * stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait
  * in their own coroutine for the library to say whether it opened
  * ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these starts does not
  * matter.
@@ -75,6 +78,9 @@ class OpenHikesApplication :
     lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
 
     @Inject
+    lateinit var trailWidgetLostRedraws: TrailWidgetLostRedraws
+
+    @Inject
     lateinit var retiredDataStoreFiles: RetiredDataStoreFiles
 
     override fun onCreate() {
@@ -90,6 +96,7 @@ class OpenHikesApplication :
         hikeWeatherSync.start()
         interruptedHikeNotice.start()
         trailStatsWidgetPreviews.start()
+        trailWidgetLostRedraws.start()
         retiredDataStoreFiles.start()
     }
 
@@ -111,5 +118,6 @@ class OpenHikesApplication :
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
+            .keepRunningOnFullStorage()
             .build()
 }

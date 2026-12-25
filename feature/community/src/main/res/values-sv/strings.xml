@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Vandrar</string>
     <string name="community_outage_offline_title">Du är offline</string>
     <string name="community_outage_offline_suggestion">Anslut till internet eller hämta landet under Offlinekartor.</string>
+    <string name="community_outage_data_saver_title">Databesparing är på</string>
+    <string name="community_outage_data_saver_suggestion">Stäng av Databesparing eller anslut till Wi-Fi och försök sedan igen.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap är överbelastat just nu</string>
     <string name="community_outage_rate_limited_suggestion">Vänta en stund och sök sedan i området igen.</string>
     <string name="community_outage_unavailable_title">Det gick inte att läsa in communitylederna</string>

@@ -273,6 +273,7 @@
     <string name="place_filter_save_failed_single">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="place_filter_save_failed_multiple">Změny se nepodařilo uložit. Zkuste to znovu.</string>
     <string name="place_share_failed">Toto místo se nepodařilo sdílet.</string>
+    <string name="place_search_data_saver">Spořič dat je zapnutý. Chcete-li vyhledat místa, vypněte Spořič dat.</string>
     <string name="place_filter_save_dismiss">Zavřít</string>
     <string name="place_filter_save_try_again">Zkusit znovu</string>
     <string name="community_listing_route_not_loaded">Trasa nebyla načtena</string>
@@ -290,4 +291,5 @@
     <string name="route_shape_loop">Okruh</string>
     <string name="route_shape_out_and_back">Tam a zpět</string>
     <string name="route_shape_point_to_point">Z bodu do bodu</string>
+    <string name="library_unavailable_notice">Uložené túry se nepodařilo otevřít. Uložené túry zůstaly nedotčené.</string>
 </resources>

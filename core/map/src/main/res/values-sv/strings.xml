@@ -9,6 +9,7 @@
     <string name="route_edit_handle_move_backward">Flytta bakåt längs rutten</string>
     <string name="trail_draft_dropped_pin_description">Släppt kartnål</string>
     <string name="trail_draft_stop_pin_open_action">Visa information om stoppet</string>
+    <string name="trail_photo_pin_close_action">Stäng bilden</string>
     <string name="trail_place_placeholder_description">Den nya platsens läge</string>
     <string name="map_walk_time_left">%1$s kvar</string>
 </resources>

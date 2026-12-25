@@ -130,9 +130,18 @@ object CommonsTrailPhotos {
         CommunitySearchArea(center = area.center, radiusMeters = area.radiusMeters)
     }
 
-    fun placed(candidates: List<CommonsPhotoCandidate>, profile: RouteProfile): List<Placed> {
+    /**
+     * The [candidates] the route passes, each once, pinned onto it. Each is projected onto the whole
+     * route, so [checkActive] is called before each and can end the work by throwing.
+     */
+    fun placed(
+        candidates: List<CommonsPhotoCandidate>,
+        profile: RouteProfile,
+        checkActive: () -> Unit = {}
+    ): List<Placed> {
         val seen = HashSet<Int>(candidates.size)
         return candidates.mapNotNull { candidate ->
+            checkActive()
             if (!seen.add(candidate.pageId)) {
                 null
             } else {

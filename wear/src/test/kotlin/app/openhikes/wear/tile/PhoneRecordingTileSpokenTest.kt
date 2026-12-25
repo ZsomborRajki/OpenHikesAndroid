@@ -156,7 +156,12 @@ class PhoneRecordingTileSpokenTest {
     fun aNameIsReadWholeWithItsBreaksFlattened() {
         val walk = TileState.watchWalk(isPaused = false).copy(trailName = "Kienberg\nRidge\u00AD\u200BTrail 🌲")
 
-        val content = PhoneRecordingTileContent.fromWatch(resources(Locale.US), walk, nowEpochMillis = NOW_EPOCH_MILLIS)
+        val content = PhoneRecordingTileContent.fromWatch(
+            resources(Locale.US),
+            walk,
+            DistanceUnit.IMPERIAL,
+            nowEpochMillis = NOW_EPOCH_MILLIS
+        )
 
         assertThat(content.spoken).endsWith(", Kienberg RidgeTrail 🌲")
     }
@@ -200,10 +205,11 @@ class PhoneRecordingTileSpokenTest {
 
         fun content(resources: Resources): PhoneRecordingTileContent = when (this) {
             PHONE_RECORDING -> phone(resources, phoneHike(WatchPhoneRecordingState.RECORDING))
-            // In the phone's miles: the unit drawn and read is the one the phone sends.
+            // In miles: the unit drawn and read is the one asked for, not the reading's own.
             PHONE_PAUSED -> phone(
                 resources,
-                phoneHike(WatchPhoneRecordingState.PAUSED, stale = true, unit = DistanceUnit.IMPERIAL)
+                phoneHike(WatchPhoneRecordingState.PAUSED, stale = true),
+                DistanceUnit.IMPERIAL
             )
             PHONE_PRESS_WAITING -> phoneHike(WatchPhoneRecordingState.RECORDING).let { state ->
                 val (wait, _) = checkNotNull(
@@ -216,9 +222,9 @@ class PhoneRecordingTileSpokenTest {
                 phoneHike(WatchPhoneRecordingState.RECORDING)
                     .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.FINISH_ON_PHONE))
             )
-            PHONE_CHECKING -> phone(resources, WatchPhoneLinkState().checking())
+            PHONE_CHECKING -> phone(resources, WatchPhoneLinkState().checking(0L))
             PHONE_OUT_OF_REACH -> phone(resources, WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH))
-            PHONE_NOT_RECORDING -> phone(resources, WatchPhoneLinkState().checking().silent())
+            PHONE_NOT_RECORDING -> phone(resources, WatchPhoneLinkState().checking(0L).silent(0L))
             PHONE_KEPT -> phone(
                 resources,
                 phoneHike(WatchPhoneRecordingState.IDLE)
@@ -227,22 +233,30 @@ class PhoneRecordingTileSpokenTest {
             WATCH_RECORDING -> PhoneRecordingTileContent.fromWatch(
                 resources,
                 watchWalk(isPaused = false),
+                DistanceUnit.IMPERIAL,
                 NOW_EPOCH_MILLIS
             )
             WATCH_PAUSED, WATCH_AUTO_PAUSED -> PhoneRecordingTileContent.fromWatch(
                 resources,
                 watchWalk(isPaused = true).copy(isAutoPaused = this == WATCH_AUTO_PAUSED),
+                DistanceUnit.IMPERIAL,
                 NOW_EPOCH_MILLIS
             )
             WATCH_INTERRUPTED -> PhoneRecordingTileContent.waitingOnHiker(
                 resources,
-                WatchRecordingState.Interrupted(METERS, DistanceUnit.METRIC, stoppedAtEpochMillis = 0L)
+                WatchRecordingState.Interrupted(METERS, stoppedAtEpochMillis = 0L),
+                DistanceUnit.METRIC
             )
             WATCH_UNSAVED -> PhoneRecordingTileContent.waitingOnHiker(
                 resources,
-                WatchRecordingState.Unsaved(METERS, DistanceUnit.METRIC)
+                WatchRecordingState.Unsaved(METERS),
+                DistanceUnit.METRIC
             )
-            WATCH_UNREADABLE -> PhoneRecordingTileContent.waitingOnHiker(resources, WatchRecordingState.Unreadable())
+            WATCH_UNREADABLE -> PhoneRecordingTileContent.waitingOnHiker(
+                resources,
+                WatchRecordingState.Unreadable(),
+                DistanceUnit.METRIC
+            )
         }
 
         /** The trail's name as TalkBack must read it, or `null` where the state shows none. */
@@ -281,25 +295,24 @@ class PhoneRecordingTileSpokenTest {
         }
 
         companion object {
-            fun phone(resources: Resources, state: WatchPhoneLinkState) =
-                PhoneRecordingTileContent.from(resources, state, nowMonotonicMillis = 0L)
+            fun phone(
+                resources: Resources,
+                state: WatchPhoneLinkState,
+                distanceUnit: DistanceUnit = DistanceUnit.METRIC
+            ) = PhoneRecordingTileContent.from(resources, state, distanceUnit, nowMonotonicMillis = 0L)
 
-            fun phoneHike(
-                state: WatchPhoneRecordingState,
-                stale: Boolean = false,
-                unit: DistanceUnit = DistanceUnit.METRIC
-            ): WatchPhoneLinkState = WatchPhoneLinkState().received(
-                WatchPhoneRecording(
-                    state = state,
-                    elapsedSeconds = ELAPSED_SECONDS,
-                    distanceMeters = METERS,
-                    distanceUnit = unit,
-                    trailName = LONG_NAME,
-                    isTrailNameStale = stale,
-                    updatedAtEpochMillis = 1L
-                ),
-                atMonotonicMillis = 0L
-            )
+            fun phoneHike(state: WatchPhoneRecordingState, stale: Boolean = false): WatchPhoneLinkState =
+                WatchPhoneLinkState().received(
+                    WatchPhoneRecording(
+                        state = state,
+                        elapsedSeconds = ELAPSED_SECONDS,
+                        distanceMeters = METERS,
+                        trailName = LONG_NAME,
+                        isTrailNameStale = stale,
+                        updatedAtEpochMillis = 1L
+                    ),
+                    atMonotonicMillis = 0L
+                )
 
             fun watchWalk(isPaused: Boolean) = WatchRecordingState.Active(
                 walkId = "walk-1",
@@ -309,7 +322,6 @@ class PhoneRecordingTileSpokenTest {
                     isRunning = !isPaused
                 ),
                 distanceMeters = METERS,
-                distanceUnit = DistanceUnit.IMPERIAL,
                 trailName = LONG_NAME,
                 hasFix = true
             )

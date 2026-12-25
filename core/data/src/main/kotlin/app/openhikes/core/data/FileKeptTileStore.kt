@@ -12,6 +12,10 @@ import app.openhikes.core.model.KeptTileUsage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.DirectoryIteratorException
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
@@ -41,6 +45,12 @@ import kotlinx.coroutines.withContext
  * with the hike library itself, so a launch that could not open the library leaves every kept tile
  * of the OpenHikes map alone, and the sweep needs nothing of the library.
  *
+ * A claim file that cannot be read, or their folder, is not an empty one: the tiles it names are not
+ * known, so no tile can be called unclaimed. Such a launch sweeps nothing, and a tile the last hike
+ * known to claim it lets go of leaves [usage] but stays on disk, for the next launch that reads every
+ * claim to sweep. The file is only appended to, never rewritten, and it goes when the hiker deletes
+ * its hike or its tiles. If every claim is known after that, the sweep runs at once.
+ *
  * What a hike let go of this launch is remembered in memory only: a deleted hike cannot come back
  * in the same launch except through [readmit], and offers queued before the release die with the
  * process.
@@ -50,7 +60,8 @@ class FileKeptTileStore(
     private val root: File,
     private val ioDispatcher: CoroutineDispatcher,
     private val freeBytes: (File) -> Long = ::usableBytes,
-    tileCap: Int = KeptTileRules.TILE_CAP_PER_HIKE
+    tileCap: Int = KeptTileRules.TILE_CAP_PER_HIKE,
+    private val readClaimLines: (File) -> List<String> = { it.readLines() }
 ) : KeptTileStore {
     private val mutex = Mutex()
     private val claims = KeptTileClaims(tileCap)
@@ -61,6 +72,12 @@ class FileKeptTileStore(
     private val fences = ConcurrentHashMap<HikeId, KeptTileCorridor>()
     private val bytesBySource = HashMap<KeptTileSource, Long>()
     private val bytesByHike = HashMap<HikeId, Long>()
+
+    /** Hikes whose claim file could not be read: what [claims] holds of theirs is not all of it. */
+    private val unreadHikes = HashSet<HikeId>()
+
+    /** Whether the folder of claim files could not be read, so any hike may claim any tile. */
+    private var isClaimsFolderUnread = false
     private var isLoaded = false
     private val usageState = MutableStateFlow(KeptTileUsage())
 
@@ -122,6 +139,8 @@ class FileKeptTileStore(
         val orphaned = claims.release(hikeId)
         forgetHikeBytes(hikeId, held)
         deleteTiles(orphaned)
+        // Which tiles an unread file named is not known, only that no other hike claims them.
+        if (unreadHikes.remove(hikeId)) sweepUnclaimedTiles()
         publish()
         Result.success(Unit)
     }
@@ -129,6 +148,10 @@ class FileKeptTileStore(
     override suspend fun releaseOutside(hikeId: HikeId, corridor: KeptTileCorridor): Result<Unit> = withLoaded {
         // Whatever was queued for the old line before this, outside the new one, is refused from now.
         if (hikeId !in released) fences[hikeId] = corridor
+        // Rewriting a file that was not read would lose every claim in it.
+        if (isUnread(hikeId)) {
+            return@withLoaded Result.failure(IOException("The kept-tile claims of ${hikeId.value} were not read"))
+        }
         val held = claims.claimsOf(hikeId)
         val leaving = held.filterTo(LinkedHashSet()) { !corridor.contains(it) }
         if (leaving.isEmpty()) return@withLoaded Result.success(Unit)
@@ -148,6 +171,8 @@ class FileKeptTileStore(
         sizes.clear()
         bytesBySource.clear()
         bytesByHike.clear()
+        unreadHikes.clear()
+        isClaimsFolderUnread = false
         val cleared = claimsCleared && tilesCleared
         // What could not be deleted is read back, so the amount shown is what is really left.
         if (!cleared) readFromDisk()
@@ -187,10 +212,12 @@ class FileKeptTileStore(
 
     private fun appendClaim(hikeId: HikeId, key: KeptTileKey, wroteTile: Boolean): KeepTileOutcome {
         val file = claimFileOf(hikeId) ?: return KeepTileOutcome.FAILED
+        // An unread file may end in a crash's half line, which this one must not run on from.
+        val line = if (isUnread(hikeId)) "\n${claimLine(key)}" else claimLine(key)
         return try {
             file.parentFile?.mkdirs()
             FileOutputStream(file, true).use { out ->
-                out.write(claimLine(key).toByteArray())
+                out.write(line.toByteArray())
                 out.fd.sync()
             }
             claims.claim(hikeId, key)
@@ -221,25 +248,46 @@ class FileKeptTileStore(
         if (remaining > 0L && claims.claimCount(hikeId) > 0) bytesByHike[hikeId] = remaining else bytesByHike -= hikeId
     }
 
-    /** Deletes tiles no hike claims. One that will not go is swept by the next load. */
+    /**
+     * Deletes tiles no hike claims. One that will not go, or that a claim not read may name, is left
+     * to the next sweep.
+     */
     private fun deleteTiles(keys: Set<KeptTileKey>) {
         for (key in keys) {
-            tileFile(key).delete()
+            if (isEveryClaimKnown()) tileFile(key).delete()
             val size = sizes.remove(key) ?: continue
             bytesBySource.merge(key.source, -size, Long::plus)
             if ((bytesBySource[key.source] ?: 0L) <= 0L) bytesBySource -= key.source
         }
     }
 
+    private fun isUnread(hikeId: HikeId): Boolean = isClaimsFolderUnread || hikeId in unreadHikes
+
+    private fun isEveryClaimKnown(): Boolean = !isClaimsFolderUnread && unreadHikes.isEmpty()
+
     private fun readFromDisk() {
-        claimsDir.listFiles().orEmpty().forEach(::readClaimFile)
+        val files = listClaimFiles()
+        isClaimsFolderUnread = files == null
+        files.orEmpty().forEach(::readClaimFile)
         sweepUnclaimedTiles()
+    }
+
+    /** Every claim file, none when nothing made their folder yet, or `null` when it cannot be read. */
+    private fun listClaimFiles(): List<File>? = try {
+        Files.newDirectoryStream(claimsDir.toPath()).use { files -> files.map(Path::toFile) }
+    } catch (_: NoSuchFileException) {
+        emptyList()
+    } catch (_: IOException) {
+        null
+    } catch (_: DirectoryIteratorException) {
+        null // The folder opened, and reading on in it failed.
     }
 
     /**
      * One hike's claims. A file no hike can be read from (a crash's temporary file, a name that
-     * does not decode) is deleted; one that cannot be read now is left for the next launch. Lines
-     * that name no tile (a crash's half line, a map no longer kept) are dropped from the file.
+     * does not decode) is deleted; one that cannot be read now is left for the next launch, its hike
+     * in [unreadHikes]. Lines that name no tile (a crash's half line, a map no longer kept) are
+     * dropped from the file.
      */
     private fun readClaimFile(file: File) {
         val hikeId = file.name.takeIf { it.endsWith(CLAIMS_SUFFIX) }?.let { hikeIdOf(it.removeSuffix(CLAIMS_SUFFIX)) }
@@ -247,8 +295,9 @@ class FileKeptTileStore(
             file.delete()
         } else {
             val lines = try {
-                file.readLines()
+                readClaimLines(file)
             } catch (_: IOException) {
+                unreadHikes += hikeId
                 emptyList()
             }
             val keys = lines.mapNotNull(::parseClaimLine)
@@ -267,7 +316,9 @@ class FileKeptTileStore(
         }
     }
 
+    /** Deletes every tile no hike claims, unless a claim that could not be read may name it. */
     private fun sweepUnclaimedTiles() {
+        if (!isEveryClaimKnown()) return
         tilesDir.walkBottomUp().forEach { file ->
             when {
                 file == tilesDir -> Unit

@@ -2,6 +2,8 @@ package app.openhikes.feature.places
 
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
@@ -11,6 +13,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -21,6 +24,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -109,6 +113,55 @@ class HikePlaceDetailViewModelTest {
     }
 
     @Test
+    fun aSecondTapOnAPhotoPinClosesItsPreview() = runTest {
+        val hikeId = HikeId("h1")
+        val ownPlace = sampleOwnPlace(hikeId)
+        val photo = HikePhoto(
+            id = "photo",
+            hikeId = hikeId,
+            capturedAtEpochMillis = 1_000L,
+            coordinate = ownPlace.coordinate,
+            placeId = ownPlace.id
+        )
+        val photosOverlayState = TrailPhotosOverlayState()
+        createViewModel(
+            hikeId = hikeId,
+            placeId = ownPlace.id,
+            places = listOf(ownPlace),
+            photos = listOf(photo),
+            photosOverlayState = photosOverlayState
+        )
+        advanceUntilIdle()
+        val claim = requireNotNull(photosOverlayState.claimFor(HikePlaceDetailRoute(hikeId, ownPlace.id)))
+        val handler = requireNotNull(claim.handler)
+
+        handler.onTapPhotoPin(photo.id)
+        assertThat(photosOverlayState.claimFor(claim.routeKey)?.overlay?.selectedPin?.id).isEqualTo(photo.id)
+
+        handler.onTapPhotoPin(photo.id)
+        assertThat(photosOverlayState.claimFor(claim.routeKey)?.overlay?.selectedPin).isNull()
+    }
+
+    @Test
+    fun aPlaceOfAHikeThatCouldNotBeOpenedIsNotCalledMissing() = runTest {
+        val viewModel = createViewModel(
+            hikeId = HikeId("h1"),
+            placeId = "p-own",
+            places = emptyList(),
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val loaded = expectMostRecentItem()
+            assertThat(loaded.row).isNull()
+            assertThat(loaded.isLoaded).isTrue()
+            assertThat(loaded.isLibraryUnavailable).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun loadsWikidataAndRefusesEditForOsmPlace() = runTest {
         val hikeId = HikeId("h1")
         val summit = TrailPoint(
@@ -142,19 +195,23 @@ class HikePlaceDetailViewModelTest {
         placeId: String,
         places: List<TrailPoint>,
         coordinator: MapClaimCoordinator = MapClaimCoordinator(),
-        overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState()
+        overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
+        photos: List<HikePhoto> = emptyList(),
+        photosOverlayState: TrailPhotosOverlayState = TrailPhotosOverlayState(),
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): HikePlaceDetailViewModel = HikePlaceDetailViewModel(
         rawHikeId = hikeId.value,
         photoPinWords = EnglishPhotoPinWords,
         placeId = placeId,
-        hikeRepository = FakeHikeRepository(listOf(sampleHike(hikeId, places))),
+        hikeRepository = FakeHikeRepository(listOf(sampleHike(hikeId, places).copy(photos = photos))),
         userSettingsRepository = FakeUserSettingsRepository(),
         wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
         mapClaimCoordinator = coordinator,
         trailPlacesOverlayState = overlayState,
-        trailPhotosOverlayState = TrailPhotosOverlayState(),
+        trailPhotosOverlayState = photosOverlayState,
         photoCaptureController = PhotoCaptureController(),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        libraryStorage = libraryStorage
     )
 
     private fun sampleOwnPlace(hikeId: HikeId): TrailPoint = TrailPoint(

@@ -233,7 +233,8 @@ interface TrailWalkController {
     /**
      * Restores a walk saved before the process ended. Once per process: a later call (the shell's
      * launch, a cold shortcut, the Quick Settings tile) waits for the first to finish and then
-     * returns, so whoever asks next sees the walk restored.
+     * returns, so whoever asks next sees the walk restored. One left beside a recording that is
+     * already back is ended into its trail's History instead: the recording comes first.
      */
     suspend fun restoreAtLaunch()
 
@@ -274,6 +275,12 @@ interface TrailWalkController {
 
     fun detachForegroundHike(hikeId: HikeId)
 
+    /**
+     * Starts following [hikeId], once the walk's first checkpoint is stored; whether it did. A caller
+     * canceled before then has taken its start back, and nothing is left of it, on disk either. After
+     * that the start is carried through, as a pause, a resume or an end is as soon as it is begun: the
+     * screen that asked may close, and what the walk is must still be what is stored of it.
+     */
     suspend fun startByHand(hikeId: HikeId): Boolean
 
     suspend fun pause(): Boolean

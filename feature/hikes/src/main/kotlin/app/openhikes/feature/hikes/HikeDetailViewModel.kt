@@ -11,6 +11,8 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchivePhotosUnavailableException
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
@@ -100,6 +102,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,7 +139,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val offlineCountryRepository: OfflineCountryRepository,
     private val trailWalkController: TrailWalkController,
-    recordingController: RecordingController,
+    private val recordingController: RecordingController,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val routeHighlightState: RouteHighlightState,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
@@ -157,7 +160,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val keptTileStore: KeptTileStore,
     savedState: SavedStateHandle,
     mapFocusGate: MapFocusGate = MapFocusGate(),
-    routeShadingState: RouteShadingState = RouteShadingState()
+    routeShadingState: RouteShadingState = RouteShadingState(),
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -447,7 +451,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     }
 
-    private val settingsAndKeptTiles = combine(
+    private val settingsKeptTilesAndStorage = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -455,16 +459,18 @@ class HikeDetailViewModel @AssistedInject constructor(
                 throw exception
             }
         },
-        keptTileStore.usage
-    ) { settings, usage -> settings to usage }
+        keptTileStore.usage,
+        libraryStorage.unavailability(),
+        ::Triple
+    )
 
     val uiState: StateFlow<HikeDetailUiState> = combine(
         hikeFlow,
         preparedAndShadesFlow,
-        settingsAndKeptTiles,
+        settingsKeptTilesAndStorage,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage), transient, bundle ->
+    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
@@ -488,6 +494,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             showEndWalkRefusedDialog = bundle.walkState.dialogs.showEndWalkRefusedDialog,
             showStartWalkRefusedDialog = bundle.walkState.dialogs.showStartWalkRefusedDialog,
             isLoaded = true,
+            isLibraryUnavailable = isLibraryUnavailable,
             isRenaming = transient.isRenaming,
             titleDraft = transient.titleDraft,
             showDeleteDialog = transient.showDeleteDialog,
@@ -544,16 +551,12 @@ class HikeDetailViewModel @AssistedInject constructor(
     // A cached hike can publish pins synchronously when init starts observing photos.
     private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
         override fun onTapPhotoPin(pinId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+            trailPhotosOverlayState.togglePin(routeKey, pinId)
         }
 
         override fun onTapPhotoCallout(photoId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
+            trailPhotosOverlayState.closeCallout(routeKey)
             pendingOpenPhotoIdState.value = photoId
-        }
-
-        override fun onDismissPhotoCallout() {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
         }
 
         override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
@@ -1218,12 +1221,15 @@ class HikeDetailViewModel @AssistedInject constructor(
             trailWalkController.restoreAtLaunch()
             when (action) {
                 PendingWalkPermissionAction.START -> {
-                    // A permission refusal is already shown from the session's permission issue, and a
-                    // repeated tap that queued behind a start that went through finds this hike walking.
+                    // A permission refusal is already shown from the session's permission issue, a
+                    // recording asked for at the same moment comes first and shows itself, and a repeated
+                    // tap that queued behind a start that went through finds this hike walking.
                     val started = trailWalkController.startByHand(hikeId)
                     val session = trailWalkController.sessionState.value
                     val isWalkingThisHike = session.isWalkActive && session.walkedHikeId == hikeId
-                    if (!started && session.permissionIssue == null && !isWalkingThisHike) {
+                    val gaveWay = recordingController.isStartPending || recordingController.state.value.isActive
+                    val isExplained = session.permissionIssue != null || gaveWay || isWalkingThisHike
+                    if (!started && !isExplained) {
                         showStartWalkRefusedDialogState.value = true
                     }
                 }
@@ -1411,9 +1417,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     fun onConfirmDelete(onDeleted: (HikeId) -> Unit) {
         showDeleteDialogState.value = false
         viewModelScope.launch {
-            val result = hikeRepository.deleteHike(hikeId)
+            // Also when this screen closes meanwhile: the walk along a hike that is gone ends with it.
+            val result = withContext(NonCancellable) {
+                hikeRepository.deleteHike(hikeId).onSuccess { trailWalkController.onHikeDeleted(hikeId) }
+            }
             if (result.isSuccess) {
-                trailWalkController.onHikeDeleted(hikeId)
                 routeHighlightState.clearIfHike(hikeId)
                 clearActionError()
                 onDeleted(hikeId)

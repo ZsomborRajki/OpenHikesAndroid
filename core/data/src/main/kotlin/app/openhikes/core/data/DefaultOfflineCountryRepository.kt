@@ -665,13 +665,12 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         if (decision is TileNetworkDecision.Denied && isConservingReason(decision.reason)) {
             return OfflineDownloadFailure.CONSERVING
         }
-        val available = reconciler.availableBytes()
         val owedElsewhere = stateFlow.value.downloads
             .filterKeys { it != countryId }
             .values
             .sumOf { it.owedBytes }
-        val requiredSpace = baseDownload.remainingBytes + owedElsewhere + OfflineCountryStore.SPARE_BYTES
-        return if (available != null && available < requiredSpace) OfflineDownloadFailure.SPACE else null
+        val hasRoom = reconciler.hasRoomToStart(baseDownload.remainingBytes + owedElsewhere)
+        return if (hasRoom) null else OfflineDownloadFailure.SPACE
     }
 
     private suspend fun cancelDownloadLocked(countryId: String): Boolean {

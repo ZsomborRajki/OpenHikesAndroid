@@ -273,6 +273,7 @@
     <string name="place_filter_save_failed_single">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
     <string name="place_filter_save_failed_multiple">Не удалось сохранить изменения. Повторите попытку.</string>
     <string name="place_share_failed">Не удалось поделиться этим местом.</string>
+    <string name="place_search_data_saver">Включена экономия трафика. Отключите экономию трафика, чтобы искать места.</string>
     <string name="place_filter_save_dismiss">Закрыть</string>
     <string name="place_filter_save_try_again">Повторить</string>
     <string name="community_listing_route_not_loaded">Маршрут не загружен</string>
@@ -290,4 +291,5 @@
     <string name="route_shape_loop">Кольцевой</string>
     <string name="route_shape_out_and_back">Туда и обратно</string>
     <string name="route_shape_point_to_point">Линейный</string>
+    <string name="library_unavailable_notice">Не удалось открыть сохраненные походы. Сохраненные походы не тронуты.</string>
 </resources>

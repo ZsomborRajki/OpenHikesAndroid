@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -73,6 +72,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberFocusReturn
 import app.openhikes.core.ui.format.coordinateText
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.assisted.Assisted
@@ -242,7 +242,7 @@ fun CommonsPhotoDetailRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val shareState by viewModel.shareState.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     CommunityPhotoShareEffects(
         state = shareState,
@@ -256,7 +256,7 @@ fun CommonsPhotoDetailRoute(
         onPlanTrailHere = { viewModel.onPlanTrailHere(onNavigateToTrailMaker) },
         onShowOnMap = { viewModel.onShowOnMap(onCollapseSheet) },
         onShare = viewModel::onShare,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier
     )
 }

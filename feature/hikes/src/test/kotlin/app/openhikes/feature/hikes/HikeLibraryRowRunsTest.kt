@@ -83,11 +83,6 @@ class HikeLibraryRowRunsTest {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
                     uiState = uiState,
-                    searchQuery = "",
-                    onSearchQueryChange = {},
-                    onClearSearch = {},
-                    onSearchFocusChanged = {},
-                    onOpenSettings = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},

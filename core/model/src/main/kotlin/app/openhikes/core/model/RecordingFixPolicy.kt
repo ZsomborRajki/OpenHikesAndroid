@@ -32,10 +32,6 @@ object LocationFixPolicy {
     const val MINIMUM_COURSE_SPEED_MPS = 0.5
     const val MAXIMUM_COURSE_ACCURACY_DEGREES = 45.0
 
-    private const val MIN_LATITUDE = -90.0
-    private const val MAX_LATITUDE = 90.0
-    private const val MIN_LONGITUDE = -180.0
-    private const val MAX_LONGITUDE = 180.0
     private const val MILLIS_PER_SECOND = 1000.0
     private const val FULL_TURN_DEGREES = 360.0
 
@@ -73,10 +69,7 @@ object LocationFixPolicy {
         return areCoordinatesValid(fix) && withinAge && accuracyOk
     }
 
-    private fun areCoordinatesValid(fix: LocationFix): Boolean = fix.latitude.isFinite() &&
-        fix.longitude.isFinite() &&
-        fix.latitude in MIN_LATITUDE..MAX_LATITUDE &&
-        fix.longitude in MIN_LONGITUDE..MAX_LONGITUDE &&
+    private fun areCoordinatesValid(fix: LocationFix): Boolean = GeoCoordinate.isOnGlobe(fix.latitude, fix.longitude) &&
         fix.horizontalAccuracyMeters.isFinite() &&
         fix.horizontalAccuracyMeters >= 0.0
 }

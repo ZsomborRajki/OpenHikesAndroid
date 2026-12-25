@@ -17,7 +17,6 @@ import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
@@ -29,7 +28,6 @@ import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.PickedPhotoPlacement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -66,7 +64,7 @@ internal class HikePhotoImportStore(
     private val defaultDispatcher: CoroutineDispatcher,
     private val shareCache: ShareCache,
     private val creditWording: PhotoCreditWording,
-    private val archiveStagingDir: () -> File,
+    private val stagingManager: PhotoStagingManager,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
     private val canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen,
     buildSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan = { route, walks ->
@@ -89,6 +87,8 @@ internal class HikePhotoImportStore(
         photoStore = photoStore,
         photoLibraryMirror = photoLibraryMirror
     )
+
+    /** One save stages at a time: its archive can take as much room as all of a hike's photos. */
     private val archiveStagingLock = Mutex()
 
     suspend fun addCameraPhoto(
@@ -97,14 +97,14 @@ internal class HikePhotoImportStore(
         capturedAtEpochMillis: Long?,
         coordinate: GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String = UUID.randomUUID().toString()
     ): Result<HikePhoto> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo save failure"))
         } else {
             val committed = runPhotoCatching {
                 val resolvedTime = resolveCameraCaptureTimestamp(rawBytes, capturedAtEpochMillis)
-                val photoId = UUID.randomUUID().toString()
                 val writeResult = photoStore.writeCameraJpeg(photoId, rawBytes)
                 val writtenFile = writeResult.getOrNull()
                 if (writtenFile == null) {
@@ -135,23 +135,9 @@ internal class HikePhotoImportStore(
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
-    ): Result<HikePhoto> = addPickedPhoto(
-        hikeId = hikeId,
-        bytes = bytes,
-        assetLocalIdentifier = assetLocalIdentifier,
-        fallbackCoordinate = fallbackCoordinate,
-        placeId = placeId,
-        selectionPlan = searchPlanLoader.newSelection(hikeId)
-    )
-
-    private suspend fun addPickedPhoto(
-        hikeId: HikeId,
-        bytes: ByteArray,
-        assetLocalIdentifier: String?,
-        fallbackCoordinate: GeoCoordinate?,
         placeId: String?,
-        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
+        photoId: String = UUID.randomUUID().toString(),
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope = searchPlanLoader.newSelection(hikeId)
     ): Result<HikePhoto> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo import failure"))
@@ -161,6 +147,7 @@ internal class HikePhotoImportStore(
                     ?.takeIf { withContext(defaultDispatcher) { canOpen(bytes) } }
                     ?: return@runPhotoCatching Result.failure(IOException("Unsupported image format"))
                 val existing = findExistingByAsset(hikeId, assetLocalIdentifier, placeId)
+                    ?: hikePhotoDao.getById(photoId)?.toDomain()
                 if (existing != null) {
                     Result.success(restoreMissingOriginal(hikeId, existing, bytes, extension))
                 } else {
@@ -171,7 +158,8 @@ internal class HikePhotoImportStore(
                         assetLocalIdentifier = assetLocalIdentifier,
                         fallbackCoordinate = fallbackCoordinate,
                         placeId = placeId,
-                        selectionPlan = selectionPlan
+                        selectionPlan = selectionPlan,
+                        photoId = photoId
                     )
                 }
             }
@@ -298,18 +286,6 @@ internal class HikePhotoImportStore(
         }
     }
 
-    suspend fun exportHikeArchive(
-        hike: Hike,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
-        runPhotoCatching {
-            val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
-            val out = ByteArrayOutputStream()
-            bundle.writeTo(out)
-            Result.success(ExportedHikeArchive(fileName = bundle.prepared.fileName, zipBytes = out.toByteArray()))
-        }
-    }
-
     suspend fun exportHikeArchiveToUri(
         hike: Hike,
         uriString: String,
@@ -324,7 +300,7 @@ internal class HikePhotoImportStore(
         try {
             runPhotoCatching {
                 archiveStagingLock.withLock {
-                    val staged = createStagedArchiveFile()
+                    val staged = stagedArchivePath()
                     try {
                         val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds, requiredPhotoIds)
                         staged.outputStream().buffered().use(bundle::writeTo)
@@ -398,17 +374,14 @@ internal class HikePhotoImportStore(
         return PreparedArchiveExport(prepared = prepared, filesById = filesById)
     }
 
-    /**
-     * An empty file for one Save's ZIP in the staging folder, cleared first of whatever an export
-     * cut short by the process dying left there: one Save stages at a time, under the lock.
-     */
-    private fun createStagedArchiveFile(): File {
-        val stagingDir = archiveStagingDir()
-        stagingDir.listFiles()?.forEach { it.delete() }
+    /** The path for one Save's ZIP, in a folder that is there: Android may clear the cache at any time. */
+    private suspend fun stagedArchivePath(): File {
+        val staged = stagingManager.newArchiveSavePath()
+        val stagingDir = checkNotNull(staged.parentFile)
         if (!stagingDir.isDirectory && !stagingDir.mkdirs()) {
             throw IOException("Unable to create the archive staging folder")
         }
-        return File.createTempFile(STAGED_ARCHIVE_PREFIX, ".zip", stagingDir)
+        return staged
     }
 
     private class PreparedArchiveExport(val prepared: PreparedHikeArchive, private val filesById: Map<String, File>) {
@@ -569,11 +542,11 @@ internal class HikePhotoImportStore(
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?,
-        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope,
+        photoId: String
     ): Result<HikePhoto> {
         val metadata = withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes) }
         val nowMillis = clock.now().toEpochMilli()
-        val photoId = UUID.randomUUID().toString()
         photoStore.writeOriginal(photoId, bytes, extension).getOrElse {
             return Result.failure(it)
         }
@@ -708,7 +681,6 @@ internal class HikePhotoImportStore(
     }
 
     private companion object {
-        const val STAGED_ARCHIVE_PREFIX = "hike-archive-"
         const val MAX_SEEDED_PHOTOS = 24
 
         /** Keeps the one full bitmap a drawn copy needs under 64 MiB. */

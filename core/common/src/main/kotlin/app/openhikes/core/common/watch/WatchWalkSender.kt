@@ -39,10 +39,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * something to change or for the hiker to try again or discard them, [startedAtById] when each
  * waiting walk began, [discardFailedWalkId] the rejected walk whose last discard failed, kept so the
  * next Discard offers that walk again, and [discardFailed] whether that failure is still to be told.
+ *
+ * [storedIds] are the walks the phone answered that it stored, since the app's process started. Only
+ * they may be called sent. A walk missing from [waitingIds] is not: the list may have been read
+ * before the walk was kept, or could not be read since. A stored walk is still among [waitingIds]
+ * while the watch has not deleted it.
  */
 data class WaitingWalks(
     val isLoaded: Boolean = false,
     val waitingIds: List<String> = emptyList(),
+    val storedIds: Set<String> = emptySet(),
     val rejectedIds: Set<String> = emptySet(),
     val startedAtById: Map<String, Long> = emptyMap(),
     val discardFailedWalkId: String? = null,
@@ -180,10 +186,13 @@ class WatchWalkSender @Inject constructor(
         startRound(asked = false)
     }
 
-    /** An idle push marked the end of a recording on the phone that sent it. */
+    /**
+     * An idle push showed the end of a recording on the phone that sent it. A reading that expired
+     * and a phone out of reach show none.
+     */
     fun phoneRecordingEnded(phone: String) {
         scope.launch {
-            if (phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) recordingEnded()
+            if (link.isNearbyPhone(phone)) recordingEnded()
         }
     }
 
@@ -466,7 +475,7 @@ class WatchWalkSender @Inject constructor(
         /** Checks both recorders after the last suspension before sending. */
         suspend fun maySendTo(phone: String): Boolean {
             if (!asked) recordingCheck.refreshIfUnknown()
-            if (phone !in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) return false
+            if (!link.isNearbyPhone(phone)) return false
             heldForRecording = !asked && recordingCheck.mayBeRecording()
             return !heldForRecording
         }
@@ -534,10 +543,16 @@ class WatchWalkSender @Inject constructor(
                 // Only the version the phone stored: a Save may have put another in its place meanwhile,
                 // which waits to go next. One that cannot be deleted now is offered again, and the phone
                 // already has it.
-                withContext(ioDispatcher) {
+                val removed = withContext(ioDispatcher) {
                     runCatching { outbox.removeIfUnchanged(walkId, WatchWalkCodec.digest(bytes)) }
                 }
-                synchronized(lock) { digests.remove(walkId) }
+                val isReplaced = removed.getOrNull() == false
+                synchronized(lock) {
+                    digests.remove(walkId)
+                    // Told from the answer itself: the list may not be readable now. The version that
+                    // took this one's place has not reached the phone.
+                    if (!isReplaced) mutableWaiting.update { it.copy(storedIds = it.storedIds + walkId) }
+                }
                 reload()
                 true
             }
@@ -655,6 +670,7 @@ class WatchWalkSender @Inject constructor(
             mutableWaiting.value = WaitingWalks(
                 isLoaded = true,
                 waitingIds = ids,
+                storedIds = mutableWaiting.value.storedIds,
                 rejectedIds = rejected.keys,
                 startedAtById = walks.associate { it.walkId to it.startedAtEpochMillis },
                 discardFailedWalkId = discardFailedWalkId,

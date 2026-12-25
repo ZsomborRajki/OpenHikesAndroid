@@ -19,8 +19,12 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.OutputStream
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -248,6 +252,52 @@ class HikeArchiveSaveStagingTest {
         assertThat(archiveStagingFiles()).isEmpty()
     }
 
+    /** Android ends the app without a word, so the save never came to delete its copy of the photos. */
+    @Test
+    fun whatAnEndedSaveStagedGoesAtTheNextLaunch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val destination = HeldDestination(fileIo)
+        val repo = createRepository(dispatcher, diskStore(dispatcher), destination)
+        val hikeId = importFixtureHike(repo)
+        addTwoPhotos(repo, hikeId)
+        backgroundScope.launch { repo.exportHikeArchiveToUri(hikeId, EXISTING_URI) }
+        destination.reached.await()
+        assertThat(archiveStagingFiles()).hasSize(1)
+
+        PhotoStagingManager(context, dispatcher).sweepAbandoned()
+
+        assertThat(archiveStagingFiles()).isEmpty()
+    }
+
+    /** The launch, or a second window, can ask for its sweep while a save is copying its ZIP out. */
+    @Test
+    fun aSaveUnderWayClearsAnEndedOnesZipAndKeepsItsOwnThroughTheLaunchsSweep() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val destination = HeldDestination(fileIo)
+        val stagingManager = PhotoStagingManager(context, dispatcher)
+        val repo = createRepository(dispatcher, diskStore(dispatcher), destination, stagingManager)
+        val hikeId = importFixtureHike(repo)
+        addTwoPhotos(repo, hikeId)
+        val leftBehind = File(archiveStagingDir, "ended.zip").apply {
+            archiveStagingDir.mkdirs()
+            writeText("x")
+        }
+
+        val save = async { repo.exportHikeArchiveToUri(hikeId, EXISTING_URI) }
+        destination.reached.await()
+        val underWay = archiveStagingFiles()
+        assertThat(underWay).hasSize(1)
+        assertThat(underWay).doesNotContain(leftBehind)
+        stagingManager.sweepAbandoned()
+        assertThat(archiveStagingFiles()).isEqualTo(underWay)
+        destination.release.complete(Unit)
+
+        save.await().getOrThrow()
+        val entries = zipEntryNames(fileIo.writtenArchiveByUri.getValue(EXISTING_URI))
+        assertThat(entries.filter { it.contains("/Photos/") }).hasSize(2)
+        assertThat(archiveStagingFiles()).isEmpty()
+    }
+
     private suspend fun addTwoPhotos(
         repo: OfflineFirstHikeRepository,
         hikeId: HikeId,
@@ -271,8 +321,10 @@ class HikeArchiveSaveStagingTest {
         return zip
     }
 
-    private fun archiveStagingFiles(): List<File> =
-        File(context.cacheDir, "hike_archive_staging").listFiles()?.toList().orEmpty()
+    private val archiveStagingDir: File
+        get() = File(context.cacheDir, PhotoStagingManager.ARCHIVE_SAVES_DIR_NAME)
+
+    private fun archiveStagingFiles(): List<File> = archiveStagingDir.listFiles()?.toList().orEmpty()
 
     private fun zipEntryNames(zipBytes: ByteArray): List<String> {
         val names = mutableListOf<String>()
@@ -302,7 +354,9 @@ class HikeArchiveSaveStagingTest {
 
     private fun createRepository(
         dispatcher: CoroutineDispatcher,
-        photoStore: HikePhotoStore
+        photoStore: HikePhotoStore,
+        photoFileIo: PhotoFileIo = fileIo,
+        photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, dispatcher)
     ): OfflineFirstHikeRepository {
         val clock = TestClock(1_780_000_000_000L)
         return OfflineFirstHikeRepository(
@@ -315,14 +369,11 @@ class HikeArchiveSaveStagingTest {
             hikeLocalStateDao = localDb.hikeLocalStateDao(),
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
-            photoFileIo = fileIo,
+            photoFileIo = photoFileIo,
             commonsPhotoSource = FakeCommonsPhotoSource(),
             communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
             },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
@@ -335,7 +386,8 @@ class HikeArchiveSaveStagingTest {
                 rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
                 clock = clock,
                 ioDispatcher = dispatcher
-            )
+            ),
+            photoStagingManager = photoStagingManager
         )
     }
 
@@ -345,6 +397,18 @@ class HikeArchiveSaveStagingTest {
 
         override suspend fun originalFile(photo: HikePhoto): File? = delegate.originalFile(photo)?.also { file ->
             if (photo.id == vanishAfterLookup) file.delete()
+        }
+    }
+
+    /** Holds a save whose ZIP is staged whole, and not yet in the document the hiker chose, until [release]. */
+    private class HeldDestination(private val delegate: PhotoFileIo) : PhotoFileIo by delegate {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> {
+            reached.complete(Unit)
+            release.await()
+            return delegate.writeStreamToUri(uriString, writer)
         }
     }
 

@@ -330,7 +330,7 @@ class HikeArchivePhotoRestoreTest {
         val (directory, disk) = createTestPhotoStore(dispatcher)
         photosDir = directory
         return HikeArchiveImportStore(
-            stagingRoot = temporaryFolder.newFolder(),
+            stagingManager = PhotoStagingManager(ApplicationProvider.getApplicationContext(), dispatcher),
             gpxImportStore = GpxImportStore(
                 titleWords = EnglishHikeTitleWords,
                 database = portableDb,

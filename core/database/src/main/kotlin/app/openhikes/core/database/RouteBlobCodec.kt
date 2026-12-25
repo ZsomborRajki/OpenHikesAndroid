@@ -1,5 +1,6 @@
 package app.openhikes.core.database
 
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteMotion
@@ -30,8 +31,6 @@ object RouteBlobCodec {
     private const val MAX_DECODED_POINT_COUNT = 2_000_000
     private const val BYTE_MASK = 0xFF
     private const val INITIAL_CHUNK_CAPACITY = 4096
-    private const val MAX_LATITUDE = 90.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun encode(route: List<RouteCoordinate>): ByteArray {
         val buffer = ByteArrayOutputStream(HEADER_BYTES + route.size * ESTIMATED_BYTES_PER_POINT)
@@ -97,7 +96,7 @@ object RouteBlobCodec {
                 val points = ArrayList<RouteCoordinate>(count)
                 repeat(count) {
                     val point = readPoint(input)
-                    require(isOnGlobe(point.latitude, point.longitude)) {
+                    require(GeoCoordinate.isOnGlobe(point.latitude, point.longitude)) {
                         "Invalid route coordinate: (${point.latitude}, ${point.longitude})"
                     }
                     points.add(point)
@@ -109,11 +108,6 @@ object RouteBlobCodec {
             throw IllegalArgumentException("Truncated route blob", eof)
         }
     }
-
-    private fun isOnGlobe(latitude: Double, longitude: Double): Boolean = latitude.isFinite() &&
-        longitude.isFinite() &&
-        latitude in -MAX_LATITUDE..MAX_LATITUDE &&
-        longitude in -MAX_LONGITUDE..MAX_LONGITUDE
 
     private fun writeRoute(route: List<RouteCoordinate>, target: OutputStream) {
         DataOutputStream(target).use { out ->

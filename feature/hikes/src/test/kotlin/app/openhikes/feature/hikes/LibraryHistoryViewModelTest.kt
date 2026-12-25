@@ -3,6 +3,8 @@ package app.openhikes.feature.hikes
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.Event
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -320,14 +322,33 @@ class LibraryHistoryViewModelTest {
         }
     }
 
-    private fun viewModel(repo: FakeHikeRepository, savedState: SavedStateHandle = SavedStateHandle()) =
-        LibraryHistoryViewModel(
-            hikeRepository = repo,
-            clock = clock,
-            zoneIdProvider = { zone },
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            savedState = savedState
+    @Test
+    fun aLibraryThatCouldNotBeOpenedIsNotAnEmptyHistory() = runTest {
+        val viewModel = viewModel(
+            repo = FakeHikeRepository(),
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
         )
+        viewModel.onToggle()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().content).isEqualTo(LibraryHistoryContent.Unavailable)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun viewModel(
+        repo: FakeHikeRepository,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
+    ) = LibraryHistoryViewModel(
+        hikeRepository = repo,
+        clock = clock,
+        zoneIdProvider = { zone },
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        savedState = savedState,
+        libraryStorage = libraryStorage
+    )
 
     private fun rowKeys(state: LibraryHistoryUiState): List<String> =
         (state.content as LibraryHistoryContent.Read).months.flatMap { month -> month.rows.map { it.key } }

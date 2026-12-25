@@ -305,14 +305,12 @@ class HikeDetailViewModelTest {
             assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
             assertThat(viewModel.saveRequest.value?.fileName).startsWith("Thumsee Loop-")
             assertThat(viewModel.saveRequest.value?.fileName).endsWith(".zip")
-            assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
 
             // Cancelling the document picker never builds the ZIP archive.
             viewModel.deliverPickedDocument(null)
             advanceUntilIdle()
             assertThat(viewModel.saveRequest.value).isNull()
-            assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
 
             // Picking a destination streams the archive exactly once.
@@ -321,7 +319,6 @@ class HikeDetailViewModelTest {
             viewModel.deliverPickedDocument("content://exports/thumsee.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
-            assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(1)
             assertThat(repo.lastExportedArchiveUri?.first).isEqualTo("content://exports/thumsee.zip")
 

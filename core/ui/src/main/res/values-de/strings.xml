@@ -265,6 +265,7 @@
     <string name="place_filter_save_failed_single">„%1$s“ konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
     <string name="place_filter_save_failed_multiple">Deine Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.</string>
     <string name="place_share_failed">Dieser Ort konnte nicht geteilt werden.</string>
+    <string name="place_search_data_saver">Der Datensparmodus ist aktiv. Deaktiviere den Datensparmodus, um nach Orten zu suchen.</string>
     <string name="place_filter_save_dismiss">Schließen</string>
     <string name="place_filter_save_try_again">Erneut versuchen</string>
     <string name="community_listing_route_not_loaded">Route nicht geladen</string>
@@ -282,4 +283,5 @@
     <string name="route_shape_loop">Rundweg</string>
     <string name="route_shape_out_and_back">Hin und zurück</string>
     <string name="route_shape_point_to_point">Von Punkt zu Punkt</string>
+    <string name="library_unavailable_notice">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen. Deine gespeicherten Wanderungen wurden nicht verändert.</string>
 </resources>

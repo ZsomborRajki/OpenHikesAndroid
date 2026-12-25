@@ -43,8 +43,6 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
-import java.util.Collections
-import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -104,7 +102,12 @@ class WalkShareViewModel @AssistedInject constructor(
     val hikeId: HikeId = HikeId(rawHikeId)
 
     private val sessionState = MutableStateFlow(WalkShareSessionData())
-    private val bitmapGuard = BitmapLifetimeGuard()
+
+    /**
+     * The picture on the card. Not recycled when another takes its place or the editor closes: an
+     * export may still draw it, and so may the screen, which can come back to a [uiState] from
+     * before the change. The collector takes it once nothing holds it.
+     */
     private var pictureBitmap: Bitmap? = null
     private var loadGeneration: Long = 0L
     private var loadJob: Job? = null
@@ -237,7 +240,6 @@ class WalkShareViewModel @AssistedInject constructor(
         exportGeneration += 1L
         exportJob?.cancel()
         exportJob = null
-        bitmapGuard.retire(pictureBitmap)
         pictureBitmap = null
         drawnMaps.clear()
     }
@@ -485,7 +487,6 @@ class WalkShareViewModel @AssistedInject constructor(
     ) {
         // A share already tapped goes out as the card the hiker saw: its export holds that
         // picture until it is done, so the new one only changes the card from here on.
-        val previous = pictureBitmap
         pictureBitmap = bitmap
         val size = WalkShareSize(width = bitmap.width.toDouble(), height = bitmap.height.toDouble())
         sessionState.update { current ->
@@ -506,7 +507,6 @@ class WalkShareViewModel @AssistedInject constructor(
                 photoLoadFailed = false
             )
         }
-        bitmapGuard.retire(previous?.takeIf { it !== bitmap })
     }
 
     private fun exportCard() {
@@ -531,9 +531,8 @@ class WalkShareViewModel @AssistedInject constructor(
         )
         val generation = ++exportGeneration
         exportJob?.cancel()
-        bitmapGuard.retainForExport(bitmap)
         sessionState.update { it.copy(isExporting = true, exportFailed = false) }
-        val job = viewModelScope.launch {
+        exportJob = viewModelScope.launch {
             val result = cardExporter.export(request)
             if (generation != exportGeneration) return@launch
             sessionState.update { current ->
@@ -541,41 +540,6 @@ class WalkShareViewModel @AssistedInject constructor(
                     onSuccess = { prepared -> current.copy(isExporting = false, pendingSharePhoto = prepared) },
                     onFailure = { current.copy(isExporting = false, exportFailed = true) }
                 )
-            }
-        }
-        job.invokeOnCompletion { bitmapGuard.releaseFromExport(bitmap) }
-        exportJob = job
-    }
-
-    private class BitmapLifetimeGuard {
-        private val inFlightCounts = IdentityHashMap<Bitmap, Int>()
-        private val retired = Collections.newSetFromMap(IdentityHashMap<Bitmap, Boolean>())
-
-        @Synchronized
-        fun retainForExport(bitmap: Bitmap) {
-            inFlightCounts[bitmap] = (inFlightCounts[bitmap] ?: 0) + 1
-        }
-
-        @Synchronized
-        fun releaseFromExport(bitmap: Bitmap) {
-            val remaining = (inFlightCounts[bitmap] ?: 0) - 1
-            if (remaining > 0) {
-                inFlightCounts[bitmap] = remaining
-            } else {
-                inFlightCounts.remove(bitmap)
-                if (retired.remove(bitmap) && !bitmap.isRecycled) {
-                    bitmap.recycle()
-                }
-            }
-        }
-
-        @Synchronized
-        fun retire(bitmap: Bitmap?) {
-            if (bitmap == null || bitmap.isRecycled) return
-            if ((inFlightCounts[bitmap] ?: 0) > 0) {
-                retired.add(bitmap)
-            } else {
-                bitmap.recycle()
             }
         }
     }

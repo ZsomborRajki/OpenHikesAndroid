@@ -78,6 +78,7 @@
     <string name="places_nearby_footer">マップに表示されているエリアの、OpenStreetMapの場所です。マップを長押しすると独自の場所を追加できます。</string>
     <string name="places_search_failed_title">検索できません</string>
     <string name="places_outage_offline">オフラインです。このデバイスに保存済みの場所を表示しています。</string>
+    <string name="places_outage_data_saver">データセーバーがオンです。このデバイスに保存済みの場所を表示しています。ほかの場所を検索するには、データセーバーをオフにしてください。</string>
     <string name="places_outage_rate_limited">OpenStreetMapが混み合っています。少し待ってから、もう一度お試しください。</string>
     <string name="places_outage_unavailable">現在、OpenStreetMapに接続できません。</string>
     <string name="places_recording_mapped_here">ここに登録済み</string>

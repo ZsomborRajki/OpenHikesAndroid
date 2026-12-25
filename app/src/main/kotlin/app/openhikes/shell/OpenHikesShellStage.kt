@@ -50,9 +50,12 @@ import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapRouteHighlight
+import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.NoSheetTop
+import app.openhikes.core.map.R as CoreMapR
 import app.openhikes.core.map.TrailMapHost
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.mapMarkerHost
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
@@ -122,7 +125,6 @@ internal fun OpenHikesShellStage(
     val hikeRow = navHostState.hikeDetailMapActions
     var hikeInset by remember(hikeRow) { mutableStateOf(HomeChipRowDefaultExtent) }
     val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
-    SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
         modifier = modifier
@@ -173,7 +175,7 @@ internal fun OpenHikesShellStage(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-        ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks)
+        ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks, navHostState)
     }
 }
 
@@ -418,7 +420,9 @@ private fun ShellTrailMap(
             cameraChrome = cameraChrome,
             bareMapOutcome = bareMapOutcome,
             onBareMapAction = onBareMapAction,
-            onDropPinAtMapCenter = onDropPinAtMapCenter
+            onDropPinAtMapCenter = onDropPinAtMapCenter,
+            photosOverlayState = mapOverlays.trailPhotosOverlayState,
+            photosHandlerProvider = mapOverlays.trailPhotosHandlerProvider
         ).then(if (isOutOfReach) HiddenFromAccessibility else Modifier),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
@@ -479,21 +483,36 @@ private val HiddenFromAccessibility = Modifier.semantics { hideFromAccessibility
  * They cannot tap or long-press a spot on the map either, so the map also offers what a tap on
  * bare map does and, on the home screen, dropping a pin. The pin lands at the map's center, where
  * the camera points, so the hiker knows where it goes and dropping it never moves the map.
+ *
+ * An open photo's preview is closed from here as well. Its pin does that too, but both the pin and
+ * the preview are kept from screen readers while the sheet, a control or the map's edge cuts them
+ * off; the map itself always stays.
  */
 @Composable
 private fun Modifier.mapCameraAccessibilityActions(
     cameraChrome: MapCameraChromeState,
     bareMapOutcome: BareMapTapOutcome?,
     onBareMapAction: () -> Unit,
-    onDropPinAtMapCenter: (() -> Unit)?
+    onDropPinAtMapCenter: (() -> Unit)?,
+    photosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
+    photosHandlerProvider: () -> TrailPhotosMapInteractionHandler?
 ): Modifier {
     val zoomInLabel = stringResource(R.string.map_zoom_in_description)
     val zoomOutLabel = stringResource(R.string.map_zoom_out_description)
     val resetNorthLabel = stringResource(R.string.map_reset_north_description)
     val bareMapLabel = bareMapOutcome?.let { stringResource(it.accessibilityLabelRes()) }
     val dropPinLabel = stringResource(R.string.map_drop_pin_action)
+    val closePhotoLabel = stringResource(CoreMapR.string.trail_photo_pin_close_action)
+    // Read in the semantics alone, so new pins or an opened photo recompose nothing here.
+    val photos by photosOverlayState.collectAsStateWithLifecycle()
     return semantics {
         customActions = listOfNotNull(
+            photos?.selectedPin?.let { openPin ->
+                CustomAccessibilityAction(closePhotoLabel) {
+                    photosHandlerProvider()?.onTapPhotoPin(openPin.id)
+                    true
+                }
+            },
             CustomAccessibilityAction(zoomInLabel) {
                 cameraChrome.onZoomIn()
                 true
@@ -696,6 +715,11 @@ internal fun bareMapTapOutcome(sheetDetent: SheetDetent, isChromeHidden: Boolean
     else -> BareMapTapOutcome.SetChromeHidden(hidden = true)
 }
 
+/**
+ * What holds the shared back stack over or beside the map: the sheet, the side panel, or the whole
+ * window. [sheetExpandedTop] goes from here both to the sheet and to the status bar's icons, which
+ * have to know whether the raised sheet or the map lies behind them.
+ */
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
@@ -707,6 +731,7 @@ private fun AdaptiveChromeHost(
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     onPanelEdgeChanged: (Dp) -> Unit
 ) {
+    SyncMapStatusBarAppearance(mapStyleId, shellLayout, navHostState, sheetExpandedTop)
     val sheetContent = navHostState.navigationContent
     when {
         navHostState.fillsEntireWindow && navHostState.isSettingsOnTop -> SettingsWindow(

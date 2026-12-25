@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
+import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.model.UserSettings
 
@@ -90,6 +91,30 @@ data class BackgroundLocationPrompt(val id: Long)
 @Immutable
 data class MotionSensorsSetting(val isSupported: Boolean = false, val isGranted: Boolean = false)
 
+/** What *Back Up* has to work with. */
+enum class LibraryToBackUp {
+    /** Not read yet: nothing is said of what it holds. */
+    READING,
+
+    /** Read, and it holds no hike. */
+    EMPTY,
+
+    HAS_HIKES,
+
+    /**
+     * This launch could not open the saved hikes, so there are none to back up and nothing to restore
+     * into: that they are missing says nothing about them.
+     */
+    UNAVAILABLE
+}
+
+/**
+ * Nothing on the phone opened a file picker for [operation], which therefore never began. A new
+ * [occurrence] is another try that failed.
+ */
+@Immutable
+data class BackupPickerFailure(val operation: LibraryBackupOperation, val occurrence: Int)
+
 /**
  * Immutable UI state rendered by [SettingsScreen].
  */
@@ -113,7 +138,8 @@ data class SettingsUiState(
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val retainedLibrary: RetainedLibraryState = RetainedLibraryState(),
-    val hasHikes: Boolean = false,
+    val libraryToBackUp: LibraryToBackUp = LibraryToBackUp.READING,
+    val backupPickerFailure: BackupPickerFailure? = null,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
     val healthConnectPrompt: HealthConnectPrompt? = null,
     val motionSensors: MotionSensorsSetting = MotionSensorsSetting(),

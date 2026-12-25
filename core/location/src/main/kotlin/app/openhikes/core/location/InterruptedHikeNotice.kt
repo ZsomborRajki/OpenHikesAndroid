@@ -29,10 +29,17 @@ import kotlinx.coroutines.launch
  * the hiker resumed, stopped, or discarded; coming to another screen leaves it, and so does a new
  * process, until it knows what became of the recording. What the hiker's own Stop or Discard ran
  * into where they pressed it ([RecordingFailure.TooShort], [RecordingFailure.Discard]) is no
- * interruption, and neither is a refused Resume, which leaves the pause as it was. A Start that
- * Android refused is told of although no recording came of it: it refuses one only when the app left
- * the screen right after the tap, with a hiker who takes the hike for recorded. So is a recording that
- * was to take over from a followed trail ([RecordingFailure.TakeOverRefused]), where neither goes on.
+ * interruption, and neither is a refused Resume, which leaves the pause as it was. A recording that
+ * was to take over from a followed trail and could not is told of
+ * ([RecordingFailure.TakeOverRefused]): neither goes on.
+ *
+ * ## A Start that comes to nothing
+ *
+ * It is told of although no recording came of it, whatever the reason
+ * ([RecordingSessionState.isStartLost]): a hiker who left the app, or only the recording screen, right
+ * after the tap takes the hike for recorded. That the recording screen was in front does not settle
+ * it, as its words may be below the edge of a lowered sheet. Only the hiker's OK, there or in the
+ * dialog the map shows, or another Start does: told once too often is better than never.
  *
  * ## A process that ended
  *
@@ -40,13 +47,18 @@ import kotlinx.coroutines.launch
  * permission is taken away. [RecordingForegroundService] says when Android starts it again and the
  * hike goes on by itself; when it does not go on, [tellCutOff] tells of it. After a restart of the
  * phone or an update nothing starts the service, and [InterruptedHikeCheckReceiver] asks
- * [tellIfCutOff]. Neither changes anything on disk, so opening the app brings the hike back as at
- * any launch.
+ * [tellIfCutOff]. So does [AutoPauseReminderReceiver] when the alarm of a long Auto-Pause rings and the
+ * process that set it is gone. None changes anything on disk, so opening the app brings the hike back
+ * as at any launch.
+ *
+ * A recording told of here has stopped, so it is not auto-paused any more: the alarm of that goes, and
+ * so does the reminder if it is still up. The hiker finds one notification, and one they dismissed does
+ * not come back when the alarm would have rung.
  *
  * ## Without notifications
  *
  * A hiker who does not allow them is told by the app alone, at the next look at it: the recording
- * screen, and the capsule on the map.
+ * screen, and on the map the capsule or, with no recording to show, a dialog.
  */
 @Singleton
 class InterruptedHikeNotice @Inject constructor(
@@ -54,6 +66,7 @@ class InterruptedHikeNotice @Inject constructor(
     private val trailWalkController: TrailWalkController,
     private val cutOffHikes: CutOffHikeCheck,
     private val notifier: InterruptedHikeNotifier,
+    private val hikeReminderController: HikeReminderController,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RecordingScreenSeen {
     private val started = AtomicBoolean(false)
@@ -86,12 +99,14 @@ class InterruptedHikeNotice @Inject constructor(
 
     override fun onRecordingScreenSeen(shown: RecordingSessionState) = synchronized(lock) {
         val seen = shown.standing()
-        if (seen == recordingController.state.value.standing()) {
+        if (!shown.isStartLost && seen == recordingController.state.value.standing()) {
             told = seen as? Standing.Interrupted
             notifier.withdrawRecording()
             // After a restart of the phone, only the journal knows.
-            if (told != null || shown.recoveryState is RecordingRecoveryState.NeedsDecision) {
-                applicationScope.launch { cutOffHikes.markRecordingSeen() }
+            val sessionId = shown.sessionId
+            val stands = told != null || shown.recoveryState is RecordingRecoveryState.NeedsDecision
+            if (sessionId != null && stands) {
+                applicationScope.launch { cutOffHikes.markRecordingSeen(sessionId) }
             }
         }
     }
@@ -109,7 +124,10 @@ class InterruptedHikeNotice @Inject constructor(
         } else {
             !trailWalkController.sessionState.value.isGoingOn
         }
-        if (waits && !isAppOnScreen) notifier.tell(hike)
+        if (waits && !isAppOnScreen) {
+            if (hike.walkedHikeId == null) hikeReminderController.recordingAutoPauseDidEnd()
+            notifier.tell(hike)
+        }
     }
 
     private fun settle() = synchronized(lock) {
@@ -128,7 +146,7 @@ class InterruptedHikeNotice @Inject constructor(
 
     /** What the recording's state means for the notice. */
     private sealed interface Standing {
-        data class Interrupted(val sessionId: String?, val why: HikeInterruption) : Standing
+        data class Interrupted(val sessionId: String?, val failedStartId: Int?, val why: HikeInterruption) : Standing
 
         /** A recording an earlier process left waits for the hiker's answer, or was not looked at yet. */
         data object Unanswered : Standing
@@ -137,16 +155,18 @@ class InterruptedHikeNotice @Inject constructor(
     }
 
     private fun RecordingSessionState.standing(): Standing {
-        val session = sessionId
         val hasEnded = phase == RecordingPhase.FAILED || failure == RecordingFailure.TakeOverRefused
-        val interruption = if (hasEnded) failure?.interruption() else null
+        val interruption = when {
+            isStartLost -> HikeInterruption.NOT_STARTED
+            hasEnded && sessionId != null -> failure?.interruption()
+            else -> null
+        }
         val waits = recoveryState is RecordingRecoveryState.NeedsDecision ||
             keptRecording != null ||
             phase == RecordingPhase.RECOVERING ||
             (phase == RecordingPhase.IDLE && !recoverySettled)
         return when {
-            interruption != null && (session != null || interruption == HikeInterruption.NOT_STARTED) ->
-                Standing.Interrupted(session, interruption)
+            interruption != null -> Standing.Interrupted(sessionId, failedStartId, interruption)
             waits -> Standing.Unanswered
             else -> Standing.Settled
         }

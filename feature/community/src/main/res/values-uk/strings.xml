@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">У дорозі</string>
     <string name="community_outage_offline_title">Ви не в мережі</string>
     <string name="community_outage_offline_suggestion">Підключіться до інтернету або викачайте цю країну в розділі «Офлайн-карти».</string>
+    <string name="community_outage_data_saver_title">Увімкнено заощадження трафіку</string>
+    <string name="community_outage_data_saver_suggestion">Вимкніть заощадження трафіку або підключіться до Wi-Fi, а потім спробуйте ще раз.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap зараз перевантажений</string>
     <string name="community_outage_rate_limited_suggestion">Зачекайте трохи й повторіть пошук у цій області.</string>
     <string name="community_outage_unavailable_title">Не вдалося завантажити походи спільноти</string>

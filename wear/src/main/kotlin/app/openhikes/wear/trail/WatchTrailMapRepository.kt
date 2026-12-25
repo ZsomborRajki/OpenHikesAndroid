@@ -8,6 +8,7 @@ import app.openhikes.core.common.watch.WatchTrailMapCodec
 import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyPhone
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchMapBlock
 import app.openhikes.core.model.WatchTrail
@@ -49,7 +50,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * because the phone came back in reach, or because a picture arrived that no round waits for (Android
  * closed the app in the middle of one, or it gave up too soon), is nobody's ask, so it sends nothing
  * while a hike is being recorded on either device ([WatchWalkRecordingCheck]), as with the walks kept
- * for the phone.
+ * for the phone: like those, it waits before each block while the watch is asking the phone.
  */
 @Singleton
 class WatchTrailMapRepository @Inject constructor(
@@ -92,7 +93,7 @@ class WatchTrailMapRepository @Inject constructor(
 
     fun receive(message: WearableMessage): Job = scope.launch {
         val picture = WatchTrailMapCodec.decodePicture(message.payload) ?: return@launch
-        if (!isNearby(message.sourceNodeId)) return@launch
+        if (!link.isNearbyPhone(message.sourceNodeId)) return@launch
         // The picture may be what started this process: which squares are needed is still on disk.
         trails.load().join()
         val isKept = picture.image != null && keep(picture)
@@ -125,7 +126,6 @@ class WatchTrailMapRepository @Inject constructor(
     private suspend fun round(asked: Boolean) {
         trails.load().join()
         val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull() ?: return
-        if (!asked) recording.refreshIfUnknown()
         trails.shelf.value?.trails.orEmpty().all { trail -> fetchMap(phone, trail, asked) }
     }
 
@@ -135,6 +135,7 @@ class WatchTrailMapRepository @Inject constructor(
         var refused = 0
         var goesOn = true
         while (goesOn && refused < MAX_BLOCKS_REFUSED && blocks.hasNext()) {
+            if (!asked) recording.refreshIfUnknown()
             goesOn = (asked || !recording.mayBeRecording()) && request(phone, trail, blocks.next()) && !isFull.get()
             refused = if (drewAny.get()) 0 else refused + 1
         }
@@ -151,7 +152,7 @@ class WatchTrailMapRepository @Inject constructor(
         val payload = WatchTrailMapCodec.encodeRequest(WatchMapRequest(trail.hikeId, block))
         // Looked up again for each block: a phone that went out of reach since the last may still be
         // connected through Google's servers, and nothing of a hike goes that way.
-        val isAsked = isNearby(phone) && link.send(phone, WatchLinkPaths.TRAIL_MAP_REQUEST, payload)
+        val isAsked = link.isNearbyPhone(phone) && link.send(phone, WatchLinkPaths.TRAIL_MAP_REQUEST, payload)
         // Counted from what each wait saw, never read a second time: an answer may come in between.
         var left: Int? = if (isAsked) block.squares.size else null
         while (left != null && left > 0) {
@@ -196,8 +197,6 @@ class WatchTrailMapRepository @Inject constructor(
 
     private suspend fun heldLocked(): Set<TileAddress> =
         mutableHeld.value ?: store.held().also { mutableHeld.value = it }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
 
     companion object {
         /**

@@ -10,10 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.HikeHealthExport
@@ -147,6 +150,13 @@ class MainActivity : ComponentActivity() {
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
     private var openSharedHikeRequest by mutableStateOf<Pair<Int, SharedHikeLinkId>?>(null)
 
+    /**
+     * Without the extras of the launching intent. Any app can choose those, and every view model with
+     * a `SavedStateHandle`, the screens' too, would take them for the state it had saved.
+     */
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = MutableCreationExtras(super.defaultViewModelCreationExtras).apply { this[DEFAULT_ARGS_KEY] = Bundle() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply debug launch Intent overrides before super.onCreate constructs Hilt ViewModels
         // and DataStore instances that depend on the effective LaunchConfig.
@@ -184,8 +194,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) },
-                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
+                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) }
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)

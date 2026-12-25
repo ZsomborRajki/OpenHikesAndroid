@@ -18,6 +18,7 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
+import app.openhikes.core.data.PhotoStagingManager
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -26,6 +27,7 @@ import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkPermissionIssue
@@ -73,6 +75,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.map.toMapLibraryLineOverlay
 import app.openhikes.core.map.toMapRouteOverlay
+import app.openhikes.core.map.toSelectedRouteOverlay
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.AskedWalkKey
@@ -82,7 +85,9 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeMapRoute
 import app.openhikes.core.model.HikeTrailAnalysis
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.LibraryRecoveryState
@@ -110,6 +115,7 @@ import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
@@ -146,6 +152,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -202,9 +209,11 @@ class MapShellViewModel internal constructor(
     private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
     private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
     private val communityStagingManager: CommunityStagingManager? = null,
+    private val photoStagingManager: PhotoStagingManager? = null,
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate(),
     private val routeShadingState: RouteShadingState = RouteShadingState(),
+    recordingEntryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator(),
     mapStyleIdUntilRead: String = MapStyleCatalog.default.id
 ) : ViewModel() {
     @Inject
@@ -241,8 +250,10 @@ class MapShellViewModel internal constructor(
         appReviewPrompt: AppReviewPrompt,
         stagedPlacePhotoStore: StagedPlacePhotoStore,
         communityStagingManager: CommunityStagingManager,
+        photoStagingManager: PhotoStagingManager,
         mapFocusGate: MapFocusGate,
         routeShadingState: RouteShadingState,
+        recordingEntryCoordinator: RecordingEntryCoordinator,
         darkModeAtLaunch: DarkModeAtLaunch,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -279,12 +290,15 @@ class MapShellViewModel internal constructor(
         libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
         communityStagingManager = communityStagingManager as CommunityStagingManager?,
+        photoStagingManager = photoStagingManager as PhotoStagingManager?,
         mapFocusGate = mapFocusGate,
         routeShadingState = routeShadingState,
+        recordingEntryCoordinator = recordingEntryCoordinator,
         mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
+    private val fullPhoneNotice = MutableStateFlow<Boolean?>(null)
     private val recoverableLibrary = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
@@ -307,10 +321,18 @@ class MapShellViewModel internal constructor(
         }
         trailWalkController.restoreAtLaunch()
     }
+    private val recordingStart = MapRecordingStart(
+        recordingController = recordingController,
+        entryCoordinator = recordingEntryCoordinator,
+        locationFeed = locationFeed,
+        launchConfigHolder = launchConfigHolder,
+        scope = viewModelScope
+    )
     private val walkSwitchCoordinator = WalkSwitchRecordingCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
         launchLook = launchLook,
+        recordingStart = recordingStart,
         scope = viewModelScope
     )
     private val myLocationCoordinator = MyLocationCoordinator(
@@ -339,8 +361,16 @@ class MapShellViewModel internal constructor(
     @Volatile
     private var hasCameraMoved = false
 
+    /**
+     * The selected hike's full route as last read. All of it is kept, not only its middle, because
+     * the map starts from it again when it comes back from the background.
+     */
     @Volatile
-    private var latestRouteMidpoints: Map<HikeId, GeoCoordinate> = emptyMap()
+    private var latestSelectedRoute: HikeMapRoute? = null
+
+    /** The thinned line of every hike, the selected and the hidden one included. */
+    @Volatile
+    private var latestLibraryLines: List<LibraryLine> = emptyList()
 
     @Volatile
     private var latestVisibleLibraryLines: List<LibraryLine> = emptyList()
@@ -492,14 +522,21 @@ class MapShellViewModel internal constructor(
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
         walkSwitchCoordinator.endWalkForRecordingPrompt
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion
-    internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> =
-        walkSwitchCoordinator.proceedToRecordingRequest
+    internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> = recordingStart.screenRequest
     val recordingSession: StateFlow<RecordingSessionState> = recordingController.state
     val recordingStats: StateFlow<RecordingStatsSnapshot> = recordingController.stats
     val capsuleRecordingPrompt: StateFlow<RecordingStopPromptState> = activityCapsuleCoordinator.recordingPrompt
     val capsuleWalkPrompt: StateFlow<WalkEndPromptState> = activityCapsuleCoordinator.walkPrompt
     val capsuleWalkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> =
         activityCapsuleCoordinator.walkPermissionIssue
+    val isStartLost: StateFlow<Boolean> = recordingController.state
+        .combine(recordingStart.screenRequest) { recording, opening -> recording.isStartLost && opening == null }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = recordingController.state.value.isStartLost
+        )
     val activityEndingEvent: StateFlow<ActivityEndingEvent?> = activityCapsuleCoordinator.endingEvent
     val isRecordingActive: StateFlow<Boolean> = recordingController.state
         .map { it.holdsRecording }
@@ -528,13 +565,24 @@ class MapShellViewModel internal constructor(
 
     /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
     val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
+
+    /**
+     * Whether to tell the hiker that the phone has no storage left, whichever way the library opened.
+     * Null until that is known, so that what comes after it waits for its turn.
+     */
+    val showsFullPhoneNotice: StateFlow<Boolean?> = fullPhoneNotice.asStateFlow()
     val canRecoverLibrary: StateFlow<Boolean> = recoverableLibrary.asStateFlow()
-    internal val temporaryLibraryChrome = TemporaryLibraryChrome(
-        showsNotice = showsTemporaryLibraryNotice,
-        canRecover = canRecoverLibrary,
-        recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
-        onSourcePicked = ::onRecoverySourcePicked,
-        onDismiss = ::onDismissTemporaryLibraryNotice
+    internal val libraryNoticeChrome = LibraryNoticeChrome(
+        temporaryLibrary = TemporaryLibraryChrome(
+            showsNotice = showsTemporaryLibraryNotice,
+            isPhoneFull = showsFullPhoneNotice,
+            canRecover = canRecoverLibrary,
+            recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
+            onSourcePicked = ::onRecoverySourcePicked,
+            onDismiss = ::onDismissTemporaryLibraryNotice
+        ),
+        transfer = libraryBackupRepository?.state ?: MutableStateFlow(LibraryBackupState.Idle),
+        onDismissInterruptedTransfer = { libraryBackupRepository?.dismissOutcome() }
     )
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
@@ -550,12 +598,17 @@ class MapShellViewModel internal constructor(
      * after process death only the forecast on top is made again, and it is still that hike's.
      */
     private val hikeUnderForecast = MutableStateFlow<HikeId?>(null)
+    private var isPlacePhotoSweepDue = true
 
     init {
-        // The Add Place drafts and Commons photos a dead process left behind hold nothing of the
-        // library, so they go whether or not this launch opens it; this process's are in use.
-        stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
+        // The Commons photos a dead process left behind hold nothing of the library, so they go
+        // whether or not this launch opens it; this process's are in use. So do its copies of photos
+        // on their way into the library, the gallery or a saved archive, those of a library backup or
+        // restore (checkUnfinished), and the photos of its Add Place forms, once none of those can
+        // come back (sweepAbandonedPlacePhotos).
         communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
+        photoStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
+        libraryBackupRepository?.checkUnfinished()
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
             if (!hasCameraMoved) {
@@ -570,10 +623,13 @@ class MapShellViewModel internal constructor(
             // disk as orphaned and delete the photos of hikes that are only out of reach this launch,
             // and the first-run tips would take the hiker for a new one, which a tap on Record or
             // Make a Trail would keep for every launch after.
-            if (libraryStorage.open() == LibraryStorageState.TEMPORARY) {
-                recoverableLibrary.value = libraryStorage.canRecoverCorruption()
-                temporaryLibraryNotice.value = true
-            } else {
+            val isTemporary = libraryStorage.open() == LibraryStorageState.TEMPORARY
+            val isPhoneFull = libraryStorage.isPhoneFull()
+            recoverableLibrary.value = isTemporary && libraryStorage.canRecoverCorruption()
+            // Told only once all of it is known, so that one notice says it all.
+            fullPhoneNotice.value = isPhoneFull
+            temporaryLibraryNotice.value = isTemporary
+            if (!isTemporary) {
                 launch { observeFirstRunTipsLibrary() }
                 hikeRepository.reclaimOrphanedPhotos()
             }
@@ -797,34 +853,42 @@ class MapShellViewModel internal constructor(
         }
     }
 
+    /**
+     * The selected hike's full route, the only one decoded for the map. It follows the selection
+     * alone, so a hike being edited keeps its route here while the map hides it. Until a newly
+     * selected hike's route has been read, the latest value is still about the hike before it.
+     */
+    private val selectedRouteFlow: Flow<HikeMapRoute?> = mapClaimCoordinator.activeClaim
+        .map { it?.selectedHikeId }
+        .distinctUntilChanged()
+        .flatMapLatest { hikeId -> hikeId?.let(hikeRepository::observeMapRoute) ?: flowOf(null) }
+
+    /**
+     * The library's lines never wait for the selected hike to be read: its route and its shading
+     * start with what the map last had, which is nothing at launch. Back from the background that is
+     * what the map still shows, so neither is taken off it while both are read again.
+     */
     private val routeOverlaysFlow = combine(
-        hikeRepository.mapRoutes,
+        selectedRouteFlow.onStart { emit(latestSelectedRoute) },
         hikeRepository.libraryLines,
         mapClaimCoordinator.activeClaim,
-        selectedRouteShadingFlow
-    ) { routes, libraryLines, activeClaim, shading ->
-        latestRouteMidpoints = routes.mapNotNull { mapRoute ->
-            val mid = mapRoute.route.getOrNull(mapRoute.route.size / 2)?.coordinate
-            mid?.let { mapRoute.hikeId to it }
-        }.toMap()
+        selectedRouteShadingFlow.onStart { emit(routeShadingState.shading.value) }
+    ) { latestRoute, libraryLines, activeClaim, shading ->
         val isDrawingTrail = activeClaim?.routeKey == TrailMakerRoute
         val selectedHikeId = activeClaim?.selectedHikeId
         val hiddenHikeId = activeClaim?.hiddenRouteHikeId
-        val selectedOverlays = if (isDrawingTrail || selectedHikeId == null || selectedHikeId == hiddenHikeId) {
+        val selectedRoute = latestRoute?.takeIf { it.hikeId == selectedHikeId }
+        latestSelectedRoute = selectedRoute
+        latestLibraryLines = libraryLines
+        val selectedOverlays = if (isDrawingTrail || selectedHikeId == hiddenHikeId) {
             emptyList()
         } else {
-            routes
-                .filter { it.hikeId == selectedHikeId }
-                .map { route ->
-                    val stretches = shading?.takeIf {
-                        it.describes(
-                            hikeId = route.hikeId,
-                            routeRevision = TrailWalkRecord.routeRevision(route.route),
-                            elevationRevision = RouteElevationRevision.of(route.route)
-                        )
-                    }?.stretches.orEmpty()
-                    route.toMapRouteOverlay(isSelected = true, shadedStretches = stretches)
-                }
+            // Until the full route has been read, the hike is selected on the map with its thinned
+            // line. A deleted hike has that line until the library's lines are read again, so it
+            // leaves the map once, whether its page has closed by then or not.
+            val selectedOverlay = selectedRoute?.toSelectedOverlay(shading)
+                ?: libraryLines.firstOrNull { it.hikeId == selectedHikeId }?.toSelectedRouteOverlay()
+            listOfNotNull(selectedOverlay)
         }
         val previewOverlays = listOfNotNull(activeClaim?.previewRoute?.takeUnless { isDrawingTrail })
         val visibleLibraryLines = if (isDrawingTrail) {
@@ -845,6 +909,18 @@ class MapShellViewModel internal constructor(
             libraryLines = visibleLibraryLines.map { it.toMapLibraryLineOverlay() }
         )
     }.flowOn(defaultDispatcher)
+
+    /** This route as the map draws the selected one, with [shading] once that is of this very route. */
+    private fun HikeMapRoute.toSelectedOverlay(shading: RouteShading?): MapRouteOverlay {
+        val stretches = shading?.takeIf {
+            it.describes(
+                hikeId = hikeId,
+                routeRevision = TrailWalkRecord.routeRevision(route),
+                elevationRevision = RouteElevationRevision.of(route)
+            )
+        }?.stretches.orEmpty()
+        return toMapRouteOverlay(isSelected = true, shadedStretches = stretches)
+    }
 
     val chromeUiState: StateFlow<MapChromeUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
@@ -887,17 +963,20 @@ class MapShellViewModel internal constructor(
     /**
      * The walk's time left as the map draws it: on the walked hike's line, so only while the map
      * draws that hike's route (not another selected hike, not while the trail maker or a route edit
-     * has the map), and never while a recording is under way, which outranks the walk. The figure
-     * is [WalkTimeLeft.minutesLeft], the one the hike's own screen shows beside it.
+     * has the map), and never while a recording is under way, which outranks the walk. A thinned
+     * line standing in for the route does not count: it may cut the very bend the figure is for.
+     * The figure is [WalkTimeLeft.minutesLeft], the one the hike's own screen shows beside it.
      *
      * Per fix this flow alone changes; the map collects it in a leaf of its own.
      */
     val mapWalkTimeLeft: StateFlow<MapWalkTimeLeft?> = combine(
         trailWalkController.progressState.map { it.timeLeftMark }.distinctUntilChanged(),
-        chromeUiState.map { chrome -> chrome.overlayState.routes.map { it.hikeId }.toSet() }.distinctUntilChanged(),
+        chromeUiState
+            .map { chrome -> chrome.overlayState.routes.filterNot { it.isStandIn }.map { it.hikeId }.toSet() }
+            .distinctUntilChanged(),
         isRecordingActive
-    ) { mark, drawnHikeIds, recording ->
-        mark?.takeIf { !recording && it.hikeId in drawnHikeIds }?.toMapWalkTimeLeft()
+    ) { mark, fullyDrawnHikeIds, recording ->
+        mark?.takeIf { !recording && it.hikeId in fullyDrawnHikeIds }?.toMapWalkTimeLeft()
     }
         .distinctUntilChanged()
         .stateIn(
@@ -1018,7 +1097,8 @@ class MapShellViewModel internal constructor(
             onDismissWalkEndAsk = activityCapsuleCoordinator::onDismissWalkEndAsk,
             onDismissWalkEndRefused = activityCapsuleCoordinator::onDismissWalkEndRefused,
             onDismissWalkPhaseRefused = activityCapsuleCoordinator::onDismissWalkPhaseRefused,
-            onDismissWalkPermissionIssue = activityCapsuleCoordinator::onDismissWalkPermissionIssue
+            onDismissWalkPermissionIssue = activityCapsuleCoordinator::onDismissWalkPermissionIssue,
+            onDismissLostStart = recordingController::dismissFailure
         )
 
     fun onConsumeActivityEndingEvent(token: Long) {
@@ -1030,9 +1110,24 @@ class MapShellViewModel internal constructor(
         return when {
             hasCameraMoved -> cameraStateFlow.value.center
             highlight != null && highlight.hikeId == hikeId -> highlight.coordinate
-            else -> latestRouteMidpoints[hikeId] ?: cameraStateFlow.value.center
+            else -> middleOfRoute(hikeId) ?: middleOfThinnedLine(hikeId) ?: cameraStateFlow.value.center
         }
     }
+
+    private fun middleOfRoute(hikeId: HikeId): GeoCoordinate? = latestSelectedRoute
+        ?.takeIf { it.hikeId == hikeId }
+        ?.route
+        ?.let { route -> route.getOrNull(route.size / 2)?.coordinate }
+
+    /**
+     * A point of the same trail for the moment before the full route has been read. Thinning keeps
+     * more points where a trail bends, so on an uneven one it can be far from [middleOfRoute].
+     */
+    private fun middleOfThinnedLine(hikeId: HikeId): GeoCoordinate? = latestLibraryLines
+        .firstOrNull { it.hikeId == hikeId }
+        ?.runs
+        ?.flatten()
+        ?.let { points -> points.getOrNull(points.size / 2) }
 
     fun latestRecordingCoordinate(): GeoCoordinate? = recordingController.trace.value.lastCoordinate
 
@@ -1105,14 +1200,10 @@ class MapShellViewModel internal constructor(
     /** Where the camera points now: the map's accessibility action drops its pin here. */
     fun mapCenter(): GeoCoordinate = cameraStateFlow.value.center
 
-    /**
-     * [openUrl] may throw when no app can open the link; a credit link that goes nowhere must not
-     * crash the map, so the failure is swallowed.
-     */
     internal fun createAttributionActions(openUrl: (String) -> Unit): ShellAttributionActions = ShellAttributionActions(
         onOpenAttributionDialog = ::onOpenAttributionDialog,
         onDismissAttributionDialog = ::onDismissAttributionDialog,
-        onOpenUrl = { url -> runCatching { openUrl(url) } }
+        onOpenUrl = openUrl
     )
 
     internal fun createPlacesRuntime(
@@ -1147,6 +1238,22 @@ class MapShellViewModel internal constructor(
             null
         }
         photoCaptureController.syncBackStack(keysInOrder)
+        recordingStart.onScreensShown(keysInOrder)
+        sweepAbandonedPlacePhotos(keysInOrder)
+    }
+
+    override fun onCleared() = recordingStart.onShellGone()
+
+    /**
+     * Deletes the photos an earlier process staged for a new place, once a launch, as soon as no *Add
+     * Place* form is on the back stack [keysInOrder]. Android restores that stack, so a form on it at
+     * launch may be one that process left, which still needs its photos, and it takes them back only
+     * when it is shown: another screen may lie over it.
+     */
+    private fun sweepAbandonedPlacePhotos(keysInOrder: List<Any>) {
+        if (!isPlacePhotoSweepDue || keysInOrder.any { it is AddHikePlaceRoute }) return
+        isPlacePhotoSweepDue = false
+        stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
     }
 
     fun onConsumeAddPlaceRequest(token: Long) {
@@ -1277,6 +1384,7 @@ class MapShellViewModel internal constructor(
 
     fun onDismissTemporaryLibraryNotice() {
         temporaryLibraryNotice.value = false
+        fullPhoneNotice.value = false
     }
 
     fun onDismissWalkStartNotice() {
@@ -1322,7 +1430,7 @@ class MapShellViewModel internal constructor(
     }
 
     fun onConsumeProceedToRecordingRequest(token: Long) {
-        walkSwitchCoordinator.consumeProceedToRecordingRequest(token)
+        recordingStart.consumeScreenRequest(token)
     }
 
     fun onZoomIn() {
@@ -1361,10 +1469,14 @@ class MapShellViewModel internal constructor(
     }
 
     /**
-     * Routes a tap on the map to whatever it landed on, and answers whether it landed on anything:
-     * a community trail's line or one of the hiker's own hikes. A tap on bare map returns `false`.
+     * Routes a tap on the map to whatever it landed on, a community trail's line or one of the
+     * hiker's own hikes, and answers whether the tap was used. A tap on bare map returns `false`.
+     *
+     * An open photo's preview covers part of the map, so it comes before anything the tap landed on:
+     * the tap closes it, does nothing else and returns `true`, and the next one is routed as ever.
      */
     fun onMapTap(coordinate: GeoCoordinate): Boolean {
+        if (trailPhotosOverlayState.closeCallout(mapClaimCoordinator.activeClaim.value?.routeKey)) return true
         mapClaimCoordinator.dispatchMapTap(coordinate)
         val communityListingId = hitCommunityRouteOnTap(coordinate)
         val hitHikeId = if (communityListingId == null) hitLibraryLineOnTap(coordinate) else null
@@ -1381,7 +1493,6 @@ class MapShellViewModel internal constructor(
     private fun hitCommunityRouteOnTap(coordinate: GeoCoordinate): String? {
         val overlay = communityOverlay.value
         val canHit = !recordingController.state.value.isActive &&
-            trailPhotosOverlay.value?.selectedPin == null &&
             overlay != null &&
             overlay.routes.isNotEmpty()
         return if (!canHit) {
@@ -1422,9 +1533,7 @@ class MapShellViewModel internal constructor(
     private fun hitLibraryLineOnTap(coordinate: GeoCoordinate): HikeId? {
         if (recordingController.state.value.isActive) return null
         val activeClaim = mapClaimCoordinator.activeClaim.value
-        val hasOpenPhotoCallout = trailPhotosOverlay.value?.selectedPin != null
-        val canTapLines = !hasOpenPhotoCallout &&
-            activeClaim?.hiddenRouteHikeId == null &&
+        val canTapLines = activeClaim?.hiddenRouteHikeId == null &&
             isLibraryLineTapRoute(activeClaim?.routeKey)
         val zoom = cameraStateFlow.value.zoom
         val hitSelected = LibraryLineHitTest.nearestHikeId(coordinate, zoom, latestSelectedRouteLines) != null

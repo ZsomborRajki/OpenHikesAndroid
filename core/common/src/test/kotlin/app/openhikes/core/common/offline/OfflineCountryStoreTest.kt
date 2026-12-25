@@ -195,6 +195,46 @@ class OfflineCountryStoreTest {
     }
 
     @Test
+    fun aDownloadStartsWithRoomToSpareAndGoesOnWithLess() {
+        var freeBytes = 0L
+        val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"), usableBytes = { freeBytes })
+        store.prepare()
+        val files = listOf("AT", "AT-extras", "AT-detail").map { name ->
+            OfflineCountryFile(
+                role = OfflineFileRole.BASEMAP,
+                path = "countries/$name-20261117.pmtiles",
+                byteCount = 100L,
+                sha256 = "",
+                minimumZoom = 0,
+                maximumZoom = 14
+            )
+        }
+        val (whole, begun, waiting) = files
+        store.stagedFileFor(whole).writeBytes(ByteArray(100))
+        store.partialFileFor(begun).writeBytes(ByteArray(40))
+
+        // 60 bytes of one file and 100 of another are still to be written.
+        freeBytes = OfflineCountryStore.SPARE_BYTES + 160L
+        assertThat(store.hasRoomToStart(160L)).isTrue()
+        assertThat(store.hasRoomToStart(161L)).isFalse()
+        freeBytes = OfflineCountryStore.SPARE_BYTES_UNDER_WAY + 160L
+        assertThat(store.hasRoomToGoOn(files)).isTrue()
+        freeBytes--
+        assertThat(store.hasRoomToGoOn(files)).isFalse()
+
+        // A full phone has no room to start, but what is already on it needs none.
+        freeBytes = 0L
+        assertThat(store.hasRoomToStart(1L)).isFalse()
+        assertThat(store.hasRoomToGoOn(listOf(whole))).isTrue()
+        store.partialFileFor(waiting).writeBytes(ByteArray(100))
+        assertThat(store.hasRoomToGoOn(listOf(whole, waiting))).isTrue()
+
+        // A folder that cannot be made says nothing about room.
+        val nowhere = OfflineCountryStore(File(tempFolder.newFile(), "OfflineCountries"), usableBytes = { 0L })
+        assertThat(nowhere.hasRoomToStart(1L)).isTrue()
+    }
+
+    @Test
     fun verifiesSha256InstallsAtomicallyRollsBackOnFailureAndSweepsOrphans() {
         val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
         store.prepare()

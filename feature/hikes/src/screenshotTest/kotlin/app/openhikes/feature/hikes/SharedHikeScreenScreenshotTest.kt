@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
 import com.android.tools.screenshot.PreviewTest
@@ -65,7 +66,8 @@ private fun loadedState(): SharedHikeUiState = SharedHikeUiState(
             sharedBy = "Anna",
             notes = "Clear water, and the bench at the far end is in the sun all afternoon."
         )
-    )
+    ),
+    library = LibraryStorageState.DURABLE
 )
 
 @Composable

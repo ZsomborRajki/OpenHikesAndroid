@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,6 +44,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.format.rememberIs24HourClock
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 import java.util.Locale
@@ -66,13 +66,13 @@ fun WeatherDetailRoute(
     viewModel: WeatherDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     WeatherDetailScreen(
         uiState = uiState,
         onClose = onClose,
         onRetry = viewModel::onRetry,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier
     )
 }
@@ -95,13 +95,13 @@ fun PlaceWeatherDetailRoute(
         }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     WeatherDetailScreen(
         uiState = uiState,
         onClose = onClose,
         onRetry = viewModel::onRetry,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         modifier = modifier
     )
 }

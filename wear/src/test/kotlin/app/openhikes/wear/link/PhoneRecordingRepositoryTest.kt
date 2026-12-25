@@ -21,7 +21,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -45,6 +50,15 @@ class PhoneRecordingRepositoryTest {
 
     private fun reading(state: WatchPhoneRecordingState = WatchPhoneRecordingState.RECORDING, at: Long = 1_000L) =
         WatchPhoneRecording(state = state, elapsedSeconds = 60.0, distanceMeters = 320.0, updatedAtEpochMillis = at)
+
+    /** Everything the screen shows from now on, each time it changes. */
+    private fun TestScope.shownBy(repository: PhoneRecordingRepository): List<WatchPhoneRecordingDisplay> {
+        val shown = mutableListOf<WatchPhoneRecordingDisplay>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.state.map { it.display }.distinctUntilChanged().toList(shown)
+        }
+        return shown
+    }
 
     private fun PhoneRecordingRepository.push(recording: WatchPhoneRecording, phone: String = PHONE) = receive(
         app.openhikes.core.common.watch.WearableMessage(
@@ -86,6 +100,144 @@ class PhoneRecordingRepositoryTest {
 
         advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
         assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+    }
+
+    @Test
+    fun askingAgainAfterASilenceKeepsNotRecordingOnScreen() = runTest {
+        val repository = repository()
+        val shown = shownBy(repository)
+
+        // The open screen asks each minute, and a phone with nothing recording stays silent.
+        repeat(20) {
+            repository.requestReading()
+            advanceTimeBy(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS)
+        }
+
+        assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(20)
+        assertThat(shown)
+            .containsExactly(WatchPhoneRecordingDisplay.Checking, WatchPhoneRecordingDisplay.NotRecording)
+            .inOrder()
+    }
+
+    @Test
+    fun aPhoneThatSaidNotRecordingAndThenWentSilentStaysNotRecordingOnScreen() = runTest {
+        val repository = repository()
+        val shown = shownBy(repository)
+        repository.requestReading()
+        runCurrent()
+        repository.push(reading(WatchPhoneRecordingState.IDLE))
+
+        // Well past the time its own reading is held for.
+        repeat(20) {
+            advanceTimeBy(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS)
+            repository.requestReading()
+        }
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+
+        assertThat(shown)
+            .containsExactly(WatchPhoneRecordingDisplay.Checking, WatchPhoneRecordingDisplay.NotRecording)
+            .inOrder()
+    }
+
+    @Test
+    fun anAnswerFromHoursAgoGivesWayToCheckingWhenThePhoneIsAskedAgain() = runTest {
+        val repository = repository()
+        repository.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+
+        advanceTimeBy(HeldPhoneRecording.EXPIRY_MILLIS)
+        repository.requestReading()
+        runCurrent()
+
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.Checking)
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+    }
+
+    @Test
+    fun aPhoneOutOfReachStaysSoWhileItIsLookedForAndIsToldOnceItIsFound() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, emptyList())
+        val repository = repository()
+        val shown = shownBy(repository)
+        repeat(20) {
+            repository.requestReading()
+            advanceTimeBy(WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS)
+        }
+        assertThat(shown)
+            .containsExactly(WatchPhoneRecordingDisplay.Checking, WatchPhoneRecordingDisplay.OutOfReach)
+            .inOrder()
+
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
+        repository.requestReading()
+        runCurrent()
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.Checking)
+
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+    }
+
+    @Test
+    fun aPhoneLostWhileItIsAskedAgainIsToldAtOnceAndItsSilenceDoesNotBringItBack() = runTest {
+        val repository = repository()
+        repository.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        repository.requestReading()
+        runCurrent()
+
+        repository.phoneReachabilityChanged(isReachable = false)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.OutOfReach)
+
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.OutOfReach)
+    }
+
+    @Test
+    fun anAskIsOutBeforeThePhoneIsLookedUp() = runTest {
+        val repository = repository()
+        repository.phoneReachabilityChanged(isReachable = false)
+
+        // Back in reach: the link has not been asked for it yet, and a Start tapped now must wait.
+        repository.phoneReachabilityChanged(isReachable = true)
+
+        assertThat(link.sent).isEmpty()
+        assertThat(repository.state.value.isAwaitingAnswer).isTrue()
+    }
+
+    @Test
+    fun theSilenceAfterAnEarlierAskDoesNotAnswerALaterOne() = runTest {
+        val repository = repository()
+        repository.requestReading()
+        advanceTimeBy(3_000L)
+        repository.requestReading()
+
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS - 1_000L)
+        assertThat(repository.state.value.isAwaitingAnswer).isTrue()
+
+        advanceTimeBy(1_001L)
+        assertThat(repository.state.value.isAwaitingAnswer).isFalse()
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+    }
+
+    @Test
+    fun anEarlierLookupThatFoundNoPhoneDoesNotEndALaterAskThatFoundOne() = runTest {
+        val firstLookup = CompletableDeferred<List<String>>()
+        var lookups = 0
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onNearbyPeers = { if (++lookups == 1) firstLookup.await() else listOf(PHONE) }
+        )
+        val repository = repository(gatedLink)
+        repository.requestReading()
+        runCurrent()
+        repository.requestReading()
+        runCurrent()
+
+        firstLookup.complete(emptyList())
+        runCurrent()
+
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.Checking)
+        assertThat(repository.state.value.isAwaitingAnswer).isTrue()
     }
 
     @Test

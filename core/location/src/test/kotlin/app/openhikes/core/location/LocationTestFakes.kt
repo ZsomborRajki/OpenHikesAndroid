@@ -8,7 +8,6 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
@@ -55,6 +54,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -233,11 +233,19 @@ internal class LocalFakeNotificationPoster @Inject constructor() : NotificationP
     /** Every notification posted, oldest first. */
     val posted: MutableList<Notification> = Collections.synchronizedList(mutableListOf())
 
+    /** The one in the shade now. */
+    @Volatile
+    var showing: Notification? = null
+        private set
+
     override fun canPostPromotedNotifications(): Boolean = true
     override fun post(notificationId: Int, notification: Notification) {
         posted += notification
+        showing = notification
     }
-    override fun cancel(notificationId: Int) = Unit
+    override fun cancel(notificationId: Int) {
+        showing = null
+    }
 }
 
 internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) : HikeReminderNotifier {
@@ -293,6 +301,26 @@ internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) :
     override fun withdraw(kind: HikeReminderKind) {
         synchronized(lock) { withdrawnList.add(kind) }
     }
+}
+
+/** The one wake-up that waits, as Android keeps it. */
+internal class LocalFakeAutoPauseReminderAlarm : AutoPauseReminderAlarm {
+    @Volatile
+    var waitsForElapsedMillis: Long? = null
+        private set
+
+    override fun schedule(atElapsedMillis: Long) {
+        waitsForElapsedMillis = atElapsedMillis
+    }
+
+    override fun cancel() {
+        waitsForElapsedMillis = null
+    }
+}
+
+/** Whatever ended the app's last process, it was not the hiker, unless a test says so. */
+internal class LocalFakeEndedProcesses(var hikerStoppedTheApp: Boolean = false) : EndedProcesses {
+    override fun didHikerStopTheApp(): Boolean = hikerStoppedTheApp
 }
 
 internal class LocalFakeWeatherRepository : WeatherRepository {
@@ -477,7 +505,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override val hikes: Flow<List<HikeSummary>> = hikesState.map { list ->
         list.filterNot { it.isRecording }.map { it.toSummary() }
     }
-    override val mapRoutes: Flow<List<HikeMapRoute>> = MutableStateFlow(emptyList())
     override val libraryLines: Flow<List<app.openhikes.core.model.LibraryLine>> = MutableStateFlow(emptyList())
     override val totalsInvalidation: Flow<Long> = MutableStateFlow(0L)
 
@@ -495,6 +522,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
         }
         emitAll(hikesState.map { list -> list.firstOrNull { it.id == hikeId } })
     }
+    override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = flowOf(null)
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { it[hikeId] }
     override fun observeWalks(hikeId: HikeId): Flow<List<app.openhikes.core.model.HikeWalk>> =
         MutableStateFlow(emptyList())
@@ -505,8 +533,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
         chooser: GpxTrackChooser
     ): GpxImportResult = error("Unused")
     override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult = error("Unused")
-    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = error("Unused")
-    override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> = error("Unused")
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = error("Unused")
     override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> = error("Unused")
     override suspend fun saveTrailBreakdowns(
@@ -592,10 +618,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         capturedAtEpochMillis: Long?,
         coordinate: app.openhikes.core.model.GeoCoordinate?,
         placeId: String?,
-        saveToSystemLibrary: Boolean
+        saveToSystemLibrary: Boolean,
+        photoId: String
     ): Result<app.openhikes.core.model.HikePhoto> {
         val photo = app.openhikes.core.model.HikePhoto(
-            id = "photo-${System.nanoTime()}",
+            id = photoId,
             hikeId = hikeId,
             capturedAtEpochMillis = capturedAtEpochMillis ?: 0L,
             coordinate = coordinate,
@@ -611,7 +638,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         bytes: ByteArray,
         assetLocalIdentifier: String?,
         fallbackCoordinate: app.openhikes.core.model.GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        photoId: String
     ) = error("Unused")
     override suspend fun addPickedPhotoUri(
         hikeId: HikeId,
@@ -634,7 +662,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
         positionOneBased: Int,
         photo: app.openhikes.core.model.HikePhoto
     ) = error("Unused")
-    override suspend fun exportHikeArchive(hikeId: HikeId, allowedMissingPhotoIds: Set<String>) = error("Unused")
     override suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,
@@ -663,6 +690,10 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override suspend fun seedFixtureIfConfigured(): HikeId? = null
 
     fun getHike(hikeId: HikeId): Hike? = hikesState.value.firstOrNull { it.id == hikeId }
+
+    /** The recording drafts there are, which [hikes] leaves out. */
+    val drafts: List<Hike>
+        get() = hikesState.value.filter { it.isRecording }
 
     /** Changes a saved hike as the hiker's rename or deletion would, between two launches. */
     fun replaceHikeForTest(hikeId: HikeId, transform: (Hike) -> Hike?) {

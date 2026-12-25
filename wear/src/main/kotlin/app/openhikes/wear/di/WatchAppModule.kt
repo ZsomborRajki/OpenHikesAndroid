@@ -31,6 +31,7 @@ import app.openhikes.wear.follow.WatchJunctionWarningsSwitch
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
+import app.openhikes.wear.record.DiskWatchStorage
 import app.openhikes.wear.record.FileWatchJournalStore
 import app.openhikes.wear.record.FileWatchWalkOutbox
 import app.openhikes.wear.record.PhoneAutoPauseSwitch
@@ -43,6 +44,7 @@ import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
 import app.openhikes.wear.record.WatchAutoPauseSwitch
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchJournalStore
+import app.openhikes.wear.record.WatchStorage
 import app.openhikes.wear.record.WatchWalkBackgroundRetrier
 import app.openhikes.wear.record.WatchWalkRetryAttempt
 import app.openhikes.wear.record.WorkManagerWatchWalkRetryScheduler
@@ -163,6 +165,10 @@ interface WatchSurfacesModule {
     @Binds
     @IntoSet
     fun bindJunctionWarningsSwitchReceiver(impl: PhoneJunctionWarningsSwitch): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindDistanceUnitReceiver(impl: PhoneDistanceUnitSource): WearableLinkReceiver
 }
 
 /**
@@ -196,7 +202,7 @@ interface WatchFollowModule {
 
 /**
  * Recording a hike on the watch alone: its journal, the walks kept for the phone, their background
- * retry and the recording check their unasked sends wait on, the unit its figures are shown in,
+ * retry and the recording check their unasked sends wait on, the unit every figure is shown in,
  * whether it pauses by itself, the wrist taps that confirm it, and the foreground service.
  */
 @Module
@@ -204,6 +210,9 @@ interface WatchFollowModule {
 interface WatchRecordModule {
     @Binds
     fun bindJournalStore(impl: FileWatchJournalStore): WatchJournalStore
+
+    @Binds
+    fun bindStorage(impl: DiskWatchStorage): WatchStorage
 
     @Binds
     fun bindWalkOutbox(impl: FileWatchWalkOutbox): WatchWalkOutbox

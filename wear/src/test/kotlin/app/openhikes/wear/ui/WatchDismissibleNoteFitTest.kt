@@ -26,6 +26,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchCommandWait
 import app.openhikes.core.model.WatchPhoneLinkState
@@ -63,6 +64,7 @@ class WatchDismissibleNoteFitTest {
     ) { refusal ->
         PhoneRecordingScreen(
             state = WatchPhoneLinkState(reach = WatchPhoneReach.IN_REACH, wait = WatchCommandWait(refusal = refusal)),
+            distanceUnit = DistanceUnit.METRIC,
             onPress = { _, _ -> },
             onAcknowledgeRefusal = {},
             nowMonotonicMillis = { 0L }
@@ -77,6 +79,7 @@ class WatchDismissibleNoteFitTest {
     ) { refusal ->
         WatchRecordingScreen(
             state = WatchRecordingState.Idle(refusal = refusal),
+            distanceUnit = DistanceUnit.METRIC,
             waiting = WaitingWalks(isLoaded = true),
             needsPermission = false,
             actions = WatchRecordingActions()

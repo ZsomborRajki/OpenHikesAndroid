@@ -29,6 +29,8 @@ import app.openhikes.core.network.RoutingSquareReadResult
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -345,7 +347,10 @@ class ArchiveTrailGraphProviderTest {
         ).encode()
     }
 
-    private fun createHarness(archivePayloads: Map<TrailGraphRegion, ByteArray>, refuseNetwork: Boolean): TestHarness {
+    private fun TestScope.createHarness(
+        archivePayloads: Map<TrailGraphRegion, ByteArray>,
+        refuseNetwork: Boolean
+    ): TestHarness {
         val dir = tempFolder.newFolder("archive-test-${System.nanoTime()}")
         val store = OfflineCountryStore(dir)
         store.prepare()
@@ -391,7 +396,8 @@ class ArchiveTrailGraphProviderTest {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            offlineArchives = archives
+            offlineArchives = archives,
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
         )
         return TestHarness(archives = archives, dataSource = dataSource, provider = provider)
     }

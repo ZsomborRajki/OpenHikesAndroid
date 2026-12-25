@@ -157,8 +157,7 @@ internal class ForwardPlaceLookup(
 
     private fun Address.toPlaceSuggestionOrNull(idStart: String): MapPlaceSuggestion? {
         val coordinate = coordinateOrNull() ?: return null
-        val title = HikeTitle.bounded(featureName)
-            ?: HikeTitle.bounded(thoroughfare)
+        val title = toGeocodedAddress().name()
             ?: HikeTitle.bounded(locality)
             ?: HikeTitle.bounded(adminArea)
             ?: HikeTitle.bounded(countryName)

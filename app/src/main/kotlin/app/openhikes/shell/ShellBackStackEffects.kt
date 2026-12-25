@@ -8,7 +8,6 @@ import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
@@ -222,15 +221,8 @@ internal fun ShellNavControllers.openWeatherDetail(exitSearch: () -> Unit, clear
     navigator.openForecast(WeatherDetailRoute)
 }
 
-internal fun ShellNavControllers.proceedToRecordingRoute(
-    isRecordingActive: Boolean,
-    exitSearch: () -> Unit,
-    clearFocus: () -> Unit,
-    carrying: RecordingSeed?,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit
-) {
+internal fun ShellNavControllers.proceedToRecordingRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
     clearFocus()
-    if (!isRecordingActive) onRequestAutoStartRecording(carrying)
     returnToOrOpen(RecordingRoute, exitSearch)
 }
 

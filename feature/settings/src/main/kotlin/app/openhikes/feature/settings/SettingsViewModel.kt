@@ -4,6 +4,8 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.motion.MotionSensorAccess
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
@@ -18,8 +20,10 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.MotionSensorsDisclosure
+import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.navigation.SettingsCategory
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -59,14 +64,16 @@ class SettingsViewModel @Inject constructor(
     private val keptTileStore: KeptTileStore,
     private val motionSensorAccess: MotionSensorAccess,
     private val backgroundTrailTracking: BackgroundTrailTracking,
-    private val trailWalkController: TrailWalkController
+    private val trailWalkController: TrailWalkController,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
     private val writeTrackerState = MutableStateFlow(WriteTrackerState())
     private val photoStorageBytesState = MutableStateFlow<Long?>(null)
     private val writeLocks = SettingsPreference.entries.associateWith { Mutex() }
-    private val hasHikesState = MutableStateFlow(false)
+    private val libraryToBackUpState = MutableStateFlow(LibraryToBackUp.READING)
+    private val backupPickerFailureState = MutableStateFlow<BackupPickerFailure?>(null)
     private val healthConnectState = MutableStateFlow(HealthConnectSetting())
     private val healthConnectPromptState = MutableStateFlow<HealthConnectPrompt?>(null)
     private val backgroundDisclosureState = MutableStateFlow(false)
@@ -87,7 +94,13 @@ class SettingsViewModel @Inject constructor(
 
     private val backupAvailability = viewModelScope.launch(start = CoroutineStart.LAZY) {
         launch { libraryBackupRepository.refreshRetainedLibrary() }
-        libraryChanges.collect { hasHikesState.value = it }
+        combine(libraryChanges, libraryStorage.unavailability()) { hasHikes, isUnavailable ->
+            when {
+                isUnavailable -> LibraryToBackUp.UNAVAILABLE
+                hasHikes -> LibraryToBackUp.HAS_HIKES
+                else -> LibraryToBackUp.EMPTY
+            }
+        }.collect { libraryToBackUpState.value = it }
     }
 
     private val storageMeasurements = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -135,6 +148,13 @@ class SettingsViewModel @Inject constructor(
         ::SettingsExtras
     )
 
+    private val backupPage = combine(
+        libraryToBackUpState,
+        libraryBackupRepository.retainedLibrary,
+        backupPickerFailureState,
+        ::BackupPage
+    )
+
     val uiState: StateFlow<SettingsUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
@@ -146,13 +166,13 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(hasHikesState, libraryBackupRepository.retainedLibrary, extras, ::Triple)
+        combine(backupPage, extras, ::Pair)
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (hasHikes, retainedLibrary, extras)
+            (backupPage, extras)
         ->
         SettingsUiState(
             settings = settings,
@@ -165,8 +185,9 @@ class SettingsViewModel @Inject constructor(
             keptTilesDeleteFailed = storage.keptTilesDeleteFailed,
             isLoaded = true,
             saveError = saveError,
-            retainedLibrary = retainedLibrary,
-            hasHikes = hasHikes,
+            retainedLibrary = backupPage.retainedLibrary,
+            libraryToBackUp = backupPage.libraryToBackUp,
+            backupPickerFailure = backupPage.pickerFailure,
             healthConnect = extras.healthConnect,
             healthConnectPrompt = extras.healthConnectPrompt,
             motionSensors = extras.motionSensors,
@@ -230,7 +251,9 @@ class SettingsViewModel @Inject constructor(
     /** Name the system save dialog suggests for a new library backup. */
     fun backupFileName(): String = libraryBackupRepository.backupFileName()
 
+    /** [uriString] is null when the picker was closed with nothing picked, which still opened. */
     fun onBackupDestinationPicked(uriString: String?) {
+        backupPickerFailureState.value = null
         uriString?.let(libraryBackupRepository::startBackup)
     }
 
@@ -240,16 +263,27 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** [uriString] is null when the picker was closed with nothing picked, which still opened. */
     fun onRestoreSourcePicked(uriString: String?) {
+        backupPickerFailureState.value = null
         uriString?.let(libraryBackupRepository::startRestore)
+    }
+
+    /** Nothing on the phone opened a file picker for [operation], so it does not begin. */
+    fun onBackupPickerUnavailable(operation: LibraryBackupOperation) {
+        backupPickerFailureState.update { BackupPickerFailure(operation, occurrence = (it?.occurrence ?: 0) + 1) }
     }
 
     fun onDeleteRetainedLibrary() {
         libraryBackupRepository.deleteRetainedLibrary()
     }
 
+    /**
+     * Dismisses what the Backup page says. A picker that did not open is said in place of an earlier
+     * outcome, which nobody has dismissed yet: that is shown again.
+     */
     fun onDismissLibraryBackupOutcome() {
-        libraryBackupRepository.dismissOutcome()
+        if (backupPickerFailureState.getAndUpdate { null } == null) libraryBackupRepository.dismissOutcome()
     }
 
     /**
@@ -587,6 +621,12 @@ class SettingsViewModel @Inject constructor(
         val mapCache: MapCacheUsage?,
         val keptTileBytes: Long?,
         val keptTilesDeleteFailed: Boolean
+    )
+
+    private data class BackupPage(
+        val libraryToBackUp: LibraryToBackUp,
+        val retainedLibrary: RetainedLibraryState,
+        val pickerFailure: BackupPickerFailure?
     )
 
     private data class SettingsExtras(

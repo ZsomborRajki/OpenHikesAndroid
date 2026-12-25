@@ -46,13 +46,14 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
 import app.openhikes.core.model.CompassPoint
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchFollowPosition
+import app.openhikes.core.model.WatchFollowStatus
 import app.openhikes.core.model.WatchMapPoint
 import app.openhikes.core.model.WatchTrailMap
 import app.openhikes.wear.R
 import app.openhikes.wear.follow.TrailFollowState
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -60,8 +61,8 @@ import kotlinx.coroutines.flow.collectLatest
  *
  * It opens on the whole trail; the one button goes close up on the hiker, where a finger moves the
  * map, and back. Pictures the phone has not sent yet leave the line on black: the trail can be
- * followed all the same. With the wrist down the ground goes black, and the hiker moves only as often
- * as the time of day does.
+ * followed all the same. With the wrist down the ground goes black, and the hiker moves, or is marked
+ * as lost, only as often as the time of day does.
  */
 @Composable
 internal fun TrailMapScreen(
@@ -69,16 +70,17 @@ internal fun TrailMapScreen(
     map: WatchTrailMap,
     pictures: TrailMapPictures,
     following: TrailFollowState?,
+    distanceUnit: DistanceUnit,
     position: State<WatchFollowPosition?>,
     heading: State<Double?>,
     onDismissCue: (Int) -> Unit,
-    nowEpochMillis: () -> Long,
+    elapsedRealtimeMillis: () -> Long,
     modifier: Modifier = Modifier,
     camera: TrailMapCamera = rememberSaveable(map, saver = TrailMapCamera.saver(map)) { TrailMapCamera(map) }
 ) {
     val isAmbient = LocalAmbientModeManager.current?.currentAmbientMode is AmbientMode.Ambient
     val shownPosition = atAmbientCadence(position, isAmbient)
-    val isStale = isStale(position, nowEpochMillis)
+    val isStale = isPositionStale(shownPosition, elapsedRealtimeMillis)
     val hiker = remember(shownPosition, heading, isStale) {
         TrailMapHiker(shownPosition::value, heading::value, isStale::value)
     }
@@ -99,27 +101,30 @@ internal fun TrailMapScreen(
                     // An old fix says nothing of where the hiker is now, as the gray dot shows.
                     val current = shownPosition.value?.takeUnless { isStale.value }
                     val direction = facing?.takeUnless { isStale.value }
-                    contentDescription = TrailMapSpeech.describe(resources, title, following, current, direction)
+                    contentDescription =
+                        TrailMapSpeech.describe(resources, title, following, distanceUnit, current, direction)
                 }
         )
         if (!isAmbient) {
             MapCredit(isShown = { drawn.isNotEmpty() })
             MapActionButton(camera, position)
-            if (following != null) MapNotice(following, onDismissCue)
+            if (following != null) MapNotice(following, isStale.value, distanceUnit, onDismissCue)
         }
     }
 }
 
-/** What the hiker has to know over the map: a turn coming up, or else that they are off the trail. */
+/**
+ * What the hiker has to know over the map: a turn coming up, or else that they are off the trail or
+ * that their location is lost. On the trail the map says it.
+ */
 @Composable
-private fun BoxScope.MapNotice(following: TrailFollowState, onDismissCue: (Int) -> Unit) {
-    val reading = following.reading
-    val status = when {
-        reading.hasReachedEnd -> R.string.follow_reached_end
-        reading.isOnTrail == null -> R.string.follow_finding
-        reading.isOnTrail == false -> R.string.follow_off_trail
-        else -> null
-    }
+private fun BoxScope.MapNotice(
+    following: TrailFollowState,
+    isPositionStale: Boolean,
+    distanceUnit: DistanceUnit,
+    onDismissCue: (Int) -> Unit
+) {
+    val status = following.reading.status(isPositionStale).takeUnless { it == WatchFollowStatus.ON_TRAIL }
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
@@ -127,12 +132,12 @@ private fun BoxScope.MapNotice(following: TrailFollowState, onDismissCue: (Int) 
             .padding(top = 28.dp)
             .fillMaxWidth(NOTICE_WIDTH)
     ) {
-        val cue = following.cue
+        val cue = following.cue?.takeUnless { isPositionStale }
         if (cue != null) {
-            JunctionCueCard(cue, following, onDismissCue)
+            JunctionCueCard(cue, distanceUnit, onDismissCue)
         } else if (status != null) {
             Text(
-                text = stringResource(status),
+                text = stringResource(status.label),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -227,24 +232,6 @@ private fun <T> atAmbientCadence(state: State<T>, isAmbient: Boolean): State<T> 
     }
 }
 
-/** Whether the last fix is over [STALE_MILLIS] old, as when the signal is lost under trees. */
-@Composable
-private fun isStale(position: State<WatchFollowPosition?>, nowEpochMillis: () -> Long): State<Boolean> {
-    val stale = remember { mutableStateOf(false) }
-    val now by rememberUpdatedState(nowEpochMillis)
-    LaunchedEffect(position) {
-        snapshotFlow { position.value?.fixEpochMillis }.collectLatest { taken ->
-            val left = if (taken == null) 0L else taken + STALE_MILLIS - now()
-            stale.value = taken != null && left <= 0L
-            if (left > 0L) {
-                delay(left)
-                stale.value = true
-            }
-        }
-    }
-    return stale
-}
-
 private val TrailMapAction.icon: Int
     @DrawableRes get() = when (this) {
         TrailMapAction.FOLLOW_LOCATION -> R.drawable.ic_my_location_24
@@ -258,9 +245,6 @@ private val TrailMapAction.label: Int
         TrailMapAction.ZOOM_IN -> R.string.map_zoom_in
         TrailMapAction.SHOW_WHOLE_TRAIL -> R.string.map_show_whole_trail
     }
-
-/** The phone's map takes a fix up to this old for where the hiker is (`LocationFreshness`). */
-private const val STALE_MILLIS = 30_000L
 
 /** Pictures are read a little past the screen's edge, so a walk onto the next one shows no gap. */
 private const val LOAD_REACH = 1.15

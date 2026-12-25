@@ -54,10 +54,11 @@ OpenHikes’s `OpenHikesUITests`:
    - Focused journeys requiring a real Android OS runtime: MapLibre rendering,
      Foreground Service + location + Live Update notification lifecycle
      (including Android 16.0 compatibility), predictive back & configuration/
-     fold/split-screen resizes, document picker intents, and automated
+     split-screen resizes, document picker intents, and automated
      Accessibility Test Framework checks (`composeTestRule.enableAccessibilityChecks()`).
-   - Executed reproducibly on **Gradle Managed Devices** (Pixel Phone + Pixel
-     Tablet/Foldable virtual devices defined in `build-logic`), with each test
+   - Executed reproducibly on **Gradle Managed Devices** (a Pixel phone and a
+     Pixel Tablet, defined in `build-logic`; no foldable, so no journey covers a
+     fold), with each test
      in its own process and cleared app data through the AndroidX Test
      Orchestrator, so memory never carries over and one crash cannot abort
      the journeys after it.
@@ -267,7 +268,8 @@ time, and only in that build. Two journeys therefore launch it.
   it, and the journey checks nothing that depends on the time.
 - **Steps live in `OpenHikesDevice`** and find leaves by test tags, which
   Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
-  shell, and the widget's setup activity). No class of the app's is on the test
+  shell, the widget's setup activity, and `QuestionWindow`). No class of the
+  app's is on the test
   APK's classpath, so the journeys keep their own copies of the tags and map
   colors they read (the light map’s, so both journeys hold the device in light
   mode, `LightMode`), and of the hosts and payloads the closed network serves, in
@@ -302,7 +304,9 @@ time, and only in that build. Two journeys therefore launch it.
   asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
   anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
   passed. `verify` checks both by dry run
-  (`.github/scripts/check-release-journey-device-guard.sh`). Android Studio's
+  (`.github/scripts/check-release-journey-device-guard.sh`), which fails too
+  when the dry run does not list `:app`'s connected run and `:releasetest`'s own
+  anchors, since a list without them shows nothing. Android Studio's
   run button on the test class asks for that connected-device run, so it
   fails the same way; run the managed-device task above instead.
 - **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
@@ -398,7 +402,7 @@ added to a build, and tests run as they always do.
   Android architecture and UI until green. Do not pre-write failing tests for
   unbuilt slices.
 - **Shared fixtures (`:core:testing`):** Reuse the exact bundled fixtures from
-  iOS (`ThumseeLoopFast.gpx`, `ThumseeWalkWithStop.gpx`, `ThumseeRidgePath`,
+  iOS (`ThumseeLoopFast.gpx`, `ThumseeRidgePath`,
   `ThumseeTwinPaths`, `ThumseeLoopTrails`, seeded offline country catalog) in
   pure-JVM `:core:testing` so both pure JVM tests and Android/Compose tests
   assert identical coordinates, distances, elevation profiles, and route-matching
@@ -409,8 +413,10 @@ added to a build, and tests run as they always do.
   `settings-button`, `settings-screen`, `import-gpx-button`, `hike-title-field`,
   `recording-phase`, `recording-point-count`, `offline-country-AT`,
   `offline-maps-search`, etc.) inside a central `OpenHikesTestTags` object in
-  `:core:ui`. Enable `Modifier.semantics { testTagsAsResourceId = true }` once
-  at the app root so UiAutomator and Macrobenchmark share the same tags.
+  `:core:ui`. Enable `Modifier.semantics { testTagsAsResourceId = true }` at
+  every Compose root whose tags UiAutomator reads
+  ([which do](#the-minified-release-journey-releasetest)): it does not reach into
+  another root, such as a dialog’s window.
 - **Debug-only launch harness (`LaunchConfig`):** Mirror iOS’s
   `AppLaunchEnvironment` for instrumented runs (in-memory DB, isolated
   DataStore, pre-imported GPX fixture, seeded offline countries, forced
@@ -466,6 +472,15 @@ added to a build, and tests run as they always do.
   zero classes. Screenshot tests are checked module by module: every module
   with a `src/screenshotTest` source set, the watch's included, must have run
   some of its own.
+- **A hung test run explains itself:** `verify` runs its two test steps under
+  `.github/scripts/run-with-hang-dump.sh`, which past a limit prints every test
+  JVM's threads twice, ends those JVMs, and so fails the build with its reports.
+  The limits and the durations they were chosen from are in the comments of
+  `.github/workflows/ci.yml`: a limit has to stay well above a healthy run, and
+  the job's own timeout above every limit with the time the dumps take. The
+  script and the connected-device guard have tests of their own, which `verify`
+  runs before the gate and which need only a JDK:
+  `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`.
 
 ---
 

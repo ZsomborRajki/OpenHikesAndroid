@@ -93,11 +93,10 @@ class TrailMakerDraftStorageViewModelTest {
         // Edits, drops, and close attempts while frozen do not overwrite A.
         overlayState.interactionHandler?.onDropPin(endCoord, legEnds = null)
         vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.HIKING))
-        var closedCount = 0
-        vm.onCloseRequested { closedCount += 1 }
-        vm.onDiscardTrail { closedCount += 1 }
+        vm.onCloseRequested()
+        vm.onDiscardTrail()
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
         assertThat(backing.saveCount).isEqualTo(0)
         assertThat(backing.currentStoredDraft).isEqualTo(drawingA)
 
@@ -152,7 +151,7 @@ class TrailMakerDraftStorageViewModelTest {
         // Attempted edits and closes leave malformed bytes untouched.
         overlayState.interactionHandler?.onDropPin(startCoord, legEnds = null)
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.Start)))
-        vm.onDiscardTrail {}
+        vm.onDiscardTrail()
         advanceUntilIdle()
         assertThat(rawMalformedBytes).isEqualTo("{corrupt")
         assertThat(saveCount).isEqualTo(0)
@@ -202,17 +201,16 @@ class TrailMakerDraftStorageViewModelTest {
         assertThat(daoWrites).isEqualTo(0)
 
         // Keep for Later never closes as if stored and never touches the DAO.
-        var closedCount = 0
-        vm.onKeepForLater { closedCount += 1 }
+        vm.onKeepForLater()
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
         assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.KEEP_FOR_LATER_TEMPORARY)
         assertThat(daoWrites).isEqualTo(0)
 
         // Discard leaves cleanly without calling clearDraft() on the DAO.
-        vm.onDiscardTrail { closedCount += 1 }
+        vm.onDiscardTrail()
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
         assertThat(daoClears).isEqualTo(0)
     }
 

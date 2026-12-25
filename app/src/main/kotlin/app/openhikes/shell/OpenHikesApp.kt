@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
@@ -48,9 +47,9 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -185,7 +184,6 @@ fun OpenHikesApp(
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     openWarningRequest: OpenWarningRequest? = null,
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
@@ -203,7 +201,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
-    TemporaryLibraryNoticeHost(shellViewModel.temporaryLibraryChrome)
+    LibraryNoticeHosts(shellViewModel.libraryNoticeChrome, state.activityCapsuleDialogs.isStartLost)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
@@ -241,7 +239,6 @@ fun OpenHikesApp(
             openSharedHikeRequest,
             openWarningRequest
         ).withShellRequests(state, shellViewModel),
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
         mapFocusGate = shellViewModel.mapFocusGate,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
@@ -267,8 +264,8 @@ private fun rememberCommunityChrome(
 
 @Composable
 private fun rememberAttributionActions(shellViewModel: MapShellViewModel): ShellAttributionActions {
-    val uriHandler = LocalUriHandler.current
-    return remember(shellViewModel, uriHandler) { shellViewModel.createAttributionActions(uriHandler::openUri) }
+    val openLink = rememberLinkOpener()
+    return remember(shellViewModel, openLink) { shellViewModel.createAttributionActions(openLink) }
 }
 
 /**
@@ -325,6 +322,7 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
         recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsStateWithLifecycle().value,
         walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
         walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
+        isStartLost = shellViewModel.isStartLost.collectAsStateWithLifecycle().value,
         recordingNameDraft = recordingNameDraft(shellViewModel)
     ),
     endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
@@ -378,7 +376,6 @@ internal fun OpenHikesShellContent(
     walkDialogs: ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(),
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
-    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     mapFocusGate: MapFocusGate = remember { MapFocusGate() },
     homeContent: @Composable (ShellHomeScope) -> Unit
 ) {
@@ -395,7 +392,6 @@ internal fun OpenHikesShellContent(
         externalRequests = externalRequests,
         defaultAddPlaceCoordinateProvider = placesRuntime.defaultAddPlaceCoordinateProvider,
         latestRecordingCoordinateProvider = placesRuntime.latestRecordingCoordinateProvider,
-        onRequestAutoStartRecording = onRequestAutoStartRecording,
         walkDialogs = walkDialogs,
         onSyncBackStack = onSyncBackStack,
         mapFocusGate = mapFocusGate,
@@ -452,7 +448,7 @@ private fun HandleProceedToRecordingRequest(
     LaunchedEffect(requests.proceedToRecordingRequest) {
         val request = requests.proceedToRecordingRequest ?: return@LaunchedEffect
         latestRequests.onConsumeProceedToRecordingRequest(request.token)
-        latestNavHostState.onProceedToRecording(request.seed)
+        latestNavHostState.onProceedToRecording()
     }
 }
 

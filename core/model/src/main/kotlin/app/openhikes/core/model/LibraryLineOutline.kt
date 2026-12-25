@@ -11,12 +11,18 @@ import kotlin.math.pow
 
 /**
  * Thinned background route outline drawn beneath the selected hike on the live map.
+ *
+ * In the background every line looks alike but for its [tintHex]. The rest of the hike's own look is
+ * for the moment it is selected, when this line stands in for its full route until that is read.
  */
 data class LibraryLine(
     val hikeId: HikeId,
     val tintHex: String,
     val runs: List<List<GeoCoordinate>>,
-    val bounds: GeoBoundingBox? = GeoBoundingBox.from(runs.flatten())
+    val bounds: GeoBoundingBox? = GeoBoundingBox.from(runs.flatten()),
+    val routeBorderHex: String = RouteBorder.NONE_HEX,
+    val routeWidthDp: Double = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
+    val linePattern: RouteLinePattern = RouteLinePattern.Default
 ) {
     internal val hitBounds: LibraryLineHitBounds? = LibraryLineHitBounds.fromRuns(runs)
 }
@@ -31,7 +37,6 @@ internal data class LibraryLineHitBounds(
     val lonSpanDegrees: Double
 ) {
     companion object {
-        private const val HALF_TURN_DEGREES = 180.0
         private const val FULL_TURN_DEGREES = 360.0
 
         fun fromRuns(runs: List<List<GeoCoordinate>>): LibraryLineHitBounds? {
@@ -50,7 +55,7 @@ internal data class LibraryLineHitBounds(
                     val coord = run[index]
                     south = min(south, coord.latitude)
                     north = max(north, coord.latitude)
-                    unwrapped += wrapDeltaDegrees(coord.longitude - run[index - 1].longitude)
+                    unwrapped += RouteGeometry.normalizedLongitudeDelta(coord.longitude - run[index - 1].longitude)
                     if (unwrapped < runMinLon) runMinLon = unwrapped
                     if (unwrapped > runMaxLon) runMaxLon = unwrapped
                 }
@@ -80,13 +85,6 @@ internal data class LibraryLineHitBounds(
             return if (wrapped < 0.0) wrapped + FULL_TURN_DEGREES else wrapped
         }
 
-        private fun wrapDeltaDegrees(delta: Double): Double {
-            var d = delta % FULL_TURN_DEGREES
-            if (d > HALF_TURN_DEGREES) d -= FULL_TURN_DEGREES
-            if (d < -HALF_TURN_DEGREES) d += FULL_TURN_DEGREES
-            return d
-        }
-
         private fun mergeArcs(westA: Double, spanA: Double, westB: Double, spanB: Double): Pair<Double, Double> {
             val distAB = normalizeAngle(westB - westA)
             val distBA = normalizeAngle(westA - westB)
@@ -110,14 +108,17 @@ internal data class LibraryLineHitBounds(
  * outline's first point as the start, and a map line that began further on would misplace it.
  */
 object LibraryLineOutline {
+    /**
+     * Raised with every change to what [runs] answers for some route: outlines are kept from one
+     * launch to the next, and those thinned by an older rule are thinned again.
+     */
+    const val RULE_VERSION = 1
     const val MAXIMUM_POINTS = 256
     const val PAUSE_BUDGET = 32
     const val MINIMUM_SPACING_METERS = 4.0
     const val TOLERANCE_FLOOR_METERS = 2.0
     private const val MIN_POINTS_PER_RUN = 2
     private const val ENDPOINT_PAIR = 2
-    private const val MAX_LATITUDE = 90.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun runs(
         route: List<RouteCoordinate>,
@@ -160,7 +161,7 @@ object LibraryLineOutline {
         for (index in range.first until range.last) {
             val from = route[index]
             val to = route[index + 1]
-            if (!from.isValid() || !to.isValid()) continue
+            if (!from.isOnGlobe || !to.isOnGlobe) continue
             val leg = RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
             if (leg.isFinite()) total += leg
         }
@@ -173,7 +174,7 @@ object LibraryLineOutline {
         var dropped: GeoCoordinate? = null
         for (point in points) {
             // Checked before a [GeoCoordinate] is made of it, which refuses a point off the globe.
-            if (point.isValid()) {
+            if (point.isOnGlobe) {
                 val coord = point.coordinate
                 val last = kept.lastOrNull()
                 val tooClose = last != null &&
@@ -224,11 +225,6 @@ object LibraryLineOutline {
             run.filterIndexed { pointIdx, _ -> flags[pointIdx] }
         }
     }
-
-    private fun RouteCoordinate.isValid(): Boolean = latitude.isFinite() &&
-        longitude.isFinite() &&
-        abs(latitude) <= MAX_LATITUDE &&
-        abs(longitude) <= MAX_LONGITUDE
 
     private data class PlanePoint(val east: Double, val north: Double)
 

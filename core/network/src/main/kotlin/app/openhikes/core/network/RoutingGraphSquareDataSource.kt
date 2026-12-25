@@ -71,13 +71,15 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         val held = withContext(ioDispatcher) {
             readDownloadedGraph(region) ?: readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
         }
-        return when {
-            held != null -> RoutingSquareReadResult.Graph(held)
-            !tileNetworkPolicy.decide(purpose).isAllowed ->
-                RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
-            else -> joinOrStartFetch(region, purpose).await()
-        }
+        return held?.let(RoutingSquareReadResult::Graph)
+            ?: networkRefusal(purpose)
+            ?: joinOrStartFetch(region, purpose).await()
     }
+
+    /** What the network policy holds the server's square back for now, or `null` when it may be asked for. */
+    private fun networkRefusal(purpose: TileNetworkPurpose): RoutingSquareReadResult.Failed? =
+        tileNetworkPolicy.decide(purpose).denialReason
+            ?.let { RoutingSquareReadResult.Failed(it.toSquareOutage().toTrailLegOutage()) }
 
     private fun joinOrStartFetch(
         region: TrailGraphRegion,
@@ -122,6 +124,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
 
     private fun SquareOutage.toTrailLegOutage(): TrailLegOutage = when (this) {
         SquareOutage.OFFLINE -> TrailLegOutage.OFFLINE
+        SquareOutage.DATA_SAVER -> TrailLegOutage.DATA_SAVER
         SquareOutage.RATE_LIMITED -> TrailLegOutage.RATE_LIMITED
         SquareOutage.UNAVAILABLE -> TrailLegOutage.UNAVAILABLE
     }

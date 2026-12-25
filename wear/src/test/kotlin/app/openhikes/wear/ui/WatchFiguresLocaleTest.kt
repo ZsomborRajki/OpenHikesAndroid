@@ -1,6 +1,8 @@
 package app.openhikes.wear.ui
 
 import android.app.Application
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -46,7 +48,6 @@ class WatchFiguresLocaleTest {
     private val following = TrailFollowState(
         hikeId = "hike-1",
         title = "Thumsee Loop",
-        distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = true,
             coveredFraction = 0.25,
@@ -59,7 +60,17 @@ class WatchFiguresLocaleTest {
     private fun showFollowing() {
         composeRule.setContent {
             OpenHikesWatchTheme(useDynamicColor = false) {
-                AppScaffold { TrailFollowScreen(state = following, onOpenMap = {}, onStop = {}, onDismissCue = {}) }
+                AppScaffold {
+                    TrailFollowScreen(
+                        state = following,
+                        position = remember { mutableStateOf(null) },
+                        elapsedRealtimeMillis = { 0L },
+                        distanceUnit = DistanceUnit.METRIC,
+                        onOpenMap = {},
+                        onStop = {},
+                        onDismissCue = {}
+                    )
+                }
             }
         }
     }

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WikidataPlaceLookup
@@ -64,6 +66,8 @@ data class HikePlaceDetailUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val wikidataPlace: WikidataPlace? = null,
     val isLoaded: Boolean = false,
+    /** This launch could not open the saved hikes, so what is not here is not gone. */
+    val isLibraryUnavailable: Boolean = false,
     val isEditing: Boolean = false,
     val editSymbol: TrailPlaceSymbol? = null,
     val showRemoveDialog: Boolean = false,
@@ -87,7 +91,8 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val photoCaptureController: PhotoCaptureController,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-    private val photoPinWords: PhotoPinWords
+    private val photoPinWords: PhotoPinWords,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -152,11 +157,11 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
 
     val uiState: StateFlow<HikePlaceDetailUiState> = combine(
         rowsFlow,
-        settingsFlow,
+        combine(settingsFlow, libraryStorage.unavailability(), ::Pair),
         wikidataState,
         editorState,
         pendingNavFlow
-    ) { rows, settings, wikidata, editor, nav ->
+    ) { rows, (settings, isLibraryUnavailable), wikidata, editor, nav ->
         val row = rows?.firstOrNull { it.id == placeId }
         latestPlaceCoordinate = row?.place?.coordinate
         val resolvedWikidata = row?.place?.osm?.wikidata?.let { item ->
@@ -168,6 +173,7 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
             distanceUnit = settings.distanceUnit,
             wikidataPlace = resolvedWikidata,
             isLoaded = true,
+            isLibraryUnavailable = isLibraryUnavailable,
             isEditing = editor.isEditing,
             editSymbol = editor.symbol,
             showRemoveDialog = editor.showRemoveDialog,
@@ -422,16 +428,12 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                                 overlay = MapTrailPhotosOverlay(pins = pins),
                                 handler = object : TrailPhotosMapInteractionHandler {
                                     override fun onTapPhotoPin(pinId: String) {
-                                        trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+                                        trailPhotosOverlayState.togglePin(routeKey, pinId)
                                     }
 
                                     override fun onTapPhotoCallout(photoId: String) {
-                                        trailPhotosOverlayState.selectPhoto(routeKey, null)
+                                        trailPhotosOverlayState.closeCallout(routeKey)
                                         pendingOpenPhotoIdState.value = photoId
-                                    }
-
-                                    override fun onDismissPhotoCallout() {
-                                        trailPhotosOverlayState.selectPhoto(routeKey, null)
                                     }
 
                                     override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =

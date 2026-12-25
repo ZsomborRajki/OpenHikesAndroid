@@ -1,6 +1,7 @@
 package app.openhikes.wear.ui
 
 import androidx.compose.runtime.Composable
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchCommandWait
 import app.openhikes.core.model.WatchPhoneLinkState
@@ -47,6 +48,7 @@ private fun PhoneRecordingPreview(state: WatchPhoneLinkState) {
     WatchScreenshotHost {
         PhoneRecordingScreen(
             state = state,
+            distanceUnit = DistanceUnit.METRIC,
             onPress = { _, _ -> },
             onAcknowledgeRefusal = {},
             nowMonotonicMillis = { WatchScreenshotFixtures.NOW_MONOTONIC_MILLIS }

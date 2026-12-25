@@ -59,11 +59,10 @@ interface PhotoFileIo {
      */
     suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult?
 
-    suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit>
-
     /**
      * Streams [writer] into the document at [uriString]. Once the document has been opened, and so
-     * truncated, a failed write deletes it rather than leave a partial file behind.
+     * truncated, a failed write deletes it rather than leave a partial file behind, unless its
+     * provider did not say in time whether it is stored.
      */
     suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit>
 
@@ -79,16 +78,19 @@ interface PhotoFileIo {
 internal class AndroidPhotoFileIo(
     private val context: Context,
     private val ioDispatcher: CoroutineDispatcher,
-    private val maxImageBytes: Int = PhotoByteBudget.MAX_PHOTO_BYTES
+    private val maxImageBytes: Int = PhotoByteBudget.MAX_PHOTO_BYTES,
+    private val documents: ExportDocumentWriter = ExportDocumentWriter(context, ioDispatcher)
 ) : PhotoFileIo {
     @Inject
     constructor(
         @ApplicationContext context: Context,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        documents: ExportDocumentWriter
     ) : this(
         context = context,
         ioDispatcher = ioDispatcher,
-        maxImageBytes = PhotoByteBudget.MAX_PHOTO_BYTES
+        maxImageBytes = PhotoByteBudget.MAX_PHOTO_BYTES,
+        documents = documents
     )
 
     override suspend fun readPickedUri(uriString: String): PickedImagePayload? = withContext(ioDispatcher) {
@@ -109,11 +111,6 @@ internal class AndroidPhotoFileIo(
                 assetLocalIdentifier = resolveAssetIdentity(uri)
             )
         }
-
-    private val documents = ExportDocumentWriter(context, ioDispatcher)
-
-    override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> =
-        documents.write(uriString) { output -> output.write(bytes) }
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
         documents.write(uriString, writer)

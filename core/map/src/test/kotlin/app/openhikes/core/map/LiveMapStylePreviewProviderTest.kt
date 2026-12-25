@@ -23,6 +23,7 @@ import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -146,7 +147,7 @@ class LiveMapStylePreviewProviderTest {
         assertThat(drawer.requests).hasSize(2)
     }
 
-    private fun provider() = LiveMapStylePreviewProvider(
+    private fun TestScope.provider() = LiveMapStylePreviewProvider(
         rasterPreviews = HttpMapStylePreviewProvider(
             okHttpClient = OkHttpClient(),
             tileNetworkPolicy = policy,
@@ -163,7 +164,8 @@ class LiveMapStylePreviewProviderTest {
             clock = TestClock(),
             serverBaseUrl = "https://tiles.invalid",
             stateFile = File(tempFolder.root, "archives.json"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            applicationScope = backgroundScope
         )
     )
 

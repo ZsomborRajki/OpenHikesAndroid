@@ -71,6 +71,7 @@ class PhoneRecordingRefusalTest {
                 AppScaffold {
                     PhoneRecordingScreen(
                         state = state,
+                        distanceUnit = DistanceUnit.IMPERIAL,
                         onPress = { _, _ -> },
                         onAcknowledgeRefusal = {},
                         nowMonotonicMillis = { 0L }

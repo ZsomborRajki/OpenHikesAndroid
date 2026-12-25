@@ -269,6 +269,7 @@
     <string name="place_filter_save_failed_single">„%1$s” nu a putut fi salvat. Verificați spațiul disponibil și reîncercați.</string>
     <string name="place_filter_save_failed_multiple">Modificările nu au putut fi salvate. Reîncercați.</string>
     <string name="place_share_failed">Acest loc nu a putut fi trimis.</string>
+    <string name="place_search_data_saver">Economizorul de date este activat. Dezactivați Economizorul de date pentru a căuta locuri.</string>
     <string name="place_filter_save_dismiss">Închideți</string>
     <string name="place_filter_save_try_again">Reîncercați</string>
     <string name="community_listing_route_not_loaded">Rută neîncărcată</string>
@@ -286,4 +287,5 @@
     <string name="route_shape_loop">Circuit</string>
     <string name="route_shape_out_and_back">Dus-întors</string>
     <string name="route_shape_point_to_point">Între două puncte</string>
+    <string name="library_unavailable_notice">OpenHikes nu a putut deschide drumețiile salvate. Drumețiile salvate au rămas neatinse.</string>
 </resources>

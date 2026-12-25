@@ -53,6 +53,18 @@ naming:
 
 style:
   active: true
+  # A link opened through Compose's handler ends the app when no app takes it. Tests provide a
+  # handler of their own, to see the links asked for.
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - value: 'androidx.compose.ui.platform.LocalUriHandler'
+        reason: 'Open links with rememberLinkOpener() from :core:ui.'
+    excludes:
+      - '**/core/ui/link/LinkOpener.kt'
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/screenshotTest/**'
   MagicNumber:
     active: true
     ignorePropertyDeclaration: true

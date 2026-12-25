@@ -146,17 +146,23 @@ internal class RecordingSessionRuntime(
     @Volatile
     var carriedSeed: RecordingSeed? = null
 
-    /** A seed whose start failed before any session took it; see [RecordingController.unclaimedSeed]. */
-    @Volatile
-    var unclaimedSeed: RecordingSeed? = null
+    /** The session the start under way opened: the only one it may take back. */
+    var sessionOpenedByStart: String? = null
+
+    /** The seed of a start that failed before any session took it. */
+    val seedRetry = SeedRetry()
+    private var carriedSeedAskedAt: Int = 0
+    private var failedStarts: Int = 0
 
     /**
-     * Hands [seed] to the start about to be asked for, letting go of any seed an earlier start left
-     * unclaimed: every start is either that handoff's retry, passing it back in, or one of its own.
+     * Hands [seed] to the start asked for at [askedAt] ([SeedRetry.markAsked]), letting go of any seed
+     * an earlier start left unclaimed: every start is either that handoff's retry, passing it back in,
+     * or one of its own.
      */
-    fun takeSeedForStart(seed: RecordingSeed?) {
+    fun takeSeedForStart(seed: RecordingSeed?, askedAt: Int) {
         carriedSeed = seed?.takeIf { it.points.isNotEmpty() }
-        unclaimedSeed = null
+        carriedSeedAskedAt = askedAt
+        seedRetry.forget()
     }
 
     fun recordRecentPoint(point: RecordingPoint) {
@@ -196,7 +202,11 @@ internal class RecordingSessionRuntime(
     /** Publishes the [profile] Android has just taken a location request for. */
     fun publishEnergyProfile(profile: RecordingEnergyProfile) {
         val current = stateFlow.value
-        val next = current.copy(energyProfile = profile, isLocationConfirmed = current.isCapturingFixes)
+        val next = current.copy(
+            energyProfile = profile,
+            isLocationConfirmed = current.isCapturingFixes,
+            hasRun = current.hasRun || current.isCapturingFixes
+        )
         if (next != current) stateFlow.value = next
     }
 
@@ -220,8 +230,9 @@ internal class RecordingSessionRuntime(
             recordRecentPoint(point)
         }
         rawTraceDirty = true
-        lastAcceptedPoint = points.lastOrNull()
-        latestHorizontalAccuracyMeters = lastAcceptedPoint?.horizontalAccuracyMeters
+        // The next point begins a segment after a resume, so it does not follow the last one.
+        lastAcceptedPoint = points.lastOrNull().takeUnless { pendingResumeFlag }
+        latestHorizontalAccuracyMeters = points.lastOrNull()?.horizontalAccuracyMeters
         publishSnapshots()
     }
 
@@ -284,6 +295,20 @@ internal class RecordingSessionRuntime(
         )
     }
 
+    /**
+     * Runs [write], a write of the recording under way to its journal, and answers whether the
+     * recording goes on. One that failed ends it only when the journal keeps nothing to try again
+     * ([TrackJournalException.isKeptForRetry]): retries that run out end it later, through
+     * [TrackJournal.backgroundFlushFailures].
+     */
+    suspend fun writeJournal(failureDetail: String, write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (error: TrackJournalException) {
+        if (!error.isKeptForRetry) fail(error.toStorageFailure(failureDetail))
+        error.isKeptForRetry
+    }
+
     fun fail(failure: RecordingFailure, endLocationUpdates: Boolean = true) {
         if (endLocationUpdates) {
             locationFeed.stopUpdates()
@@ -294,7 +319,7 @@ internal class RecordingSessionRuntime(
         val previous = stateFlow.value
         if (previous.sessionId == null) {
             // A start that failed before a session took its seed keeps it for a retry.
-            carriedSeed?.let { unclaimedSeed = it }
+            carriedSeed?.let { seedRetry.keep(it, carriedSeedAskedAt) }
         }
         carriedSeed = null
         stateFlow.value = previous.copy(
@@ -302,7 +327,8 @@ internal class RecordingSessionRuntime(
             isAutoPaused = false,
             isLocationOff = false,
             failure = failure,
-            canRetrySave = pendingPreparedSave != null
+            canRetrySave = pendingPreparedSave != null,
+            failedStartId = if (previous.sessionId == null) ++failedStarts else null
         )
         notificationController.endRecording()
         onRecordingFailed?.invoke()

@@ -2,10 +2,13 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.database.OpenHikesDatabase
+import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -19,6 +22,7 @@ import java.io.FileNotFoundException
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -149,7 +153,9 @@ class GpxSaveSnapshotStoreTest {
             shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { throw failure }
             store.prepare(hike, requestId).getOrThrow()
 
-            assertThat(store.write(requestId, uri.toString()).exceptionOrNull()).isSameInstanceAs(failure)
+            val error = store.write(requestId, uri.toString()).exceptionOrNull()
+            assertThat(error).isInstanceOf(IOException::class.java)
+            assertThat(generateSequence(error) { it.cause }.last()).isSameInstanceAs(failure)
         }
 
         assertThat(empty.exists()).isFalse()
@@ -196,6 +202,50 @@ class GpxSaveSnapshotStoreTest {
         assertThat(partial.readText()).isEqualTo("partial data")
     }
 
+    /**
+     * The hiker can still be choosing where to save when Android ends the app, and the launch that
+     * brings them back writes the file from the snapshot, so its upkeep spares the last day's.
+     */
+    @Test
+    fun theLaunchsUpkeepDeletesASnapshotOnlyOnceItIsADayOld() = runTest {
+        val clock = TestClock(1_780_000_000_000L)
+        val portableDb = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()
+        val localDb = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build()
+        try {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val photoStore = createTestPhotoStore(dispatcher, context).second
+            val files = TestPhotoFileIo()
+            val aLaunch = {
+                createTestHikeRepository(
+                    context = context,
+                    portableDb = portableDb,
+                    localDb = localDb,
+                    photoStore = photoStore,
+                    dispatcher = dispatcher,
+                    photoFileIo = files,
+                    clock = clock
+                )
+            }
+            val ended = aLaunch()
+            val hikeId = importFixtureHike(ended)
+            ended.prepareGpxSave(hikeId, FIRST).getOrThrow()
+            ended.prepareGpxSave(hikeId, SECOND).getOrThrow()
+
+            clock.advanceBy(Duration.ofDays(1).minusMillis(1))
+            val next = aLaunch()
+            next.reclaimOrphanedPhotos().getOrThrow()
+            next.writePreparedGpxSave(FIRST, PICKED_URI).getOrThrow()
+            assertThat(files.writtenArchiveByUri.getValue(PICKED_URI).decodeToString()).endsWith("</gpx>\n")
+
+            clock.advanceBy(Duration.ofMillis(1))
+            aLaunch().reclaimOrphanedPhotos().getOrThrow()
+            assertThat(File(context.cacheDir, "gpx_save_snapshots").list()).isEmpty()
+        } finally {
+            portableDb.close()
+            localDb.close()
+        }
+    }
+
     private fun store(cache: File, dispatcher: CoroutineDispatcher): GpxSaveSnapshotStore = GpxSaveSnapshotStore(
         root = cache,
         clock = TestClock(100_000L),
@@ -223,5 +273,6 @@ class GpxSaveSnapshotStoreTest {
         const val FIRST = "8127c27f-db07-4c63-ab8f-5370218a756e"
         const val SECOND = "9ddf64e8-422a-4bfc-a0e1-e7e72604cc19"
         const val THIRD = "97a93766-7e78-4410-90ac-c5ea709e21b1"
+        const val PICKED_URI = "content://exports/picked.gpx"
     }
 }

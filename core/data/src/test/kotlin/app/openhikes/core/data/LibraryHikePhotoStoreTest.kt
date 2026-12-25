@@ -59,12 +59,42 @@ class LibraryHikePhotoStoreTest {
     }
 
     @Test
+    fun aTemporaryLaunchStillCountsWhatTheKeptPhotosTake() = runTest {
+        File(kept, photo.fileName).writeBytes(KEPT_BYTES)
+        val store = store(LibraryStorageState.TEMPORARY, UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(store.totalStorageBytes()).isEqualTo(KEPT_BYTES.size.toLong())
+        assertThat(File(kept, photo.fileName).readBytes()).isEqualTo(KEPT_BYTES)
+    }
+
+    @Test
     fun aDurableLaunchUsesTheKeptFolder() = runTest {
         File(kept, photo.fileName).writeBytes(KEPT_BYTES)
         val store = store(LibraryStorageState.DURABLE, UnconfinedTestDispatcher(testScheduler))
 
         assertThat(store.readOriginalBytes(photo)).isEqualTo(KEPT_BYTES)
         assertThat(temporary.exists()).isFalse()
+    }
+
+    /** Those hikes went with the temporary launch, so no launch after it can show the photos again. */
+    @Test
+    fun aDurableLaunchDeletesWhatATemporaryOneLeftAndNoKeptPhoto() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val keptFile = File(kept, photo.fileName).apply { writeBytes(KEPT_BYTES) }
+        store(LibraryStorageState.TEMPORARY, dispatcher)
+            .writeOriginal(photo.id, STAND_IN_BYTES, photo.pathExtension).getOrThrow()
+        assertThat(File(temporary, photo.fileName).exists()).isTrue()
+
+        // The launch's own sweep of orphaned photos is the first to ask for the store.
+        store(LibraryStorageState.DURABLE, dispatcher).reclaimOrphans(
+            claimedFileNames = setOf(photo.fileName),
+            claimedThumbnailNames = emptySet(),
+            nowEpochMillis = keptFile.lastModified(),
+            gracePeriodMillis = 0L
+        )
+
+        assertThat(temporary.exists()).isFalse()
+        assertThat(keptFile.readBytes()).isEqualTo(KEPT_BYTES)
     }
 
     private companion object {

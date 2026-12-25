@@ -1,5 +1,6 @@
 package app.openhikes.shell
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -344,6 +345,35 @@ class PhotoCaptureHostTest {
         ).inOrder()
     }
 
+    @Test
+    fun aLibraryPickerThatDoesNotOpenIsSaidAndTheNextRequestPicks() {
+        val harness = ShellCameraHarness(composeRule)
+        harness.mount(StateRestorationTester(composeRule))
+        val hikeId = HikeId("hike-no-picker")
+        fun request(token: Long) = PhotoCaptureRequest(
+            token = token,
+            kind = PhotoCaptureRequestKind.LIBRARY,
+            subject = PhotoCaptureSubject(routeKey = "hike-detail", depth = 1, hikeId = hikeId, placeId = null)
+        )
+
+        harness.registry.refusal = ActivityNotFoundException("No picker")
+        harness.pendingRequest = request(token = 1L)
+        composeRule.waitForIdle()
+        assertThat(harness.alerts).containsExactly(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
+        assertThat(harness.pendingRequest).isNull()
+
+        harness.registry.refusal = null
+        harness.pendingRequest = request(token = 2L)
+        composeRule.waitForIdle()
+        val requestCode = requireNotNull(harness.registry.lastRequestCode)
+        composeRule.runOnUiThread {
+            harness.registry.dispatchDeferredResult(requestCode, listOf("content://media/picker/7".toUri()))
+        }
+        composeRule.waitForIdle()
+        assertThat(harness.pickedResult?.first).isEqualTo(hikeId)
+        assertThat(harness.alerts).hasSize(1)
+    }
+
     private data class CapturedDelivery(
         val hikeId: HikeId,
         val placeId: String?,
@@ -428,6 +458,7 @@ class PhotoCaptureHostTest {
             private set
         var lastInput: Any? = null
             private set
+        var refusal: RuntimeException? = null
 
         override fun <I, O> onLaunch(
             requestCode: Int,
@@ -435,6 +466,7 @@ class PhotoCaptureHostTest {
             input: I,
             options: ActivityOptionsCompat?
         ) {
+            refusal?.let { throw it }
             lastRequestCode = requestCode
             lastInput = input
         }

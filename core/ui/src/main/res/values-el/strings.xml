@@ -265,6 +265,7 @@
     <string name="place_filter_save_failed_single">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="place_filter_save_failed_multiple">Αδυναμία αποθήκευσης των αλλαγών σας. Δοκιμάστε ξανά.</string>
     <string name="place_share_failed">Αδυναμία κοινοποίησης αυτού του μέρους.</string>
+    <string name="place_search_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να αναζητήσετε μέρη.</string>
     <string name="place_filter_save_dismiss">Παράβλεψη</string>
     <string name="place_filter_save_try_again">Νέα δοκιμή</string>
     <string name="community_listing_route_not_loaded">Η διαδρομή δεν φορτώθηκε</string>
@@ -282,4 +283,5 @@
     <string name="route_shape_loop">Κυκλική</string>
     <string name="route_shape_out_and_back">Με επιστροφή</string>
     <string name="route_shape_point_to_point">Από σημείο σε σημείο</string>
+    <string name="library_unavailable_notice">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του. Οι αποθηκευμένες πεζοπορίες σας δεν άλλαξαν.</string>
 </resources>

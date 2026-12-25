@@ -1,6 +1,5 @@
 package app.openhikes.feature.photos
 
-import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +31,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private const val MAX_PICKED_PHOTOS = 10
@@ -69,9 +69,7 @@ fun PhotoDiscoveryRoute(
         onChoosePhotos = {
             if (!pickerOpen) {
                 pickerOpen = true
-                try {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                } catch (_: ActivityNotFoundException) {
+                picker.launchPicker(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
                     pickerOpen = false
                     viewModel.onAction(PhotoDiscoveryAction.PickerUnavailable)
                 }

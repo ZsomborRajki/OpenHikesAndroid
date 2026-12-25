@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Pretraži staze i mjesta</string>
-    <string name="hikes_search_clear_description">Očisti pretraživanje</string>
-    <string name="hikes_settings_description">Postavke</string>
     <string name="hikes_import_gpx">Uvezi GPX</string>
     <string name="hikes_importing">Uvoz GPX-a…</string>
-    <string name="hikes_your_hikes_header">Vaše ture</string>
     <string name="hikes_sort_content_description">Razvrstaj ture</string>
     <string name="hikes_sort_newest">Najprije najnovije</string>
     <string name="hikes_sort_alphabetical">Naziv</string>
@@ -59,15 +55,13 @@
     </plurals>
     <string name="hikes_empty_title">Vaše ture ostaju na ovom uređaju</string>
     <string name="hikes_empty_body">Privatno, lokalno i spremno izvan mreže. Uvezite GPX stazu kako biste vidjeli njezinu rutu, visinski profil i statistiku.</string>
-    <string name="hikes_search_no_results_title">Nema spremljenih tura za “%1$s”</string>
-    <string name="hikes_search_no_results_body">Pokušajte s drugim nazivom ili očistite pretraživanje kako biste vidjeli sve spremljene ture.</string>
-    <string name="hikes_search_clear_button">Očisti pretraživanje</string>
     <string name="hikes_import_error_multiple_tracks">Ova GPX datoteka sadrži više od jednog traga.</string>
     <string name="hikes_import_error_no_usable_points">U ovoj datoteci nisu pronađene upotrebljive točke traga.</string>
-    <string name="hikes_import_error_too_large">Ova GPX datoteka je prevelika za uvoz.</string>
+    <string name="hikes_import_error_too_large">Ova datoteka je prevelika za uvoz.</string>
     <string name="hikes_import_error_too_short">Ovoj turi trebaju barem dvije točke za rutu.</string>
-    <string name="hikes_import_error_unreadable">Ovu datoteku nije moguće pročitati. Provjerite je li to valjana .gpx datoteka.</string>
+    <string name="hikes_import_error_unreadable">Ovu datoteku nije moguće pročitati. Provjerite je li to .gpx datoteka ili tura podijeljena s fotografijama.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes nije mogao otvoriti spremljene ture, pa je uvoz zasad isključen. Ništa nije uvezeno.</string>
+    <string name="hikes_import_error_no_file_picker">Birač datoteka nije moguće otvoriti. Možda je isključen na ovom telefonu. Ništa nije uvezeno.</string>
     <string name="hikes_error_dismiss">Odbaci</string>
     <string name="hikes_delete_dialog_title">Obrisati turu?</string>
     <string name="hikes_delete_dialog_body">Ukloniti “%1$s” iz biblioteke? Njezina spremljena ruta i mjesta uklonit će se s ovog uređaja.</string>

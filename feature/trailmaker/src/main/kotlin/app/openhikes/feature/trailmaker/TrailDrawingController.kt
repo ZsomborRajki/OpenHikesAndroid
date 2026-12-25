@@ -6,6 +6,7 @@ import app.openhikes.core.model.TrailDraftDrawing
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailGraphIndex
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailStrokeMatcher
 import app.openhikes.core.model.TrailTrace
@@ -27,9 +28,10 @@ internal class TrailDrawingController(
     private val dispatcher: CoroutineDispatcher,
     private val onChanged: () -> Unit
 ) {
-    private val drawing = TrailDraftDrawing(engine)
+    private var drawing = TrailDraftDrawing(engine)
     private val dragging = MutableStateFlow(false)
     private var reader: Job? = null
+    private var reading: TrailStroke? = null
     val pending get() = drawing.next != null
 
     fun updateDrag() {
@@ -48,11 +50,27 @@ internal class TrailDrawingController(
         if (engine.snapsToPaths) resume() else drawing.settleWithoutPaths()
     }
 
+    /**
+     * After an edit: ends a read for a stroke no leg is left of, so that a save does not wait for
+     * it, and reads one that is back on the route.
+     */
+    fun routeChanged() {
+        if (reading !== drawing.next) pause()
+        resume()
+    }
+
+    /** Stops matching the strokes still held, and keeps them exactly as they were drawn. */
+    fun refuseUnmatched() {
+        pause()
+        drawing.refuseHeld(TrailLegOutage.UNAVAILABLE)
+    }
+
     fun resume() {
         if (!pending || reader?.isActive == true) return
         reader = scope.launch {
             while (true) {
                 val stroke = drawing.next ?: break
+                reading = stroke
                 val network = network()
                 val revision = graph.coverageRevision
                 val trace = withContext(dispatcher) { trace(stroke, network) }
@@ -60,6 +78,7 @@ internal class TrailDrawingController(
                 dragging.first { !it }
                 if (network == network() && revision == graph.coverageRevision) {
                     drawing.settle(trace)
+                    reading = drawing.next
                     onChanged()
                 }
             }
@@ -75,6 +94,13 @@ internal class TrailDrawingController(
     fun pause() {
         reader?.cancel()
         reader = null
+        reading = null
+    }
+
+    /** Forgets the strokes still held: the drawing they are on is gone, and the next is not theirs. */
+    fun clear() {
+        pause()
+        drawing = TrailDraftDrawing(engine)
     }
 
     private suspend fun trace(stroke: TrailStroke, network: TrailGraphIndex.Network?): TrailTrace {

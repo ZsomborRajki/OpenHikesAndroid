@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Szukaj szlaków i miejsc</string>
-    <string name="hikes_search_clear_description">Wyczyść wyszukiwanie</string>
-    <string name="hikes_settings_description">Ustawienia</string>
     <string name="hikes_import_gpx">Importuj GPX</string>
     <string name="hikes_importing">Importowanie GPX…</string>
-    <string name="hikes_your_hikes_header">Twoje wędrówki</string>
     <string name="hikes_sort_content_description">Sortuj wędrówki</string>
     <string name="hikes_sort_newest">Od najnowszych</string>
     <string name="hikes_sort_alphabetical">Nazwa</string>
@@ -60,15 +56,13 @@
     </plurals>
     <string name="hikes_empty_title">Twoje wędrówki zostają na tym urządzeniu</string>
     <string name="hikes_empty_body">Prywatnie, lokalnie i gotowe do pracy offline. Zaimportuj szlak GPX, aby zobaczyć jego trasę, profil wysokości i statystyki.</string>
-    <string name="hikes_search_no_results_title">Brak zapisanych wędrówek pasujących do „%1$s”</string>
-    <string name="hikes_search_no_results_body">Spróbuj innej nazwy lub wyczyść wyszukiwanie, aby zobaczyć wszystkie zapisane wędrówki.</string>
-    <string name="hikes_search_clear_button">Wyczyść wyszukiwanie</string>
     <string name="hikes_import_error_multiple_tracks">Ten plik GPX zawiera więcej niż jeden ślad.</string>
     <string name="hikes_import_error_no_usable_points">W tym pliku nie znaleziono użytecznych punktów śladu.</string>
-    <string name="hikes_import_error_too_large">Ten plik GPX jest zbyt duży, aby go zaimportować.</string>
+    <string name="hikes_import_error_too_large">Ten plik jest zbyt duży, aby go zaimportować.</string>
     <string name="hikes_import_error_too_short">Ta wędrówka potrzebuje co najmniej dwóch punktów, aby utworzyć trasę.</string>
-    <string name="hikes_import_error_unreadable">Nie udało się odczytać tego pliku. Sprawdź, czy to prawidłowy plik .gpx.</string>
+    <string name="hikes_import_error_unreadable">Nie udało się odczytać tego pliku. Sprawdź, czy to plik .gpx lub wędrówka udostępniona ze zdjęciami.</string>
     <string name="hikes_import_error_library_unavailable">Nie udało się otworzyć zapisanych wędrówek, więc importowanie jest na razie wyłączone. Nic nie zostało zaimportowane.</string>
+    <string name="hikes_import_error_no_file_picker">Nie udało się otworzyć selektora plików. Może być wyłączony na tym telefonie. Nic nie zostało zaimportowane.</string>
     <string name="hikes_error_dismiss">Zamknij</string>
     <string name="hikes_delete_dialog_title">Usunąć wędrówkę?</string>
     <string name="hikes_delete_dialog_body">Usunąć „%1$s” z biblioteki? Zapisana trasa i miejsca zostaną usunięte z tego urządzenia.</string>

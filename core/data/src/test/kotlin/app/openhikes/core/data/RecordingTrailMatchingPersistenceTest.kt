@@ -39,6 +39,7 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -312,7 +313,8 @@ class RecordingTrailMatchingPersistenceTest {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            offlineArchives = OfflineCountryArchives()
+            offlineArchives = OfflineCountryArchives(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
         )
         val coord = GeoCoordinate(47.7185, 12.8317)
 
@@ -371,7 +373,8 @@ class RecordingTrailMatchingPersistenceTest {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            offlineArchives = OfflineCountryArchives()
+            offlineArchives = OfflineCountryArchives(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
         )
 
         val graph = provider.cachedGraphOnlyForRuns(
@@ -483,9 +486,6 @@ class RecordingTrailMatchingPersistenceTest {
             communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
             },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null

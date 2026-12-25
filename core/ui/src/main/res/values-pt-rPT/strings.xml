@@ -269,6 +269,7 @@
     <string name="place_filter_save_failed_single">Não foi possível guardar «%1$s». Verifique o armazenamento disponível e tente novamente.</string>
     <string name="place_filter_save_failed_multiple">Não foi possível guardar as alterações. Volte a tentar.</string>
     <string name="place_share_failed">Não foi possível partilhar este local.</string>
+    <string name="place_search_data_saver">A Poupança de dados está ativada. Desative a Poupança de dados para pesquisar locais.</string>
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Voltar a tentar</string>
     <string name="community_listing_route_not_loaded">Percurso não carregado</string>
@@ -286,4 +287,5 @@
     <string name="route_shape_loop">Circular</string>
     <string name="route_shape_out_and_back">Ida e volta</string>
     <string name="route_shape_point_to_point">Ponto a ponto</string>
+    <string name="library_unavailable_notice">O OpenHikes não conseguiu abrir as caminhadas guardadas. As suas caminhadas guardadas não foram alteradas.</string>
 </resources>

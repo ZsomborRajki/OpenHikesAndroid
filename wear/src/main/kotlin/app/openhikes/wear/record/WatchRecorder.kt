@@ -19,6 +19,7 @@ import app.openhikes.core.model.walkOnEntries
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.link.awaitAnswer
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -38,7 +39,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Starts and keeps the system's foreground service while the watch records, so fixes keep coming
@@ -159,7 +159,6 @@ class WatchRecorder @Inject constructor(
     private val phone: PhoneRecordingRepository,
     private val follow: TrailFollowController,
     private val sender: WatchWalkSender,
-    private val units: WatchDistanceUnitSource,
     private val autoPauseSwitch: WatchAutoPauseSwitch,
     private val clock: HikeClock,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -472,20 +471,19 @@ class WatchRecorder @Inject constructor(
     }
 
     /**
-     * Why the phone keeps the watch from recording now. Waits for the phone's answer while the
-     * watch is still asking whether it records, as long as the phone has to answer before its
-     * silence counts as nothing recording.
+     * Why the phone keeps the watch from recording now. While the watch is still asking whether it
+     * records, whatever the screens go on showing, waits for the phone's answer for as long as the
+     * phone has before its silence counts as nothing recording. With no answer to go by, or only one
+     * too old, it asks.
      */
     private suspend fun phoneRefusal(): WatchStartRefusal? {
-        if (phone.state.value.display == WatchPhoneRecordingDisplay.Checking) {
-            phone.requestReadingIfQuiet()
-            withTimeoutOrNull(PHONE_CHECK_TIMEOUT_MILLIS) {
-                phone.state.first { it.display != WatchPhoneRecordingDisplay.Checking }
-            }
-        }
-        return when (phone.state.value.display) {
-            is WatchPhoneRecordingDisplay.Active -> WatchStartRefusal.PHONE_RECORDING
-            WatchPhoneRecordingDisplay.Checking -> WatchStartRefusal.CHECKING_PHONE
+        val known = phone.state.value
+        if (known.isAwaitingAnswer || !known.isSettledAt(clock.monotonicMillis())) phone.requestReadingIfQuiet()
+        val answer = phone.awaitAnswer(PHONE_CHECK_TIMEOUT_MILLIS)
+        return when {
+            answer.display is WatchPhoneRecordingDisplay.Active -> WatchStartRefusal.PHONE_RECORDING
+            answer.isAwaitingAnswer || answer.display == WatchPhoneRecordingDisplay.Checking ->
+                WatchStartRefusal.CHECKING_PHONE
             else -> null
         }
     }
@@ -533,7 +531,6 @@ class WatchRecorder @Inject constructor(
             interrupted = recovered
             WatchRecordingState.Interrupted(
                 distanceMeters = recovered.distanceMeters,
-                distanceUnit = units.current(),
                 stoppedAtEpochMillis = recovered.lastRecordedAtEpochMillis
             )
         }
@@ -554,13 +551,13 @@ class WatchRecorder @Inject constructor(
             // until it goes, the walk is not sent, nor the version a Save kept under a derived id.
             lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
-            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance, units.current()))
+            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance))
             tapper.tap(RecordingTap.STOPPED)
             sender.reload()
             sender.send()
         } else {
             unsaved = walk to distance
-            mutableState.value = WatchRecordingState.Unsaved(distance, units.current())
+            mutableState.value = WatchRecordingState.Unsaved(distance)
         }
     }
 
@@ -824,7 +821,6 @@ class WatchRecorder @Inject constructor(
                 isRunning = !walk.isPaused
             ),
             distanceMeters = walk.distanceMeters,
-            distanceUnit = units.current(),
             climbMeters = walk.climbMeters,
             averageSpeedMps = walk.averageSpeedMps,
             trailName = walk.trailName,
@@ -852,8 +848,8 @@ class WatchRecorder @Inject constructor(
     private enum class ServiceAnswer { AWAITED, RUNNING, REFUSED }
 
     private companion object {
-        /** The phone's silence that reads as nothing recording, and a second to spare. */
-        const val PHONE_CHECK_TIMEOUT_MILLIS = 6_000L
+        /** The phone's silence that reads as nothing recording, and the time to find it and ask. */
+        const val PHONE_CHECK_TIMEOUT_MILLIS = PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 2_000L
 
         /** How often a pause the full storage would not take is tried again, while the watch is awake. */
         const val PAUSE_RETRY_MILLIS = 15_000L

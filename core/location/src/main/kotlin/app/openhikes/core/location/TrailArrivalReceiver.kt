@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
  * [BackgroundTrailTracker]. Not exported: only the delivery intent OpenHikes made reaches it.
  *
  * The broadcast is held open until the fix is judged, so a process started for it lives long
- * enough to start the walk, within the few seconds Android allows a location delivery to start a
- * foreground service.
+ * enough to start confirming the arrival ([TrailWalkController.confirmArrival]), within the few
+ * seconds Android allows a location delivery to start a foreground service.
  */
 @AndroidEntryPoint
 class TrailArrivalReceiver : BroadcastReceiver() {

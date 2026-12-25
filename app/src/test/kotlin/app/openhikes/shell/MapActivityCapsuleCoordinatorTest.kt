@@ -317,6 +317,7 @@ class MapActivityCapsuleCoordinatorTest {
         walkController.startByHand(trailId)
         coordinator.onStopRequested(walkControls(walkController))
         assertThat(coordinator.walkPrompt.value.isAskingEnd).isTrue()
+        val walkId = requireNotNull(walkController.sessionState.value.walkId)
 
         coordinator.onWalkEndConfirmed()
         advanceUntilIdle()
@@ -325,7 +326,7 @@ class MapActivityCapsuleCoordinatorTest {
         assertThat(walkController.sessionState.value.lastEndedWalk).isNull()
         assertThat(coordinator.walkPrompt.value.isEndRefused).isFalse()
         assertThat(coordinator.endingEvent.value?.ending).isEqualTo(
-            ActivityEnding.WalkKept(hikeId = trailId, walkId = "fake-walk-ridge-loop")
+            ActivityEnding.WalkKept(hikeId = trailId, walkId = walkId)
         )
     }
 

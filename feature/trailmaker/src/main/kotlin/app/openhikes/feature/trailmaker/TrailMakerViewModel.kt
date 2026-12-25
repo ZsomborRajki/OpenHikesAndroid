@@ -39,17 +39,21 @@ import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteColoring
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftFoundPhotos
+import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
+import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
@@ -59,8 +63,6 @@ import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
-import app.openhikes.core.model.TrailWaypoint
-import app.openhikes.core.model.placesOnTheLine
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -76,9 +78,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Scoped ViewModel for [TrailMakerRoute] owning draft restoration & persistence, sequential leg
@@ -162,14 +166,19 @@ class TrailMakerViewModel @Inject constructor(
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
+    private var savedHikeId: HikeId? = null
+    private var closeCompleted: Boolean = false
+    private var savedHikeWatch: Job? = null
+    private var hasUnseenStop: Boolean = false
+    private var refusal: TrailDraftRefusal? = null
+    private var savePathWarning: TrailLegSnap? = null
 
     /**
-     * A hike already saved from the drawing whose stored draft could not be cleared, with the
-     * drawing as it was saved. Save on that unchanged drawing finishes the clear for the saved hike
-     * instead of adding a second copy to My Hikes.
+     * The legs without a mapped path the hiker was told of as a save stopped, as they were then; see
+     * [saveOnceTold]. Forgotten with the hiker's next change to the line, and when a path is asked for
+     * again, but not when a finished download gives one of them a path: nobody has to be told of that.
      */
-    private var savedAwaitingClear: Pair<HikeId, StoredTrailDraft>? = null
-    private var refusal: TrailDraftRefusal? = null
+    private var toldLegs: List<TrailLeg> = emptyList()
     private var searchJob: Job? = null
     private var myLocationCoordinate: GeoCoordinate? = null
     private var myLocationJob: Job? = null
@@ -280,6 +289,13 @@ class TrailMakerViewModel @Inject constructor(
         onChanged = ::onPhotosChanged
     )
 
+    private val foundAlongLine = TrailDraftFoundAlongLine(
+        scope = viewModelScope,
+        engine = engine,
+        defaultDispatcher = defaultDispatcher,
+        onLanded = ::publishUiState
+    )
+
     /**
      * Taps on the found places' pins. A long press on a pin opens the place too, rather than
      * dropping a pin under it: the pin takes the press before the map does.
@@ -327,6 +343,10 @@ class TrailMakerViewModel @Inject constructor(
             if (!canMutateDraft) return
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
+                toldLegs = emptyList()
+                // Another leg may have its part of a drawn line back.
+                drawing.routeChanged()
+                resolveLegs(retryingRefusals = false)
                 persistDraft()
                 publishAll()
             }
@@ -500,6 +520,7 @@ class TrailMakerViewModel @Inject constructor(
                 refusal = null
                 publishUiState()
             }
+            is TrailMakerAction.PathWarning -> onPathWarningAction(action)
             TrailMakerAction.DismissCloseFailure -> {
                 failedExit = null
                 publishUiState()
@@ -525,48 +546,87 @@ class TrailMakerViewModel @Inject constructor(
      * Back from the header arrow, the system, or a request that goes back past Trail Maker. A kept
      * drawing leaves as it always has. One on temporary storage would be gone without a word, so it
      * asks the same question as Close, and one whose last change was refused by storage leaves as
-     * Keep for Later does, once it is written.
+     * Keep for Later does, once it is written. While a save or a close is under way Back is not
+     * answered, and returns false; see [TrailMakerUiState.holdsBack].
+     *
+     * [onBack] is called before this returns or not at all: a close that takes longer ends in
+     * [TrailMakerUiState.closeCompleted], since the activity may be another one by then.
      */
-    fun onBackRequested(onBack: () -> Unit) {
+    fun onBackRequested(onBack: () -> Unit): Boolean {
+        val isStored = engine.isEmpty || !(isTemporaryStorage || isDrawingUnstored)
+        val isAnswered = if (isStored) !isSaving && !isClosing else canMutateDraft
         when {
-            engine.isEmpty || !(isTemporaryStorage || isDrawingUnstored) -> onBack()
-            !canMutateDraft -> Unit
+            !isAnswered -> Unit
+            isStored -> onBack()
             isTemporaryStorage -> {
                 showCloseDialog = true
                 publishUiState()
             }
-            else -> leave(TrailMakerExit.KeepForLater, onClose = onBack, onSaved = {})
+            else -> leave(TrailMakerExit.KeepForLater)
         }
+        return isAnswered
     }
 
-    fun onCloseRequested(onClose: () -> Unit) {
+    /** The screen has shown why a save or a close stopped; see [TrailMakerUiState.hasUnseenStop]. */
+    fun onStopSeen() {
+        if (!hasUnseenStop) return
+        hasUnseenStop = false
+        publishUiState()
+    }
+
+    /** The screen has gone where [TrailMakerUiState.savedHikeId] or [TrailMakerUiState.closeCompleted] sent it. */
+    fun consumeNavigation() {
+        if (savedHikeId == null && !closeCompleted) return
+        savedHikeWatch?.cancel()
+        savedHikeId = null
+        closeCompleted = false
+        isClosing = false
+        publishUiState()
+    }
+
+    /**
+     * Trail Maker was asked for while other screens covered it. One that had finished meanwhile
+     * opens again as a new one would: with the drawing kept for later, or an empty one. One that is
+     * still drawing or saving goes on.
+     */
+    fun onReturnedTo() {
+        if (savedHikeId == null && !closeCompleted) return
+        consumeNavigation()
+        drawingEnabled = false
+        hasFramedDrawing = false
+        // How the finished trail was made, its travel mode for one, goes with it.
+        if (engine.isEmpty) engine.replace(StoredTrailDraft.Empty)
+        drawing.resume()
+        finishRestore(persistPendingDestination = true)
+    }
+
+    fun onCloseRequested() {
         if (!canMutateDraft) return
         if (engine.isEmpty) {
-            if (isTemporaryStorage) {
-                clearDraftState()
-                onClose()
-            } else {
-                leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
-            }
+            discard()
         } else {
             showCloseDialog = true
             publishUiState()
         }
     }
 
-    fun onDiscardTrail(onClose: () -> Unit) {
+    fun onDiscardTrail() {
         if (!canMutateDraft) return
         showCloseDialog = false
+        discard()
+    }
+
+    /** A drawing on temporary storage was never written, so there is nothing to clear before leaving. */
+    private fun discard() {
         if (isTemporaryStorage) {
             failedExit = null
-            clearDraftState()
-            onClose()
+            finishLeaving(TrailMakerExit.Discard, isWritten = true)
         } else {
-            leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
+            leave(TrailMakerExit.Discard)
         }
     }
 
-    fun onKeepForLater(onClose: () -> Unit) {
+    fun onKeepForLater() {
         if (!canMutateDraft) return
         showCloseDialog = false
         if (isTemporaryStorage) {
@@ -574,99 +634,180 @@ class TrailMakerViewModel @Inject constructor(
             publishUiState()
             return
         }
-        leave(TrailMakerExit.KeepForLater, onClose = onClose, onSaved = {})
+        leave(TrailMakerExit.KeepForLater)
     }
 
     /** Try Again on a close failure: finishes the same exit the hiker already chose. */
-    fun onRetryClose(onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
+    fun onRetryClose() {
         val exit = failedExit ?: return
         if (!canMutateDraft || (isTemporaryStorage && exit == TrailMakerExit.KeepForLater)) return
-        leave(exit, onClose = onClose, onSaved = onSaved)
+        leave(exit)
     }
 
-    fun onConfirmSave(onSaved: (HikeId) -> Unit) {
-        if (!canMutateDraft) return
-        val madeOn = namingStartedAtEpochMillis ?: clock.nowEpochMillis()
+    fun onConfirmSave() {
+        // A second tap as the name question closes is no answer to the warning that took its place.
+        if (!canMutateDraft || savePathWarning != null) return
         showNameDialog = false
-        if (!engine.canBeSaved) {
-            refusal = TrailDraftRefusal.TOO_SHORT
-            publishUiState()
+        startSave()
+    }
+
+    private fun startSave() {
+        val madeOn = namingStartedAtEpochMillis ?: clock.nowEpochMillis()
+        when {
+            !engine.canBeSaved -> {
+                refusal = TrailDraftRefusal.TOO_SHORT
+                publishUiState()
+            }
+            engine.isRouting || drawing.pending -> saveOnceRouted(madeOn)
+            else -> saveOnceTold(madeOn)
+        }
+    }
+
+    /** One answer per warning: a second tap finds it gone. */
+    private fun onPathWarningAction(action: TrailMakerAction.PathWarning) {
+        if (!canMutateDraft || savePathWarning == null) return
+        savePathWarning = null
+        when (action) {
+            TrailMakerAction.SaveWithoutPath -> startSave()
+            TrailMakerAction.RetryPathsAndSave -> {
+                retryRefusedLegs()
+                startSave()
+            }
+            TrailMakerAction.ShowLegsWithoutPath -> {
+                publishUiState()
+                // The place told of, even when a download has given its legs a path meanwhile.
+                frameCoordinates(toldLegs.flatMap { it.coordinates })
+            }
+            TrailMakerAction.DismissPathWarning -> publishUiState()
+        }
+    }
+
+    /**
+     * Saves the line as it is, unless part of it follows no mapped path and the hiker has not been
+     * told: that stops the save with a warning. The route card says it too, but only its header is in
+     * sight at the sheet's lowest height, and a leg can fail while the name question covers all of it.
+     * So it makes no difference when the leg failed: before the question, behind it, or after it.
+     */
+    private fun saveOnceTold(madeOn: Long) {
+        val withoutPath = engine.legs.filter { it.snap.isDegraded }
+        val told = toldLegs.mapTo(HashSet()) { it.ends }
+        if (withoutPath.all { it.ends in told }) {
+            saveDrawing(madeOn)
             return
         }
-        if (engine.isRouting || drawing.pending) saveOnceRouted(madeOn, onSaved) else saveDrawing(madeOn, onSaved)
+        toldLegs = withoutPath
+        savePathWarning = engine.worstLegSnap
+        hasUnseenStop = true
+        // An area that finished downloading while the save waited is looked at now.
+        coverageRefresher.refresh(coverageChanged = false)
+        publishAll()
     }
 
     /**
      * A leg still asked of the router, often the way back *Back to Start* just added, is drawn
-     * straight until it answers: the save waits for it rather than keep that line. A leg that comes
-     * back without a mapped path stops the save and shows its warning, so a straight line is only
-     * saved when the hiker taps Save again knowing it is one.
+     * straight until it answers: the save waits for it rather than keep that line. One that comes
+     * back without a mapped path stops the save; see [saveOnceTold].
+     *
+     * Back is held meanwhile, and a slow server can take minutes over a long leg, so the wait has a
+     * limit: what has not arrived by then counts as not answered, and stops the save the same way.
      */
-    private fun saveOnceRouted(madeOn: Long, onSaved: (HikeId) -> Unit) {
+    private fun saveOnceRouted(madeOn: Long) {
         if (engine.cancelDrag()) publishOverlay()
-        val degradedBefore = degradedLegEnds()
         isSaving = true
         publishUiState()
         viewModelScope.launch {
-            drawing.awaitSettled()
-            backgroundQueues.awaitRoutingSettled()
+            val arrived = withTimeoutOrNull(PATHS_WAIT_LIMIT_MILLIS) {
+                drawing.awaitSettled()
+                backgroundQueues.awaitRoutingSettled()
+            }
+            if (arrived == null) stopAskingForPaths()
             isSaving = false
             // Checked again as the drawing is now, not as it was when Save was tapped.
-            if (!engine.canBeSaved) {
+            if (engine.canBeSaved) {
+                saveOnceTold(madeOn)
+            } else {
+                refusal = TrailDraftRefusal.TOO_SHORT
+                hasUnseenStop = true
                 coverageRefresher.refresh(coverageChanged = false)
                 publishUiState()
-            } else if ((degradedLegEnds() - degradedBefore).isNotEmpty()) {
-                // An area that finished downloading while the save waited is looked at now.
-                coverageRefresher.refresh(coverageChanged = false)
-                publishAll()
-            } else {
-                saveDrawing(madeOn, onSaved)
             }
         }
     }
 
-    private fun degradedLegEnds(): Set<TrailLegEnds> =
-        engine.legs.filter { it.snap.isDegraded }.mapTo(HashSet()) { it.ends }
+    /** Keeps a line still being matched as it was drawn, and flags the legs that got no answer. */
+    private fun stopAskingForPaths() {
+        drawing.refuseUnmatched()
+        backgroundQueues.refuseUnanswered()
+        commitLineAndRoute()
+    }
 
-    private fun saveDrawing(madeOn: Long, onSaved: (HikeId) -> Unit) {
+    private fun saveDrawing(madeOn: Long) {
         val titleInput = nameDraftFlow.value
         val distanceMeters = engine.distanceMeters
-        val keptPlaces = engine.placesOnTheLine(shownPlaceSymbols)
-        val foundPhotos = if (photosShown) photoFinder.photos else emptyList()
+        val foundPlaces = placesOfShownKinds
+        val foundPhotos = shownPhotos
         val rawRoute = engine.routeCoordinates
         val route = elevationController.samples?.interpolating(rawRoute) ?: rawRoute
         prepareForSave()
-        viewModelScope.launch {
-            // Only the photos the saved line passes, pinned onto it; the files stay until the save
-            // has copied them, and go with the drawing once it is cleared.
-            val keptPhotos = if (foundPhotos.isEmpty()) {
-                emptyList()
-            } else {
-                withContext(defaultDispatcher) { TrailDraftFoundPhotos.onTheLine(foundPhotos, route) }
-            }
-            val result = hikeRepository.saveDrawnTrail(
+        // Back waits for the save, but Android can still end the screen, so the save, the clear of
+        // the drawing after it and the photos it copies are not this editor's to end.
+        val save = draftWriteCoordinator.enqueueSave(trailDraftRepository) {
+            hikeRepository.saveDrawnTrail(
                 title = titleInput,
                 distanceMeters = distanceMeters,
                 route = route,
                 madeOnEpochMillis = madeOn,
-                places = keptPlaces,
-                commonsPhotos = keptPhotos
+                places = placesPassed(foundPlaces, route),
+                commonsPhotos = photosPassed(foundPhotos, route)
             )
-            result.fold(
-                onSuccess = { hike ->
+        }
+        photoFinder.keepFilesFor(save)
+        viewModelScope.launch {
+            save.await().fold(
+                onSuccess = { saved ->
                     nameDraftFlow.value = ""
                     namingStartedAtEpochMillis = null
                     isSaving = false
-                    leave(TrailMakerExit.FinishSave(hike.id), onClose = {}, onSaved = onSaved)
+                    finishLeaving(TrailMakerExit.FinishSave(saved.hikeId), isWritten = saved.isDraftCleared)
                 },
                 onFailure = {
                     isSaving = false
+                    hasUnseenStop = true
                     refusal = TrailDraftRefusal.NOT_SAVED
                     publishAll()
                     resolveLegs(retryingRefusals = false)
                 }
             )
         }
+    }
+
+    private val placesOfShownKinds: List<TrailPoint>
+        get() = engine.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownPlaceSymbols) }
+
+    private val shownPhotos: List<CommonsTrailPhoto>
+        get() = if (photosShown) photoFinder.photos else emptyList()
+
+    /**
+     * What a save keeps of [places]: only the ones [route] passes. Measured for the line being
+     * saved rather than read off the rows, which can still be about the line before it.
+     */
+    private suspend fun placesPassed(places: List<TrailPoint>, route: List<RouteCoordinate>): List<TrailPoint> =
+        if (places.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(defaultDispatcher) {
+                TrailDraftFoundPlaces.onTheLine(places, TrailPlaceOrder.anchors(places, route))
+            }
+        }
+
+    /** What a save keeps of [photos]: only the ones [route] passes, pinned onto it. */
+    private suspend fun photosPassed(
+        photos: List<CommonsTrailPhoto>,
+        route: List<RouteCoordinate>
+    ): List<CommonsTrailPhoto> = if (photos.isEmpty()) {
+        emptyList()
+    } else {
+        withContext(defaultDispatcher) { TrailDraftFoundPhotos.onTheLine(photos, route) }
     }
 
     private fun prepareForSave() {
@@ -797,6 +938,7 @@ class TrailMakerViewModel @Inject constructor(
             val cleared = draftWriteCoordinator.writeAndAwait(trailDraftRepository, StoredTrailDraft.Empty)
             isClosing = false
             if (cleared.isFailure) {
+                hasUnseenStop = true
                 startFreshFailed = true
                 publishUiState()
                 return@launch
@@ -829,6 +971,7 @@ class TrailMakerViewModel @Inject constructor(
             hasFramedDrawing = true
             frameCoordinates(engine.coordinates)
         }
+        toldLegs = emptyList()
         isRestoring = false
         val heldPin = pinDroppedWhileRestoring
         pinDroppedWhileRestoring = null
@@ -1251,7 +1394,9 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun retryRefusedLegs() {
-        if (canMutateDraft) resolveLegs(retryingRefusals = true)
+        if (!canMutateDraft) return
+        toldLegs = emptyList()
+        resolveLegs(retryingRefusals = true)
     }
 
     private fun onLoopAction(action: TrailMakerAction.Loop) {
@@ -1304,17 +1449,68 @@ class TrailMakerViewModel @Inject constructor(
         publishAll()
     }
 
+    /**
+     * Save on a drawing that already is a hike, one whose drawing storage refused to clear, asks to
+     * finish that clear instead of adding a second copy to My Hikes.
+     */
     private fun openSaveDialog() {
         if (!canMutateDraft) return
-        val alreadySaved = savedAwaitingClear?.takeIf { (_, drawing) -> drawing == engine.toStoredDraft() }
-        if (alreadySaved != null) {
-            failedExit = TrailMakerExit.FinishSave(alreadySaved.first)
-            publishUiState()
+        val savedAs = draftWriteCoordinator.savedStillStored
+        if (savedAs == null) {
+            askForName()
             return
         }
+        viewModelScope.launch {
+            val isAlreadySaved = isExactlySavedAs(savedAs)
+            if (!canMutateDraft) return@launch
+            if (isAlreadySaved) {
+                failedExit = TrailMakerExit.FinishSave(savedAs)
+                publishUiState()
+            } else {
+                askForName()
+            }
+        }
+    }
+
+    /**
+     * Whether clearing the drawing would lose nothing: [hikeId] is still in My Hikes and has all that
+     * a save would write now. Its line is point for point the one on screen, with no path left to
+     * arrive, and the places and photos a save would keep are among its own. In any doubt the
+     * drawing is a new trail, since a hike saved twice can be deleted and a drawing cleared is gone.
+     *
+     * The hike is read last and nothing suspends after it, so one deleted while the places and photos
+     * were placed on the line is not taken for saved, nor is a drawing that changed meanwhile.
+     */
+    private suspend fun isExactlySavedAs(hikeId: HikeId): Boolean {
+        val drawn = savableNow()
+        val places = placesPassed(drawn.places, drawn.line)
+        val photos = photosPassed(drawn.photos, drawn.line)
+        val hike = hikeRepository.observeHike(hikeId).first() ?: return false
+        val savedPhotoPages = hike.photos.mapNotNullTo(HashSet()) { it.license?.sourceUrl }
+        return drawn.isSettled &&
+            drawn == savableNow() &&
+            hike.route.map { it.coordinate } == drawn.line.map { it.coordinate } &&
+            places.all { place -> hike.places.any { it.isSavedFrom(place) } } &&
+            photos.all { it.credit.license.sourceUrl in savedPhotoPages }
+    }
+
+    private fun savableNow() = SavableDrawing(
+        line = engine.routeCoordinates,
+        places = placesOfShownKinds,
+        photos = shownPhotos,
+        isSettled = !engine.isRouting && !drawing.pending
+    )
+
+    /** A saved place has an id of its own, so it is told by what it is and where it stands. */
+    private fun TrailPoint.isSavedFrom(found: TrailPoint): Boolean = osm?.elementKey == found.osm?.elementKey &&
+        coordinate == found.coordinate &&
+        symbol == found.symbol
+
+    private fun askForName() {
         val now = clock.nowEpochMillis()
         namingStartedAtEpochMillis = now
         nameDraftFlow.value = ""
+        savePathWarning = null
         showNameDialog = true
         publishUiState()
     }
@@ -1328,7 +1524,7 @@ class TrailMakerViewModel @Inject constructor(
      * Keep for Later writes the drawing again rather than awaiting earlier writes, because a write
      * refused while drawing would otherwise leave an older drawing stored.
      */
-    private fun leave(exit: TrailMakerExit, onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
+    private fun leave(exit: TrailMakerExit) {
         val snapshot = when (exit) {
             TrailMakerExit.KeepForLater -> engine.toStoredDraft()
             TrailMakerExit.Discard, is TrailMakerExit.FinishSave -> StoredTrailDraft.Empty
@@ -1338,35 +1534,76 @@ class TrailMakerViewModel @Inject constructor(
         failedExit = null
         publishUiState()
         viewModelScope.launch {
-            val written = draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
-            isClosing = false
-            if (written.isFailure) {
+            // Asked again now that the drawing cannot change: the question may have stood open while
+            // a path arrived or the hike was deleted.
+            if (exit is TrailMakerExit.FinishSave && !isExactlySavedAs(exit.hikeId)) {
+                isClosing = false
+                hasUnseenStop = true
                 drawing.resume()
-                failedExit = exit
-                if (exit is TrailMakerExit.FinishSave) savedAwaitingClear = exit.hikeId to engine.toStoredDraft()
-                publishAll()
-                resolveLegs(retryingRefusals = false)
+                askForName()
                 return@launch
             }
-            savedAwaitingClear = null
-            when (exit) {
-                TrailMakerExit.KeepForLater -> {
-                    publishUiState()
-                    onClose()
-                }
-                TrailMakerExit.Discard -> {
-                    clearDraftState()
-                    onClose()
-                }
-                is TrailMakerExit.FinishSave -> {
-                    clearDraftState()
-                    onSaved(exit.hikeId)
-                }
+            val written = draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
+            finishLeaving(exit, isWritten = written.isSuccess)
+        }
+    }
+
+    /**
+     * Leaves by [exit] once what it leaves behind [isWritten], or stays and says it was refused.
+     *
+     * Leaving is state for the screen to act on, and not a callback kept since the tap: the activity
+     * may have been recreated meanwhile, with a back stack of its own. Until the screen has gone
+     * ([consumeNavigation]) nothing is edited and Back waits, as during the write.
+     */
+    private fun finishLeaving(exit: TrailMakerExit, isWritten: Boolean) {
+        isClosing = isWritten
+        if (!isWritten) {
+            drawing.resume()
+            hasUnseenStop = true
+            failedExit = exit
+            publishAll()
+            resolveLegs(retryingRefusals = false)
+            return
+        }
+        // Whatever an earlier write refused, what is stored now is what this leaves behind.
+        isDrawingUnstored = false
+        when (exit) {
+            TrailMakerExit.KeepForLater -> {
+                closeCompleted = true
+                publishUiState()
+            }
+            TrailMakerExit.Discard -> {
+                closeCompleted = true
+                clearDraftState()
+            }
+            is TrailMakerExit.FinishSave -> {
+                savedHikeId = exit.hikeId
+                clearDraftState()
+                closeOnceDeleted(exit.hikeId)
             }
         }
     }
 
+    /**
+     * A screen that covers Trail Maker can delete the saved hike before this one is back to open it.
+     * There is only Trail Maker left to close then.
+     */
+    private fun closeOnceDeleted(hikeId: HikeId) {
+        savedHikeWatch = viewModelScope.launch {
+            hikeRepository.observeHike(hikeId)
+                .catch { error -> if (error !is IOException) throw error }
+                .collect { hike ->
+                    if (hike == null) {
+                        savedHikeId = null
+                        closeCompleted = true
+                        publishUiState()
+                    }
+                }
+        }
+    }
+
     private fun clearDraftState() {
+        drawing.clear()
         cancelRouting()
         cancelNaming()
         shadingController.reset()
@@ -1381,6 +1618,7 @@ class TrailMakerViewModel @Inject constructor(
         photoFinder.clear()
         photoPins = emptyList()
         engine.clear()
+        foundAlongLine.reset()
         trailDraftOverlayState.clearOverlay()
         placeSources.overlayState.clearClaim(TrailMakerRoute)
         publishedPlaces = null
@@ -1389,6 +1627,8 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun commitLineAndRoute() {
         followsPathsFromOfflineMaps = false
+        drawing.routeChanged()
+        toldLegs = emptyList()
         persistDraft()
         resolveLegs(retryingRefusals = false)
         publishAll()
@@ -1474,9 +1714,11 @@ class TrailMakerViewModel @Inject constructor(
     /**
      * The found places' pins and *Search This Area* on the map, under Trail Maker's route key so
      * they leave the map with the maker and give way to a screen pushed over it. Not on a pin drag's
-     * every move: the pins only change when the stops, the places or the chips do.
+     * every move: the pins only change when the stops, the places or the chips do. The rows in the
+     * sheet are measured again here too, for the same reason; see [TrailDraftFoundAlongLine].
      */
     private fun publishPlaces() {
+        foundAlongLine.refresh(shownPlaceSymbols, photoFinder.photos)
         val pins = engine.placesShown(shownPlaceSymbols).map { place ->
             MapPlacePin(
                 id = place.id,
@@ -1512,12 +1754,12 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun placesUiState(): TrailMakerPlacesState {
-        val key = PlaceRowsKey(engine.places, shownPlaceSymbols, engine.waypoints, engine.legs)
+        val key = PlaceRowsKey(foundAlongLine.places, shownPlaceSymbols, engine.coordinates)
         val rows = placeRowsCache?.takeIf { it.first == key }?.second
-            ?: foundPlaceRows(engine, shownPlaceSymbols).also { placeRowsCache = key to it }
-        val photoKey = PhotoRowsKey(photoFinder.spots, engine.waypoints, engine.legs)
+            ?: foundPlaceRows(engine, shownPlaceSymbols, key.found).also { placeRowsCache = key to it }
+        val photoKey = PhotoRowsKey(photoFinder.spots, foundAlongLine.photos)
         val photoRows = photoRowsCache?.takeIf { it.first == photoKey }?.second
-            ?: foundPhotoRows(photoFinder.spots, engine.routeCoordinates).also { photoRowsCache = photoKey to it }
+            ?: foundPhotoRows(photoKey.spots, photoKey.passed).also { photoRowsCache = photoKey to it }
         return TrailMakerPlacesState(
             isAvailable = placeFinder.isAvailable || photoFinder.isAvailable,
             shownSymbols = filterSaves.resolveShownSymbols(shownPlaceSymbols, shownFilterOverrides),
@@ -1584,10 +1826,14 @@ class TrailMakerViewModel @Inject constructor(
                     }
                     else -> exit?.failure
                 },
+                savedHikeId = savedHikeId,
+                closeCompleted = closeCompleted,
+                hasUnseenStop = hasUnseenStop,
                 showCloseDialog = showCloseDialog,
                 showNameDialog = showNameDialog,
                 namingStartedAtEpochMillis = namingStartedAtEpochMillis,
                 refusal = refusal,
+                savePathWarning = savePathWarning,
                 droppedPin = droppedPin,
                 selection = selection,
                 placeCardAddress = placeCardAddress,
@@ -1628,26 +1874,34 @@ class TrailMakerViewModel @Inject constructor(
         }
     }
 
+    /**
+     * What a save started now would be made from, and whether a path is still to arrive: of [places]
+     * and [photos] it keeps the ones [line] passes.
+     */
+    private data class SavableDrawing(
+        val line: List<RouteCoordinate>,
+        val places: List<TrailPoint>,
+        val photos: List<CommonsTrailPhoto>,
+        val isSettled: Boolean
+    )
+
     private data class PublishedPill(val isVisible: Boolean, val isSearching: Boolean, val isEnabled: Boolean)
 
     private data class PublishedPlaces(val pins: List<MapPlacePin>, val pill: PublishedPill)
 
-    private data class PhotoRowsKey(
-        val spots: List<CommonsAreaPhotoGroup>,
-        val waypoints: List<TrailWaypoint>,
-        val legs: List<TrailLeg>
-    )
+    private data class PhotoRowsKey(val spots: List<CommonsAreaPhotoGroup>, val passed: Map<String, Boolean>)
 
     private data class PlaceRowsKey(
-        val places: List<TrailPoint>,
+        val found: FoundPlacesAlongLine,
         val shown: Set<TrailPlaceSymbol>,
-        val waypoints: List<TrailWaypoint>,
-        val legs: List<TrailLeg>
+        val stops: List<GeoCoordinate>
     )
 
-    private companion object {
-        const val INITIAL_CLAIM_DEPTH = 1
-        const val SEARCH_DEBOUNCE_MILLIS = 250L
-        const val PICKED_STOP_ZOOM = 14.0
+    internal companion object {
+        /** How long a save waits for paths still being asked for before it stops; see [saveOnceRouted]. */
+        const val PATHS_WAIT_LIMIT_MILLIS = 15_000L
+        private const val INITIAL_CLAIM_DEPTH = 1
+        private const val SEARCH_DEBOUNCE_MILLIS = 250L
+        private const val PICKED_STOP_ZOOM = 14.0
     }
 }

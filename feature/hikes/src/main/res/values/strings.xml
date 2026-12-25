@@ -1,10 +1,6 @@
 <resources>
-    <string name="hikes_search_placeholder">Search trails and places</string>
-    <string name="hikes_search_clear_description">Clear search</string>
-    <string name="hikes_settings_description">Settings</string>
     <string name="hikes_import_gpx">Import GPX</string>
     <string name="hikes_importing">Importing GPX…</string>
-    <string name="hikes_your_hikes_header">Your Hikes</string>
     <string name="hikes_sort_content_description">Sort hikes</string>
     <string name="hikes_sort_newest">Newest First</string>
     <string name="hikes_sort_alphabetical">Name</string>
@@ -62,9 +58,6 @@
 
     <string name="hikes_empty_title">Your hikes stay on this device</string>
     <string name="hikes_empty_body">Private, local-first, and ready offline. Import a GPX trail to view its route, elevation profile, and statistics.</string>
-    <string name="hikes_search_no_results_title">No saved hikes matching “%1$s”</string>
-    <string name="hikes_search_no_results_body">Try another name, or clear your search to see all saved hikes.</string>
-    <string name="hikes_search_clear_button">Clear search</string>
 
     <string name="hikes_import_error_multiple_tracks">This GPX file holds more than one track.</string>
     <string name="hikes_import_error_no_usable_points">No usable track points were found in this file.</string>
@@ -72,6 +65,7 @@
     <string name="hikes_import_error_too_short">This hike needs at least two points to form a route.</string>
     <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes couldn’t open its saved hikes, so importing is off for now. Nothing was imported.</string>
+    <string name="hikes_import_error_no_file_picker">Couldn’t open the file picker. It may be turned off on this phone. Nothing was imported.</string>
     <string name="hikes_error_dismiss">Dismiss</string>
     <string name="hikes_open_gpx_failed_title">Couldn’t Import GPX File</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>

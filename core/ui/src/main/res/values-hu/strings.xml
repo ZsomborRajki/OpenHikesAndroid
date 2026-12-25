@@ -265,6 +265,7 @@
     <string name="place_filter_save_failed_single">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="place_filter_save_failed_multiple">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
     <string name="place_share_failed">Nem sikerült megosztani ezt a helyet.</string>
+    <string name="place_search_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. Kapcsolja ki az Adatforgalom-csökkentőt a helyek kereséséhez.</string>
     <string name="place_filter_save_dismiss">Bezárás</string>
     <string name="place_filter_save_try_again">Újrapróbálkozás</string>
     <string name="community_listing_route_not_loaded">Útvonal nincs betöltve</string>
@@ -282,4 +283,5 @@
     <string name="route_shape_loop">Körtúra</string>
     <string name="route_shape_out_and_back">Oda-vissza</string>
     <string name="route_shape_point_to_point">Pontból pontba</string>
+    <string name="library_unavailable_notice">Az OpenHikes nem tudta megnyitni a mentett túráit. A mentett túrák érintetlenek maradtak.</string>
 </resources>

@@ -746,7 +746,7 @@ class DefaultTrailWalkControllerTest {
             locationFeed = locationFeed,
             recordingController = recordingController,
             notificationController = notificationController,
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge).also { it.recorderIs(recordingController.state) { false } },
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(
@@ -836,8 +836,20 @@ class DefaultTrailWalkControllerTest {
         var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
 
+        /** Refuses the next look for open walks, as at a launch that cannot read them. */
+        var nextOpenWalksFailure: Throwable? = null
+
+        /** No walk can be ended, as on a full phone until there is room again. */
+        var refusesEndings: Boolean = false
+
         /** Holds the next walk write until completed, as a busy database would. */
         var nextPersistGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        /**
+         * What is asked of the store for a walk is done at once, and the next of these holds its reply,
+         * as a busy database would: whoever asked can be gone by the time it is told.
+         */
+        val walkReplies = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
         var nextAutoFollowFailure: Throwable? = null
 
         /** Each Follow write is stored at once, and the next of these holds its reply, as a busy database would. */
@@ -847,11 +859,11 @@ class DefaultTrailWalkControllerTest {
             openWalks[HikeId(record.hikeId)] = record
         }
 
+        fun openWalk(hikeId: HikeId): TrailWalkRecord? = openWalks[hikeId]
+
         fun savedWalks(): List<app.openhikes.core.model.HikeWalk> = walksFlow.value
 
         override val hikes: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.HikeSummary>> =
-            kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-        override val mapRoutes: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.HikeMapRoute>> =
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         override val libraryLines: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.LibraryLine>> =
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
@@ -863,6 +875,10 @@ class DefaultTrailWalkControllerTest {
 
         override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
             hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
+
+        override fun observeMapRoute(
+            hikeId: HikeId
+        ): kotlinx.coroutines.flow.Flow<app.openhikes.core.model.HikeMapRoute?> = kotlinx.coroutines.flow.flowOf(null)
 
         /** The library as it is now: a hike left out reads as deleted, one changed as edited. */
         fun replaceHikes(hikes: List<Hike>) {
@@ -882,7 +898,6 @@ class DefaultTrailWalkControllerTest {
         override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser) =
             error("Unused")
         override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser) = error("Unused")
-        override suspend fun exportHike(hikeId: HikeId) = error("Unused")
         override suspend fun importCommunityTrail(
             listing: app.openhikes.core.model.CommunityListing,
             route: List<app.openhikes.core.model.RouteCoordinate>,
@@ -893,7 +908,6 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             stagedPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
         ) = error("Unused")
-        override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String) = error("Unused")
         override suspend fun renameHike(hikeId: HikeId, draftTitle: String) = error("Unused")
         override suspend fun updateRouteStyle(hikeId: HikeId, style: app.openhikes.core.model.RouteStyleUpdate) =
             error("Unused")
@@ -921,22 +935,27 @@ class DefaultTrailWalkControllerTest {
                 ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
             if (failure != null) return Result.failure(failure)
             if (record == null) openWalks.remove(hikeId) else openWalks[hikeId] = record
+            walkReplies.removeFirstOrNull()?.await()
             return Result.success(Unit)
         }
 
-        override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> =
-            Result.success(openWalks.values.toList())
+        override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> {
+            nextOpenWalksFailure?.also { nextOpenWalksFailure = null }?.let { return Result.failure(it) }
+            val open = openWalks.values.toList()
+            walkReplies.removeFirstOrNull()?.await()
+            return Result.success(open)
+        }
 
         override suspend fun finishWalk(
             record: TrailWalkRecord,
             endedAtEpochMillis: Long,
             reason: TrailWalkEndReason
         ): Result<app.openhikes.core.model.HikeWalk?> {
-            nextFinishFailure?.let {
-                nextFinishFailure = null
-                return Result.failure(it)
-            }
-            openWalks.remove(HikeId(record.hikeId))
+            val failure = nextFinishFailure?.also { nextFinishFailure = null }
+                ?: IllegalStateException("Disk full").takeIf { refusesEndings }
+            if (failure != null) return Result.failure(failure)
+            val hikeId = HikeId(record.hikeId)
+            if (openWalks[hikeId]?.durableWalkId == record.durableWalkId) openWalks.remove(hikeId)
             val walk = if (record.coverage.meetsMinimum) {
                 app.openhikes.core.model.HikeWalk(
                     id = record.durableWalkId,
@@ -956,6 +975,7 @@ class DefaultTrailWalkControllerTest {
             } else {
                 null
             }
+            walkReplies.removeFirstOrNull()?.await()
             return Result.success(walk)
         }
 
@@ -1035,14 +1055,16 @@ class DefaultTrailWalkControllerTest {
             capturedAtEpochMillis: Long?,
             coordinate: GeoCoordinate?,
             placeId: String?,
-            saveToSystemLibrary: Boolean
+            saveToSystemLibrary: Boolean,
+            photoId: String
         ) = error("Unused")
         override suspend fun addPickedPhoto(
             hikeId: HikeId,
             bytes: ByteArray,
             assetLocalIdentifier: String?,
             fallbackCoordinate: GeoCoordinate?,
-            placeId: String?
+            placeId: String?,
+            photoId: String
         ) = error("Unused")
         override suspend fun addPickedPhotoUri(
             hikeId: HikeId,
@@ -1065,7 +1087,6 @@ class DefaultTrailWalkControllerTest {
             positionOneBased: Int,
             photo: app.openhikes.core.model.HikePhoto
         ) = error("Unused")
-        override suspend fun exportHikeArchive(hikeId: HikeId, allowedMissingPhotoIds: Set<String>) = error("Unused")
         override suspend fun exportHikeArchiveToUri(
             hikeId: HikeId,
             uriString: String,

@@ -85,9 +85,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # Restores the Gradle cache ci.yml's verify job saves on main (the release ci.yml's v4 tag
-      # points to today) and never writes one, so a dry run downloads from Maven Central, which has
-      # answered 429, only what main's run did not read, not the whole build.
+      # Restores the Gradle cache ci.yml's verify job saves on main (with the same setup-gradle
+      # release, which ci.yml pins too) and never writes one, so a dry run downloads from Maven
+      # Central, which has answered 429, only what main's run did not read, not the whole build.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:

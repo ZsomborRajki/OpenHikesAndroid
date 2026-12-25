@@ -269,6 +269,7 @@
     <string name="place_filter_save_failed_single">Não foi possível salvar “%1$s”. Verifique o armazenamento disponível e tente de novo.</string>
     <string name="place_filter_save_failed_multiple">Não foi possível salvar suas alterações. Tente novamente.</string>
     <string name="place_share_failed">Não foi possível compartilhar este lugar.</string>
+    <string name="place_search_data_saver">A Economia de dados está ativada. Desative a Economia de dados para buscar lugares.</string>
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Tentar Novamente</string>
     <string name="community_listing_route_not_loaded">Rota não carregada</string>
@@ -286,4 +287,5 @@
     <string name="route_shape_loop">Circular</string>
     <string name="route_shape_out_and_back">Ida e volta</string>
     <string name="route_shape_point_to_point">Ponto a ponto</string>
+    <string name="library_unavailable_notice">O OpenHikes não conseguiu abrir as trilhas salvas. Suas trilhas salvas não foram alteradas.</string>
 </resources>

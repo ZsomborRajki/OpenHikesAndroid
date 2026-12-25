@@ -27,6 +27,9 @@ class TrailDraftEnginePlacesTest {
         append(north)
     }
 
+    private fun TrailDraftEngine.placesOnTheLine(shown: List<TrailPoint> = places): List<TrailPoint> =
+        TrailDraftFoundPlaces.onTheLine(shown, TrailPlaceOrder.anchors(shown, routeCoordinates))
+
     @Test
     fun aPlaceIsKeptOnceWhetherFoundAgainByItsIdOrItsElement() {
         val engine = TrailDraftEngine()
@@ -58,13 +61,14 @@ class TrailDraftEnginePlacesTest {
     }
 
     @Test
-    fun aKindSwitchedOffAndASecondPlaceOnTheSameSpotAreNotSaved() {
+    fun aSecondPlaceOnTheSameSpotIsKeptOnlyWithoutTheFirst() {
         val engine = triangle()
         val hutAgain = place("hut-shelter", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.SHELTER, name = "")
         engine.addPlaces(listOf(hut, hutAgain))
 
         assertThat(engine.placesOnTheLine()).containsExactly(hut)
-        assertThat(engine.placesOnTheLine(shownSymbols = setOf(TrailPlaceSymbol.WATER))).isEmpty()
+        // As with the first one's kind switched off.
+        assertThat(engine.placesOnTheLine(shown = listOf(hutAgain))).containsExactly(hutAgain)
     }
 
     @Test

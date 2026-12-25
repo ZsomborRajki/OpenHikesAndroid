@@ -21,9 +21,6 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileNotFoundException
-import java.io.InputStream
-import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -50,7 +47,7 @@ import org.robolectric.annotation.Config
 class LibraryBackupCommonsPhotosTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val phones = mutableListOf<Phone>()
-    private val fileIo = InMemoryArchiveIo()
+    private val fileIo = InMemoryLibraryArchiveFileIo()
 
     @After
     fun tearDown() {
@@ -208,9 +205,6 @@ class LibraryBackupCommonsPhotosTest {
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
             },
@@ -261,32 +255,6 @@ class LibraryBackupCommonsPhotosTest {
             db.close()
             localDb.close()
             photosDir.deleteRecursively()
-        }
-    }
-
-    private class InMemoryArchiveIo : LibraryArchiveFileIo {
-        val documents = LinkedHashMap<String, ByteArray>()
-
-        override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
-            val sink = ByteArrayOutputStream()
-            try {
-                return block(sink)
-            } finally {
-                documents[uriString] = sink.toByteArray()
-            }
-        }
-
-        override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T {
-            val bytes = documents[uriString] ?: throw FileNotFoundException(uriString)
-            return block(ByteArrayInputStream(bytes))
-        }
-
-        override suspend fun delete(uriString: String) {
-            documents.remove(uriString)
-        }
-
-        override suspend fun deleteIfEmpty(uriString: String) {
-            if (documents[uriString]?.isEmpty() == true) documents.remove(uriString)
         }
     }
 

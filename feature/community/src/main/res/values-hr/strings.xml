@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Na putu</string>
     <string name="community_outage_offline_title">Niste na mreži</string>
     <string name="community_outage_offline_suggestion">Povežite se s internetom ili preuzmite ovu zemlju u Izvanmrežnim kartama.</string>
+    <string name="community_outage_data_saver_title">Štednja podatkovnog prometa je uključena</string>
+    <string name="community_outage_data_saver_suggestion">Isključite štednju podatkovnog prometa ili se povežite s Wi‑Fi mrežom, a zatim pokušajte ponovno.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap je trenutačno zauzet</string>
     <string name="community_outage_rate_limited_suggestion">Pričekajte trenutak i ponovno pretražite ovo područje.</string>
     <string name="community_outage_unavailable_title">Ture zajednice nije moguće učitati</string>

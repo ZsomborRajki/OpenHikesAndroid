@@ -282,6 +282,7 @@
     <string name="place_filter_save_failed_single">Couldn’t save “%1$s”. Check available storage and try again.</string>
     <string name="place_filter_save_failed_multiple">Couldn’t save your changes. Please try again.</string>
     <string name="place_share_failed">This place couldn’t be shared.</string>
+    <string name="place_search_data_saver">Data Saver is on. Turn off Data Saver to search for places.</string>
     <string name="place_filter_save_dismiss">Dismiss</string>
     <string name="place_filter_save_try_again">Try Again</string>
     <string name="community_listing_route_not_loaded">Route not loaded</string>
@@ -300,4 +301,5 @@
     <string name="route_shape_loop">Loop</string>
     <string name="route_shape_out_and_back">Out and back</string>
     <string name="route_shape_point_to_point">Point to point</string>
+    <string name="library_unavailable_notice">OpenHikes couldn’t open its saved hikes. Your saved hikes were left untouched.</string>
 </resources>

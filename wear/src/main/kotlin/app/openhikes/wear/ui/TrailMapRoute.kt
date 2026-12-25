@@ -11,6 +11,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.AmbientMode
 import androidx.wear.compose.foundation.LocalAmbientModeManager
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchTrailMap
 import app.openhikes.core.model.WatchTrailShelf
@@ -27,6 +28,7 @@ internal fun TrailMapRoute(
     hikeId: String,
     shelf: WatchTrailShelf?,
     following: TrailFollowState?,
+    distanceUnit: DistanceUnit,
     onDismissCue: (Int) -> Unit,
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -59,10 +61,11 @@ internal fun TrailMapRoute(
             map = it,
             pictures = pictures,
             following = followed,
+            distanceUnit = distanceUnit,
             position = position,
             heading = heading,
             onDismissCue = onDismissCue,
-            nowEpochMillis = viewModel::nowEpochMillis,
+            elapsedRealtimeMillis = viewModel::elapsedRealtimeMillis,
             modifier = modifier
         )
     }

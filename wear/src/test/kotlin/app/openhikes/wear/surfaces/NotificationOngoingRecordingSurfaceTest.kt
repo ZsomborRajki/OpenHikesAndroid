@@ -40,7 +40,7 @@ class NotificationOngoingRecordingSurfaceTest {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val surface = NotificationOngoingRecordingSurface(context)
 
-        surface.show(active(WatchPhoneRecordingState.RECORDING))
+        surface.show(active(WatchPhoneRecordingState.RECORDING), DistanceUnit.METRIC)
 
         val notification = shadowOf(manager).allNotifications.single()
         assertThat(notification.flags and Notification.FLAG_ONGOING_EVENT).isNotEqualTo(0)
@@ -50,10 +50,16 @@ class NotificationOngoingRecordingSurfaceTest {
         assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()).isEqualTo("1.3\u00A0km")
         assertThat(notification.category).isEqualTo(Notification.CATEGORY_WORKOUT)
 
-        surface.show(active(WatchPhoneRecordingState.PAUSED))
+        surface.show(active(WatchPhoneRecordingState.PAUSED), DistanceUnit.METRIC)
         assertThat(
             shadowOf(manager).allNotifications.single().extras.getCharSequence(Notification.EXTRA_TITLE).toString()
         ).isEqualTo("Paused on your phone")
+
+        // The unit asked for, whatever unit came with the reading.
+        surface.show(active(WatchPhoneRecordingState.PAUSED), DistanceUnit.IMPERIAL)
+        assertThat(
+            shadowOf(manager).allNotifications.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        ).isEqualTo("0.8\u00A0mi")
 
         surface.hide()
         assertThat(shadowOf(manager).allNotifications).isEmpty()
@@ -63,7 +69,8 @@ class NotificationOngoingRecordingSurfaceTest {
     fun withoutNotificationPermissionNothingIsPosted() {
         shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
-        NotificationOngoingRecordingSurface(context).show(active(WatchPhoneRecordingState.RECORDING))
+        NotificationOngoingRecordingSurface(context)
+            .show(active(WatchPhoneRecordingState.RECORDING), DistanceUnit.METRIC)
 
         assertThat(shadowOf(manager).allNotifications).isEmpty()
     }

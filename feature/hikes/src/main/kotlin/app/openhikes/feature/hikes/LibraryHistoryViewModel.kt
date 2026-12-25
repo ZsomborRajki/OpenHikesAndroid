@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.LibraryHistory
@@ -69,15 +71,17 @@ class LibraryHistoryViewModel internal constructor(
     private val clock: OpenHikesClock,
     private val zoneIdProvider: () -> ZoneId,
     private val defaultDispatcher: CoroutineDispatcher,
-    private val savedState: SavedStateHandle
+    private val savedState: SavedStateHandle,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @Inject
     constructor(
         hikeRepository: HikeRepository,
         clock: OpenHikesClock,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-        savedState: SavedStateHandle
-    ) : this(hikeRepository, clock, ZoneId::systemDefault, defaultDispatcher, savedState)
+        savedState: SavedStateHandle,
+        libraryStorage: LibraryStorage
+    ) : this(hikeRepository, clock, ZoneId::systemDefault, defaultDispatcher, savedState, libraryStorage)
 
     private val isShown: StateFlow<Boolean> = savedState.getStateFlow(SHOWN_KEY, false)
     private val readState = MutableStateFlow<HistoryRead>(HistoryRead.Reading)
@@ -151,7 +155,9 @@ class LibraryHistoryViewModel internal constructor(
                 }
             }
         }
-        combine(readState, hikeRepository.hikes) { read, hikes -> contentOf(read, hikes) }
+        combine(readState, hikeRepository.hikes, libraryStorage.unavailability()) { read, hikes, isUnavailable ->
+            if (isUnavailable) LibraryHistoryContent.Unavailable else contentOf(read, hikes)
+        }
             .flowOn(defaultDispatcher)
             .collect { content ->
                 drawnContent.value = content

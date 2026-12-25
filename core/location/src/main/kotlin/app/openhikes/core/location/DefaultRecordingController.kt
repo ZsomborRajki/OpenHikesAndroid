@@ -26,7 +26,6 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrailGraphProvider
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -92,7 +92,7 @@ internal class DefaultRecordingController @Inject constructor(
     hikeRepository: HikeRepository,
     private val journal: TrackJournal,
     notificationController: LiveUpdateNotificationController,
-    serviceBridge: RecordingServiceBridge,
+    outings: OutingOwner,
     private val hikeReminderController: HikeReminderController,
     launchConfigHolder: LaunchConfigHolder,
     titleWords: RecordingTitleWords,
@@ -105,16 +105,16 @@ internal class DefaultRecordingController @Inject constructor(
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val journalQueue = SerialTaskQueue(applicationScope)
     private val startedMotionFeed = StartedMotionFeed(motionFeed)
-    private val takenLocationFeed = RecordingLocationFeed(locationFeed)
-    private val takenService = RecordingService(serviceBridge)
+    private val takenLocationFeed = RecordingLocationFeed(locationFeed, outings)
     private val runtime = RecordingSessionRuntime(
         clock = clock,
         locationFeed = takenLocationFeed,
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         notificationController = notificationController,
-        serviceBridge = takenService
+        serviceBridge = outings.recordingService
     )
+    private val starts = RecordingStarts(runtime, engineMutex, applicationScope) { lifecycleSupport.takeBackStart() }
     private val liveTrailMatcher = RecordingLiveTrailMatcher(
         runtime = runtime,
         engineMutex = engineMutex,
@@ -171,7 +171,7 @@ internal class DefaultRecordingController @Inject constructor(
         barometerFeed = barometerFeed,
         journal = journal,
         journalQueue = journalQueue,
-        serviceBridge = takenService,
+        serviceBridge = outings.recordingService,
         hikeReminderController = hikeReminderController,
         defaultDispatcher = defaultDispatcher,
         libraryStorage = libraryStorage,
@@ -199,7 +199,7 @@ internal class DefaultRecordingController @Inject constructor(
         motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
-        serviceBridge = takenService,
+        serviceBridge = outings.recordingService,
         hikeReminderController = hikeReminderController,
         libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
@@ -221,6 +221,7 @@ internal class DefaultRecordingController @Inject constructor(
     override val completedSave: StateFlow<CompletedRecordingSave?> = runtime.completedSaveFlow.asStateFlow()
 
     init {
+        outings.recorderIs(state = runtime.stateFlow, isStartPending = { isStartPending })
         runtime.displayedTraceProvider = { hikeId, tintHex ->
             liveTrailMatcher.displayedTraceSnapshot(hikeId = hikeId, tintHex = tintHex)
         }
@@ -299,6 +300,9 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
+            journal.cutsMade.drop(1).collect { engineMutex.withLock { autoPauseSupport.showWhatTheCutLeft() } }
+        }
+        applicationScope.launch {
             journal.backgroundFlushFailures.collect { failure ->
                 engineMutex.withLock {
                     val current = runtime.stateFlow.value
@@ -326,50 +330,29 @@ internal class DefaultRecordingController @Inject constructor(
     }
 
     override val unclaimedSeed: RecordingSeed?
-        get() = runtime.unclaimedSeed
+        get() = runtime.seedRetry.seed
 
-    override fun letGoOfUnclaimedWalk() {
-        applicationScope.launch {
-            engineMutex.withLock { runtime.unclaimedSeed = null }
-        }
-    }
+    override fun letGoOfUnclaimedWalk() = runtime.seedRetry.letGo()
+
+    override val isStartPending: Boolean
+        get() = starts.isPending
 
     override suspend fun start() = start(carrying = null)
 
-    override suspend fun start(carrying: RecordingSeed?) = withContext(engineContext) {
-        engineMutex.withLock {
-            val current = runtime.stateFlow.value
-            if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
-                runtime.resetSession()
-            }
-            settleJournalBeforeStartLocked()
-            if (!canStartLocked()) return@withLock
-            runtime.completedSaveFlow.value = null
-            runtime.takeSeedForStart(carrying)
-            runtime.startRequested = true
-            lifecycleSupport.activateSessionIfPossible()
-        }
+    override suspend fun start(carrying: RecordingSeed?) {
+        val askedAt = runtime.seedRetry.markAsked()
+        starts.carryThrough { startLocked(carrying, askedAt) }
     }
 
     override suspend fun onPermissionResult(grantedFine: Boolean) = onPermissionResult(grantedFine, carrying = null)
 
-    override suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) = withContext(
-        engineContext
-    ) {
-        engineMutex.withLock {
+    override suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
+        val askedAt = runtime.seedRetry.markAsked()
+        starts.carryThrough {
             locationFeed.refreshPermissionStatus()
             val current = runtime.stateFlow.value
             if (grantedFine && locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE) {
-                if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
-                    runtime.resetSession()
-                }
-                settleJournalBeforeStartLocked()
-                if (canStartLocked()) {
-                    runtime.completedSaveFlow.value = null
-                    runtime.takeSeedForStart(carrying)
-                    runtime.startRequested = true
-                    lifecycleSupport.activateSessionIfPossible()
-                }
+                startLocked(carrying, askedAt)
             } else if (
                 current.sessionId == null ||
                 runtime.startRequested ||
@@ -381,10 +364,21 @@ internal class DefaultRecordingController @Inject constructor(
                     RecordingFailure.LocationDenied
                 }
                 // The refused start's seed stays for the recording screen's retry.
-                if (current.sessionId == null) runtime.takeSeedForStart(carrying)
+                if (current.sessionId == null) runtime.takeSeedForStart(carrying, askedAt)
                 runtime.fail(failure, endLocationUpdates = current.sessionId != null)
             }
         }
+    }
+
+    private suspend fun startLocked(carrying: RecordingSeed?, askedAt: Int) {
+        val current = runtime.stateFlow.value
+        if (current.phase == RecordingPhase.FAILED && current.sessionId == null) runtime.resetSession()
+        settleJournalBeforeStartLocked()
+        if (!canStartLocked()) return
+        runtime.completedSaveFlow.value = null
+        runtime.takeSeedForStart(carrying, askedAt)
+        runtime.startRequested = true
+        lifecycleSupport.activateSessionIfPossible()
     }
 
     override suspend fun pause(expectedSessionId: String?) = withContext(engineContext) {
@@ -598,15 +592,7 @@ internal class DefaultRecordingController @Inject constructor(
                 val current = runtime.stateFlow.value
                 if (!current.isActive || current.phase == RecordingPhase.FAILED) return@withLock
                 journalQueue.drain()
-                try {
-                    journal.flush()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: TrackJournalException) {
-                    if (!journal.hasPendingRetry()) {
-                        runtime.fail(error.toStorageFailure("Journal flush failed"))
-                    }
-                }
+                runtime.writeJournal("Journal flush failed") { journal.flush() }
                 runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
             }
         }.await()

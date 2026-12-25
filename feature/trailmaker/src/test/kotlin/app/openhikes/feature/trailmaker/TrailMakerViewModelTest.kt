@@ -11,7 +11,6 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
@@ -183,12 +182,11 @@ class TrailMakerViewModelTest {
         handler.onDropPin(midCoord, legEnds = null)
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.Start)))
         vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
-        var closed = false
-        vm.onCloseRequested { closed = true }
-        vm.onDiscardTrail { closed = true }
+        vm.onCloseRequested()
+        vm.onDiscardTrail()
         advanceUntilIdle()
 
-        assertThat(closed).isFalse()
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
         assertThat(vm.stopSearch.value).isNull()
         assertThat(vm.uiState.value.placeCard).isNull()
         assertThat(backing.currentStoredDraft).isEqualTo(existingDraft)
@@ -295,8 +293,7 @@ class TrailMakerViewModelTest {
 
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft("Two Stop Trail"))
-        var savedId: HikeId? = null
-        vm.onConfirmSave { savedId = it }
+        vm.onConfirmSave()
         saveStarted.await()
 
         assertThat(vm.uiState.value.isSaving).isTrue()
@@ -315,7 +312,7 @@ class TrailMakerViewModelTest {
         saveGate.complete(Unit)
         advanceUntilIdle()
 
-        assertThat(savedId).isNotNull()
+        assertThat(vm.uiState.value.savedHikeId).isNotNull()
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
     }
 
@@ -538,11 +535,10 @@ class TrailMakerViewModelTest {
         hikeRepo.nextDrawnTrailSaveFailure = IOException("Disk full")
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
-        var savedId: HikeId? = null
-        vm.onConfirmSave { savedId = it }
+        vm.onConfirmSave()
         advanceUntilIdle()
 
-        assertThat(savedId).isNull()
+        assertThat(vm.uiState.value.savedHikeId).isNull()
         assertThat(vm.uiState.value.refusal).isEqualTo(TrailDraftRefusal.NOT_SAVED)
         assertThat(draftRepo.currentStoredDraft.isEmpty).isFalse()
 
@@ -550,10 +546,10 @@ class TrailMakerViewModelTest {
         vm.onAction(TrailMakerAction.DismissRefusal)
         vm.onAction(TrailMakerAction.OpenSaveDialog)
         vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
-        vm.onConfirmSave { savedId = it }
+        vm.onConfirmSave()
         advanceUntilIdle()
 
-        val id = requireNotNull(savedId)
+        val id = requireNotNull(vm.uiState.value.savedHikeId)
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
         val savedHike = requireNotNull(hikeRepo.observeHike(id).first())
         assertThat(savedHike.title).isEqualTo("Saturday Ridge")
@@ -567,24 +563,24 @@ class TrailMakerViewModelTest {
         val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
         advanceUntilIdle()
 
-        var closedCount = 0
-        vm.onCloseRequested { closedCount += 1 }
+        vm.onCloseRequested()
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
         assertThat(vm.uiState.value.showCloseDialog).isFalse()
+        vm.consumeNavigation()
 
         val handler = requireNotNull(overlayState.interactionHandler)
         handler.onDropPin(startCoord, legEnds = null)
         vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
         advanceUntilIdle()
 
-        vm.onCloseRequested { closedCount += 1 }
+        vm.onCloseRequested()
         assertThat(vm.uiState.value.showCloseDialog).isTrue()
-        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeCompleted).isFalse()
 
-        vm.onDiscardTrail { closedCount += 1 }
+        vm.onDiscardTrail()
         advanceUntilIdle()
-        assertThat(closedCount).isEqualTo(2)
+        assertThat(vm.uiState.value.closeCompleted).isTrue()
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
     }
 
@@ -638,7 +634,7 @@ class TrailMakerViewModelTest {
         assertThat(vm.uiState.value.showsColoringSection).isTrue()
         assertThat(overlayState.overlay.value?.shadedStretches).hasSize(1)
 
-        vm.onDiscardTrail {}
+        vm.onDiscardTrail()
         advanceUntilIdle()
         assertThat(vm.uiState.value.showsColoringSection).isFalse()
     }

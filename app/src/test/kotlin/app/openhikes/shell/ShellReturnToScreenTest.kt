@@ -52,20 +52,14 @@ class ShellReturnToScreenTest {
         assertThat(capsule.backStack.toList()).containsExactly(MapHomeRoute, trail).inOrder()
 
         val recordInstead = controllersOn(MapHomeRoute, RecordingRoute, trail)
-        var started = 0
-        recordInstead.proceedToRecordingRoute(
-            isRecordingActive = false,
-            exitSearch = {},
-            clearFocus = {},
-            carrying = null,
-            onRequestAutoStartRecording = { started += 1 }
-        )
+        recordInstead.proceedToRecordingRoute(exitSearch = {}, clearFocus = {})
         assertThat(recordInstead.backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
-        assertThat(started).isEqualTo(1)
 
         val shortcut = controllersOn(MapHomeRoute, TrailMakerRoute, trail, detent = SheetDetent.EXPANDED)
         shortcut.openTrailMaker(exitSearch = {}, clearFocus = {})
         assertThat(shortcut.backStack.toList()).containsExactly(MapHomeRoute, TrailMakerRoute).inOrder()
+        // So a trail finished under the other screen gives way to the new one asked for.
+        assertThat(shortcut.navigator.returnedTo).isEqualTo(TrailMakerRoute)
         assertThat(shortcut.sheetDetent).isEqualTo(SheetDetent.HALF)
     }
 

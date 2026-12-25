@@ -21,6 +21,7 @@ import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -41,6 +42,7 @@ import app.openhikes.core.ui.navigation.TrailMakerRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -93,10 +95,27 @@ class TrailMakerPlacesViewModelTest {
         update(MapCameraState(center = GeoCoordinate(47.7200, 12.8320), zoom = SEARCHABLE_ZOOM))
     }
 
+    private fun assertRefusedSearchOffersWhatIsHeld(outage: PlaceSearchOutage, notice: TrailPlaceSearchNotice) =
+        runTest(testDispatcher) {
+            val source = FakeTrailPointSource(
+                placesList = listOf(summit),
+                cachedList = listOf(hut),
+                nextOutage = outage
+            )
+            val viewModel = openMaker(source)
+
+            tapSearchThisArea()
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.places.notice).isEqualTo(notice)
+            assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
+        }
+
     private fun TestScope.openMaker(
         source: TrailPointSource = FakeTrailPointSource(placesList = listOf(hut, spring, summit)),
         draft: FakeTrailDraftRepository = draftRepository,
-        settings: FakeUserSettingsRepository = FakeUserSettingsRepository()
+        settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        dispatcher: CoroutineDispatcher = testDispatcher
     ): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = draft,
@@ -122,7 +141,7 @@ class TrailMakerPlacesViewModelTest {
                 FakeCommonsPhotoSource().apply { searchesAreas = false },
                 TemporaryPhotoStaging()
             ),
-            defaultDispatcher = testDispatcher
+            defaultDispatcher = dispatcher
         )
         advanceUntilIdle()
         return viewModel
@@ -212,20 +231,12 @@ class TrailMakerPlacesViewModelTest {
     }
 
     @Test
-    fun offlineSaysOfflineAndOffersWhatTheDeviceAlreadyHolds() = runTest(testDispatcher) {
-        val source = FakeTrailPointSource(
-            placesList = listOf(summit),
-            cachedList = listOf(hut),
-            nextOutage = PlaceSearchOutage.OFFLINE
-        )
-        val viewModel = openMaker(source)
+    fun offlineSaysOfflineAndOffersWhatTheDeviceAlreadyHolds() =
+        assertRefusedSearchOffersWhatIsHeld(PlaceSearchOutage.OFFLINE, TrailPlaceSearchNotice.OFFLINE)
 
-        tapSearchThisArea()
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.OFFLINE)
-        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
-    }
+    @Test
+    fun dataSaverIsNamedAndOffersWhatTheDeviceAlreadyHolds() =
+        assertRefusedSearchOffersWhatIsHeld(PlaceSearchOutage.DATA_SAVER, TrailPlaceSearchNotice.DATA_SAVER)
 
     @Test
     fun anAreaWithNothingMappedSaysSoRatherThanOffline() = runTest(testDispatcher) {
@@ -339,11 +350,11 @@ class TrailMakerPlacesViewModelTest {
         assertThat(claim.overlay.candidates.map { it.id }).doesNotContain("hut")
 
         viewModel.onAction(TrailMakerAction.OpenSaveDialog)
-        var savedId: app.openhikes.core.model.HikeId? = null
-        viewModel.onConfirmSave { savedId = it }
+        viewModel.onConfirmSave()
         advanceUntilIdle()
 
-        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val saved = requireNotNull(hikeRepository.observeHike(savedId).first())
         assertThat(saved.places.map { it.osm?.elementKey }).containsExactly(spring.osm?.elementKey)
     }
 
@@ -419,6 +430,93 @@ class TrailMakerPlacesViewModelTest {
         assertThat(viewModel.uiState.value.places.failedSymbols).isEmpty()
         assertThat(settings.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.WATER)
     }
+
+    @Test
+    fun aSaveKeepsThePlacesOfTheLineItWritesWhileTheRowsAreStillAboutTheOneBefore() = runTest(testDispatcher) {
+        val measuring = HoldingDispatcher(testDispatcher)
+        val viewModel = openMaker(draft = unshadedDraft(), dispatcher = measuring)
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val rowsBefore = viewModel.uiState.value.places.rows
+        assertThat(rowsBefore.map { it.id to it.isOnTheLine })
+            .containsExactly("hut" to true, "spring" to false, "summit" to false)
+
+        measuring.holdsNext = true
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+        val stale = requireNotNull(measuring.held)
+        assertThat(viewModel.uiState.value.places.rows).isEqualTo(rowsBefore)
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave()
+        advanceUntilIdle()
+
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val saved = requireNotNull(hikeRepository.observeHike(savedId).first())
+        assertThat(saved.places.map { it.osm?.elementKey })
+            .containsExactly(hut.osm?.elementKey, spring.osm?.elementKey)
+
+        // The drawing is gone, and what was still being measured for it brings no row back.
+        stale.run()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.rows).isEmpty()
+    }
+
+    @Test
+    fun aKindSwitchedOffLeavesTheListWhileTheLineIsStillMeasuredAndTheRestStay() = runTest(testDispatcher) {
+        val measuring = HoldingDispatcher(testDispatcher)
+        val viewModel = openMaker(draft = unshadedDraft(), dispatcher = measuring)
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        measuring.holdsNext = true
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.SUMMIT, visible = false))
+        advanceUntilIdle()
+
+        val meanwhile = viewModel.uiState.value.places
+        assertThat(meanwhile.shownSymbols).doesNotContain(TrailPlaceSymbol.SUMMIT)
+        assertThat(meanwhile.rows.map { it.id to it.isOnTheLine }).containsExactly("hut" to true, "spring" to false)
+
+        requireNotNull(measuring.held).run()
+        advanceUntilIdle()
+        val measured = viewModel.uiState.value.places
+        assertThat(measured.shownSymbols).isEqualTo(meanwhile.shownSymbols)
+        assertThat(measured.rows.map { it.id to it.isOnTheLine })
+            .containsExactly("hut" to true, "spring" to true)
+            .inOrder()
+    }
+
+    @Test
+    fun placesOfKindsSwitchedOffAreMeasuredOnlyOnceOneIsSwitchedOnAgain() = runTest(testDispatcher) {
+        val measuring = HoldingDispatcher(testDispatcher)
+        val viewModel = openMaker(draft = unshadedDraft(), dispatcher = measuring)
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val found = listOf(TrailPlaceSymbol.SHELTER, TrailPlaceSymbol.WATER, TrailPlaceSymbol.SUMMIT)
+        found.forEach { viewModel.onAction(TrailMakerAction.TogglePlaceKind(it, visible = false)) }
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.rows).isEmpty()
+
+        measuring.holdsNext = true
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+        assertThat(measuring.held).isNull()
+
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.WATER, visible = true))
+        advanceUntilIdle()
+        requireNotNull(measuring.held).run()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.rows.map { it.id to it.isOnTheLine })
+            .containsExactly("spring" to true)
+    }
+
+    /** Drawn for walking, which has no trail shading to work out beside the places. */
+    private fun unshadedDraft() = FakeTrailDraftRepository(
+        initialDraft = StoredTrailDraft(
+            waypoints = listOf(south, aside, north),
+            travelMode = TrailTravelMode.WALKING
+        )
+    )
 
     private fun TestScope.openMakerWith(settings: FakeUserSettingsRepository): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(

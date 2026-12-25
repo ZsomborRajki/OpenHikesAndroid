@@ -86,7 +86,7 @@ class OverpassClientTransportTest {
 
         val outcome = ask(client)
 
-        assertThat(outcome).isEqualTo(OverpassOutcome.Failed(OverpassFailure.OFFLINE))
+        assertThat(outcome).isEqualTo(OverpassOutcome.Failed(OverpassFailure.DATA_SAVER))
         assertThat(server.requestCount).isEqualTo(0)
     }
 

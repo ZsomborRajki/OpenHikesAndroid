@@ -51,9 +51,9 @@ class CutOffHikeCheck @Inject constructor(
         )
     }
 
-    /** The recording screen has shown the hiker the recording that waits: it is not told of again. */
-    suspend fun markRecordingSeen() {
-        journal.openSession()?.let { journal.seenMark.put(it) }
+    /** The recording screen has shown the hiker the recording [sessionId], which waits: it is not told of again. */
+    suspend fun markRecordingSeen(sessionId: String) {
+        journal.openSession()?.takeIf { it.sessionId == sessionId }?.let { journal.seenMark.put(it) }
     }
 
     private suspend fun cutOffWalk(): TrailWalkRecord? = hikeRepository.getOpenWalksInProgress()

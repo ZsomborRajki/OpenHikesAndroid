@@ -2,7 +2,6 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchJournalRead
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchWalk
@@ -38,7 +37,6 @@ object WatchRecordingFixtures {
             isRunning = !isPaused && !isAutoPaused
         ),
         distanceMeters = distanceMeters,
-        distanceUnit = DistanceUnit.METRIC,
         trailName = trailName,
         hasFix = hasFix,
         climbMeters = climbMeters,

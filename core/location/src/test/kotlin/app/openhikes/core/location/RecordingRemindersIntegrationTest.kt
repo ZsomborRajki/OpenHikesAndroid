@@ -103,7 +103,7 @@ class RecordingRemindersIntegrationTest {
             harness.reminderController.settle()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
             assertThat(harness.controller.state.value.isAutoPaused).isTrue()
-            assertThat(harness.reminderNotifier.postedKinds).contains(HikeReminderKind.LONG_AUTO_PAUSE)
+            assertThat(harness.autoPauseAlarm.waitsForElapsedMillis).isNotNull()
 
             harness.clock.advanceBy(Duration.ofSeconds(10))
             harness.locationFeed.emitFix(fixAt(47.72040, harness.clock))
@@ -111,6 +111,7 @@ class RecordingRemindersIntegrationTest {
             harness.locationFeed.emitFix(fixAt(47.72100, harness.clock))
             harness.reminderController.settle()
             assertThat(harness.controller.state.value.isAutoPaused).isFalse()
+            assertThat(harness.autoPauseAlarm.waitsForElapsedMillis).isNull()
             assertThat(harness.reminderNotifier.withdrawn).contains(HikeReminderKind.LONG_AUTO_PAUSE)
         } finally {
             harness.scope.cancel()
@@ -194,11 +195,13 @@ class RecordingRemindersIntegrationTest {
         val resolvedSettings = settingsRepository ?: localSettings
         val serviceBridge = LocalFakeServiceBridge()
         val reminderNotifier = LocalFakeHikeReminderNotifier()
+        val autoPauseAlarm = LocalFakeAutoPauseReminderAlarm()
         val reminderController = DefaultHikeReminderController(
             notifier = reminderNotifier,
             userSettingsRepository = resolvedSettings,
             clock = hikeClock,
-            applicationScope = scope
+            applicationScope = scope,
+            autoPauseAlarm = autoPauseAlarm
         )
         val notificationController = LiveUpdateNotificationController(
             builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
@@ -217,7 +220,7 @@ class RecordingRemindersIntegrationTest {
             hikeRepository = LocalFakeHikeRepository(),
             journal = journal,
             notificationController = notificationController,
-            serviceBridge = serviceBridge,
+            outings = OutingOwner(serviceBridge),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             titleWords = EnglishRecordingTitleWords,
@@ -232,6 +235,7 @@ class RecordingRemindersIntegrationTest {
             settings = localSettings,
             serviceBridge = serviceBridge,
             reminderNotifier = reminderNotifier,
+            autoPauseAlarm = autoPauseAlarm,
             reminderController = reminderController,
             controller = controller
         )
@@ -267,6 +271,7 @@ class RecordingRemindersIntegrationTest {
         val settings: LocalFakeUserSettingsRepository,
         val serviceBridge: LocalFakeServiceBridge,
         val reminderNotifier: LocalFakeHikeReminderNotifier,
+        val autoPauseAlarm: LocalFakeAutoPauseReminderAlarm,
         val reminderController: DefaultHikeReminderController,
         val controller: DefaultRecordingController
     )

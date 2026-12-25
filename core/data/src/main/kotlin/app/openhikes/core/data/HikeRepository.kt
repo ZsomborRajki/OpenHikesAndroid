@@ -6,7 +6,6 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
@@ -37,6 +36,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import java.io.File
 import java.time.ZoneId
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -70,8 +70,6 @@ data class HikeArchiveSavePlan(val fileName: String, val photoIds: Set<String>)
 interface HikeRepository {
     val hikes: Flow<List<HikeSummary>>
 
-    val mapRoutes: Flow<List<HikeMapRoute>>
-
     val libraryLines: Flow<List<LibraryLine>>
 
     /**
@@ -91,6 +89,13 @@ interface HikeRepository {
     val libraryOutingsInvalidation: Flow<Long>
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
+
+    /**
+     * The full route of one finished hike as the map draws the selected one, or `null` while the
+     * library holds none for it. Only this hike is decoded, and only once for each change of its
+     * route or its look, so a library of any size costs one route; [libraryLines] draw the others.
+     */
+    fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?>
 
     fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?>
 
@@ -134,10 +139,6 @@ interface HikeRepository {
      * provider without opening its contents; `null` when it has none or cannot be asked.
      */
     suspend fun documentDisplayName(uriString: String): String? = null
-
-    suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx>
-
-    suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>
 
     /** Prepares one private GPX snapshot, identified by the Save to Files request. */
     suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> =
@@ -196,6 +197,10 @@ interface HikeRepository {
 
     suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>>
 
+    /**
+     * Writes [record] into the trail's History if it covered enough to keep, and clears its own
+     * checkpoint, never that of another walk on the same trail. Safe to repeat.
+     */
     suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
@@ -242,11 +247,11 @@ interface HikeRepository {
     suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
     /**
-     * Keeps a hike recorded on a paired watch as [hikeId], the id the watch gave it, with the walk
-     * the watch recorded, written in one transaction as a phone recording is finalized. Answers
-     * `null`, with nothing written, when [hikeId] is already in the library, so a walk the watch
-     * sends again is one hike. Starts, stops, or changes no recording, and is not filed for Health
-     * Connect, which holds only hikes recorded on this device.
+     * Keeps a hike recorded on a paired watch as [hikeId], which names the version of it that the
+     * watch sent, with the walk the watch recorded, written in one transaction as a phone recording
+     * is finalized. Answers `null`, with nothing written, when [hikeId] is already in the library,
+     * so a walk the watch sends again is one hike. Starts, stops, or changes no recording, and is
+     * not filed for Health Connect, which holds only hikes recorded on this device.
      */
     suspend fun saveWatchWalk(
         hikeId: HikeId,
@@ -290,21 +295,31 @@ interface HikeRepository {
 
     suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit>
 
+    /**
+     * Stores a picture as a photo of [hikeId] under [photoId], a UUID. A caller that chooses it can
+     * tell later whether the picture is on the hike, and storing it again makes no second photo.
+     */
     suspend fun addCameraPhoto(
         hikeId: HikeId,
         rawBytes: ByteArray,
         capturedAtEpochMillis: Long? = null,
         coordinate: GeoCoordinate? = null,
         placeId: String? = null,
-        saveToSystemLibrary: Boolean = false
+        saveToSystemLibrary: Boolean = false,
+        photoId: String = UUID.randomUUID().toString()
     ): Result<HikePhoto>
 
+    /**
+     * Stores a library picture as a photo of [hikeId], under [photoId] as in [addCameraPhoto]. One
+     * the hike already holds under [assetLocalIdentifier] stays the photo it is, with its own id.
+     */
     suspend fun addPickedPhoto(
         hikeId: HikeId,
         bytes: ByteArray,
         assetLocalIdentifier: String? = null,
         fallbackCoordinate: GeoCoordinate? = null,
-        placeId: String? = null
+        placeId: String? = null,
+        photoId: String = UUID.randomUUID().toString()
     ): Result<HikePhoto>
 
     suspend fun addPickedPhotoUri(
@@ -371,11 +386,6 @@ interface HikeRepository {
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String> = emptySet()
     ): Result<HikeArchiveSavePlan> = Result.failure(UnsupportedOperationException("Unused"))
-
-    suspend fun exportHikeArchive(
-        hikeId: HikeId,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<ExportedHikeArchive>
 
     /**
      * Writes [hikeId]'s archive to [uriString], refusing it, and leaving a file already there

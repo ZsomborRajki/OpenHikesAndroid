@@ -20,10 +20,13 @@ object TrailMakerNavigationModule {
     fun provideTrailMakerEntryProvider(): EntryProviderInstaller = { navigator ->
         entry<TrailMakerRoute> { route ->
             TrailMakerRoute(
-                onBack = { navigator.pop() },
-                onSaved = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) },
+                // A screen asked for from outside may cover this one by the time it is done.
+                onBack = { navigator.removeRoutesMatching { it == route } },
+                onSaved = { hikeId -> navigator.replace(route, HikeDetailRoute(hikeId)) },
                 isBackRequested = navigator.backRequestedOn == route,
-                onBackRequestTaken = navigator::onBackRequestTaken
+                isReturnedTo = navigator.returnedTo == route,
+                onBackRequestTaken = navigator::onBackRequestTaken,
+                onCollapseSheet = { navigator.collapseSheet() }
             )
         }
     }

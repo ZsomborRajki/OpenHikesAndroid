@@ -13,16 +13,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,15 +30,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.openhikes.R
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
@@ -64,17 +51,14 @@ private val ControlsEdgePadding = 12.dp
 private val ToolbarEdgePadding = 10.dp
 private val TopControlsGap = 8.dp
 private val BottomActionInset = 16.dp
-private val TouchTargetMinSize = 48.dp
 private val BottomDockSheetGap = 16.dp
 private val BottomStartStackSpacing = 8.dp
 private val BottomEndStackSpacing = 16.dp
 private val BottomDockMinTopClearance = 88.dp
-private val PillIconSize = 18.dp
 private val WalkStackSpacing = 8.dp
 
 /** Keep leading chrome at least 8dp away from the trailing buttons. */
 internal val MapTrailingControlsClearance = BottomActionInset + MapActionSize + 8.dp
-private val TopSearchPillClearance = 56.dp
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
 private val NorthUpBearingFlow: StateFlow<Double> = MutableStateFlow(0.0)
 private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
@@ -379,7 +363,7 @@ private fun BoxScope.MapTopLeadingOverlays(
 ) {
     val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
         communityChrome.searchPill?.isVisible == true
-    val topStartStackPadding = if (hasTopSearchPill) topPadding + TopSearchPillClearance else topPadding
+    val topStartStackPadding = if (hasTopSearchPill) topPadding + SearchThisAreaPillClearance else topPadding
     WalkChromeStack(
         walkChrome = walkChrome,
         basemapChrome = basemapChrome,
@@ -719,36 +703,12 @@ private fun WalkChromeStack(
 /** The *Search This Area* pill a places search (Places Around Trail, Places Nearby) puts over the map. */
 @Composable
 internal fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding: Dp, topPadding: Dp) {
-    Box(
-        contentAlignment = Alignment.TopCenter,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = topStartPadding, top = topPadding, end = MapTrailingControlsClearance)
-    ) {
-        FilledTonalButton(
-            onClick = pill.onSearchArea,
-            enabled = pill.isEnabled && !pill.isSearching,
-            shape = CircleShape,
-            modifier = Modifier
-                .defaultMinSize(minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Search),
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(PillIconSize)
-            )
-            Text(
-                text = if (pill.isSearching) {
-                    stringResource(R.string.map_search_area_searching)
-                } else {
-                    stringResource(R.string.map_search_area_label)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    SearchThisAreaPill(
+        isSearching = pill.isSearching,
+        isEnabled = pill.isEnabled,
+        testTag = OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON,
+        topStartPadding = topStartPadding,
+        topPadding = topPadding,
+        onSearch = pill.onSearchArea
+    )
 }

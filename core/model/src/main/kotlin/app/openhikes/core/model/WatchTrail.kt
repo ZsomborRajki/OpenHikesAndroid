@@ -28,7 +28,10 @@ data class WatchTrail(
     val toleranceMeters: Double,
     /** When the phone packed it, on the phone's clock: what orders two copies of one trail. */
     val sentAtEpochMillis: Long,
-    /** The unit the hiker chose on the phone, which the watch shows distances in. */
+    /**
+     * The unit the phone showed distances in when it packed this. A watch that has heard the unit from
+     * the phone's settings draws the trail in that one instead ([WatchDistanceUnit]).
+     */
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC
 ) {
     /** The line as a route, with its pause boundaries, for [RouteProfile.from]. */

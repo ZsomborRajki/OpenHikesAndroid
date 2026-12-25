@@ -49,7 +49,6 @@ data class ActiveCommunityHikeBanner(
 data class CommunityBrowseUiState(
     val phase: CommunityBrowsePhase = CommunityBrowsePhase.IDLE,
     val listings: List<CommunityListing> = emptyList(),
-    val matchingListings: List<CommunityListing> = emptyList(),
     val importedHikesByListingId: Map<String, HikeId> = emptyMap(),
     val areaName: String? = null,
     val isZoomTooWide: Boolean = false,
@@ -60,14 +59,11 @@ data class CommunityBrowseUiState(
 ) {
     val hasCuratedListings: Boolean
         get() = listings.any { it.isCurated }
-
-    val hasCuratedMatches: Boolean
-        get() = matchingListings.any { it.isCurated }
 }
 
 /**
  * ViewModel for the root *Community* tab coordinating [CommunitySessionStore], imported-hike
- * badges, pinned active walks/recordings, zoom-ceiling reactivity, and local title search.
+ * badges, pinned active walks/recordings, and zoom-ceiling reactivity.
  */
 @HiltViewModel
 class CommunityBrowseViewModel @Inject constructor(
@@ -119,16 +115,14 @@ class CommunityBrowseViewModel @Inject constructor(
 
     val uiState: StateFlow<CommunityBrowseUiState> = combine(
         arrangedFlow,
-        sessionStore.matchingListings,
         importedMapFlow,
         distanceUnitFlow,
         activeHikeFlow
-    ) { arranged, matches, importedMap, distanceUnit, activeHike ->
+    ) { arranged, importedMap, distanceUnit, activeHike ->
         val snapshot = arranged.snapshot
         CommunityBrowseUiState(
             phase = snapshot.phase,
             listings = arranged.listings,
-            matchingListings = matches,
             importedHikesByListingId = importedMap,
             areaName = snapshot.areaName,
             isZoomTooWide = snapshot.isZoomTooWide,
@@ -170,20 +164,8 @@ class CommunityBrowseViewModel @Inject constructor(
         sessionStore.startBrowsing()
     }
 
-    fun onStopBrowsing() {
-        sessionStore.stopBrowsing()
-    }
-
-    fun onSearchQueryChanged(query: String) {
-        sessionStore.scheduleTitleSearch(query)
-    }
-
     fun onRetry() {
         sessionStore.retrySearch()
-    }
-
-    fun onSearchThisArea() {
-        sessionStore.searchCurrentRegion()
     }
 
     fun onEnterReorderMode() {

@@ -38,7 +38,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withStateAtLeast
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteColoring
@@ -48,6 +51,7 @@ import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -62,7 +66,10 @@ private val ColoringCardSpacing = 8.dp
 
 /**
  * Stateful Navigation 3 entry composable for Trail Maker. [isBackRequested] is a request from
- * outside the app to go back past it, answered as the hiker's own Back is.
+ * outside the app to go back past it, answered as the hiker's own Back is once nothing is being
+ * saved or closed. [isReturnedTo] is a request for Trail Maker itself that found it under other
+ * screens: it is there to draw in then, not to open the trail it finished meanwhile.
+ * [onBackRequestTaken] ends either request. [onCollapseSheet] uncovers the map for *Show on Map*.
  */
 @Composable
 fun TrailMakerRoute(
@@ -70,7 +77,9 @@ fun TrailMakerRoute(
     onSaved: (HikeId) -> Unit,
     modifier: Modifier = Modifier,
     isBackRequested: Boolean = false,
+    isReturnedTo: Boolean = false,
     onBackRequestTaken: () -> Unit = {},
+    onCollapseSheet: () -> Unit = {},
     viewModel: TrailMakerViewModel = hiltViewModel(),
     openPlaceShareSheet: (Context, String, String, String) -> Boolean = { context, title, body, chooserTitle ->
         PhotoShareSheet.openText(
@@ -86,17 +95,38 @@ fun TrailMakerRoute(
     val nameDraft = viewModel.nameDraft.collectAsCurrentValue()
     val stopSearch = viewModel.stopSearch.collectAsCurrentValue()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val chooserTitle = stringResource(R.string.trail_place_share_chooser)
     // The view model words the map pins TalkBack reads, so a change of the app's language, which
     // recreates this screen around the same view model, has them worded again with the rows.
     val languageTags = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(viewModel, languageTags) { viewModel.onLanguageShown(languageTags) }
 
-    LaunchedEffect(isBackRequested) {
-        if (isBackRequested) {
+    // A save still waiting for paths ends with the screen, and one that is refused is explained here.
+    HoldBackWhileBusy(
+        isBusy = uiState.holdsBack,
+        hasQuestion = uiState.hasUnseenStop,
+        isBackRequested = isBackRequested,
+        // A save can start before this screen is drawn with it, and the request waits for that too.
+        onBack = { if (viewModel.onBackRequested(onBack)) onBackRequestTaken() },
+        onBackRequestTaken = onBackRequestTaken
+    )
+    LaunchedEffect(uiState.hasUnseenStop) {
+        // In front, that is: a Back still held may leave this screen covered.
+        if (uiState.hasUnseenStop) lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) { viewModel.onStopSeen() }
+    }
+    LaunchedEffect(uiState.savedHikeId, uiState.closeCompleted, isReturnedTo) {
+        if (isReturnedTo) {
+            viewModel.onReturnedTo()
             onBackRequestTaken()
-            viewModel.onBackRequested(onBack)
+            return@LaunchedEffect
         }
+        // Read anew: what this was drawn with may be the end onReturnedTo has just taken back.
+        val finished = viewModel.uiState.value
+        val hikeId = finished.savedHikeId
+        if (hikeId == null && !finished.closeCompleted) return@LaunchedEffect
+        if (hikeId != null) onSaved(hikeId) else onBack()
+        viewModel.consumeNavigation()
     }
 
     LaunchedEffect(uiState.pendingPlaceShare) {
@@ -108,15 +138,18 @@ fun TrailMakerRoute(
     TrailMakerScreen(
         uiState = uiState,
         onBack = { viewModel.onBackRequested(onBack) },
-        onCloseRequested = { viewModel.onCloseRequested(onBack) },
-        onDiscardTrail = { viewModel.onDiscardTrail(onBack) },
-        onKeepForLater = { viewModel.onKeepForLater(onBack) },
-        onConfirmSave = { viewModel.onConfirmSave(onSaved) },
-        onRetryClose = { viewModel.onRetryClose(onClose = onBack, onSaved = onSaved) },
+        onCloseRequested = viewModel::onCloseRequested,
+        onDiscardTrail = viewModel::onDiscardTrail,
+        onKeepForLater = viewModel::onKeepForLater,
+        onConfirmSave = viewModel::onConfirmSave,
+        onRetryClose = viewModel::onRetryClose,
         onSharePlace = { title, body ->
             viewModel.onAction(TrailMakerAction.SharePlace(title = title, body = body))
         },
-        onAction = viewModel::onAction,
+        onAction = { action ->
+            viewModel.onAction(action)
+            if (action == TrailMakerAction.ShowLegsWithoutPath) onCollapseSheet()
+        },
         modifier = modifier,
         nameDraft = nameDraft,
         stopSearch = stopSearch
@@ -156,6 +189,7 @@ fun TrailMakerScreen(
                 onToggleDrawing = { onAction(TrailMakerAction.ToggleDrawing) },
                 canBeSaved = uiState.canBeSaved && uiState.isEditingEnabled,
                 canClose = uiState.isEditingEnabled,
+                canLeave = !uiState.holdsBack,
                 onBack = onBack,
                 onSaveClick = { onAction(TrailMakerAction.OpenSaveDialog) },
                 onCloseClick = onCloseRequested
@@ -192,14 +226,14 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             start = ScreenHorizontalPadding,
             end = ScreenHorizontalPadding,
             top = TopBarPaddingVertical,
-            bottom = BottomContentPadding
-        ),
-        verticalArrangement = Arrangement.spacedBy(SectionSpacing)
+            // The last section brings the rest; see [section].
+            bottom = BottomContentPadding - SectionSpacing
+        )
     ) {
         temporaryStorageNoticeItem(uiState.isTemporaryStorage)
 
         drawingHintItem(uiState.drawing)
-        item(key = "travel_mode") {
+        section(key = "travel_mode") {
             TrailTravelModeBar(
                 // Until the kept drawing is read, no mode is known to be its own.
                 selectedMode = uiState.travelMode.takeUnless { uiState.isRestoring },
@@ -208,7 +242,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             )
         }
 
-        item(key = "route_card") {
+        section(key = "route_card") {
             TrailRouteCard(
                 uiState = uiState,
                 onAction = onAction
@@ -216,7 +250,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
         }
 
         uiState.activeTip?.let { tip ->
-            item(key = "maker_tip") {
+            section(key = "maker_tip") {
                 FirstRunTipCard(
                     tip = tip,
                     onDismiss = { onAction(TrailMakerAction.DismissTip(tip)) }
@@ -225,7 +259,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
         }
 
         if (uiState.canSnapToPaths) {
-            item(key = "follow_paths") {
+            section(key = "follow_paths") {
                 FollowPathsCard(
                     snapsToPaths = uiState.snapsToPaths,
                     enabled = uiState.isEditingEnabled,
@@ -234,10 +268,10 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             }
         }
 
-        trailMakerPlacesItem(uiState, onAction)
+        trailMakerPlacesItems(uiState, endSpacing = SectionSpacing, onAction = onAction)
 
         if (uiState.showsColoringSection) {
-            item(key = "on_map") {
+            section(key = "on_map") {
                 TrailMapColoringCard(
                     routeColoring = uiState.routeColoring,
                     isElevationAvailable = uiState.isElevationColoringAvailable,
@@ -249,9 +283,21 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
     }
 }
 
+/**
+ * One section of the list with the gap under it. The list spaces nothing itself, because the found
+ * places are one card made of many items ([trailMakerPlacesItems]).
+ */
+private fun LazyListScope.section(key: String, content: @Composable () -> Unit) {
+    item(key = key) {
+        Box(modifier = Modifier.padding(bottom = SectionSpacing)) {
+            content()
+        }
+    }
+}
+
 private fun LazyListScope.drawingHintItem(drawing: Boolean) {
     if (drawing) {
-        item(key = "drawing_hint") {
+        section(key = "drawing_hint") {
             Text(
                 text = stringResource(R.string.trail_draw_hint),
                 style = MaterialTheme.typography.bodyMedium,
@@ -264,7 +310,7 @@ private fun LazyListScope.drawingHintItem(drawing: Boolean) {
 
 private fun LazyListScope.temporaryStorageNoticeItem(isTemporaryStorage: Boolean) {
     if (!isTemporaryStorage) return
-    item(key = "temporary_storage_notice") {
+    section(key = "temporary_storage_notice") {
         TrailMakerTemporaryStorageNotice()
     }
 }
@@ -395,6 +441,7 @@ private fun TrailMakerTopBar(
     onToggleDrawing: () -> Unit,
     canBeSaved: Boolean,
     canClose: Boolean,
+    canLeave: Boolean,
     onBack: () -> Unit,
     onSaveClick: () -> Unit,
     onCloseClick: () -> Unit
@@ -403,7 +450,8 @@ private fun TrailMakerTopBar(
         title = stringResource(R.string.trail_maker_title),
         navigation = SheetHeaderNavigation.BACK,
         onNavigate = onBack,
-        navigationTestTag = OpenHikesTestTags.TRAIL_MAKER_BACK
+        navigationTestTag = OpenHikesTestTags.TRAIL_MAKER_BACK,
+        navigationEnabled = canLeave
     ) {
         FilledTonalIconToggleButton(
             checked = drawing,

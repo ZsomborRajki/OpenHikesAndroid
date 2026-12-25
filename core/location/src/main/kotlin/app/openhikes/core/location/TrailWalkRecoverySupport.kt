@@ -14,20 +14,25 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
- * Restores an in-progress trail walk at app launch, finalizing stale or route-changed walks and
- * re-arming pause reminders or live following feeds for active ones.
+ * Restores an in-progress trail walk at app launch, finalizing stale or route-changed walks, and
+ * those found beside a recording, and re-arming pause reminders or live following feeds for active
+ * ones.
  */
 internal class TrailWalkRecoverySupport(
     private val clock: HikeClock,
     private val hikeRepository: HikeRepository,
     private val runtime: TrailWalkRuntimeState,
+    private val outings: OutingOwner,
     private val syncJunctionGuide: () -> Unit,
     private val waitForLocation: suspend (now: Long) -> Unit,
     private val publishFlows: (Long) -> Unit
 ) {
     suspend fun restoreAtLaunchLocked() {
         val openWalks = hikeRepository.getOpenWalksInProgress().getOrNull().orEmpty()
-        val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis } ?: return
+        val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis }
+            // One that began and gave way in this process already is over, though still on disk.
+            ?.takeUnless(runtime::owesEndingOf)
+            ?: return
         val alreadyFinished = hikeRepository.observeWalk(newest.durableWalkId).first()
         val hike = if (alreadyFinished == null) {
             hikeRepository.observeHike(HikeId(newest.hikeId)).first()
@@ -60,6 +65,11 @@ internal class TrailWalkRecoverySupport(
                     reason = TrailWalkEndReason.ROUTE_CHANGED,
                     now = now
                 )
+                // The process ended before the walk had given way to it.
+                outings.claim == RecordingClaim.THERE -> {
+                    runtime.adoptWalk(newest, hike, profile)
+                    runtime.giveWayToRecording(now)
+                }
                 else -> restoreLiveWalkLocked(newest.carriedOnAt(now), hike, profile, now)
             }
             publishFlows(now)
@@ -97,7 +107,7 @@ internal class TrailWalkRecoverySupport(
                     if (runtime.location.isLocationOff) waitForLocation(now)
                 } else {
                     runtime.location.recordPermissionIssueFrom(registration)
-                    if (serviceStarted) runtime.location.stopServiceIfUnused()
+                    runtime.location.letGoOfService()
                     withContext(NonCancellable) { pauseWalkWithoutServiceLocked(record, hike, profile, now) }
                 }
             }
@@ -118,7 +128,7 @@ internal class TrailWalkRecoverySupport(
         if (startedForWatch && registration?.isTaken != true) {
             runtime.location.disarmPausedWalkWatch()
             runtime.syncLocationFeed()
-            runtime.location.stopServiceIfUnused()
+            runtime.location.letGoOfService()
         }
     }
 

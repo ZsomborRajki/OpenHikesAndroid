@@ -74,7 +74,7 @@ internal class OpenHikesReliefContourTileProvider(
     private val retryTracker = ContourTileRetryTracker(nowMs = nowMs)
 
     override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<LineString, JsonObject> {
-        val address = TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt())
+        val address = tile.toTileAddress()
         val interval = if (address.isValid) {
             OpenHikesReliefContourSpec.interval(zoom = address.z, unit = unit)
         } else {

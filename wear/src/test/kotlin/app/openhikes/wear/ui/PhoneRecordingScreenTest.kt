@@ -63,7 +63,7 @@ class PhoneRecordingScreenTest {
             state = state,
             elapsedSeconds = 754.0,
             distanceMeters = 2_414.0,
-            distanceUnit = DistanceUnit.IMPERIAL,
+            distanceUnit = DistanceUnit.METRIC,
             trailName = "Thumsee Loop",
             isAutoPaused = autoPaused,
             updatedAtEpochMillis = 1L,
@@ -79,6 +79,7 @@ class PhoneRecordingScreenTest {
                 AppScaffold {
                     PhoneRecordingScreen(
                         state = screenState,
+                        distanceUnit = DistanceUnit.IMPERIAL,
                         onPress = { action, token -> presses += action to token },
                         onAcknowledgeRefusal = { acknowledged += 1 },
                         nowMonotonicMillis = { 0L }
@@ -88,6 +89,7 @@ class PhoneRecordingScreenTest {
         }
     }
 
+    /** Its distance in the unit asked for, whatever unit came with the reading. */
     @Test
     fun aPausedHikeShowsItsStillClockFiguresAndResume() {
         show(held(WatchPhoneRecordingState.PAUSED, autoPaused = true))
@@ -348,10 +350,10 @@ class PhoneRecordingScreenTest {
         show(WatchPhoneLinkState().phoneLost())
         composeRule.onNodeWithText("Phone out of reach").assertIsDisplayed()
 
-        screenState = WatchPhoneLinkState().checking().silent()
+        screenState = WatchPhoneLinkState().checking(0L).silent(0L)
         composeRule.onNodeWithText("No hike on your phone").assertIsDisplayed()
 
-        screenState = WatchPhoneLinkState().checking()
+        screenState = WatchPhoneLinkState().checking(0L)
         composeRule.onNodeWithText("Checking your phone…").assertExists()
     }
 

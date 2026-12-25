@@ -241,7 +241,8 @@ class AndroidMapNetworkPolicyTest {
                 clock = TestClock(),
                 serverBaseUrl = server.url("/").toString().trimEnd('/'),
                 stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
-                ioDispatcher = dispatcher
+                ioDispatcher = dispatcher,
+                applicationScope = backgroundScope
             )
             val networkClient = VectorTileNetworkClient(
                 okHttpClient = OkHttpClient(),

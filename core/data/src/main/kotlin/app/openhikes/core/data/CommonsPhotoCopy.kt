@@ -9,12 +9,12 @@ import java.util.UUID
 import kotlinx.serialization.json.Json
 
 /**
- * How a downloaded Wikimedia Commons photo becomes a hike's photo, the way *Add to My Hikes*
- * ([CommunityImportStore]) copies a curated trail's: the staged file is read back and its format
- * checked, and the row carries the author and the license. The license alone keeps a copy out of
- * anything the hiker publishes (see `HikePhoto.isOwn`), and a copy is never mirrored into the
- * device photo library: it is somebody else's picture. Used by a hike's first open
- * ([HikeCommonsPhotoStore]).
+ * How a downloaded Wikimedia Commons photo becomes a hike's photo: the staged file is read back and
+ * its format checked, and the row carries the author and the license. The license alone keeps a copy
+ * out of anything the hiker publishes (see `HikePhoto.isOwn`), and a copy is never mirrored into the
+ * device photo library: it is somebody else's picture. Used by *Add to My Hikes*
+ * ([CommunityImportStore]) and by a hike's first open ([HikeCommonsPhotoStore]), which may both
+ * reach for the same photo of the same hike.
  */
 internal object CommonsPhotoCopy {
     /** The staged download at [localPath], or `null` when it is missing or not an image. */
@@ -27,7 +27,8 @@ internal object CommonsPhotoCopy {
 
     /**
      * The same photo on the same hike always gets the same id, so a copy is never attached twice
-     * however often Commons reports it.
+     * however often Commons reports it and whichever store copies it. Photos already on hikes carry
+     * these ids: another way to make them would attach each of those photos once more.
      */
     fun stablePhotoId(hikeId: HikeId, commonsId: String): String =
         UUID.nameUUIDFromBytes("${hikeId.value}/$commonsId".toByteArray(Charsets.UTF_8)).toString()

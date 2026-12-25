@@ -7,11 +7,15 @@ class TrailPlaceModelsTest {
     private val hikeId = HikeId("hike-1")
 
     @Test
-    fun symbolParsingMatchesStoredIdsExactlyAndRejectsUnknown() {
+    fun symbolParsingMatchesStoredIdsInAnyCaseAndRejectsUnknown() {
         assertThat(TrailPlaceSymbol.fromStoredId("Shelter")).isEqualTo(TrailPlaceSymbol.SHELTER)
         assertThat(TrailPlaceSymbol.fromStoredId("Water")).isEqualTo(TrailPlaceSymbol.WATER)
         assertThat(TrailPlaceSymbol.fromStoredId("Viewpoint")).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(TrailPlaceSymbol.fromStoredId("water")).isEqualTo(TrailPlaceSymbol.WATER)
+        assertThat(TrailPlaceSymbol.fromStoredId("SUMMIT")).isEqualTo(TrailPlaceSymbol.SUMMIT)
         assertThat(TrailPlaceSymbol.fromStoredId("unknown")).isNull()
+        assertThat(TrailPlaceSymbol.fromStoredId("Waterfall")).isNull()
+        assertThat(TrailPlaceSymbol.fromStoredId(" ")).isNull()
         assertThat(TrailPlaceSymbol.fromStoredId(null)).isNull()
     }
 
@@ -57,6 +61,20 @@ class TrailPlaceModelsTest {
             TrailPlaceFact(TrailPlaceFact.Kind.PHONE, "+49 8651 1234"),
             TrailPlaceFact(TrailPlaceFact.Kind.WEBSITE, "https://hut.example.org")
         ).inOrder()
+    }
+
+    @Test
+    fun onlyAPhoneNumberAndAWebsiteLeadSomewhere() {
+        val number = "+49 8651 1234"
+        val page = "https://hut.example.org"
+
+        val dialed = TrailPlaceFact.Kind.entries.associateWith { TrailPlaceFact(it, number).link }
+        val opened = TrailPlaceFact.Kind.entries.associateWith { TrailPlaceFact(it, page).link }
+
+        assertThat(dialed.filterValues { it != null })
+            .containsExactly(TrailPlaceFact.Kind.PHONE, "tel:+4986511234")
+        assertThat(opened.filterValues { it != null })
+            .containsExactly(TrailPlaceFact.Kind.WEBSITE, page)
     }
 
     @Test
@@ -170,4 +188,43 @@ class TrailPlaceModelsTest {
         assertThat(listing.onTrail.map { it.id to it.isAdded }).containsExactly("p-on" to true)
         assertThat(listing.nearby.map { it.id to it.isAdded }).containsExactly("p-near" to false)
     }
+
+    @Test
+    fun aListedPlaceKeepsItsRowKeyOnceItIsAddedToTheHike() {
+        val found = spring(id = "osm-node-7")
+        val added = spring(id = "h1:osm-node-7")
+
+        val before = TrailPlaceAroundEntry.listed(held = emptyList(), candidates = listOf(found)).single()
+        val after = TrailPlaceAroundEntry.listed(held = listOf(added), candidates = emptyList()).single()
+
+        assertThat(after.id).isNotEqualTo(before.id)
+        assertThat(after.rowKey).isEqualTo(before.rowKey)
+    }
+
+    @Test
+    fun noTwoListedPlacesShareARowKeyEvenWithOneElementBetweenThem() {
+        val bench = TrailPlaceRow(
+            place = TrailPoint(id = "bench", hikeId = hikeId, coordinate = GeoCoordinate(47.7200, 12.8300)),
+            anchor = null
+        )
+
+        val entries = TrailPlaceAroundEntry.listed(
+            held = listOf(spring(id = "h1:osm-node-7"), spring(id = "imported"), bench),
+            candidates = listOf(spring(id = "osm-node-7"))
+        )
+
+        assertThat(entries.map { it.rowKey }).containsNoDuplicates()
+        assertThat(entries.map { it.id }).containsExactly("h1:osm-node-7", "imported", "bench", "osm-node-7").inOrder()
+        assertThat(entries.first { it.id == "bench" }.rowKey).isEqualTo("bench")
+    }
+
+    private fun spring(id: String) = TrailPlaceRow(
+        place = TrailPoint(
+            id = id,
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7185, 12.8318),
+            osm = TrailPlaceOsm(elementType = "node", elementId = 7L)
+        ),
+        anchor = null
+    )
 }

@@ -16,6 +16,7 @@ import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
@@ -23,8 +24,8 @@ import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RouteTrimLine
+import app.openhikes.core.model.RouteTrimSpan
 import app.openhikes.core.model.RouteTurnJunctionDetector
-import app.openhikes.core.model.toTrailRuns
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -115,6 +116,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         private set
     var focusedCheckId: Int? = null
         private set
+    private var focusedCheckSegments: List<List<GeoCoordinate>> = emptyList()
     var choiceMeters: Map<Int, Map<RouteCheck.Choice, Double>> = emptyMap()
         private set
     var sourcesRevision: Int = 0
@@ -149,6 +151,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     var isRouting: Boolean = false
     var isMakingStep: Boolean = false
     var isSaving: Boolean = false
+    var saveCompleted: Boolean = false
     var showRevertDialog: Boolean = false
     var refusal: RouteEditRefusal? = null
 
@@ -219,7 +222,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         steps = loadedSources.edit?.steps.orEmpty()
         unmappedSteps = emptyMap()
         checks = loadedSources.edit?.assembly?.checks.orEmpty()
-        focusedCheckId = null
+        focusOn(null)
         choiceMeters = computedChoiceMeters
         sourcesRevision += 1
         isSelectingStretch = false
@@ -258,7 +261,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             if (unmappedLastStep != null && nextSteps.isNotEmpty()) put(nextSteps.lastIndex, unmappedLastStep)
         }
         steps = nextSteps
-        focusedCheckId = null
+        focusOn(null)
         isSelectingStretch = selectingStretch
         trimStepIsOnlyForTheStretch = onlyForStretch
         activePull = null
@@ -280,7 +283,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     }
 
     fun focusCheck(checkId: Int): GeoBoundingBox? {
-        focusedCheckId = checkId
+        focusOn(checkId)
         cachedBaseOverlay = null
         val coords = line?.coordinatesOfCheck(checkId).orEmpty()
         return GeoBoundingBox.from(coords)
@@ -316,10 +319,16 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         lineForks = null
         startMeters = rawStart.coerceIn(0.0, max(total - gap, 0.0))
         endMeters = rawEnd.coerceIn(min(startMeters + gap, total), total)
-        focusedCheckId = focusedId
+        focusOn(focusedId)
         lineRevision += 1
         cachedBaseOverlay = null
         return GeoBoundingBox.from(measured.coordinatesOfCheck(focusedId))
+    }
+
+    /** Reads the check's stretch once, here, so that a handle moved while it is looked at reads none of it. */
+    private fun focusOn(checkId: Int?) {
+        focusedCheckId = checkId
+        focusedCheckSegments = listOf(checkId?.let { line?.coordinatesOfCheck(it) }.orEmpty()).filter { it.size >= 2 }
     }
 
     /**
@@ -561,6 +570,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             canFollowTrails = canFollowTrails,
             isRouting = isRouting,
             isSaving = isSaving,
+            saveCompleted = saveCompleted,
             isLoop = isLoop,
             canStartLoopAtCut = canStartLoopAtCut,
             keptEndsMeet = endsMeet,
@@ -632,79 +642,31 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     }
 
     private fun computeBaseMapOverlay(): MapRouteEditOverlay? {
-        val currentLine = line
+        val profile = line?.profile
         val startHandle = spotOf(RouteTrimHandle.START)
         val endHandle = spotOf(RouteTrimHandle.END)
-        if (currentLine == null || startHandle == null || endHandle == null) return null
-        val (walkedSegments, pausedSegments) = keptDisplaySegments(currentLine)
-        val cutLeading = sliceRangeIf(!isSelectingStretch && startMeters > 0.0, currentLine, 0.0, startMeters)
-        val cutTrailing = sliceRangeIf(
-            !isSelectingStretch && endMeters < currentLine.totalMeters,
-            currentLine,
-            endMeters,
-            currentLine.totalMeters
-        )
-        val pickedStretch =
-            sliceRangeIf(isSelectingStretch && endMeters > startMeters, currentLine, startMeters, endMeters)
-        val focusedCheck = if (!isSelectingStretch) {
-            focusedCheckId?.let { currentLine.coordinatesOfCheck(it) }
-                ?.takeIf { it.size >= 2 }
-                ?.let(::listOf)
-                .orEmpty()
-        } else {
-            emptyList()
-        }
+        if (profile == null || startHandle == null || endHandle == null) return null
         return MapRouteEditOverlay(
             hikeId = hikeId,
             tintHex = tintHex,
             borderHex = borderHex,
             widthDp = routeWidthDp,
             linePattern = linePattern,
-            keptWalkedSegments = walkedSegments,
-            keptPausedSegments = pausedSegments,
-            cutLeadingSegments = cutLeading,
-            cutTrailingSegments = cutTrailing,
-            pickedStretchSegments = pickedStretch,
-            focusedCheckSegments = focusedCheck,
+            line = profile,
+            kept = keptSpan(profile),
+            picked = if (isSelectingStretch) RouteTrim.span(profile, startMeters, endMeters) else null,
+            focusedCheckSegments = if (isSelectingStretch) emptyList() else focusedCheckSegments,
             startHandle = startHandle,
             endHandle = endHandle,
             isSelectingStretch = isSelectingStretch
         )
     }
 
-    private fun keptDisplaySegments(
-        currentLine: RouteTrimLine
-    ): Pair<List<List<GeoCoordinate>>, List<List<GeoCoordinate>>> {
-        val keptRoute = if (isSelectingStretch || !isTrimmed) {
-            currentLine.route
-        } else {
-            RouteTrim.trimmed(
-                route = currentLine.route,
-                startMeters = startMeters,
-                endMeters = endMeters,
-                distances = currentLine.distances,
-                takingOff = pausesTakenOff
-            )
-        }
-        val runs = keptRoute.toTrailRuns()
-        val walked = runs.walkedRuns.map { range ->
-            keptRoute.subList(range.first, range.last + 1).map { it.coordinate }
-        }
-        val paused = runs.pausedStretches.map { range ->
-            keptRoute.subList(range.first, range.last + 1).map { it.coordinate }
-        }
-        return walked to paused
-    }
-
-    private fun sliceRangeIf(
-        condition: Boolean,
-        currentLine: RouteTrimLine,
-        start: Double,
-        end: Double
-    ): List<List<GeoCoordinate>> = if (condition) {
-        listOf(currentLine.coordinatesBetween(start, end)).filter { it.size >= 2 }
+    /** What the cuts keep of [profile]: `null` for a saved trim whose ends fall on one spot of it. */
+    private fun keptSpan(profile: RouteProfile): RouteTrimSpan? = if (isSelectingStretch || !isTrimmed) {
+        RouteTrimSpan.whole(profile)
     } else {
-        emptyList()
+        RouteTrim.span(profile, startMeters, endMeters, pausesTakenOff)
     }
 
     private fun hasTakenOff(stretch: RouteCarriedEnds.Stretch, handle: RouteTrimHandle): Boolean {

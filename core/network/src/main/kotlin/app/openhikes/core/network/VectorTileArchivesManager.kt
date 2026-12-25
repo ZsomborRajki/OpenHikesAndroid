@@ -1,5 +1,6 @@
 package app.openhikes.core.network
 
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.TileNetworkPurpose
@@ -13,12 +14,17 @@ import java.nio.file.StandardCopyOption
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -29,6 +35,12 @@ import kotlinx.serialization.json.Json
  *
  * Refreshes at most once per hour on foreground transitions, and after a 60-second cooldown when
  * a tile request receives HTTP `410 Gone` for a retired archive.
+ *
+ * A read of the manifest belongs to the application, not to whoever asked for it first: it runs in
+ * the application scope, and everyone who needs one meanwhile waits for that one. A tile that leaves
+ * the screen, or an activity a rotation ends, stops waiting at once, and the read goes on for the
+ * others and for the next to ask. Only a read that got an answer or failed counts as one, never a
+ * cancelled one.
  */
 @Singleton
 class VectorTileArchivesManager @Inject constructor(
@@ -37,10 +49,10 @@ class VectorTileArchivesManager @Inject constructor(
     private val clock: OpenHikesClock,
     @TileServerBaseUrl private val serverBaseUrl: String,
     @VectorArchivesFile private val stateFile: File,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val applicationScope: CoroutineScope
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val refreshMutex = Mutex()
     private val stateLock = Any()
 
     private val bundledManifest: VectorTileArchiveManifest = loadBundledManifest()
@@ -50,6 +62,9 @@ class VectorTileArchivesManager @Inject constructor(
     private var sinceEpochMillis: Long
     private var lastReadAtMillis: Long? = null
     private var lastReadFailedFlag: Boolean = false
+
+    /** The read of the manifest under way, or `null`. Answers whether it got the manifest. */
+    private var reading: Deferred<Boolean>? = null
 
     private val activeSourceState: MutableStateFlow<VectorTileSource?>
 
@@ -148,31 +163,61 @@ class VectorTileArchivesManager @Inject constructor(
         }
     }
 
-    private suspend fun refreshIfDue(minIntervalMillis: Long): Boolean = refreshMutex.withLock {
-        val now = clock.nowEpochMillis()
-        val last = synchronized(stateLock) { lastReadAtMillis }
-        if (last != null && now - last < minIntervalMillis) {
-            return@withLock false
+    /**
+     * Each caller asks the network policy for itself, off its own thread, so a caller refused the
+     * network answers for no other: a tile told there is no newer archive leaves it alone for a while.
+     */
+    private suspend fun refreshIfDue(minIntervalMillis: Long): Boolean {
+        val isAllowed = withContext(ioDispatcher) {
+            tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
         }
-        if (!tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
-            synchronized(stateLock) { lastReadFailedFlag = true }
-            return@withLock false
-        }
-        val fetched = runCatching { manifestDataSource.fetchManifest() }.getOrNull()
-        val completedAt = clock.nowEpochMillis()
-        if (fetched == null) {
-            synchronized(stateLock) {
-                lastReadAtMillis = completedAt
-                lastReadFailedFlag = true
+        return joinOrStartRead(minIntervalMillis, isAllowed)?.await() ?: false
+    }
+
+    /**
+     * The read under way, or one started now, or `null` when the last ended within [minIntervalMillis]
+     * or a new one is not allowed. Joining, those checks, and starting share [stateLock], so a caller
+     * that comes as a read ends finds either that read or its time, and never starts a second.
+     */
+    private fun joinOrStartRead(minIntervalMillis: Long, isAllowed: Boolean): Deferred<Boolean>? {
+        val read = synchronized(stateLock) {
+            val last = lastReadAtMillis
+            when {
+                reading != null -> reading
+                last != null && clock.nowEpochMillis() - last < minIntervalMillis -> null
+                !isAllowed -> {
+                    lastReadFailedFlag = true
+                    null
+                }
+
+                else -> newLazyRead().also { created ->
+                    reading = created
+                    // On completion, not in the read itself, which never runs in a scope that has ended.
+                    created.invokeOnCompletion { synchronized(stateLock) { reading = null } }
+                }
             }
-            return@withLock false
         }
+        // Outside the lock, since a dispatcher may run it right here.
+        read?.start()
+        return read
+    }
+
+    private fun newLazyRead(): Deferred<Boolean> =
+        applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) { readManifest() }
+
+    private suspend fun readManifest(): Boolean {
+        val fetched = runCatching { manifestDataSource.fetchManifest() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        // A call broken off by the scope's end may also say so as an I/O failure.
+        currentCoroutineContext().ensureActive()
+        val completedAt = clock.nowEpochMillis()
         synchronized(stateLock) {
             lastReadAtMillis = completedAt
-            lastReadFailedFlag = false
+            lastReadFailedFlag = fetched == null
         }
-        adopt(fetched)
-        true
+        if (fetched != null) adopt(fetched)
+        return fetched != null
     }
 
     private fun readKeptRecord(): KeptVectorArchives? {

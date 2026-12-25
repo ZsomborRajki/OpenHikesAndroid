@@ -31,6 +31,7 @@ import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchMapPoint
 import app.openhikes.core.model.WatchMapWindow
 import app.openhikes.core.model.WatchTrailMap
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -186,8 +187,7 @@ private fun DrawScope.drawWayBack(from: Offset, to: Offset, isAmbient: Boolean) 
 
 private fun DrawScope.drawHiker(at: Offset, heading: Double?, isStale: Boolean, isAmbient: Boolean) {
     if (isAmbient) {
-        drawCircle(Color.Black, radius = HIKER.toPx(), center = at)
-        drawCircle(Color.White, radius = HIKER.toPx(), center = at, style = Stroke(LINE.toPx()))
+        drawAmbientHiker(at, isStale)
         return
     }
     val color = if (isStale) StaleHiker else Hiker
@@ -205,6 +205,22 @@ private fun DrawScope.drawHiker(at: Offset, heading: Double?, isStale: Boolean, 
     }
     drawCircle(Color.White, radius = (HIKER + HIKER_RIM).toPx(), center = at)
     drawCircle(color, radius = HIKER.toPx(), center = at)
+}
+
+/**
+ * A small bold ring where the hiker is. Where they last were, a wide ring of thin dashes, for somewhere
+ * around there: size, weight, and gaps tell the two apart without color, and it lights fewer pixels.
+ */
+private fun DrawScope.drawAmbientHiker(at: Offset, isStale: Boolean) {
+    val radius = (if (isStale) LAST_SEEN else HIKER).toPx()
+    val dash = (PI * radius / LAST_SEEN_DASHES).toFloat()
+    val ring = if (isStale) {
+        Stroke(AMBIENT_LINE.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
+    } else {
+        Stroke(LINE.toPx())
+    }
+    drawCircle(Color.Black, radius = radius, center = at)
+    drawCircle(Color.White, radius = radius, center = at, style = ring)
 }
 
 /**
@@ -245,6 +261,7 @@ private val AmbientLine = Color(0xFFB8BDB9)
 
 private const val PAUSED_ALPHA = 0.6f
 private const val CASING_ALPHA = 0.8f
+private const val LAST_SEEN_DASHES = 8
 
 private val LINE: Dp = 3.5.dp
 private val CASING: Dp = 6.5.dp
@@ -261,5 +278,6 @@ private val FLAG_DEPTH: Dp = 8.dp
 private val FLAG_LINE: Dp = 2.dp
 private val HIKER: Dp = 6.dp
 private val HIKER_RIM: Dp = 2.dp
+private val LAST_SEEN: Dp = 11.dp
 private val ARROW_TIP: Dp = 17.dp
 private val ARROW_HALF_WIDTH: Dp = 6.dp

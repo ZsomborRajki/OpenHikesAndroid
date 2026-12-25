@@ -9,6 +9,7 @@ import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyWatch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
@@ -117,10 +118,10 @@ class WatchTrailLink @Inject constructor(
     private suspend fun handle(message: WearableMessage) {
         when (message.path) {
             WatchLinkPaths.TRAIL_RECEIVED -> WatchLinkCodec.decodeTrailReceipt(message.payload)?.let { receipt ->
-                if (isNearby(message.sourceNodeId)) receipts.update { it + receipt }
+                if (link.isNearbyWatch(message.sourceNodeId)) receipts.update { it + receipt }
             }
             WatchLinkPaths.TRAIL_CHECK -> WatchLinkCodec.decodeTrailCheck(message.payload)?.let { held ->
-                if (isNearby(message.sourceNodeId) && libraryStorage.isDurable()) {
+                if (link.isNearbyWatch(message.sourceNodeId) && libraryStorage.isDurable()) {
                     answerCheck(message.sourceNodeId, held)
                 }
             }
@@ -219,8 +220,6 @@ class WatchTrailLink @Inject constructor(
         data object IncompleteJunctions : PackResult
         data class Ready(val packing: WatchTrailPacking) : PackResult
     }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 
     companion object {
         const val NEARBY_RECHECK_MILLIS = 30_000L

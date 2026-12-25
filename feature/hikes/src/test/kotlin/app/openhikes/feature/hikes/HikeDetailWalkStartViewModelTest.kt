@@ -102,6 +102,26 @@ class HikeDetailWalkStartViewModelTest {
     }
 
     @Test
+    fun aStartThatGaveWayToARecordingStillStartingShowsNoRefusal() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController().apply { nextStartByHandResult = false }
+        val recordingController = FakeRecordingController().apply { isStartPending = true }
+        val viewModel = createViewModel(hike, walkController, recordingController = recordingController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(walkController.startByHandCalls).isEqualTo(1)
+            assertThat(expectMostRecentItem().showStartWalkRefusedDialog).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun startRefusedForLocationShowsPermissionIssueInsteadOfStartRefusal() = runTest {
         val hike = sampleDetailHike()
         val walkController = FakeTrailWalkController()
@@ -173,7 +193,8 @@ class HikeDetailWalkStartViewModelTest {
         hike: Hike,
         walkController: FakeTrailWalkController,
         savedState: SavedStateHandle = SavedStateHandle(),
-        launchConfig: LaunchConfig = LaunchConfig(enableSimulatedLocation = true)
+        launchConfig: LaunchConfig = LaunchConfig(enableSimulatedLocation = true),
+        recordingController: FakeRecordingController = FakeRecordingController()
     ): HikeDetailViewModel = HikeDetailViewModel(
         savedState = savedState,
         rawHikeId = hike.id.value,
@@ -184,7 +205,7 @@ class HikeDetailWalkStartViewModelTest {
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),
         trailWalkController = walkController,
-        recordingController = FakeRecordingController(),
+        recordingController = recordingController,
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
         trailPlacesOverlayState = TrailPlacesOverlayState(),
