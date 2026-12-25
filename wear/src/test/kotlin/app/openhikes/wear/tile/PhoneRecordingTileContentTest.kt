@@ -137,7 +137,7 @@ class PhoneRecordingTileContentTest {
     fun withoutAHikeTheTileExplainsAndOpensTheApp() {
         val notRecording = PhoneRecordingTileContent.from(
             resources,
-            WatchPhoneLinkState().checking().silent(),
+            WatchPhoneLinkState().checking(0L).silent(0L),
             DistanceUnit.METRIC,
             0L
         )
