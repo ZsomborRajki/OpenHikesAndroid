@@ -150,6 +150,12 @@ internal class RecordingAutoPauseSupport(
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
     }
 
+    /** Cuts are counted for the life of the journal, across recordings. */
+    fun beginSession() {
+        cutsShown = journal.cutsMade.value
+        reset()
+    }
+
     fun reset() {
         timerJob?.cancel()
         timerJob = null

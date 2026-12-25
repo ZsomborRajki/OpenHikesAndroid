@@ -290,6 +290,61 @@ class RecordingStorageOutageTest {
     }
 
     @Test
+    fun aStopWhoseFirstReadFailsStillSavesTheHike() = runRecording { launch ->
+        walkTo(launch, 47.71842, afterSeconds = 6)
+        walkTo(launch, 47.71855, afterSeconds = 6)
+        walkTo(launch, 47.71860, afterSeconds = 6)
+        val outage = JournalOutage(journalDir)
+        handles.onNextClose = {
+            outage.blockTrack()
+            journalIo.isHolding = true
+        }
+        val save = async { launch.controller.stop(customName = null, offeredTitle = null) }
+        runCurrent()
+        journalIo.runNext()
+        runCurrent()
+        outage.end()
+        journalIo.release()
+
+        assertThat(save.await().getOrThrow().route).hasSize(3)
+        assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
+    @Test
+    fun aStaleResumeDoesNotMakePauseWaitForAWritingPoint() = runRecording { launch ->
+        journalIo.isHolding = true
+        walkTo(launch, 47.71842, afterSeconds = 6)
+        val resume = async { launch.controller.resume() }
+        val pause = async { launch.controller.pause() }
+        runCurrent()
+        assertThat(resume.isCompleted).isTrue()
+        assertThat(pause.isCompleted).isTrue()
+        assertGoesOn(launch, RecordingPhase.PAUSED)
+        journalIo.release()
+    }
+
+    @Test
+    fun aNewSessionDoesNotWaitForTheLastOnesUnreadCut() = runRecording(autoPauseSeconds = 30.0) { launch ->
+        val outage = JournalOutage(journalDir)
+        walkTo(launch, 47.71842, afterSeconds = 6)
+        walkTo(launch, 47.71882, afterSeconds = 12)
+        repeat(2) { walkTo(launch, 47.71882, afterSeconds = 12) }
+        handles.onNextTruncate = outage::blockTrack
+        walkTo(launch, 47.71882, afterSeconds = 12)
+        assertThat(launch.journal.cutsMade.value).isGreaterThan(0)
+        assertThat(launch.controller.stats.value.pointCount).isEqualTo(4)
+        outage.end()
+        launch.controller.discard()
+        launch.controller.start()
+        runCurrent()
+
+        journalIo.isHolding = true
+        walkTo(launch, 47.71900, afterSeconds = 6)
+        assertThat(launch.controller.stats.value.pointCount).isEqualTo(1)
+        journalIo.release()
+    }
+
+    @Test
     fun aStopWhileARetryWaitsSavesEveryPoint() = runRecording { launch ->
         walkTo(launch, 47.71842, afterSeconds = 6)
         handles.remainingSyncFailures = 2
