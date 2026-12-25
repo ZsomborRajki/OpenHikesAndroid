@@ -2,6 +2,7 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.data.RecordedHike
 import app.openhikes.core.location.CompletedRecordingSave
 import app.openhikes.core.location.KeptRecording
 import app.openhikes.core.location.KeptRecordingSummary
@@ -14,8 +15,10 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.RecordingDistanceAccumulator
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingRecoverySummary
@@ -39,6 +42,11 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Deterministic [RecordingController] fake for `:feature:recording` and shell UI tests.
+ *
+ * It answers in each phase as the app's engine does: a start with a recording under way changes
+ * nothing, Pause and Resume act only where they can, and a Stop with nothing to draw fails and
+ * keeps the recording. What a Stop reads is the line ([emitTrace]), as in the app, never the point
+ * count of [emitStats]. It has no library: the hike it answers with is not in a [FakeHikeRepository].
  */
 @Singleton
 @Suppress("TooManyFunctions")
@@ -135,6 +143,7 @@ class FakeRecordingController(
         private set
 
     private var sessionCounter = 1
+    private var failedStarts = 0
 
     override fun elapsedSeconds(): Double = simulatedElapsedSeconds
 
@@ -157,68 +166,103 @@ class FakeRecordingController(
 
     override suspend fun start() = start(carrying = null)
 
+    /** Counts every ask, and begins only an idle recorder's, as the real engine does. */
     override suspend fun start(carrying: RecordingSeed?) {
         startCount += 1
         startSeeds += carrying
-        // The journal holds the kept recording, which a new one would replace.
-        if (stateFlow.value.keptRecording != null) return
-        unclaimedSeed = null
+        // A start that came to nothing is over once another is asked for.
+        if (stateFlow.value.phase == RecordingPhase.FAILED && stateFlow.value.sessionId == null) resetState()
+        val current = stateFlow.value
+        // The journal holds a kept recording, which a new one would replace.
+        if (current.phase != RecordingPhase.IDLE || current.keptRecording != null) return
         completedSaveFlow.value = null
-        if (!grantedFinePermission) {
+        unclaimedSeed = null
+        if (grantedFinePermission) {
+            beginSession(carrying)
+        } else {
             unclaimedSeed = carrying
-            stateFlow.value = stateFlow.value.copy(
-                phase = RecordingPhase.FAILED,
-                failure = RecordingFailure.LocationDenied
-            )
-            return
+            fail(RecordingFailure.LocationDenied)
         }
+    }
+
+    /** A walk's points come with the recording that takes it on, so it is one with a line at once. */
+    private fun beginSession(carrying: RecordingSeed?) {
         val sessionId = "fake-recording-${sessionCounter++}"
+        val startedAt = carrying?.startedAtEpochMillis ?: defaultStartEpochMillis
+        val points = carrying?.points.orEmpty()
+        val carried = RecordingDistanceAccumulator().apply { points.forEach(::append) }
+        statsFlow.value = RecordingStatsSnapshot(
+            distanceMeters = carried.distanceMeters,
+            recordedDurationSeconds = carried.recordedDurationSeconds,
+            pointCount = points.size
+        )
+        traceFlow.value = RecordingTraceSnapshot(
+            hikeId = HikeId(sessionId),
+            points = points.map(RecordingPoint::toRouteCoordinate)
+        )
         stateFlow.value = RecordingSessionState(
-            phase = RecordingPhase.WAITING_FOR_FIX,
+            phase = if (points.isEmpty()) RecordingPhase.WAITING_FOR_FIX else RecordingPhase.RECORDING,
             sessionId = sessionId,
-            sessionStartedAtEpochMillis = defaultStartEpochMillis,
-            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords),
+            sessionStartedAtEpochMillis = startedAt,
+            draftTitle = RecordingTitle.defaultTitle(startedAt, EnglishRecordingTitleWords),
             libraryUnavailable = keepsStopsUnsaved,
             recoverySettled = true,
-            isLocationConfirmed = true
+            isLocationConfirmed = true,
+            hasRun = true
         )
-        traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
+    }
+
+    /** Only a start that failed before it had a session is told apart from the next one. */
+    private fun fail(failure: RecordingFailure, canRetrySave: Boolean = false) {
+        val current = stateFlow.value
+        stateFlow.value = current.copy(
+            phase = RecordingPhase.FAILED,
+            isAutoPaused = false,
+            isLocationOff = false,
+            failure = failure,
+            canRetrySave = canRetrySave,
+            failedStartId = if (current.sessionId == null) ++failedStarts else null
+        )
     }
 
     override suspend fun onPermissionResult(grantedFine: Boolean) = onPermissionResult(grantedFine, carrying = null)
 
     override suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
         grantedFinePermission = grantedFine
+        val current = stateFlow.value
         if (grantedFine) {
             start(carrying)
-        } else {
-            unclaimedSeed = carrying
-            stateFlow.value = stateFlow.value.copy(
-                phase = RecordingPhase.FAILED,
-                failure = RecordingFailure.LocationDenied
-            )
+        } else if (current.sessionId == null || current.phase == RecordingPhase.WAITING_FOR_FIX) {
+            if (current.sessionId == null) unclaimedSeed = carrying
+            fail(RecordingFailure.LocationDenied)
         }
     }
 
     override suspend fun pause(expectedSessionId: String?) {
         if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         pauseCount += 1
-        if (!stateFlow.value.isActive) return
-        stateFlow.value = stateFlow.value.copy(
+        val current = stateFlow.value
+        // The app's own pause, automatic or for want of Location, becomes the hiker's.
+        if (!current.isCapturingFixes && !current.isAutoPaused && !current.isLocationOff) return
+        stateFlow.value = current.copy(
             phase = RecordingPhase.PAUSED,
-            isAutoPaused = false
+            isAutoPaused = false,
+            isLocationOff = false,
+            failure = null
         )
     }
 
     override suspend fun resume(expectedSessionId: String?): RecordingFailure? {
         if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return null
         resumeCount += 1
-        if (stateFlow.value.isActive) goOnUnlessRefused()
+        val current = stateFlow.value
+        // One that waits for Location goes on by itself once it is back, never before.
+        if (current.phase == RecordingPhase.PAUSED && !current.isLocationOff) goOnUnlessRefused()
         return stateFlow.value.failure
     }
 
     private fun goOnUnlessRefused() {
-        val resumedPhase = if (statsFlow.value.pointCount > 0) {
+        val resumedPhase = if (traceFlow.value.pointCount > 0) {
             RecordingPhase.RECORDING
         } else {
             RecordingPhase.WAITING_FOR_FIX
@@ -231,7 +275,8 @@ class FakeRecordingController(
                 isAutoPaused = false,
                 recoveryState = RecordingRecoveryState.Absent,
                 failure = null,
-                isLocationConfirmed = true
+                isLocationConfirmed = true,
+                hasRun = true
             )
         }
         refusesNextResume = false
@@ -243,14 +288,8 @@ class FakeRecordingController(
         val sessionId = current.sessionId
         val matchesExpected = expectedSessionId == null || sessionId == expectedSessionId
         if (!current.isStoppable || sessionId == null || !matchesExpected) return null
-        val points = traceFlow.value.points
-        val hasDrawableLeg = if (points.isNotEmpty()) {
-            RecordingPreparation.hasDrawableRouteLeg(points)
-        } else {
-            statsFlow.value.pointCount >= MINIMUM_SAVE_POINTS
-        }
         val step = nextStopStepOverride ?: RecordingStopStep.resolve(
-            hasDrawableLeg = hasDrawableLeg,
+            hasDrawableLeg = RecordingPreparation.hasDrawableRouteLeg(traceFlow.value.points),
             holdsKeepsakes = holdsKeepsakesForStop
         )
         return SettledRecordingStop(sessionId = sessionId, step = step)
@@ -288,35 +327,40 @@ class FakeRecordingController(
         expectedSessionId: String?
     ): Result<Hike> {
         preStopGate?.await()
-        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) {
-            return Result.failure(IllegalStateException("Recording session changed before stop."))
+        val current = stateFlow.value
+        val matchesExpected = expectedSessionId == null || current.sessionId == expectedSessionId
+        val canStop = current.isStoppable &&
+            current.sessionId != null &&
+            current.sessionStartedAtEpochMillis != null &&
+            matchesExpected
+        if (!canStop) {
+            return Result.failure(IllegalStateException("No matching active recording is ready to stop."))
         }
         stopCount += 1
         lastCustomName = customName
         lastOfferedTitle = offeredTitle
-        stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.SAVING, isAutoPaused = false)
+        stateFlow.value = current.copy(
+            phase = RecordingPhase.SAVING,
+            isAutoPaused = false,
+            isLocationOff = false,
+            failure = null
+        )
         stopGate?.await()
-        val points = traceFlow.value.points
-        val hasDrawableLeg = if (points.isNotEmpty()) {
-            RecordingPreparation.hasDrawableRouteLeg(points)
-        } else {
-            points.size >= MINIMUM_SAVE_POINTS
-        }
-        val injectedError = nextStopFailure
         return when {
-            !hasDrawableLeg -> {
-                discard()
-                Result.failure(
-                    IllegalStateException("Recording discarded with fewer than $MINIMUM_SAVE_POINTS points")
-                )
+            // The recording stays, for the hiker to go on with or discard.
+            !RecordingPreparation.hasDrawableRouteLeg(traceFlow.value.points) -> {
+                fail(RecordingFailure.TooShort)
+                Result.failure(IllegalStateException("Recording has fewer than two points."))
             }
+            else -> save(customName, offeredTitle)
+        }
+    }
+
+    private suspend fun save(customName: String?, offeredTitle: String?): Result<Hike> {
+        val injectedError = nextStopFailure?.also { nextStopFailure = null }
+        return when {
             injectedError != null -> {
-                nextStopFailure = null
-                stateFlow.value = stateFlow.value.copy(
-                    phase = RecordingPhase.FAILED,
-                    failure = RecordingFailure.Save(injectedError.message ?: "Save failed"),
-                    canRetrySave = true
-                )
+                fail(RecordingFailure.Save(injectedError.message ?: "Save failed"), canRetrySave = true)
                 Result.failure(injectedError)
             }
             keepsStopsUnsaved -> keepUnsaved(customName, offeredTitle)
@@ -324,20 +368,25 @@ class FakeRecordingController(
         }
     }
 
+    /** The name the hiker typed, unless it is the one offered, or `null`; as the real Stop reads it. */
+    private fun typedName(customName: String?, offeredTitle: String?): String? =
+        RecordedHike.boundedCustomName(RecordingStopName.typed(customName.orEmpty(), offeredTitle))
+
+    private suspend fun resolvedTitle(offeredTitle: String?): String = RecordedHike.boundedTitle(
+        offeredTitle?.takeIf(String::isNotBlank) ?: stateFlow.value.draftTitle ?: suggestedTitle()
+    )
+
     private suspend fun keepUnsaved(customName: String?, offeredTitle: String?): Result<Hike> {
         val current = stateFlow.value
-        val sessionId = current.sessionId ?: "fake-hike"
+        val sessionId = checkNotNull(current.sessionId) { "Only a session is kept" }
         val summary = KeptRecordingSummary(
-            name = customName?.takeIf(String::isNotBlank) ?: offeredTitle ?: current.draftTitle ?: suggestedTitle(),
+            name = typedName(customName, offeredTitle) ?: resolvedTitle(offeredTitle),
             startedAtEpochMillis = current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
             distanceMeters = statsFlow.value.distanceMeters,
             recordedSeconds = maxOf(simulatedElapsedSeconds, statsFlow.value.recordedDurationSeconds)
         )
+        stateFlow.value = current.copy(libraryUnavailable = true, keptRecording = KeptRecording(sessionId, summary))
         resetState()
-        stateFlow.value = RecordingSessionState(
-            libraryUnavailable = true,
-            keptRecording = KeptRecording(sessionId, summary)
-        )
         return Result.failure(RecordingKeptException(sessionId))
     }
 
@@ -367,7 +416,10 @@ class FakeRecordingController(
         val matches = kept != null && kept.sessionId == expectedSessionId && current.phase == RecordingPhase.IDLE
         val discards = matches && !failsNextKeptDiscard
         if (matches) failsNextKeptDiscard = false
-        if (discards) stateFlow.value = current.copy(keptRecording = null)
+        if (discards) {
+            stateFlow.value = current.copy(keptRecording = null)
+            resetState()
+        }
         return discards
     }
 
@@ -382,19 +434,12 @@ class FakeRecordingController(
 
     private suspend fun executeRetrySave(): Result<Hike> {
         retrySaveCount += 1
+        if (!stateFlow.value.canRetrySave) {
+            return Result.failure(IllegalStateException("No failed recording save is ready to retry."))
+        }
         stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.SAVING, failure = null)
         stopGate?.await()
-        val injectedError = nextStopFailure
-        if (injectedError != null) {
-            nextStopFailure = null
-            stateFlow.value = stateFlow.value.copy(
-                phase = RecordingPhase.FAILED,
-                failure = RecordingFailure.Save(injectedError.message ?: "Save failed"),
-                canRetrySave = true
-            )
-            return Result.failure(injectedError)
-        }
-        return finishWithHike(lastCustomName, lastOfferedTitle)
+        return save(lastCustomName, lastOfferedTitle)
     }
 
     override suspend fun discard() {
@@ -402,11 +447,8 @@ class FakeRecordingController(
         val injectedError = nextDiscardFailure
         if (injectedError != null) {
             nextDiscardFailure = null
-            stateFlow.value = stateFlow.value.copy(
-                phase = RecordingPhase.FAILED,
-                isAutoPaused = false,
-                failure = RecordingFailure.Discard(injectedError.message ?: "Discard failed")
-            )
+            // A save that waited to be tried again is no longer wanted.
+            fail(RecordingFailure.Discard(injectedError.message ?: "Discard failed"))
             return
         }
         resetState(preserveCompletedSave = false)
@@ -481,8 +523,12 @@ class FakeRecordingController(
         }
     }
 
+    /** The line so far: what a Stop saves, and what makes a recording more than a wait for a fix. */
     fun emitTrace(snapshot: RecordingTraceSnapshot) {
         traceFlow.value = snapshot
+        if (snapshot.pointCount > 0 && stateFlow.value.phase == RecordingPhase.WAITING_FOR_FIX) {
+            stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.RECORDING)
+        }
     }
 
     fun setSessionState(state: RecordingSessionState) {
@@ -491,7 +537,7 @@ class FakeRecordingController(
 
     fun simulateAutoPause() {
         val current = stateFlow.value
-        if (!current.isActive) return
+        if (!current.isCapturingFixes) return
         stateFlow.value = current.copy(phase = RecordingPhase.PAUSED, isAutoPaused = true)
     }
 
@@ -502,17 +548,13 @@ class FakeRecordingController(
             sessionId = sessionId,
             sessionStartedAtEpochMillis = summary.startedAtEpochMillis,
             recoveryState = RecordingRecoveryState.NeedsDecision(summary),
-            draftTitle = RecordingTitle.defaultTitle(summary.startedAtEpochMillis, EnglishRecordingTitleWords)
+            draftTitle = RecordingTitle.defaultTitle(summary.startedAtEpochMillis, EnglishRecordingTitleWords),
+            recoverySettled = true,
+            hasRun = true
         )
     }
 
-    fun simulateFailure(failure: RecordingFailure, canRetrySave: Boolean = false) {
-        stateFlow.value = stateFlow.value.copy(
-            phase = RecordingPhase.FAILED,
-            failure = failure,
-            canRetrySave = canRetrySave
-        )
-    }
+    fun simulateFailure(failure: RecordingFailure, canRetrySave: Boolean = false) = fail(failure, canRetrySave)
 
     fun advanceElapsedSeconds(deltaSeconds: Double) {
         simulatedElapsedSeconds += deltaSeconds
@@ -520,16 +562,12 @@ class FakeRecordingController(
 
     private suspend fun finishWithHike(customName: String?, offeredTitle: String?): Result<Hike> {
         val current = stateFlow.value
-        val resolvedTitle = offeredTitle ?: current.draftTitle ?: suggestedTitle()
-        val resolvedCustomName = customName?.let {
-            if (offeredTitle != null) RecordingStopName.typed(it, offeredTitle) else it.takeIf(String::isNotBlank)
-        }
-        val sessionId = current.sessionId ?: "fake-hike"
+        val sessionId = checkNotNull(current.sessionId) { "Only a session is saved" }
         val hikeId = HikeId(sessionId)
         val saved = Hike(
             id = hikeId,
-            title = resolvedTitle,
-            customName = resolvedCustomName,
+            title = resolvedTitle(offeredTitle),
+            customName = typedName(customName, offeredTitle),
             distanceMeters = statsFlow.value.distanceMeters,
             durationSeconds = maxOf(simulatedElapsedSeconds, statsFlow.value.recordedDurationSeconds),
             dateEpochMillis = current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
@@ -545,18 +583,23 @@ class FakeRecordingController(
         return Result.success(saved)
     }
 
+    /** Forgets the session; what the launch found out about the library and its journal stays known. */
     private fun resetState(preserveCompletedSave: Boolean = false) {
         simulatedElapsedSeconds = 0.0
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }
-        stateFlow.value = RecordingSessionState()
+        val current = stateFlow.value
+        stateFlow.value = RecordingSessionState(
+            libraryUnavailable = current.libraryUnavailable,
+            keptRecording = current.keptRecording,
+            recoverySettled = current.recoverySettled
+        )
         statsFlow.value = RecordingStatsSnapshot()
         traceFlow.value = RecordingTraceSnapshot()
     }
 
     companion object {
         const val DEFAULT_SUGGESTED_EPOCH_MILLIS = 1_781_510_400_000L // 2026-06-15T08:00:00Z
-        private const val MINIMUM_SAVE_POINTS = 2
     }
 }
