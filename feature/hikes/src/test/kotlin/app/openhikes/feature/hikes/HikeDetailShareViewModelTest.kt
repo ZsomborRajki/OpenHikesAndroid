@@ -214,7 +214,6 @@ class HikeDetailShareViewModelTest {
             assertThat(viewModel.saveRequest.value?.fileName).isNull()
             assertThat(errorState.exportSuccess).isFalse()
             assertThat(errorState.actionError).isEqualTo(HikeDetailError.ARCHIVE_TOO_LARGE)
-            assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
 
             cancelAndIgnoreRemainingEvents()

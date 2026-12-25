@@ -1,12 +1,9 @@
 package app.openhikes.core.common.photos
 
 import app.openhikes.core.common.gpx.GpxExporter
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.OrderedHikePhotos
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -160,61 +157,6 @@ object HikePhotoArchiveBuilder {
         return HikeArchivePhotoAvailability(includedPhotoIds = included, missingPhotoIds = missing)
     }
 
-    fun build(
-        hike: Hike,
-        readPhotoBytes: (HikePhoto) -> ByteArray?,
-        zoneId: ZoneId = ZoneId.systemDefault(),
-        limits: HikeArchiveLimits = HikeArchiveLimits(),
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): ExportedHikeArchive {
-        val stem = archiveStem(hike, zoneId)
-        val out = ByteArrayOutputStream()
-        writeTo(
-            hike = hike,
-            stem = stem,
-            readPhotoBytes = readPhotoBytes,
-            output = out,
-            limits = limits,
-            allowedMissingPhotoIds = allowedMissingPhotoIds
-        )
-        return ExportedHikeArchive(fileName = "$stem.zip", zipBytes = out.toByteArray())
-    }
-
-    fun writeTo(
-        hike: Hike,
-        stem: String,
-        readPhotoBytes: (HikePhoto) -> ByteArray?,
-        output: OutputStream,
-        limits: HikeArchiveLimits = HikeArchiveLimits(),
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ) {
-        val cachedBytes = LinkedHashMap<String, ByteArray>()
-        var cachedTotal = 0L
-        writeStreaming(
-            hike = hike,
-            stem = stem,
-            hasPhoto = { photo ->
-                val bytes = readPhotoBytes(photo)
-                if (bytes != null) {
-                    val size = bytes.size.toLong()
-                    if (size > limits.maxPhotoBytes || size > limits.maxTotalBytes - cachedTotal) {
-                        throw HikeArchiveTooLargeException("Photo ${photo.id} exceeds archive size limit")
-                    }
-                    cachedTotal += size
-                    cachedBytes[photo.id] = bytes
-                    true
-                } else {
-                    false
-                }
-            },
-            photoByteCount = { photo -> cachedBytes[photo.id]?.size?.toLong() },
-            openPhotoStream = { photo -> cachedBytes.remove(photo.id)?.let(::ByteArrayInputStream) },
-            output = output,
-            limits = limits,
-            allowedMissingPhotoIds = allowedMissingPhotoIds
-        )
-    }
-
     /**
      * Validates that [hike] and its included photos fit [limits] and have available originals
      * without retaining GPX bytes in memory, returning the bounded `.zip` file name.
@@ -273,31 +215,6 @@ object HikePhotoArchiveBuilder {
             credits = layout.credits,
             limits = limits
         )
-    }
-
-    /**
-     * Streams the hike GPX, each available photo original (one stream at a time), and any Commons
-     * attribution credits directly into [output] within [limits].
-     */
-    fun writeStreaming(
-        hike: Hike,
-        stem: String,
-        hasPhoto: (HikePhoto) -> Boolean,
-        openPhotoStream: (HikePhoto) -> InputStream?,
-        output: OutputStream,
-        photoByteCount: (HikePhoto) -> Long? = { null },
-        limits: HikeArchiveLimits = HikeArchiveLimits(),
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ) {
-        val prepared = prepareArchive(
-            hike = hike,
-            stem = stem,
-            hasPhoto = hasPhoto,
-            photoByteCount = photoByteCount,
-            limits = limits,
-            allowedMissingPhotoIds = allowedMissingPhotoIds
-        )
-        prepared.writeTo(output = output, openPhotoStream = openPhotoStream)
     }
 
     private fun prepareLayout(
