@@ -170,9 +170,6 @@ internal fun createTestHikeRepository(
     gpxFileSource = object : GpxFileSource {
         override suspend fun read(uriString: String): GpxFilePayload? = null
     },
-    gpxFileSink = object : GpxFileSink {
-        override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-    },
     bundledGpxFixtureSource = object : BundledGpxFixtureSource {
         override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
     },
@@ -333,22 +330,25 @@ internal data class DelayedMirrorScenarioResult(
     val hasOriginalB: Boolean
 )
 
-internal suspend fun assertRejectsTooLarge(
-    repo: OfflineFirstHikeRepository,
-    hikeId: HikeId,
-    uri: String,
-    includeInMemory: Boolean
-) {
+internal suspend fun assertRejectsTooLarge(repo: OfflineFirstHikeRepository, hikeId: HikeId, uri: String) {
     assertThat(repo.prepareHikeArchiveFileName(hikeId).exceptionOrNull())
         .isInstanceOf(HikeArchiveTooLargeException::class.java)
     assertThat(repo.exportHikeArchiveToUri(hikeId, uri).exceptionOrNull())
         .isInstanceOf(HikeArchiveTooLargeException::class.java)
-    if (includeInMemory) {
-        assertThat(repo.exportHikeArchive(hikeId).exceptionOrNull())
-            .isInstanceOf(HikeArchiveTooLargeException::class.java)
-    }
     assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).exceptionOrNull())
         .isInstanceOf(HikeArchiveTooLargeException::class.java)
+}
+
+/** Saves [hikeId] as a GPX file, through the [fileIo] this repository was made with, and reads it back. */
+internal suspend fun OfflineFirstHikeRepository.saveGpx(
+    hikeId: HikeId,
+    fileIo: TestPhotoFileIo,
+    uri: String = "content://exports/saved.gpx"
+): String {
+    val requestId = UUID.randomUUID().toString()
+    prepareGpxSave(hikeId, requestId).getOrThrow()
+    writePreparedGpxSave(requestId, uri).getOrThrow()
+    return fileIo.writtenArchiveByUri.getValue(uri).decodeToString()
 }
 
 internal fun uncompressedArchiveBytes(zipBytes: ByteArray): Long {
@@ -465,11 +465,6 @@ internal class TestPhotoFileIo : PhotoFileIo {
             byteCount = payload.bytes.size.toLong(),
             assetLocalIdentifier = payload.assetLocalIdentifier
         )
-    }
-
-    override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> {
-        writtenArchiveByUri[uriString] = bytes
-        return Result.success(Unit)
     }
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =

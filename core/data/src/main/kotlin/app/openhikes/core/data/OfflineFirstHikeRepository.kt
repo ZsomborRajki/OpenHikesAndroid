@@ -8,7 +8,6 @@ import app.openhikes.core.common.HikeTitleEdit
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
@@ -27,7 +26,6 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
@@ -101,7 +99,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     commonsPhotoSource: CommonsPhotoSource,
     communityStagingManager: CommunityStagingManager,
     gpxFileSource: GpxFileSource,
-    private val gpxFileSink: GpxFileSink,
     private val bundledGpxFixtureSource: BundledGpxFixtureSource,
     private val launchConfigHolder: LaunchConfigHolder,
     private val clock: OpenHikesClock,
@@ -350,15 +347,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     // The provider's name only: a URI's last segment is often an ID (msf:1234) that means nothing to a hiker.
     override suspend fun documentDisplayName(uriString: String): String? = documentImporter.displayName(uriString)
-
-    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withHike(hikeId) { hike ->
-        withContext(defaultDispatcher) { Result.success(GpxExporter.export(hike)) }
-    }
-
-    override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> {
-        val exported = exportHike(hikeId).getOrElse { return Result.failure(it) }
-        return gpxFileSink.write(uriString, exported.xml)
-    }
 
     override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> = withHike(hikeId) {
         gpxSaveSnapshots.prepare(it, requestId)
@@ -798,13 +786,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         allowedMissingPhotoIds: Set<String>
     ): Result<HikeArchiveSavePlan> = withHike(hikeId) {
         hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds)
-    }
-
-    override suspend fun exportHikeArchive(
-        hikeId: HikeId,
-        allowedMissingPhotoIds: Set<String>
-    ): Result<ExportedHikeArchive> = withHike(hikeId) {
-        hikePhotoImportStore.exportHikeArchive(it, allowedMissingPhotoIds)
     }
 
     override suspend fun exportHikeArchiveToUri(

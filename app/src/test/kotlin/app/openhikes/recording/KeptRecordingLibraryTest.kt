@@ -190,7 +190,8 @@ class KeptRecordingLibraryTest {
         val saved = checkNotNull(hikeRepository.observeHike(hikeId).first())
         assertThat(saved.places.map { it.name }).containsExactly("Ridge View")
         assertThat(saved.photos.map { it.id }).containsExactly(photo.id)
-        assertThat(hikeRepository.exportHike(hikeId).getOrThrow().xml).contains("<name>Photo</name>")
+        val exported = hikeRepository.prepareShareFile(hikeId, HikeExportFormat.GPX).getOrThrow()
+        assertThat(exported.file.readText()).contains("<name>Photo</name>")
     }
 
     @Test

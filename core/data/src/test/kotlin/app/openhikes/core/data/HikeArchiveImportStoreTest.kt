@@ -131,7 +131,7 @@ class HikeArchiveImportStoreTest {
         val original = checkNotNull(source.repo.observeHike(saved.id).first())
 
         assertThat(original.route.map { it.elevationMeters }).containsExactly(0.0, 0.0, 0.0, 0.0)
-        assertThat(source.repo.exportHike(saved.id).getOrThrow().xml).contains("<ele>0.00</ele>")
+        assertThat(source.exportGpx(saved.id)).contains("<ele>0.00</ele>")
         val target = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to source.exportArchive(saved.id)))
         val restored = target.singleRestoredHike(target.repo.importGpxUri(ARCHIVE_URI))
 
@@ -751,9 +751,6 @@ class HikeArchiveImportStoreTest {
                 gpxFileSource = object : GpxFileSource {
                     override suspend fun read(uriString: String): GpxFilePayload? = documents[uriString]
                 },
-                gpxFileSink = object : GpxFileSink {
-                    override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-                },
                 bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                     override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
                 },
@@ -771,6 +768,8 @@ class HikeArchiveImportStoreTest {
             ) as GpxImportResult.Success
             return result.importedHikes.single().id
         }
+
+        suspend fun exportGpx(hikeId: HikeId): String = repo.saveGpx(hikeId, fileIo)
 
         suspend fun exportArchive(hikeId: HikeId): GpxFilePayload {
             repo.exportHikeArchiveToUri(hikeId, EXPORT_URI).getOrThrow()
