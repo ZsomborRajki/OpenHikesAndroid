@@ -39,7 +39,6 @@ import app.openhikes.core.model.TrailWidgetSizeClass
 import app.openhikes.core.model.shareBehind
 import app.openhikes.core.model.statsProfile
 import app.openhikes.core.ui.format.TrailWidgetFooter
-import kotlin.math.roundToInt
 
 /** The foot of a Trail widget [size] large: [trail]'s, or a recording's with none. */
 @Composable
@@ -63,9 +62,14 @@ internal fun glanceFoot(
 internal fun GlanceRibbon(snapshot: SharedTrailSnapshot, tintColor: Int, foot: TrailWidgetFoot) {
     val profile = snapshot.statsProfile ?: return
     val behind = snapshot.shareBehind
-    val density = LocalContext.current.resources.displayMetrics.density
-    val widthPx = (LocalSize.current.width.value * density).roundToInt()
-    val heightPx = (foot.ribbonHeightDp * density).roundToInt()
+    val pixels = TrailWidgetPixels.ribbon(
+        LocalSize.current.width.value,
+        foot.ribbonHeightDp.toFloat(),
+        LocalContext.current.resources.displayMetrics.density
+    )
+    val density = pixels.density
+    val widthPx = pixels.widthPx
+    val heightPx = pixels.heightPx
     val sideInsetPx = foot.sizeClass.paddingDp * density
     val ribbonModifier = GlanceModifier.fillMaxWidth().height(foot.ribbonHeightDp.dp)
     Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -197,28 +201,31 @@ internal fun GlanceProgressBar(
     snapshot: SharedTrailSnapshot,
     tintColor: Int,
     foot: TrailWidgetFoot,
-    isUnderWords: Boolean,
-    isDarkTheme: Boolean
+    isUnderWords: Boolean
 ) {
     val fraction = snapshot.barFraction ?: return
     val widthDp = LocalSize.current.width.value - foot.sizeClass.paddingDp * 2
     val density = LocalContext.current.resources.displayMetrics.density
-    val barBitmap = TrailWidgetBitmapRenderer.renderProgressBarBitmap(
-        fraction = fraction,
-        tintColorArgb = tintColor,
-        trackColorArgb = if (isDarkTheme) TRACK_DARK_ARGB else TRACK_LIGHT_ARGB,
-        widthPx = (widthDp * density).roundToInt(),
-        heightPx = (TrailWidgetFoot.BAR_HEIGHT_DP * density).roundToInt()
-    )
+    val pixels = TrailWidgetPixels.bar(widthDp, TrailWidgetFoot.BAR_HEIGHT_DP.toFloat(), density)
     if (isUnderWords) Spacer(modifier = GlanceModifier.height(TrailWidgetFoot.SPACING_DP.dp))
-    Image(
-        provider = ImageProvider(barBitmap),
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(TrailWidgetFoot.BAR_HEIGHT_DP.dp)
-    )
+    val bar = GlanceModifier.fillMaxWidth().height(TrailWidgetFoot.BAR_HEIGHT_DP.dp)
+    Box(modifier = bar) {
+        Image(
+            provider = ImageProvider(TrailStatsBitmapRenderer.renderBarTrack(pixels.widthPx, pixels.heightPx)),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+            modifier = bar
+        )
+        Image(
+            provider = ImageProvider(
+                TrailStatsBitmapRenderer.renderBarFill(fraction, tintColor, pixels.widthPx, pixels.heightPx)
+            ),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = bar
+        )
+    }
 }
 
 internal val TRACK_LIGHT_ARGB = Color.argb(72, 0, 0, 0)
