@@ -94,4 +94,5 @@
     <string name="places_recording_no_location_title">Nie ma jeszcze położenia</string>
     <string name="places_recording_no_location_message">Miejsce jest oznaczane tam, gdzie stoisz. Spróbuj ponownie, gdy wędrówka będzie miała położenie.</string>
     <string name="places_not_found">Nie znaleziono miejsca.</string>
+    <string name="places_text_limit">Osiągnięto limit tekstu. Nie udało się dodać całego tekstu.</string>
 </resources>

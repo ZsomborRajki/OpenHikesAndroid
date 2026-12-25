@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -497,35 +495,17 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
     } else {
         stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
     }
-    val typed = rememberTypedText(ownerText = nameProvider, onTextChange = onNameChange)
-    OutlinedTextField(
-        state = typed.state,
-        inputTransformation = typed.report,
-        label = { Text(text = stringResource(R.string.places_field_name)) },
-        placeholder = { Text(text = placeholder) },
-        lineLimits = TextFieldLineLimits.SingleLine,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD)
+    PlaceTextField(
+        typed = rememberTypedText(nameProvider, onNameChange),
+        namePlaceholder = placeholder,
+        tag = OpenHikesTestTags.HIKE_PLACE_NAME_FIELD
     )
 }
 
 /** Reads the note itself, as [HikePlaceNameField] does the name. */
 @Composable
 private fun HikePlaceNoteField(noteProvider: () -> String, onNoteChange: (String) -> Unit) {
-    val typed = rememberTypedText(ownerText = noteProvider, onTextChange = onNoteChange)
-    OutlinedTextField(
-        state = typed.state,
-        inputTransformation = typed.report,
-        label = { Text(text = stringResource(R.string.places_field_note)) },
-        placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
-        lineLimits = PlaceNoteLineLimits,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
-    )
+    PlaceTextField(typed = rememberTypedText(noteProvider, onNoteChange), tag = OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
 }
 
 /**

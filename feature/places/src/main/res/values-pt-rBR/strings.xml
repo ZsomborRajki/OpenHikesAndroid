@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Ainda Sem Localização</string>
     <string name="places_recording_no_location_message">Um lugar é marcado onde você está. Tente novamente quando a trilha tiver uma localização.</string>
     <string name="places_not_found">Lugar não encontrado.</string>
+    <string name="places_text_limit">Limite de texto atingido. Não foi possível adicionar todo o texto.</string>
 </resources>

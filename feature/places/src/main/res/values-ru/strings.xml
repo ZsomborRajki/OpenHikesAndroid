@@ -94,4 +94,5 @@
     <string name="places_recording_no_location_title">Геопозиция пока неизвестна</string>
     <string name="places_recording_no_location_message">Место отмечается там, где вы стоите. Повторите попытку, когда у похода появится геопозиция.</string>
     <string name="places_not_found">Место не найдено.</string>
+    <string name="places_text_limit">Достигнут предел длины текста. Часть текста не удалось добавить.</string>
 </resources>

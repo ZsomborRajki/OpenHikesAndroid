@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraState
@@ -198,6 +199,7 @@ class PlacesNearbyWikidataTest {
         places: List<TrailPoint>,
         source: DeferredWikidataPlaceSource
     ) = PlacesNearbyViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hikeId.value,
         initialLatitude = here.latitude,
         initialLongitude = here.longitude,

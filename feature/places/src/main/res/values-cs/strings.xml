@@ -94,4 +94,5 @@
     <string name="places_recording_no_location_title">Zatím žádná poloha</string>
     <string name="places_recording_no_location_message">Místo se označí tam, kde stojíte. Zkuste to znovu, až bude túra mít polohu.</string>
     <string name="places_not_found">Místo nebylo nalezeno.</string>
+    <string name="places_text_limit">Byl dosažen limit textu. Část textu se nepodařilo přidat.</string>
 </resources>

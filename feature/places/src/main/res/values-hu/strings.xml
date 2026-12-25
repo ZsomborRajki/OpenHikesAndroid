@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Még nincs helyzet</string>
     <string name="places_recording_no_location_message">A hely oda kerül, ahol éppen áll. Próbálja újra, amikor a túrának már van helyzete.</string>
     <string name="places_not_found">A hely nem található.</string>
+    <string name="places_text_limit">A szöveg elérte a megengedett hosszt. Egy része nem fért bele.</string>
 </resources>

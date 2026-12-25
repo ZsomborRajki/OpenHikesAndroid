@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Localizare încă indisponibilă</string>
     <string name="places_recording_no_location_message">Locul se marchează acolo unde vă aflați. Reîncercați când localizarea este disponibilă.</string>
     <string name="places_not_found">Locul nu a fost găsit.</string>
+    <string name="places_text_limit">Ați atins limita de text. O parte din text nu a putut fi adăugată.</string>
 </resources>

@@ -90,4 +90,5 @@
     <string name="places_recording_no_location_title">まだ位置情報がありません</string>
     <string name="places_recording_no_location_message">場所は現在地にマークされます。ハイキングの位置情報が取得できたら、もう一度お試しください。</string>
     <string name="places_not_found">場所が見つかりませんでした。</string>
+    <string name="places_text_limit">文字数の上限に達したため、一部のテキストを追加できませんでした。</string>
 </resources>

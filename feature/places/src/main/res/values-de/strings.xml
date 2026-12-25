@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Noch kein Standort</string>
     <string name="places_recording_no_location_message">Ein Ort wird dort markiert, wo du stehst. Versuche es erneut, sobald die Wanderung einen Standort hat.</string>
     <string name="places_not_found">Ort nicht gefunden.</string>
+    <string name="places_text_limit">Textlimit erreicht. Ein Teil des Textes konnte nicht hinzugefügt werden.</string>
 </resources>

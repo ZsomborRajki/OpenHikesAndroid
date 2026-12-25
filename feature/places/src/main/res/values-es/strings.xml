@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Aún no hay ubicación</string>
     <string name="places_recording_no_location_message">Los lugares se marcan donde te encuentras. Vuelve a intentarlo cuando la excursión tenga una ubicación.</string>
     <string name="places_not_found">No se ha encontrado el lugar.</string>
+    <string name="places_text_limit">Se alcanzó el límite de texto. No se pudo añadir todo el texto.</string>
 </resources>

@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Posizione non ancora disponibile</string>
     <string name="places_recording_no_location_message">Il luogo viene segnato dove ti trovi. Riprova quando l’escursione avrà una posizione.</string>
     <string name="places_not_found">Luogo non trovato.</string>
+    <string name="places_text_limit">Limite di testo raggiunto. Non è stato possibile aggiungere tutto il testo.</string>
 </resources>

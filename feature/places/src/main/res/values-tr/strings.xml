@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Henüz Konum Yok</string>
     <string name="places_recording_no_location_message">Durduğunuz yere bir yer işaretlenir. Yürüyüşün bir konumu olduğunda yeniden deneyin.</string>
     <string name="places_not_found">Yer bulunamadı.</string>
+    <string name="places_text_limit">Metin sınırına ulaşıldı. Metnin bir kısmı eklenemedi.</string>
 </resources>

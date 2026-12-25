@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Pas encore de position</string>
     <string name="places_recording_no_location_message">Un lieu est marqué là où vous vous trouvez. Réessayez quand la randonnée aura une position.</string>
     <string name="places_not_found">Lieu introuvable.</string>
+    <string name="places_text_limit">Limite de texte atteinte. Une partie du texte n’a pas pu être ajoutée.</string>
 </resources>

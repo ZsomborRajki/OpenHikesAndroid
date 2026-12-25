@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraState
@@ -39,6 +40,26 @@ import org.junit.Test
 class PlacesAroundViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun restoresTheCardUnderAPhotoOnlyWhileTheHikeStillHasThatPlace() = runTest {
+        val place = heldOsmPlace(HikeId("h-thumsee"), id = "peak", name = "Peak", wikidata = "Q101")
+        val saved = SavedStateHandle()
+        createViewModel(FakeTrailPointSource(), initialPlaces = listOf(place), savedState = saved)
+            .onSelectPlace(place.id)
+        fun restored() = SavedStateHandle(saved.keys().associateWith { saved.get<String>(it) })
+
+        val reopened = createViewModel(FakeTrailPointSource(), initialPlaces = listOf(place), savedState = restored())
+        reopened.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.row?.id).isEqualTo(place.id)
+        }
+        val removed = createViewModel(FakeTrailPointSource(), savedState = restored())
+        removed.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard).isNull()
+        }
+    }
 
     @Test
     fun searchesCorridorNarrowsWithoutRequeryAndOpensWikidataCard() = runTest {
@@ -530,6 +551,7 @@ class PlacesAroundViewModelTest {
         cameraTracker: MapCameraTracker = MapCameraTracker(),
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
         initialPlaces: List<TrailPoint> = emptyList(),
+        savedState: SavedStateHandle = SavedStateHandle(),
         route: List<RouteCoordinate> = THUMSEE_LOOP
     ): PlacesAroundViewModel {
         val hike = Hike(
@@ -542,6 +564,7 @@ class PlacesAroundViewModelTest {
         )
         return PlacesAroundViewModel(
             rawHikeId = hike.id.value,
+            savedState = savedState,
             hikeRepository = FakeHikeRepository(listOf(hike)),
             userSettingsRepository = settingsRepository,
             trailPointSource = pointSource,
