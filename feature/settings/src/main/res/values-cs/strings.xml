@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect není v tomto zařízení k dispozici.</string>
     <string name="settings_section_photos">Fotky</string>
     <string name="settings_section_storage">Úložiště</string>
+    <string name="settings_storage_unavailable">Není k dispozici</string>
     <string name="settings_storage_on_this_device">V tomto zařízení</string>
     <string name="settings_storage_measuring_description">Měření</string>
     <string name="settings_map_cache_title">Mezipaměť map</string>

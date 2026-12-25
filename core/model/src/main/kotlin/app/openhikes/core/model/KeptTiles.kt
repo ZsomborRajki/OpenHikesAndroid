@@ -74,7 +74,9 @@ data class KeptTileUsage(
     val tilesByHike: Map<HikeId, Int> = emptyMap(),
     val bytesByHike: Map<HikeId, Long> = emptyMap(),
     val bytesBySource: Map<KeptTileSource, Long> = emptyMap(),
-    val isMeasured: Boolean = false
+    val isMeasured: Boolean = false,
+    /** Some claims could not be read, so [totalBytes] is a lower bound, even when zero. */
+    val hasUnreadClaims: Boolean = false
 ) {
     fun tileCount(hikeId: HikeId): Int = tilesByHike[hikeId] ?: 0
 

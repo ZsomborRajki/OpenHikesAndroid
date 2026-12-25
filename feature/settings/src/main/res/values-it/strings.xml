@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Connessione Salute non è disponibile su questo dispositivo.</string>
     <string name="settings_section_photos">Foto</string>
     <string name="settings_section_storage">Spazio di archiviazione</string>
+    <string name="settings_storage_unavailable">Non disponibile</string>
     <string name="settings_storage_on_this_device">Su questo dispositivo</string>
     <string name="settings_storage_measuring_description">Misurazione</string>
     <string name="settings_map_cache_title">Cache della mappa</string>

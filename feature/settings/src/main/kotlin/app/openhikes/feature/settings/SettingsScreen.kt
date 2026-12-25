@@ -259,6 +259,7 @@ fun SettingsCategoryScreen(
                 mapCacheBytes = uiState.mapCacheBytes,
                 canClearMapCache = uiState.canClearMapCache,
                 keptTileBytes = uiState.keptTileBytes,
+                hasUnreadTileClaims = uiState.hasUnreadTileClaims,
                 keptTilesDeleteFailed = uiState.keptTilesDeleteFailed,
                 autoSavesTiles = uiState.settings.autoSaveTilesEnabled,
                 actions = SettingsStorageActions(

@@ -76,6 +76,7 @@ class FileKeptTileStoreUnreadClaimsTest {
 
         listOf(onlyUnread, shared, onlyOther).forEach { assertThat(launch.read(it)).isEqualTo(TILE_BYTES) }
         assertThat(launch.usage.value.tilesByHike).isEmpty()
+        assertThat(launch.usage.value.hasUnreadClaims).isTrue()
 
         assertThat(claimsDir.delete()).isTrue()
         assertThat(setAside.renameTo(claimsDir)).isTrue()
@@ -104,6 +105,22 @@ class FileKeptTileStoreUnreadClaimsTest {
         val next = store()
         assertEveryTileAndClaimIsThere(next)
         assertThat(leftOver.exists()).isFalse()
+    }
+
+    @Test
+    fun aTornAppendAfterLoadCannotSwallowTheNextSuccessfulClaim() = runTest {
+        val launch = store()
+        launch.keep(unread, onlyUnread, TILE_BYTES)
+        // The disk filled before the claim's last field and newline reached it.
+        claimFile(unread).appendText("openhikes-basemap 14 2 ")
+        assertThat(launch.keep(unread, browsed, TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
+
+        val next = store()
+        next.load()
+
+        assertThat(next.usage.value.tilesByHike).containsExactly(unread, 2)
+        assertThat(next.read(browsed)).isEqualTo(TILE_BYTES)
+        assertThat(next.read(onlyUnread)).isEqualTo(TILE_BYTES)
     }
 
     @Test
@@ -192,6 +209,7 @@ class FileKeptTileStoreUnreadClaimsTest {
         assertThat(launch.releaseHike(other).isSuccess).isTrue()
 
         assertThat(launch.usage.value.totalBytes).isEqualTo(0L)
+        assertThat(launch.usage.value.hasUnreadClaims).isTrue()
         assertThat(launch.read(shared)).isEqualTo(TILE_BYTES)
         val next = store()
         next.load()
@@ -205,7 +223,11 @@ class FileKeptTileStoreUnreadClaimsTest {
         keepTheTilesOfTwoHikes()
         val launch = store(unreadable = setOf(unread))
 
+        assertThat(launch.usage.value.hasUnreadClaims).isFalse()
+        launch.load()
+        assertThat(launch.usage.value.hasUnreadClaims).isTrue()
         assertThat(launch.clear().isSuccess).isTrue()
+        assertThat(launch.usage.value.hasUnreadClaims).isFalse()
 
         assertThat(root.walk().filter { it.isFile }.toList()).isEmpty()
         // Every claim is known again, so a tile the last hike lets go of is deleted at once.

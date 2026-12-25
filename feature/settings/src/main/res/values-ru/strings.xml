@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect недоступен на этом устройстве.</string>
     <string name="settings_section_photos">Фото</string>
     <string name="settings_section_storage">Хранилище</string>
+    <string name="settings_storage_unavailable">Недоступно</string>
     <string name="settings_storage_on_this_device">На этом устройстве</string>
     <string name="settings_storage_measuring_description">Измерение</string>
     <string name="settings_map_cache_title">Кеш карты</string>

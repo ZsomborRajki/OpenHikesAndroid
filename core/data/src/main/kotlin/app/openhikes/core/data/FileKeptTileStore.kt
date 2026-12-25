@@ -12,6 +12,7 @@ import app.openhikes.core.model.KeptTileUsage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -212,14 +213,9 @@ class FileKeptTileStore(
 
     private fun appendClaim(hikeId: HikeId, key: KeptTileKey, wroteTile: Boolean): KeepTileOutcome {
         val file = claimFileOf(hikeId) ?: return KeepTileOutcome.FAILED
-        // An unread file may end in a crash's half line, which this one must not run on from.
-        val line = if (isUnread(hikeId)) "\n${claimLine(key)}" else claimLine(key)
         return try {
             file.parentFile?.mkdirs()
-            FileOutputStream(file, true).use { out ->
-                out.write(line.toByteArray())
-                out.fd.sync()
-            }
+            appendLine(file, claimLine(key), isUnread(hikeId))
             claims.claim(hikeId, key)
             bytesByHike.merge(hikeId, sizes[key] ?: 0L, Long::plus)
             publish()
@@ -227,6 +223,25 @@ class FileKeptTileStore(
         } catch (_: IOException) {
             if (wroteTile) deleteTiles(setOf(key))
             KeepTileOutcome.FAILED
+        }
+    }
+
+    /** A failed append can leave a partial line even after a successful load. */
+    private fun appendLine(file: File, line: String, unread: Boolean) {
+        if (unread) {
+            // A write-only file can still take a new claim. Assume its last line was torn.
+            FileOutputStream(file, true).use { out ->
+                out.write("\n$line".toByteArray())
+                out.fd.sync()
+            }
+        } else {
+            RandomAccessFile(file, "rw").use { out ->
+                val end = out.length()
+                if (end > 0) out.seek(end - 1)
+                val torn = end > 0 && out.read() != '\n'.code
+                out.write((if (torn) "\n$line" else line).toByteArray())
+                out.fd.sync()
+            }
         }
     }
 
@@ -337,7 +352,8 @@ class FileKeptTileStore(
             tilesByHike = claims.hikes.associateWith { claims.claimCount(it) },
             bytesByHike = HashMap(bytesByHike),
             bytesBySource = HashMap(bytesBySource),
-            isMeasured = true
+            isMeasured = true,
+            hasUnreadClaims = !isEveryClaimKnown()
         )
     }
 

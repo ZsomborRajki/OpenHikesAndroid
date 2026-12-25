@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect is niet beschikbaar op dit apparaat.</string>
     <string name="settings_section_photos">Foto’s</string>
     <string name="settings_section_storage">Opslag</string>
+    <string name="settings_storage_unavailable">Niet beschikbaar</string>
     <string name="settings_storage_on_this_device">Op dit apparaat</string>
     <string name="settings_storage_measuring_description">Meten</string>
     <string name="settings_map_cache_title">Kaartcache</string>
