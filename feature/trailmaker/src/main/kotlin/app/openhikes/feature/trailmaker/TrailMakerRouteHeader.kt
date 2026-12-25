@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +32,14 @@ private val ElevationMetricIconSize = 14.dp
 private val ElevationSpinnerStroke = 2.dp
 private val FigureSpacing = 10.dp
 
+/**
+ * The route card's title with the route's figures beside it. Read out one by one the figures are bare
+ * numbers, and nothing tells the climb from the descent, so the row is one TalkBack stop: the title,
+ * with the figures in words as its state. The figures on screen are silent, or each would be read twice.
+ *
+ * The row is the heading, not the title in it: Compose gives Android a node's own heading, never one
+ * it merged. It is no live region, because the figures change with every stop drawn.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RouteHeaderRow(
@@ -50,7 +60,10 @@ internal fun RouteHeaderRow(
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { stateDescription = spokenState },
+            .semantics(mergeDescendants = true) {
+                heading()
+                stateDescription = spokenState
+            },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -74,14 +87,15 @@ internal fun RouteHeaderRow(
                 Text(
                     text = HikeMetricsFormatter.formatDuration(travelTimeSeconds),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
             Text(
                 text = lengthText,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_LENGTH)
+                modifier = Modifier.silentFigure(OpenHikesTestTags.TRAIL_DRAFT_LENGTH)
             )
         }
     }
@@ -98,7 +112,7 @@ private fun RouteElevationHeaderFigures(
             strokeWidth = ElevationSpinnerStroke,
             modifier = Modifier
                 .size(ElevationMetricIconSize)
-                .testTag(OpenHikesTestTags.TRAIL_DRAFT_ELEVATION_MEASURING)
+                .silentFigure(OpenHikesTestTags.TRAIL_DRAFT_ELEVATION_MEASURING)
         )
     }
     elevationSummary?.gainMeters?.let { gain ->
@@ -122,7 +136,7 @@ private fun RouteElevationFigure(iconRes: Int, text: String, testTag: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.testTag(testTag)
+        modifier = Modifier.silentFigure(testTag)
     ) {
         Icon(
             painter = painterResource(iconRes),
@@ -137,6 +151,9 @@ private fun RouteElevationFigure(iconRes: Int, text: String, testTag: String) {
         )
     }
 }
+
+/** Tagged ahead of [clearAndSetSemantics], which would otherwise clear the tag with the figure. */
+private fun Modifier.silentFigure(testTag: String): Modifier = testTag(testTag).clearAndSetSemantics {}
 
 @Composable
 private fun routeHeaderSpokenState(
