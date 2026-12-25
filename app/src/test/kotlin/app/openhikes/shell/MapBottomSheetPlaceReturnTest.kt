@@ -26,6 +26,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -39,6 +40,7 @@ import app.openhikes.feature.places.PlacesAroundScreen
 import app.openhikes.feature.places.PlacesAroundUiState
 import app.openhikes.feature.places.SelectedAroundCard
 import com.google.common.truth.Truth.assertThat
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,8 +98,15 @@ class MapBottomSheetPlaceReturnTest {
         row(LOW_ROW).assertIsFocused()
     }
 
+    @After
+    fun restoreKeyboardMode() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
     @Test
     fun aSheetCanStillBeLoweredOnceTalkBackIsAtTheRowAgain() {
+        // Robolectric starts in keyboard mode, where the focused row must stay in view.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         turnTalkBackOn()
         detent = SheetDetent.EXPANDED
         showPlaces()
