@@ -11,6 +11,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWidgetPolicy
+import app.openhikes.core.model.isWalkLiveAt
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -72,8 +73,8 @@ class TrailWalkWidgetSync @Inject constructor(
      * While a walk is being followed, a beat every [TrailWidgetPolicy.WALK_HEARTBEAT_MILLIS]: a
      * hiker standing still sends no new progress, yet the walk is still followed, and a payload
      * left unwritten past [TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS] would read as one nobody
-     * follows. Only a running app beats, so a quiet payload means the app stopped following it.
-     * The walk's foreground service keeps the process, and its location requests the CPU, awake.
+     * follows. A phone without a fix may sleep through the delay even with the service running.
+     * [forRedraw] checks the live walk before a widget treats that silence as an interruption.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun heartbeats(): Flow<Long> = trailWalkController.sessionState
@@ -94,6 +95,27 @@ class TrailWalkWidgetSync @Inject constructor(
                 flowOf(0L)
             }
         }
+
+    /**
+     * A widget may draw before the first heartbeat after sleep. Only the same running walk can
+     * vouch for a quiet snapshot. Keep the fix's own time and leave the file untouched.
+     */
+    fun forRedraw(snapshot: SharedTrailSnapshot, nowEpochMillis: Long): SharedTrailSnapshot {
+        val walk = snapshot.walk ?: return snapshot
+        val session = trailWalkController.sessionState.value
+        val following = !snapshot.isWalkLiveAt(nowEpochMillis) &&
+            session.isRunning &&
+            session.walkedHikeId == snapshot.hikeId &&
+            session.walkStartedAtEpochMillis == walk.startedAtEpochMillis
+        return if (following) {
+            snapshot.copy(
+                updatedAtEpochMillis = nowEpochMillis,
+                walk = walk.copy(activeSeconds = trailWalkController.activeSeconds())
+            )
+        } else {
+            snapshot
+        }
+    }
 
     internal suspend fun handleUpdate(input: WalkSyncInput) {
         syncMutex.withLock { publishIfDue(input) }
