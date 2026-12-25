@@ -59,9 +59,6 @@ data class HikeArchiveLimits(
         /** Saved places a hike archive carries; export refuses a hike with more rather than drop some. */
         const val STANDARD_MAX_PLACES = 10_000
 
-        /** Whether [hike] fits an archive that restores it whole. */
-        fun fitsArchive(hike: Hike, limits: HikeArchiveLimits = HikeArchiveLimits()): Boolean = limits.fits(hike)
-
         const val STANDARD_MAX_PHOTO_BYTES = 64L * BYTES_PER_MIB
         const val STANDARD_MAX_TOTAL_BYTES = 2_048L * BYTES_PER_MIB
     }

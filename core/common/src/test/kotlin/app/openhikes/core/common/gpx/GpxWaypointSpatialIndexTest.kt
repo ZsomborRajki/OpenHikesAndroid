@@ -31,10 +31,11 @@ class GpxWaypointSpatialIndexTest {
             GpxWaypoint(GeoCoordinate(47.2000, 12.5000), name = "Far Off-Route")
         )
 
-        val buckets = GpxWaypointSpatialIndex.assignPlaces(
-            places = places,
+        val buckets = GpxWaypointSpatialIndex.assignByCoordinate(
+            items = places,
             routes = listOf(pausedRoute, antimeridianRoute),
-            maxPlaces = 200
+            maxItems = 200,
+            coordinateOf = { it.coordinate }
         )
 
         assertThat(buckets[0].map { it.name }).containsExactly("Lone Fix Hut")
@@ -60,10 +61,11 @@ class GpxWaypointSpatialIndexTest {
 
         lateinit var buckets: List<List<GpxWaypoint>>
         val elapsed = measureTime {
-            buckets = GpxWaypointSpatialIndex.assignPlaces(
-                places = places,
+            buckets = GpxWaypointSpatialIndex.assignByCoordinate(
+                items = places,
                 routes = listOf(southRoute, northRoute),
-                maxPlaces = 200
+                maxItems = 200,
+                coordinateOf = { it.coordinate }
             )
         }
 

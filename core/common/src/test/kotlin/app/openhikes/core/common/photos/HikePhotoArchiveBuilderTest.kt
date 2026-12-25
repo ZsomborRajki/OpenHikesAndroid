@@ -11,6 +11,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -302,7 +303,7 @@ class HikePhotoArchiveBuilderTest {
             )
         )
 
-        assertThat(HikeArchiveLimits.fitsArchive(hike)).isFalse()
+        assertThat(HikeArchiveLimits().fits(hike)).isFalse()
         assertThrows(HikeArchiveTooLargeException::class.java) {
             HikePhotoArchiveBuilder.validate(
                 hike = hike,
@@ -328,7 +329,7 @@ class HikePhotoArchiveBuilderTest {
                 )
             )
         )
-        assertThat(HikeArchiveLimits.fitsArchive(hike)).isTrue()
+        assertThat(HikeArchiveLimits().fits(hike)).isTrue()
 
         val out = ByteArrayOutputStream()
         HikePhotoArchiveBuilder.prepareArchive(
@@ -367,8 +368,8 @@ class HikePhotoArchiveBuilderTest {
         val overByOnePoint = atLimit.copy(route = atLimit.route + RouteCoordinate(47.7181, 12.8311))
         val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
 
-        assertThat(HikeArchiveLimits.fitsArchive(atLimit)).isTrue()
-        assertThat(HikeArchiveLimits.fitsArchive(overByOnePoint)).isFalse()
+        assertThat(HikeArchiveLimits().fits(atLimit)).isTrue()
+        assertThat(HikeArchiveLimits().fits(overByOnePoint)).isFalse()
 
         val out = ByteArrayOutputStream()
         HikePhotoArchiveBuilder.prepareArchive(

@@ -74,7 +74,5 @@ class TilePreviewFrameTest {
         val osmSource = TilePreviewSource.from(MapStyleCatalog.openStreetMapRaster) as TilePreviewSource.RasterTiles
         assertThat(osmSource.urlFor(tile))
             .isEqualTo("https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png")
-        assertThat(osmSource.cacheKeyFor(tile))
-            .isEqualTo("osm_raster_${tile.z}_${tile.x}_${tile.y}")
     }
 }

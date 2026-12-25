@@ -4,13 +4,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.CancellationSignal
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.testing.android.FakeDocumentProvider
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -81,8 +81,10 @@ class AndroidGpxFileSourceTest {
             testIsOver.await()
             ByteArray(0)
         }
-        // The app's own dispatcher, as Hilt provides it.
-        val appIo = DefaultOpenHikesDispatchers().io
+        // This exercises the elasticity of Dispatchers.IO.limitedParallelism beyond the IO pool.
+        // A test dispatcher or a fixed thread pool cannot model it.
+        @Suppress("InjectDispatcher")
+        val appIo = Dispatchers.IO
         val appSource = AndroidGpxFileSource(ApplicationProvider.getApplicationContext<Context>(), appIo)
         val stuck = List(APP_IO_THREADS) { launch { appSource.stream(FILE.toString()) { it.read() } } }
         try {

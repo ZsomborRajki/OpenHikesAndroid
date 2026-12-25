@@ -9,9 +9,7 @@ import kotlinx.serialization.Serializable
  * Provider credit and license metadata for Open-Meteo weather forecasts (CC BY 4.0).
  */
 object WeatherCredit {
-    const val PROVIDER_NAME = "Open-Meteo"
     const val WEBSITE_URL = "https://open-meteo.com"
-    const val LICENSE_NAME = "CC BY 4.0"
     const val LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
     const val ATTRIBUTION_NOTICE = "Weather data by Open-Meteo.com (CC BY 4.0)"
 }

@@ -8,6 +8,7 @@ import app.openhikes.core.model.LibraryFootprint
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 

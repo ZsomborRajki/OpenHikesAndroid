@@ -15,6 +15,8 @@ import app.openhikes.core.network.OverpassCuratedTrailDataSource
 import app.openhikes.core.network.TrailCellDataSource
 import app.openhikes.core.network.TrailCellsBatchAnswer
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.cellContaining
+import app.openhikes.core.testing.fromRaw
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart

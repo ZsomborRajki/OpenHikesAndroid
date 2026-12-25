@@ -111,17 +111,6 @@ class PhotoAssetIdentityTest {
         )
 
         assertThat(current).containsNoneIn(legacyKeys)
-        assertThat(PhotoAssetIdentity.mediaStoreRowId("7")).isNull()
-    }
-
-    @Test
-    fun mediaStoreRowIdReadsBackOnlyMediaStoreIdentities() {
-        assertThat(PhotoAssetIdentity.mediaStoreRowId(PhotoAssetIdentity.mediaStoreImage(42L)!!)).isEqualTo(42L)
-        assertThat(PhotoAssetIdentity.mediaStoreRowId(resolve("alps.example", "pictures", "7", rowId = "7")!!))
-            .isNull()
-        assertThat(PhotoAssetIdentity.mediaStoreRowId("media:")).isNull()
-        assertThat(PhotoAssetIdentity.mediaStoreRowId("media:-1")).isNull()
-        assertThat(PhotoAssetIdentity.mediaStoreRowId("media:99999999999999999999")).isNull()
     }
 
     @Test

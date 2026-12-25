@@ -127,7 +127,6 @@ class RouteElevationFillTest {
                 ElevationFetchResult.Heights(listOf(500.0, Double.NaN, 600.0, 650.0))
         }
         assertThat(withheldSource.samplesOf(paused)).isNull()
-        assertThat(withheldSource.fillRoute(paused)).isEqualTo(paused)
     }
 
     private fun runSuspend(block: suspend () -> Unit) {

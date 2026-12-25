@@ -41,15 +41,6 @@ object TrailPointDecoding {
     private val UNASSIGNED_HIKE_ID = HikeId("unassigned")
 
     /**
-     * Parses every recognized place from an Overpass JSON payload, throwing
-     * [OverpassRemarkException] if the response contains a non-blank `remark`.
-     */
-    fun decodeOverpassResponse(
-        bytes: ByteArray,
-        showing: Set<TrailPlaceSymbol> = TrailPlaceSymbol.entries.toSet()
-    ): List<TrailPoint> = decodeOverpassPlaces(bytes, showing).map(OverpassPlace::place)
-
-    /**
      * Parses every recognized place with its [OverpassPlace.footprint]. A way or relation's pin is
      * the center of its `bounds`, as Overpass's own `center` is, unless the element carries one.
      */

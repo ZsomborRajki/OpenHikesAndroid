@@ -13,22 +13,22 @@ class WalkSwitchPromptStateTest {
     @Test
     fun endWalkPromptRejectsStaleDoubleConfirmAndPreservesNewerWalk() {
         val asking = EndWalkForRecordingPromptState().openAsk(walkA, "Ridge Loop")
-        assertThat(asking.isShowingDialog).isTrue()
+        assertThat(asking.isAsking).isTrue()
         assertThat(asking.isStillAskedFor(walkA)).isTrue()
         assertThat(asking.isStillAskedFor(walkBSameTrail)).isFalse()
 
         val (inFlight, confirmed) = asking.beginConfirm(walkA)
         assertThat(confirmed).isEqualTo(walkA)
-        assertThat(inFlight.isShowingDialog).isFalse()
+        assertThat(inFlight.isAsking).isFalse()
 
         // Double confirmation and re-opening for the same in-flight walk are ignored.
         val (_, duplicate) = inFlight.beginConfirm(walkA)
         assertThat(duplicate).isNull()
-        assertThat(inFlight.openAsk(walkA, "Ridge Loop").isShowingDialog).isFalse()
+        assertThat(inFlight.openAsk(walkA, "Ridge Loop").isAsking).isFalse()
 
         // Opening for a replacement walk on the same trail succeeds without losing A's lock.
         val askingB = inFlight.openAsk(walkBSameTrail, "Ridge Loop")
-        assertThat(askingB.isShowingDialog).isTrue()
+        assertThat(askingB.isAsking).isTrue()
         assertThat(askingB.isStillAskedFor(walkBSameTrail)).isTrue()
 
         // A stale completion for A clears A's lock while keeping B's prompt intact.
@@ -45,18 +45,18 @@ class WalkSwitchPromptStateTest {
             .first
             .showRefused(walkA, "Ridge Loop")
         assertThat(refused.isRefused).isTrue()
-        assertThat(refused.isShowingDialog).isTrue()
+        assertThat(refused.askedWalk).isNotNull()
 
         val (retrying, target) = refused.beginConfirm(walkA, expectedWalk = walkA)
         assertThat(target).isEqualTo(walkA)
-        assertThat(retrying.isShowingDialog).isFalse()
+        assertThat(retrying.isAsking).isFalse()
 
         val (_, staleSameTrail) = refused.beginConfirm(walkBSameTrail, expectedWalk = walkA)
         assertThat(staleSameTrail).isNull()
 
         val (_, staleOtherTrail) = refused.beginConfirm(walkBOtherTrail)
         assertThat(staleOtherTrail).isNull()
-        assertThat(refused.syncActiveWalk(null).isShowingDialog).isFalse()
+        assertThat(refused.syncActiveWalk(null).isAsking).isFalse()
     }
 
     @Test

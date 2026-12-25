@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import app.openhikes.core.testing.parseSingle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test

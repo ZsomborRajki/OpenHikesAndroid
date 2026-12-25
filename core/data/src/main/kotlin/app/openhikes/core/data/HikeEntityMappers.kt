@@ -215,19 +215,14 @@ internal fun Flow<List<HikeMapRouteChunkRow>>.toMapRoute(
     }
 }
 
-internal fun HikeLocalStateEntity.toDomain(): HikeLocalState {
-    val tileKeys = runCatching { Json.decodeFromString<List<String>>(autoSavedTileKeysJson) }
-        .getOrDefault(emptyList())
-    return HikeLocalState(
-        hikeId = HikeId(hikeId),
-        listOrder = listOrder,
-        climbMeters = climbMeters,
-        descentMeters = descentMeters,
-        elevationRouteRevision = elevationRouteRevision,
-        ownsRecordingDraft = ownsRecordingDraft,
-        autoSavedTileKeys = tileKeys
-    )
-}
+internal fun HikeLocalStateEntity.toDomain(): HikeLocalState = HikeLocalState(
+    hikeId = HikeId(hikeId),
+    listOrder = listOrder,
+    climbMeters = climbMeters,
+    descentMeters = descentMeters,
+    elevationRouteRevision = elevationRouteRevision,
+    ownsRecordingDraft = ownsRecordingDraft
+)
 
 internal fun HikeWalkEntity.toDomain(): HikeWalk {
     val intervals = runCatching { Json.decodeFromString<List<Double>>(coveredIntervalsJson) }

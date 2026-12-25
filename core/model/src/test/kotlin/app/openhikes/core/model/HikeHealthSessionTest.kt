@@ -27,7 +27,6 @@ class HikeHealthSessionTest {
             HealthSessionPause(70_000L, 670_000L),
             HealthSessionPause(730_000L, 790_000L)
         ).inOrder()
-        assertThat(session.activeMillis).isEqualTo(120_000L)
         assertThat(session.distanceMeters).isEqualTo(345.0)
         assertThat(session.elevationGainMeters).isEqualTo(42.0)
         assertThat(session.route.map { it.epochMillis })

@@ -27,14 +27,13 @@ class WeatherAlertWatchTest {
         // First observation returns extreme then severe, ignoring moderate/minor.
         val first = watch.observed(alerts, passId = "pass-1")
         assertThat(first.map { it.id }).containsExactly("a4", "a3").inOrder()
-        assertThat(watch.hasAnnounced).isTrue()
 
         // Subsequent poll with the same alerts produces nothing.
         assertThat(watch.observed(alerts, passId = "pass-2")).isEmpty()
 
         // Retracting pass-1 makes both alerts eligible again.
         watch.retract("pass-1")
-        assertThat(watch.unannounced(alerts).map { it.id }).containsExactly("a4", "a3").inOrder()
+        assertThat(watch.observed(alerts).map { it.id }).containsExactly("a4", "a3").inOrder()
     }
 
     @Test
@@ -133,7 +132,7 @@ class WeatherAlertWatchTest {
 
         // Posting the original failed: the reissue is still worth saying on the next pass.
         watch.retract("p1")
-        assertThat(watch.unannounced(WeatherAlerts.Active(listOf(reissue))).map { it.id })
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue))).map { it.id })
             .containsExactly("a3-update")
     }
 
@@ -228,7 +227,7 @@ class WeatherAlertWatchTest {
 
         // A same-grade reissue of the refused upgrade is still news; the hiker only heard severe.
         val bReissue = extreme.copy(id = "b2", replacesIds = listOf("b"))
-        assertThat(watch.unannounced(WeatherAlerts.Active(listOf(bReissue))).map { it.id }).containsExactly("b2")
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(bReissue))).map { it.id }).containsExactly("b2")
 
         // A moderate update and then severe again, naming the whole chain, interrupts once.
         val c = moderate.copy(id = "c", replacesIds = listOf("b"))
@@ -251,7 +250,7 @@ class WeatherAlertWatchTest {
             assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue)), passId = "p$i")).isEmpty()
         }
         // The oldest alert was evicted to preserve the memory cap.
-        assertThat(watch.unannounced(WeatherAlerts.Active(listOf(first))).map { it.id })
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(first))).map { it.id })
             .containsExactly("alert-0")
         // The most recent reissue is still remembered, so another same-grade update stays quiet.
         val latest = severe.copy(

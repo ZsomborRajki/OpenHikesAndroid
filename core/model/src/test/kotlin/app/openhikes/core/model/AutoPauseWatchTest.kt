@@ -6,6 +6,13 @@ import org.junit.Test
 class AutoPauseWatchTest {
     private val baseMillis = 1_767_225_600_000L
 
+    private fun stopAtBase(watch: AutoPauseWatch) {
+        val place = AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0)
+        watch.observe(place.copy(timestampEpochMillis = baseMillis - 300_000L))
+        watch.observe(place)
+        assertThat(watch.isStopped).isTrue()
+    }
+
     @Test
     fun detectsStopAfterContainmentAndDepartsFromFirstOutboundFix() {
         val policy = AutoPausePolicy.Standard.copy(minimumStopSeconds = 120.0)
@@ -66,9 +73,7 @@ class AutoPauseWatchTest {
         assertThat(watch.isStopped).isFalse()
 
         val stoppedWatch = AutoPauseWatch(AutoPausePolicy.Standard.copy(minimumStopSeconds = 10.0))
-        assertThat(
-            stoppedWatch.resumeStop(AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0))
-        ).isTrue()
+        stopAtBase(stoppedWatch)
         // Carried in a car 200 m north moves stop place rather than resuming on foot
         val busMove = AutoPauseWatch.Fix(
             latitude = 47.72050,
@@ -127,7 +132,7 @@ class AutoPauseWatchTest {
 
         // Auto-paused, a hiker rolling away at walking pace leaves the stop as they would on GPS alone.
         val stopped = AutoPauseWatch(AutoPausePolicy.Standard)
-        stopped.resumeStop(AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0))
+        stopAtBase(stopped)
         val rollingAway = (1..6).map { step ->
             AutoPauseWatch.Fix(
                 latitude = 47.71850 + step * 0.0001,
@@ -145,7 +150,7 @@ class AutoPauseWatchTest {
     @Test
     fun aFixFasterThanWalkingIsCarriedWhateverMotionSays() {
         val watch = AutoPauseWatch(AutoPausePolicy.Standard)
-        watch.resumeStop(AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0))
+        stopAtBase(watch)
         // A car pulls away and the sensors, quiet, still call the phone still.
         val drive = (1..12).map { step ->
             AutoPauseWatch.Fix(

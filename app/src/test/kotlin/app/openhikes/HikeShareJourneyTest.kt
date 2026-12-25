@@ -30,6 +30,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.testing.FakeHikeLinkPublisher
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FileProviderRootsRule
+import app.openhikes.core.testing.parseSingle
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
 import app.openhikes.launch.LaunchConfigReader

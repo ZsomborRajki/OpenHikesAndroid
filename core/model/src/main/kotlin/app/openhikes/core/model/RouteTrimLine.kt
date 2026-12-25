@@ -158,11 +158,6 @@ class RouteTrimLine private constructor(
     fun coordinatesBetween(startMeters: Double, endMeters: Double, withinRun: IntRange): List<GeoCoordinate> =
         RouteTrimRuns.coordinatesInRun(profile, startMeters, endMeters, withinRun)
 
-    fun metersOfCheck(checkId: Int): ClosedFloatingPointRange<Double>? {
-        val range = checkRanges[checkId]?.takeIf { it.isValidFor(distances.size) }
-        return range?.let { distances[it.start]..distances[it.endInclusive] }
-    }
-
     fun coordinatesOfCheck(checkId: Int): List<GeoCoordinate> {
         val range = checkRanges[checkId]?.takeIf { it.isValidFor(profile.coordinates.size) }
         return range?.let { profile.coordinates.subList(it.start, it.endInclusive + 1) }.orEmpty()

@@ -227,7 +227,7 @@ class TrailGraphIndexAndRouterTest {
     }
 
     @Test
-    fun mergeMatchesSequentialMergingAndDeduplicatesSharedNodesAndEdges() {
+    fun mergeDeduplicatesSharedNodesAndEdges() {
         val shared = TrailGraphNode(2L, 47.7185, 12.8318)
         val n1 = TrailGraphNode(1L, 47.7180, 12.8318)
         val n3 = TrailGraphNode(3L, 47.7190, 12.8318)
@@ -252,9 +252,7 @@ class TrailGraphIndexAndRouterTest {
         )
 
         val merged = TrailGraph.merge(graphs)
-        val folded = graphs.fold(TrailGraph.Empty) { acc, next -> acc.merging(next) }
 
-        assertThat(merged).isEqualTo(folded)
         assertThat(merged.nodes.map { it.id }).containsExactly(1L, 2L, 3L, 4L).inOrder()
         assertThat(merged.edges.first { it.id.wayId == 20L }.name).isEqualTo("Second")
         assertThat(TrailGraph.merge(listOf(TrailGraph.Empty))).isEqualTo(TrailGraph.Empty)

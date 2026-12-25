@@ -8,6 +8,7 @@ import app.openhikes.core.model.RawTrailRelation
 import app.openhikes.core.model.RawTrailWay
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.WaymarkColor
+import app.openhikes.core.testing.fromRaw
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Test

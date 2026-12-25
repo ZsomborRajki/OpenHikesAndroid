@@ -16,9 +16,6 @@ enum class HikeRecordingControlState {
     SAVE_FAILED,
     BUSY;
 
-    val offersStart: Boolean
-        get() = this == IDLE
-
     val offersStop: Boolean
         get() = this == RECORDING || this == PAUSED
 

@@ -65,10 +65,6 @@ object PhotoAssetIdentity {
     /** The identity of `MediaStore` row [id] of this user's own library, or `null` for an invalid ID. */
     fun mediaStoreImage(id: Long): String? = id.takeIf { it >= 0L }?.let { "$MEDIA_STORE_PREFIX$it" }
 
-    /** The `MediaStore` row ID [identity] names, or `null` when it is not a [mediaStoreImage] identity. */
-    fun mediaStoreRowId(identity: String): Long? =
-        identity.takeIf { it.startsWith(MEDIA_STORE_PREFIX) }?.removePrefix(MEDIA_STORE_PREFIX)?.toDecimalId()
-
     /**
      * Resolves the identity of the image at [location] for the Android user [currentUserId].
      * [providerRowId] reads the `_id` column from the provider and is consulted only for a

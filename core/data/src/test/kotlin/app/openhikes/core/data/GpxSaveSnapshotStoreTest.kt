@@ -16,6 +16,7 @@ import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.FileNotFoundException

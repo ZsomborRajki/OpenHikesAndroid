@@ -16,7 +16,6 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailCellCandidate
 import app.openhikes.core.model.TrailCellGrid
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * Pure-JVM codec for OpenHikes `OHTC` v1 pre-built curated OSM hiking trail cell files served by
@@ -79,33 +78,6 @@ data class TrailCellFile(val relations: List<Relation>, val coordinateScale: Int
         private val MAGIC = byteArrayOf('O'.code.toByte(), 'H'.code.toByte(), 'T'.code.toByte(), 'C'.code.toByte())
         private const val POLE_DEGREES = 90L
         private const val ANTIMERIDIAN_DEGREES = 180L
-
-        fun fromRaw(
-            relations: List<RawTrailRelation>,
-            coordinateScale: Int = STANDARD_COORDINATE_SCALE
-        ): TrailCellFile {
-            val scale = coordinateScale.toDouble()
-            return TrailCellFile(
-                relations = relations.map { rel ->
-                    Relation(
-                        id = rel.relationId,
-                        tags = rel.tags,
-                        ways = rel.ways.map { way ->
-                            Way(
-                                role = way.role,
-                                points = way.coordinates.map { coord ->
-                                    Point(
-                                        latitude = (coord.latitude * scale).roundToInt(),
-                                        longitude = (coord.longitude * scale).roundToInt()
-                                    )
-                                }
-                            )
-                        }
-                    )
-                },
-                coordinateScale = coordinateScale
-            )
-        }
 
         fun decode(bytes: ByteArray): TrailCellFile {
             val body = PackedEnvelope.decode(bytes, MAGIC, FORMAT_VERSION)

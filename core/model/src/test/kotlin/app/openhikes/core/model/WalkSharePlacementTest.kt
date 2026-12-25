@@ -51,7 +51,7 @@ class WalkSharePlacementTest {
         assertThat(nearUpright.guides).isEqualTo(WalkShareGuides(vertical = 200.0))
         assertThat(nearUpright.stored.x).isEqualTo(0.5)
         assertThat(farUpright.center).isEqualTo(WalkSharePoint(230.0, 120.0))
-        assertThat(farUpright.isSnapped).isFalse()
+        assertThat(farUpright.guides.isEmpty).isTrue()
         assertThat(nearLevel.center).isEqualTo(WalkSharePoint(120.0, 400.0))
         assertThat(nearLevel.guides).isEqualTo(WalkShareGuides(horizontal = 400.0))
     }
@@ -117,13 +117,13 @@ class WalkSharePlacementTest {
         val nudged = WalkShareLayout.target(nearMiddle, WalkShareSize(1.0, 0.0), box, canvas)
 
         assertThat(atRest.center).isEqualTo(WalkSharePoint(margin + 50.0, 240.0))
-        assertThat(atRest.isSnapped).isFalse()
+        assertThat(atRest.guides.isEmpty).isTrue()
         assertThat(atRest.stored).isEqualTo(outgrown)
         assertThat(pulled.center).isEqualTo(WalkSharePoint(margin + 80.0, 240.0))
         assertThat(restingNearMiddle.center.x).isWithin(1e-9).of(205.0)
-        assertThat(restingNearMiddle.isSnapped).isFalse()
+        assertThat(restingNearMiddle.guides.isEmpty).isTrue()
         assertThat(nudged.center.x).isEqualTo(200.0)
-        assertThat(nudged.isSnapped).isTrue()
+        assertThat(nudged.guides.isEmpty).isFalse()
     }
 
     @Test

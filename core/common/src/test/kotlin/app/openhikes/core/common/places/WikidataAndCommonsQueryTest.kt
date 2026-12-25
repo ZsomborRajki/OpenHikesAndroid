@@ -99,7 +99,7 @@ class WikidataAndCommonsQueryTest {
             }
         """.trimIndent().encodeToByteArray()
 
-        val files = CommonsPhotoQuery.decodeFiles(commonsJson)
+        val files = CommonsPhotoQuery.decodeImageInfo(commonsJson).files
         assertThat(files).hasSize(1)
         assertThat(files.single().credit.author).isEqualTo("Lena Gruber")
         assertThat(files.single().credit.license.name).isEqualTo("CC BY 4.0")

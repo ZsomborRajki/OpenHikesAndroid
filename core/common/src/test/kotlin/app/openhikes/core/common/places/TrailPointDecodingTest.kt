@@ -47,7 +47,7 @@ class TrailPointDecodingTest {
             }
         """.trimIndent().encodeToByteArray()
 
-        val places = TrailPointDecoding.decodeOverpassResponse(json)
+        val places = TrailPointDecoding.decodeOverpassPlaces(json).map { it.place }
         assertThat(places).hasSize(2)
 
         val peak = places.first { it.name == "Thumsee Kopf" }
@@ -72,7 +72,7 @@ class TrailPointDecodingTest {
         """.trimIndent().encodeToByteArray()
 
         val error = assertThrows(OverpassRemarkException::class.java) {
-            TrailPointDecoding.decodeOverpassResponse(json)
+            TrailPointDecoding.decodeOverpassPlaces(json).map { it.place }
         }
         assertThat(error.remark).contains("timed out")
     }

@@ -99,17 +99,5 @@ class CreationTipsAudienceTest {
         assertThat(CreationTipsAudience.holdsAHike(emptyList())).isFalse()
         assertThat(CreationTipsAudience.holdsAHike(listOf(draft))).isFalse()
         assertThat(CreationTipsAudience.holdsAHike(listOf(draft, finished))).isTrue()
-
-        val draftFull = Hike(
-            id = draft.id,
-            title = draft.title,
-            distanceMeters = 0.0,
-            dateEpochMillis = 1_000L,
-            isRecording = true
-        )
-        val finishedFull = draftFull.copy(id = finished.id, title = finished.title, isRecording = false)
-        assertThat(CreationTipsAudience.holdsAFinishedHike(emptyList())).isFalse()
-        assertThat(CreationTipsAudience.holdsAFinishedHike(listOf(draftFull))).isFalse()
-        assertThat(CreationTipsAudience.holdsAFinishedHike(listOf(draftFull, finishedFull))).isTrue()
     }
 }

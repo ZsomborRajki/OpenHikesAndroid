@@ -25,6 +25,8 @@ import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquareReadResult
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.metersFor
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import kotlin.math.PI
 import kotlin.math.cos

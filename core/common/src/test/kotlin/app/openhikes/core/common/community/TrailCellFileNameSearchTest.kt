@@ -6,6 +6,7 @@ import app.openhikes.core.model.CuratedTrailQuery
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RawTrailRelation
 import app.openhikes.core.model.RawTrailWay
+import app.openhikes.core.testing.fromRaw
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
 import org.junit.Test

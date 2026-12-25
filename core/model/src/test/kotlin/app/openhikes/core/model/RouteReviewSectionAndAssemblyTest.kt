@@ -132,7 +132,6 @@ class RouteReviewSectionAndAssemblyTest {
 
         val matchedLine = RouteTrimLine.measure(sources, assembly = assembly)
         assertThat(matchedLine.coordinatesOfCheck(checkId)).isNotEmpty()
-        assertThat(matchedLine.metersOfCheck(checkId)).isNotNull()
 
         val gpsAssembly = assembly.copy(
             checks = assembly.checks.map { it.copy(choice = RouteCheck.Choice.Gps) }

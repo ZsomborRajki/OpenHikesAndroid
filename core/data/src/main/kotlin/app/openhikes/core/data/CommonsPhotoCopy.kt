@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 /**
  * How a downloaded Wikimedia Commons photo becomes a hike's photo: the staged file is read back and
  * its format checked, and the row carries the author and the license. The license alone keeps a copy
- * out of anything the hiker publishes (see `HikePhoto.isOwn`), and a copy is never mirrored into the
+ * out of anything the hiker publishes, and a copy is never mirrored into the
  * device photo library: it is somebody else's picture. Used by *Add to My Hikes*
  * ([CommunityImportStore]) and by a hike's first open ([HikeCommonsPhotoStore]), which may both
  * reach for the same photo of the same hike.

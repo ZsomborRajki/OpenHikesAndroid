@@ -36,6 +36,7 @@ import app.openhikes.core.model.WalkShareScrim
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.WalkShareWidgetPlacement
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
 import java.util.Locale

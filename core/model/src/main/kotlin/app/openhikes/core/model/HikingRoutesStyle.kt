@@ -122,9 +122,6 @@ object HikingRoutesStyle {
         CLOSE_ZOOM until Int.MAX_VALUE
     )
 
-    /** The widest stroke at [zoom], in tile pixels: how far beside a tile a line that reaches into it can run. */
-    fun widestStroke(zoom: Int): Double = strokes(zoom).maxOf { it.width }
-
     /**
      * Whether a line with [networks] is stroked at any zoom [level]'s squares are drawn at. A
      * square's local routes are not, from a country's view, and are not worth holding there.

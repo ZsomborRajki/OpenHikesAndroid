@@ -35,10 +35,7 @@ data class WalkShareGuides(val vertical: Double? = null, val horizontal: Double?
  * stored as if let go there: [stored] is [center] over the card's size, except 0 or 1 on an axis the
  * box is held against a margin on.
  */
-data class WalkShareTarget(val center: WalkSharePoint, val guides: WalkShareGuides, val stored: WalkSharePoint) {
-    val isSnapped: Boolean
-        get() = !guides.isEmpty
-}
+data class WalkShareTarget(val center: WalkSharePoint, val guides: WalkShareGuides, val stored: WalkSharePoint)
 
 private data class AxisLine(val center: Double, val guide: Double?, val held: Double?)
 

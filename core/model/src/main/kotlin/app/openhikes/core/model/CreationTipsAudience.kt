@@ -84,10 +84,5 @@ data class CreationTipsAudience(
          * recording drafts whose `isRecording` flag is `true`).
          */
         fun holdsAHike(hikes: List<HikeSummary>): Boolean = hikes.any { !it.isRecording }
-
-        /**
-         * Returns `true` when [hikes] contains at least one finished full [Hike] record.
-         */
-        fun holdsAFinishedHike(hikes: List<Hike>): Boolean = hikes.any { !it.isRecording }
     }
 }
