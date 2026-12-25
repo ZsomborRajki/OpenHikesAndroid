@@ -152,15 +152,6 @@ class OpenHikesNavigator(
     }
 
     /**
-     * Pops every destination above the root entry.
-     */
-    fun popToRoot() {
-        while (backStack.size > 1) {
-            removeEntry(backStack.lastIndex)
-        }
-    }
-
-    /**
      * Requests the bottom sheet (when in portrait/bottom-sheet layout) to collapse to peek.
      */
     fun collapseSheet() {

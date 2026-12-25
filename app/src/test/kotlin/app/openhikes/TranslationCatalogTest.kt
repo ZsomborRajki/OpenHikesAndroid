@@ -4,7 +4,6 @@ import android.app.Application
 import android.icu.text.PluralRules
 import android.icu.util.ULocale
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.location.JunctionCueFormatter
 import app.openhikes.core.model.MapNameLanguage
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -41,9 +40,6 @@ class TranslationCatalogTest {
         assertWithMessage("locales_config.xml lists English first, then each translation")
             .that(declaredLocales.firstOrNull())
             .isEqualTo(DEVELOPMENT_LOCALE)
-        assertWithMessage("JunctionCueFormatter supports the exact declared locales")
-            .that(JunctionCueFormatter.supportedLocaleTags())
-            .isEqualTo(declaredLocales)
         assertWithMessage("Map label languages match the declared locales")
             .that(MapNameLanguage.APP_LANGUAGES)
             .containsExactlyElementsIn(declaredLocales.map { Locale.forLanguageTag(it).language }.toSet())

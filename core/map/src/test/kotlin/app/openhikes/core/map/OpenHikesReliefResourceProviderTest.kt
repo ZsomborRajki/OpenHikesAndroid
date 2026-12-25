@@ -81,10 +81,6 @@ class OpenHikesReliefResourceProviderTest {
                 lastAllowNetwork = allowNetwork
                 return nextAnswer
             }
-
-            override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = nextAnswer
-
-            override suspend fun holdsSquares(tile: TileAddress): Boolean = false
         }
         val missingTiles = MissingReliefTiles()
         val provider = OpenHikesReliefResourceProvider(
@@ -140,10 +136,6 @@ class OpenHikesReliefResourceProviderTest {
                     reads++
                     return ReliefHeightsAnswer.Unavailable(partial = syntheticHeights(tile))
                 }
-
-                override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = heights(tile, false)
-
-                override suspend fun holdsSquares(tile: TileAddress): Boolean = false
             },
             renderer = OpenHikesReliefTileRenderer(),
             tileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true),
@@ -169,10 +161,6 @@ class OpenHikesReliefResourceProviderTest {
                     reads++
                     return ReliefHeightsAnswer.Unavailable(partial = syntheticHeights(tile))
                 }
-
-                override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = heights(tile, false)
-
-                override suspend fun holdsSquares(tile: TileAddress): Boolean = false
             },
             renderer = OpenHikesReliefTileRenderer(),
             tileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true),

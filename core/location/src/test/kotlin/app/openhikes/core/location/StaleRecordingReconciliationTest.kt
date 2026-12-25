@@ -78,7 +78,7 @@ class StaleRecordingReconciliationTest {
                 snapshotStore = store,
                 updateDispatcher = dispatcher
             )
-            val presented = coordinator.currentControlState(store.loadRecording())
+            val presented = coordinator.currentPresentation(store.loadRecording()).controlState
             assertThat(presented).isEqualTo(HikeRecordingControlState.RECORDING)
 
             val outcome = coordinator.toggleRecording(presentedControlState = presented)
@@ -88,7 +88,8 @@ class StaleRecordingReconciliationTest {
             assertThat(store.loadRecording()).isNull()
             assertThat(dispatcher.trailUpdates).isEqualTo(1)
             assertThat(dispatcher.tileUpdates).isGreaterThan(0)
-            assertThat(coordinator.currentControlState(store.loadRecording())).isEqualTo(HikeRecordingControlState.IDLE)
+            assertThat(coordinator.currentPresentation(store.loadRecording()).controlState)
+                .isEqualTo(HikeRecordingControlState.IDLE)
             assertThat(sync).isNotNull()
         } finally {
             launch.end()

@@ -5,6 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class OpenHikesRoadStyleTest {
+    private val lightDetails = listOf("light_rail", "narrow_gauge", "funicular", "monorail")
+
     @Test
     fun roadHierarchyWidensWithZoomAndMotorwaysStayWiderThanMinorStreets() {
         val zooms = listOf(10f, 12f, 14f, 16f, 18f)
@@ -54,7 +56,7 @@ class OpenHikesRoadStyleTest {
     @Test
     fun railwayAndPoiDetailGroupsNeverOverlapWithinASwitch() {
         val railDetails = OpenHikesRoadStyle.RAILWAY_MAIN_DETAILS +
-            OpenHikesRoadStyle.RAILWAY_LIGHT_DETAILS +
+            lightDetails +
             listOf(
                 OpenHikesRoadStyle.RAILWAY_TRAM_DETAIL,
                 OpenHikesRoadStyle.RAILWAY_SUBWAY_DETAIL,
@@ -65,7 +67,7 @@ class OpenHikesRoadStyleTest {
         assertThat(OpenHikesRoadStyle.RAILWAY_MAIN_DETAILS).contains("")
         assertThat(OpenHikesRoadStyle.RAILWAY_NOT_LIGHT_DETAILS).containsNoDuplicates()
         assertThat(OpenHikesRoadStyle.RAILWAY_NOT_LIGHT_DETAILS)
-            .containsNoneIn(OpenHikesRoadStyle.RAILWAY_LIGHT_DETAILS)
+            .containsNoneIn(lightDetails)
         assertThat(OpenHikesRoadStyle.PEDESTRIAN_PATH_DETAILS).containsExactly("pedestrian", "pier")
         assertThat(OpenHikesPoiStyle.PRIMARY_KINDS).containsNoDuplicates()
     }

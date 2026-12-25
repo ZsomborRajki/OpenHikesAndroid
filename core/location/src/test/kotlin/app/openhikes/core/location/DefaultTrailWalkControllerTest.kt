@@ -332,7 +332,7 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
-        assertThat(voice.messages).contains(JunctionCueFormatter.WARNINGS_ENABLED_ANNOUNCEMENT)
+        assertThat(voice.messages).contains("Junction warnings on")
 
         // Move along trail toward junction at 120 m -> ahead cue fires.
         emitCoordinate(profile.coordinateAt(0.0)!!, stepMillis = 2_000L)

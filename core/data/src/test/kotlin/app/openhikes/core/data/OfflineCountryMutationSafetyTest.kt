@@ -73,7 +73,7 @@ class OfflineCountryMutationSafetyTest {
             harness.policy.setPowerSave(true)
             ioDispatcher.holdNextDispatch = true
         }
-        val workerJob = async(callerDispatcher) { repo.runScheduledDownload("AT") }
+        val workerJob = async(callerDispatcher) { repo.runScheduledDownloadStep("AT").result }
         testScheduler.advanceUntilIdle()
         harness.server.onMidChunk = null
         assertThat(ioDispatcher.heldCount).isEqualTo(1)
@@ -125,7 +125,7 @@ class OfflineCountryMutationSafetyTest {
             harness.policy.setPowerSave(true)
             workerDispatcher.holdAll = true
         }
-        val stalePauseJob = async(workerDispatcher) { repo.runScheduledDownload("AT") }
+        val stalePauseJob = async(workerDispatcher) { repo.runScheduledDownloadStep("AT").result }
         testScheduler.advanceUntilIdle()
         harness.server.onMidChunk = null
         assertThat(workerDispatcher.heldCount).isAtLeast(1)
@@ -148,7 +148,7 @@ class OfflineCountryMutationSafetyTest {
         val live = requireNotNull(repo.state.value.downloads["AT"])
         assertThat(live.country.build).isEqualTo("20261201")
         assertThat(live.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         val reopenedStore = OfflineCountryStore(harness.store.directory)
         assertThat((reopenedStore.readPending() as OfflineStoreList.Holding).items).isEmpty()
@@ -175,12 +175,12 @@ class OfflineCountryMutationSafetyTest {
         repo.refreshCatalog()
         repo.downloadCountry("AT")
         harness.policy.setPowerSave(true)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
 
         // Hold the resume write (PAUSED_CONSERVING -> DOWNLOADING) while cancel and replacement queue behind it.
         harness.policy.setPowerSave(false)
         ioDispatcher.holdNextDispatch = true
-        val resumeJob = async(callerDispatcher) { repo.runScheduledDownload("AT") }
+        val resumeJob = async(callerDispatcher) { repo.runScheduledDownloadStep("AT").result }
         testScheduler.advanceUntilIdle()
         assertThat(ioDispatcher.heldCount).isEqualTo(1)
 
@@ -199,7 +199,7 @@ class OfflineCountryMutationSafetyTest {
         replaceJob.join()
 
         assertThat(repo.state.value.downloads.getValue("AT").country.build).isEqualTo("20261201")
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         val reopenedStore = OfflineCountryStore(harness.store.directory)
         assertThat((reopenedStore.readPending() as OfflineStoreList.Holding).items).isEmpty()
         assertThat((reopenedStore.readIndex() as OfflineStoreList.Holding).items.single().country.build)
@@ -228,7 +228,7 @@ class OfflineCountryMutationSafetyTest {
             harness.policy.setPowerSave(true)
             ioDispatcher.holdNextDispatch = true
         }
-        val pauseJob = async(callerDispatcher) { repo.runScheduledDownload("AT") }
+        val pauseJob = async(callerDispatcher) { repo.runScheduledDownloadStep("AT").result }
         testScheduler.advanceUntilIdle()
         harness.server.onMidChunk = null
         harness.policy.setPowerSave(false)
@@ -249,7 +249,7 @@ class OfflineCountryMutationSafetyTest {
         relaunched.start()
         harness.policy.setPowerSave(false)
         ioDispatcher.holdNextDispatch = true
-        val resumeJob = async(callerDispatcher) { relaunched.runScheduledDownload("AT") }
+        val resumeJob = async(callerDispatcher) { relaunched.runScheduledDownloadStep("AT").result }
         testScheduler.advanceUntilIdle()
         val addChJob = launch(callerDispatcher) { relaunched.downloadCountry("CH") }
         testScheduler.advanceUntilIdle()
@@ -283,14 +283,15 @@ class OfflineCountryMutationSafetyTest {
         harness.repository.refreshCatalog()
         harness.repository.downloadCountry("AT")
         harness.policy.setPowerSave(true)
-        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(harness.repository.runScheduledDownloadStep("AT").result)
+            .isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
 
         // Hold a queued worker resume on workerDispatcher while cancel AT and download DE complete first.
         val coldRepo = harness.newRepository()
         coldRepo.ensurePrepared()
         harness.policy.setPowerSave(false)
         workerDispatcher.holdNextDispatch = true
-        val staleResumeJob = async(workerDispatcher) { coldRepo.runScheduledDownload("AT") }
+        val staleResumeJob = async(workerDispatcher) { coldRepo.runScheduledDownloadStep("AT").result }
         testScheduler.advanceUntilIdle()
         assertThat(workerDispatcher.heldCount).isEqualTo(1)
 
@@ -322,7 +323,7 @@ class OfflineCountryMutationSafetyTest {
         repo.refreshCatalog()
         repo.downloadCountry("AT")
         harness.executor.maxAttemptBytes = 64L
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
         val partialFile = harness.store.partialFileFor(austria.files.first())
         assertThat(partialFile.length()).isEqualTo(64L)
 
@@ -332,7 +333,7 @@ class OfflineCountryMutationSafetyTest {
             File(this, "blocker").createNewFile()
         }
         harness.policy.setThermalSeverity(ThermalSeverity.SEVERE)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         val failedPause = repo.state.value.downloads.getValue("AT")
         assertThat(failedPause.phase).isEqualTo(OfflineDownloadPhase.FAILED)
         assertThat(failedPause.failure).isEqualTo(OfflineDownloadFailure.SPACE)
@@ -344,14 +345,14 @@ class OfflineCountryMutationSafetyTest {
         harness.policy.setThermalSeverity(ThermalSeverity.NOMINAL)
         repo.retryDownload("AT")
         harness.policy.setPowerSave(true)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         assertThat(repo.state.value.downloads.getValue("AT").phase).isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
 
         harness.policy.setPowerSave(false)
         blocker.mkdirs()
         File(blocker, "blocker").createNewFile()
         val transfersBeforeResume = harness.server.transferCount
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         assertThat(harness.server.transferCount).isEqualTo(transfersBeforeResume)
         assertThat(repo.state.value.downloads.getValue("AT").phase).isEqualTo(OfflineDownloadPhase.FAILED)
         assertThat(repo.state.value.downloads.getValue("AT").failure).isEqualTo(OfflineDownloadFailure.SPACE)
@@ -361,7 +362,7 @@ class OfflineCountryMutationSafetyTest {
         assertThat(blocker.deleteRecursively()).isTrue()
         harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
         repo.retryDownload("AT")
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed.keys).containsExactly("AT")
         harness.archives.close()
     }
@@ -382,9 +383,9 @@ class OfflineCountryMutationSafetyTest {
         repo.refreshCatalog()
         repo.downloadCountry("AT")
         harness.executor.maxAttemptBytes = 64L
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
         harness.policy.setPowerSave(true)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         val atPartial = harness.store.partialFileFor(austria.files.first())
 
         // Cancel fails to write pending.json -> keeps AT, scheduler, and partial bytes intact.
@@ -406,7 +407,7 @@ class OfflineCountryMutationSafetyTest {
         // Switching onto metered Wi-Fi clears pausedConserving on disk.
         assertThat(blocker.deleteRecursively()).isTrue()
         harness.policy.setMetered(true)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         assertThat(repo.state.value.downloads.getValue("AT").phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
         val pendingAfterWifiWait =
             (OfflineCountryStore(harness.store.directory).readPending() as OfflineStoreList.Holding)
@@ -485,7 +486,7 @@ class OfflineCountryMutationSafetyTest {
         repo.extendCountry("SI")
 
         harness.server.failingFileNames.add("SI-elevation-20261117.pmtiles")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         val detailFile = listed.files.first { it.role == OfflineFileRole.DETAIL }
         assertThat(harness.store.stagedFileFor(detailFile).isFile).isTrue()
 
@@ -527,7 +528,7 @@ class OfflineCountryMutationSafetyTest {
         repo.extendCountry("SI")
 
         harness.server.failingFileNames.add("SI-elevation-20261117.pmtiles")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         val detailFile = listed.files.first { it.role == OfflineFileRole.DETAIL }
 
         repo.setIncludesDetail(false)
@@ -587,7 +588,7 @@ class OfflineCountryMutationSafetyTest {
         assertThat(live.failure).isNull()
 
         harness.executor.verifyFile = { file, staged -> OfflineCountryDigest.isWhole(file, staged) }
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["SI"]?.hasDetail).isTrue()
         harness.archives.close()
     }

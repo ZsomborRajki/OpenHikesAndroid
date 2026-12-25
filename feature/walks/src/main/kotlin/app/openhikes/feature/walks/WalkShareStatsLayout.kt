@@ -63,9 +63,6 @@ private constructor(
     private val oneRow: Boolean,
     private val columnWidths: FloatArray
 ) {
-    /** How many lines the trail's name takes. */
-    val titleLineCount: Int
-        get() = title.lineCount
 
     /** Draws the box's text with its top left corner at the canvas's origin, in reference units. */
     fun draw(canvas: Canvas) {

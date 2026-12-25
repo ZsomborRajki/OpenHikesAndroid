@@ -74,9 +74,6 @@ class VectorTileArchivesManager @Inject constructor(
     val lastReadFailed: Boolean
         get() = synchronized(stateLock) { lastReadFailedFlag }
 
-    val archiveMovedAtMillis: Long
-        get() = synchronized(stateLock) { sinceEpochMillis }
-
     init {
         val now = clock.nowEpochMillis()
         val kept = readKeptRecord()
@@ -147,20 +144,6 @@ class VectorTileArchivesManager @Inject constructor(
                 language = language
             )
         )
-    }
-
-    /**
-     * Returns whether a tile rendered at [storedAtEpochMillis] must be re-fetched due to an archive
-     * move, language change, or backward system clock jump.
-     */
-    fun shouldRedraw(storedAtEpochMillis: Long): Boolean {
-        val now = clock.nowEpochMillis()
-        return synchronized(stateLock) {
-            if (sinceEpochMillis > now) {
-                sinceEpochMillis = now
-            }
-            sinceEpochMillis > storedAtEpochMillis || storedAtEpochMillis > now
-        }
     }
 
     /**

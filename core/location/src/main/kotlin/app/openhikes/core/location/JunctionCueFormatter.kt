@@ -19,10 +19,6 @@ import kotlin.math.roundToInt
  * resources and ICU wide length formatting.
  */
 object JunctionCueFormatter {
-    const val WARNINGS_ENABLED_ANNOUNCEMENT = "Junction warnings on"
-
-    fun supportedLocaleTags(): List<String> = JunctionSpeechLocaleSelector.SUPPORTED_LOCALE_TAGS
-
     fun warningsEnabledAnnouncement(context: Context, stringLocale: Locale = defaultAppLocale(context)): String =
         localizedContext(context, stringLocale).getString(R.string.junction_warnings_enabled_announcement)
 
@@ -54,20 +50,6 @@ object JunctionCueFormatter {
                 stringLocale = target.stringCatalogLocale,
                 measureLocale = target.preferredVoiceLocale
             )
-        }
-    }
-
-    fun formatFallbackPrompt(prompt: JunctionSpeechPrompt): String = when (prompt) {
-        JunctionSpeechPrompt.WarningsEnabled -> WARNINGS_ENABLED_ANNOUNCEMENT
-        is JunctionSpeechPrompt.Cue -> {
-            val phrase = fallbackManeuverPhrase(prompt.cue.maneuver)
-            val rounded = prompt.cue.roundedAheadValue(prompt.distanceUnit)?.roundToInt()
-            if (rounded == null) {
-                phrase
-            } else {
-                val unitWord = if (prompt.distanceUnit == DistanceUnit.IMPERIAL) "feet" else "meters"
-                "$phrase in $rounded $unitWord"
-            }
         }
     }
 
@@ -142,14 +124,4 @@ private fun sentenceResId(maneuver: JunctionManeuver, hasDistance: Boolean): Int
     } else {
         R.string.junction_cue_go_straight_at_junction
     }
-}
-
-private fun fallbackManeuverPhrase(maneuver: JunctionManeuver): String = when (maneuver) {
-    JunctionManeuver.KEEP_LEFT -> "Keep left at the fork"
-    JunctionManeuver.KEEP_RIGHT -> "Keep right at the fork"
-    JunctionManeuver.TURN_LEFT -> "Turn left at the junction"
-    JunctionManeuver.TURN_RIGHT -> "Turn right at the junction"
-    JunctionManeuver.SHARP_LEFT -> "Turn sharp left at the junction"
-    JunctionManeuver.SHARP_RIGHT -> "Turn sharp right at the junction"
-    JunctionManeuver.STRAIGHT -> "Go straight on at the junction"
 }

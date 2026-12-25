@@ -16,7 +16,6 @@ class FakeRouteElevationSource(
     var handler: (suspend (List<GeoCoordinate>) -> ElevationFetchResult)? = null
 ) : RouteElevationSource {
     private val lock = Any()
-    private val recordedCounts = ArrayList<Int>()
     private val recordedRequests = ArrayList<List<GeoCoordinate>>()
 
     @Volatile
@@ -25,18 +24,14 @@ class FakeRouteElevationSource(
     @Volatile
     var onRequestStarted: (() -> Unit)? = null
 
-    val askedCounts: List<Int>
-        get() = synchronized(lock) { recordedCounts.toList() }
-
     val askedRequests: List<List<GeoCoordinate>>
         get() = synchronized(lock) { recordedRequests.toList() }
 
     val requestCount: Int
-        get() = synchronized(lock) { recordedCounts.size }
+        get() = synchronized(lock) { recordedRequests.size }
 
     override suspend fun heights(coordinates: List<GeoCoordinate>): ElevationFetchResult {
         synchronized(lock) {
-            recordedCounts.add(coordinates.size)
             recordedRequests.add(coordinates)
         }
         onRequestStarted?.invoke()

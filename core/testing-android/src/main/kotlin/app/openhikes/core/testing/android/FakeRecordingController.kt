@@ -21,7 +21,6 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingRecoveryState
-import app.openhikes.core.model.RecordingRecoverySummary
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
@@ -68,7 +67,6 @@ class FakeRecordingController(
     override val completedSave: StateFlow<CompletedRecordingSave?> = completedSaveFlow.asStateFlow()
 
     var grantedFinePermission: Boolean = true
-    var simulatedElapsedSeconds: Double = 0.0
     var simulatedPhotoCoordinate: GeoCoordinate? = null
     var photoCoordinateLookup: ((Long?) -> GeoCoordinate?)? = null
     var lastPhotoCoordinateShutterMillis: Long? = null
@@ -145,7 +143,7 @@ class FakeRecordingController(
     private var sessionCounter = 1
     private var failedStarts = 0
 
-    override fun elapsedSeconds(): Double = simulatedElapsedSeconds
+    override fun elapsedSeconds(): Double = statsFlow.value.recordedDurationSeconds
 
     override fun photoCoordinateAt(shutterEpochMillis: Long?): GeoCoordinate? {
         lastPhotoCoordinateShutterMillis = shutterEpochMillis
@@ -295,11 +293,6 @@ class FakeRecordingController(
         return SettledRecordingStop(sessionId = sessionId, step = step)
     }
 
-    override suspend fun suggestedTitle(): String = RecordingTitle.defaultTitle(
-        stateFlow.value.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
-        EnglishRecordingTitleWords
-    )
-
     override suspend fun suggestedTitleForSession(expectedSessionId: String): String? {
         val current = stateFlow.value
         return if (!current.isStoppable || current.sessionId != expectedSessionId) {
@@ -372,18 +365,21 @@ class FakeRecordingController(
     private fun typedName(customName: String?, offeredTitle: String?): String? =
         RecordedHike.boundedCustomName(RecordingStopName.typed(customName.orEmpty(), offeredTitle))
 
-    private suspend fun resolvedTitle(offeredTitle: String?): String = RecordedHike.boundedTitle(
-        offeredTitle?.takeIf(String::isNotBlank) ?: stateFlow.value.draftTitle ?: suggestedTitle()
+    private fun resolvedTitle(offeredTitle: String?): String = RecordedHike.boundedTitle(
+        offeredTitle?.takeIf(String::isNotBlank) ?: stateFlow.value.draftTitle ?: RecordingTitle.defaultTitle(
+            stateFlow.value.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
+            EnglishRecordingTitleWords
+        )
     )
 
-    private suspend fun keepUnsaved(customName: String?, offeredTitle: String?): Result<Hike> {
+    private fun keepUnsaved(customName: String?, offeredTitle: String?): Result<Hike> {
         val current = stateFlow.value
         val sessionId = checkNotNull(current.sessionId) { "Only a session is kept" }
         val summary = KeptRecordingSummary(
             name = typedName(customName, offeredTitle) ?: resolvedTitle(offeredTitle),
             startedAtEpochMillis = current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
             distanceMeters = statsFlow.value.distanceMeters,
-            recordedSeconds = maxOf(simulatedElapsedSeconds, statsFlow.value.recordedDurationSeconds)
+            recordedSeconds = statsFlow.value.recordedDurationSeconds
         )
         stateFlow.value = current.copy(libraryUnavailable = true, keptRecording = KeptRecording(sessionId, summary))
         resetState()
@@ -535,30 +531,7 @@ class FakeRecordingController(
         stateFlow.value = state
     }
 
-    fun simulateAutoPause() {
-        val current = stateFlow.value
-        if (!current.isCapturingFixes) return
-        stateFlow.value = current.copy(phase = RecordingPhase.PAUSED, isAutoPaused = true)
-    }
-
-    fun simulateRecoveryDecision(summary: RecordingRecoverySummary) {
-        val sessionId = stateFlow.value.sessionId ?: "recovered-session"
-        stateFlow.value = RecordingSessionState(
-            phase = RecordingPhase.PAUSED,
-            sessionId = sessionId,
-            sessionStartedAtEpochMillis = summary.startedAtEpochMillis,
-            recoveryState = RecordingRecoveryState.NeedsDecision(summary),
-            draftTitle = RecordingTitle.defaultTitle(summary.startedAtEpochMillis, EnglishRecordingTitleWords),
-            recoverySettled = true,
-            hasRun = true
-        )
-    }
-
     fun simulateFailure(failure: RecordingFailure, canRetrySave: Boolean = false) = fail(failure, canRetrySave)
-
-    fun advanceElapsedSeconds(deltaSeconds: Double) {
-        simulatedElapsedSeconds += deltaSeconds
-    }
 
     private suspend fun finishWithHike(customName: String?, offeredTitle: String?): Result<Hike> {
         val current = stateFlow.value
@@ -569,7 +542,7 @@ class FakeRecordingController(
             title = resolvedTitle(offeredTitle),
             customName = typedName(customName, offeredTitle),
             distanceMeters = statsFlow.value.distanceMeters,
-            durationSeconds = maxOf(simulatedElapsedSeconds, statsFlow.value.recordedDurationSeconds),
+            durationSeconds = statsFlow.value.recordedDurationSeconds,
             dateEpochMillis = current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
             tintHex = RouteTint.DEFAULT_HEX,
             routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
@@ -585,7 +558,6 @@ class FakeRecordingController(
 
     /** Forgets the session; what the launch found out about the library and its journal stays known. */
     private fun resetState(preserveCompletedSave: Boolean = false) {
-        simulatedElapsedSeconds = 0.0
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }

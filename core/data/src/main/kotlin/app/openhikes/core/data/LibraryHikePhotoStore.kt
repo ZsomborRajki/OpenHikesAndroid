@@ -83,9 +83,6 @@ internal class LibraryHikePhotoStore(
         gracePeriodMillis: Long
     ): Int = store().reclaimOrphans(loadPhotos, nowEpochMillis, gracePeriodMillis)
 
-    /** Nothing has been removed through a store that has not been chosen yet. */
-    override fun isRemoved(photoId: String): Boolean = chosen?.isRemoved(photoId) ?: false
-
     companion object {
         /** The temporary launch's photo folder, under the cache directory. */
         const val TEMPORARY_DIRECTORY_NAME = "temporary_library_photos"

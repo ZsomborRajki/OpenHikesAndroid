@@ -526,7 +526,6 @@ class WalkShareScreenTest {
         )
         val unit = card.width.value / WalkShareLayout.REFERENCE_WIDTH.toFloat()
 
-        assertThat(exported.titleLineCount).isEqualTo(2)
         assertThat(bounds.height.value).isWithin(1.5f).of(exported.size.height.toFloat() * unit)
         assertThat(bounds.right.value).isAtMost(card.right.value - card.width.value * 0.045f + 0.5f)
         bitmap.recycle()

@@ -437,9 +437,6 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
     }
 
-    override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult =
-        runScheduledDownloadStep(countryId).result
-
     override suspend fun runScheduledDownloadStep(
         countryId: String,
         waitedForTryAt: Long?

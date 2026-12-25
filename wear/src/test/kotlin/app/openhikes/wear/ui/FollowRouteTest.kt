@@ -115,7 +115,5 @@ class FollowRouteTest {
 
     private object AlwaysStarts : FollowServiceStarter {
         override fun start(sessionId: Long) = true
-
-        override fun stop() = Unit
     }
 }

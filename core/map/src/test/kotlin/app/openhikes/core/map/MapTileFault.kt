@@ -97,12 +97,8 @@ internal class MapTileFault(scope: TestScope, folder: File) {
     )
 
     private val noSquares = object : ReliefSquaresSource {
-        override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer = heldHeights(tile)
-
-        override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer =
+        override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer =
             ReliefHeightsAnswer.Unavailable(partial = null)
-
-        override suspend fun holdsSquares(tile: TileAddress): Boolean = false
     }
 
     fun contours() = OpenHikesReliefContourTileProviderFactory(noSquares, policy, MissingReliefTiles(), dispatcher)
@@ -120,10 +116,6 @@ internal class MapTileFault(scope: TestScope, folder: File) {
                     unavailable(tile)
                 }
             }
-
-            override suspend fun heldHeights(tile: TileAddress) = ReliefHeightsAnswer.Unavailable(partial = null)
-
-            override suspend fun holdsSquares(tile: TileAddress): Boolean = false
         },
         renderer = OpenHikesReliefTileRenderer(),
         tileNetworkPolicy = policy,

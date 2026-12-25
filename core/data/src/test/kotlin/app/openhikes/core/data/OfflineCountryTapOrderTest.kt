@@ -43,7 +43,8 @@ class OfflineCountryTapOrderTest {
         repository.refreshCatalog()
         for (stop in listOf(repository::cancelDownload, repository::deleteCountry)) {
             repository.extendCountry("AT")
-            assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(repository.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.FAILED)
             val enqueuedBefore = device.scheduler.enqueuedIds.size
             val listGate = device.server.holdBackTheList()
             val retry = launch { repository.retryDownload("AT") }
@@ -73,7 +74,7 @@ class OfflineCountryTapOrderTest {
         val repository = device.newRepository()
         repository.refreshCatalog()
         repository.extendCountry("AT")
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
 
         device.server.payload = device.archive
         device.server.countries = listOf(device.country("AT", *roles), device.country("DE", *roles))
@@ -85,7 +86,7 @@ class OfflineCountryTapOrderTest {
         screen.join()
         assertThat(repository.state.value.downloads.keys).containsExactly("DE")
         // An area that is installed looks for new files of every area again.
-        assertThat(repository.runScheduledDownload("DE")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repository.runScheduledDownloadStep("DE").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         advanceUntilIdle()
         assertThat(repository.state.value.downloads).isEmpty()
 
@@ -124,7 +125,7 @@ class OfflineCountryTapOrderTest {
         assertThat(repository.phaseOf("AT")).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
         assertThat(repository.phaseOf("DE")).isNull()
 
-        repository.runScheduledDownload("AT")
+        repository.runScheduledDownloadStep("AT").result
         tap { repository.retryDownload("AT") }
         tap { repository.cancelDownload("AT") }
         advanceUntilIdle()

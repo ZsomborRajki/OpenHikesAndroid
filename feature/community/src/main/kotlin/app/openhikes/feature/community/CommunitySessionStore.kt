@@ -145,7 +145,6 @@ class CommunitySessionStore @Inject constructor(
 
     val snapshot: StateFlow<CommunityBrowseSnapshot> = snapshotFlow.asStateFlow()
     val matchingListings: StateFlow<List<CommunityListing>> = titleSearchController.matchingListings
-    val isSearchingTitles: StateFlow<Boolean> = titleSearchController.isSearching
     val previewPhotosByOwner: StateFlow<Map<String, List<CommonsTrailPhoto>>> = previewPhotosByOwnerFlow.asStateFlow()
 
     /**

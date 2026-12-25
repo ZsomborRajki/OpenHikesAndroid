@@ -224,10 +224,9 @@ class CommunitySearchResizeJourneyTest {
         waitForMatch(rowTag)
     }
 
-    /** A search says it is under way as soon as it starts, so none is missed by looking too early. */
     private fun assertNamesAskedFor(vararg names: String) {
         composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
-            !communitySessionStore.isSearchingTitles.value && trails.requestedQueries.size >= names.size
+            trails.requestedQueries.size >= names.size
         }
         assertThat(trails.requestedQueries).containsExactlyElementsIn(names).inOrder()
     }

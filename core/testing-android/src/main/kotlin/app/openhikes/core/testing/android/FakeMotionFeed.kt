@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Deterministic [MotionFeed] fake for testing auto-pause and motion-flag transitions.
+ * Deterministic [MotionFeed] fake reporting unknown motion and counting subscriptions.
  */
 @Singleton
 class FakeMotionFeed @Inject constructor() : MotionFeed {
@@ -22,10 +22,6 @@ class FakeMotionFeed @Inject constructor() : MotionFeed {
 
     var stopCount: Int = 0
         private set
-
-    fun setMotionState(motion: RecordingMotionState) {
-        state.value = motion
-    }
 
     override fun start() {
         startCount += 1

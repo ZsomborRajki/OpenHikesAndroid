@@ -59,10 +59,6 @@ interface ReliefSquaresSource {
 
     suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer
 
-    suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer
-
-    suspend fun holdsSquares(tile: TileAddress): Boolean
-
     companion object {
         const val KEPT_SQUARES = 32
         const val KEPT_TILE_HEIGHTS = 24
@@ -114,16 +110,6 @@ internal class DefaultReliefSquaresSource @Inject constructor(
             cachedWholeTile(tile, revision) ?: loadHeightsUncached(tile, allowNetwork, revision)
         }
 
-    override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = if (!ReliefSquaresSource.shades(tile)) {
-        ReliefHeightsAnswer.Unshaded
-    } else {
-        val revision = syncArchiveRevision()
-        cachedWholeTile(tile, revision) ?: run {
-            val needed = ReliefHeights.squaresUnder(tile)
-            sampleAndCache(tile, needed, readHeldSquares(needed, revision), revision)
-        }
-    }
-
     private suspend fun loadHeightsUncached(
         tile: TileAddress,
         allowNetwork: Boolean,
@@ -152,13 +138,6 @@ internal class DefaultReliefSquaresSource @Inject constructor(
         } else {
             answer
         }
-    }
-
-    override suspend fun holdsSquares(tile: TileAddress): Boolean {
-        if (!ReliefSquaresSource.shades(tile)) return false
-        val revision = syncArchiveRevision()
-        val needed = ReliefHeights.squaresUnder(tile)
-        return readHeldSquares(needed, revision).size == needed.size
     }
 
     private suspend fun readHeldSquares(

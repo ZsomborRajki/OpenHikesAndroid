@@ -468,3 +468,16 @@ class RouteEditPullTest {
             .isEqualTo((pauseAt - 90.0)..(pauseAt - 9.0))
     }
 }
+
+internal fun RouteEditSession.pullBounds(aroundMeters: Double, reachMeters: Double): ClosedFloatingPointRange<Double>? =
+    line?.takeIf { !isSelectingStretch && canMakeSteps }?.let { currentLine ->
+        RouteEditPull.bounds(
+            line = currentLine,
+            aroundMeters = aroundMeters,
+            reachMeters = reachMeters,
+            keptRange = startMeters..maxOf(startMeters, endMeters),
+            junctionMeters = junctionMeters,
+            runDistanceRange = null,
+            forks = lineForks
+        )
+    }

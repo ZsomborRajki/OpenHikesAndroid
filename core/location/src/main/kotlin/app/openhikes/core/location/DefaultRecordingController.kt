@@ -410,19 +410,6 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
 
-    override suspend fun suggestedTitle(): String = withContext(engineContext) {
-        val snapshot = engineMutex.withLock {
-            liveTrailMatcher.captureTitleSnapshot(
-                startedAtEpochMillis = runtime.stateFlow.value.sessionStartedAtEpochMillis
-                    ?: clock.now().toEpochMilli(),
-                town = startTownNamer.town(runtime.stateFlow.value.sessionId),
-                distanceMeters = runtime.accumulator.distanceMeters,
-                route = runtime.tracePoints
-            )
-        }
-        snapshot.buildTitle()
-    }
-
     override suspend fun suggestedTitleForSession(expectedSessionId: String): String? = withContext(engineContext) {
         val snapshot = engineMutex.withLock {
             val current = runtime.stateFlow.value

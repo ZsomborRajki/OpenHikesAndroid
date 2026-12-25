@@ -868,7 +868,6 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     }
 
     override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? = null
-    override suspend fun suggestedTitle(): String = "Test Hike"
     override suspend fun suggestedTitleForSession(expectedSessionId: String): String? =
         "Test Hike".takeIf { stateFlow.value.sessionId == expectedSessionId }
     override suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String?): Result<Hike> =

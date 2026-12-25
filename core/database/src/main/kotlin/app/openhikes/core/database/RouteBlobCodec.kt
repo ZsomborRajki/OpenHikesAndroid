@@ -69,8 +69,6 @@ object RouteBlobCodec {
         }
     }
 
-    fun decodeOrEmpty(bytes: ByteArray): List<RouteCoordinate> = runCatching { decode(bytes) }.getOrDefault(emptyList())
-
     fun decodeChunksOrEmpty(chunks: List<ByteArray>): List<RouteCoordinate> =
         runCatching { decodeChunks(chunks) }.getOrDefault(emptyList())
 

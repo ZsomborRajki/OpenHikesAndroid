@@ -108,11 +108,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
     private val placeMarkerFlow = MutableStateFlow<MapPlaceMarker?>(null)
     private val walkTimeLeftFlow = MutableStateFlow<MapWalkTimeLeft?>(null)
-    private val visibleRegionFlow = MutableStateFlow<MapVisibleRegion?>(null)
     private val renderCountFlow = MutableStateFlow(0)
 
     val lastCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
-    val lastVisibleRegion: StateFlow<MapVisibleRegion?> = visibleRegionFlow.asStateFlow()
     val lastOverlayState: StateFlow<MapOverlayState?> = overlayStateFlow.asStateFlow()
     val lastHighlight: StateFlow<MapRouteHighlight?> = highlightStateFlow.asStateFlow()
     val lastLiveRecordingOverlay: StateFlow<MapRouteOverlay?> = liveRecordingOverlayFlow.asStateFlow()
@@ -177,9 +175,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private var latestProjectionInputs: ProjectionInputs? = null
 
     @Volatile
-    private var isProjectionAvailable: Boolean = true
-
-    @Volatile
     private var latestOnUserCameraGesture: (() -> Unit)? = null
 
     @Volatile
@@ -201,10 +196,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestCommunityHandlerProvider()?.onTapCommunityPin(listingId)
     }
 
-    fun simulateCommunityRouteTap(listingId: String) {
-        latestCommunityHandlerProvider()?.onTapCommunityRoute(listingId)
-    }
-
     fun simulateAreaPhotoPinTap(groupId: String) {
         latestCommunityHandlerProvider()?.onTapAreaPhotoPin(groupId)
     }
@@ -212,10 +203,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     /** A tap on one of Trail Maker's Commons photo pins, by its group id. */
     fun simulateTrailDraftPhotoPinTap(groupId: String) {
         latestTrailDraftHandlerProvider()?.onTapPhotoPin(groupId)
-    }
-
-    fun simulatePhotoPinTap(pinId: String) {
-        latestTrailPhotosHandlerProvider()?.onTapPhotoPin(pinId)
     }
 
     fun simulatePhotoCalloutTap(photoId: String) {
@@ -242,16 +229,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestTrailPlacesHandlerProvider()?.onPlacementCoordinateChanged(next.center)
     }
 
-    /** Lets tests exercise the fallback path when the map's projection is not ready. */
-    fun setProjectionAvailable(available: Boolean) {
-        isProjectionAvailable = available
-        publishVisibleRegion(cameraStateFlow.value)
-    }
-
     private fun publishVisibleRegion(camera: MapCameraState) {
         val inputs = latestProjectionInputs
         val hasArea = inputs != null && inputs.sizePx.width > 0 && inputs.sizePx.height > 0
-        val region = if (!isProjectionAvailable || !hasArea) {
+        val region = if (!hasArea) {
             null
         } else {
             val widthDp = with(inputs.density) { inputs.sizePx.width.toDp() }
@@ -272,7 +253,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 layoutDirection = inputs.layoutDirection
             )
         }
-        visibleRegionFlow.value = region
         latestOnVisibleRegionChanged?.invoke(region)
     }
 
@@ -307,18 +287,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestCommunityHandlerProvider = communityHandlerProvider
     }
 
-    fun simulatePlacementCoordinate(coordinate: GeoCoordinate) {
-        latestTrailPlacesHandlerProvider()?.onPlacementCoordinateChanged(coordinate)
-    }
-
     /** Like the production renderer, only a places overlay that takes drops has a long-press surface. */
     fun simulatePlaceLongPress(coordinate: GeoCoordinate) {
         if (trailPlacesOverlayFlow.value?.allowLongPressDrop != true) return
         latestTrailPlacesHandlerProvider()?.onLongPressMap(coordinate)
-    }
-
-    fun simulatePlacePinTap(placeId: String) {
-        latestTrailPlacesHandlerProvider()?.onTapPlacePin(placeId)
     }
 
     fun simulateCandidatePinTap(placeId: String) {
@@ -333,20 +305,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     fun simulateTrailDraftLongPress(coordinate: GeoCoordinate, legEnds: TrailLegEnds? = null) {
         if (trailDraftOverlayFlow.value == null) return
         latestTrailDraftHandlerProvider()?.onDropPin(coordinate, legEnds)
-    }
-
-    fun simulateTrailDraftPinDrag(index: Int, toCoordinate: GeoCoordinate): Boolean {
-        val handler = latestTrailDraftHandlerProvider()
-        val started = handler != null && handler.onBeginPinDrag(index)
-        if (started) {
-            handler.onMovePinDrag(toCoordinate)
-            handler.onEndPinDrag()
-        }
-        return started
-    }
-
-    fun simulateChooseTrailAlternative(legIndex: Int, alternativeIndex: Int) {
-        latestTrailDraftHandlerProvider()?.onChooseAlternative(legIndex, alternativeIndex)
     }
 
     fun simulateHandleDrag(handle: RouteTrimHandle, towards: GeoCoordinate) {

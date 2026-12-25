@@ -816,9 +816,12 @@ class OfflineCountryDownloadWorkerTest {
         override suspend fun extendCountry(countryId: String) = Unit
         override suspend fun trimCountry(countryId: String) = OfflineRemovalOutcome.NothingToRemove
         override suspend fun retryRemoval(removal: OfflineRemoval) = OfflineRemovalOutcome.NothingToRemove
-        override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult {
+        override suspend fun runScheduledDownloadStep(
+            countryId: String,
+            waitedForTryAt: Long?
+        ): OfflineDownloadExecutionStep {
             executedIds.add(countryId)
-            return nextResult
+            return OfflineDownloadExecutionStep(nextResult, state.value.downloads[countryId]?.attemptId)
         }
     }
 

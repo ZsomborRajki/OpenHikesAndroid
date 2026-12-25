@@ -124,6 +124,7 @@ class DefaultRecordingControllerStartTownTest {
         try {
             harness.controller.start()
             walk(harness, steps = 3)
+            val sessionId = checkNotNull(harness.controller.state.value.sessionId)
             val startedAt = checkNotNull(harness.controller.state.value.sessionStartedAtEpochMillis)
 
             val saved = harness.controller.stop(customName = null, offeredTitle = null).getOrThrow()
@@ -131,7 +132,7 @@ class DefaultRecordingControllerStartTownTest {
             assertThat(saved.title).isEqualTo(RecordingTitle.defaultTitle(startedAt, EnglishRecordingTitleWords))
             // An answer after the save has no recording to name.
             towns.release(TOWN)
-            assertThat(harness.controller.suggestedTitle()).doesNotContain(TOWN)
+            assertThat(harness.controller.suggestedTitleForSession(sessionId)).isNull()
         } finally {
             harness.scope.cancel()
         }

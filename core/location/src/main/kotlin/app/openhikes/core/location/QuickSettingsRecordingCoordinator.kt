@@ -40,8 +40,6 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher
 ) {
-    fun currentControlState(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingControlState =
-        currentPresentation(storedSnapshot).controlState
 
     /**
      * What the tile shows, and for which recording: the live session once this process knows it,

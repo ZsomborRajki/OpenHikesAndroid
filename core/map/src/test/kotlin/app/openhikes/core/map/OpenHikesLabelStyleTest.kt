@@ -6,13 +6,36 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class OpenHikesLabelStyleTest {
+    private val sizeGroups = listOf(
+        OpenHikesLabelStyle.MAJOR_PLACES,
+        OpenHikesLabelStyle.PLACES,
+        OpenHikesLabelStyle.MINOR_PLACES,
+        OpenHikesLabelStyle.WATER,
+        OpenHikesLabelStyle.PARKS
+    )
+    private val inkGroups = listOf(
+        OpenHikesLabelStyle.MINOR_PLACES,
+        OpenHikesLabelStyle.WATER,
+        OpenHikesLabelStyle.PARKS,
+        OpenHikesLabelStyle.HUTS,
+        OpenHikesLabelStyle.SUMMITS_AND_VIEWS,
+        OpenHikesLabelStyle.TRANSIT,
+        OpenHikesLabelStyle.MEDICAL,
+        OpenHikesLabelStyle.LODGING,
+        OpenHikesLabelStyle.FOOD,
+        OpenHikesLabelStyle.PARKING,
+        OpenHikesLabelStyle.POINTS,
+        OpenHikesLabelStyle.AREAS
+    )
+    private val faceGroups = listOf(OpenHikesLabelStyle.MAJOR_PLACES, OpenHikesLabelStyle.WATER)
+
     @Test
     fun namesEachCategoryInAtMostOneGroupOfEveryLook() {
         // MapLibre refuses the whole name layer over one category matched twice.
         for (groups in listOf(
-            OpenHikesLabelStyle.SIZE_GROUPS,
-            OpenHikesLabelStyle.INK_GROUPS,
-            OpenHikesLabelStyle.FACE_GROUPS,
+            sizeGroups,
+            inkGroups,
+            faceGroups,
             listOf(OpenHikesLabelStyle.LANDMARKS)
         )) {
             val named = groups.flatten()
@@ -24,9 +47,9 @@ class OpenHikesLabelStyleTest {
 
     @Test
     fun writesEveryCategoryInSomeSizeAndInk() {
-        val sized = OpenHikesLabelStyle.SIZE_GROUPS.flatten() + OpenHikesLabelStyle.LANDMARKS +
+        val sized = sizeGroups.flatten() + OpenHikesLabelStyle.LANDMARKS +
             OpenHikesLabelStyle.DETAILS
-        val inked = OpenHikesLabelStyle.INK_GROUPS.flatten() + OpenHikesLabelStyle.PLACES +
+        val inked = inkGroups.flatten() + OpenHikesLabelStyle.PLACES +
             OpenHikesLabelStyle.MAJOR_PLACES
         for (category in OpenHikesLabelCategory.entries) {
             assertThat(sized).contains(category.key)

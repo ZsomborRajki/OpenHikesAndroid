@@ -53,11 +53,6 @@ internal object OpenHikesReliefContourSpec {
     }
 
     /**
-     * Active label band at [cameraZoom], or `null` below [LABELS_MIN_ZOOM] or at/above [MAX_LAYER_ZOOM].
-     */
-    fun activeLabelBand(cameraZoom: Double): LabelZoomBand? = labelZoomBands.firstOrNull { it.isVisibleAt(cameraZoom) }
-
-    /**
      * Contour interval for a canonical contour/label tile at [zoom], shared by line and figure
      * renderers so labels never appear for an interval that the contour line source does not draw.
      */

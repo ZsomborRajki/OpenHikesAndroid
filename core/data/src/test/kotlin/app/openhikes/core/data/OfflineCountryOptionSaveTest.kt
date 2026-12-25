@@ -133,7 +133,7 @@ class OfflineCountryOptionSaveTest {
         val repo = harness.newRepository()
         repo.refreshCatalog()
         repo.downloadCountry("SI")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["SI"]?.hasDetail).isTrue()
 
         harness.settings.refuseWrites = true

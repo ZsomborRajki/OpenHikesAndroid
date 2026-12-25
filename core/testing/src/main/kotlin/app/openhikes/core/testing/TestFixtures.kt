@@ -17,11 +17,9 @@ object TestFixtures {
     const val THUMSEE_LOOP_PLACES_TITLE = "Thumsee Loop (places)"
     const val THUMSEE_WALK_THEN_DRIVE_NAME = "ThumseeWalkThenDrive"
     const val THUMSEE_WALK_THEN_DRIVE_TITLE = "Thumsee Walk Then Drive (simulated)"
-    const val THUMSEE_THREE_DAYS_NAME = "ThumseeThreeDays"
     const val THUMSEE_DAY_ONE_TITLE = "Thumsee Day 1"
     const val THUMSEE_DAY_THREE_TITLE = "Thumsee Day 3"
     const val THUMSEE_RIDGE_PATH_GRAPH_NAME = "ThumseeRidgePath"
-    const val THUMSEE_TWIN_PATHS_GRAPH_NAME = "ThumseeTwinPaths"
     const val THUMSEE_LOOP_TRAILS_GRAPH_NAME = "ThumseeLoopTrails"
 
     /**

@@ -113,7 +113,7 @@ class OfflineCountryReconcilerTest {
         assertThat(repo.state.value.downloads["SI"]?.roles)
             .containsExactly(OfflineFileRole.BASEMAP, OfflineFileRole.ROUTING, OfflineFileRole.PLACES)
             .inOrder()
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         assertThat(repo.state.value.installed["SI"]?.files?.map { it.role })
             .containsExactly(OfflineFileRole.BASEMAP, OfflineFileRole.ROUTING, OfflineFileRole.PLACES)
@@ -149,7 +149,7 @@ class OfflineCountryReconcilerTest {
             .containsExactly(OfflineFileRole.ROUTING, OfflineFileRole.PLACES)
             .inOrder()
         assertThat(repo.state.value.isDrawn("SI")).isTrue()
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         assertThat(harness.server.requestedFileNames)
             .containsExactly("SI-routing-20261117.pmtiles", "SI-places-20261117.pmtiles")

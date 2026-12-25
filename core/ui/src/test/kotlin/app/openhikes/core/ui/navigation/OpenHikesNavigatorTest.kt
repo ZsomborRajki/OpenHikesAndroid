@@ -55,7 +55,8 @@ class OpenHikesNavigatorTest {
             .containsExactly(MapHomeRoute, SettingsRoute, DummyHikeRoute("h-2"))
             .inOrder()
 
-        navigator.popToRoot()
+        assertThat(navigator.pop()).isTrue()
+        assertThat(navigator.pop()).isTrue()
         assertThat(backStack.toList()).containsExactly(MapHomeRoute)
     }
 

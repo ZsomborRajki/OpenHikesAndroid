@@ -342,11 +342,6 @@ class WalkPersistenceStoreTest {
             return delegate.clearWalkInProgressIf(hikeId, isTheOne)
         }
 
-        override suspend fun upsertAll(entities: List<HikeLocalStateEntity>) {
-            if (failUpsert) throw SQLiteException("Simulated local DB refusal")
-            delegate.upsertAll(entities)
-        }
-
         override suspend fun insertIgnore(entity: HikeLocalStateEntity): Long {
             if (failUpsert) throw SQLiteException("Simulated local DB refusal")
             return delegate.insertIgnore(entity)

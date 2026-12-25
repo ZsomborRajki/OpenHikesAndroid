@@ -257,11 +257,7 @@ interface RecordingController {
      */
     suspend fun resume(expectedSessionId: String? = null): RecordingFailure?
 
-    suspend fun settledStopStep(): RecordingStopStep? = settledStopDecision()?.step
-
     suspend fun settledStopDecision(expectedSessionId: String? = null): SettledRecordingStop?
-
-    suspend fun suggestedTitle(): String
 
     suspend fun suggestedTitleForSession(expectedSessionId: String): String?
 

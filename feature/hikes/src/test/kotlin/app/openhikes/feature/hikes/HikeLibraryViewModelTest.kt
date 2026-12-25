@@ -68,7 +68,7 @@ class HikeLibraryViewModelTest {
         viewModel.uiState.test {
             assertThat(awaitItem().hikes).isEmpty()
 
-            viewModel.onImportGpxUri("content://docs/missing.gpx")
+            viewModel.onImportGpxUris(listOf("content://docs/missing.gpx"))
             val importingOrError = awaitItem()
             val failed = if (importingOrError.importError != null) {
                 importingOrError
@@ -80,7 +80,7 @@ class HikeLibraryViewModelTest {
             viewModel.onDismissImportError()
             assertThat(awaitItem().importError).isNull()
 
-            viewModel.onImportGpxUri("content://docs/thumsee.gpx")
+            viewModel.onImportGpxUris(listOf("content://docs/thumsee.gpx"))
             advanceUntilIdle()
             val latest = expectMostRecentItem()
             assertThat(latest.hikes).hasSize(1)
@@ -123,7 +123,7 @@ class HikeLibraryViewModelTest {
         viewModel.uiState.test {
             assertThat(awaitItem().hikes).isEmpty()
 
-            viewModel.onImportGpxUri("content://docs/crowded.gpx")
+            viewModel.onImportGpxUris(listOf("content://docs/crowded.gpx"))
             advanceUntilIdle()
             val imported = expectMostRecentItem()
             assertThat(imported.trackChoice).isNull()
@@ -142,7 +142,7 @@ class HikeLibraryViewModelTest {
             viewModel.onDismissImportReport()
             assertThat(awaitItem().importReport).isNull()
 
-            viewModel.onImportGpxUri("content://docs/at-the-caps.gpx")
+            viewModel.onImportGpxUris(listOf("content://docs/at-the-caps.gpx"))
             advanceUntilIdle()
             val atTheCaps = expectMostRecentItem()
             assertThat(atTheCaps.hikes).hasSize(2)
@@ -176,7 +176,7 @@ class HikeLibraryViewModelTest {
         viewModel.uiState.test {
             assertThat(awaitItem().hikes).isEmpty()
 
-            viewModel.onImportGpxUri("content://docs/three-days.gpx")
+            viewModel.onImportGpxUris(listOf("content://docs/three-days.gpx"))
             advanceUntilIdle()
             val asking = expectMostRecentItem()
             assertThat(asking.isImporting).isTrue()
@@ -202,7 +202,7 @@ class HikeLibraryViewModelTest {
             viewModel.onDismissImportReport()
             assertThat(awaitItem().importReport).isNull()
 
-            viewModel.onImportGpxUri("content://docs/three-days.gpx")
+            viewModel.onImportGpxUris(listOf("content://docs/three-days.gpx"))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().trackChoice).isNotNull()
             viewModel.onCancelTrackChoice()
@@ -468,7 +468,7 @@ class HikeLibraryViewModelTest {
             savedState = SavedStateHandle()
         )
 
-        viewModel.onImportGpxUri("content://docs/thumsee.gpx")
+        viewModel.onImportGpxUris(listOf("content://docs/thumsee.gpx"))
         advanceUntilIdle()
 
         val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
@@ -477,7 +477,7 @@ class HikeLibraryViewModelTest {
         assertThat(gate.holds(landing.focus, underWay = null)).isTrue()
 
         // A file that became no hike has nothing to land.
-        viewModel.onImportGpxUri("content://docs/broken.gpx")
+        viewModel.onImportGpxUris(listOf("content://docs/broken.gpx"))
         advanceUntilIdle()
         assertThat(landings.landings.tryReceive().getOrNull()).isNull()
         // Picking it was still a newer choice than the first file.

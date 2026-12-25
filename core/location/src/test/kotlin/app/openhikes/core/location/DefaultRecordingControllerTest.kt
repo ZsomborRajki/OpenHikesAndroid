@@ -206,7 +206,7 @@ class DefaultRecordingControllerTest {
             harness.clock.advanceBy(Duration.ofSeconds(10))
             harness.locationFeed.emitFix(fixAt(0L, 47.71900, clock = harness.clock).copy(elevationMeters = 0.0))
 
-            assertThat(harness.controller.settledStopStep()).isEqualTo(RecordingStopStep.ASK_NAME)
+            assertThat(harness.controller.settledStopDecision()?.step).isEqualTo(RecordingStopStep.ASK_NAME)
             harness.hikeRepository.nextFinalizeFailure = IOException("Disk full")
 
             val failed = harness.controller.stop(customName = "Ridge Attempt", offeredTitle = "Morning Hike")
@@ -574,7 +574,7 @@ class DefaultRecordingControllerTest {
 
             assertThat(harness.controller.stats.value.pointCount).isEqualTo(2)
             assertThat(harness.controller.stats.value.distanceMeters).isEqualTo(0.0)
-            assertThat(harness.controller.settledStopStep()).isEqualTo(RecordingStopStep.END_EMPTY)
+            assertThat(harness.controller.settledStopDecision()?.step).isEqualTo(RecordingStopStep.END_EMPTY)
 
             val stopResult = harness.controller.stop(customName = "No Leg", offeredTitle = "Hike")
             assertThat(stopResult.isFailure).isTrue()

@@ -66,7 +66,8 @@ class DefaultRecordingControllerTrailMatchTest {
             assertThat(
                 harness.controller.trace.value.points.all { kotlin.math.abs(it.longitude - 12.8317) < 1e-4 }
             ).isTrue()
-            assertThat(harness.controller.suggestedTitle()).contains("Thumsee Ridge Path")
+            val sessionId = checkNotNull(harness.controller.state.value.sessionId)
+            assertThat(harness.controller.suggestedTitleForSession(sessionId)).contains("Thumsee Ridge Path")
 
             val saved = harness.controller.stop(customName = null, offeredTitle = null).getOrThrow()
             assertThat(harness.barometerFeed.stopCount).isAtLeast(1)
@@ -222,7 +223,8 @@ class DefaultRecordingControllerTrailMatchTest {
                     }
                 }
                 val reader = async(pool) {
-                    List(40) { harness.controller.suggestedTitle() }
+                    val sessionId = checkNotNull(harness.controller.state.value.sessionId)
+                    List(40) { checkNotNull(harness.controller.suggestedTitleForSession(sessionId)) }
                 }
                 writer.join()
                 val titles = reader.await()

@@ -133,12 +133,6 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
         fixesFlow.emit(NumberedFix(emittedFixCount.incrementAndGet(), marked(fix)))
     }
 
-    /** Emits [fix] unless the buffer is full; a fix it could not take is not waited for. */
-    fun tryEmitFix(fix: LocationFix): Boolean = synchronized(emittedFixCount) {
-        val number = emittedFixCount.get() + 1
-        fixesFlow.tryEmit(NumberedFix(number, marked(fix))).also { emitted -> if (emitted) emittedFixCount.set(number) }
-    }
-
     /** Whether everything collecting [fixes] has finished handling every fix emitted while it did. */
     fun hasHandledEveryFix(): Boolean {
         val emitted = emittedFixCount.get()
