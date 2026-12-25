@@ -602,15 +602,6 @@ enum class TrailDraftRefusal {
 }
 
 /**
- * Result of saving a drawn trail into the hike library.
- */
-sealed interface TrailDraftSaveOutcome {
-    data class Saved(val hike: Hike) : TrailDraftSaveOutcome
-
-    data class Refused(val refusal: TrailDraftRefusal) : TrailDraftSaveOutcome
-}
-
-/**
  * A place *Search This Area* found near a drawing, stored with the draft so the pins come back
  * after the process is killed. Only what the maker shows and a save keeps is stored.
  */

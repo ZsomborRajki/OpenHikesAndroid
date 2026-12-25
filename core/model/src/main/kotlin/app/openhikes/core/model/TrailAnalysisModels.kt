@@ -213,8 +213,6 @@ data class TrailBreakdown<C : TrailCategory>(val shares: List<Share<C>>, val tot
     val surveyedFraction: Double
         get() = shares.sumOf { share -> if (share.category.isSurveyed) share.fraction else 0.0 }
 
-    fun metersFor(category: C): Double = shares.firstOrNull { it.category == category }?.meters ?: 0.0
-
     fun toStoredMeters(): Map<String, Double> = shares.associate { it.category.rawValue to it.meters }
 
     companion object {

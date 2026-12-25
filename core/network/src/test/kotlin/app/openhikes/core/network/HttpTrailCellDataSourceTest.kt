@@ -13,6 +13,7 @@ import app.openhikes.core.model.TrailCell
 import app.openhikes.core.model.TrailCellGrid
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.fromRaw
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
@@ -61,7 +62,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun fetchesDecodesCachesTrailsAndEmptyCellsWithoutSecondNetworkRequest() = runTest {
-        val populatedCell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val populatedCell = TrailCell(row = 550, column = 772)
         val emptyCell = TrailCell(row = populatedCell.row, column = populatedCell.column + 1)
         val populatedBytes = sampleTrailCellBytes()
         server.dispatcher = object : Dispatcher() {
@@ -89,7 +90,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun retiresArchiveOn410RefreshesManifestAndRetriesBatch() = runTest {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         val payload = sampleTrailCellBytes()
         val manifestFetches = AtomicInteger(0)
         val v1 = manifestWithTrails("trails-20261120-00", revision = 11)
@@ -118,7 +119,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun enforces429CooldownAndSaysWhatHoldsRequestsBackWhenPolicyBlocks() = runTest {
-        val cellA = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cellA = TrailCell(row = 550, column = 772)
         val cellB = TrailCell(row = cellA.row, column = cellA.column + 1)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
@@ -160,7 +161,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun cancellingFirstReaderKeepsCoalescedFetchAliveForSecondReader() {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         serveCell(sampleTrailCellBytes())
         val io = Lane()
         val firstLane = Lane()
@@ -190,7 +191,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun secondReaderAfterTheCancelledFirstReadersFetchEndedReadsTheCellFromDisk() {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         serveCell(sampleTrailCellBytes())
         val io = Lane()
         val firstLane = Lane()
@@ -217,7 +218,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun secondReaderThatMissedTheDiskBeforeTheWriteAndTheFetchAfterItEndedAsksTheServerNoMore() {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         serveCell(sampleTrailCellBytes())
         val io = Lane()
         val firstLane = Lane()
@@ -244,7 +245,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun sharedFetchWhoseScopeEndsDuringItsRequestKeepsNothingOnDisk() {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         val payload = sampleTrailCellBytes()
         val io = Lane()
         val readerLane = Lane()
@@ -266,7 +267,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun aCellThatDoesNotDecodeIsAnsweredUnavailableAndNeverKept() = runTest {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         serveCell(byteArrayOf(1, 2, 3))
         val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
 
@@ -287,7 +288,7 @@ class HttpTrailCellDataSourceTest {
     /** The missing cell is answered before the retired one has the manifest read again. */
     @Test
     fun aBatchThatMeetsARetiredArchiveHalfwayIsCompletedFromTheNewOne() = runTest {
-        val missing = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val missing = TrailCell(row = 550, column = 772)
         val retired = TrailCell(row = missing.row, column = missing.column + 1)
         val payload = sampleTrailCellBytes()
         val requested = mutableListOf<String>()
@@ -326,7 +327,7 @@ class HttpTrailCellDataSourceTest {
 
     @Test
     fun temporaryFilesAKilledProcessLeftAreGoneOnceTheCacheIsReadAgain() = runTest {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
+        val cell = TrailCell(row = 550, column = 772)
         val harness = createDataSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
         val leftAt = harness.clock.nowEpochMillis() - Duration.ofHours(2).toMillis()
         val kept = keptFile(cell).apply {

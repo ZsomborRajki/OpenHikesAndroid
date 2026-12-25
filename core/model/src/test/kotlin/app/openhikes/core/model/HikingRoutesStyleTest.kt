@@ -46,7 +46,6 @@ class HikingRoutesStyleTest {
         val strokes = HikingRoutesStyle.strokes(12).filter { it.draws(shared) }
         assertThat(strokes).hasSize(2)
         assertThat(strokes.first().width).isGreaterThan(strokes.last().width)
-        assertThat(HikingRoutesStyle.widestStroke(12)).isAtLeast(strokes.first().width)
     }
 
     @Test

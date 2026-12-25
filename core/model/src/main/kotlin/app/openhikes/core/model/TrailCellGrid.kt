@@ -37,11 +37,6 @@ object TrailCellGrid {
     private const val NAME_PREFIX = "trails$GENERATION"
     private const val NAME_PARTS = 3
 
-    fun cellContaining(coordinate: GeoCoordinate): TrailCell = TrailCell(
-        row = rowOfLatitude(coordinate.latitude),
-        column = wrapColumn(unwrappedColumn(coordinate.longitude))
-    )
-
     fun bounds(cell: TrailCell): TrailCellBounds {
         val step = 1.0 / CELLS_PER_DEGREE.toDouble()
         val south = cell.row * step - QUARTER_TURN_DEGREES
@@ -52,32 +47,6 @@ object TrailCellGrid {
             north = south + step,
             east = west + step
         )
-    }
-
-    fun cellsCovering(box: CuratedTrailBoundingBox): List<TrailCell> {
-        val valid = box.south.isFinite() &&
-            box.west.isFinite() &&
-            box.north.isFinite() &&
-            box.east.isFinite() &&
-            box.south <= box.north &&
-            box.west <= box.east
-        if (!valid) return emptyList()
-        val startRow = rowOfLatitude(box.south)
-        val endRow = rowOfLatitude(box.north)
-        val firstCol = unwrappedColumn(box.west)
-        val lastCol = unwrappedColumn(box.east)
-        val columns = if (lastCol - firstCol < COLUMN_COUNT) {
-            (firstCol..lastCol).map(::wrapColumn)
-        } else {
-            (0 until COLUMN_COUNT).toList()
-        }
-        val result = ArrayList<TrailCell>((endRow - startRow + 1) * columns.size)
-        for (row in startRow..endRow) {
-            for (column in columns) {
-                result.add(TrailCell(row = row, column = column))
-            }
-        }
-        return result
     }
 
     /**

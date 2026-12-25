@@ -11,9 +11,6 @@ data class EndWalkForRecordingPromptState(
     val isRefused: Boolean = false,
     val inFlightWalks: Set<AskedWalkKey> = emptySet()
 ) {
-    val isShowingDialog: Boolean
-        get() = askedWalk != null && (isAsking || isRefused)
-
     fun isStillAskedFor(currentWalk: AskedWalkKey?): Boolean = askedWalk != null && askedWalk == currentWalk
 
     fun openAsk(walk: AskedWalkKey, trailTitle: String): EndWalkForRecordingPromptState {

@@ -33,6 +33,7 @@ import app.openhikes.core.testing.FakeCommonsPhotoRefetchSource
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.isOwn
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream

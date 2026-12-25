@@ -6,6 +6,7 @@ import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.time.Instant

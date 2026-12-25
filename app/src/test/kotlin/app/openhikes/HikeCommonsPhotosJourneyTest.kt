@@ -18,6 +18,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.isOwn
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application

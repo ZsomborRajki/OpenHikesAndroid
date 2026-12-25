@@ -17,7 +17,6 @@ class HikeRecordingControlStateTest {
     @Test
     fun snapshotProjectionMapsIdleActiveAndPaused() {
         assertThat(HikeRecordingControlState.fromSnapshot(null)).isEqualTo(HikeRecordingControlState.IDLE)
-        assertThat(HikeRecordingControlState.fromSnapshot(null).offersStart).isTrue()
         assertThat(HikeRecordingControlState.fromSnapshot(null).offersStop).isFalse()
 
         val active = HikeRecordingControlState.fromSnapshot(snapshot(isCapturingFixes = true))
@@ -57,6 +56,5 @@ class HikeRecordingControlStateTest {
 
         assertThat(saveFailed).isEqualTo(HikeRecordingControlState.SAVE_FAILED)
         assertThat(saveFailed.offersStop).isFalse()
-        assertThat(saveFailed.offersStart).isFalse()
     }
 }

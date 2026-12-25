@@ -36,21 +36,6 @@ sealed interface GpxParseResult<out T> {
 object GpxParser {
     private const val MINIMUM_LINE_POINTS = 2
 
-    fun parseSingle(
-        bytes: ByteArray,
-        limits: GpxImportLimits = GpxImportLimits(),
-        nowEpochMillis: Long = Long.MAX_VALUE
-    ): GpxParseResult<GpxTrack> = when (val result = parseAll(bytes, limits, nowEpochMillis)) {
-        is GpxParseResult.Failure -> result
-        is GpxParseResult.Success -> {
-            if (result.value.size == 1) {
-                GpxParseResult.Success(result.value.first())
-            } else {
-                GpxParseResult.Failure(GpxImportFailure.MULTIPLE_TRACKS)
-            }
-        }
-    }
-
     /**
      * Every track of the file, each with the places and photo markers one import of all of them
      * keeps. See [parseContents] for the file before any cap is spent.

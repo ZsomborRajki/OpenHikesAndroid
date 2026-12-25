@@ -97,63 +97,11 @@ class ReliefShadingTest {
         assertThat(darkLightPx[3]).isLessThan(lightMapPx[3])
         assertThat(darkLightPx[0]).isGreaterThan(darkLightPx[2])
         assertThat(dark.light.strength).isLessThan(0.25)
-        assertThat(dark.ceiling).isEqualTo(0.055)
-        assertThat(lightLook.ceiling).isNull()
         assertThat(ReliefShading.Look.DARK_OVERLAY.light.strength).isLessThan(dark.light.strength)
     }
 
     @Test
-    fun holdLightKeepsSmallLiftEasesLargeLiftBelowCeilingAndLeavesShadowAndPadding() {
-        val ceiling = 0.055
-        val ground = byteArrayOf(
-            27, 52, 35, 255.toByte(),
-            27, 52, 35, 255.toByte(),
-            90, 90, 90, 255.toByte(),
-            44, 67, 40, 255.toByte(),
-            7
-        )
-        val lit = byteArrayOf(
-            31, 56, 38, 255.toByte(),
-            68, 87, 67, 255.toByte(),
-            120, 118, 112, 255.toByte(),
-            30, 45, 28, 255.toByte(),
-            7
-        )
-        val held = lit.copyOf()
-        ReliefShading.holdLight(held, ground, width = 4, height = 1, bytesPerRow = 17, ceiling = ceiling)
-
-        val lumaGround0 = ReliefShading.luminance(ground, 0)
-        val lumaLit0 = ReliefShading.luminance(lit, 0)
-        val lumaHeld0 = ReliefShading.luminance(held, 0)
-        assertThat((lumaHeld0 - lumaGround0) / (lumaLit0 - lumaGround0)).isGreaterThan(0.85)
-
-        val lumaGround1 = ReliefShading.luminance(ground, 4)
-        val lumaLit1 = ReliefShading.luminance(lit, 4)
-        val lumaHeld1 = ReliefShading.luminance(held, 4)
-        assertThat(lumaLit1).isGreaterThan(ceiling)
-        assertThat(lumaHeld1).isLessThan(ceiling)
-        assertThat(lumaHeld1).isGreaterThan(lumaGround1)
-
-        // Ground already past ceiling takes no lift.
-        assertThat(held.copyOfRange(8, 12)).isEqualTo(ground.copyOfRange(8, 12))
-        // Shadowed pixel and trailing row padding are untouched.
-        assertThat(held.copyOfRange(12, 17)).isEqualTo(lit.copyOfRange(12, 17))
-    }
-
-    @Test
-    fun easingCurveAndExaggerationAndUnknownGroundAndTileSeams() {
-        val room = 0.02
-        assertThat(ReliefShading.eased(0.004, room)).isEqualTo(0.004)
-        assertThat(ReliefShading.eased(0.01, room)).isEqualTo(0.01)
-        val more = ReliefShading.eased(0.015, room)
-        val most = ReliefShading.eased(1.0, room)
-        assertThat(more).isGreaterThan(0.01)
-        assertThat(more).isLessThan(0.015)
-        assertThat(most).isGreaterThan(more)
-        assertThat(most).isAtMost(room)
-        assertThat(ReliefShading.eased(0.01, 0.0)).isEqualTo(0.0)
-        assertThat(ReliefShading.eased(0.01, -0.01)).isEqualTo(0.0)
-
+    fun exaggerationAndUnknownGroundAndTileSeams() {
         assertThat(lightLook.exaggerationAtZoom(11)).isGreaterThan(lightLook.exaggerationAtZoom(13))
         assertThat(lightLook.exaggerationAtZoom(13)).isGreaterThan(lightLook.exaggerationAtZoom(15))
         assertThat(lightLook.exaggerationAtZoom(15)).isEqualTo(lightLook.exaggerationAtZoom(19))

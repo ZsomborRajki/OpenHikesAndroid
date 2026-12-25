@@ -40,9 +40,6 @@ class WeatherAlertWatch {
     private val entries = LinkedHashMap<String, Entry>()
     private var observations = 0L
 
-    val hasAnnounced: Boolean
-        get() = entries.values.any { it.settled.isInterrupting() }
-
     /**
      * Records the alerts under [passId] and returns the newly reportable severe ones worst-first.
      */
@@ -84,14 +81,6 @@ class WeatherAlertWatch {
                 remembered.setValue(entry.copy(settled = entry.fallback, pendingPass = null, fallback = null))
             }
         }
-    }
-
-    /**
-     * Returns severe alerts not yet announced, ordered worst-first, without mutating state.
-     */
-    fun unannounced(alerts: WeatherAlerts): List<WeatherAlertSummary> {
-        val counted = observations
-        return observe(alerts, passId = null, into = LinkedHashMap(entries)).also { observations = counted }
     }
 
     private fun observe(

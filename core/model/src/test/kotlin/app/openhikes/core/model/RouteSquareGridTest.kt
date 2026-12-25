@@ -45,7 +45,6 @@ class RouteSquareGridTest {
             val side = 1 shl level.archiveZoom
             assertThat(side).isAtLeast(maxOf(level.rowCount, level.columnCount))
             assertThat(side / 2).isLessThan(maxOf(level.rowCount, level.columnCount))
-            assertThat(RouteSquareLevel.forArchiveZoom(level.archiveZoom)).isEqualTo(level)
         }
     }
 

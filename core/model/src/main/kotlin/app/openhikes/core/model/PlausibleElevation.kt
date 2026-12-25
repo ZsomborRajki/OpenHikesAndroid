@@ -66,24 +66,6 @@ object PlausibleElevation {
         return result
     }
 
-    /**
-     * Returns [route] with isolated elevation spikes cleared to `null`, analyzing one walked piece at a time.
-     */
-    fun despiked(route: List<RouteCoordinate>): List<RouteCoordinate> {
-        if (route.isEmpty()) return route
-        val mutable = route.toMutableList()
-        val runs = route.toTrailRuns()
-        for (piece in runs.pieces) {
-            val slice = route.subList(piece.first, piece.last + 1)
-                .map { it.coordinate to it.elevationMeters }
-            for (offset in spikes(slice)) {
-                val index = piece.first + offset
-                mutable[index] = mutable[index].copy(elevationMeters = null)
-            }
-        }
-        return mutable
-    }
-
     private fun segmentDistance(samples: List<Pair<GeoCoordinate, Double?>>, startIndex: Int, endIndex: Int): Double {
         var total = 0.0
         for (i in startIndex until endIndex) {

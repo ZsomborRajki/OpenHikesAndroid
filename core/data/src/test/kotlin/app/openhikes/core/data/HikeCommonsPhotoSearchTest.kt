@@ -17,6 +17,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.isOwn
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.util.UUID

@@ -32,12 +32,6 @@ class ElevationSquareFile(override val rows: Int, override val columns: Int, ove
         return if (raw == UNKNOWN) null else raw.toDouble()
     }
 
-    /**
-     * Whether every post in this square sits at 0 m sea level.
-     */
-    val isSeaLevel: Boolean
-        get() = heights.all { it == SEA_LEVEL }
-
     fun encode(): ByteArray = PackedEnvelope.encode(
         magic = MAGIC,
         version = FORMAT_VERSION,
@@ -76,7 +70,6 @@ class ElevationSquareFile(override val rows: Int, override val columns: Int, ove
     companion object {
         const val FORMAT_VERSION = 1
         const val UNKNOWN: Short = Short.MIN_VALUE
-        private const val SEA_LEVEL: Short = 0
         private const val PLANE_COUNT = 2
         private const val BYTE_BITS = 8
         private const val BYTE_MASK = 0xFF

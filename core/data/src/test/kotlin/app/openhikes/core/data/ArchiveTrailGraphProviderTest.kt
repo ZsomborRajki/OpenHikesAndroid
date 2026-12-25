@@ -25,6 +25,8 @@ import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailSurface
 import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquareReadResult
+import app.openhikes.core.testing.metersFor
+import app.openhikes.core.testing.parseSingle
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale

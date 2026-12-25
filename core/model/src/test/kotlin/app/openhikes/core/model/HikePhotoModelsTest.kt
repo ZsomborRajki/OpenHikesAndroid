@@ -7,7 +7,7 @@ class HikePhotoModelsTest {
     private val hikeId = HikeId("hike-1")
 
     @Test
-    fun orderedPhotosSortChronologicallyWithIdTieBreakAndSupportNextAfterDelete() {
+    fun orderedPhotosSortChronologicallyWithIdTieBreak() {
         val late = HikePhoto(id = "p-late", hikeId = hikeId, capturedAtEpochMillis = 3_000L)
         val tieB = HikePhoto(id = "p-b", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
         val tieA = HikePhoto(id = "p-a", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
@@ -16,10 +16,6 @@ class HikePhotoModelsTest {
 
         assertThat(ordered.photos.map { it.id }).containsExactly("p-a", "p-b", "p-late").inOrder()
         assertThat(ordered.indexOf("p-b")).isEqualTo(1)
-        assertThat(ordered.nextIdAfterDeleting("p-a")).isEqualTo("p-b")
-        assertThat(ordered.nextIdAfterDeleting("p-b")).isEqualTo("p-late")
-        assertThat(ordered.nextIdAfterDeleting("p-late")).isEqualTo("p-b")
-        assertThat(OrderedHikePhotos.from(listOf(tieA)).nextIdAfterDeleting("p-a")).isNull()
     }
 
     @Test
@@ -49,23 +45,10 @@ class HikePhotoModelsTest {
     @Test
     fun photoFlagsAndEvidenceMatchContracts() {
         val own = HikePhoto(id = "own", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
-        val commons = HikePhoto(
-            id = "commons",
-            hikeId = hikeId,
-            capturedAtEpochMillis = 2_000L,
-            importedAuthorName = "Jane Doe",
-            license = HikePhotoLicense(
-                name = "CC BY-SA 4.0",
-                url = "https://creativecommons.org/licenses/by-sa/4.0/",
-                sourceUrl = "https://commons.wikimedia.org/wiki/File:Trail.jpg"
-            )
-        )
         val placeOnly = HikePhoto(id = "gpx", hikeId = hikeId, capturedAtEpochMillis = 3_000L, isPlaceOnly = true)
 
-        assertThat(own.isOwn).isTrue()
         assertThat(own.fileName).isEqualTo("own.jpeg")
         assertThat(own.thumbnailFileName).isEqualTo("own.jpeg")
-        assertThat(commons.isOwn).isFalse()
         assertThat(placeOnly.recordsPlaceOnly).isTrue()
         assertThat(PhotoMatchEvidence.fromStoredId("timeAndPlace")).isEqualTo(PhotoMatchEvidence.TIME_AND_PLACE)
         assertThat(PhotoMatchEvidence.fromStoredId("unknown")).isNull()

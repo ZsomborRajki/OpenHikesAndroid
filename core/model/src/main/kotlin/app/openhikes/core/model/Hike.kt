@@ -201,8 +201,7 @@ data class HikeLocalState(
     val climbMeters: Double? = null,
     val descentMeters: Double? = null,
     val elevationRouteRevision: String? = null,
-    val ownsRecordingDraft: Boolean = false,
-    val autoSavedTileKeys: List<String> = emptyList()
+    val ownsRecordingDraft: Boolean = false
 ) {
     val verticalMeters: Double?
         get() = if (climbMeters != null && descentMeters != null) climbMeters + descentMeters else null

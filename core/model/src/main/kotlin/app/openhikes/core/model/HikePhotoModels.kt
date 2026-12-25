@@ -56,9 +56,6 @@ data class HikePhoto(
     val recordsPlaceOnly: Boolean
         get() = isPlaceOnly
 
-    val isOwn: Boolean
-        get() = importedFromListingId == null && license == null
-
     val fileName: String
         get() = "$id.$pathExtension"
 
@@ -98,15 +95,6 @@ class OrderedHikePhotos private constructor(val photos: List<HikePhoto>) {
     fun photo(photoId: String): HikePhoto? = indicesById[photoId]?.let { photos[it] }
 
     fun photosOfPlace(placeId: String): List<HikePhoto> = photos.filter { it.placeId == placeId }
-
-    fun nextIdAfterDeleting(photoId: String): String? {
-        val index = indicesById[photoId] ?: return null
-        return when {
-            photos.size <= 1 -> null
-            index + 1 < photos.size -> photos[index + 1].id
-            else -> photos[index - 1].id
-        }
-    }
 
     companion object {
         val Empty = OrderedHikePhotos(emptyList())

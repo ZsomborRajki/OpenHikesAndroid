@@ -291,15 +291,6 @@ suspend fun RouteElevationSource.samplesOf(route: List<RouteCoordinate>): RouteH
 }
 
 /**
- * Returns [route] filled with interpolated DEM heights, or [route] unchanged when heights cannot
- * be read completely.
- */
-suspend fun RouteElevationSource.fillRoute(route: List<RouteCoordinate>): List<RouteCoordinate> {
-    val samples = samplesOf(route) ?: return route
-    return samples.interpolating(route)
-}
-
-/**
  * Pure predicates deciding whether a library hike qualifies for one-time DEM elevation enrichment.
  *
  * A hike with even a single finite elevation reading is left untouched so measured GPS/barometer

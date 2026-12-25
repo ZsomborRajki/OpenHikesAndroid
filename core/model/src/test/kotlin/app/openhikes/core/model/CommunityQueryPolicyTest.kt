@@ -5,7 +5,7 @@ import org.junit.Test
 
 class CommunityQueryPolicyTest {
     @Test
-    fun clampsMinimumRadiusRefusesOverCeilingAndOffersAfterMoveOrZoom() {
+    fun clampsMinimumRadiusRefusesOverCeiling() {
         val tight = CommunityMapRegion(
             center = GeoCoordinate(47.65, 13.0),
             latitudeDelta = 0.02,
@@ -31,16 +31,5 @@ class CommunityQueryPolicyTest {
         )
         val wideArea = CommunityQueryPolicy.searchArea(wideRegion)!!
         assertThat(CommunityQueryPolicy.resultLimit(wideArea)).isEqualTo(CommunityQueryPolicy.WIDE_RESULT_LIMIT)
-
-        val smallMove = tight.copy(center = GeoCoordinate(47.655, 13.0))
-        assertThat(CommunityQueryPolicy.shouldOfferSearch(smallMove, area)).isFalse()
-
-        val bigMove = tight.copy(center = GeoCoordinate(47.72, 13.0))
-        assertThat(CommunityQueryPolicy.shouldOfferSearch(bigMove, area)).isTrue()
-
-        assertThat(CommunityQueryPolicy.onBrowseOpened(tight, searchedArea = area))
-            .isEqualTo(CommunityQueryAction.Stay)
-        assertThat(CommunityQueryPolicy.onBrowseOpened(tight, searchedArea = null))
-            .isEqualTo(CommunityQueryAction.Fetch(area))
     }
 }

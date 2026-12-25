@@ -119,8 +119,6 @@ sealed interface TilePreviewSource {
             .replace("{z}", tile.z.toString())
             .replace("{x}", tile.x.toString())
             .replace("{y}", tile.y.toString())
-
-        fun cacheKeyFor(tile: TilePreviewTile): String = "${styleId}_${tile.z}_${tile.x}_${tile.y}"
     }
 
     companion object {

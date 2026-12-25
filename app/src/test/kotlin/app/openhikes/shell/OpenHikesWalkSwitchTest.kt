@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.JOURNEY_WAIT_MILLIS
-import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -52,6 +51,7 @@ import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.di.CoreModule
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import com.google.common.truth.Truth.assertThat
@@ -344,7 +344,7 @@ class OpenHikesWalkSwitchTest {
         hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(launchConfig),
-        defaultDispatcher = DefaultOpenHikesDispatchers().default,
+        defaultDispatcher = CoreModule.provideDefaultDispatcher(),
         appReviewPrompt = FakeAppReviewPrompt()
     )
 }

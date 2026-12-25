@@ -112,10 +112,6 @@ class HikeListSortTest {
         }
         assertThat(HikeListOrder.arrange(hikes, activeHikeId = null, sort = HikeListSort.HILLIEST).map { it.title })
             .containsExactly("Long", "Middling", "Short").inOrder()
-        assertThat(HikeListOrder.hikesForElevationValidation(hikes, HikeListSort.NEWEST)).isEmpty()
-        assertThat(HikeListOrder.hikesForElevationValidation(hikes, HikeListSort.LONGEST)).isEmpty()
-        assertThat(HikeListOrder.hikesForElevationValidation(hikes, HikeListSort.HILLIEST))
-            .containsExactlyElementsIn(hikes.map { it.id }).inOrder()
     }
 
     @Test

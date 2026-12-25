@@ -11,6 +11,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream

@@ -166,12 +166,6 @@ object HikeListOrder {
         mutable.add(clampedTo, moved)
         return mutable
     }
-
-    /**
-     * Returns hike IDs whose cached elevation figures must be validated for [sort].
-     */
-    fun hikesForElevationValidation(hikes: List<HikeSummary>, sort: HikeListSort): List<HikeId> =
-        if (sort.needsElevation) hikes.map { it.id } else emptyList()
 }
 
 /**

@@ -20,6 +20,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import kotlin.math.abs

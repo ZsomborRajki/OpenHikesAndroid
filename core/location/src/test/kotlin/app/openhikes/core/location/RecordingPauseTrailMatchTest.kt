@@ -620,7 +620,7 @@ private class SquareFakeTrailGraphProvider(
         for (region in regions) {
             cachedRegionsConsulted.add(region)
             val cached = cachedByRegion[region]
-            if (cached != null) combined = combined.merging(cached)
+            if (cached != null) combined = TrailGraph.merge(listOf(combined, cached))
         }
         return if (combined.isEmpty) null else combined
     }

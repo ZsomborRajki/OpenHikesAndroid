@@ -77,11 +77,6 @@ data class HikeHealthSession(
     val elevationGainMeters: Double?,
     val route: List<HealthRoutePoint>
 ) {
-    /** The session's exercise time: its span with every pause left out. */
-    val activeMillis: Long
-        get() = (endedAtEpochMillis - startedAtEpochMillis) -
-            pauses.sumOf { it.endEpochMillis - it.startEpochMillis }
-
     companion object {
         const val MINIMUM_PAUSE_MILLIS = 1_000L
 

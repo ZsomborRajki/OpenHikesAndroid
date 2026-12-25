@@ -30,7 +30,6 @@ import kotlinx.serialization.json.jsonObject
 /**
  * Approved Wikimedia Commons photograph metadata returned by `prop=imageinfo`.
  */
-data class CommonsFileInfo(val pageId: Int, val thumbnailUrl: String, val credit: CommonsPhotoCredit)
 
 /**
  * Batched `prop=imageinfo` response preserving every answered page ID (including rejected pages)
@@ -312,13 +311,6 @@ object CommonsPhotoQuery {
         return CommonsImageInfoResult(files = files, answeredPageIds = answered)
     }
 
-    fun decodeFiles(bytes: ByteArray): List<CommonsFileInfo> {
-        val root = parseCheckedRoot(bytes)
-        val query = root["query"] as? JsonObject
-        val pages = query?.get("pages") as? JsonArray
-        return pages?.mapNotNull(::parsePage).orEmpty()
-    }
-
     /**
      * What an answer to [imageInfoUrl] for one file name says about it, or `null` when it says
      * nothing usable this time (no page, or a thumbnail Commons failed to make just now).
@@ -393,19 +385,6 @@ object CommonsPhotoQuery {
                 coordinate = GeoCoordinate(latitude = lat, longitude = lon),
                 title = obj["title"]?.asStringOrNull()
             )
-        } else {
-            null
-        }
-    }
-
-    private fun parsePage(element: JsonElement): CommonsFileInfo? {
-        val page = element as? JsonObject
-        val pageId = page?.get("pageid")?.asIntOrNull()
-        val imageInfo = (page?.get("imageinfo") as? JsonArray)?.firstOrNull() as? JsonObject
-        return if (pageId != null && imageInfo != null) {
-            parsePhotoFile(pageId, imageInfo)?.let { file ->
-                CommonsFileInfo(pageId = file.pageId, thumbnailUrl = file.thumbnailUrl, credit = file.credit)
-            }
         } else {
             null
         }

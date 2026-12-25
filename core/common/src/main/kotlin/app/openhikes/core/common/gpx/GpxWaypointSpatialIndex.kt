@@ -1,7 +1,6 @@
 package app.openhikes.core.common.gpx
 
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.toTrailRuns
@@ -26,17 +25,6 @@ internal object GpxWaypointSpatialIndex {
     private const val MOST_CELLS_PER_PIECE = 16
     private const val LOW_32_BITS_MASK = 0xFFFF_FFFFL
     private const val LATITUDE_MARGIN = WAYPOINT_THRESHOLD_METERS / METERS_PER_DEGREE
-
-    fun assignPlaces(
-        places: List<GpxWaypoint>,
-        routes: List<List<RouteCoordinate>>,
-        maxPlaces: Int
-    ): List<List<GpxWaypoint>> = assignByCoordinate(
-        items = places,
-        routes = routes,
-        maxItems = maxPlaces,
-        coordinateOf = { it.coordinate }
-    )
 
     fun <T> assignByCoordinate(
         items: List<T>,

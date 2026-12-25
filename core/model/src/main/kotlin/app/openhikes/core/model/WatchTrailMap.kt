@@ -235,9 +235,6 @@ data class WatchMapBlock(val squares: List<TileAddress>) {
         /** Squares along a block's side. */
         const val SIDE = 4
 
-        /** Most squares in one block, and so in one request. */
-        const val MAX_SQUARES = SIDE * SIDE
-
         /** The rim drawn around a block and cut away, in map units: wider than most half names. */
         const val MARGIN_UNITS = 64
 

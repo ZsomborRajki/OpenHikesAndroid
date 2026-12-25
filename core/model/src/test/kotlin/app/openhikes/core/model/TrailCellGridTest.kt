@@ -5,9 +5,8 @@ import org.junit.Test
 
 class TrailCellGridTest {
     @Test
-    fun cellContainingAndRecordNameRoundTrip() {
-        val cell = TrailCellGrid.cellContaining(GeoCoordinate(latitude = 47.668, longitude = 13.025))
-        assertThat(cell).isEqualTo(TrailCell(row = 550, column = 772))
+    fun recordNameRoundTrip() {
+        val cell = TrailCell(row = 550, column = 772)
         val name = TrailCellGrid.recordName(cell)
         assertThat(name).isEqualTo("trails1_550_772")
         assertThat(TrailCellGrid.cellNamed(name)).isEqualTo(cell)
@@ -18,11 +17,10 @@ class TrailCellGridTest {
     @Test
     fun cellsReachingExpandsAcrossCellNeighborsAndWrapsAntimeridian() {
         val box = CuratedTrailBoundingBox(south = 47.65, west = 13.01, north = 47.68, east = 13.04)
-        val covering = TrailCellGrid.cellsCovering(box)
+        val center = TrailCell(row = 550, column = 772)
         val reaching = TrailCellGrid.cellsReaching(box)
-        assertThat(covering).hasSize(1)
-        assertThat(reaching.size).isGreaterThan(covering.size)
-        assertThat(reaching).containsAtLeastElementsIn(covering)
+        assertThat(reaching.size).isGreaterThan(1)
+        assertThat(reaching).contains(center)
 
         val antimeridianBox = CuratedTrailBoundingBox(south = -17.0, west = 179.9, north = -16.9, east = 180.0)
         val wrapped = TrailCellGrid.cellsReaching(antimeridianBox)

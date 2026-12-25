@@ -38,8 +38,6 @@ object CommunityQueryPolicy {
     const val WIDE_THRESHOLD_METERS = 40_000.0
     const val RESULT_LIMIT = 25
     const val WIDE_RESULT_LIMIT = 50
-    const val RECENTER_FRACTION = 0.5
-    const val ZOOM_FACTOR = 2.0
     const val TITLE_SEARCH_MIN_RADIUS_METERS = 25_000.0
     const val TITLE_SEARCH_MAX_RADIUS_METERS = 50_000.0
 
@@ -79,21 +77,6 @@ object CommunityQueryPolicy {
 
     fun resultLimit(area: CommunitySearchArea): Int =
         if (area.radiusMeters > WIDE_THRESHOLD_METERS) WIDE_RESULT_LIMIT else RESULT_LIMIT
-
-    fun shouldOfferSearch(currentRegion: CommunityMapRegion, searchedArea: CommunitySearchArea?): Boolean {
-        val currentArea = searchArea(currentRegion)
-        return when {
-            currentArea == null -> false
-            searchedArea == null -> true
-            else -> {
-                val movedMeters = RouteGeometry.distanceMeters(searchedArea.center, currentArea.center)
-                val movedFarEnough = movedMeters >= searchedArea.radiusMeters * RECENTER_FRACTION
-                val zoomedOut = currentArea.radiusMeters >= searchedArea.radiusMeters * ZOOM_FACTOR
-                val zoomedIn = searchedArea.radiusMeters >= currentArea.radiusMeters * ZOOM_FACTOR
-                movedFarEnough || zoomedOut || zoomedIn
-            }
-        }
-    }
 
     fun onBrowseOpened(currentRegion: CommunityMapRegion, searchedArea: CommunitySearchArea?): CommunityQueryAction =
         if (searchedArea != null) {

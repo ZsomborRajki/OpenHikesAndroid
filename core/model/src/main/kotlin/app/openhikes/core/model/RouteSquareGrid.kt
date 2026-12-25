@@ -79,8 +79,6 @@ enum class RouteSquareLevel(
 
         /** The level drawn at slippy [zoom], or `null` shallower than [MINIMUM_ZOOM]. */
         fun forZoom(zoom: Int): RouteSquareLevel? = entries.lastOrNull { it.firstZoom <= zoom }
-
-        fun forArchiveZoom(zoom: Int): RouteSquareLevel? = entries.firstOrNull { it.archiveZoom == zoom }
     }
 }
 

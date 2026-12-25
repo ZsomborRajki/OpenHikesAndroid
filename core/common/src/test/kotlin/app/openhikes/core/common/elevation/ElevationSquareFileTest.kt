@@ -25,7 +25,6 @@ class ElevationSquareFileTest {
         val decoded = ElevationSquareFile.decode(encoded)
 
         assertThat(decoded).isEqualTo(original)
-        assertThat(decoded.isSeaLevel).isFalse()
         assertThat(decoded.heightAt(0)).isEqualTo(0.0)
         assertThat(decoded.heightAt(1)).isNull()
         assertThat(decoded.heightAt(2)).isEqualTo(Short.MAX_VALUE.toDouble())
@@ -35,9 +34,7 @@ class ElevationSquareFileTest {
     @Test
     fun detectsSeaLevelSquareAndRejectsCorruptOrMismatchedEnvelopes() {
         val sea = ElevationSquareFile(rows = 4, columns = 4, heights = ShortArray(16))
-        assertThat(sea.isSeaLevel).isTrue()
         val encoded = sea.encode()
-        assertThat(ElevationSquareFile.decode(encoded).isSeaLevel).isTrue()
 
         val wrongMagic = encoded.copyOf().apply { this[0] = 'X'.code.toByte() }
         assertThrows(PackedFileException.WrongFormat::class.java) {

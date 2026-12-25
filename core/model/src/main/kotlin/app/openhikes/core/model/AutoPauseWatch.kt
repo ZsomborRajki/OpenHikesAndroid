@@ -126,20 +126,6 @@ class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
         movedSinceFix = false
     }
 
-    fun resumeStop(place: Fix): Boolean {
-        val valid = place.horizontalAccuracyMeters.isFinite() &&
-            place.horizontalAccuracyMeters > 0.0 &&
-            place.horizontalAccuracyMeters <= policy.maximumFixAccuracyMeters &&
-            place.latitude.isFinite() &&
-            place.longitude.isFinite()
-        if (!valid) return false
-        reset()
-        lastObservedAtMillis = place.timestampEpochMillis
-        lastPlacedAtMillis = place.timestampEpochMillis
-        state = State.Stopped(Stop(place = place))
-        return true
-    }
-
     fun observe(fix: Fix): Event? {
         val prevObserved = lastObservedAtMillis
         val valid = fix.horizontalAccuracyMeters.isFinite() &&

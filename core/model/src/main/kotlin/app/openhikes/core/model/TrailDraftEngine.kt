@@ -14,7 +14,7 @@ class TrailDraftEngine {
     private var _travelMode: TrailTravelMode = TrailTravelMode.HIKING
     private var _startIsOpen: Boolean = false
     private var _returnsToStart: Boolean = false
-    private var _distancesAlongLine: List<Double> = emptyList()
+    private var waypointDistances: List<Double> = emptyList()
     private var _slots: List<TrailStopSlot> = TrailStopSlot.rows(emptyList(), startIsOpen = false)
     private var _drag: TrailWaypointDrag? = null
     private var _places: List<TrailPoint> = emptyList()
@@ -58,8 +58,6 @@ class TrailDraftEngine {
     /** Whether the route could go back to its start and does not yet. */
     val offersReturnToStart: Boolean
         get() = !_returnsToStart && _waypoints.size >= FEWEST_POINTS_IN_A_LOOP
-    val distancesAlongLine: List<Double>
-        get() = _distancesAlongLine
     val slots: List<TrailStopSlot>
         get() = _slots
     val drag: TrailWaypointDrag?
@@ -77,7 +75,7 @@ class TrailDraftEngine {
         get() = _legs.mapNotNull { heldWays[it.id]?.way ?: choices[it.ends] }
 
     val distanceMeters: Double
-        get() = _distancesAlongLine.lastOrNull() ?: 0.0
+        get() = waypointDistances.lastOrNull() ?: 0.0
 
     val canBeSaved: Boolean
         get() = _slots.none { it.waypointIndex == null }
@@ -130,7 +128,7 @@ class TrailDraftEngine {
         TrailStopRole.of(index, _waypoints.size, _returnsToStart)
     }
 
-    fun distanceAlongLineToWaypointAt(index: Int): Double = _distancesAlongLine.getOrElse(index) { 0.0 }
+    fun distanceAlongLineToWaypointAt(index: Int): Double = waypointDistances.getOrElse(index) { 0.0 }
 
     fun legArrivingAtWaypointAt(index: Int): TrailLeg? = if (index > 0) _legs.getOrNull(index - 1) else null
 
@@ -715,7 +713,7 @@ class TrailDraftEngine {
     private fun publish(rebuilt: List<TrailLeg>) {
         memo.rememberAll(rebuilt)
         _legs = rebuilt
-        _distancesAlongLine = computeDistances(rebuilt, _waypoints.size)
+        waypointDistances = computeDistances(rebuilt, _waypoints.size)
     }
 
     private fun computeDistances(legs: List<TrailLeg>, pointCount: Int): List<Double> {

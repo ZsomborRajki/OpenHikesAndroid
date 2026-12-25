@@ -59,18 +59,6 @@ data class TrailGraph(val nodes: List<TrailGraphNode> = emptyList(), val edges: 
         get() = nodes.isEmpty() || edges.isEmpty()
 
     /**
-     * Merges [other] into this graph deduplicating nodes and edges by identity, preferring [other].
-     */
-    fun merging(other: TrailGraph): TrailGraph = when {
-        other.isEmpty -> this
-        isEmpty -> other
-        else -> Builder().apply {
-            add(this@TrailGraph)
-            add(other)
-        }.build()
-    }
-
-    /**
      * Single-pass accumulator merging multiple [TrailGraph]s with one deduplication pass and sort.
      */
     class Builder {

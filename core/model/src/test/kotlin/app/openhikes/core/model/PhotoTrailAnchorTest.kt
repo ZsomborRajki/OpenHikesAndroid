@@ -33,11 +33,9 @@ class PhotoTrailAnchorTest {
     }
 
     @Test
-    fun scrubbedZeroLeavesPhotoUnanchoredWhilePlaceFallsBackToTrailhead() {
+    fun scrubbedZeroLeavesPhotoUnanchored() {
         assertThat(PhotoTrailAnchor.coordinate(profile, live = null, scrubbedMeters = 0.0)).isNull()
         assertThat(PhotoTrailAnchor.coordinate(profile, live = null, scrubbedMeters = null)).isNull()
-        assertThat(PhotoTrailAnchor.placeCoordinate(profile, live = null, scrubbedMeters = 0.0)).isEqualTo(start)
-        assertThat(PhotoTrailAnchor.placeCoordinate(profile, live = null, scrubbedMeters = null)).isEqualTo(start)
 
         val scrubbed = PhotoTrailAnchor.coordinate(profile, live = null, scrubbedMeters = 100.0)
         assertThat(scrubbed).isNotNull()

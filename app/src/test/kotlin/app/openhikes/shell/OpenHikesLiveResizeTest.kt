@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
-import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -54,6 +53,7 @@ import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.SettingsCategoryRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.di.CoreModule
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.feature.settings.SettingsCategoryScreen
@@ -175,7 +175,7 @@ class OpenHikesLiveResizeTest {
         hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(launchConfig),
-        defaultDispatcher = DefaultOpenHikesDispatchers().default,
+        defaultDispatcher = CoreModule.provideDefaultDispatcher(),
         appReviewPrompt = FakeAppReviewPrompt()
     )
 

@@ -28,15 +28,6 @@ object PhotoTrailAnchor {
     }
 
     /**
-     * Resolves an initial coordinate for adding a place on a saved hike detail screen. Unlike
-     * [coordinate], an untouched `0` placeholder falls back to the trailhead because a place always
-     * needs a coordinate.
-     */
-    fun placeCoordinate(profile: RouteProfile?, live: LiveTrailAnchor?, scrubbedMeters: Double?): GeoCoordinate? =
-        coordinate(profile = profile, live = live, scrubbedMeters = scrubbedMeters)
-            ?: profile?.coordinateAt((scrubbedMeters ?: 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0)
-
-    /**
      * Resolves where a recording photo was taken at shutter time, even when the camera review UI
      * stayed open while the hiker kept walking.
      */
