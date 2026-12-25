@@ -281,24 +281,41 @@ class PlacesJourneyTest {
             composeRule.runOnIdle { renderer.simulateCandidatePinTap(requireNotNull(summit).id) }
             awaitTag(OpenHikesTestTags.PLACES_AROUND_CARD)
 
-            // Map Modes shows nothing until it has read the stored map choice in the background, with the
-            // fade to it already under way. Slowed down, the fade is not over before that, however long it takes.
-            animationPace.scaleFactor = SLOW_MOTION
-            composeRule.mainClock.autoAdvance = false
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
-            composeRule.waitUntil("Map Modes is shown", JOURNEY_WAIT_MILLIS) {
-                composeRule.mainClock.advanceTimeByFrame()
-                composeRule.onAllNodesWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD)
-                .assertExists("The fade to Map Modes was over before Back, so this tells nothing of Back during it.")
-            animationPace.scaleFactor = 1f
-            scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-            composeRule.mainClock.autoAdvance = true
-
-            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN), JOURNEY_WAIT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD).assertIsDisplayed()
+            pressBackDuringFade(scenario, OpenHikesTestTags.PLACES_AROUND_CARD)
         }
+    }
+
+    @Test
+    fun backAsMapModesFadesInOverAPlaceEditKeepsTheEdit() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { scenario ->
+            openSeededHike()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
+            composeRule.onNodeWithText("Boathouse").performClick()
+            awaitTag(OpenHikesTestTags.HIKE_PLACE_EDIT)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).performClick()
+            awaitTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD)
+            pressBackDuringFade(scenario, OpenHikesTestTags.HIKE_PLACE_NAME_FIELD)
+        }
+    }
+
+    private fun pressBackDuringFade(scenario: ActivityScenario<MainActivity>, coveredTag: String) {
+        // Map Modes shows nothing until it has read the stored map choice in the background, with the
+        // fade to it already under way. Slowed down, the fade is not over before that, however long it takes.
+        animationPace.scaleFactor = SLOW_MOTION
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+        composeRule.waitUntil("Map Modes is shown", JOURNEY_WAIT_MILLIS) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onAllNodesWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(coveredTag)
+            .assertExists("The fade to Map Modes was over before Back, so this tells nothing of Back during it.")
+        animationPace.scaleFactor = 1f
+        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.mainClock.autoAdvance = true
+
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN), JOURNEY_WAIT_MILLIS)
+        composeRule.onNodeWithTag(coveredTag).assertIsDisplayed()
     }
 
     @Test
@@ -306,7 +323,7 @@ class PlacesJourneyTest {
         val intent = baseIntent().apply {
             putExtra(LaunchConfigReader.EXTRA_ENABLE_LOCATION, "true")
         }
-        ActivityScenario.launch<MainActivity>(intent).use { _ ->
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openSeededHike()
 
@@ -353,6 +370,13 @@ class PlacesJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PLACES_NEARBY).assertIsDisplayed().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PLACES_NEARBY_SCREEN))
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailPlacesOverlay.value?.candidates?.isNotEmpty() == true
+            }
+            val nearby = requireNotNull(renderer.lastTrailPlacesOverlay.value).candidates.first()
+            composeRule.runOnIdle { renderer.simulateCandidatePinTap(nearby.id) }
+            awaitTag(OpenHikesTestTags.PLACES_AROUND_CARD)
+            pressBackDuringFade(scenario, OpenHikesTestTags.PLACES_AROUND_CARD)
         }
     }
 

@@ -1,6 +1,5 @@
 package app.openhikes.feature.hikes
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +62,7 @@ import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -189,7 +189,7 @@ fun HikeLibraryScreen(
         movable > 1
     }
 
-    BackHandler(enabled = uiState.isReordering, onBack = onExitReorderMode)
+    RouteBackHandler(enabled = uiState.isReordering, onBack = onExitReorderMode)
 
     Column(
         modifier = modifier

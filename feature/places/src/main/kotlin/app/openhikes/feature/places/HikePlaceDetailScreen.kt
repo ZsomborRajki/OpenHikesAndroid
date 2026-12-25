@@ -1,6 +1,5 @@
 package app.openhikes.feature.places
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +53,7 @@ import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
+import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -499,7 +499,7 @@ private fun HikePlaceEditContent(
     onCancel: () -> Unit
 ) {
     // System back leaves the edit the way the header's arrow does, rather than closing the place.
-    BackHandler(onBack = onCancel)
+    RouteBackHandler(onBack = onCancel)
     Column(modifier = Modifier.fillMaxSize()) {
         HikePlaceEditTopBar(onCancel = onCancel, onSave = onSave)
         Column(

@@ -1,6 +1,5 @@
 package app.openhikes.core.ui.navigation
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +33,7 @@ fun HoldBackWhileBusy(
     val currentHasQuestion by rememberUpdatedState(hasQuestion)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnBackRequestTaken by rememberUpdatedState(onBackRequestTaken)
-    BackHandler(enabled = isBusy) {}
+    RouteBackHandler(enabled = isBusy) {}
     val canLeave = isBackRequested && !isBusy
     if (canLeave && !hasQuestion && hasChanges) {
         AlertDialog(

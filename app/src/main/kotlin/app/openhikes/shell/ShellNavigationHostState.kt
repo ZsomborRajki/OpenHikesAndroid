@@ -49,6 +49,7 @@ import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
+import app.openhikes.core.ui.navigation.withRouteBackHandlers
 import app.openhikes.feature.map.SearchedPlaceRoute
 
 internal val NavKey?.hasBlackBackdrop: Boolean
@@ -612,7 +613,7 @@ private fun rememberNavigationContent(
                         )
                     }
                     entryProviderInstallers.forEach { install -> install(navigator) }
-                }.markingFullWindowEntries()
+                }.markingFullWindowEntries().withRouteBackHandlers(navigator)
             )
         }
     }
