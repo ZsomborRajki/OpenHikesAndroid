@@ -211,6 +211,29 @@ class WatchRecordingReadOutTest {
         }
     }
 
+    @Test
+    fun aHikeThePhoneCannotTakeIsReadOutOnceWhereverTheListWas() {
+        val rejectedNote = ApplicationProvider.getApplicationContext<Application>().getString(R.string.record_rejected)
+        for (scrolled in listOf(0, PAST_THE_TITLE, A_WHOLE_LIST)) {
+            state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0))
+            waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
+            composeRule.waitForIdle()
+            scrollBy(scrolled)
+            readOut()
+
+            waiting = waiting.copy(rejectedIds = setOf("walk-1"))
+            assertThat(readOut()).containsExactly(rejectedNote)
+            // Another hike is refused too: nothing new about this one.
+            waiting = waiting.copy(waitingIds = listOf("walk-0", "walk-1"), rejectedIds = setOf("walk-0", "walk-1"))
+            assertThat(readOut()).isEmpty()
+
+            scrollBy(scrolled)
+            readOut()
+            waiting = waiting.copy(rejectedIds = emptySet())
+            assertThat(readOut()).containsExactly("Waiting for your phone. It’ll go across on its own.")
+        }
+    }
+
     private fun assertReadOutOnceWhereverTheListIs(stopped: WatchRecordingState.Active, @StringRes noteRes: Int) {
         val note = ApplicationProvider.getApplicationContext<Application>().getString(noteRes)
         readOutsWhereverTheListIs(stopped).forEachIndexed { step, said ->

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,6 +28,7 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.Text
+import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchWalkClock
@@ -56,6 +58,23 @@ internal fun RecordNote(text: String, tag: String? = null, live: Boolean = false
 }
 
 private val NoteOccurrence = SemanticsPropertyKey<String>("NoteOccurrence")
+
+/** Whether the phone has the kept hike [walkId], could not take it, or is still waited for. */
+@Composable
+internal fun KeptHikeNote(walkId: String, waiting: WaitingWalks) {
+    val words = when (walkId) {
+        // Asked first: it is about the version on the watch now, which an earlier one that the phone
+        // stored says nothing of.
+        in waiting.rejectedIds -> R.string.record_rejected
+        in waiting.storedIds -> R.string.record_kept_sent
+        else -> R.string.record_kept_waiting
+    }
+    // A new note for the new words: words that change in place, and with them the note's height, are
+    // reported to TalkBack twice.
+    key(words) {
+        RecordNote(text = stringResource(words), tag = WatchTestTags.RECORD_STATUS, live = true)
+    }
+}
 
 /** Why a button of the watch's own hike did nothing, or what went wrong with it. */
 @Composable

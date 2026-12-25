@@ -100,6 +100,17 @@ fun WatchRecordingKeptPreview() {
     )
 }
 
+/** The longest sentence a Stop can end with: the phone could not take the hike. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun WatchRecordingKeptRejectedPreview() {
+    WatchRecordingPreview(
+        state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 5_230.0)),
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"), rejectedIds = setOf("walk-1"))
+    )
+}
+
 @PreviewTest
 @WatchScreenPreviews
 @Composable
