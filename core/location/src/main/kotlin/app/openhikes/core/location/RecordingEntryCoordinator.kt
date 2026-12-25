@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * home screen widgets, launcher shortcuts, Assistant links, or the Quick Settings tile.
  *
  * A Start waits here for the recording screen, which takes it once ([consumeAutoStartRequest]). The
- * map's own buttons leave one only when Android has to be asked about location first, which that
+ * map, tile and launcher shortcut leave one only when Android has to be asked about location first, which that
  * screen does; otherwise they start the recorder themselves. Whoever leaves one whose screen may never
  * come takes it back ([withdrawAutoStart]), or a link that opens the screen later would start it.
  *

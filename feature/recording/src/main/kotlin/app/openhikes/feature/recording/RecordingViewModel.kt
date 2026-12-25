@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class RecordingViewModel @Inject constructor(
     private val recordingController: RecordingController,
-    recordingEntryCoordinator: RecordingEntryCoordinator,
+    private val recordingEntryCoordinator: RecordingEntryCoordinator,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
     private val firstRunTipsRepository: FirstRunTipsRepository,
@@ -234,20 +234,24 @@ class RecordingViewModel @Inject constructor(
         observeCompletedSaves()
         observeRecordingKeepsakes()
         observePhotoCaptureSubject()
-        observeEntryRequests(recordingEntryCoordinator)
+        observeStopRequests()
     }
 
-    private fun observeEntryRequests(recordingEntryCoordinator: RecordingEntryCoordinator) {
-        viewModelScope.launch {
-            recordingEntryCoordinator.pendingAutoStart.collect { requested ->
-                val request = if (requested) recordingEntryCoordinator.consumeAutoStartRequest() else null
-                if (request != null) {
-                    // The shell can begin its launch check between the handoff and this collector.
-                    val settled = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
-                    if (settled.canBeginRecording()) dispatchStart(request.seed, isHandedOver = true)
-                }
+    /**
+     * Only the resumed entry takes a Start. A popped screen can keep its ViewModel until its exit
+     * animation finishes, while the next screen already waits for the same location question.
+     */
+    internal fun takeStartsWhileResumed() = viewModelScope.launch {
+        recordingEntryCoordinator.pendingAutoStart.collect { requested ->
+            if (requested) {
+                val settled = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
+                val request = recordingEntryCoordinator.consumeAutoStartRequest()
+                if (request != null && settled.canBeginRecording()) dispatchStart(request.seed, isHandedOver = true)
             }
         }
+    }
+
+    private fun observeStopRequests() {
         viewModelScope.launch {
             recordingEntryCoordinator.pendingStopPrompt.collect { requested ->
                 if (requested) settleLaunchRecovery()

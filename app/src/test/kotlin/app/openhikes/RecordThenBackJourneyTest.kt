@@ -18,6 +18,7 @@ import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -94,6 +95,20 @@ class RecordThenBackJourneyTest {
             tapRecordAndHoldTheNextFrame()
             scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
 
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.isRunning }
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun aTileStartSurvivesBackBeforeTheNextFrame() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
+            composeRule.mainClock.autoAdvance = false
+            scenario.onActivity { activity ->
+                activity.quickSettingsCommandRelay.post(QuickSettingsCommand.START_RECORDING)
+                activity.onBackPressedDispatcher.onBackPressed()
+            }
             composeRule.waitUntilMainLooperShows { recordingController.state.value.isRunning }
             composeRule.mainClock.autoAdvance = true
         }
