@@ -136,7 +136,8 @@ class ReturnToOpenScreenJourneyTest {
             scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
             answerDiscardQuestion("Keep editing")
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
-            composeRule.onNodeWithText("Old Spring").assertExists()
+            composeRule.onNode(hasTestTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME) and hasText("Old Spring"))
+                .assertExists()
 
             scenario.deliverNewIntentKeepingLaunchIntent(recordingNotificationIntent())
             answerDiscardQuestion("Discard")
