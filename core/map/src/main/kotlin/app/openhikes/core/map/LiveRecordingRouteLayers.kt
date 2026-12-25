@@ -203,7 +203,7 @@ internal fun LiveRecordingRouteLayers(liveOverlayState: StateFlow<MapRouteOverla
 
 @Composable
 @MaplibreComposable
-private fun ChunkedLiveRecordingLayers(
+internal fun ChunkedLiveRecordingLayers(
     route: MapRouteOverlay,
     geometry: MapLiveRouteGeometry,
     outline: MapLineOutline
