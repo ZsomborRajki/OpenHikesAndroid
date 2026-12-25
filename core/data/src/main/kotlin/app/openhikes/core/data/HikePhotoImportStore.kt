@@ -17,7 +17,6 @@ import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
@@ -29,7 +28,6 @@ import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.PickedPhotoPlacement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -283,18 +281,6 @@ internal class HikePhotoImportStore(
                 )
             }
             Result.success(plan)
-        }
-    }
-
-    suspend fun exportHikeArchive(
-        hike: Hike,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
-        runPhotoCatching {
-            val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
-            val out = ByteArrayOutputStream()
-            bundle.writeTo(out)
-            Result.success(ExportedHikeArchive(fileName = bundle.prepared.fileName, zipBytes = out.toByteArray()))
         }
     }
 

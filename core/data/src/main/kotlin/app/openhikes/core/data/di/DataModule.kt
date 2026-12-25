@@ -7,7 +7,6 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.storage.LibraryStorage
-import app.openhikes.core.data.AndroidGpxFileSink
 import app.openhikes.core.data.AndroidGpxFileSource
 import app.openhikes.core.data.AndroidPhotoFileIo
 import app.openhikes.core.data.AndroidStopPlaceSearchSource
@@ -38,7 +37,6 @@ import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.FileWeatherReadingStore
 import app.openhikes.core.data.FileWidgetSnapshotStore
 import app.openhikes.core.data.FirstRunTipsRepository
-import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
 import app.openhikes.core.data.HealthConnectHikeExport
 import app.openhikes.core.data.HikeCommonsPhotoSearch
@@ -153,10 +151,6 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindGpxFileSource(impl: AndroidGpxFileSource): GpxFileSource
-
-    @Binds
-    @Singleton
-    internal abstract fun bindGpxFileSink(impl: AndroidGpxFileSink): GpxFileSink
 
     @Binds
     @Singleton

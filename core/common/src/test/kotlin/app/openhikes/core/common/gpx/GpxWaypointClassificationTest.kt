@@ -1,7 +1,7 @@
 package app.openhikes.core.common.gpx
 
 import app.openhikes.core.common.photos.HikeArchiveReader
-import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
+import app.openhikes.core.common.photos.writeHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.Hike
@@ -14,7 +14,6 @@ import app.openhikes.core.model.TrailPoint
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.time.Instant
-import java.time.ZoneOffset
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -274,10 +273,9 @@ class GpxWaypointClassificationTest {
     @Test
     fun aSharedHikeZipKeepsAPlaceWithoutANameWithoutOne() {
         val hike = springHike()
-        val archive = HikePhotoArchiveBuilder.build(
+        val archive = writeHikeArchive(
             hike = hike.copy(places = hike.places.map { it.copy(name = "") }),
-            readPhotoBytes = { JPEG },
-            zoneId = ZoneOffset.UTC
+            readPhotoBytes = { JPEG }
         )
         val read = HikeArchiveReader.read(ByteArrayInputStream(archive.zipBytes), temporaryFolder.newFolder("staging"))
 
@@ -289,10 +287,9 @@ class GpxWaypointClassificationTest {
 
     @Test
     fun aSharedHikeZipKeepsTheSpringNamedPhotoAndItsPicture() {
-        val archive = HikePhotoArchiveBuilder.build(
+        val archive = writeHikeArchive(
             hike = springHike(),
-            readPhotoBytes = { JPEG },
-            zoneId = ZoneOffset.UTC
+            readPhotoBytes = { JPEG }
         )
         val read = HikeArchiveReader.read(ByteArrayInputStream(archive.zipBytes), temporaryFolder.newFolder("staging"))
         val contents = (read as GpxParseResult.Success).value

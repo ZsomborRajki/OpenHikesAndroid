@@ -6,7 +6,6 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
-import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
@@ -140,10 +139,6 @@ interface HikeRepository {
      * provider without opening its contents; `null` when it has none or cannot be asked.
      */
     suspend fun documentDisplayName(uriString: String): String? = null
-
-    suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx>
-
-    suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>
 
     /** Prepares one private GPX snapshot, identified by the Save to Files request. */
     suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> =
@@ -391,11 +386,6 @@ interface HikeRepository {
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String> = emptySet()
     ): Result<HikeArchiveSavePlan> = Result.failure(UnsupportedOperationException("Unused"))
-
-    suspend fun exportHikeArchive(
-        hikeId: HikeId,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<ExportedHikeArchive>
 
     /**
      * Writes [hikeId]'s archive to [uriString], refusing it, and leaving a file already there
