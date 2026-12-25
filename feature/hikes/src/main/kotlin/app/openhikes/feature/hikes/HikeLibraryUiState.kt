@@ -27,6 +27,8 @@ data class HikeLibraryUiState(
     val walkedPhase: TrailWalkPhase? = null,
     val isImporting: Boolean = false,
     val importError: GpxImportFailure? = null,
+    /** How often *Import GPX* has opened no file picker since one last did or this was dismissed. */
+    val importPickerFailures: Int = 0,
     val importReport: GpxImportReport? = null,
     val importProgress: GpxImportProgress? = null,
     val importSummary: GpxImportBatchSummary? = null,

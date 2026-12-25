@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.RetainedLibraryState
+import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -51,7 +53,8 @@ private val DismissMinHeight = 48.dp
 
 /**
  * Settings section offering *Back Up Library* and *Restore Library*, with the running operation's
- * progress or its finished outcome above the two rows until the hiker dismisses it.
+ * progress or its finished outcome above the two rows until the hiker dismisses it. A [pickerFailure]
+ * is said there first, and the outcome after it.
  */
 @Composable
 internal fun SettingsLibraryBackupSection(
@@ -60,6 +63,7 @@ internal fun SettingsLibraryBackupSection(
     onBackUpLibrary: () -> Unit,
     onRestoreLibrary: () -> Unit,
     onDismissOutcome: () -> Unit,
+    pickerFailure: BackupPickerFailure? = null,
     retainedLibrary: RetainedLibraryState = RetainedLibraryState(),
     onDeleteRetainedLibrary: () -> Unit = {}
 ) {
@@ -67,12 +71,26 @@ internal fun SettingsLibraryBackupSection(
     SettingsSection(
         footer = stringResource(R.string.settings_backup_footer)
     ) {
-        when (state) {
-            is LibraryBackupState.Running -> LibraryBackupProgress(state)
-            is LibraryBackupState.Finished -> LibraryBackupOutcomeMessage(state.outcome, onDismissOutcome)
-            LibraryBackupState.Idle -> Unit
+        when {
+            state is LibraryBackupState.Running -> LibraryBackupProgress(state)
+            // Another operation's failure is another message: new words and a new occurrence in the
+            // same node would each have TalkBack read it.
+            pickerFailure != null -> key(pickerFailure.operation) {
+                LibraryBackupMessage(
+                    text = stringResource(pickerFailureMessage(pickerFailure.operation)),
+                    isFailure = true,
+                    onDismiss = onDismissOutcome,
+                    occurrence = pickerFailure.occurrence
+                )
+            }
+            state is LibraryBackupState.Finished -> LibraryBackupMessage(
+                text = outcomeMessage(state.outcome),
+                isFailure = state.outcome is LibraryBackupOutcome.Failed ||
+                    state.outcome is LibraryBackupOutcome.Interrupted,
+                onDismiss = onDismissOutcome
+            )
         }
-        if (state != LibraryBackupState.Idle) SectionDivider()
+        if (state != LibraryBackupState.Idle || pickerFailure != null) SectionDivider()
         LibraryBackupActionRow(
             title = stringResource(R.string.settings_backup_title),
             summary = stringResource(
@@ -232,20 +250,20 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
     }
 }
 
+/** TalkBack reads [text] out as it appears, and again with each new [occurrence]. */
 @Composable
-private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss: () -> Unit) {
-    val isFailure = outcome is LibraryBackupOutcome.Failed || outcome is LibraryBackupOutcome.Interrupted
+private fun LibraryBackupMessage(text: String, isFailure: Boolean, onDismiss: () -> Unit, occurrence: Int = 0) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = RowHorizontalPadding, end = RowHorizontalPadding, top = RowVerticalPadding)
     ) {
         Text(
-            text = outcomeMessage(outcome),
+            text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = if (isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
-                .semantics { liveRegion = LiveRegionMode.Polite }
+                .announced(occurrence)
                 .testTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
         )
         TextButton(
@@ -302,6 +320,11 @@ private fun restoredMessage(outcome: LibraryBackupOutcome.Restored): String {
 @Composable
 private fun pluralOrNull(@PluralsRes id: Int, count: Int): String? =
     if (count > 0) pluralStringResource(id, count, count) else null
+
+private fun pickerFailureMessage(operation: LibraryBackupOperation): Int = when (operation) {
+    LibraryBackupOperation.BACK_UP -> R.string.settings_backup_error_no_file_picker
+    LibraryBackupOperation.RESTORE -> R.string.settings_restore_error_no_file_picker
+}
 
 private fun failureMessage(outcome: LibraryBackupOutcome.Failed): Int = when (outcome.reason) {
     LibraryBackupFailure.WRITE_FAILED -> R.string.settings_backup_error_write

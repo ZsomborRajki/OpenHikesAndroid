@@ -143,11 +143,13 @@
     <string name="settings_backup_error_write">Backupul nu a putut fi salvat. Verifică dacă locul ales are spațiu, apoi încearcă din nou.</string>
     <string name="settings_backup_error_too_large">Biblioteca ta este prea mare pentru un backup într-un singur fișier. Salvează drumețiile separat de pe paginile lor sau elimină-le pe cele de care nu ai nevoie, apoi încearcă din nou.</string>
     <string name="settings_backup_error_unreadable_route">Nu s-a putut face backup pentru biblioteca ta deoarece una dintre drumețiile salvate, „%1$s”, are un traseu deteriorat. Drumețiile salvate au rămas neatinse. Salvează drumețiile funcționale de pe paginile lor sau elimină drumeția deteriorată, apoi încearcă din nou.</string>
+    <string name="settings_backup_error_no_file_picker">Selectorul de fișiere nu a putut fi deschis. Este posibil să fie dezactivat pe acest telefon. Nu s-a creat niciun backup.</string>
     <string name="settings_restore_error_not_backup">Acest fișier nu este un backup al bibliotecii OpenHikes.</string>
     <string name="settings_restore_error_newer">Acest backup provine dintr-o versiune mai nouă a OpenHikes. Actualizează aplicația, apoi încearcă din nou.</string>
     <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="settings_restore_error_unreadable">Backupul nu a putut fi citit. Poate fi deteriorat sau incomplet.</string>
     <string name="settings_restore_error_save">Nu s-au putut salva toate drumețiile restaurate. Verifică spațiul disponibil și restaurează din nou ca să adaugi restul.</string>
+    <string name="settings_restore_error_no_file_picker">Selectorul de fișiere nu a putut fi deschis. Este posibil să fie dezactivat pe acest telefon. Nu s-a restaurat nimic.</string>
     <string name="settings_backup_keep_open">Ține OpenHikes deschis până se termină.</string>
     <string name="settings_backup_interrupted_title">Backupul nu s-a încheiat</string>
     <string name="settings_restore_interrupted_title">Restaurarea nu s-a încheiat</string>

@@ -132,11 +132,13 @@
     <string name="settings_backup_error_write">Nem sikerült menteni a biztonsági mentést. Ellenőrizze, hogy van-e szabad hely a kiválasztott tárhelyen, majd próbálja újra.</string>
     <string name="settings_backup_error_too_large">A könyvtára túl nagy ahhoz, hogy egyetlen fájlba lehessen menteni. Mentse az egyes túrákat a saját oldalukról, vagy távolítsa el a felesleges túrákat, majd próbálja újra.</string>
     <string name="settings_backup_error_unreadable_route">Nem sikerült biztonsági mentést készíteni a könyvtáráról, mert az egyik mentett túrájának („%1$s”) útvonala sérült. A mentett túrák érintetlenek maradtak. Mentse a hibátlan túrákat a saját oldalukról, vagy távolítsa el a sérült túrát, majd próbálja újra.</string>
+    <string name="settings_backup_error_no_file_picker">Nem sikerült megnyitni a fájlválasztót. Lehet, hogy ki van kapcsolva ezen a telefonon. Nem készült biztonsági mentés.</string>
     <string name="settings_restore_error_not_backup">Ez a fájl nem OpenHikes-könyvtármentés.</string>
     <string name="settings_restore_error_newer">Ez a mentés az OpenHikes egy újabb verziójából származik. Frissítse az alkalmazást, majd próbálja újra.</string>
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadítson fel helyet, majd próbálja újra.</string>
     <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
     <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizze a szabad tárhelyet, majd indítsa újra a visszaállítást a többi túra hozzáadásához.</string>
+    <string name="settings_restore_error_no_file_picker">Nem sikerült megnyitni a fájlválasztót. Lehet, hogy ki van kapcsolva ezen a telefonon. Semmi sem lett visszaállítva.</string>
     <string name="settings_backup_keep_open">Hagyja nyitva az OpenHikes alkalmazást, amíg be nem fejeződik.</string>
     <string name="settings_backup_interrupted_title">A mentés nem fejeződött be</string>
     <string name="settings_restore_interrupted_title">A visszaállítás nem fejeződött be</string>

@@ -61,6 +61,7 @@
     <string name="hikes_import_error_too_short">Cette randonnée a besoin d’au moins deux points pour former un itinéraire.</string>
     <string name="hikes_import_error_unreadable">Impossible de lire ce fichier. Vérifiez qu’il s’agit d’un fichier .gpx ou d’une randonnée partagée avec ses photos.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées : l’importation est désactivée pour l’instant. Rien n’a été importé.</string>
+    <string name="hikes_import_error_no_file_picker">Impossible d’ouvrir le sélecteur de fichiers. Il est peut-être désactivé sur ce téléphone. Rien n’a été importé.</string>
     <string name="hikes_error_dismiss">Fermer</string>
     <string name="hikes_delete_dialog_title">Supprimer la randonnée ?</string>
     <string name="hikes_delete_dialog_body">Retirer « %1$s » de votre bibliothèque ? Son itinéraire et ses lieux enregistrés seront supprimés de cet appareil.</string>

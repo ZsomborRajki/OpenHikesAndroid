@@ -58,6 +58,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
@@ -113,9 +114,7 @@ fun WalkShareRoute(
         uiState = uiState,
         loadThumbnailBytes = viewModel::loadThumbnailBytes,
         onPickFromLibrary = {
-            runCatching {
-                libraryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }.onFailure {
+            libraryPicker.launchPicker(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
                 viewModel.onAction(WalkShareAction.PhotoPickFailed)
             }
         },

@@ -60,6 +60,7 @@
     <string name="hikes_import_error_too_short">Deze wandeling heeft minstens twee punten nodig om een route te vormen.</string>
     <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een .gpx-bestand is of een wandeling die met foto’s is gedeeld.</string>
     <string name="hikes_import_error_library_unavailable">OpenHikes kon zijn bewaarde wandelingen niet openen, dus importeren staat voorlopig uit. Er is niets geïmporteerd.</string>
+    <string name="hikes_import_error_no_file_picker">De bestandskiezer kon niet worden geopend. Hij staat mogelijk uit op deze telefoon. Er is niets geïmporteerd.</string>
     <string name="hikes_error_dismiss">Sluit</string>
     <string name="hikes_delete_dialog_title">Wandeling verwijderen?</string>
     <string name="hikes_delete_dialog_body">‘%1$s’ uit je bibliotheek verwijderen? De bewaarde route en plaatsen worden van dit apparaat verwijderd.</string>

@@ -326,6 +326,13 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         reportLeftOut(fromCamera = true)
     }
 
+    /** Nothing on the phone opened a photo picker, so the form no longer waits for a pick. */
+    fun onLibraryPickerUnavailable() {
+        isExternalPickerBusy = false
+        refreshStagingBusy()
+        reportLeftOut(fromCamera = false)
+    }
+
     /**
      * Streams the picked [uriStrings] one at a time into private non-backed-up temporary storage,
      * keeping each picture's library identity and a bounded preview in UI state so aggregate RAM

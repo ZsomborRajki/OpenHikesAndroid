@@ -154,6 +154,7 @@ class HikeLibraryViewModel @Inject constructor(
             walkedPhase = activity.walkedPhase,
             isImporting = transient.importing.isImporting,
             importError = transient.importing.importError,
+            importPickerFailures = transient.importing.pickerFailures,
             importReport = transient.importing.importReport,
             importProgress = transient.importing.progress,
             importSummary = transient.importing.summary,
@@ -287,8 +288,10 @@ class HikeLibraryViewModel @Inject constructor(
      * Imports the files picked in one trip to the picker, one after another, and hands every hike
      * they kept to [GpxImportLandings] as one landing once the last is done or the hiker stops.
      * One file says its outcome as a lone import always has; several say theirs in one summary.
+     * None is a picker closed with nothing picked, which still opened.
      */
     fun onImportGpxUris(uriStrings: List<String>) {
+        importStatus.update { it.copy(pickerFailures = 0) }
         if (isImporting || uriStrings.isEmpty()) return
         val focus = mapFocusGate.claim(
             activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
@@ -323,6 +326,11 @@ class HikeLibraryViewModel @Inject constructor(
         }
     }
 
+    /** Nothing on the phone opened a file picker for *Import GPX*, so no import begins. */
+    fun onImportPickerUnavailable() {
+        importStatus.update { it.copy(importError = null, pickerFailures = it.pickerFailures + 1) }
+    }
+
     /** Stops the import under way, keeping the files already imported. */
     fun onStopImport() {
         runningBatch?.stop()
@@ -341,7 +349,7 @@ class HikeLibraryViewModel @Inject constructor(
     }
 
     fun onDismissImportError() {
-        importStatus.update { it.copy(importError = null) }
+        importStatus.update { it.copy(importError = null, pickerFailures = 0) }
     }
 
     fun onDismissImportReport() {
@@ -399,6 +407,7 @@ class HikeLibraryViewModel @Inject constructor(
         val isImporting: Boolean = false,
         val progress: GpxImportProgress? = null,
         val importError: GpxImportFailure? = null,
+        val pickerFailures: Int = 0,
         val importReport: GpxImportReport? = null,
         val summary: GpxImportBatchSummary? = null,
         val trackChoice: GpxTrackChoiceState? = null

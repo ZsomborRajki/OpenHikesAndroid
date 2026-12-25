@@ -137,6 +137,22 @@ class WalkShareRouteTest {
             assertThat(launched).hasSize(2)
         }
 
+    @Test
+    fun aPhotoPickerThatDoesNotOpenIsSaidAndTheCardStays() = runTest(mainDispatcherRule.testDispatcher) {
+        shadowOf(composeRule.activity.application).checkActivities(true)
+        val viewModel = walkShareViewModel("h-share-no-picker", "w-share-no-picker")
+        host(viewModel) { _, _, _ -> true }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LIBRARY).performClick()
+        settle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LOAD_ERROR_DIALOG).assertIsDisplayed()
+
+        composeRule.onNodeWithText("OK").performClick()
+        settle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LOAD_ERROR_DIALOG).assertDoesNotExist()
+        assertThat(viewModel.uiState.value.canShare).isTrue()
+    }
+
     private fun walkShareViewModel(rawHikeId: String, walkId: String): WalkShareViewModel {
         val hikeId = HikeId(rawHikeId)
         return mainDispatcherRule.createWalkShareViewModel(

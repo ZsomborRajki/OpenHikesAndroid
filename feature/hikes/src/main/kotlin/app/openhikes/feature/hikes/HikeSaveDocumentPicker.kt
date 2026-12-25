@@ -1,6 +1,5 @@
 package app.openhikes.feature.hikes
 
-import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultLauncher
@@ -10,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import app.openhikes.core.ui.picker.launchPicker
 
 @Composable
 internal fun HikeSaveDocumentPicker(
@@ -47,13 +47,7 @@ internal fun ActivityResultRegistry.registerHikeSave(
         ActivityResultContracts.CreateDocument(request.format.mimeType)
     ) { uri: Uri? -> onResult(request.id, uri?.toString()) }
     if (claimLaunch(request.id)) {
-        try {
-            launcher.launch(request.fileName)
-        } catch (_: ActivityNotFoundException) {
-            onLaunchFailed(request.id)
-        } catch (_: SecurityException) {
-            onLaunchFailed(request.id)
-        }
+        launcher.launchPicker(request.fileName) { onLaunchFailed(request.id) }
     }
     return launcher
 }

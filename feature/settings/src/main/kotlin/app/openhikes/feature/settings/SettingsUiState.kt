@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
+import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.model.UserSettings
 
@@ -108,6 +109,13 @@ enum class LibraryToBackUp {
 }
 
 /**
+ * Nothing on the phone opened a file picker for [operation], which therefore never began. A new
+ * [occurrence] is another try that failed.
+ */
+@Immutable
+data class BackupPickerFailure(val operation: LibraryBackupOperation, val occurrence: Int)
+
+/**
  * Immutable UI state rendered by [SettingsScreen].
  */
 @Immutable
@@ -131,6 +139,7 @@ data class SettingsUiState(
     val saveError: SettingsSaveError? = null,
     val retainedLibrary: RetainedLibraryState = RetainedLibraryState(),
     val libraryToBackUp: LibraryToBackUp = LibraryToBackUp.READING,
+    val backupPickerFailure: BackupPickerFailure? = null,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
     val healthConnectPrompt: HealthConnectPrompt? = null,
     val motionSensors: MotionSensorsSetting = MotionSensorsSetting(),

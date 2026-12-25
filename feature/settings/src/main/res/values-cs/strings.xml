@@ -154,11 +154,13 @@
     <string name="settings_backup_error_write">Zálohu se nepodařilo uložit. Ověřte, že ve vybraném umístění je místo, a zkuste to znovu.</string>
     <string name="settings_backup_error_too_large">Vaše knihovna je příliš velká pro zálohu v jednom souboru. Uložte jednotlivé túry z jejich stránek nebo odstraňte túry, které nepotřebujete, a zkuste to znovu.</string>
     <string name="settings_backup_error_unreadable_route">Vaši knihovnu se nepodařilo zazálohovat, protože jedna z uložených túr, „%1$s“, má poškozenou trasu. Uložené túry zůstaly nedotčené. Uložte funkční túry z jejich stránek nebo poškozenou túru odstraňte a zkuste to znovu.</string>
+    <string name="settings_backup_error_no_file_picker">Výběr souborů se nepodařilo otevřít. V tomto telefonu může být vypnutý. Nic se nezálohovalo.</string>
     <string name="settings_restore_error_not_backup">Tento soubor není záloha knihovny OpenHikes.</string>
     <string name="settings_restore_error_newer">Tato záloha pochází z novější verze OpenHikes. Aktualizujte aplikaci a zkuste to znovu.</string>
     <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
     <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
     <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
+    <string name="settings_restore_error_no_file_picker">Výběr souborů se nepodařilo otevřít. V tomto telefonu může být vypnutý. Nic se neobnovilo.</string>
     <string name="settings_backup_keep_open">Nechte OpenHikes otevřené, dokud nebude hotovo.</string>
     <string name="settings_backup_interrupted_title">Zálohování nebylo dokončeno</string>
     <string name="settings_restore_interrupted_title">Obnovení nebylo dokončeno</string>

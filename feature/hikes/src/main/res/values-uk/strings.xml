@@ -62,6 +62,7 @@
     <string name="hikes_import_error_too_short">Для маршруту цього походу потрібно щонайменше дві точки.</string>
     <string name="hikes_import_error_unreadable">Не вдалося прочитати цей файл. Переконайтеся, що це файл .gpx або похід, поширений разом із фото.</string>
     <string name="hikes_import_error_library_unavailable">Не вдалося відкрити збережені походи, тому імпорт поки вимкнено. Нічого не імпортовано.</string>
+    <string name="hikes_import_error_no_file_picker">Не вдалося відкрити вікно вибору файлів. Можливо, його вимкнено на цьому телефоні. Нічого не імпортовано.</string>
     <string name="hikes_error_dismiss">Закрити</string>
     <string name="hikes_delete_dialog_title">Видалити похід?</string>
     <string name="hikes_delete_dialog_body">Видалити «%1$s» з бібліотеки? Збережений маршрут і місця цього походу буде видалено з пристрою.</string>

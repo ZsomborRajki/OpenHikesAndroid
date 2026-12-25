@@ -47,6 +47,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HealthConnectLinks
 import app.openhikes.core.model.LegalLinks
+import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
@@ -56,6 +57,7 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.legalPages
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.SettingsCategory
+import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -180,8 +182,16 @@ private fun rememberBackupPickers(viewModel: SettingsViewModel): BackupPickers {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
     return BackupPickers(
-        backUp = { backupLauncher.launch(viewModel.backupFileName()) },
-        restore = { restoreLauncher.launch(LibraryBackupRepository.pickerTypes()) }
+        backUp = {
+            backupLauncher.launchPicker(viewModel.backupFileName()) {
+                viewModel.onBackupPickerUnavailable(LibraryBackupOperation.BACK_UP)
+            }
+        },
+        restore = {
+            restoreLauncher.launchPicker(LibraryBackupRepository.pickerTypes()) {
+                viewModel.onBackupPickerUnavailable(LibraryBackupOperation.RESTORE)
+            }
+        }
     )
 }
 
@@ -264,6 +274,7 @@ fun SettingsCategoryScreen(
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome,
+                pickerFailure = uiState.backupPickerFailure,
                 retainedLibrary = uiState.retainedLibrary,
                 onDeleteRetainedLibrary = onDeleteRetainedLibrary
             )

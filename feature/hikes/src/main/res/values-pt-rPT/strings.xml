@@ -61,6 +61,7 @@
     <string name="hikes_import_error_too_short">Esta caminhada precisa de pelo menos dois pontos para formar um percurso.</string>
     <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx ou uma caminhada partilhada com as fotografias.</string>
     <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a importação está desativada por agora. Nada foi importado.</string>
+    <string name="hikes_import_error_no_file_picker">Não foi possível abrir o seletor de ficheiros. Pode estar desativado neste telemóvel. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a caminhada?</string>
     <string name="hikes_delete_dialog_body">Remover “%1$s” da sua biblioteca? O percurso e os locais guardados serão removidos deste dispositivo.</string>

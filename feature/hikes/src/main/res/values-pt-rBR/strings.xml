@@ -61,6 +61,7 @@
     <string name="hikes_import_error_too_short">Esta trilha precisa de pelo menos dois pontos para formar uma rota.</string>
     <string name="hikes_import_error_unreadable">Não foi possível ler este arquivo. Verifique se é um arquivo .gpx ou uma trilha compartilhada com as fotos.</string>
     <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as trilhas salvas, então a importação está desativada por enquanto. Nada foi importado.</string>
+    <string name="hikes_import_error_no_file_picker">Não foi possível abrir o seletor de arquivos. Ele pode estar desativado neste celular. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a Trilha?</string>
     <string name="hikes_delete_dialog_body">Remover “%1$s” da sua biblioteca? A rota e os lugares salvos serão removidos deste dispositivo.</string>

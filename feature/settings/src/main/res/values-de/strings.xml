@@ -132,11 +132,13 @@
     <string name="settings_backup_error_write">Das Backup konnte nicht gesichert werden. Prüfe, ob am gewählten Ort Platz ist, und versuche es erneut.</string>
     <string name="settings_backup_error_too_large">Deine Bibliothek ist zu groß, um sie in einer Datei zu sichern. Speichere einzelne Wanderungen über ihre Seiten oder entferne nicht benötigte Wanderungen und versuche es erneut.</string>
     <string name="settings_backup_error_unreadable_route">Deine Bibliothek konnte nicht gesichert werden, da eine deiner gespeicherten Wanderungen, „%1$s“, eine beschädigte Route hat. Deine gespeicherten Wanderungen wurden nicht verändert. Speichere intakte Wanderungen über ihre Seiten oder entferne die beschädigte Wanderung und versuche es erneut.</string>
+    <string name="settings_backup_error_no_file_picker">Die Dateiauswahl konnte nicht geöffnet werden. Sie ist auf diesem Telefon möglicherweise deaktiviert. Es wurde nichts gesichert.</string>
     <string name="settings_restore_error_not_backup">Diese Datei ist kein OpenHikes-Bibliotheksbackup.</string>
     <string name="settings_restore_error_newer">Dieses Backup stammt aus einer neueren Version von OpenHikes. Aktualisiere die App und versuche es erneut.</string>
     <string name="settings_restore_error_too_large">Dieses Backup ist zu groß zum Wiederherstellen. Gib Speicher frei und versuche es erneut.</string>
     <string name="settings_restore_error_unreadable">Dieses Backup konnte nicht gelesen werden. Es ist möglicherweise beschädigt oder unvollständig.</string>
     <string name="settings_restore_error_save">Nicht alle wiederhergestellten Wanderungen konnten gesichert werden. Prüfe den freien Speicher und stelle erneut wieder her, um den Rest hinzuzufügen.</string>
+    <string name="settings_restore_error_no_file_picker">Die Dateiauswahl konnte nicht geöffnet werden. Sie ist auf diesem Telefon möglicherweise deaktiviert. Es wurde nichts wiederhergestellt.</string>
     <string name="settings_backup_keep_open">Lass OpenHikes geöffnet, bis der Vorgang fertig ist.</string>
     <string name="settings_backup_interrupted_title">Backup nicht abgeschlossen</string>
     <string name="settings_restore_interrupted_title">Wiederherstellung nicht abgeschlossen</string>
