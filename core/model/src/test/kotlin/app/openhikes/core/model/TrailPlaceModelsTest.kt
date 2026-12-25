@@ -7,11 +7,15 @@ class TrailPlaceModelsTest {
     private val hikeId = HikeId("hike-1")
 
     @Test
-    fun symbolParsingMatchesStoredIdsExactlyAndRejectsUnknown() {
+    fun symbolParsingMatchesStoredIdsInAnyCaseAndRejectsUnknown() {
         assertThat(TrailPlaceSymbol.fromStoredId("Shelter")).isEqualTo(TrailPlaceSymbol.SHELTER)
         assertThat(TrailPlaceSymbol.fromStoredId("Water")).isEqualTo(TrailPlaceSymbol.WATER)
         assertThat(TrailPlaceSymbol.fromStoredId("Viewpoint")).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(TrailPlaceSymbol.fromStoredId("water")).isEqualTo(TrailPlaceSymbol.WATER)
+        assertThat(TrailPlaceSymbol.fromStoredId("SUMMIT")).isEqualTo(TrailPlaceSymbol.SUMMIT)
         assertThat(TrailPlaceSymbol.fromStoredId("unknown")).isNull()
+        assertThat(TrailPlaceSymbol.fromStoredId("Waterfall")).isNull()
+        assertThat(TrailPlaceSymbol.fromStoredId(" ")).isNull()
         assertThat(TrailPlaceSymbol.fromStoredId(null)).isNull()
     }
 

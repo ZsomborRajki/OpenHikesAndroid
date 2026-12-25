@@ -9,6 +9,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceOsm
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
@@ -18,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Telling a place from a photo marker among a file's `<wpt>`s (#191). */
+/** Telling a place from a photo marker among a file's `<wpt>`s (#191), its kind, and whether it has a name (#727). */
 class GpxWaypointClassificationTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
@@ -49,7 +50,7 @@ class GpxWaypointClassificationTest {
         )
 
         assertThat(track.places.map { it.name }).containsExactly("PHOTO", "photo").inOrder()
-        assertThat(track.places.map { it.symbol }).containsExactly("wAtEr", "Summit").inOrder()
+        assertThat(track.places.map { it.symbol }).containsExactly("Water", "Summit").inOrder()
         assertThat(track.photos).isEmpty()
     }
 
@@ -164,11 +165,133 @@ class GpxWaypointClassificationTest {
     }
 
     @Test
+    fun aKindIsKeptInItsOwnSpellingHoweverTheFileWritesIt() {
+        val written = TrailPlaceSymbol.entries.flatMap { kind ->
+            listOf(kind.rawValue, kind.rawValue.lowercase(), " ${kind.rawValue.uppercase()} ").map { kind to it }
+        }
+
+        val track = parse(waypoints(*written.map { (_, sym) -> wpt(47.7186, "<sym>$sym</sym>") }.toTypedArray()))
+
+        assertThat(track.places.map { it.symbol }).isEqualTo(written.map { (kind, _) -> kind.rawValue })
+    }
+
+    @Test
+    fun aNameThatOnlyRepeatsTheKindIsNoName() {
+        val track = parse(
+            waypoints(
+                wpt(47.7186, """<name>Water</name><sym>Water</sym><desc>Cold all summer</desc>"""),
+                wpt(47.7187, """<name>Summit</name><sym>SUMMIT</sym>"""),
+                wpt(47.7188, """$TIMED<name> camp </name><sym>Camp</sym>""")
+            )
+        )
+
+        assertThat(track.places.map { it.name to it.symbol })
+            .containsExactly("" to "Water", "" to "Summit", "" to "Camp").inOrder()
+        assertThat(track.places[0].note).isEqualTo("Cold all summer")
+    }
+
+    @Test
+    fun aNameThatSaysMoreThanTheKindStays() {
+        val track = parse(
+            waypoints(
+                wpt(47.7186, """<name>Water tank</name><sym>Water</sym>"""),
+                wpt(47.7187, """<name>Water</name><sym>Caution</sym>"""),
+                wpt(47.7188, """<name>Water</name>"""),
+                wpt(47.7189, """<name>Place</name><sym>Viewpoint</sym>"""),
+                wpt(47.7190, """<name>Wasser</name><sym>Water</sym>""")
+            )
+        )
+
+        assertThat(track.places.map { it.name })
+            .containsExactly("Water tank", "Water", "Water", "Place", "Wasser").inOrder()
+    }
+
+    @Test
+    fun theWordForAPlaceWithNeitherNameNorKindIsNoName() {
+        val track = parse(
+            waypoints(
+                wpt(47.7186, """<name>Place</name><desc>Best view</desc>"""),
+                wpt(47.7187, """<name> Place </name><sym></sym>"""),
+                wpt(47.7188, """<name>place</name>"""),
+                wpt(47.7189, """<name>Place de la Bastille</name>""")
+            )
+        )
+
+        assertThat(track.places.map { it.name })
+            .containsExactly("", "", "place", "Place de la Bastille").inOrder()
+        assertThat(track.places.map { it.symbol }.toSet()).containsExactly(null)
+        assertThat(track.places[0].note).isEqualTo("Best view")
+    }
+
+    /** Such a symbol shows as a plain pin, so without the name nothing would say what the place is. */
+    @Test
+    fun aNameThatRepeatsAnotherAppsSymbolStaysAndSoDoesTheSymbol() {
+        val track = parse(
+            waypoints(
+                wpt(47.7186, """<name>Waterfall</name><sym>Waterfall</sym>"""),
+                wpt(47.7187, """<name>Flag, Blue</name><sym> Flag, Blue </sym>"""),
+                wpt(47.7188, """<name>Place</name><sym>flag, blue</sym>""")
+            )
+        )
+
+        assertThat(track.places.map { it.name to it.symbol }).containsExactly(
+            "Waterfall" to "Waterfall",
+            "Flag, Blue" to "Flag, Blue",
+            "Place" to "flag, blue"
+        ).inOrder()
+    }
+
+    @Test
+    fun placesWithoutANameAreNamedForOtherAppsAndComeBackWithoutOne() {
+        val hikeId = HikeId("unnamed-places")
+        val osm = TrailPlaceOsm(elementType = "node", elementId = 4242L)
+        val unnamed = (TrailPlaceSymbol.entries.map { it.rawValue } + null).mapIndexed { index, symbol ->
+            TrailPoint(
+                id = "place-$index",
+                hikeId = hikeId,
+                coordinate = GeoCoordinate(47.7181 + index * 0.0001, 12.8320),
+                symbol = symbol,
+                note = if (index % 2 == 0) "Note $index" else "",
+                osm = osm.takeIf { index == 0 }
+            )
+        }
+        // As an import of `<sym>water</sym>` used to be stored.
+        val misspelled = unnamed.first().copy(id = "misspelled", symbol = "water", osm = null)
+        val hike = springHike().copy(id = hikeId, places = unnamed + misspelled)
+
+        val xml = GpxExporter.exportXml(hike)
+        val track = parse(xml)
+
+        assertThat(xml).contains("<name>Water</name>")
+        assertThat(xml).contains("<name>Place</name>")
+        assertThat(track.places.map { it.name }.toSet()).containsExactly("")
+        assertThat(track.places.map { it.symbol }).isEqualTo(unnamed.map { it.symbol } + "Water")
+        assertThat(track.places.map { it.note }).isEqualTo(hike.places.map { it.note })
+        assertThat(track.places.first().osm).isEqualTo(osm)
+        assertThat(track.photos).hasSize(1)
+    }
+
+    @Test
+    fun aSharedHikeZipKeepsAPlaceWithoutANameWithoutOne() {
+        val hike = springHike()
+        val archive = HikePhotoArchiveBuilder.build(
+            hike = hike.copy(places = hike.places.map { it.copy(name = "") }),
+            readPhotoBytes = { JPEG },
+            zoneId = ZoneOffset.UTC
+        )
+        val read = HikeArchiveReader.read(ByteArrayInputStream(archive.zipBytes), temporaryFolder.newFolder("staging"))
+
+        val track = parse((read as GpxParseResult.Success).value.gpxBytes.decodeToString())
+
+        assertThat(track.places.map { Triple(it.name, it.symbol, it.note) })
+            .containsExactly(Triple("", "Water", "Beside the hut"))
+    }
+
+    @Test
     fun aSharedHikeZipKeepsTheSpringNamedPhotoAndItsPicture() {
-        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
         val archive = HikePhotoArchiveBuilder.build(
             hike = springHike(),
-            readPhotoBytes = { jpeg },
+            readPhotoBytes = { JPEG },
             zoneId = ZoneOffset.UTC
         )
         val read = HikeArchiveReader.read(ByteArrayInputStream(archive.zipBytes), temporaryFolder.newFolder("staging"))
@@ -179,7 +302,7 @@ class GpxWaypointClassificationTest {
         assertThat(track.places.map { it.name to it.note }).containsExactly("Photo" to "Beside the hut")
         val photo = track.photos.single()
         assertThat(photo.archiveHref).isEqualTo("Photos/photo-1.jpeg")
-        assertThat(contents.photoFileFor(photo.archiveHref!!)?.readBytes()).isEqualTo(jpeg)
+        assertThat(contents.photoFileFor(photo.archiveHref!!)?.readBytes()).isEqualTo(JPEG)
     }
 
     private fun wpt(latitude: Double, body: String): String = """<wpt lat="$latitude" lon="12.8320">$body</wpt>"""
@@ -236,6 +359,7 @@ class GpxWaypointClassificationTest {
 
     private companion object {
         val START: Long = Instant.parse("2026-07-10T08:00:00Z").toEpochMilli()
+        val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
         const val TIMED = "<time>2026-07-10T08:01:00Z</time>"
     }
 }

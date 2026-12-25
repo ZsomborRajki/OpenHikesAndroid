@@ -115,8 +115,8 @@ internal object GpxTrackAssembler {
             GpxWaypoint(
                 coordinate = validated.coordinate,
                 elevationMeters = validated.elevationMeters,
-                name = BoundedText.boundedOrEmpty(raw.name, TextBound.TITLE),
-                symbol = raw.symbol?.trim()?.takeIf { it.isNotEmpty() },
+                name = BoundedText.boundedOrEmpty(GpxWaypointKind.placeName(raw.name, raw.symbol), TextBound.TITLE),
+                symbol = GpxWaypointKind.placeSymbol(raw.symbol),
                 note = BoundedText.boundedOrEmpty(raw.note, TextBound.NOTES),
                 osm = TrailPlaceOsm.fromUrl(raw.linkHref)
             )
