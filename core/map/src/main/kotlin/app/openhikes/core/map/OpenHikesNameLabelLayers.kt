@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.TextUnit
@@ -173,13 +174,17 @@ internal fun rememberOpenHikesLabelSource(
             spec = labelSpec
         )
     }
-    val source = rememberCustomVectorTileSource(
-        options = CustomVectorTileSourceOptions {
-            minZoom = 0
-            maxZoom = sourceSpec.basemapMaxZoom
-        },
-        provider = remember(provider, retries) { provider.askedAgainBy(retries) }
-    )
+    // MapLibre Compose keys the source ID by its zoom options. Changing the provider alone
+    // leaves tiles already in view under that ID, with their previous language and units.
+    val source = key(labelSpec) {
+        rememberCustomVectorTileSource(
+            options = CustomVectorTileSourceOptions {
+                minZoom = 0
+                maxZoom = sourceSpec.basemapMaxZoom
+            },
+            provider = remember(provider, retries) { provider.askedAgainBy(retries) }
+        )
+    }
     ExtrasTileRetryEffect(source, provider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)
     return source
 }
