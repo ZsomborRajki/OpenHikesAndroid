@@ -35,6 +35,8 @@ data class HikeLibraryUiState(
     val trackChoice: GpxTrackChoiceState? = null,
     val actionError: String? = null,
     val pendingDeleteHike: HikeSummary? = null,
+    /** Whether [pendingDeleteHike] has a link that deleting it stops. */
+    val pendingDeleteHasLink: Boolean = false,
     /** Whether the library has been read. Until then, that no hike is here says nothing about it. */
     val isLoaded: Boolean = true,
     /** This launch could not open the saved hikes, so what is not here is not gone. */

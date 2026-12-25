@@ -1,5 +1,8 @@
 package app.openhikes.core.common.links
 
+import app.openhikes.core.model.RouteCoordinate
+import kotlin.math.roundToLong
+
 /**
  * Google's encoded-polyline algorithm as the "openhikes.share" document uses it: for the line's
  * coordinates at six decimals, and on its own for a stream of whole numbers (heights in
@@ -43,6 +46,43 @@ object SharePolyline {
         }
     }
 
+    /** [route]'s coordinates at [COORDINATE_FACTOR], as [decodeCoordinates] reads them. */
+    fun encodeCoordinates(route: List<RouteCoordinate>): String = buildString(route.size * COORDINATE_LENGTH) {
+        var before = Spot(0L, 0L)
+        for (point in route) {
+            val spot = spotOf(point)
+            appendDifference(spot.latitude - before.latitude)
+            appendDifference(spot.longitude - before.longitude)
+            before = spot
+        }
+    }
+
+    /** [values] as [decodeIntegers] reads them. */
+    fun encodeIntegers(values: List<Long>): String = buildString(values.size * 2) {
+        var before = 0L
+        for (value in values) {
+            appendDifference(value - before)
+            before = value
+        }
+    }
+
+    /** Where a point is once written: two points of one spot are one place to a reader. */
+    internal data class Spot(val latitude: Long, val longitude: Long)
+
+    internal fun spotOf(point: RouteCoordinate): Spot = Spot(
+        latitude = (point.latitude * COORDINATE_FACTOR).roundToLong(),
+        longitude = (point.longitude * COORDINATE_FACTOR).roundToLong()
+    )
+
+    private fun StringBuilder.appendDifference(difference: Long) {
+        var remaining = if (difference < 0) (difference shl 1).inv() else difference shl 1
+        while (remaining >= CONTINUES) {
+            append(((CONTINUES or (remaining and DIGIT_MASK.toLong()).toInt()) + CHARACTER_OFFSET).toChar())
+            remaining = remaining shr DIGIT_BITS
+        }
+        append((remaining.toInt() + CHARACTER_OFFSET).toChar())
+    }
+
     private class NotAStream : Exception()
 
     private fun notAStream(): Nothing = throw NotAStream()
@@ -79,6 +119,8 @@ object SharePolyline {
 
     private fun isSafe(value: Long): Boolean = value in -MAXIMUM_SAFE_INTEGER..MAXIMUM_SAFE_INTEGER
 
+    /** About what a point takes, to size the text by. */
+    private const val COORDINATE_LENGTH = 8
     private const val CHARACTER_OFFSET = 63
     private const val CONTINUES = 0x20
     private const val DIGIT_MASK = 0x1f

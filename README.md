@@ -29,8 +29,9 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
   route coloring, sorting, library totals, and a History of every hike and
   walk you made, month by month.
 - **Sharing & library backup:** Share a hike’s GPX file, or its archive with
-  photos, through the Android share sheet or Save to Files, and open a hike
-  someone shared as an `openhikes.app` link. Back Up Library and Restore
+  photos, through the Android share sheet or Save to Files, or share it as an
+  `openhikes.app` link anyone can open in a browser, until you stop it. Open a
+  hike someone shared as such a link. Back Up Library and Restore
   Library in Settings move every hike with its walks, places, and photos as
   one file you keep, with no account or server.
 - **Health Connect (optional):** Save the hikes you record as hiking sessions

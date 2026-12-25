@@ -30,6 +30,7 @@ import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
+import app.openhikes.core.testing.android.FakeHikeLinkRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -128,6 +129,7 @@ class HikeDetailChartShadesViewModelTest {
         keptTileStore = FakeKeptTileStore(),
         appReviewPrompt = FakeAppReviewPrompt(),
         hikeRepository = FakeHikeRepository(listOf(hike)),
+        hikeLinks = FakeHikeLinkRepository(),
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),
         trailWalkController = FakeTrailWalkController(),
