@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -175,7 +176,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
         scrollTo(hasTestTag(WatchTestTags.RECORD_SERVICE_NOTE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_SERVICE_NOTE).assert(
-            hasTextEqualTo("Paused because this watch couldn’t keep recording with the screen off. Resume to carry on.")
+            isReadOutAs("Paused because this watch couldn’t keep recording with the screen off. Resume to carry on.")
         )
 
         assertThat(calls).containsExactly("resume")
@@ -189,7 +190,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
         scrollTo(hasTestTag(WatchTestTags.RECORD_LOCATION_NOTE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assert(
-            hasTextEqualTo("Paused because this watch couldn’t get your location. Resume to try again.")
+            isReadOutAs("Paused because this watch couldn’t get your location. Resume to try again.")
         )
         composeRule.onNodeWithText("Paused. The ground you cover now isn’t part of the hike.").assertDoesNotExist()
 
@@ -202,7 +203,7 @@ class WatchRecordingScreenTest {
         show(WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true))
 
         scrollTo(hasTestTag(WatchTestTags.RECORD_PERMISSION_NOTE))
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assertExists()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assert(isReadOut)
         composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertExists()
@@ -218,9 +219,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assertDoesNotExist()
 
         screenState = WatchRecordingState.Idle(WatchStartRefusal.LOCATION_OFF)
-        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE)
-            .assert(hasTextEqualTo(LOCATION_OFF_NOTE))
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assert(isReadOutAs(LOCATION_OFF_NOTE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_START).assertDoesNotExist()
         scrollTo(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
         composeRule.onNodeWithText("Open Settings").performClick()
@@ -267,7 +266,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_PRIMARY).assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertIsDisplayed()
         scrollTo(hasTestTag(WatchTestTags.LOCATION_OFF_NOTE))
-        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assert(hasTextEqualTo(LOCATION_OFF_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assert(isReadOutAs(LOCATION_OFF_NOTE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assertDoesNotExist()
         scrollTo(hasTestTag(WatchTestTags.LOCATION_SETTINGS))
         composeRule.onNodeWithTag(WatchTestTags.LOCATION_SETTINGS).performClick()
@@ -303,7 +302,7 @@ class WatchRecordingScreenTest {
 
         scrollTo(hasTestTag(WatchTestTags.RECORD_STORAGE_NOTE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STORAGE_NOTE)
-            .assert(hasTextEqualTo("This watch is out of storage, so new positions aren’t being saved."))
+            .assert(isReadOutAs("This watch is out of storage, so new positions aren’t being saved."))
     }
 
     @Test
@@ -315,7 +314,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertExists()
         scrollTo(hasTestTag(WatchTestTags.RECORD_STORAGE_NOTE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STORAGE_NOTE)
-            .assert(hasTextEqualTo("This watch is out of storage. Free up some space, then try again."))
+            .assert(isReadOutAs("This watch is out of storage. Free up some space, then try again."))
 
         assertThat(calls).containsExactly("resume")
     }
@@ -325,7 +324,7 @@ class WatchRecordingScreenTest {
         needsPermission = true
         show(WatchRecordingState.Idle())
 
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assertExists()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assert(isReadOut)
         composeRule.onNodeWithText("Allow").performClick()
 
         assertThat(calls).containsExactly("start")
@@ -634,7 +633,7 @@ class WatchRecordingScreenTest {
         show(WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0)))
         composeRule.onNodeWithText("Hike kept").assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS)
-            .assert(hasTextEqualTo("Waiting for your phone. It’ll go across on its own."))
+            .assert(isReadOutAs("Waiting for your phone. It’ll go across on its own."))
 
         waiting = WaitingWalks(isLoaded = true)
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assert(hasTextEqualTo("Sent to your phone."))
@@ -642,6 +641,13 @@ class WatchRecordingScreenTest {
         scrollTo(hasTestTag(WatchTestTags.RECORD_DONE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DONE).performClick()
         assertThat(calls).containsExactly("acknowledge")
+    }
+
+    @Test
+    fun aWalkTooShortToKeepSaysSo() {
+        show(WatchRecordingState.Stopped(WatchStopOutcome.TooShort))
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assert(isReadOutAs("That hike was too short to keep."))
     }
 
     @Test
@@ -656,7 +662,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithText("Hike interrupted").assertIsDisplayed()
         // The time of day alone, since it was today; the space before AM is the locale's own.
         scrollTo(hasText("Recording stopped at 1:00", substring = true))
-        composeRule.onNodeWithText("Everything before then is kept.", substring = true).assertExists()
+        composeRule.onNodeWithText("Everything before then is kept.", substring = true).assert(isReadOut)
         composeRule.onNodeWithText("/", substring = true).assertDoesNotExist()
         scrollTo(hasTestTag(WatchTestTags.RECORD_CONTINUE))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_CONTINUE).performClick()
@@ -675,6 +681,8 @@ class WatchRecordingScreenTest {
     fun aJournalThatCannotBeReadOffersTryAgainAndDiscard() {
         show(WatchRecordingState.Unreadable())
 
+        composeRule.onNodeWithText("This watch can’t read the interrupted hike right now.", substring = true)
+            .assert(isReadOut)
         scrollTo(hasTestTag(WatchTestTags.RECORD_RETRY))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_RETRY).performClick()
 
@@ -686,6 +694,8 @@ class WatchRecordingScreenTest {
         show(WatchRecordingState.Unsaved(2_414.0, discardFailed = true))
 
         composeRule.onNodeWithText("Hike not saved").assertIsDisplayed()
+        composeRule.onNodeWithText("This watch is out of storage. Free up some space, then try again.")
+            .assert(isReadOut)
         scrollTo(hasTestTag(WatchTestTags.RECORD_REFUSAL))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_REFUSAL)
             .assert(hasTextEqualTo("This watch couldn’t discard the hike. Try again later."))
@@ -732,6 +742,11 @@ class WatchRecordingScreenTest {
     private fun scrollTo(matcher: SemanticsMatcher) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
     }
+
+    /** TalkBack reads it out as it comes, after what it is saying. */
+    private val isReadOut = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    private fun isReadOutAs(text: String) = hasTextEqualTo(text) and isReadOut
 
     private fun hasTextEqualTo(text: String) =
         SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text)))
