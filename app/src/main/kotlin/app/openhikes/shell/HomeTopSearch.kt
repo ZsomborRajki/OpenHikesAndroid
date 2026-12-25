@@ -2,12 +2,13 @@ package app.openhikes.shell
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.feature.map.MapSearchResultsPane
+import app.openhikes.feature.map.MapSearchUiState
 
 /**
  * Production [ShellTopSearchContent]: lists unified search results from [searchViewModel] inside
@@ -29,15 +30,21 @@ internal fun rememberHomeTopSearchContent(searchViewModel: HomeSearchViewModel):
             },
             onSubmit = { scope -> searchViewModel.submitCurrentQuery(scope) },
             onClear = { scope -> searchViewModel.clearSearch(scope) },
-            results = { scope -> HomeTopSearchResults(searchViewModel = searchViewModel, scope = scope) }
+            results = homeSearchResults(searchViewModel)
         )
     }
 
-@Composable
-private fun ColumnScope.HomeTopSearchResults(searchViewModel: HomeSearchViewModel, scope: ShellHomeScope) {
-    val uiState by searchViewModel.uiState.collectAsStateWithLifecycle()
+/**
+ * Both layouts read suggestions in the results pane. The docked panel can reuse the sheet's
+ * subscription for search failures. The full-screen bar collects only while its results are open.
+ */
+internal fun homeSearchResults(
+    searchViewModel: HomeSearchViewModel,
+    search: State<MapSearchUiState>? = null
+): @Composable ColumnScope.(ShellHomeScope) -> Unit = { scope ->
+    val uiState = search ?: searchViewModel.uiState.collectAsStateWithLifecycle()
     MapSearchResultsPane(
-        uiState = uiState,
+        uiState = uiState.value,
         lines = rememberHikeLineLookup(searchViewModel.rowLines.collectAsStateWithLifecycle()),
         communityLines = rememberHikeLineLookup(searchViewModel.communityRowLines.collectAsStateWithLifecycle()),
         onSelectHike = { searchViewModel.selectHike(it, scope) },

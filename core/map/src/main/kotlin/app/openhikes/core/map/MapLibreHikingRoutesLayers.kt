@@ -41,7 +41,11 @@ import org.maplibre.compose.util.MaplibreComposable
  */
 @Composable
 @MaplibreComposable
-internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider, lines: HikingRoutesLinePlan) {
+internal fun HikingRoutesLayers(
+    provider: HikingRoutesTileProvider,
+    lines: HikingRoutesLinePlan,
+    details: MapDetailLoading? = null
+) {
     val source = rememberCustomGeometrySource(
         options = CustomGeometrySourceOptions {
             minZoom = HikingRoutesRenderPlan.minimumCameraZoom
@@ -50,7 +54,7 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider, lines: Hikin
             tolerance = HikingRoutesTileFeatures.TOLERANCE_DP
             clip = true
         },
-        provider = provider
+        provider = remember(provider, details) { details?.schedule(provider) ?: provider }
     )
     HikingRoutesInvalidationEffect(source = source, provider = provider)
     // Every casing comes before every stroke, so each band's casing lies under all its lines. Keyed

@@ -19,7 +19,9 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.width
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
@@ -97,6 +99,29 @@ class OpenHikesAdaptiveShellTest {
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
+    }
+
+    @Test
+    fun panningAcrossNewGroundLeavesTheHomeSheetAndMapChromeAlone() {
+        val map = trailMapRenderer as FakeTrailMapRenderer
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsDisplayed()
+        composeRule.waitForIdle()
+        val start = map.lastCameraState.value
+        ComposableRunWatch.open("app.openhikes.").use { watch ->
+            repeat(8) { index ->
+                val center = GeoCoordinate(latitude = 47.7 + index * 0.01, longitude = 13.0 + index * 0.5)
+                composeRule.runOnIdle { map.simulateCameraMove(start.copy(center = center)) }
+            }
+            composeRule.waitForIdle()
+            assertThat(watch.runs).isEmpty()
+        }
+
+        // A gesture that turns the map, on the other hand, must bring up the compass.
+        ComposableRunWatch.open("app.openhikes.shell.").use { watch ->
+            composeRule.runOnIdle { map.simulateCameraMove(map.lastCameraState.value.copy(bearing = 45.0)) }
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON).assertIsDisplayed()
+            assertThat(watch.runs).isNotEmpty()
+        }
     }
 
     @Test

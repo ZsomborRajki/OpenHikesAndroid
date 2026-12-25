@@ -142,7 +142,8 @@ internal fun rememberOpenHikesLabelSource(
     sourceSpec: OpenHikesVectorSourceSpec,
     labelSpec: OpenHikesLabelSpec,
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
-    retries: LiveMapTileRetries?
+    retries: LiveMapTileRetries?,
+    details: MapDetailLoading? = null
 ): CustomVectorTileSource {
     val provider = remember(basemapProvider, extrasProvider, sourceSpec, labelSpec, labelTileProviderFactory) {
         labelTileProviderFactory.create(
@@ -161,7 +162,7 @@ internal fun rememberOpenHikesLabelSource(
                 minZoom = 0
                 maxZoom = sourceSpec.basemapMaxZoom
             },
-            provider = remember(provider, retries) { provider.askedAgainBy(retries) }
+            provider = rememberDetailTileProvider(provider, details, retries)
         )
     }
     ExtrasTileRetryEffect(source, provider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)

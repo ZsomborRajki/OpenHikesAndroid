@@ -49,7 +49,9 @@ private const val HORIZON_EPSILON_RATIO = 1e-3
  * Projects the unobstructed rectangle of a map viewport of size [viewportWidth] × [viewportHeight]
  * inset by [usablePadding] into a [MapVisibleRegion] using [screenToCoordinate].
  *
- * Samples the unobstructed rectangle along its edges and middle lines, unwrapping longitudes from
+ * A flat, north-up Mercator map narrower than half a world needs only two opposite corners
+ * and the center. Pass [flatNorthUpZoom] only for that orientation. In every other case, sample
+ * the unobstructed rectangle along its edges and middle lines, unwrapping longitudes from
  * one sample to the next, so rotated and tilted views enclose their full footprint, antimeridian
  * crossings stay narrow, and a view wide enough to show several world copies reads as the whole
  * world rather than folding onto one copy. Returns `null` when the viewport or unobstructed area
@@ -60,12 +62,40 @@ fun projectVisibleRegion(
     viewportHeight: Dp,
     usablePadding: PaddingValues,
     layoutDirection: LayoutDirection,
+    flatNorthUpZoom: Double? = null,
     screenToCoordinate: (DpOffset) -> GeoCoordinate?
-): MapVisibleRegion? = unobstructedRect(viewportWidth, viewportHeight, usablePadding, layoutDirection)
-    ?.let { sampleVisibleRect(it, screenToCoordinate) }
-    ?.let(::visibleRegionFromSamples)
+): MapVisibleRegion? {
+    val rect = unobstructedRect(viewportWidth, viewportHeight, usablePadding, layoutDirection) ?: return null
+    val width = (rect.right - rect.left).value
+    return if (flatNorthUpZoom != null && width < WORLD_TILE_SIZE_DP * 2.0.pow(flatNorthUpZoom - 1)) {
+        rect.flatRegion(screenToCoordinate)
+    } else {
+        sampleVisibleRect(rect, screenToCoordinate)?.let(::visibleRegionFromSamples)
+    }
+}
 
 private data class ScreenRectDp(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp)
+
+private fun ScreenRectDp.flatRegion(screenToCoordinate: (DpOffset) -> GeoCoordinate?): MapVisibleRegion? {
+    fun point(x: Dp, y: Dp) = screenToCoordinate(DpOffset(x, y))?.takeIf(GeoCoordinate::isFinite)
+    val northwest = point(left, top)
+    val southeast = point(right, bottom)
+    val center = point(left + (right - left) / 2, top + (bottom - top) / 2)
+    val complete = northwest != null && southeast != null && center != null
+    if (!complete || northwest.latitude < southeast.latitude) return null
+    val west = RouteGeometry.normalizedLongitude(northwest.longitude)
+    val east = RouteGeometry.normalizedLongitude(southeast.longitude)
+    return visibleRegion(
+        center = center,
+        bounds = GeoBoundingBox(
+            southLat = southeast.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE),
+            westLon = west,
+            northLat = northwest.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE),
+            eastLon = east
+        ),
+        longitudeDelta = RouteGeometry.normalizedLongitudeDelta(east - west)
+    )
+}
 
 /**
  * The part of a [viewportHeight]-tall map that *Search This Area* counts as showing: the viewport
@@ -192,9 +222,6 @@ private fun visibleRegionFromSamples(samples: VisibleSamples): MapVisibleRegion?
     val latitudes = (samples.rows + samples.columns).flatten().map { it.latitude }
     val southLat = latitudes.min().coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)
     val northLat = latitudes.max().coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)
-    val latDelta = northLat - southLat
-
-    val centerLon = samples.center.longitude
     val longitudes = unwrappedLongitudes(samples)
     val lonDelta = if (longitudes == null) {
         FULL_TURN_DEGREES
@@ -202,28 +229,31 @@ private fun visibleRegionFromSamples(samples: VisibleSamples): MapVisibleRegion?
         (longitudes.max() - longitudes.min()).coerceAtMost(FULL_TURN_DEGREES)
     }
 
-    val validSpan = latDelta.isFinite() && latDelta > 0.0 && lonDelta.isFinite() && lonDelta > 0.0
-    if (!validSpan) return null
-
     val (westLon, eastLon) = if (longitudes == null || lonDelta >= FULL_TURN_DEGREES) {
         -HALF_TURN_DEGREES to HALF_TURN_DEGREES
     } else {
         RouteGeometry.normalizedLongitude(longitudes.min()) to RouteGeometry.normalizedLongitude(longitudes.max())
     }
 
+    return visibleRegion(
+        center = samples.center,
+        bounds = GeoBoundingBox(southLat = southLat, westLon = westLon, northLat = northLat, eastLon = eastLon),
+        longitudeDelta = lonDelta
+    )
+}
+
+private fun visibleRegion(center: GeoCoordinate, bounds: GeoBoundingBox, longitudeDelta: Double): MapVisibleRegion? {
+    val latitudeDelta = bounds.northLat - bounds.southLat
+    val validSpan = latitudeDelta.isFinite() && latitudeDelta > 0.0 && longitudeDelta.isFinite() && longitudeDelta > 0.0
+    if (!validSpan) return null
     return MapVisibleRegion(
         center = GeoCoordinate(
-            latitude = samples.center.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE),
-            longitude = RouteGeometry.normalizedLongitude(centerLon)
+            latitude = center.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE),
+            longitude = RouteGeometry.normalizedLongitude(center.longitude)
         ),
-        bounds = GeoBoundingBox(
-            southLat = southLat,
-            westLon = westLon,
-            northLat = northLat,
-            eastLon = eastLon
-        ),
-        latitudeDelta = latDelta,
-        longitudeDelta = lonDelta
+        bounds = bounds,
+        latitudeDelta = latitudeDelta,
+        longitudeDelta = longitudeDelta
     )
 }
 
@@ -243,6 +273,7 @@ fun projectCameraVisibleRegion(
     viewportHeight = viewportHeight,
     usablePadding = usablePadding,
     layoutDirection = layoutDirection,
+    flatNorthUpZoom = camera.zoom.takeIf { camera.bearing == 0.0 && camera.pitch == 0.0 },
     screenToCoordinate = { screenPoint ->
         projectCameraScreenPoint(
             camera = camera,

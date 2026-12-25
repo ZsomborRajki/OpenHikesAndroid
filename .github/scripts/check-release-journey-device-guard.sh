@@ -22,7 +22,7 @@ if [[ "$missing" -ne 0 ]]; then
     exit 1
 fi
 if grep -E 'BenchmarkRelease|NonMinifiedRelease' <<< "$anchors"; then
-    echo "::error::connectedCheck or connectedAndroidTest reaches the release journey or the Baseline Profile module (above)."
+    echo "::error::connectedCheck or connectedAndroidTest reaches the minified release journey or the Baseline Profile module (above)."
     exit 1
 fi
 

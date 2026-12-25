@@ -308,6 +308,7 @@ internal fun OpenHikesVectorBaseLayers(
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
     retries: LiveMapTileRetries?,
+    details: MapDetailLoading? = null,
     hikingRoutes: HikingRoutesTileProvider? = null,
     hikingRoutesLines: HikingRoutesLinePlan = HikingRoutesRenderPlan.linesOver(mapIsDark = false)
 ) {
@@ -327,7 +328,7 @@ internal fun OpenHikesVectorBaseLayers(
                 minZoom = OPENHIKES_EXTRAS_MIN_ZOOM
                 maxZoom = sourceSpec.extrasMaxZoom
             },
-            provider = remember(extrasProvider, retries) { extrasProvider.askedAgainBy(retries) }
+            provider = rememberDetailTileProvider(extrasProvider, details, retries)
         )
         val labelSource = rememberOpenHikesLabelSource(
             basemapProvider = basemapProvider,
@@ -335,6 +336,7 @@ internal fun OpenHikesVectorBaseLayers(
             sourceSpec = sourceSpec,
             labelSpec = labelSpec,
             labelTileProviderFactory = labelTileProviderFactory,
+            details = details,
             retries = retries
         )
         val pathSource = rememberOpenHikesPathSource(
@@ -342,6 +344,7 @@ internal fun OpenHikesVectorBaseLayers(
             extrasProvider = extrasProvider,
             sourceSpec = sourceSpec,
             pathTileProviderFactory = pathTileProviderFactory,
+            details = details,
             retries = retries
         )
         val waterSource = rememberOpenHikesWaterSource(
@@ -411,7 +414,7 @@ internal fun OpenHikesVectorBaseLayers(
                     palette = palette
                 )
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let {
-                    HikingRoutesLayers(provider = it, lines = hikingRoutesLines)
+                    HikingRoutesLayers(provider = it, lines = hikingRoutesLines, details = details)
                 }
                 OpenHikesVectorLayerSlot.POI_ICONS -> {
                     OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
