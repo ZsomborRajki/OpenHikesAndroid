@@ -73,16 +73,13 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Set by the follow's ongoing activity, to open the trail being followed. */
+        /** Opens the trail being followed. */
         const val EXTRA_OPEN_FOLLOW = "app.openhikes.wear.OPEN_FOLLOW"
 
-        /** Set by the tile and the recording's ongoing activity, to open the phone's hike. */
+        /** Opens the phone's recording screen. */
         const val EXTRA_OPEN_PHONE = "app.openhikes.wear.OPEN_PHONE"
 
-        /**
-         * Set by the tile, the watch's own recording's ongoing activity, and the notification of an
-         * interrupted hike, to open that hike.
-         */
+        /** Opens the watch's own recording screen, including an interrupted hike. */
         const val EXTRA_OPEN_RECORD = "app.openhikes.wear.OPEN_RECORD"
     }
 }
@@ -124,6 +121,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
     val distanceUnit = watchDistanceUnit()
     OnEachShowing(viewModel::onShown)
+    if (stack.last() == HOME && openRequest == null) OnEachShowing(viewModel::onHomeShown)
     NotificationPermissionRequest(onAnswered = viewModel::onNotificationsAnswered)
     LaunchedEffect(openRequest) {
         if (openRequest != null) {
@@ -135,7 +133,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     BackHandler(enabled = stack.size > 1, onBack = pop)
     val push: (String) -> Unit = { screen -> stack = stack + screen }
     val leave: (String) -> Unit = { screen -> if (stack.last() == screen) pop() }
-    val screen: @Composable (String) -> Unit = { key ->
+    ScreenStack(stack = stack, onPop = pop) { key ->
         when {
             key == HOME ->
                 HomeRoute(recording, waiting, phone.display, shelf?.trails, following, distanceUnit, onOpen = push)
@@ -170,7 +168,6 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
             )
         }
     }
-    ScreenStack(stack = stack, onPop = pop, screen = screen)
 }
 
 /** The unit every screen shows its figures in, collected once for the whole app. */

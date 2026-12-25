@@ -13,6 +13,7 @@ import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.ui.PhoneRecordingWireHarness
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +41,20 @@ class PhoneRecordingTileContentTest {
         ),
         atMonotonicMillis = 0L
     )
+
+    @Test
+    fun aNewPhoneRecordingBeforeTheButtonIsIssuedDoesNotRetargetIt() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, "original")
+        val content = PhoneRecordingTileContent.from(resources, harness.repository.state.value, DistanceUnit.METRIC, 0L)
+
+        harness.deliver(WatchPhoneRecordingState.PAUSED, "replacement")
+        assertThat(harness.repository.state.value.held?.recording?.recordingToken).isEqualTo("replacement")
+        val tokens = TileClickTokens()
+        val press = tokens.consume(checkNotNull(tokens.issueFor(content)))
+
+        assertThat(press).isEqualTo(TileClickTokens.IssuedPress(WatchRecordingAction.PAUSE, "original"))
+    }
 
     @Test
     fun aRecordingHikeShowsItsClockDistanceTrailAndPause() {

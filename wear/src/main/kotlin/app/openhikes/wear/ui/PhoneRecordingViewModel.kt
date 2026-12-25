@@ -11,7 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The watch app's one screen: the phone's hike, and the buttons that drive it.
+ * The phone's hike and the buttons that drive it from the watch.
  */
 @HiltViewModel
 class PhoneRecordingViewModel @Inject constructor(private val repository: PhoneRecordingRepository) : ViewModel() {

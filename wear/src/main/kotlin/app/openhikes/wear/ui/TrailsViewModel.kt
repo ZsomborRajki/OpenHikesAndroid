@@ -32,7 +32,7 @@ class TrailsViewModel @Inject constructor(
     private val maps: WatchTrailMapRepository,
     private val follow: TrailFollowController,
     private val location: WatchLocationSource,
-    phone: PhoneRecordingRepository,
+    private val phoneRepository: PhoneRecordingRepository,
     recorder: WatchRecorder,
     private val sender: WatchWalkSender,
     private val surfaces: WatchSurfacesSync
@@ -46,7 +46,7 @@ class TrailsViewModel @Inject constructor(
 
     /** Whether Location is on in the watch's settings, followed while a screen shows. */
     val isLocationOn: StateFlow<Boolean> = location.isLocationOnIn(viewModelScope)
-    val phone: StateFlow<WatchPhoneLinkState> = phone.state
+    val phone: StateFlow<WatchPhoneLinkState> = phoneRepository.state
     val recording: StateFlow<WatchRecordingState> = recorder.state
     val waiting: StateFlow<WaitingWalks> = sender.waiting
 
@@ -67,6 +67,11 @@ class TrailsViewModel @Inject constructor(
         follow.onAppForegrounded()
         sender.send()
         surfaces.retryNotification()
+    }
+
+    /** Refresh the phone row on entry and return, sharing the recent request of any other screen. */
+    fun onHomeShown() {
+        phoneRepository.requestReadingIfQuiet()
     }
 
     /** The hiker answered the app's own request to post notifications. */

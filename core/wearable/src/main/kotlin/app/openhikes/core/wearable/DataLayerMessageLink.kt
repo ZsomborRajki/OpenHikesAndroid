@@ -22,7 +22,7 @@ import kotlinx.coroutines.tasks.await
 /**
  * [WearableMessageLink] over the Wearable Data Layer's `MessageClient` and `CapabilityClient`.
  *
- * The only class in the project that touches `com.google.android.gms.wearable`. Play services is
+ * Only this module touches `com.google.android.gms.wearable`. Play services is
  * optional: on a phone without it (or without a paired watch) this has no peers, sends nothing,
  * and never prompts the hiker to install anything, so the rest of the app is unaffected.
  *

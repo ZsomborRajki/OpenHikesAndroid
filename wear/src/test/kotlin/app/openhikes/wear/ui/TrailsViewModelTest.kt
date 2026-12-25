@@ -40,6 +40,7 @@ import app.openhikes.wear.trail.WatchTrailMapRepository
 import app.openhikes.wear.trail.WatchTrailRepository
 import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -151,6 +152,30 @@ class TrailsViewModelTest {
         runCurrent()
         val maps = WatchTrailMapRepository(phone, InMemoryWatchMapPictureStore(), trails, { false }, backgroundScope)
         return TrailsViewModel(trails, maps, follow, location, mirror, recorder, sender, surfaces)
+    }
+
+    @Test
+    fun theHomeRowSettlesOnItsOwnAndAsksAgainOnlyAfterAQuietInterval() = runTest {
+        val viewModel = process()
+        assertThat(viewModel.phone.value.display).isEqualTo(WatchPhoneRecordingDisplay.Checking)
+        viewModel.onHomeShown()
+        runCurrent()
+        assertThat(phone.sent).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
+
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS)
+        runCurrent()
+        assertThat(viewModel.phone.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+        viewModel.onHomeShown()
+        runCurrent()
+        assertThat(phone.sent).hasSize(1)
+
+        clock.advanceBy(Duration.ofHours(1))
+        viewModel.onHomeShown()
+        runCurrent()
+        assertThat(phone.sent.count { it == WatchLinkPaths.RECORDING_REQUEST }).isEqualTo(2)
+        val recording = WatchPhoneRecording(state = WatchPhoneRecordingState.RECORDING, updatedAtEpochMillis = 1L)
+        mirror.receive(WearableMessage(PHONE, WatchLinkPaths.RECORDING, WatchLinkCodec.encodeRecording(recording)))
+        assertThat(viewModel.phone.value.display).isInstanceOf(WatchPhoneRecordingDisplay.Active::class.java)
     }
 
     /** Opening the app is an ask for the pictures a kept trail still lacks. */
