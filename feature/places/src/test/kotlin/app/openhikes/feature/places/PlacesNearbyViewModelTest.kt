@@ -3,6 +3,7 @@ package app.openhikes.feature.places
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraCommand
@@ -44,11 +45,40 @@ class PlacesNearbyViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun nearbyCardReturnsWithTheHikeButStaysClosedAfterDismissal() = runTest {
+        fun nearby(state: SavedStateHandle) = nearbyViewModel(
+            CORNER_HIKE,
+            CORNER_CENTER,
+            FakeUserSettingsRepository(),
+            FakeTrailPointSource(),
+            TrailPlacesOverlayState(),
+            savedState = state,
+            places = listOf(EDGE_PEAK)
+        )
+        val saved = SavedStateHandle()
+        nearby(saved).onSelectPlace(EDGE_PEAK.id)
+        val restored = SavedStateHandle(saved.keys().associateWith { saved.get<String>(it) })
+        val reopened = nearby(restored)
+        reopened.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.row?.id).isEqualTo(EDGE_PEAK.id)
+            reopened.onCloseCard()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard).isNull()
+        }
+        nearby(restored).uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard).isNull()
+        }
+    }
+
+    @Test
     fun searchesAroundInitialPositionAndAddsSelectedCandidate() = runTest {
         val hikeId = HikeId("rec-1")
         val here = GeoCoordinate(47.7188, 12.8311)
         val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) }
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             initialLatitude = here.latitude,
             initialLongitude = here.longitude,
@@ -96,6 +126,7 @@ class PlacesNearbyViewModelTest {
         val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 10.0)) }
         val overlayState = TrailPlacesOverlayState()
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             initialLatitude = here.latitude,
             initialLongitude = here.longitude,
@@ -310,13 +341,24 @@ class PlacesNearbyViewModelTest {
         pointSource: FakeTrailPointSource,
         overlayState: TrailPlacesOverlayState,
         mapClaimCoordinator: MapClaimCoordinator = MapClaimCoordinator(),
-        zoom: Double = 14.0
+        zoom: Double = 14.0,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        places: List<TrailPoint> = emptyList()
     ): PlacesNearbyViewModel = PlacesNearbyViewModel(
+        savedState = savedState,
         rawHikeId = hikeId.value,
         initialLatitude = here.latitude,
         initialLongitude = here.longitude,
         hikeRepository = FakeHikeRepository(
-            listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+            listOf(
+                Hike(
+                    id = hikeId,
+                    title = "Morning Walk",
+                    distanceMeters = 0.0,
+                    dateEpochMillis = 10_000L,
+                    places = places
+                )
+            )
         ),
         userSettingsRepository = settings,
         recordingController = FakeRecordingController(),
@@ -339,6 +381,7 @@ class PlacesNearbyViewModelTest {
         val overlayState = TrailPlacesOverlayState()
         val savedOwn = TrailPoint(id = "own-1", hikeId = hikeId, coordinate = here, name = "Boathouse")
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             initialLatitude = here.latitude,
             initialLongitude = here.longitude,
@@ -462,6 +505,7 @@ class PlacesNearbyViewModelTest {
         pointSource: FakeTrailPointSource,
         overlayState: TrailPlacesOverlayState
     ) = PlacesNearbyViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hikeId.value,
         initialLatitude = here.latitude,
         initialLongitude = here.longitude,
@@ -571,6 +615,7 @@ class PlacesNearbyViewModelTest {
         cameraTracker: MapCameraTracker,
         overlayState: TrailPlacesOverlayState
     ) = PlacesNearbyViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = CORNER_HIKE.value,
         initialLatitude = opening.latitude,
         initialLongitude = opening.longitude,

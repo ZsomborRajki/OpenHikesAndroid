@@ -15,6 +15,7 @@ import app.openhikes.core.model.TilePreviewSource
 import app.openhikes.core.model.TilePreviewTile
 import app.openhikes.core.network.PreviewTileOkHttpClient
 import app.openhikes.core.network.TileNetworkPolicy
+import app.openhikes.core.network.executeCancellably
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -89,13 +90,13 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
     }
 
     /** Asks the policy again as the request goes out: it may have waited for a thread since. */
-    private fun fetchTileBitmap(url: String): Bitmap? = if (mayAsk()) requestTileBitmap(url) else null
+    private suspend fun fetchTileBitmap(url: String): Bitmap? = if (mayAsk()) requestTileBitmap(url) else null
 
     private fun mayAsk(): Boolean = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
 
-    private fun requestTileBitmap(url: String): Bitmap? = try {
+    private suspend fun requestTileBitmap(url: String): Bitmap? = try {
         val request = Request.Builder().url(url).get().build()
-        okHttpClient.newCall(request).execute().use { response ->
+        okHttpClient.executeCancellably(request) { response ->
             val bytes = if (response.isSuccessful) response.body.bytes() else ByteArray(0)
             if (bytes.isNotEmpty()) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
         }

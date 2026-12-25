@@ -51,6 +51,9 @@ object BoundedText {
     fun fits(text: String, bound: TextBound): Boolean =
         endWithin(text, bound.characters, bound.utf8Bytes) == text.length
 
+    /** The end of the editable prefix, preserving whitespace until the text is saved. */
+    fun prefixLength(text: String, bound: TextBound): Int = endWithin(text, bound.characters, bound.utf8Bytes)
+
     /** Where the last whole grapheme cluster of [text] within both ceilings ends. */
     private fun endWithin(text: String, maxCharacters: Int, maxUtf8Bytes: Int): Int {
         val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)

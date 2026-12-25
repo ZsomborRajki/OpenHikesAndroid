@@ -8,6 +8,7 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeHikeLinkRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -68,6 +69,7 @@ class HikeLibraryTemporaryLibraryTest {
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
         mapFocusGate = MapFocusGate(),
+        hikeLinks = FakeHikeLinkRepository(),
         importLandings = GpxImportLandings(),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         savedState = SavedStateHandle(),

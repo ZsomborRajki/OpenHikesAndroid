@@ -7,6 +7,7 @@ import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.common.watch.isNearbyWatch
+import app.openhikes.core.common.watch.sendToNearbyPeers
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -171,14 +172,13 @@ class WatchRecordingMirror @Inject constructor(
             val (reading, sessionId) = currentReading()
             publication = publication.observed(reading)
             if (!publication.shouldPublish(reading, sessionId, now, trigger)) return
-            val peers = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
-            // An idle reading can release the watch's outbox. Drop it if the phone started
-            // another recording during peer discovery. The state change publishes the new one.
-            val recordingResumed = !reading.isActive && recordingController.state.value.mirrorKey().state.isActive
-            if (peers.isEmpty() || recordingResumed) return
             val marked = reading.copy(recordingEnded = publication.marksRecordingEnd(reading))
             val payload = WatchLinkCodec.encodeRecording(marked)
-            val delivered = peers.map { peer -> link.send(peer, WatchLinkPaths.RECORDING, payload) }.any { it }
+            val delivered = link.sendToNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, WatchLinkPaths.RECORDING, payload) {
+                // An idle reading can release the watch's outbox. Drop it if another recording
+                // started during discovery or a previous send. Its state change publishes it.
+                reading.isActive || !recordingController.state.value.mirrorKey().state.isActive
+            }
             if (delivered) {
                 publication = publication.published(reading, sessionId, now)
             }

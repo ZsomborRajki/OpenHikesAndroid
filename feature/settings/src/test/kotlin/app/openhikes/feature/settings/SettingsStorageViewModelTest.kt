@@ -75,6 +75,25 @@ class SettingsStorageViewModelTest {
     }
 
     @Test
+    fun deletingUncountedTilesRestoresAKnownEmptyMeasurement() = runTest {
+        val keptTiles = FakeKeptTileStore(KeptTileUsage(isMeasured = true, hasUnreadClaims = true))
+        val viewModel = createViewModel(keptTiles = keptTiles, cache = FakeMapCacheRepository(cachedBytes = 0L))
+        viewModel.onResume(SettingsCategory.STORAGE)
+
+        viewModel.uiState.test {
+            val partial = awaitState { it.hasUnreadTileClaims && it.mapCacheBytes == 0L }
+            assertThat(partial.keptTileBytes).isEqualTo(0L)
+            assertThat(partial.canClearMapCache).isFalse()
+
+            viewModel.onDeleteAllKeptTiles()
+
+            awaitState { !it.hasUnreadTileClaims && it.keptTileBytes == 0L }
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(keptTiles.clearCalls).isEqualTo(1)
+    }
+
+    @Test
     fun aDeleteAllThatLeftTilesBehindSaysSoAndShowsWhatIsLeft() = runTest {
         val keptTiles = FakeKeptTileStore(
             KeptTileUsage(

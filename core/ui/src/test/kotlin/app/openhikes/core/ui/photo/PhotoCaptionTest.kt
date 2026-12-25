@@ -30,6 +30,19 @@ class PhotoCaptionTest {
     }
 
     @Test
+    fun anAbsentOrUnsafePageLeavesTheCreditAsText() {
+        for (page in listOf("", "tel:123")) {
+            val credit = bySa.copy(sourceUrl = page, url = "intent://example.org")
+            val caption = PhotoCaption.commons("Clara Berg", credit, EnglishWords)
+
+            assertThat(caption.sourceLink).isNull()
+            assertThat(caption.licenseLink).isNull()
+            assertThat(caption.headline).isEqualTo("Photo by Clara Berg · CC BY-SA 4.0")
+            assertThat(caption.spokenCredit).isEqualTo(caption.headline)
+        }
+    }
+
+    @Test
     fun aLicenseWithNoPageIsNamedInTheDetailInstead() {
         assertThat(PhotoCaption.commons(author = "Clara Berg", license = publicDomain, words = EnglishWords).detail)
             .isEqualTo("Photo by Clara Berg · Public domain")

@@ -20,6 +20,7 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.KeptTileUsage
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.MotionSensorsDisclosure
@@ -115,14 +116,14 @@ class SettingsViewModel @Inject constructor(
      */
     val libraryBackup: StateFlow<LibraryBackupState> = libraryBackupRepository.state
 
-    private val keptTileBytes = combine(keptTileStore.usage, deletingKeptTilesState) { usage, deleting ->
-        usage.totalBytes.takeIf { usage.isMeasured && !deleting }
+    private val keptTileUsage = combine(keptTileStore.usage, deletingKeptTilesState) { usage, deleting ->
+        usage.takeIf { it.isMeasured && !deleting }
     }
 
     private val measuredStorage = combine(
         photoStorageBytesState,
         mapCacheState,
-        keptTileBytes,
+        keptTileUsage,
         keptTilesDeleteFailedState,
         ::MeasuredStorage
     )
@@ -181,7 +182,8 @@ class SettingsViewModel @Inject constructor(
             photoStorageBytes = storage.photoBytes,
             mapCacheBytes = storage.mapCache?.bytes,
             canClearMapCache = storage.mapCache?.hasClearableEntries == true,
-            keptTileBytes = storage.keptTileBytes,
+            keptTileBytes = storage.keptTileUsage?.totalBytes,
+            hasUnreadTileClaims = storage.keptTileUsage?.hasUnreadClaims == true,
             keptTilesDeleteFailed = storage.keptTilesDeleteFailed,
             isLoaded = true,
             saveError = saveError,
@@ -619,7 +621,7 @@ class SettingsViewModel @Inject constructor(
     private data class MeasuredStorage(
         val photoBytes: Long?,
         val mapCache: MapCacheUsage?,
-        val keptTileBytes: Long?,
+        val keptTileUsage: KeptTileUsage?,
         val keptTilesDeleteFailed: Boolean
     )
 

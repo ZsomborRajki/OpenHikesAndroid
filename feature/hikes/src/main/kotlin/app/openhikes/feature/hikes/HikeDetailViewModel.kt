@@ -16,6 +16,7 @@ import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
+import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.OfflineCountryRepository
@@ -153,6 +154,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
     watchTrailSender: WatchTrailSender,
+    hikeLinks: HikeLinkRepository,
     private val photoPinWords: PhotoPinWords,
     private val appReviewPrompt: AppReviewPrompt,
     private val keptTileStore: KeptTileStore,
@@ -173,6 +175,10 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     /** *Send to Watch*, apart from [uiState] so a watch coming into reach redraws only its button. */
     val watchSendControl = HikeWatchSendControl(watchSend.state, watchSend::send)
+    private val linkRequest = HikeLinkRequest(hikeId, hikeLinks, viewModelScope)
+
+    /** *Share Link* and *Stop Sharing Link*, apart from [uiState] so a link redraws only its menu. */
+    val linkControl = HikeLinkControl(linkRequest.state, linkRequest)
     private val hasAutoFitted = AtomicBoolean(false)
 
     private val isRenamingState = MutableStateFlow(false)

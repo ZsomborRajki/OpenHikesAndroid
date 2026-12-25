@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Το Health Connect δεν είναι διαθέσιμο σε αυτή τη συσκευή.</string>
     <string name="settings_section_photos">Φωτογραφίες</string>
     <string name="settings_section_storage">Αποθηκευτικός χώρος</string>
+    <string name="settings_storage_unavailable">Μη διαθέσιμο</string>
     <string name="settings_storage_on_this_device">Σε αυτή τη συσκευή</string>
     <string name="settings_storage_measuring_description">Μέτρηση</string>
     <string name="settings_map_cache_title">Προσωρινή μνήμη χάρτη</string>

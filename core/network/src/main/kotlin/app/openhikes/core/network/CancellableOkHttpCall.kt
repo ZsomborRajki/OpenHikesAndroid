@@ -18,7 +18,7 @@ import okhttp3.Response
  * handshake, header wait, or body read unblocks instead of waiting for the socket timeout, and
  * surfaces cancellation rather than the resulting [IOException].
  */
-internal suspend fun <T> OkHttpClient.executeCancellably(request: Request, block: suspend (Response) -> T): T =
+suspend fun <T> OkHttpClient.executeCancellably(request: Request, block: suspend (Response) -> T): T =
     newCall(request).executeCancellably(block)
 
 internal suspend fun <T> Call.executeCancellably(block: suspend (Response) -> T): T = coroutineScope {

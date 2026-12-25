@@ -14,6 +14,7 @@ import app.openhikes.core.common.watch.WearableLinkReceiver
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.common.watch.isNearbyWatch
+import app.openhikes.core.common.watch.sendToNearbyPeers
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
@@ -133,9 +134,7 @@ class WatchWalkReceiver(
             }
             // Names this app's version: a walk an earlier version rejected is offered again.
             val request = WatchWalkTransferCodec.encodeWalkRequest(appVersion)
-            link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY).forEach { watch ->
-                link.send(watch, WatchLinkPaths.WALK_REQUEST, request)
-            }
+            link.sendToNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, WatchLinkPaths.WALK_REQUEST, request)
         }
     }
 

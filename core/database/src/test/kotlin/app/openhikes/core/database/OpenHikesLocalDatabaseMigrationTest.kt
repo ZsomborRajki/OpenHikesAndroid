@@ -149,6 +149,9 @@ class OpenHikesLocalDatabaseMigrationTest {
          * The identity of every device-local schema in `schemas/`, as it was checked in. A version's
          * identity is added here when it is first exported and never changed afterwards.
          */
-        val EXPORTED_IDENTITIES = mapOf(4 to "eb75a437ae0b0135c16e1e377623a933")
+        val EXPORTED_IDENTITIES = mapOf(
+            4 to "eb75a437ae0b0135c16e1e377623a933",
+            5 to "f1e7a84707bbb429aa2cc2d79dbf6c59"
+        )
     }
 }

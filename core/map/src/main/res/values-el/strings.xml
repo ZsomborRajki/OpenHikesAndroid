@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Τέλος διαδρομής</string>
     <string name="route_edit_stretch_start_handle_description">Αρχή τμήματος</string>
     <string name="route_edit_stretch_end_handle_description">Τέλος τμήματος</string>
-    <string name="route_edit_handle_move_forward">Μετακίνηση μπροστά</string>
-    <string name="route_edit_handle_move_backward">Μετακίνηση πίσω</string>
+    <string name="map_route_edit_handle_move_forward">Μετακίνηση μπροστά</string>
+    <string name="map_route_edit_handle_move_backward">Μετακίνηση πίσω</string>
     <string name="trail_draft_dropped_pin_description">Τοποθετημένη πινέζα</string>
     <string name="trail_draft_stop_pin_open_action">Εμφάνιση λεπτομερειών στάσης</string>
     <string name="trail_photo_pin_close_action">Κλείσιμο φωτογραφίας</string>

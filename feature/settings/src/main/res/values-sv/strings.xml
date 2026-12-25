@@ -51,6 +51,7 @@
     <string name="settings_offline_maps_empty">Inga hämtningar</string>
     <string name="settings_photos_storage_title">Bilder</string>
     <string name="settings_section_storage">Lagring</string>
+    <string name="settings_storage_unavailable">Inte tillgängligt</string>
     <string name="settings_storage_on_this_device">På den här enheten</string>
     <string name="settings_storage_measuring_description">Mäter</string>
     <string name="settings_map_cache_title">Kartcache</string>

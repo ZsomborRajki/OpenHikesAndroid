@@ -20,6 +20,7 @@ import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.TileNetworkPolicy
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -54,6 +55,7 @@ internal class OfflineCountryReconciler @Inject constructor(
             val unopenable: Map<String, Set<OfflineFileRole>>
         ) : InstallOutcome
 
+        data class Unopenable(val files: List<OfflineCountryFile>) : InstallOutcome
         data object FailedSpace : InstallOutcome
     }
 
@@ -86,15 +88,22 @@ internal class OfflineCountryReconciler @Inject constructor(
             hasDetail = mergedHasDetail,
             hasElevation = mergedHasElevation
         )
-        if (runCatching { store.install(files) }.isFailure) {
-            return@withContext InstallOutcome.FailedSpace
-        }
         val nextInstalled = currentInstalled + (countryId to newRecord)
-        if (runCatching { store.writeInstalled(nextInstalled.values.toList()) }.isFailure) {
-            store.unstage(files, keeping = currentInstalled.values.toList())
+        val records = nextInstalled.values.toList()
+        var reopenedUnopenable = emptyMap<String, Set<OfflineFileRole>>()
+        try {
+            store.install(files, keeping = currentInstalled.values) {
+                reopenedUnopenable = reopenArchives(records) { failed ->
+                    val rejected = files.filter { it.role in failed[countryId].orEmpty() }
+                    if (rejected.isNotEmpty()) throw UnopenableUpdate(rejected)
+                    store.writeInstalled(records)
+                }
+            }
+        } catch (failure: UnopenableUpdate) {
+            return@withContext InstallOutcome.Unopenable(failure.files)
+        } catch (_: IOException) {
             return@withContext InstallOutcome.FailedSpace
         }
-        val reopenedUnopenable = reopenArchives(nextInstalled.values.toList())
         if (previous != null) {
             store.remove(previous.files, keeping = nextInstalled.values.toList())
         }
@@ -271,14 +280,19 @@ internal class OfflineCountryReconciler @Inject constructor(
      * Opens [records]' files for the map and the square sources. Seeded UI scenarios record areas
      * with no files on disk and skip it; the no-signal scenario opens the areas a test wrote for real.
      */
-    private fun reopenArchives(records: List<InstalledCountryRecord>): Map<String, Set<OfflineFileRole>> {
+    private fun reopenArchives(
+        records: List<InstalledCountryRecord>,
+        commit: (Map<String, Set<OfflineFileRole>>) -> Unit = {}
+    ): Map<String, Set<OfflineFileRole>> {
         val config = launchConfigHolder.current.value
         return if (config.offlineCountriesScenarioName == null || config.readsDownloadedAreasWithNoSignal) {
-            archives.reopen(records, store)
+            archives.reopen(records, store, commit)
         } else {
-            emptyMap()
+            emptyMap<String, Set<OfflineFileRole>>().also(commit)
         }
     }
+
+    private class UnopenableUpdate(val files: List<OfflineCountryFile>) : IOException()
 
     private fun isAlreadyInstalled(
         item: PendingCountryDownload,

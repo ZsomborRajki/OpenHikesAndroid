@@ -48,7 +48,7 @@
 
         <!-- Bound only by Play services: WearableListenerService rejects any other caller. It
              receives the phone's pushes and answers even while this app is not running, and hands
-             them to PhoneLinkReceiver, TrailLinkReceiver, and WatchWalkSender. Lint can't see that
+             them to the app's WearableLinkReceivers. Lint can't see that
              it is a Service: its Play services parent stays inside :core:wearable, off this
              module's compile path. -->
         <service

@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Escolha um troço mais curto ou desfaça primeiro uma alteração anterior.</string>
     <string name="route_edit_checks_section">Troços a verificar</string>
     <string name="route_edit_checks_looks_good">Está tudo bem</string>
-    <string name="route_edit_checks_show_on_map">Mostrar troço no mapa</string>
+    <string name="route_edit_checks_show_on_map">Mostrar troço %1$d no mapa</string>
     <string name="route_edit_checks_locked_footnote">Para escolher de outra forma num troço, desfaça primeiro as alterações ao percurso.</string>
     <string name="route_edit_check_prompt_snapped">O troço destacado foi movido para um trilho mapeado.</string>
     <string name="route_edit_check_prompt_ambiguous">O troço destacado tem mais do que um percurso plausível.</string>

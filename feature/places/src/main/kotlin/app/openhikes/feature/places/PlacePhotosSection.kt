@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
@@ -170,9 +170,14 @@ internal fun StagedPlacePhotosSection(
                         .fillMaxWidth()
                         .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_PHOTOS)
                 ) {
-                    items(items = stagedPhotos, key = { it.id }) { staged ->
+                    itemsIndexed(items = stagedPhotos, key = { _, photo -> photo.id }) { index, staged ->
                         StagedPhotoTile(
                             staged = staged,
+                            removeLabel = stringResource(
+                                R.string.places_adder_remove_staged_photo,
+                                index + 1,
+                                stagedPhotos.size
+                            ),
                             canRemove = canRemove,
                             onRemove = { onRemoveStagedPhoto(staged.id) }
                         )
@@ -239,7 +244,7 @@ private fun PlacePhotoActionButtonsRow(
 
 @Suppress("InjectDispatcher")
 @Composable
-private fun StagedPhotoTile(staged: StagedPlacePhoto, canRemove: Boolean, onRemove: () -> Unit) {
+private fun StagedPhotoTile(staged: StagedPlacePhoto, removeLabel: String, canRemove: Boolean, onRemove: () -> Unit) {
     val previewBytes = staged.previewBytes
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = staged.id, key2 = previewBytes) {
         value = if (previewBytes == null) {
@@ -277,17 +282,17 @@ private fun StagedPhotoTile(staged: StagedPlacePhoto, canRemove: Boolean, onRemo
             enabled = canRemove,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(2.dp)
-                .size(RemoveBadgeSize)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.6f))
+                .size(48.dp)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_REMOVE_PHOTO)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Close),
-                contentDescription = stringResource(R.string.places_adder_remove_staged_photo),
+                contentDescription = removeLabel,
                 tint = Color.White,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier
+                    .size(RemoveBadgeSize)
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    .padding(6.dp)
             )
         }
     }

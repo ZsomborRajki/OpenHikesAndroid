@@ -341,10 +341,11 @@ class OfflineCountryDownloadExecutorTest {
             return OfflineCountryDownloadExecutor.PendingTransitionResult.Committed(download)
         }
 
-        override suspend fun failVerificationDamaged(
+        override suspend fun failVerification(
             countryId: String,
             download: OfflineCountryDownload,
-            damagedFiles: List<OfflineCountryFile>
+            rejectedFiles: List<OfflineCountryFile>,
+            failure: OfflineDownloadFailure
         ): OfflineDownloadExecutionResult = OfflineDownloadExecutionResult.FAILED
 
         override suspend fun installAndCommit(

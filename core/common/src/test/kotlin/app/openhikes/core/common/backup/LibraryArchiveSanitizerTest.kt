@@ -161,12 +161,43 @@ class LibraryArchiveSanitizerTest {
         assertThat(a.latitude).isNull()
         assertThat(a.matchEvidence).isNull()
         assertThat(a.placeId).isEqualTo("hut")
-        assertThat(a.license).isNull()
+        assertThat(a.license).isEqualTo(HikePhotoLicense(name = "CC BY", sourceUrl = ""))
         assertThat(a.file).isNull()
         assertThat(b.placeId).isNull()
         assertThat(b.file).isNull()
         assertThat(c.placeId).isNull()
         assertThat(c.file).isEqualTo("photos/3.png")
+    }
+
+    @Test
+    fun onlyWebPagesReturnAsLinksAndThePhotoKeepsItsCredit() {
+        val credit = HikePhotoLicense(
+            name = "CC BY",
+            sourceUrl = "https://example.org/photo",
+            url = "http://example.org/"
+        )
+        val photo = ArchivedPhoto(
+            id = "a",
+            capturedAtEpochMillis = 0L,
+            importedAuthorName = "Clara",
+            license = credit,
+            file = "photos/1.jpeg"
+        )
+        val hike = baseHike().copy(
+            photos = listOf(
+                photo.copy(license = credit.copy(sourceUrl = "tel:123")),
+                photo.copy(id = "b", license = credit.copy(url = "intent://example.org")),
+                photo.copy(id = "c", license = credit.copy(sourceUrl = "HTTPS://example.org/photo"))
+            )
+        )
+
+        val (a, b, c) = sanitize(hike, limits)!!.photos
+
+        assertThat(a.license).isEqualTo(credit.copy(sourceUrl = ""))
+        assertThat(a.importedAuthorName).isEqualTo("Clara")
+        assertThat(a.file).isEqualTo(photo.file)
+        assertThat(b.license).isEqualTo(credit.copy(url = null))
+        assertThat(c.license).isEqualTo(credit)
     }
 
     @Test

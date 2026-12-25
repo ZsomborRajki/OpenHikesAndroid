@@ -70,6 +70,7 @@ internal fun hikePlaceDetailViewModel(
 )
 
 internal fun placesAroundViewModel(hikeId: HikeId, dispatcher: CoroutineDispatcher) = PlacesAroundViewModel(
+    savedState = SavedStateHandle(),
     rawHikeId = hikeId.value,
     hikeRepository = FakeHikeRepository(listOf(thumseeLoop(hikeId))),
     userSettingsRepository = FakeUserSettingsRepository(),
@@ -83,6 +84,7 @@ internal fun placesAroundViewModel(hikeId: HikeId, dispatcher: CoroutineDispatch
 )
 
 internal fun placesNearbyViewModel(hikeId: HikeId, here: GeoCoordinate) = PlacesNearbyViewModel(
+    savedState = SavedStateHandle(),
     rawHikeId = hikeId.value,
     initialLatitude = here.latitude,
     initialLongitude = here.longitude,

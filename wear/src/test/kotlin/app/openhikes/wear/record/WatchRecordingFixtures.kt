@@ -105,6 +105,11 @@ class InMemoryWatchJournalStore : WatchJournalStore {
         bytes = entries.map(WatchJournalCodec::encodeLine).fold(before + separator, ByteArray::plus)
     }
 
+    override fun clear() {
+        if (failWrites) throw IOException("full")
+        bytes = ByteArray(0)
+    }
+
     override fun remove() {
         beforeRemove()
         if (failRemove) throw IOException("stuck")

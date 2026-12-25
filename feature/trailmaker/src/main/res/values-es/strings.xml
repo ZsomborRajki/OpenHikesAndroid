@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Elegir destino</string>
     <string name="trail_stop_add">Añadir parada</string>
     <string name="trail_stop_delete_description">Quitar %1$s</string>
-    <string name="trail_stop_move_up">Subir</string>
-    <string name="trail_stop_move_down">Bajar</string>
+    <string name="trail_stop_move_up">Subir %1$s</string>
+    <string name="trail_stop_move_down">Bajar %1$s</string>
     <string name="trail_stop_along_route">A %1$s en la ruta</string>
     <string name="trail_draft_empty_hint">Elige una salida y un destino arriba, o mantén pulsado el mapa.</string>
     <string name="trail_draft_try_again">Reintentar</string>
@@ -67,7 +67,7 @@
     <string name="trail_search_offline">No se han podido buscar lugares. Parece que no tienes conexión.</string>
     <string name="trail_search_busy">No se han podido buscar lugares. El servicio de búsqueda del mapa está saturado. Vuelve a intentarlo dentro de un momento.</string>
     <string name="trail_search_unavailable">No se han podido buscar lugares. Vuelve a intentarlo dentro de un momento.</string>
-    <string name="trail_search_remove_recent_description">Quitar lugar reciente</string>
+    <string name="trail_search_remove_recent_description">Quitar %1$s de los lugares recientes</string>
     <string name="trail_place_dropped_pin">Chincheta colocada</string>
     <string name="trail_place_add_stop">Añadir parada</string>
     <string name="trail_place_remove_stop">Quitar parada</string>

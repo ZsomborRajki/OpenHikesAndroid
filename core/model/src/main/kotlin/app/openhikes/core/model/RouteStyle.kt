@@ -209,16 +209,19 @@ object RouteTint {
     private const val MAX_COLOR_CHANNEL = 255.0
     private const val SECTOR_MOD = 2.0
 
-    val palette: List<String> = listOf(
-        DEFAULT_HEX,
-        "#D85A17",
-        "#1E64B4",
-        "#B92B47",
-        "#C4820E",
-        "#7845A8",
-        "#0E7C7B",
-        "#3A5199"
-    )
+    /** Display order is also the order used to assign colors to new hikes. */
+    enum class Swatch(val hex: String) {
+        GREEN(DEFAULT_HEX),
+        ORANGE("#D85A17"),
+        BLUE("#1E64B4"),
+        RED("#B92B47"),
+        AMBER("#C4820E"),
+        PURPLE("#7845A8"),
+        TEAL("#0E7C7B"),
+        INDIGO("#3A5199")
+    }
+
+    val palette: List<String> = Swatch.entries.map { it.hex }
 
     fun forIndex(index: Int): String = palette[Math.floorMod(index, palette.size)]
 

@@ -1,22 +1,38 @@
 package app.openhikes.core.map
 
 import android.os.SystemClock
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 
 /**
- * Which came first, a tap on the map or a tap on a photo pin.
- *
- * MapLibre holds a touch tap back until no second one can make it a double tap, about 300 ms, while
- * a pin answers at once. A hiker who misses a pin and taps again on it would see the first tap arrive
- * second and close the preview the second one just opened, or open a trail under it. That older tap is
- * dropped: the hiker has already moved on from it. Both times are the uptime Android stamps on touches.
+ * MapLibre holds a tap for a possible double tap. Once a marker has answered, ignore any older
+ * map tap that arrives late. Android stamps both touches in uptime, even when the main thread
+ * handles them much later. Keyboard and accessibility actions have no touch to time.
  */
-internal class MapTapOrder(private val uptimeMillis: () -> Long = SystemClock::uptimeMillis) {
-    private var photoPinTappedAt = 0L
+class MapTapOrder(private val uptimeMillis: () -> Long = SystemClock::uptimeMillis) {
+    private var lastMarkerTap = 0L
+    internal var touchUp: Long? = null
 
-    fun onPhotoPinTapped() {
-        photoPinTappedAt = uptimeMillis()
+    fun onMarkerTapped() {
+        lastMarkerTap = maxOf(lastMarkerTap, touchUp ?: uptimeMillis())
     }
 
-    /** Whether a map tap made at [mapTappedAt] was followed by one on a photo pin before it arrived. */
-    fun isOvertaken(mapTappedAt: Long): Boolean = mapTappedAt < photoPinTappedAt
+    internal fun isOvertaken(mapTappedAt: Long): Boolean = mapTappedAt < lastMarkerTap
+}
+
+/** Observe the up event while the marker handles it. Canceled touches and pans never count as taps. */
+internal fun Modifier.observeMarkerTouches(order: MapTapOrder): Modifier = pointerInput(order) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            order.touchUp = event.changes.firstOrNull { it.changedToUpIgnoreConsumed() }?.uptimeMillis
+            try {
+                awaitPointerEvent(PointerEventPass.Final)
+            } finally {
+                order.touchUp = null
+            }
+        }
+    }
 }

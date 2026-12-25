@@ -209,7 +209,7 @@ class TrailWalkClockChangeTest {
         watch = FakeTrailArrivalWatch(),
         accessSource = FakeBackgroundLocationAccessSource(BackgroundLocationAccess.ALL_THE_TIME),
         allowancesSource = FakeBackgroundAllowancesSource(),
-        notifier = { },
+        notifier = RecordingArrivalNotifier(),
         clock = hikeClock,
         libraryStorage = LibraryStorage.Durable,
         applicationScope = scope

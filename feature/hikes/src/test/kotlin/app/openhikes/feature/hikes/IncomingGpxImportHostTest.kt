@@ -110,6 +110,20 @@ class IncomingGpxImportHostTest {
         assertThat(scrolled()).isEqualTo(0f)
     }
 
+    @Test
+    fun eachBatchSummaryOpensInANewDialogEvenWhenTheCountsMatch() {
+        val summary = Json.encodeToString(GpxImportBatchSummary(importedHikeCount = 2))
+        val saved = """[{"token":1,"summary":$summary},{"token":2,"summary":$summary}]"""
+        showHost(SavedStateHandle(mapOf("incoming_gpx_pending_summaries" to saved)))
+        val dialog = composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_DIALOG)
+        val dismiss = composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_DISMISS)
+        val firstId = dialog.assertIsDisplayed().fetchSemanticsNode().id
+        dismiss.performClick()
+        assertThat(dialog.assertIsDisplayed().fetchSemanticsNode().id).isNotEqualTo(firstId)
+        dismiss.performClick()
+        dialog.assertDoesNotExist()
+    }
+
     private fun showHost(savedState: SavedStateHandle = SavedStateHandle()): IncomingGpxImportViewModel {
         val viewModel = IncomingGpxImportViewModel(
             hikeRepository = repository,

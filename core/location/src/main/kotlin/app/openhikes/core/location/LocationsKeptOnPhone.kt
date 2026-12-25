@@ -63,8 +63,11 @@ class LocationsKeptOnPhone @Inject constructor(
     @ApplicationScope applicationScope: CoroutineScope
 ) {
     /** `null` until the hiker's settings are read. */
-    private val tracking: StateFlow<Tracking?> = userSettingsRepository.userSettings
-        .map(::trackingOf)
+    private val tracking: StateFlow<Tracking?> = userSettingsRepository.observeTrackingSettings()
+        .map { settings ->
+            // The tracker can resume after a failed read. Until then no fix can be ruled out.
+            settings?.let(::trackingOf) ?: Tracking(isOn = false, offAtMillis = Long.MAX_VALUE)
+        }
         .stateIn(applicationScope, SharingStarted.Eagerly, initialValue = null)
 
     /** When OpenHikes came on screen, in elapsed realtime; `null` while it is not. */

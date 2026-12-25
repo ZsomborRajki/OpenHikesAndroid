@@ -233,19 +233,18 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     override fun activeSeconds(): Double = runtime.activeRecord?.activeSeconds(clock.now().toEpochMilli()) ?: 0.0
 
-    override suspend fun restoreAtLaunch() = withContext(engineContext) {
-        mutex.withLock { restoreOnceLocked() }
+    /** Like recording recovery, this survives the screen closing even while waiting for the lock. */
+    override suspend fun restoreAtLaunch() {
+        withContext(engineContext + NonCancellable) {
+            mutex.withLock { restoreOnceLocked() }
+        }
     }
 
-    /**
-     * Once begun it is carried through, though the screen that asked closes meanwhile: nobody asks
-     * again, and the walk would be left on disk, unseen, for the next one to write over.
-     */
-    private suspend fun restoreOnceLocked() = withContext(NonCancellable) {
+    private suspend fun restoreOnceLocked(): Boolean {
         if (!hasRestoredAtLaunch) {
-            hasRestoredAtLaunch = true
-            recoverySupport.restoreAtLaunchLocked()
+            withContext(NonCancellable) { hasRestoredAtLaunch = recoverySupport.restoreAtLaunchLocked() }
         }
+        return hasRestoredAtLaunch
     }
 
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile) {
@@ -315,6 +314,7 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     override suspend fun startByHand(hikeId: HikeId): Boolean = withContext(engineContext) {
         mutex.withLock {
+            if (!restoreOnceLocked()) return@withLock false
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
             if (!runtime.location.verifyFinePermission()) {
@@ -347,7 +347,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex.withLock {
             // Read outside the lock: the hiker's Follow choice remembered since wins over that copy.
             val current = choices.applyTo(hike)
-            restoreOnceLocked()
+            if (!restoreOnceLocked()) return@withLock TrailArrivalStart.NOT_STARTED
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
             when {
@@ -891,7 +891,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             matchedAt = matchedAt,
             nowEpochMillis = now
         )
-        if (confirmed != null && runtime.location.verifyFinePermission()) {
+        val ready = confirmed != null && restoreOnceLocked() && runtime.canAutoStart(hike)
+        if (ready && runtime.location.verifyFinePermission()) {
             activateFollowingWalkLocked(
                 record = confirmed,
                 hike = hike,

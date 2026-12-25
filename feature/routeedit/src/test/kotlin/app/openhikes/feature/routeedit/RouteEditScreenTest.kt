@@ -65,7 +65,6 @@ class RouteEditScreenTest {
                 RouteEditScreen(
                     uiState = RouteEditUiState(
                         hikeId = HikeId("h1"),
-                        isLoading = false,
                         profile = profile,
                         trailingCarriedOfferMeters = 6_000.0,
                         hasChanges = false
@@ -106,7 +105,6 @@ class RouteEditScreenTest {
                 RouteEditScreen(
                     uiState = RouteEditUiState(
                         hikeId = HikeId("h1"),
-                        isLoading = false,
                         profile = profile,
                         isSelectingStretch = true,
                         canFollowTrails = true,
@@ -149,7 +147,6 @@ class RouteEditScreenTest {
                 RouteEditScreen(
                     uiState = RouteEditUiState(
                         hikeId = HikeId("h1"),
-                        isLoading = false,
                         profile = profile,
                         isSelectingStretch = true,
                         canFollowTrails = false
@@ -175,7 +172,6 @@ class RouteEditScreenTest {
         var uiState by mutableStateOf(
             RouteEditUiState(
                 hikeId = HikeId("h1"),
-                isLoading = false,
                 profile = profile,
                 hasSteps = true,
                 canUndo = true,
@@ -257,6 +253,33 @@ class RouteEditScreenTest {
     }
 
     @Test
+    fun dismissingARefusalLeavesOnlyWhenThereIsNoLineToEdit() {
+        var state by mutableStateOf(RouteEditUiState(hikeId = HikeId("h1"), refusal = RouteEditRefusal.NOT_HERE_YET))
+        var exits = 0
+        val actions = mutableListOf<RouteEditAction>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RouteEditScreen(
+                    uiState = state,
+                    onBack = { exits++ },
+                    onSave = {},
+                    onConfirmRevert = {},
+                    onAction = actions::add
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("OK").performClick()
+        assertThat(exits).isEqualTo(1)
+        assertThat(actions).isEmpty()
+
+        state = state.copy(profile = sampleProfile(), refusal = RouteEditRefusal.NOT_SAVED)
+        composeRule.onNodeWithText("OK").performClick()
+        assertThat(exits).isEqualTo(1)
+        assertThat(actions).containsExactly(RouteEditAction.DismissRefusal)
+    }
+
+    @Test
     fun refusalDialogAndRevertDialogEmitCallbacks() {
         val actions = mutableListOf<RouteEditAction>()
         var revertConfirmed = false
@@ -267,7 +290,6 @@ class RouteEditScreenTest {
                 RouteEditScreen(
                     uiState = RouteEditUiState(
                         hikeId = HikeId("h1"),
-                        isLoading = false,
                         profile = profile,
                         hasOriginal = true,
                         showRevertDialog = true,

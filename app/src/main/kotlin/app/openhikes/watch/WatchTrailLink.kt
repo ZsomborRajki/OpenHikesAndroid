@@ -10,6 +10,7 @@ import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.common.watch.isNearbyWatch
+import app.openhikes.core.common.watch.sendToNearbyPeers
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
@@ -108,8 +109,7 @@ class WatchTrailLink @Inject constructor(
     /** Hands [payload] to every nearby watch; `true` once one says it keeps [receipt]. */
     private suspend fun deliver(receipt: WatchTrailReceipt, payload: ByteArray): Boolean {
         receipts.update { it - receipt }
-        val watches = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
-        val handed = watches.map { link.send(it, WatchLinkPaths.TRAIL, payload) }.any { it }
+        val handed = link.sendToNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, WatchLinkPaths.TRAIL, payload)
         val kept = handed && withTimeoutOrNull(RECEIPT_TIMEOUT_MILLIS) { receipts.first { receipt in it } } != null
         receipts.update { it - receipt }
         return kept
@@ -137,7 +137,10 @@ class WatchTrailLink @Inject constructor(
                 is PackResult.Ready -> handlePackedCheck(nodeId, copy, result.packing, gone)
             }
         }
-        if (gone.isNotEmpty()) link.send(nodeId, WatchLinkPaths.TRAIL_GONE, WatchLinkCodec.encodeTrailsGone(gone))
+        if (gone.isNotEmpty()) {
+            val payload = WatchLinkCodec.encodeTrailsGone(gone)
+            if (link.isNearbyWatch(nodeId)) link.send(nodeId, WatchLinkPaths.TRAIL_GONE, payload)
+        }
     }
 
     private suspend fun handlePackedCheck(
@@ -151,7 +154,7 @@ class WatchTrailLink @Inject constructor(
             WatchTrailPacking.TooLong -> Unit
             is WatchTrailPacking.Packed -> if (packing.trail.revision != copy.revision) {
                 WatchLinkCodec.encodeTrail(packing.trail, isRefresh = true)?.let { payload ->
-                    link.send(nodeId, WatchLinkPaths.TRAIL, payload)
+                    if (link.isNearbyWatch(nodeId)) link.send(nodeId, WatchLinkPaths.TRAIL, payload)
                 }
             }
         }

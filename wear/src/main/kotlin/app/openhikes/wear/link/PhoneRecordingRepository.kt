@@ -6,6 +6,7 @@ import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.sendToNearbyPeers
 import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandAnswer
 import app.openhikes.core.model.WatchMirrorPublication
@@ -92,11 +93,11 @@ class PhoneRecordingRepository @Inject constructor(
             ++lastRequest
         }
         return scope.launch {
-            val phones = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
-            val asked = phones.isNotEmpty() &&
-                phones
-                    .map { link.send(it, WatchLinkPaths.RECORDING_REQUEST, WatchLinkCodec.encodeRecordingRequest()) }
-                    .any { it }
+            val asked = link.sendToNearbyPeers(
+                WatchLinkPaths.PHONE_CAPABILITY,
+                WatchLinkPaths.RECORDING_REQUEST,
+                WatchLinkCodec.encodeRecordingRequest()
+            )
             synchronized(lock) {
                 when {
                     // A later ask speaks for this one too.
@@ -226,9 +227,6 @@ class PhoneRecordingRepository @Inject constructor(
         job.start()
         return job
     }
-
-    /** The recording the held reading is of, as the phone named it. */
-    fun currentRecordingToken(): String? = mutableState.value.held?.recording?.recordingToken
 
     /** A tile button whose meaning was lost with its process: say so rather than ignore it. */
     fun staleTap() {

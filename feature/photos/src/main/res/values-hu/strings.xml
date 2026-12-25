@@ -40,7 +40,7 @@
         <item quantity="one">%2$d fotóból %1$d kiválasztva</item>
         <item quantity="other">%2$d fotóból %1$d kiválasztva</item>
     </plurals>
-    <string name="photo_discovery_footnote">A fotók a készítés időpontja és a rendelkezésre álló helyadatok alapján kerülnek a térképre. A hozzáadáshoz koppintson a Hozzáadás gombra.</string>
+    <string name="photo_discovery_footnote">Az alkalmazás a készítés időpontja és az elérhető helyadatok alapján párosítja a fotókat a túrával. A fotókat csak akkor adja hozzá, ha a Hozzáadás gombra koppint.</string>
     <string name="photo_discovery_import_failed">Néhány fotót nem sikerült hozzáadni. Próbálja újra hozzáadni őket.</string>
     <string name="photo_discovery_empty_title">Nincs egyező fotó</string>
     <string name="photo_discovery_empty_body">A kiválasztott fotók nem illenek ehhez a túrához, vagy már hozzá vannak adva. A túra adatlapjáról kézzel is hozzáadhat fotókat.</string>

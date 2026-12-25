@@ -134,10 +134,59 @@ class PlayAppReviewPromptTest {
         assertThat(manager.launchedOver).isEmpty()
     }
 
-    private fun openScreen(): ActivityController<ComponentActivity> =
+    @Test
+    fun anAutomaticFinishAsksNothingWhileAFormOrQuestionIsOpen() = runTest {
+        var editing = true
+        val screen = openScreen { editing }
+        val prompt = prompt()
+        prompt.ask(AppReviewMoment.TRAIL_FINISHED)
+        editing = false
+        screen.windowFocusChanged(false)
+        prompt.ask(AppReviewMoment.TRAIL_FINISHED)
+        idleMainLooper()
+
+        assertThat(manager.requests).isEqualTo(0)
+        screen.windowFocusChanged(true)
+        idleMainLooper()
+        assertThat(manager.launchedOver).isEmpty()
+        prompt.ask(AppReviewMoment.TRAIL_FINISHED)
+        idleMainLooper()
+        assertThat(manager.launchedOver).containsExactly(screen.get())
+    }
+
+    @Test
+    fun aDeleteQuestionTakesFocusBeforePlayAnswersTheSave() = runTest {
+        val screen = openScreen()
+        val answer = TaskCompletionSource<ReviewInfo>()
+        manager.answer = { answer.task }
+        prompt().ask(AppReviewMoment.RECORDING_NAMED)
+        screen.windowFocusChanged(false)
+        answer.setResult(manager.reviewInfo)
+        idleMainLooper()
+
+        assertThat(manager.requests).isEqualTo(1)
+        assertThat(manager.launchedOver).isEmpty()
+    }
+
+    @Test
+    fun aFormCanOpenWhilePlayIsAnswering() = runTest {
+        var editing = false
+        openScreen { editing }
+        val answer = TaskCompletionSource<ReviewInfo>()
+        manager.answer = { answer.task }
+        prompt().ask(AppReviewMoment.TRAIL_FINISHED)
+        editing = true
+        answer.setResult(manager.reviewInfo)
+        idleMainLooper()
+
+        assertThat(manager.requests).isEqualTo(1)
+        assertThat(manager.launchedOver).isEmpty()
+    }
+
+    private fun openScreen(isFormOpen: () -> Boolean = { false }): ActivityController<ComponentActivity> =
         Robolectric.buildActivity(ComponentActivity::class.java).create().also { controller ->
-            screenInFront.follow(controller.get())
-            controller.start().resume()
+            screenInFront.follow(controller.get(), isFormOpen)
+            controller.start().resume().visible().windowFocusChanged(true)
         }
 
     private fun TestScope.prompt(

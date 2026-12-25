@@ -149,7 +149,7 @@ class BackgroundTrackingSwitchOffTest {
         watch = FakeTrailArrivalWatch(),
         accessSource = FakeBackgroundLocationAccessSource(BackgroundLocationAccess.ALL_THE_TIME),
         allowancesSource = FakeBackgroundAllowancesSource(),
-        notifier = { },
+        notifier = RecordingArrivalNotifier(),
         clock = engine.hikeClock,
         libraryStorage = LibraryStorage.Durable,
         applicationScope = engine.scope

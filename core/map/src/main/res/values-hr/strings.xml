@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Kraj rute</string>
     <string name="route_edit_stretch_start_handle_description">Početak dionice</string>
     <string name="route_edit_stretch_end_handle_description">Kraj dionice</string>
-    <string name="route_edit_handle_move_forward">Pomakni naprijed</string>
-    <string name="route_edit_handle_move_backward">Pomakni natrag</string>
+    <string name="map_route_edit_handle_move_forward">Pomakni naprijed</string>
+    <string name="map_route_edit_handle_move_backward">Pomakni natrag</string>
     <string name="trail_draft_dropped_pin_description">Spuštena igla</string>
     <string name="trail_draft_stop_pin_open_action">Prikaži pojedinosti zaustavljanja</string>
     <string name="trail_photo_pin_close_action">Zatvori fotografiju</string>

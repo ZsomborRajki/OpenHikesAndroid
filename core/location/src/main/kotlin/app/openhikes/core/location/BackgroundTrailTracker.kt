@@ -1,6 +1,5 @@
 package app.openhikes.core.location
 
-import android.database.SQLException
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.storage.LibraryStorage
@@ -19,16 +18,18 @@ import app.openhikes.core.model.TrailArrivalDecision
 import app.openhikes.core.model.TrailArrivalOutcome
 import app.openhikes.core.model.TrailArrivalReason
 import app.openhikes.core.model.TrailArrivalWatch
+import app.openhikes.core.model.UserSettings
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,9 +37,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,8 +56,23 @@ interface BackgroundTrailTracking {
 }
 
 /** Tells the hiker they reached the armed trail when the walk could not start by itself. */
-fun interface TrailArrivalNotifier {
+interface TrailArrivalNotifier {
     fun notifyArrival(armed: ArmedTrail)
+
+    fun cancel()
+}
+
+internal const val TRACKING_READ_RETRY_MILLIS = 5_000L
+
+/** Pause tracking on a read error and try again without waiting for the app to restart. */
+internal fun UserSettingsRepository.observeTrackingSettings(): Flow<UserSettings?> {
+    val settings: Flow<UserSettings?> = trackingSettings
+    return settings.retryWhen { cause, _ ->
+        if (cause !is IOException) return@retryWhen false
+        emit(null)
+        delay(TRACKING_READ_RETRY_MILLIS)
+        true
+    }
 }
 
 /**
@@ -166,12 +182,8 @@ class BackgroundTrailTracker @Inject constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         applicationScope.launch {
-            try {
-                mutex.withLock { loadLocked() }
-            } finally {
-                loaded.complete(Unit)
-            }
             launch { observeSwitch() }
+            loaded.await()
             launch { observeOpenedTrail() }
             launch { observeArmedHike() }
             launch { observeWalks() }
@@ -224,7 +236,7 @@ class BackgroundTrailTracker @Inject constructor(
                 // the walk and the armed hike are read side by side to keep the window short.
                 val read = coroutineScope {
                     val restored = async { trailWalkController.restoreAtLaunch() }
-                    readHike(armed).also { restored.await() }
+                    hikeRepository.readTrailForWalk(armed.hikeId).also { restored.await() }
                 }
                 // A library that can't be read decides nothing; the next fix at the line asks again.
                 hike = read.getOrElse { return@withLock }
@@ -268,57 +280,47 @@ class BackgroundTrailTracker @Inject constructor(
         }
     }
 
-    /** The armed hike as the library has it now: `null` once deleted, a failure when unreadable. */
-    private suspend fun readHike(armed: ArmedTrail): Result<Hike?> = try {
-        Result.success(hikeRepository.observeHike(armed.hikeId).first())
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: SQLException) {
-        Result.failure(error)
-    } catch (error: IOException) {
-        Result.failure(error)
-    } catch (error: IllegalStateException) {
-        Result.failure(error)
-    }
-
-    private suspend fun loadLocked() {
-        val isOn = try {
-            userSettingsRepository.userSettings.first().backgroundTrailTrackingEnabled
-        } catch (_: IOException) {
-            false
-        }
-        val stored = store.read()
-        if (!isOn && stored != null) store.write(null)
-        armingFlow.value = TrailArming(
-            isSwitchOn = isOn,
-            access = accessSource.current(),
-            armed = stored.takeIf { isOn },
-            allowances = allowancesSource.current()
-        )
-        applyWatchLocked()
-    }
-
     private suspend fun observeSwitch() {
-        userSettingsRepository.userSettings
-            .map { it.backgroundTrailTrackingEnabled }
+        var needsLoad = true
+        userSettingsRepository.observeTrackingSettings()
+            .map { it?.backgroundTrailTrackingEnabled }
             .distinctUntilChanged()
-            .catch { }
             .collect { isOn ->
-                // The hiker turned the feature off, so a check near the trail ends at once, as with Not
-                // Now, however long storing that takes. A walk the arrival has become is theirs, and goes on.
-                if (!isOn) trailWalkController.dismissArrival()
-                update { current ->
-                    // And once a fix being judged meanwhile is done with, which can have begun a check.
-                    if (!isOn) trailWalkController.dismissArrival()
-                    val switched = current.switched(isOn).withAccess(accessSource.current(), allowancesSource.current())
-                    val opened = trailWalkController.openedTrail.value
-                    if (isOn && !current.isSwitchOn && opened != null) {
-                        switched.opened(opened.hike, now(), freshVisit = true)
+                // Stop a check at once, then again after any fix being judged meanwhile.
+                if (isOn != true) trailWalkController.dismissArrival()
+                mutex.withLock {
+                    if (isOn != true) trailWalkController.dismissArrival()
+                    if (isOn == null) {
+                        // This process cannot watch. Only an explicit off may erase the stored trail.
+                        armingFlow.value = TrailArming()
+                        applyWatchLocked()
                     } else {
-                        switched
+                        applySwitchLocked(isOn, needsLoad)
                     }
                 }
+                needsLoad = isOn == null
+                loaded.complete(Unit)
             }
+    }
+
+    private suspend fun applySwitchLocked(isOn: Boolean, needsLoad: Boolean) {
+        if (needsLoad) {
+            val stored = store.read()
+            if (!isOn && stored != null) store.write(null)
+            armingFlow.value = TrailArming(isSwitchOn = isOn, armed = stored.takeIf { isOn })
+        }
+        if (!isOn) notifier.cancel()
+        val current = armingFlow.value
+        val switched = current.switched(isOn).withAccess(accessSource.current(), allowancesSource.current())
+        val opened = trailWalkController.openedTrail.value
+        val turnedOn = isOn && (needsLoad || !current.isSwitchOn)
+        val next = if (turnedOn && opened != null && libraryStorage.isDurable()) {
+            switched.opened(opened.hike, now(), freshVisit = true)
+        } else {
+            switched
+        }
+        val walking = trailWalkController.sessionState.value.walkedHikeId
+        setLocked(if (walking != null && libraryStorage.isDurable()) next.walkStarted(walking) else next)
     }
 
     private suspend fun observeOpenedTrail() {
@@ -360,7 +362,12 @@ class BackgroundTrailTracker @Inject constructor(
             .map { it.walkedHikeId }
             .distinctUntilChanged()
             .filterNotNull()
-            .collect { hikeId -> if (libraryStorage.isDurable()) update { it.walkStarted(hikeId) } }
+            .collect { hikeId ->
+                update { current ->
+                    notifier.cancel()
+                    if (libraryStorage.isDurable()) current.walkStarted(hikeId) else current
+                }
+            }
     }
 
     private suspend fun update(transform: suspend (TrailArming) -> TrailArming) {
@@ -371,6 +378,8 @@ class BackgroundTrailTracker @Inject constructor(
     private suspend fun setLocked(next: TrailArming) {
         val previous = armingFlow.value
         armingFlow.value = next
+        val armedId = next.armed?.hikeId
+        if (armedId != null && armedId != previous.armed?.hikeId) notifier.cancel()
         if (next.armed != previous.armed) store.write(next.armed)
         applyWatchLocked()
     }

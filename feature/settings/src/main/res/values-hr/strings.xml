@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect nije dostupan na ovom uređaju.</string>
     <string name="settings_section_photos">Fotografije</string>
     <string name="settings_section_storage">Pohrana</string>
+    <string name="settings_storage_unavailable">Nije dostupno</string>
     <string name="settings_storage_on_this_device">Na ovom uređaju</string>
     <string name="settings_storage_measuring_description">Mjerenje</string>
     <string name="settings_map_cache_title">Predmemorija karte</string>

@@ -83,9 +83,8 @@ class PhoneRecordingTileService :
             nowMonotonicMillis = clock.monotonicMillis(),
             nowEpochMillis = clock.nowEpochMillis()
         )
-        val primary = content.primaryAction?.let { action ->
-            val token = content.watchWalkId?.let { WATCH_TOKEN_PREFIX + it } ?: repository.currentRecordingToken()
-            clickable(action = loadAction(), id = clickTokens.issue(action, token))
+        val primary = clickTokens.issueFor(content)?.let { id ->
+            clickable(action = loadAction(), id = id)
         }
         val layout = phoneRecordingTileLayout(
             content = content,
@@ -136,6 +135,5 @@ class PhoneRecordingTileService :
 
     private companion object {
         const val OPEN_APP_ID = "open"
-        const val WATCH_TOKEN_PREFIX = "watch:"
     }
 }

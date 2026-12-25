@@ -128,7 +128,7 @@ fun WatchRecordingScreen(
             }
         }
         if (shown is WatchRecordingState.Active) {
-            ReadOutWhileScrolledAway(activeHikeNotes(shown, location).readOut, listState)
+            ReadOutWhileScrolledAway(activeHikeNotes(shown, location), listState)
         }
     }
     RecordConfirmDialogs(confirm, state, waiting, actions, formatTime)

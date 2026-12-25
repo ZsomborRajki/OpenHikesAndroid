@@ -178,6 +178,37 @@ class SettingsStorageSectionTest {
     }
 
     @Test
+    fun deleteAllStillWorksWhenTheClaimsCouldNotBeReadAndTheCacheIsEmpty() {
+        var deletes = 0
+        showSettings(
+            uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 0L).copy(hasUnreadTileClaims = true),
+            onClearMapCache = {},
+            onDeleteAllKeptTiles = { deletes += 1 }
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW).assert(hasText("Not available"))
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE_TOTAL).assert(hasText("Not available"))
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_CONFIRM).performClick()
+        assertThat(deletes).isEqualTo(1)
+    }
+
+    @Test
+    fun partialCountsAreLowerBoundsForBothHikeMapsAndTheTotal() {
+        showSettings(
+            uiState = loadedState(offlineBytes = 10L, photoBytes = 0L, cacheBytes = 0L, keptBytes = 20L)
+                .copy(hasUnreadTileClaims = true),
+            onClearMapCache = {}
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW).assert(hasText("≥ 20 B"))
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE_TOTAL).assert(hasText("≥ 30 B"))
+    }
+
+    @Test
     fun offersNoDeleteAllWhenNothingIsKeptOrCached() {
         showSettings(
             uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 0L, keptBytes = 0L),

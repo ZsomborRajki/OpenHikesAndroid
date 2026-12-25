@@ -10,6 +10,7 @@ import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HealthConnectExportDao
 import app.openhikes.core.database.dao.HikeDao
+import app.openhikes.core.database.dao.HikeLinkDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
@@ -78,6 +79,9 @@ object DaoModule {
     @Provides
     fun provideHealthConnectExportDao(database: OpenHikesLocalDatabase): HealthConnectExportDao =
         database.healthConnectExportDao()
+
+    @Provides
+    fun provideHikeLinkDao(database: OpenHikesLocalDatabase): HikeLinkDao = database.hikeLinkDao()
 
     @Provides
     fun provideTrailStopRecentDao(database: OpenHikesLocalDatabase): TrailStopRecentDao = database.trailStopRecentDao()

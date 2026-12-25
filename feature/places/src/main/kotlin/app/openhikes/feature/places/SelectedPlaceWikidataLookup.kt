@@ -25,7 +25,15 @@ internal class SelectedPlaceWikidataLookup(private val scope: CoroutineScope, pr
     private val activeToken = AtomicLong(0L)
     private var activeJob: Job? = null
 
+    private var selectionMade = false
+
+    /** A card restored from a saved ID has no tap to start its lookup. Wait for its row. */
+    fun restoreIfNeeded(card: SelectedAroundCard?) {
+        if (!selectionMade && card != null) select(card.row.place.osm?.wikidata)
+    }
+
     fun select(wikidataItem: String?) {
+        selectionMade = true
         activeJob?.cancel()
         activeJob = null
         val token = activeToken.incrementAndGet()

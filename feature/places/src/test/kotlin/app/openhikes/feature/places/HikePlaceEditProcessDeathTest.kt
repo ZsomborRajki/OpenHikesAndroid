@@ -88,24 +88,25 @@ class HikePlaceEditProcessDeathTest {
     }
 
     @Test
-    fun aLongPastedNoteStaysWholeInTheAppAndComesBackCutWithoutFillingTheSavedState() {
+    fun aLongPastedNoteIsBoundedBeforeRotationAndStillFitsInTheSavedState() {
         val pasted = "Schön, aber steil. ".repeat(20_000)
         open()
-        edit(name = "North Boathouse", note = pasted)
+        val kept = BoundedText.boundedOrEmpty(pasted, TextBound.NOTES)
+        edit(name = "North Boathouse", note = pasted, expectedNote = kept)
 
         activity.recreate()
         show(activity)
-        assertFieldsShow(name = "North Boathouse", note = pasted)
+        assertFieldsShow(name = "North Boathouse", note = kept)
 
         assertThat(endAppAndReturn()).isLessThan(SAVED_STATE_BYTES)
-        assertFieldsShow(name = "North Boathouse", note = BoundedText.boundedOrEmpty(pasted, TextBound.NOTES))
+        assertFieldsShow(name = "North Boathouse", note = kept)
     }
 
-    private fun edit(name: String, note: String) {
+    private fun edit(name: String, note: String, expectedNote: String = note) {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD).performTextReplacement(name)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD).performTextReplacement(note)
-        assertFieldsShow(name, note)
+        assertFieldsShow(name, expectedNote)
     }
 
     private fun assertFieldsShow(name: String, note: String) {

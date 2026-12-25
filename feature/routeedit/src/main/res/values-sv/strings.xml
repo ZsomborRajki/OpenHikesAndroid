@@ -55,7 +55,7 @@
     <string name="route_edit_refusal_too_much_message">Välj en kortare sträcka, eller ångra en tidigare ändring först.</string>
     <string name="route_edit_checks_section">Avsnitt att kontrollera</string>
     <string name="route_edit_checks_looks_good">Ser bra ut</string>
-    <string name="route_edit_checks_show_on_map">Visa sträckan på kartan</string>
+    <string name="route_edit_checks_show_on_map">Visa sträcka %1$d på kartan</string>
     <string name="route_edit_checks_locked_footnote">Om du vill välja annorlunda för ett avsnitt ångrar du först ändringarna i rutten.</string>
     <string name="route_edit_check_prompt_snapped">Det markerade avsnittet flyttades till en kartlagd led.</string>
     <string name="route_edit_check_prompt_ambiguous">Det markerade avsnittet har mer än en rimlig rutt.</string>

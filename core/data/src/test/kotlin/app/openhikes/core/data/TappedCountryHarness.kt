@@ -44,8 +44,10 @@ internal class TappedCountryHarness(val store: OfflineCountryStore, private val 
     val scheduler = TappedCountryScheduler()
     val policy = FakeTileNetworkPolicy(ON_WIFI)
     private val settings = FakeUserSettingsRepository(UserSettings(offlineCountriesExtraDetail = true))
-    private val archives = OfflineCountryArchives()
+    val archives = OfflineCountryArchives()
     private var process: CoroutineScope? = null
+    lateinit var executor: OfflineCountryDownloadExecutor
+        private set
 
     /**
      * A repository of a new process: the work of the one before it ends. As in the app, disk work
@@ -54,13 +56,14 @@ internal class TappedCountryHarness(val store: OfflineCountryStore, private val 
     fun newRepository(): DefaultOfflineCountryRepository {
         process?.cancel()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(dispatcher.scheduler)).also { process = it }
+        executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher)
         return DefaultOfflineCountryRepository(
             store = store,
             server = server,
             scheduler = scheduler,
             tileNetworkPolicy = policy,
             userSettingsRepository = settings,
-            executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher),
+            executor = executor,
             reconciler = OfflineCountryReconciler(
                 store = store,
                 archives = archives,

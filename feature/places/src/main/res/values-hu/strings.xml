@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Fotók hozzáadása</string>
     <string name="places_photos_empty_hint">Erről a helyről még nincsenek fotók. Készítsen egyet itt, vagy adjon hozzá néhányat a könyvtárából.</string>
     <string name="places_adder_photos_hint">Adjon hozzá fotókat most, hogy ennél a helynél maradjanak.</string>
-    <string name="places_adder_remove_staged_photo">Fotó eltávolítása</string>
+    <string name="places_adder_remove_staged_photo">%1$d. fotó eltávolítása a(z) %2$d közül</string>
     <string name="places_save_refused_title">Nem sikerült menteni</string>
     <string name="places_save_refused_message">Az OpenHikes most nem tudta menteni a módosítást. Próbálja újra.</string>
     <string name="places_photo_attach_failed_title">Hely mentve, a fotók hiányosak</string>
@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Még nincs helyzet</string>
     <string name="places_recording_no_location_message">A hely oda kerül, ahol éppen áll. Próbálja újra, amikor a túrának már van helyzete.</string>
     <string name="places_not_found">A hely nem található.</string>
+    <string name="places_text_limit">A szöveg elérte a megengedett hosszt. Egy része nem fért bele.</string>
 </resources>

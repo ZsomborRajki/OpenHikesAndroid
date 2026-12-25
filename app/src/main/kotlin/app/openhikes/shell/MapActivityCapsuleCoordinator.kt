@@ -52,7 +52,8 @@ internal class MapActivityCapsuleCoordinator(
     private val endingEventState = MutableStateFlow<ActivityEndingEvent?>(null)
     private var isSettlingRecordingStop: Boolean = false
     private var nextEndingToken: Long = 1L
-    private var isFormOpen: Boolean = false
+    var isFormOpen: Boolean = false
+        private set
 
     val recordingPrompt: StateFlow<RecordingStopPromptState> = recordingPromptState.asStateFlow()
     val walkPrompt: StateFlow<WalkEndPromptState> = walkPromptState.asStateFlow()

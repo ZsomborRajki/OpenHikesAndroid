@@ -838,6 +838,7 @@ class DefaultTrailWalkControllerTest {
 
         /** Refuses the next look for open walks, as at a launch that cannot read them. */
         var nextOpenWalksFailure: Throwable? = null
+        var nextHistoryReadFailure: Throwable? = null
 
         /** No walk can be ended, as on a full phone until there is room again. */
         var refusesEndings: Boolean = false
@@ -891,9 +892,10 @@ class DefaultTrailWalkControllerTest {
             walksFlow.value.filter { it.hikeId == hikeId }
         )
 
-        override fun observeWalk(walkId: String) = kotlinx.coroutines.flow.flowOf(
-            walksFlow.value.firstOrNull { it.id == walkId }
-        )
+        override fun observeWalk(walkId: String) = kotlinx.coroutines.flow.flow {
+            nextHistoryReadFailure?.also { nextHistoryReadFailure = null }?.let { throw it }
+            emit(walksFlow.value.firstOrNull { it.id == walkId })
+        }
 
         override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser) =
             error("Unused")

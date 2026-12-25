@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect nie jest dostępny na tym urządzeniu.</string>
     <string name="settings_section_photos">Zdjęcia</string>
     <string name="settings_section_storage">Pamięć</string>
+    <string name="settings_storage_unavailable">Niedostępne</string>
     <string name="settings_storage_on_this_device">Na tym urządzeniu</string>
     <string name="settings_storage_measuring_description">Mierzenie</string>
     <string name="settings_map_cache_title">Pamięć podręczna mapy</string>

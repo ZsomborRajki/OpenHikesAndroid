@@ -56,6 +56,8 @@
     <string name="settings_photos_storage_title">Photos</string>
     <string name="settings_photos_storage_measuring" translatable="false">…</string>
     <string name="settings_section_storage">Storage</string>
+    <string name="settings_storage_lower_bound" translatable="false">≥ %1$s</string>
+    <string name="settings_storage_unavailable">Not available</string>
     <string name="settings_storage_on_this_device">On This Device</string>
     <string name="settings_storage_measuring_description">Measuring</string>
     <string name="settings_map_cache_title">Map Cache</string>

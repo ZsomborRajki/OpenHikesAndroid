@@ -343,7 +343,7 @@ private fun RecentStopRow(recent: TrailStopRecent, onPick: () -> Unit, onRemove:
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.Close),
-                contentDescription = stringResource(R.string.trail_search_remove_recent_description),
+                contentDescription = stringResource(R.string.trail_search_remove_recent_description, recent.name),
                 modifier = Modifier.size(SheetIconSize)
             )
         }

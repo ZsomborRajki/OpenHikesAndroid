@@ -84,7 +84,6 @@ internal fun TrailPhotoCardImage(photo: TrailPlaceCardPhoto, onOpenPhoto: (Strin
     val notice = remember(photo.credit, resources) {
         PhotoCreditNotice.of(photo.credit, ResourcePhotoCreditWording(resources))
     }
-    val pictureDescription = listOfNotNull(trailPhotoTitle(), notice?.line).joinToString(SUBTITLE_SEPARATOR)
     Column(verticalArrangement = Arrangement.spacedBy(CreditPadding)) {
         BoxWithConstraints(
             modifier = Modifier
@@ -95,7 +94,7 @@ internal fun TrailPhotoCardImage(photo: TrailPlaceCardPhoto, onOpenPhoto: (Strin
             val maxEdgePx = with(LocalDensity.current) { maxWidth.roundToPx() }
             TrailPhotoPicture(
                 bitmap = rememberDecodedPhoto(photo.filePath, maxEdgePx),
-                description = pictureDescription,
+                description = trailPhotoTitle(),
                 modifier = Modifier.testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO)
             )
             notice?.line?.let { line ->

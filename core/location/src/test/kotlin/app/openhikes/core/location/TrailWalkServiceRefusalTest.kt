@@ -77,6 +77,7 @@ class TrailWalkServiceRefusalTest {
     @Test
     fun aStartCanceledWhileItsCheckpointIsStoredLeavesNoWalk() = runTest {
         val controller = createController()
+        controller.restoreAtLaunch()
         val stored = CompletableDeferred<Unit>().also { hikeRepository.walkReplies += it }
         val screen = launch { controller.startByHand(hike.id) }
         runCurrent()

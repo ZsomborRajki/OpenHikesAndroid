@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Odaberite kraću dionicu ili najprije poništite neku raniju promjenu.</string>
     <string name="route_edit_checks_section">Dijelovi za provjeru</string>
     <string name="route_edit_checks_looks_good">Izgleda dobro</string>
-    <string name="route_edit_checks_show_on_map">Prikaži dio na karti</string>
+    <string name="route_edit_checks_show_on_map">Prikaži dio %1$d na karti</string>
     <string name="route_edit_checks_locked_footnote">Kako biste za neki dio odabrali drugačije, najprije poništite promjene rute.</string>
     <string name="route_edit_check_prompt_snapped">Istaknuti dio premješten je na ucrtanu stazu.</string>
     <string name="route_edit_check_prompt_ambiguous">Istaknuti dio ima više od jedne vjerojatne rute.</string>

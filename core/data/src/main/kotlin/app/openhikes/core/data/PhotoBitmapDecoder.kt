@@ -36,29 +36,26 @@ object PhotoBitmapDecoder {
     fun decodeUprightBitmap(source: ImageDecoder.Source, maxEdgePx: Int): Bitmap? {
         if (maxEdgePx <= 0) return null
         return try {
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                // The header size already accounts for EXIF, as does the decoded bitmap.
-                val width = info.size.width
-                val height = info.size.height
-                val longest = maxOf(width, height)
-                if (longest > maxEdgePx) {
-                    val scale = maxEdgePx.toDouble() / longest
-                    decoder.setTargetSize(
-                        (width * scale).roundToInt().coerceAtLeast(1),
-                        (height * scale).roundToInt().coerceAtLeast(1)
-                    )
+            // A resolver source opens its provider here, when Android starts decoding.
+            askProvider {
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    // The header size already accounts for EXIF, as does the decoded bitmap.
+                    val width = info.size.width
+                    val height = info.size.height
+                    val longest = maxOf(width, height)
+                    if (longest > maxEdgePx) {
+                        val scale = maxEdgePx.toDouble() / longest
+                        decoder.setTargetSize(
+                            (width * scale).roundToInt().coerceAtLeast(1),
+                            (height * scale).roundToInt().coerceAtLeast(1)
+                        )
+                    }
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IOException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: SecurityException) {
+        } catch (failure: IOException) {
+            // A DecodeException can carry the exception thrown while reading the source.
+            (failure.cause as? CancellationException)?.let { throw it }
             null
         } catch (_: OutOfMemoryError) {
             null

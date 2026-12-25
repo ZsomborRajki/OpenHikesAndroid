@@ -3,6 +3,7 @@ package app.openhikes.wear.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ internal data class ReadOutNote(val row: String, @StringRes val text: Int)
 internal data class ActiveHikeNotes(
     @StringRes val pausedTitle: Int?,
     val problems: List<ReadOutNote>,
+    val occurrence: String,
     val waitsForLocation: Boolean
 ) {
     /** Whether a problem is why the hike is paused: a full storage pauses nothing. */
@@ -69,6 +71,7 @@ internal fun activeHikeNotes(state: WatchRecordingState.Active, location: Locati
             state.isAutoPaused -> R.string.watch_auto_paused_title
             else -> null
         },
+        occurrence = state.resumeAttempt.toString(),
         problems = activeProblems(state, location, waitsForLocation),
         waitsForLocation = waitsForLocation
     )
@@ -102,7 +105,9 @@ private fun activeProblems(
  */
 internal fun ScalingLazyListScope.activeProblemRows(notes: ActiveHikeNotes, onOpenLocationSettings: () -> Unit) {
     notes.problems.forEach { note ->
-        item(key = note.row) { RecordNote(stringResource(note.text), tag = note.row, live = true) }
+        item(key = note.row) {
+            RecordNote(stringResource(note.text), tag = note.row, live = true, occurrence = notes.occurrence)
+        }
     }
     if (notes.waitsForLocation) {
         item(key = WatchTestTags.LOCATION_SETTINGS) { LocationSettingsButton(onOpenLocationSettings) }
@@ -118,8 +123,8 @@ internal fun ScalingLazyListScope.activeProblemRows(notes: ActiveHikeNotes, onOp
  * It must be put in after the list: Compose tells TalkBack of no node that another one covers.
  */
 @Composable
-internal fun BoxScope.ReadOutWhileScrolledAway(notes: List<ReadOutNote>, listState: ScalingLazyListState) {
-    notes.forEach { note ->
+internal fun BoxScope.ReadOutWhileScrolledAway(notes: ActiveHikeNotes, listState: ScalingLazyListState) {
+    notes.readOut.forEachIndexed { index, note ->
         key(note) {
             val text = stringResource(note.text)
             val standsInForRow by produceState(initialValue = false, note, listState) {
@@ -134,10 +139,15 @@ internal fun BoxScope.ReadOutWhileScrolledAway(notes: List<ReadOutNote>, listSta
             Spacer(
                 Modifier
                     .align(Alignment.BottomCenter)
+                    // Even a silent node would hide one beneath it from TalkBack.
+                    .offset(x = index.dp)
                     .size(1.dp)
                     .semantics {
                         liveRegion = LiveRegionMode.Polite
-                        if (standsInForRow) contentDescription = text
+                        if (standsInForRow) {
+                            contentDescription = text
+                            this[NoteOccurrence] = notes.occurrence
+                        }
                     }
             )
         }

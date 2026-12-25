@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Konec trasy</string>
     <string name="route_edit_stretch_start_handle_description">Začátek úseku</string>
     <string name="route_edit_stretch_end_handle_description">Konec úseku</string>
-    <string name="route_edit_handle_move_forward">Posunout vpřed</string>
-    <string name="route_edit_handle_move_backward">Posunout vzad</string>
+    <string name="map_route_edit_handle_move_forward">Posunout vpřed</string>
+    <string name="map_route_edit_handle_move_backward">Posunout vzad</string>
     <string name="trail_draft_dropped_pin_description">Špendlík na mapě</string>
     <string name="trail_draft_stop_pin_open_action">Zobrazit podrobnosti zastávky</string>
     <string name="trail_photo_pin_close_action">Zavřít fotku</string>

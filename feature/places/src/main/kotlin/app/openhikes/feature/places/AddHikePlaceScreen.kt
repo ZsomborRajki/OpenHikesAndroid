@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,7 +26,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -417,33 +414,18 @@ private fun AddPlaceDetailsCard(
     onSymbolChange: (TrailPlaceSymbol?) -> Unit,
     onNoteChange: (String) -> Unit
 ) {
-    val typedName = rememberTypedText(ownerText = nameProvider, onTextChange = onNameChange)
-    val typedNote = rememberTypedText(ownerText = noteProvider, onTextChange = onNoteChange)
     PlaceSectionCard(title = stringResource(R.string.places_section_details)) {
-        OutlinedTextField(
-            state = typedName.state,
-            inputTransformation = typedName.report,
-            label = { Text(text = stringResource(R.string.places_field_name)) },
-            placeholder = { Text(text = namePlaceholder) },
-            lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME)
+        PlaceTextField(
+            typed = rememberTypedText(nameProvider, onNameChange),
+            namePlaceholder = namePlaceholder,
+            tag = OpenHikesTestTags.HIKE_PLACE_ADDER_NAME
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         TrailPlaceKindPickerRow(selected = symbol, onSelect = onSymbolChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        OutlinedTextField(
-            state = typedNote.state,
-            inputTransformation = typedNote.report,
-            label = { Text(text = stringResource(R.string.places_field_note)) },
-            placeholder = { Text(text = stringResource(R.string.places_field_note_placeholder)) },
-            lineLimits = PlaceNoteLineLimits,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE)
+        PlaceTextField(
+            typed = rememberTypedText(noteProvider, onNoteChange),
+            tag = OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE
         )
     }
 }

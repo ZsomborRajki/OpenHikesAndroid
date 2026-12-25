@@ -21,10 +21,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.common.links.SharedHikeDocument
+import app.openhikes.core.common.links.SharedHikeDocumentRead
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.testing.FakeHikeLinkPublisher
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FileProviderRootsRule
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -51,7 +54,8 @@ import org.robolectric.annotation.Config
 
 /**
  * *Share* on a hike hands its GPX file, or its archive with photographs, to Android's share sheet
- * as a read-only `content:` URI another app can open, typed and named for what it is.
+ * as a read-only `content:` URI another app can open, typed and named for what it is, or a link to
+ * the hike on openhikes.app, which *Stop Sharing Link* takes back.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -72,6 +76,9 @@ class HikeShareJourneyTest {
 
     @Inject
     lateinit var photoStore: HikePhotoStore
+
+    @Inject
+    lateinit var site: FakeHikeLinkPublisher
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
@@ -344,6 +351,35 @@ class HikeShareJourneyTest {
             val picker = awaitSavePicker(scenario)
             assertThat(picker.type).isEqualTo(GPX_MIME)
             assertThat(picker.getStringExtra(Intent.EXTRA_TITLE)).endsWith(".gpx")
+        }
+    }
+
+    @Test
+    fun aLinkToTheHikeGoesToTheShareSheetAndIsGoneOnceItIsStopped() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 0)).use { scenario ->
+            openSeededHike()
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_LINK_BUTTON)
+            val chooser = awaitStartedActivity(scenario)
+
+            assertThat(chooser.action).isEqualTo(Intent.ACTION_CHOOSER)
+            val send = sentIntent(chooser)
+            assertThat(send.type).isEqualTo("text/plain")
+            val (link, document) = site.open.entries.single()
+            assertThat(send.getStringExtra(Intent.EXTRA_TEXT)).isEqualTo(link.url)
+            // What the site was sent is what the app itself opens such a link from.
+            val hike = runBlocking { hikeRepository.hikes.first().single() }
+            val read = SharedHikeDocument.read(document) as SharedHikeDocumentRead.Read
+            assertThat(read.hike.title).isEqualTo(hike.displayTitle)
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_STOP_LINK_BUTTON)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_LINK_STOP_CONFIRM_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            assertThat(site.stopped).isEmpty()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_STOP_CONFIRM_BUTTON).performClick()
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { site.stopped == setOf(link) }
+            assertThat(site.open).isEmpty()
         }
     }
 

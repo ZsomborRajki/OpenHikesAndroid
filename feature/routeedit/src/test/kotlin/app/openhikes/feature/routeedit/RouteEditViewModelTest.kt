@@ -8,8 +8,12 @@ import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteAssembly
+import app.openhikes.core.model.RouteCheck
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteIndexRange
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RoutedStretchWay
 import app.openhikes.core.testing.FakeRouteStretchRouter
@@ -58,6 +62,39 @@ class RouteEditViewModelTest {
             dateEpochMillis = track.startTimeEpochMillis ?: 0L,
             route = track.route
         )
+    }
+
+    @Test
+    fun aSavedGpsChoiceWhoseTraceIsMissingRefusesToOpenWithoutPublishingALine() = runTest(testDispatcher) {
+        val hike = loopHike()
+        val check = RouteCheck(
+            id = 1,
+            kind = RouteCheck.Kind.SNAPPED,
+            savedChoice = RouteCheck.Choice.Matched,
+            choice = RouteCheck.Choice.Gps,
+            savedRange = RouteIndexRange(0, hike.route.lastIndex),
+            rawRange = RouteIndexRange(0, 1)
+        )
+        val assembly = RouteAssembly(listOf(RouteAssembly.Piece.Check(check.id)), listOf(check))
+        val repository = FakeHikeRepository(listOf(hike))
+        repository.seedRouteEditForTest(hike.id, RouteEdit(assembly = assembly))
+        val overlay = RouteEditOverlayState()
+        val editor = RouteEditViewModel(
+            rawHikeId = hike.id.value,
+            hikeRepository = repository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            trailWalkController = FakeTrailWalkController(),
+            routeStretchRouter = FakeRouteStretchRouter(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeEditOverlayState = overlay,
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+
+        assertThat(editor.uiState.value.refusal).isEqualTo(RouteEditRefusal.NOT_HERE_YET)
+        assertThat(editor.uiState.value.profile).isNull()
+        assertThat(editor.uiState.value.canSave).isFalse()
+        assertThat(overlay.overlay.value).isNull()
     }
 
     @Test

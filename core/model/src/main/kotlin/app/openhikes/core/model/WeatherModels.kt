@@ -96,11 +96,12 @@ data class WeatherDaylight(
         get() = sunriseEpochMillis != null || sunsetEpochMillis != null || civilDuskEpochMillis != null
 
     /**
-     * Remaining walking light until civil dusk in whole seconds, or `null` when dusk is absent or
-     * has already passed.
+     * Remaining walking light until civil dusk in whole seconds, or `null` before sunrise, after
+     * the light has gone or when there is no dusk.
      */
     fun remainingLightSeconds(asOfEpochMillis: Long): Long? {
-        val dusk = civilDuskEpochMillis ?: return null
+        val dusk = civilDuskEpochMillis
+        if (dusk == null || (sunriseEpochMillis != null && asOfEpochMillis < sunriseEpochMillis)) return null
         val diffMillis = dusk - asOfEpochMillis
         return if (diffMillis > 0L) diffMillis / MILLIS_PER_SECOND else null
     }

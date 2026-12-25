@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Alegeți o porțiune mai scurtă sau anulați mai întâi o modificare anterioară.</string>
     <string name="route_edit_checks_section">Secțiuni de verificat</string>
     <string name="route_edit_checks_looks_good">Este în regulă</string>
-    <string name="route_edit_checks_show_on_map">Afișați secțiunea pe hartă</string>
+    <string name="route_edit_checks_show_on_map">Afișați secțiunea %1$d pe hartă</string>
     <string name="route_edit_checks_locked_footnote">Pentru a alege altceva pentru o secțiune, anulați mai întâi modificările rutei.</string>
     <string name="route_edit_check_prompt_snapped">Secțiunea evidențiată a fost mutată pe un traseu cartografiat.</string>
     <string name="route_edit_check_prompt_ambiguous">Secțiunea evidențiată are mai multe rute plauzibile.</string>

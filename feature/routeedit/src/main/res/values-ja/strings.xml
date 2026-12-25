@@ -53,7 +53,7 @@
     <string name="route_edit_refusal_too_much_message">もっと短い区間を選ぶか、先に以前の変更を取り消してください。</string>
     <string name="route_edit_checks_section">確認が必要な区間</string>
     <string name="route_edit_checks_looks_good">問題なし</string>
-    <string name="route_edit_checks_show_on_map">区間を地図に表示</string>
+    <string name="route_edit_checks_show_on_map">区間%1$dを地図に表示</string>
     <string name="route_edit_checks_locked_footnote">区間の選択をやり直すには、先にルートへの変更を取り消してください。</string>
     <string name="route_edit_check_prompt_snapped">ハイライトされた区間は、登録済みのトレイル上に移動されました。</string>
     <string name="route_edit_check_prompt_ambiguous">ハイライトされた区間には、考えられるルートが複数あります。</string>

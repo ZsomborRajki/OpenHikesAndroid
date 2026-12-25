@@ -18,6 +18,10 @@ interface UserSettingsRepository {
      */
     val userSettings: Flow<UserSettings>
 
+    /** Tracking needs the stored switch and its last off time, with read failures left visible. */
+    val trackingSettings: Flow<UserSettings>
+        get() = userSettings
+
     suspend fun setShowsHikingRoutes(enabled: Boolean)
 
     suspend fun setAutoPauseEnabled(enabled: Boolean)

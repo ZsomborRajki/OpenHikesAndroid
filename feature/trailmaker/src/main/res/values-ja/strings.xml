@@ -20,8 +20,8 @@
     <string name="trail_stop_choose_destination">目的地を選択</string>
     <string name="trail_stop_add">経由地を追加</string>
     <string name="trail_stop_delete_description">%1$sを削除</string>
-    <string name="trail_stop_move_up">上に移動</string>
-    <string name="trail_stop_move_down">下に移動</string>
+    <string name="trail_stop_move_up">%1$sを上に移動</string>
+    <string name="trail_stop_move_down">%1$sを下に移動</string>
     <string name="trail_stop_along_route">ルートの%1$s地点</string>
     <string name="trail_return_to_start">出発地に戻る</string>
     <string name="trail_return_to_start_action">出発地点を終点にする</string>
@@ -86,7 +86,7 @@
     <string name="trail_search_offline">場所を検索できませんでした。オフラインのようです。</string>
     <string name="trail_search_busy">場所を検索できませんでした。マップの検索サービスが混み合っています。少ししてからもう一度お試しください。</string>
     <string name="trail_search_unavailable">場所を検索できませんでした。少ししてからもう一度お試しください。</string>
-    <string name="trail_search_remove_recent_description">最近の場所から削除</string>
+    <string name="trail_search_remove_recent_description">%1$sを最近の場所から削除</string>
     <string name="trail_place_dropped_pin">ドロップされたピン</string>
     <string name="trail_place_add_stop">経由地を追加</string>
     <string name="trail_place_remove_stop">経由地を削除</string>

@@ -28,7 +28,6 @@ data class RouteCheckDisplayItem(
 @Immutable
 data class RouteEditUiState(
     val hikeId: HikeId,
-    val isLoading: Boolean = true,
     val tintHex: String = RouteTint.DEFAULT_HEX,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val profile: RouteProfile? = null,

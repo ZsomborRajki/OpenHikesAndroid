@@ -8,23 +8,36 @@ class MapTapOrderTest {
     private val order = MapTapOrder(uptimeMillis = { now })
 
     @Test
-    fun aMapTapMadeBeforeOneOnAPhotoPinIsOvertakenHoweverLateItArrives() {
+    fun aMapTapMadeBeforeOneOnAMarkerIsOvertakenHoweverLateItArrives() {
         now = 1_200L
-        order.onPhotoPinTapped()
+        order.onMarkerTapped()
         now = 1_300L
 
         assertThat(order.isOvertaken(mapTappedAt = 1_000L)).isTrue()
     }
 
     @Test
-    fun aMapTapMadeAfterOneOnAPhotoPinIsNot() {
-        order.onPhotoPinTapped()
+    fun aMapTapMadeAfterOneOnAMarkerIsNot() {
+        order.onMarkerTapped()
 
         assertThat(order.isOvertaken(mapTappedAt = 1_001L)).isFalse()
     }
 
     @Test
-    fun aMapTapIsNotOvertakenWhileNoPhotoPinWasTapped() {
+    fun aLateHandlerUsesTheTouchTimeAndAccessibilityUsesTheCurrentTime() {
+        now = 2_000L
+        order.touchUp = 1_000L
+        order.onMarkerTapped()
+        order.touchUp = null
+
+        assertThat(order.isOvertaken(999L)).isTrue()
+        assertThat(order.isOvertaken(1_001L)).isFalse()
+        order.onMarkerTapped()
+        assertThat(order.isOvertaken(1_001L)).isTrue()
+    }
+
+    @Test
+    fun aMapTapIsNotOvertakenWhileNoMarkerWasTapped() {
         assertThat(order.isOvertaken(mapTappedAt = 1_000L)).isFalse()
     }
 }

@@ -45,6 +45,7 @@ data class PhoneRecordingTileContent(
     val spoken: String,
     val trail: String? = null,
     val watchWalkId: String? = null,
+    val phoneRecordingToken: String? = null,
     val opensWatchWalk: Boolean = watchWalkId != null
 ) {
     companion object {
@@ -244,6 +245,7 @@ data class PhoneRecordingTileContent(
                 detail = refusal ?: WatchFigureFormatter.distance(resources, meters, distanceUnit),
                 trail = trail,
                 primaryAction = action,
+                phoneRecordingToken = recording.recordingToken,
                 primaryLabel = label,
                 // While a press waits the button shows it, and opens the app rather than pressing
                 // again: TalkBack hears the state it shows, then what it does (`Pausing…, Open`).

@@ -7,6 +7,7 @@ import app.openhikes.core.common.TextBound
 import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.model.OsmContactLinks
 import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteEdit
@@ -194,12 +195,13 @@ private fun sanitizeOsm(osm: TrailPlaceOsm): TrailPlaceOsm? =
 
 private fun sanitizeLicense(license: HikePhotoLicense): HikePhotoLicense? {
     val name = BoundedText.bounded(license.name, TextBound.CREDIT)
-    val sourceUrl = reference(license.sourceUrl)
-    return if (name != null && sourceUrl != null) {
+    // Keep the attribution even without a usable page. Losing the license would make the
+    // picture the hiker's own, and the next export would omit its credit.
+    return if (name != null) {
         HikePhotoLicense(
             name = name,
-            url = reference(license.url),
-            sourceUrl = sourceUrl,
+            url = reference(license.url)?.let(OsmContactLinks::webPage),
+            sourceUrl = reference(license.sourceUrl)?.let(OsmContactLinks::webPage).orEmpty(),
             fileSha1 = reference(license.fileSha1)
         )
     } else {

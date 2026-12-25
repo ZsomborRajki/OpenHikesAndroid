@@ -351,11 +351,12 @@ private fun TrailMapCanvas(
 ) {
     val mapContentDescription = stringResource(R.string.trail_map_content_description)
     val drawing = trailDraftOverlayState.isDrawing()
-    val tapOrder = remember { MapTapOrder() }
+    val tapOrder = interactions().tapOrder ?: remember { MapTapOrder() }
     MaplibreMap(
         uiOptions = if (drawing) DrawingMapOptions else MapUiOptions.Standard,
         modifier = modifier
             .fillMaxSize()
+            .observeMarkerTouches(tapOrder)
             .onSizeChanged(onMapSizeChanged)
             .semantics { contentDescription = mapContentDescription }
             .testTag(OpenHikesTestTags.TRAIL_MAP),
@@ -368,7 +369,14 @@ private fun TrailMapCanvas(
             onMapLongPress = { interactions().onMapLongPress(it) }
         ),
         overlay = {
-            CommunityInteractiveOverlay(communityOverlayState, communityHandlerProvider)
+            CommunityInteractiveOverlay(
+                tapOrder,
+                communityOverlayState,
+                communityHandlerProvider,
+                viewportPadding,
+                cameraFocusPadding,
+                sheetTopProvider
+            )
             RouteEditInteractiveOverlay(
                 mapState = mapState,
                 routeEditOverlayState = routeEditOverlayState,
@@ -376,9 +384,10 @@ private fun TrailMapCanvas(
                 onPanLockChanged = onPanLockChanged
             )
             // The drop surface, line and found photos, under the place pins; the stops go over them below.
-            TrailDraftInteractiveOverlay(mapState, trailDraftOverlayState, trailDraftHandlerProvider)
-            TrailDraftPhotoPinsOverlay(trailDraftOverlayState, trailDraftHandlerProvider)
+            TrailDraftInteractiveOverlay(tapOrder, mapState, trailDraftOverlayState, trailDraftHandlerProvider)
+            TrailDraftPhotoPinsOverlay(tapOrder, trailDraftOverlayState, trailDraftHandlerProvider)
             TrailPlacesInteractiveOverlay(
+                tapOrder = tapOrder,
                 mapState = mapState,
                 viewportPadding = viewportPadding,
                 cameraFocusPadding = cameraFocusPadding,
@@ -387,15 +396,16 @@ private fun TrailMapCanvas(
                 interactionHandlerProvider = trailPlacesHandlerProvider
             )
             TrailDraftStopPinsOverlay(
+                tapOrder = tapOrder,
                 mapState = mapState,
                 trailDraftOverlayState = trailDraftOverlayState,
                 interactionHandlerProvider = trailDraftHandlerProvider,
                 onPanLockChanged = onPanLockChanged
             )
             TrailPhotosInteractiveOverlay(
+                tapOrder = tapOrder,
                 trailPhotosOverlayState = trailPhotosOverlayState,
                 interactionHandlerProvider = trailPhotosHandlerProvider,
-                tapOrder = tapOrder,
                 viewportPadding = viewportPadding,
                 cameraFocusPadding = cameraFocusPadding,
                 sheetTopProvider = sheetTopProvider

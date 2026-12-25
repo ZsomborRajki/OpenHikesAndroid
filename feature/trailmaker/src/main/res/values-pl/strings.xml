@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Wybierz cel</string>
     <string name="trail_stop_add">Dodaj przystanek</string>
     <string name="trail_stop_delete_description">Usuń: %1$s</string>
-    <string name="trail_stop_move_up">Przesuń w górę</string>
-    <string name="trail_stop_move_down">Przesuń w dół</string>
+    <string name="trail_stop_move_up">Przesuń %1$s w górę</string>
+    <string name="trail_stop_move_down">Przesuń %1$s w dół</string>
     <string name="trail_stop_along_route">%1$s od początku trasy</string>
     <string name="trail_draft_empty_hint">Wybierz powyżej start i cel albo dotknij mapy i przytrzymaj ją.</string>
     <string name="trail_draft_try_again">Spróbuj ponownie</string>
@@ -67,7 +67,7 @@
     <string name="trail_search_offline">Nie udało się wyszukać miejsc. Wygląda na to, że jesteś offline.</string>
     <string name="trail_search_busy">Nie udało się wyszukać miejsc. Usługa wyszukiwania na mapie jest zajęta. Spróbuj ponownie za chwilę.</string>
     <string name="trail_search_unavailable">Nie udało się wyszukać miejsc. Spróbuj ponownie za chwilę.</string>
-    <string name="trail_search_remove_recent_description">Usuń ostatnie miejsce</string>
+    <string name="trail_search_remove_recent_description">Usuń %1$s z ostatnich miejsc</string>
     <string name="trail_place_dropped_pin">Dodana pinezka</string>
     <string name="trail_place_add_stop">Dodaj przystanek</string>
     <string name="trail_place_remove_stop">Usuń przystanek</string>

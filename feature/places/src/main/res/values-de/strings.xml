@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Fotos hinzufügen</string>
     <string name="places_photos_empty_hint">Noch keine Fotos von diesem Ort. Mach hier eines oder füge welche aus deiner Mediathek hinzu.</string>
     <string name="places_adder_photos_hint">Füge jetzt Fotos hinzu, um sie bei diesem Ort zu behalten.</string>
-    <string name="places_adder_remove_staged_photo">Foto entfernen</string>
+    <string name="places_adder_remove_staged_photo">Foto %1$d von %2$d entfernen</string>
     <string name="places_save_refused_title">Speichern fehlgeschlagen</string>
     <string name="places_save_refused_message">OpenHikes konnte deine Änderung gerade nicht speichern. Versuche es erneut.</string>
     <string name="places_photo_attach_failed_title">Ort gespeichert, Fotos unvollständig</string>
@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Noch kein Standort</string>
     <string name="places_recording_no_location_message">Ein Ort wird dort markiert, wo du stehst. Versuche es erneut, sobald die Wanderung einen Standort hat.</string>
     <string name="places_not_found">Ort nicht gefunden.</string>
+    <string name="places_text_limit">Textlimit erreicht. Ein Teil des Textes konnte nicht hinzugefügt werden.</string>
 </resources>

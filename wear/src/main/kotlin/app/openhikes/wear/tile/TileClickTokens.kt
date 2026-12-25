@@ -5,6 +5,8 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val WATCH_TOKEN_PREFIX = "watch:"
+
 /**
  * One-use ids for the tile's buttons, so a tap acts exactly once.
  *
@@ -17,8 +19,14 @@ import javax.inject.Singleton
 class TileClickTokens @Inject constructor() {
     private val issued = LinkedHashMap<String, IssuedPress>()
 
+    /** Both the action and its target belong to the reading the tile displays. */
+    fun issueFor(content: PhoneRecordingTileContent): String? = content.primaryAction?.let { action ->
+        val token = content.watchWalkId?.let { WATCH_TOKEN_PREFIX + it } ?: content.phoneRecordingToken
+        issue(action, token)
+    }
+
     @Synchronized
-    fun issue(action: WatchRecordingAction, recordingToken: String?): String {
+    internal fun issue(action: WatchRecordingAction, recordingToken: String?): String {
         val id = "${PREFIX}${action.wireKey}:${UUID.randomUUID()}"
         issued[id] = IssuedPress(action, recordingToken)
         while (issued.size > MAX_ISSUED) {

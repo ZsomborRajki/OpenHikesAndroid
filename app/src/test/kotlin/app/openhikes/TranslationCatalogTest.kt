@@ -76,6 +76,15 @@ class TranslationCatalogTest {
     }
 
     @Test
+    fun phoneModulesDoNotOverrideEachOthersStrings() {
+        val owners = modules.filterNot { it.path == "wear" }
+            .flatMap { module -> module.base.keys.map { it to module.path } }
+            .groupBy({ it.first }, { it.second })
+        val collisions = owners.filterValues { it.size > 1 }
+        assertWithMessage("Names merged by Android across phone modules").that(collisions).isEmpty()
+    }
+
+    @Test
     fun everyTranslatableStringIsTranslatedIntoEveryDeclaredLocale() {
         val problems = modules.flatMap { module ->
             val wanted = module.base.filterValues { it.translatable }

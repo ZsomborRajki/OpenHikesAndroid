@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  * Asks nothing, silently and without a crash:
  * - under a UI-test launch ([app.openhikes.core.common.LaunchConfig.isUiTesting]), so a test never
  *   reaches Play (test graphs also bind a fake in this class's place);
- * - when none of the app's screens is in front, at the request or when its answer comes back;
+ * - when the activity lacks focus or a form is open, both when asking and when Play answers;
  * - on a phone without the official Play Store, or whenever Play refuses or the request fails:
  *   the request then completes unsuccessfully, or the library throws, and both end here.
  *
@@ -77,13 +77,13 @@ class PlayAppReviewPrompt internal constructor(
     }
 
     private fun askOverScreenInFront() {
-        val asker = screenInFront.activity ?: return
+        val asker = screenInFront.activityForReview ?: return
         val manager = reviewManager ?: return
         try {
             manager.requestReviewFlow().addOnCompleteListener { request ->
                 // The answer comes back on the main thread; the card stands only over the screen
                 // that asked, and only while it is still in front.
-                val inFront = screenInFront.activity
+                val inFront = screenInFront.activityForReview
                 if (request.isSuccessful && inFront === asker) {
                     launchOver(manager, inFront, request.result)
                 }

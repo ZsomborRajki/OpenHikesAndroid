@@ -1,5 +1,6 @@
 package app.openhikes.feature.weather
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -9,11 +10,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TemperatureUnit
@@ -34,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class WeatherChipTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun idleStateRendersNoChip() {
@@ -140,6 +142,36 @@ class WeatherChipTest {
             }
         }
         return opened
+    }
+
+    @Test
+    fun resumingAfterSleepRechecksAnUnchangedReadingAgainstWallTime() {
+        var now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = 12.0)
+        val reading = WeatherBadgeState.Reading(snapshot, WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherChip(
+                    state = reading,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
+                    onClick = {},
+                    nowEpochMillisProvider = { now }
+                )
+            }
+        }
+        val chip = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
+        chip.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "12 degrees Celsius, Partly Cloudy")
+        )
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        now += 45L * 60L * 1_000L
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        chip.assert(
+            SemanticsMatcher("updated age after sleep") { node ->
+                node.config.getOrElse(SemanticsProperties.StateDescription) { "" }
+                    .contains("last updated 45 minutes ago")
+            }
+        )
     }
 
     @Test

@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Aggiungi foto</string>
     <string name="places_photos_empty_hint">Ancora nessuna foto di questo luogo. Scattane una qui, oppure aggiungine qualcuna dalla tua libreria.</string>
     <string name="places_adder_photos_hint">Aggiungi ora delle foto per tenerle con questo luogo.</string>
-    <string name="places_adder_remove_staged_photo">Rimuovi foto</string>
+    <string name="places_adder_remove_staged_photo">Rimuovi foto %1$d di %2$d</string>
     <string name="places_save_refused_title">Impossibile salvare</string>
     <string name="places_save_refused_message">OpenHikes non è riuscito a salvare la modifica in questo momento. Riprova.</string>
     <string name="places_photo_attach_failed_title">Luogo salvato, foto incomplete</string>
@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Posizione non ancora disponibile</string>
     <string name="places_recording_no_location_message">Il luogo viene segnato dove ti trovi. Riprova quando l’escursione avrà una posizione.</string>
     <string name="places_not_found">Luogo non trovato.</string>
+    <string name="places_text_limit">Limite di testo raggiunto. Non è stato possibile aggiungere tutto il testo.</string>
 </resources>

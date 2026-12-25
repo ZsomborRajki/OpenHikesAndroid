@@ -229,16 +229,66 @@ class WalkGivesWayToRecordingTest {
         app.engine.locationFeed.startRegistrationResult = { LocationRegistrationResult.ProviderUnavailable() }
         app.recording.start()
         assertThat(app.recording.state.value.failure).isEqualTo(RecordingFailure.LocationUnavailable)
+        runCurrent()
+        assertThat(app.walk.sessionState.value.isRunning).isFalse()
+        assertThat(app.walk.sessionState.value.permissionIssue).isEqualTo(TrailWalkPermissionIssue.LOCATION_UNAVAILABLE)
         app.engine.locationFeed.startRegistrationResult = { LocationRegistrationResult.Registered }
 
         app.recording.dismissFailure()
         runCurrent()
 
         assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-        assertThat(app.walk.sessionState.value.isWalkActive).isTrue()
+        assertThat(app.walk.sessionState.value.isRunning).isTrue()
+        assertThat(app.walk.sessionState.value.permissionIssue).isNull()
+        assertThat(app.isFollowing).isTrue()
         app.recording.discard()
         runCurrent()
         assertThat(app.isFollowing).isTrue()
+    }
+
+    @Test
+    fun theWalkKeepsMakingProgressUntilTheRecordingActuallyRuns() = inApp { app ->
+        assertThat(app.walk.startByHand(trail.id)).isTrue()
+        setOff(app)
+        val feed = app.engine.locationFeed
+        feed.startRegistrationResult = {
+            feed.startRegistrationResult = { LocationRegistrationResult.Registered }
+            LocationRegistrationResult.ProviderUnavailable()
+        }
+        app.recording.start()
+        runCurrent()
+        assertThat(app.recording.state.value.failure).isEqualTo(RecordingFailure.LocationUnavailable)
+        val draft = checkNotNull(app.recording.state.value.sessionId)
+        assertThat(app.isFollowing).isTrue()
+
+        app.recording.dismissFailure()
+        runCurrent()
+        val before = app.walk.progressState.value.metersLeft
+        setOff(app, fixes = 2)
+        assertThat(app.walk.progressState.value.metersLeft).isLessThan(before)
+        assertThat(app.recording.state.value.sessionId).isEqualTo(draft)
+        assertThat(app.recording.stats.value.pointCount).isEqualTo(0)
+
+        assertThat(app.recording.resume(draft)).isNull()
+        assertThatOnlyTheRecordingRuns(app)
+    }
+
+    @Test
+    fun endingTheWalkBesideADraftReleasesGpsAndStillBlocksANewWalk() = inApp { app ->
+        assertThat(app.walk.startByHand(trail.id)).isTrue()
+        setOff(app)
+        app.engine.locationFeed.startRegistrationResult = { LocationRegistrationResult.ProviderUnavailable() }
+        app.recording.start()
+        app.engine.locationFeed.startRegistrationResult = { LocationRegistrationResult.Registered }
+        app.recording.dismissFailure()
+        runCurrent()
+        assertThat(app.isFollowing).isTrue()
+
+        app.walk.endWalk()
+        runCurrent()
+        assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+        assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+        assertThat(app.walk.startByHand(trail.id)).isFalse()
     }
 
     @Test
@@ -337,11 +387,16 @@ class WalkGivesWayToRecordingTest {
             assertThat(app.recording.state.value.failure).isEqualTo(RecordingFailure.LocationUnavailable)
         }
 
-        inApp(journal) { app ->
+        val junctions = CountedJunctions()
+        inApp(journal, junctions) { app ->
+            junctions.coverageRevisions.value += 1
+            runCurrent()
+            assertThat(junctions.networkReads).isEqualTo(0)
+            assertThat(app.walk.sessionState.value.usesPhoneDataOnly).isTrue()
             assertThat(app.recording.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-            assertThat(app.walk.sessionState.value.isWalkActive).isTrue()
+            assertThat(app.isFollowing).isTrue()
             app.recording.discard()
-            assertThat(app.walk.resume()).isTrue()
+            runCurrent()
             assertThat(app.isFollowing).isTrue()
         }
     }

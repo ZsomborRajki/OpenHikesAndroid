@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect nu este disponibil pe acest dispozitiv.</string>
     <string name="settings_section_photos">Fotografii</string>
     <string name="settings_section_storage">Stocare</string>
+    <string name="settings_storage_unavailable">Indisponibil</string>
     <string name="settings_storage_on_this_device">Pe acest dispozitiv</string>
     <string name="settings_storage_measuring_description">Se măsoară</string>
     <string name="settings_map_cache_title">Cache-ul hărții</string>

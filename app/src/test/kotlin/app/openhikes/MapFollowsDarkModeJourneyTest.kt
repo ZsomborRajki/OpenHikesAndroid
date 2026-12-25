@@ -105,7 +105,7 @@ class MapFollowsDarkModeJourneyTest {
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES)) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(drawnStyleId).isEqualTo(MapStyleId.OPENHIKES)
+            composeRule.waitUntilMainLooperShows { drawnStyleId == MapStyleId.OPENHIKES }
         }
     }
 

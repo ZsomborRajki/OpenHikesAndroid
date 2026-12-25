@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.MutableCreationExtras
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.HikeHealthExport
+import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderActionHandler
@@ -121,6 +122,9 @@ class MainActivity : ComponentActivity() {
     lateinit var hikeHealthExport: HikeHealthExport
 
     @Inject
+    lateinit var hikeLinks: HikeLinkRepository
+
+    @Inject
     lateinit var recordingCommandCoordinator: QuickSettingsRecordingCoordinator
 
     @Inject
@@ -167,7 +171,7 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
         // The screen Google Play's rating card stands over while this activity is in front.
-        screenInFront.follow(this)
+        screenInFront.follow(this) { shellViewModel.isFormOpen }
         recentHikeShortcutPublisher.start()
         if (savedInstanceState == null) {
             // Nothing is restored, so whatever an earlier activity showed is no screen this one
@@ -230,6 +234,7 @@ class MainActivity : ComponentActivity() {
         hikeReminderController.onAppForegrounded()
         interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        hikeLinks.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()

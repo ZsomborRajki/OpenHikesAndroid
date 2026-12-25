@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Fotoğraf Ekle</string>
     <string name="places_photos_empty_hint">Henüz bu yerin fotoğrafı yok. Burada bir tane çekin ya da arşivinizden ekleyin.</string>
     <string name="places_adder_photos_hint">Bu yerle birlikte tutmak için şimdi fotoğraf ekleyin.</string>
-    <string name="places_adder_remove_staged_photo">Fotoğrafı Kaldır</string>
+    <string name="places_adder_remove_staged_photo">%2$d fotoğraftan %1$d. fotoğrafı kaldır</string>
     <string name="places_save_refused_title">Kaydedilemedi</string>
     <string name="places_save_refused_message">OpenHikes değişikliğinizi şu anda kaydedemedi. Yeniden deneyin.</string>
     <string name="places_photo_attach_failed_title">Yer Kaydedildi, Fotoğraflar Eksik</string>
@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Henüz Konum Yok</string>
     <string name="places_recording_no_location_message">Durduğunuz yere bir yer işaretlenir. Yürüyüşün bir konumu olduğunda yeniden deneyin.</string>
     <string name="places_not_found">Yer bulunamadı.</string>
+    <string name="places_text_limit">Metin sınırına ulaşıldı. Metnin bir kısmı eklenemedi.</string>
 </resources>
