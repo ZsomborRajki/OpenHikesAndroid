@@ -621,9 +621,7 @@ data class PlacesNearbyEntry(val entry: TrailPlaceAroundEntry, val meters: Doubl
             candidates: List<TrailPlaceRow>,
             origin: GeoCoordinate?
         ): List<PlacesNearbyEntry> {
-            val combined = held.map { TrailPlaceAroundEntry(row = it, isAdded = true) } +
-                candidates.map { TrailPlaceAroundEntry(row = it, isAdded = false) }
-            val measured = combined.map { item ->
+            val measured = TrailPlaceAroundEntry.listed(held, candidates).map { item ->
                 PlacesNearbyEntry(
                     entry = item,
                     meters = origin?.let { RouteGeometry.distanceMeters(it, item.row.place.coordinate) }
