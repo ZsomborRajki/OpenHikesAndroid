@@ -18,7 +18,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -105,11 +104,7 @@ internal class AndroidPhotoFileIo(
     override suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult? =
         withContext(ioDispatcher) {
             val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@withContext null
-            val byteCount = copyBoundedToFile(uri, destination, maxImageBytes) ?: return@withContext null
-            PickedImageFileResult(
-                byteCount = byteCount,
-                assetLocalIdentifier = resolveAssetIdentity(uri)
-            )
+            copyBoundedToFile(uri, destination, maxImageBytes)
         }
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
@@ -117,46 +112,34 @@ internal class AndroidPhotoFileIo(
 
     override suspend fun deleteUriIfEmpty(uriString: String) = documents.deleteIfEmpty(uriString)
 
+    private fun openPhoto(uri: Uri): ProviderInputStream? =
+        askProvider { context.contentResolver.openInputStream(uri) }?.let(::ProviderInputStream)
+
     private suspend fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = try {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
+        openPhoto(uri)?.use { stream ->
             PhotoByteBudget.readBoundedStreamCancellable(stream = stream, maxBytes = maxBytes)
         }?.takeIf { it.isNotEmpty() }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
     } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null
-    } catch (_: IllegalStateException) {
         null
     }
 
-    private fun copyBoundedToFile(uri: Uri, destination: File, maxBytes: Int): Long? {
+    private fun copyBoundedToFile(uri: Uri, destination: File, maxBytes: Int): PickedImageFileResult? {
         var succeeded = false
         return try {
             destination.parentFile?.mkdirs()
-            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+            val copied = openPhoto(uri)?.use { input ->
                 FileOutputStream(destination).use { output ->
                     copyBoundedStream(input, output, maxBytes)
                 }
             }
             if (copied != null && copied > 0L) {
-                succeeded = true
-                copied
+                PickedImageFileResult(copied, resolveAssetIdentity(uri)).also { succeeded = true }
             } else {
                 null
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: IllegalArgumentException) {
             null
         } finally {
             if (!succeeded) {
@@ -184,12 +167,16 @@ internal class AndroidPhotoFileIo(
         return PhotoAssetIdentity.resolve(location, currentUserId()) { queryProviderRowId(uri) }
     }
 
-    private fun queryProviderRowId(uri: Uri): String? = runCatching {
-        context.contentResolver.query(uri, arrayOf(BaseColumns._ID), null, null, null)?.use { cursor ->
-            val col = cursor.getColumnIndex(BaseColumns._ID)
-            if (col >= 0 && cursor.moveToFirst() && !cursor.isNull(col)) cursor.getString(col) else null
+    private fun queryProviderRowId(uri: Uri): String? = try {
+        askProvider {
+            context.contentResolver.query(uri, arrayOf(BaseColumns._ID), null, null, null)?.use { cursor ->
+                val col = cursor.getColumnIndex(BaseColumns._ID)
+                if (col >= 0 && cursor.moveToFirst() && !cursor.isNull(col)) cursor.getString(col) else null
+            }
         }
-    }.getOrNull()
+    } catch (_: IOException) {
+        null
+    }
 
     internal companion object {
         private const val UIDS_PER_USER = 100_000
