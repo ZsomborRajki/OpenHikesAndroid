@@ -41,7 +41,7 @@ class WalkDuskTest {
             for (day in 0L until 365L) {
                 val noon = afternoon + day * DAY_MILLIS
                 val sunset = SolarDay.containing(noon, coordinate).sunsetEpochMillis
-                val forecast = checkNotNull(SolarCivilDusk.civilDuskEpochMillis(coordinate.latitude, sunset))
+                val forecast = checkNotNull(SolarCivilDusk.civilDuskEpochMillis(coordinate, sunset))
                 assertThat(checkNotNull(WalkDusk.epochMillis(coordinate, null, noon)))
                     .isWithin(MINUTE_MILLIS)
                     .of(forecast)

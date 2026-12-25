@@ -1,5 +1,6 @@
 package app.openhikes.core.common.weather
 
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.SolarCivilDusk
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherConditionCode
@@ -41,7 +42,7 @@ object OpenMeteoResponseDecoder {
         isLenient = true
     }
 
-    fun decode(rawJson: String, fallbackLatitude: Double = 0.0): WeatherSnapshot {
+    fun decode(rawJson: String, fallbackCoordinate: GeoCoordinate? = null): WeatherSnapshot {
         val payload = json.decodeFromString(OpenMeteoResponsePayload.serializer(), rawJson)
         val current = requireNotNull(payload.current) { "Open-Meteo response missing current weather block" }
         val timeSeconds = requireNotNull(current.timeSeconds?.takeIf { it > 0L }) {
@@ -51,13 +52,17 @@ object OpenMeteoResponseDecoder {
             "Open-Meteo response missing current temperature"
         }
         val capturedAtMillis = timeSeconds * MILLIS_PER_SECOND
-        val latitude = payload.latitude?.takeIf { it.isFinite() }
-            ?: fallbackLatitude.takeIf { it.isFinite() }
-            ?: 0.0
+        val latitude = payload.latitude
+        val longitude = payload.longitude
+        val coordinate = if (latitude != null && longitude != null && GeoCoordinate.isOnGlobe(latitude, longitude)) {
+            GeoCoordinate(latitude, longitude)
+        } else {
+            fallbackCoordinate
+        }
         val zoneId = resolveZoneId(payload.timezone, payload.utcOffsetSeconds)
         val dailyEntries = buildDailyEntries(
             daily = payload.daily,
-            latitude = latitude,
+            coordinate = coordinate,
             utcOffsetSeconds = payload.utcOffsetSeconds,
             zoneId = zoneId
         )
@@ -236,7 +241,7 @@ private fun buildHourlySummaries(
 
 private fun buildDailyEntries(
     daily: OpenMeteoDailyPayload?,
-    latitude: Double,
+    coordinate: GeoCoordinate?,
     utcOffsetSeconds: Int?,
     zoneId: ZoneId
 ): List<DailyEntry> {
@@ -250,7 +255,7 @@ private fun buildDailyEntries(
             rawSunriseSec = daily.sunriseSeconds.getOrNull(i),
             rawSunsetSec = daily.sunsetSeconds.getOrNull(i)
         )
-        val civilDuskMillis = SolarCivilDusk.civilDuskEpochMillis(latitude, sunsetMillis)
+        val civilDuskMillis = coordinate?.let { SolarCivilDusk.civilDuskEpochMillis(it, sunsetMillis) }
         val high = daily.temperatureMaxCelsius.getOrNull(i)?.takeIf { it.isFinite() }
         val low = daily.temperatureMinCelsius.getOrNull(i)?.takeIf { it.isFinite() }
         val summary = if (high != null && low != null && high >= low) {

@@ -98,17 +98,17 @@ class WeatherDaylightAndForecastTest {
 
     @Test
     fun solarCivilDuskComputesRealisticOffsetInMidLatitudesAndReturnsNullInArcticSummer() {
-        val berlinSunset = ZonedDateTime.of(2025, 6, 15, 21, 30, 0, 0, ZoneId.of("Europe/Berlin"))
+        val sunset = ZonedDateTime.of(2026, 6, 21, 21, 14, 0, 0, ZoneId.of("Europe/Vienna"))
             .toInstant()
             .toEpochMilli()
-        val dusk = SolarCivilDusk.civilDuskEpochMillis(latitude = 47.674, sunsetEpochMillis = berlinSunset)
+        val dusk = SolarCivilDusk.civilDuskEpochMillis(GeoCoordinate(47.27, 11.39), sunset)
         assertThat(dusk).isNotNull()
-        val offsetMinutes = (dusk!! - berlinSunset) / 60_000L
-        assertThat(offsetMinutes).isAtLeast(25L)
-        assertThat(offsetMinutes).isAtMost(50L)
+        val offsetMinutes = (dusk!! - sunset) / 60_000L
+        // Innsbruck's published 21:14 sunset and 21:55 civil dusk from SolarDayTest.
+        assertThat(offsetMinutes).isWithin(1L).of(41L)
 
         // Tromsø at 69.65°N near summer solstice never dips 6° below horizon -> civil dusk is null.
-        val arcticDusk = SolarCivilDusk.civilDuskEpochMillis(latitude = 69.65, sunsetEpochMillis = berlinSunset)
+        val arcticDusk = SolarCivilDusk.civilDuskEpochMillis(GeoCoordinate(69.65, 18.96), sunset)
         assertThat(arcticDusk).isNull()
     }
 }

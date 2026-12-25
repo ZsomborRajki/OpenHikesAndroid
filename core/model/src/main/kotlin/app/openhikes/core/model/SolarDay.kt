@@ -9,7 +9,7 @@ import kotlin.math.tan
 
 /**
  * One day of the sun over a place: from solar midnight to solar midnight, around the noon between them.
- * Worked out on the phone from a time and a position alone, for a walk no forecast is there for
+ * Worked out on the phone from a time and a position alone, for forecasts and walks without one
  * ([WalkDusk]).
  *
  * ## Why the sun's day, and not the calendar's
