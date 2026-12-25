@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Wybierz krótszy fragment albo najpierw cofnij wcześniejszą zmianę.</string>
     <string name="route_edit_checks_section">Odcinki do sprawdzenia</string>
     <string name="route_edit_checks_looks_good">Wygląda dobrze</string>
-    <string name="route_edit_checks_show_on_map">Pokaż odcinek na mapie</string>
+    <string name="route_edit_checks_show_on_map">Pokaż odcinek %1$d na mapie</string>
     <string name="route_edit_checks_locked_footnote">Aby wybrać inaczej dla odcinka, najpierw cofnij zmiany trasy.</string>
     <string name="route_edit_check_prompt_snapped">Wyróżniony odcinek został przeniesiony na szlak naniesiony na mapę.</string>
     <string name="route_edit_check_prompt_ambiguous">Dla wyróżnionego odcinka jest więcej niż jedna prawdopodobna trasa.</string>

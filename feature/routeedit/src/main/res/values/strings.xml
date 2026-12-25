@@ -63,7 +63,7 @@
 
     <string name="route_edit_checks_section">Sections to Check</string>
     <string name="route_edit_checks_looks_good">Looks Good</string>
-    <string name="route_edit_checks_show_on_map">Show section on map</string>
+    <string name="route_edit_checks_show_on_map">Show section %1$d on map</string>
     <string name="route_edit_checks_locked_footnote">To choose differently for a section, undo the changes to the route first.</string>
     <string name="route_edit_check_prompt_snapped">The highlighted section was moved onto a mapped trail.</string>
     <string name="route_edit_check_prompt_ambiguous">The highlighted section has more than one plausible route.</string>

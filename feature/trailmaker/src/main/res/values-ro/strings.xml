@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Alegeți destinația</string>
     <string name="trail_stop_add">Adăugați o oprire</string>
     <string name="trail_stop_delete_description">Eliminați %1$s</string>
-    <string name="trail_stop_move_up">Mutați în sus</string>
-    <string name="trail_stop_move_down">Mutați în jos</string>
+    <string name="trail_stop_move_up">Mutați %1$s în sus</string>
+    <string name="trail_stop_move_down">Mutați %1$s în jos</string>
     <string name="trail_stop_along_route">La %1$s pe rută</string>
     <string name="trail_draft_empty_hint">Alegeți mai sus un punct de plecare și o destinație sau țineți apăsat pe hartă.</string>
     <string name="trail_draft_try_again">Reîncercați</string>
@@ -67,7 +67,7 @@
     <string name="trail_search_offline">Nu s-au putut căuta locuri. Se pare că sunteți offline.</string>
     <string name="trail_search_busy">Nu s-au putut căuta locuri. Serviciul de căutare pe hartă este ocupat. Reîncercați în câteva momente.</string>
     <string name="trail_search_unavailable">Nu s-au putut căuta locuri. Reîncercați în câteva momente.</string>
-    <string name="trail_search_remove_recent_description">Eliminați locul recent</string>
+    <string name="trail_search_remove_recent_description">Eliminați %1$s din locurile recente</string>
     <string name="trail_place_dropped_pin">Reper plasat</string>
     <string name="trail_place_add_stop">Adăugați o oprire</string>
     <string name="trail_place_remove_stop">Eliminați oprirea</string>

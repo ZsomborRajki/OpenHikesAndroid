@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Scegli una parte più corta, oppure annulla prima una modifica precedente.</string>
     <string name="route_edit_checks_section">Tratti da controllare</string>
     <string name="route_edit_checks_looks_good">Va bene</string>
-    <string name="route_edit_checks_show_on_map">Mostra il tratto sulla mappa</string>
+    <string name="route_edit_checks_show_on_map">Mostra il tratto %1$d sulla mappa</string>
     <string name="route_edit_checks_locked_footnote">Per scegliere diversamente per un tratto, annulla prima le modifiche al percorso.</string>
     <string name="route_edit_check_prompt_snapped">Il tratto evidenziato è stato spostato su un sentiero mappato.</string>
     <string name="route_edit_check_prompt_ambiguous">Il tratto evidenziato ha più di un percorso plausibile.</string>

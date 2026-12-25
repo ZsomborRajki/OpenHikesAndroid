@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Välj mål</string>
     <string name="trail_stop_add">Lägg till stopp</string>
     <string name="trail_stop_delete_description">Ta bort %1$s</string>
-    <string name="trail_stop_move_up">Flytta uppåt</string>
-    <string name="trail_stop_move_down">Flytta nedåt</string>
+    <string name="trail_stop_move_up">Flytta %1$s uppåt</string>
+    <string name="trail_stop_move_down">Flytta %1$s nedåt</string>
     <string name="trail_stop_along_route">%1$s längs rutten</string>
     <string name="trail_return_to_start">Tillbaka till start</string>
     <string name="trail_return_to_start_action">Avsluta rutten där den börjar</string>
@@ -87,7 +87,7 @@
     <string name="trail_search_offline">Det gick inte att söka efter platser. Du verkar vara offline.</string>
     <string name="trail_search_busy">Det gick inte att söka efter platser. Kartsökningstjänsten är upptagen. Försök igen om en stund.</string>
     <string name="trail_search_unavailable">Det gick inte att söka efter platser. Försök igen om en stund.</string>
-    <string name="trail_search_remove_recent_description">Ta bort platsen från de senaste</string>
+    <string name="trail_search_remove_recent_description">Ta bort %1$s från de senaste platserna</string>
     <string name="trail_place_dropped_pin">Släppt kartnål</string>
     <string name="trail_place_add_stop">Lägg till stopp</string>
     <string name="trail_place_remove_stop">Ta bort stopp</string>

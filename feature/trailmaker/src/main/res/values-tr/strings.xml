@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Varış Noktasını Seç</string>
     <string name="trail_stop_add">Durak Ekle</string>
     <string name="trail_stop_delete_description">Kaldır: %1$s</string>
-    <string name="trail_stop_move_up">Yukarı Taşı</string>
-    <string name="trail_stop_move_down">Aşağı Taşı</string>
+    <string name="trail_stop_move_up">%1$s öğesini yukarı taşı</string>
+    <string name="trail_stop_move_down">%1$s öğesini aşağı taşı</string>
     <string name="trail_stop_along_route">Rota boyunca %1$s</string>
     <string name="trail_draft_empty_hint">Yukarıdan bir başlangıç ve bir varış noktası seçin ya da haritayı basılı tutun.</string>
     <string name="trail_draft_try_again">Yeniden Dene</string>
@@ -67,7 +67,7 @@
     <string name="trail_search_offline">Yerler aranamadı. Çevrimdışı görünüyorsunuz.</string>
     <string name="trail_search_busy">Yerler aranamadı. Harita arama hizmeti meşgul. Birazdan yeniden deneyin.</string>
     <string name="trail_search_unavailable">Yerler aranamadı. Birazdan yeniden deneyin.</string>
-    <string name="trail_search_remove_recent_description">Son yeri kaldır</string>
+    <string name="trail_search_remove_recent_description">%1$s konumunu son yerlerden kaldır</string>
     <string name="trail_place_dropped_pin">Eklenmiş İğne</string>
     <string name="trail_place_add_stop">Durak Ekle</string>
     <string name="trail_place_remove_stop">Durağı Kaldır</string>

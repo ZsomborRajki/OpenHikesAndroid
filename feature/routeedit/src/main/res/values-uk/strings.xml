@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Виберіть коротший відтинок або спершу скасуйте одну з попередніх змін.</string>
     <string name="route_edit_checks_section">Ділянки для перевірки</string>
     <string name="route_edit_checks_looks_good">Усе правильно</string>
-    <string name="route_edit_checks_show_on_map">Показати ділянку на карті</string>
+    <string name="route_edit_checks_show_on_map">Показати ділянку %1$d на карті</string>
     <string name="route_edit_checks_locked_footnote">Щоб вибрати інакше для ділянки, спершу скасуйте зміни маршруту.</string>
     <string name="route_edit_check_prompt_snapped">Виділену ділянку перенесено на стежку, нанесену на карту.</string>
     <string name="route_edit_check_prompt_ambiguous">Для виділеної ділянки є кілька ймовірних маршрутів.</string>

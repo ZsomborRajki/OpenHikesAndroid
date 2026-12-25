@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Выберите отрезок короче или сначала отмените одно из прежних изменений.</string>
     <string name="route_edit_checks_section">Участки для проверки</string>
     <string name="route_edit_checks_looks_good">Все верно</string>
-    <string name="route_edit_checks_show_on_map">Показать участок на карте</string>
+    <string name="route_edit_checks_show_on_map">Показать участок %1$d на карте</string>
     <string name="route_edit_checks_locked_footnote">Чтобы выбрать иначе для участка, сначала отмените изменения маршрута.</string>
     <string name="route_edit_check_prompt_snapped">Выделенный участок перенесен на тропу, нанесенную на карту.</string>
     <string name="route_edit_check_prompt_ambiguous">Для выделенного участка есть несколько правдоподобных маршрутов.</string>

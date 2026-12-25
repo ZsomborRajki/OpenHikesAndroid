@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Choisissez un tronçon plus court, ou annulez d’abord une modification précédente.</string>
     <string name="route_edit_checks_section">Sections à vérifier</string>
     <string name="route_edit_checks_looks_good">Tout est bon</string>
-    <string name="route_edit_checks_show_on_map">Afficher la section sur la carte</string>
+    <string name="route_edit_checks_show_on_map">Afficher la section %1$d sur la carte</string>
     <string name="route_edit_checks_locked_footnote">Pour faire un autre choix pour une section, annulez d’abord les modifications de l’itinéraire.</string>
     <string name="route_edit_check_prompt_snapped">La section en surbrillance a été déplacée sur un sentier cartographié.</string>
     <string name="route_edit_check_prompt_ambiguous">Plusieurs itinéraires plausibles existent pour la section en surbrillance.</string>

@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Daha kısa bir kesim seçin ya da önce daha önceki bir değişikliği geri alın.</string>
     <string name="route_edit_checks_section">Denetlenecek Kısımlar</string>
     <string name="route_edit_checks_looks_good">İyi Görünüyor</string>
-    <string name="route_edit_checks_show_on_map">Kısmı haritada göster</string>
+    <string name="route_edit_checks_show_on_map">%1$d. kısmı haritada göster</string>
     <string name="route_edit_checks_locked_footnote">Bir kısım için farklı bir seçim yapmak üzere önce rotadaki değişiklikleri geri alın.</string>
     <string name="route_edit_check_prompt_snapped">Vurgulanan kısım haritalanmış bir parkura taşındı.</string>
     <string name="route_edit_check_prompt_ambiguous">Vurgulanan kısmın birden fazla olası rotası var.</string>
