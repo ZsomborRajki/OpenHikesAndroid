@@ -8,6 +8,7 @@ import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.OfflineTileArchiveSource
+import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.ArmedTrail
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.AssembledTrailGraph
@@ -35,14 +36,19 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -543,6 +549,32 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
+    fun anUnreadableSwitchStopsWatchingButKeepsTheTrailAndTriesAgain() = runTest {
+        val armed = requireNotNull(ArmedTrail.of(hike, START_TIME_MILLIS))
+        store = FakeArmedTrailStore(armed)
+        watch.watch()
+        var reads = 0
+        val flaky = object : UserSettingsRepository by settings {
+            override val trackingSettings: Flow<UserSettings> = settings.userSettings.onStart {
+                if (++reads == 1) throw IOException("Busy")
+            }
+        }
+
+        val (_, tracker) = createTracker(trackingSettings = flaky)
+
+        assertThat(store.stored).isEqualTo(armed)
+        assertThat(store.writeCount).isEqualTo(0)
+        assertThat(watch.isWatching).isFalse()
+        advanceTimeBy(TRACKING_READ_RETRY_MILLIS)
+        runCurrent()
+        assertThat(tracker.arming.value.armed).isEqualTo(armed)
+        assertThat(watch.isWatching).isTrue()
+        settings.setBackgroundTrailTrackingEnabled(false)
+        assertThat(watch.isWatching).isFalse()
+        assertThat(store.stored).isNull()
+    }
+
+    @Test
     fun afterARebootTheStoredTrailIsWatchedAgainAndItsArrivalIsConfirmed() = runTest {
         createArmedTracker()
         // The phone restarts: the process and Android's location request are both gone.
@@ -665,6 +697,38 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
+    fun aWalkStartedFromTheAppWithdrawsTheArrivalNotice() = runTest {
+        val controller = postArrivalNotice()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(notifier.showing).isNull()
+    }
+
+    @Test
+    fun armingAnotherTrailWithdrawsTheArrivalNotice() = runTest {
+        val controller = postArrivalNotice()
+        val other = hike.copy(id = HikeId("another"))
+        hikeRepository.replaceHikes(listOf(hike, other))
+        controller.attachForegroundHike(other, profile)
+        assertThat(store.stored?.hikeId).isEqualTo(other.id)
+        assertThat(notifier.showing).isNull()
+    }
+
+    @Test
+    fun switchingTrackingOffWithdrawsTheArrivalNotice() = runTest {
+        postArrivalNotice()
+        settings.setBackgroundTrailTrackingEnabled(false)
+        assertThat(notifier.showing).isNull()
+    }
+
+    private suspend fun TestScope.postArrivalNotice(): DefaultTrailWalkController {
+        val (controller, tracker) = createArmedTracker()
+        serviceBridge.nextEnsureStartedError = IllegalStateException("Background start not allowed")
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(notifier.showing?.hikeId).isEqualTo(hike.id)
+        return controller
+    }
+
+    @Test
     fun aWalkStartedOnArrivalReadsItsJunctionsOnlyFromThePhoneUntilTheAppIsOpened() = runTest {
         settings = LocalFakeUserSettingsRepository(
             UserSettings(backgroundTrailTrackingEnabled = true, junctionWarningsEnabled = true)
@@ -732,7 +796,8 @@ class BackgroundTrailTrackerTest {
 
     private fun TestScope.createTracker(
         junctionProvider: TrailJunctionProvider = NoJunctions,
-        libraryStorage: LibraryStorage = LibraryStorage.Durable
+        libraryStorage: LibraryStorage = LibraryStorage.Durable,
+        trackingSettings: UserSettingsRepository = settings
     ): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
         hikeClock = HikeClock(clock)
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
@@ -766,7 +831,7 @@ class BackgroundTrailTrackerTest {
             giveUpAlarm = giveUpAlarm
         )
         val tracker = BackgroundTrailTracker(
-            userSettingsRepository = settings,
+            userSettingsRepository = trackingSettings,
             hikeRepository = hikeRepository,
             trailWalkController = controller,
             recordingController = recordingController,
@@ -815,14 +880,6 @@ class BackgroundTrailTrackerTest {
 
         override fun cancel() {
             scheduledAt = null
-        }
-    }
-
-    private class RecordingArrivalNotifier : TrailArrivalNotifier {
-        val notified = mutableListOf<ArmedTrail>()
-
-        override fun notifyArrival(armed: ArmedTrail) {
-            notified += armed
         }
     }
 

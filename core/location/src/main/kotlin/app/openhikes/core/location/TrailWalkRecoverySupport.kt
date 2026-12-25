@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import android.database.SQLException
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.HikeClockUse
 import app.openhikes.core.data.HikeRepository
@@ -9,6 +10,8 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -27,19 +30,19 @@ internal class TrailWalkRecoverySupport(
     private val waitForLocation: suspend (now: Long) -> Unit,
     private val publishFlows: (Long) -> Unit
 ) {
-    suspend fun restoreAtLaunchLocked() {
-        val openWalks = hikeRepository.getOpenWalksInProgress().getOrNull().orEmpty()
+    /** False leaves recovery pending. No new walk may replace an unread checkpoint. */
+    suspend fun restoreAtLaunchLocked(): Boolean {
+        val openWalks = hikeRepository.getOpenWalksInProgress().getOrElse { return false }
         val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis }
             // One that began and gave way in this process already is over, though still on disk.
             ?.takeUnless(runtime::owesEndingOf)
-            ?: return
-        val alreadyFinished = hikeRepository.observeWalk(newest.durableWalkId).first()
-        val hike = if (alreadyFinished == null) {
-            hikeRepository.observeHike(HikeId(newest.hikeId)).first()
-        } else {
-            null
-        }
-        if (alreadyFinished != null || hike == null) {
+        return newest == null || restoreNewestLocked(newest)
+    }
+
+    private suspend fun restoreNewestLocked(newest: TrailWalkRecord): Boolean {
+        val hike = hikeRepository.readTrailForWalk(HikeId(newest.hikeId), newest.durableWalkId)
+            .getOrElse { return false }
+        if (hike == null) {
             hikeRepository.saveWalkInProgress(HikeId(newest.hikeId), null)
         } else {
             // The walk goes on on the clock it was on; publishing lets go of it if the walk is over.
@@ -74,6 +77,7 @@ internal class TrailWalkRecoverySupport(
             }
             publishFlows(now)
         }
+        return true
     }
 
     private suspend fun finishRestoredWalkLocked(
@@ -146,4 +150,18 @@ internal class TrailWalkRecoverySupport(
         runtime.publishLiveUpdate(now)
         runtime.syncLocationFeed()
     }
+}
+
+/** A deleted trail or a walk already in history is gone. An unreadable one can still be followed later. */
+internal suspend fun HikeRepository.readTrailForWalk(hikeId: HikeId, walkId: String? = null): Result<Hike?> = try {
+    val finished = walkId != null && observeWalk(walkId).first() != null
+    Result.success(if (finished) null else observeHike(hikeId).first())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: SQLException) {
+    Result.failure(error)
+} catch (error: IOException) {
+    Result.failure(error)
+} catch (error: IllegalStateException) {
+    Result.failure(error)
 }

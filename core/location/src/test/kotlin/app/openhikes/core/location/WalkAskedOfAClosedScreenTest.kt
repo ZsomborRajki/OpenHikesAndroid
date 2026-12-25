@@ -10,6 +10,7 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -109,22 +110,38 @@ class WalkAskedOfAClosedScreenTest {
         assertThat(app.isFollowing).isTrue()
     }
 
-    /** Canceled before its own checkpoint was written, the start has nothing on disk to take back. */
     @Test
-    fun aCanceledStartLeavesTheWalkALaunchCouldNotRead() {
+    fun aLaterReadRestoresTheWalkAnEarlierReadCouldNotFind() {
+        inApp { app -> startWalking(app) }
+        val earlier = checkNotNull(trails.openWalk(trail.id)).durableWalkId
+        trails.nextOpenWalksFailure = IllegalStateException("The database is locked")
+        inApp { app ->
+            assertThat(app.isFollowing).isFalse()
+            trails.nextHistoryReadFailure = IllegalStateException("History is locked")
+            app.walk.restoreAtLaunch()
+            assertThat(app.isFollowing).isFalse()
+            assertThat(openWalkIds()).containsExactly(earlier)
+            app.walk.restoreAtLaunch()
+            assertThat(app.isFollowing).isTrue()
+            assertThat(app.walk.sessionState.value.walkId).isEqualTo(earlier)
+        }
+    }
+
+    @Test
+    fun aCanceledStartRestoresTheWalkALaunchCouldNotRead() {
         inApp { app -> startWalking(app) }
         val earlier = checkNotNull(trails.openWalk(trail.id)).durableWalkId
 
         trails.nextOpenWalksFailure = IllegalStateException("The database is locked")
         inApp { nextLaunch ->
             assertThat(nextLaunch.walk.sessionState.value.isWalkActive).isFalse()
-            trails.nextPersistGate = CompletableDeferred()
-            val screen = launch { nextLaunch.walk.startByHand(trail.id) }
-            runCurrent()
-            screen.cancel()
-            runCurrent()
+            trails.nextOpenWalksFailure = IllegalStateException("Still locked")
+            assertThat(nextLaunch.walk.startByHand(trail.id)).isFalse()
+            assertThat(openWalkIds()).containsExactly(earlier)
 
-            assertThat(nextLaunch.walk.sessionState.value.isWalkActive).isFalse()
+            closedWhileStored { nextLaunch.walk.startByHand(trail.id) }
+
+            assertThat(nextLaunch.walk.sessionState.value.walkId).isEqualTo(earlier)
             assertThat(openWalkIds()).containsExactly(earlier)
         }
 
@@ -179,6 +196,20 @@ class WalkAskedOfAClosedScreenTest {
 
         assertThat(trails.savedWalks().single().endReason).isEqualTo(TrailWalkEndReason.ABANDONED)
         assertThatNothingRuns(app)
+    }
+
+    @Test
+    fun aScreenClosingBeforeTheEngineGetsItsTurnDoesNotCancelRecovery() {
+        inApp { app -> startWalking(app) }
+
+        inApp(looksForWalk = false) { app ->
+            val screen = launch(start = CoroutineStart.UNDISPATCHED) { app.walk.restoreAtLaunch() }
+            screen.cancel()
+            runCurrent()
+
+            assertThat(app.isFollowing).isTrue()
+            assertThat(openWalkIds()).containsExactly(app.walk.sessionState.value.walkId)
+        }
     }
 
     @Test

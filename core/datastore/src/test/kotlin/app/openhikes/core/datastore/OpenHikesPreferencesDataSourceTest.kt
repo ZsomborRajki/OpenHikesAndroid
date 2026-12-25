@@ -207,6 +207,8 @@ class OpenHikesPreferencesDataSourceTest {
         }
         val dataSource = OpenHikesPreferencesDataSource(failingStore, clock)
 
+        assertThat(runCatching { dataSource.trackingSettings.first() }.exceptionOrNull())
+            .isInstanceOf(IOException::class.java)
         val settings = dataSource.userSettings.first()
 
         // Every default stands in, except the consent that would send the hiker's line away. Background
