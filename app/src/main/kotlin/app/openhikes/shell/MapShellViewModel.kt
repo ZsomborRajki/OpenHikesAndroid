@@ -528,6 +528,9 @@ class MapShellViewModel internal constructor(
     internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> = recordingStart.screenRequest
     val recordingSession: StateFlow<RecordingSessionState> = recordingController.state
     val recordingStats: StateFlow<RecordingStatsSnapshot> = recordingController.stats
+    internal val isFormOpen: Boolean
+        get() = activityCapsuleCoordinator.isFormOpen
+
     val capsuleRecordingPrompt: StateFlow<RecordingStopPromptState> = activityCapsuleCoordinator.recordingPrompt
     val capsuleWalkPrompt: StateFlow<WalkEndPromptState> = activityCapsuleCoordinator.walkPrompt
     val capsuleWalkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> =
