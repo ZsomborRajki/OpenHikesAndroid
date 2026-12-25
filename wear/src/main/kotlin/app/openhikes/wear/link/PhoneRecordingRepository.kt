@@ -11,6 +11,7 @@ import app.openhikes.core.model.WatchCommandAnswer
 import app.openhikes.core.model.WatchMirrorPublication
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import java.util.UUID
@@ -25,7 +26,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The watch's half of the phone-recording mirror: the one [WatchPhoneLinkState] every surface on
@@ -48,6 +51,9 @@ class PhoneRecordingRepository @Inject constructor(
     private var commandJobId: String? = null
     private var commandDeadline = 0L
     private var lastRequestAtMonotonicMillis: Long? = null
+
+    /** Numbers the asks: only what comes of the last one ends the wait for an answer. Under [lock]. */
+    private var lastRequest = 0
 
     // Kept through expiry and disconnection, with each phone using its own clock.
     private val readingOrder = mutableMapOf<String, ReadingOrder>()
@@ -73,29 +79,44 @@ class PhoneRecordingRepository @Inject constructor(
      * Asks the phone for its current reading, which also tells it the watch is looking. A phone in
      * reach with nothing recording may not answer at all (its app need not be running), so a
      * silence of [SILENCE_TIMEOUT_MILLIS] reads as nothing recording.
+     *
+     * The ask is out as soon as this returns ([WatchPhoneLinkState.isAwaitingAnswer]), before the
+     * phone is looked up, so a Start tapped meanwhile waits for it too.
      */
-    fun requestReading(): Job = scope.launch {
-        lastRequestAtMonotonicMillis = clock.monotonicMillis()
-        val phones = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
-        val asked = phones.isNotEmpty() &&
-            phones
-                .map { link.send(it, WatchLinkPaths.RECORDING_REQUEST, WatchLinkCodec.encodeRecordingRequest()) }
-                .any { it }
-        if (!asked) {
-            phoneLost()
-            return@launch
+    fun requestReading(): Job {
+        val request = synchronized(lock) {
+            val now = clock.monotonicMillis()
+            lastRequestAtMonotonicMillis = now
+            silenceJob?.cancel()
+            mutableState.value = mutableState.value.checking(now)
+            ++lastRequest
         }
-        mutate { it.checking() }
-        silenceJob?.cancel()
-        silenceJob = scope.launch {
-            delay(SILENCE_TIMEOUT_MILLIS)
-            mutate { it.silent() }
+        return scope.launch {
+            val phones = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
+            val asked = phones.isNotEmpty() &&
+                phones
+                    .map { link.send(it, WatchLinkPaths.RECORDING_REQUEST, WatchLinkCodec.encodeRecordingRequest()) }
+                    .any { it }
+            synchronized(lock) {
+                when {
+                    // A later ask speaks for this one too.
+                    request != lastRequest -> Unit
+                    asked -> {
+                        mutableState.value = mutableState.value.phoneFound()
+                        silenceJob = scope.launch {
+                            delay(SILENCE_TIMEOUT_MILLIS)
+                            mutate { if (request == lastRequest) it.silent(clock.monotonicMillis()) else it }
+                        }
+                    }
+                    else -> phoneLost()
+                }
+            }
         }
     }
 
     /** Asks again only when the last ask is older than the phone's watching lease renewal. */
     fun requestReadingIfQuiet() {
-        val last = lastRequestAtMonotonicMillis
+        val last = synchronized(lock) { lastRequestAtMonotonicMillis }
         if (last == null || clock.monotonicMillis() - last >= WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS) {
             requestReading()
         }
@@ -111,7 +132,6 @@ class PhoneRecordingRepository @Inject constructor(
                     val order = readingOrder.getOrPut(phone) { ReadingOrder() }
                     // A late stop must not restore an idle mirror cleared by expiry or link loss.
                     if (order.isStaleStop(reading)) return false
-                    silenceJob?.cancel()
                     val previous = mutableState.value
                     val previousOnThisPhone = previous.held.takeIf { heldPhone == phone }
                     val next = previous.received(reading, now)
@@ -264,9 +284,9 @@ class PhoneRecordingRepository @Inject constructor(
     }
 
     private fun phoneLost() {
-        silenceJob?.cancel()
-        expiryJob?.cancel()
         synchronized(lock) {
+            silenceJob?.cancel()
+            expiryJob?.cancel()
             commandJob?.cancel()
             commandJob = null
             commandJobId = null
@@ -290,6 +310,18 @@ class PhoneRecordingRepository @Inject constructor(
         const val SILENCE_TIMEOUT_MILLIS: Long = 5_000L
         const val COMMAND_TIMEOUT_MILLIS: Long = 10_000L
     }
+}
+
+/**
+ * What the phone last answered, once no ask is out: waits for the answer under way, or for the
+ * silence that counts as one, for up to [timeoutMillis]. A hike the phone is known to record is
+ * given at once. Still [WatchPhoneLinkState.isAwaitingAnswer] when neither came in time.
+ */
+suspend fun PhoneRecordingRepository.awaitAnswer(timeoutMillis: Long): WatchPhoneLinkState {
+    withTimeoutOrNull(timeoutMillis) {
+        state.first { !it.isAwaitingAnswer || it.display is WatchPhoneRecordingDisplay.Active }
+    }
+    return state.value
 }
 
 /**
