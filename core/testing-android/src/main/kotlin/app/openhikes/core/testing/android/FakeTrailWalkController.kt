@@ -20,11 +20,13 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 
 /**
@@ -32,6 +34,10 @@ import kotlinx.coroutines.flow.update
  *
  * [setAutoFollowEnabled] stores Follow This Trail in [autoFollowStore] and records the change only
  * once it is stored, as the real walk does; with no store, every change counts as stored.
+ *
+ * A walk has the id the app stores it under from its start to its end, and what was shown of the
+ * last one goes when the next begins. The fake follows nothing: every walk it ends was long enough
+ * to keep, and every new route is one the walk was not measured on.
  */
 @Suppress("TooManyFunctions")
 class FakeTrailWalkController(
@@ -101,7 +107,9 @@ class FakeTrailWalkController(
         progressFlow.value = state
     }
 
-    fun emitStartNotice(hikeId: HikeId, title: String) {
+    fun emitStartNotice(hikeId: HikeId, title: String) = beginWalk(hikeId, title, TrailWalkStartNotice(hikeId, title))
+
+    private fun beginWalk(hikeId: HikeId, title: String, startNotice: TrailWalkStartNotice?) {
         val startedAt = nextFakeStartEpochMillis
         nextFakeStartEpochMillis += FAKE_START_STEP_MILLIS
         sessionFlow.update {
@@ -110,12 +118,23 @@ class FakeTrailWalkController(
                 walkedHikeTitle = title,
                 phase = TrailWalkPhase.FOLLOWING,
                 walkStartedAtEpochMillis = startedAt,
-                startNotice = TrailWalkStartNotice(hikeId, title),
+                walkId = storedWalkId(hikeId, startedAt),
+                startNotice = startNotice,
+                offTrailQuestion = null,
+                lastEndedWalk = null,
                 isJunctionWarningsOffered = true,
-                isLocationConfirmed = true
+                lastJunctionCue = null,
+                isLocationConfirmed = true,
+                isLocationOff = false
             )
         }
     }
+
+    private fun storedWalkId(hikeId: HikeId, startedAtEpochMillis: Long): String = TrailWalkRecord(
+        hikeId = hikeId.value,
+        startedAtEpochMillis = startedAtEpochMillis,
+        routeDistanceMeters = FAKE_ROUTE_METERS
+    ).durableWalkId
 
     fun emitOffTrailQuestion(
         hikeId: HikeId,
@@ -156,18 +175,8 @@ class FakeTrailWalkController(
         val refusedByTest = nextStartByHandResult?.also { nextStartByHandResult = null } == false
         // Like the real controller, a walk already under way refuses another start.
         if (refusedByTest || sessionFlow.value.walkedHikeId != null) return false
-        val startedAt = nextFakeStartEpochMillis
-        nextFakeStartEpochMillis += FAKE_START_STEP_MILLIS
-        sessionFlow.update {
-            it.copy(
-                walkedHikeId = hikeId,
-                phase = TrailWalkPhase.FOLLOWING,
-                walkStartedAtEpochMillis = startedAt,
-                startNotice = null,
-                isJunctionWarningsOffered = true,
-                isLocationConfirmed = true
-            )
-        }
+        val title = autoFollowStore?.observeHike(hikeId)?.first()?.displayTitle.orEmpty()
+        beginWalk(hikeId, title, startNotice = null)
         progressFlow.update { it.copy(hikeId = hikeId) }
         return true
     }
@@ -175,9 +184,12 @@ class FakeTrailWalkController(
     override suspend fun pause(): Boolean {
         pauseCalls += 1
         val override = nextPauseResult?.also { nextPauseResult = null }
-        val canPause = override != false && sessionFlow.value.phase == TrailWalkPhase.FOLLOWING
+        // One that waits for Location is paused by the app, and becomes the hiker's own pause.
+        val canPause = override != false && sessionFlow.value.controlPhase == TrailWalkPhase.FOLLOWING
         if (canPause) {
-            sessionFlow.update { it.copy(phase = TrailWalkPhase.PAUSED, offTrailQuestion = null) }
+            sessionFlow.update {
+                it.copy(phase = TrailWalkPhase.PAUSED, offTrailQuestion = null, isLocationOff = false)
+            }
         }
         return canPause
     }
@@ -235,23 +247,27 @@ class FakeTrailWalkController(
                 override
             }
             hikeId == null -> TrailWalkEnd.Discarded
-            else -> {
-                val saved = HikeWalk(
-                    id = "fake-walk-${hikeId.value}",
-                    hikeId = hikeId,
-                    startedAtEpochMillis = 0L,
-                    endedAtEpochMillis = 60_000L,
-                    distanceMeters = 500.0,
-                    durationSeconds = 60.0,
-                    coveredIntervals = listOf(0.0, 500.0),
-                    furthestDistanceMeters = 500.0,
-                    routeDistanceMeters = 1_000.0,
-                    endReason = TrailWalkEndReason.ENDED
-                )
-                clearSession(saved)
-                TrailWalkEnd.Kept(saved)
-            }
+            else -> TrailWalkEnd.Kept(keepWalk(hikeId, TrailWalkEndReason.ENDED))
         }
+    }
+
+    /** Ends the walk under way as one kept: under the id and start it had. */
+    private fun keepWalk(hikeId: HikeId, reason: TrailWalkEndReason): HikeWalk {
+        val startedAt = sessionFlow.value.walkStartedAtEpochMillis ?: 0L
+        val saved = HikeWalk(
+            id = sessionFlow.value.walkId ?: storedWalkId(hikeId, startedAt),
+            hikeId = hikeId,
+            startedAtEpochMillis = startedAt,
+            endedAtEpochMillis = startedAt + FAKE_WALK_MILLIS,
+            distanceMeters = FAKE_WALKED_METERS,
+            durationSeconds = FAKE_WALK_MILLIS / MILLIS_PER_SECOND,
+            coveredIntervals = listOf(0.0, FAKE_WALKED_METERS),
+            furthestDistanceMeters = FAKE_WALKED_METERS,
+            routeDistanceMeters = FAKE_ROUTE_METERS,
+            endReason = reason
+        )
+        clearSession(saved)
+        return saved
     }
 
     override suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff {
@@ -285,7 +301,7 @@ class FakeTrailWalkController(
     override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) {
         routeChangedHikeIds.add(hikeId)
         if (sessionFlow.value.walkedHikeId == hikeId) {
-            clearSession(null)
+            keepWalk(hikeId, TrailWalkEndReason.ROUTE_CHANGED)
         }
     }
 
@@ -347,19 +363,23 @@ class FakeTrailWalkController(
 
     override fun onAppForegrounded() = Unit
 
-    private fun clearSession(lastEnded: HikeWalk?) {
+    /** Lets go of the walk; one that was not kept leaves the last one kept shown as it was. */
+    private fun clearSession(kept: HikeWalk?) {
         sessionFlow.update {
             it.copy(
                 walkedHikeId = null,
                 walkedHikeTitle = "",
                 phase = null,
                 walkStartedAtEpochMillis = null,
+                walkId = null,
                 startNotice = null,
                 offTrailQuestion = null,
-                lastEndedWalk = lastEnded,
+                lastEndedWalk = kept ?: it.lastEndedWalk,
                 isJunctionWarningsOffered = false,
                 lastJunctionCue = null,
-                junctionSpeechStatus = JunctionSpeechStatus.IDLE
+                junctionSpeechStatus = JunctionSpeechStatus.IDLE,
+                isLocationConfirmed = false,
+                isLocationOff = false
             )
         }
         progressFlow.value = TrailWalkProgressState()
@@ -368,5 +388,9 @@ class FakeTrailWalkController(
     private companion object {
         const val DEFAULT_FAKE_START_EPOCH_MILLIS = 1_781_510_400_000L
         const val FAKE_START_STEP_MILLIS = 60_000L
+        const val FAKE_WALK_MILLIS = 60_000L
+        const val MILLIS_PER_SECOND = 1_000.0
+        const val FAKE_WALKED_METERS = 500.0
+        const val FAKE_ROUTE_METERS = 1_000.0
     }
 }
